@@ -2,6 +2,36 @@
   "decision": "RETAIN",
   "entries": [
     {
+      "disposition": "explicit-managed-linux-preview",
+      "entrypointId": "coding.lmux.command",
+      "importsComposition": false,
+      "omissionOwner": null,
+      "packagingBinding": "project.scripts.lmux",
+      "source": "src/loushang/coding/cli/lmux.py",
+      "supportStatus": "installed-preview",
+      "surface": "mux"
+    },
+    {
+      "disposition": "explicit-offline-posix-product-cutover",
+      "entrypointId": "coding.package-cutover.command",
+      "importsComposition": false,
+      "omissionOwner": null,
+      "packagingBinding": "project.scripts.loushang-package-cutover",
+      "source": "src/loushang/coding/cli/package_cutover.py",
+      "supportStatus": "installed",
+      "surface": "cli"
+    },
+    {
+      "disposition": "explicit-offline-posix-product-gc",
+      "entrypointId": "coding.package-gc.command",
+      "importsComposition": false,
+      "omissionOwner": null,
+      "packagingBinding": "project.scripts.loushang-package-gc",
+      "source": "src/loushang/coding/cli/package_gc.py",
+      "supportStatus": "installed",
+      "surface": "cli"
+    },
+    {
       "disposition": "explicit-owned-foreground-tui",
       "entrypointId": "coding.hosted-tui.command",
       "importsComposition": false,
@@ -142,5 +172,5 @@
       "surface": "mux"
     }
   ],
-  "inventoryVersion": 6
+  "inventoryVersion": 9
 }

@@ -24,17 +24,34 @@ from loushang.coding._base_plugin import (
 from loushang.coding._plugin_lifecycle import (
     CodingPluginLifecycleError,
     build_coding_plugin_lifecycle,
+    build_coding_plugin_management_application,
     package_revision_ref,
+    project_coding_plugin_enablement_compatibility,
     resolve_coding_plugin_lifecycle_state_layout,
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.composition_sets import resolve_coding_composition_set
+from loushang.coding.package_epoch_layout import (
+    resolve_coding_lifecycle_pre_b_members,
+    resolve_coding_package_epoch_layout,
+    resolve_coding_package_pre_b_store_members,
+)
 from loushang.coding.resource_runtime import CodingPackageMaterializer
 from loushang.foundation.platform_paths import PlatformPaths
 from loushang.harness.plugin_management import (
     PluginDesiredStateMutationV1,
+    PluginLifecycleError,
+    PluginManagementApplicationCommandV1,
     PluginManagementCommandV1,
     PluginManagementUpdateCommandV2,
+    PluginPackageLifecycleError,
+)
+from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
+    PackageEpochFenceJournal,
+    PackageEpochFenceRequestV1,
+)
+from loushang.harness.resources.packages.plugin_lifecycle.posix_pre_fence_registration import (
+    PackagePosixPreFenceRegistrationOwner,
 )
 from loushang.harness.resources.plugins import (
     PluginResolutionAuthority,
@@ -79,6 +96,128 @@ def _lifecycle(root: Path):
     return lifecycle
 
 
+def test_coding_pre_b_package_mapping_rejects_unmapped_member(
+    tmp_path: Path,
+) -> None:
+    layout = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
+        tmp_path / "session", cwd=tmp_path / "workspace"
+    )
+    layout.package_root.mkdir(parents=True, mode=0o700)
+    (layout.package_root / "installed").mkdir(mode=0o700)
+    (layout.package_root / "plugin-revisions").mkdir(mode=0o700)
+    (layout.package_root / "package-lock.json").write_bytes(b"{}\n")
+    (layout.package_root / "package-lock.json.lock").write_bytes(b"")
+    mapping = resolve_coding_package_pre_b_store_members(layout)
+    assert mapping.domain_members() == {
+        "store_bytes": ("installed", "plugin-revisions"),
+        "binding_history": ("package-lock.json",),
+        "lock_history": ("package-lock.json", "package-lock.json.lock"),
+    }
+    (layout.package_root / "unknown-state").write_bytes(b"unaccounted")
+    with pytest.raises(ValueError, match="unmapped members"):
+        resolve_coding_package_pre_b_store_members(layout)
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"), reason="Linux pre-fence lifecycle"
+)
+def test_coding_pre_b_lifecycle_mapping_covers_real_owner_state(
+    tmp_path: Path,
+) -> None:
+    layout = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
+        tmp_path / "session", cwd=tmp_path / "workspace"
+    )
+    lifecycle = build_coding_plugin_lifecycle(layout, startup_id="pre-b-inventory")
+    try:
+        lifecycle.reconcile_retirements()
+        lifecycle.complete_startup_recovery()
+    finally:
+        lifecycle.release_owned_process_startup_lease()
+    mapping = resolve_coding_lifecycle_pre_b_members(layout)
+    domains = mapping.domain_members()
+    assert set(domains) == {"desired_state", "enablement_state", "instance_state"}
+    assert {name for members in domains.values() for name in members} == {
+        path.name for path in layout.root.iterdir()
+    }
+    assert "desired-state.jsonl.lock" in domains["desired_state"]
+    assert "process-startups" in domains["instance_state"]
+    (layout.root / "unmapped-state.jsonl").write_bytes(b"unexpected")
+    with pytest.raises(ValueError, match="unmapped members"):
+        resolve_coding_lifecycle_pre_b_members(layout)
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"), reason="Linux pre-fence owner"
+)
+def test_coding_legacy_lifecycle_registers_before_state_and_rejects_fence(
+    tmp_path: Path,
+) -> None:
+    layout = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
+        tmp_path / "session", cwd=tmp_path / "workspace"
+    )
+    epoch = resolve_coding_package_epoch_layout(layout)
+    lifecycle = build_coding_plugin_lifecycle(
+        layout, startup_id="legacy-coding-runtime"
+    )
+    fences = PackageEpochFenceJournal(epoch.control_root / "epoch.jsonl")
+    owner = PackagePosixPreFenceRegistrationOwner(
+        epoch.authority_root, store_id=epoch.store_id, fences=fences
+    )
+    try:
+        with owner.exclusive_quiescence(store_id=epoch.store_id) as live:
+            assert len(live.active_registration_ids) == 1
+    finally:
+        lifecycle.release_owned_process_startup_lease()
+    with owner.exclusive_quiescence(store_id=epoch.store_id) as released:
+        assert released.active_registration_ids == ()
+
+    fences.publish(
+        PackageEpochFenceRequestV1.create(
+            store_id=epoch.store_id,
+            prior_fence=None,
+            legacy_root_identity="a" * 64,
+            fenced_root_identity="b" * 64,
+            namespace_id="c" * 64,
+            minimum_runtime_version="2.0.0",
+            minimum_runtime_protocol_epoch=2,
+            quiescence_receipt_id="d" * 64,
+            snapshot_receipt_id="e" * 64,
+            root_switch_receipt_id="f" * 64,
+        )
+    )
+    with pytest.raises(CodingPluginLifecycleError) as refused:
+        build_coding_plugin_lifecycle(layout, startup_id="legacy-coding-runtime")
+    assert refused.value.code == "package_runtime_epoch_unsupported"
+    with pytest.raises(CodingPluginLifecycleError) as management_refused:
+        build_coding_plugin_management_application(layout)
+    assert management_refused.value.code == "package_runtime_epoch_unsupported"
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"), reason="Linux pre-fence owner"
+)
+def test_coding_management_application_holds_pre_fence_registration(
+    tmp_path: Path,
+) -> None:
+    layout = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
+        tmp_path / "session", cwd=tmp_path / "workspace"
+    )
+    epoch = resolve_coding_package_epoch_layout(layout)
+    build_coding_plugin_management_application(layout)
+    owner = PackagePosixPreFenceRegistrationOwner(
+        epoch.authority_root,
+        store_id=epoch.store_id,
+        fences=PackageEpochFenceJournal(epoch.control_root / "epoch.jsonl"),
+    )
+    try:
+        with owner.exclusive_quiescence(store_id=epoch.store_id) as live:
+            assert len(live.active_registration_ids) == 1
+    finally:
+        plugin_lifecycle_module._release_process_startup_lease(
+            layout, startup_id=plugin_lifecycle_module._CODING_PLUGIN_RUNTIME_BOOT_ID
+        )
+
+
 def _copy_base(root: Path, name: str) -> Path:
     target = root / name
     shutil.copytree(coding_base_plugin_root(), target)
@@ -104,6 +243,83 @@ def _package_ref(plugin_id: str = "coding.base"):
         dependency_lock_digest="b" * 64,
         package_source_identity=f"embedded:{plugin_id}",
     )
+
+
+def test_product_management_writer_observes_reserved_package_revision(
+    tmp_path: Path,
+) -> None:
+    lifecycle = _lifecycle(tmp_path)
+    assert not lifecycle.gc_writer_epoch_ready()
+    lifecycle.prepare_gc_writer_epoch()
+    lifecycle.prepare_gc_writer_epoch()
+    assert lifecycle.gc_writer_epoch_ready()
+    project_coding_plugin_enablement_compatibility(lifecycle.layout)
+    key = lifecycle.installation_key("coding.base")
+    package = _package_ref()
+    for action, revision, desired_state, selected in (
+        ("install", 0, "installed_disabled", package),
+        ("remove", 1, "absent", None),
+    ):
+        lifecycle.management.submit(
+            PluginManagementCommandV1(
+                action=action,
+                mutation=PluginDesiredStateMutationV1(
+                    operation_id=f"product-gc-{action}",
+                    idempotency_key=f"product-gc-{action}",
+                    expected_inventory_revision=revision,
+                    installation_key=key,
+                    desired_state=desired_state,
+                    package_revision=selected,
+                    actor_id="test:operator",
+                    policy_revision="test-policy-v1",
+                    approval_reference="test",
+                ),
+            )
+        )
+    candidate = lifecycle.packages.gc_candidates()[0]
+    lifecycle._gc_reservations.reserve(
+        candidate,
+        lifecycle=lifecycle.packages,
+        operation_id="product-gc-reserve",
+        idempotency_key="product-gc-reserve",
+    )
+    application = build_coding_plugin_management_application(lifecycle.layout)
+    with pytest.raises(PluginLifecycleError) as caught:
+        application.commands.submit(
+            PluginManagementApplicationCommandV1(
+                correlation_id="product-gc-selection",
+                command=PluginManagementCommandV1(
+                    action="install",
+                    mutation=PluginDesiredStateMutationV1(
+                        operation_id="product-gc-reinstall",
+                        idempotency_key="product-gc-reinstall",
+                        expected_inventory_revision=2,
+                        installation_key=key,
+                        desired_state="installed_disabled",
+                        package_revision=package,
+                        actor_id="test:operator",
+                        policy_revision="test-policy-v1",
+                        approval_reference="test",
+                    ),
+                ),
+            )
+        )
+    assert caught.value.code == "plugin_package_gc_reserved"
+
+
+def test_product_gc_writer_epoch_requires_completed_startup_recovery(
+    tmp_path: Path,
+) -> None:
+    lifecycle = build_coding_plugin_lifecycle(
+        resolve_ephemeral_coding_plugin_lifecycle_state_layout(
+            tmp_path / "state", cwd=tmp_path / "workspace"
+        ),
+        startup_id="gc-epoch-unrecovered",
+    )
+    with pytest.raises(PluginPackageLifecycleError) as caught:
+        lifecycle.prepare_gc_writer_epoch()
+    assert caught.value.code == "plugin_package_recovery_incomplete"
+    assert not lifecycle.gc_writer_epoch_ready()
 
 
 _TEST_OWNER_CONTRIBUTIONS = (

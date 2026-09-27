@@ -3,9 +3,11 @@ from __future__ import annotations
 import asyncio
 import json
 import subprocess
+import sys
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Literal
 
 import pytest
@@ -224,13 +226,18 @@ def test_create_agent_session_uses_manager_header_as_agent_session_id(tmp_path) 
 
 def test_create_agent_session_activates_and_reuses_package_product_runtime(
     tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from typing import Any, cast
 
+    import loushang.coding.bootstrap as coding_bootstrap
+    from loushang.coding._resource_catalog_shadow import (
+        CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
+    )
     from loushang.coding.bootstrap import create_agent_session
     from loushang.coding.product_plan import CODING_PRODUCT_ID
     from loushang.coding.session_manager import SessionManager
-    from loushang.harness.resources.packages.product_runtime import (
+    from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeBindingV1,
     )
 
@@ -268,10 +275,20 @@ def test_create_agent_session_activates_and_reuses_package_product_runtime(
                 mode="enforced",
             )
 
+    def forbid_default_materializer(_manager: object) -> None:
+        raise AssertionError("Product runtime constructed a legacy materializer")
+
+    monkeypatch.setattr(
+        coding_bootstrap, "_default_package_materializer", forbid_default_materializer
+    )
     session = create_agent_session(
         session_manager=manager,
         model=_model(),
         package_product_runtime_factory=cast(Any, Factory()),
+        composition_set="coding-minimal",
+        resource_catalog_source_policy=(
+            CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY
+        ),
     )
     try:
         assert lifecycle.active
@@ -283,8 +300,260 @@ def test_create_agent_session_activates_and_reuses_package_product_runtime(
         assert session.package_product_lifecycle_mode == "enforced"
         assert session._package_controller.product_lifecycle is lifecycle
         assert session._package_controller.product_inventory is inventory
+        assert session._package_controller.get_package_materializer() is None
     finally:
         asyncio.run(session.dispose())
+
+
+def test_product_base_missing_selected_manifest_cannot_fall_back(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import loushang.coding.bootstrap as coding_bootstrap
+    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.control import ControlConfig, SettingsManager
+    from loushang.coding.session_manager import SessionManager
+    from loushang.harness.package_product.product_runtime import (
+        PackageProductRuntimeActivationError,
+        PackageProductRuntimeBindingV1,
+    )
+
+    project = tmp_path / "project"
+    project.mkdir()
+    manager = asyncio.run(
+        SessionManager.new(
+            session_dir=tmp_path / "sessions", cwd=str(project), persist=False
+        )
+    )
+    events: list[str] = []
+
+    class Lifecycle:
+        binding_id = "owner:coding-package"
+        active = False
+
+        def activate(self) -> None:
+            self.active = True
+
+    class Inventory:
+        binding_id = "owner:coding-package"
+
+    class Factory:
+        def create(self, _request):
+            events.append("product_factory")
+            return PackageProductRuntimeBindingV1(
+                product_id="coding",
+                lifecycle=Lifecycle(),  # type: ignore[arg-type]
+                inventory=Inventory(),  # type: ignore[arg-type]
+                mode="enforced",
+                on_dispose=lambda: events.append("product_dispose"),
+            )
+
+    def reject_legacy(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("Product startup reached the legacy Plugin path")
+
+    monkeypatch.setattr(
+        coding_bootstrap, "prepare_managed_coding_base_plugin_assembly", reject_legacy
+    )
+    monkeypatch.setattr(
+        coding_bootstrap, "_default_package_materializer", reject_legacy
+    )
+    with pytest.raises(PackageProductRuntimeActivationError) as failure:
+        create_agent_session(
+            session_manager=manager,
+            model=_model(),
+            services=create_services(
+                settings_manager=SettingsManager(
+                    ControlConfig(capabilities={"coding.lsp": "disabled"})
+                )
+            ),
+            package_product_runtime_factory=Factory(),  # type: ignore[arg-type]
+            composition_set="coding-standard",
+        )
+    assert failure.value.code == "package_product_manifest_reader_unavailable"
+    assert events == ["product_factory", "product_dispose"]
+
+
+@pytest.mark.parametrize("composition_set_id", (None, "coding-minimal"))
+def test_package_product_runtime_rejects_incompatible_resource_policy_before_effects(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    composition_set_id: str | None,
+) -> None:
+    import loushang.coding.bootstrap as coding_bootstrap
+    from loushang.coding._resource_catalog_shadow import (
+        CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
+        CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
+    )
+    from loushang.coding.bootstrap import create_agent_session
+    from loushang.coding.session_manager import SessionManager
+
+    project = tmp_path / "project"
+    project.mkdir()
+    manager = asyncio.run(
+        SessionManager.new(
+            session_dir=tmp_path / "sessions", cwd=str(project), persist=False
+        )
+    )
+    calls = {"legacy_assembly": 0, "factory": 0, "released": 0}
+
+    def legacy_assembly(*_args: object, **_kwargs: object) -> None:
+        calls["legacy_assembly"] += 1
+        raise AssertionError("legacy Plugin assembly was reached")
+
+    class Factory:
+        def create(self, _request: object) -> None:
+            calls["factory"] += 1
+            raise AssertionError("Product factory was reached before exclusion")
+
+        def dispose_unbound_runtime(self) -> None:
+            calls["released"] += 1
+
+    monkeypatch.setattr(
+        coding_bootstrap,
+        "prepare_managed_coding_base_plugin_assembly",
+        legacy_assembly,
+    )
+    with pytest.raises(RuntimeError, match="cannot coexist with legacy Plugin inputs"):
+        create_agent_session(
+            session_manager=manager,
+            model=_model(),
+            package_product_runtime_factory=Factory(),  # type: ignore[arg-type]
+            composition_set=composition_set_id,
+            resource_catalog_source_policy=(
+                CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY
+                if composition_set_id is None
+                else CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
+            ),
+        )
+    assert calls == {"legacy_assembly": 0, "factory": 0, "released": 1}
+
+
+@pytest.mark.parametrize("entrypoint", ("result", "from_services"))
+def test_package_product_runtime_releases_unbound_lease_on_entry_preflight_error(
+    monkeypatch: pytest.MonkeyPatch,
+    entrypoint: str,
+) -> None:
+    from typing import Any, cast
+
+    import loushang.coding.bootstrap as coding_bootstrap
+
+    releases: list[str] = []
+
+    class Factory:
+        def create(self, _request: object) -> None:
+            raise AssertionError("Product factory was reached before preflight")
+
+        def dispose_unbound_runtime(self) -> None:
+            releases.append("released")
+
+    def fail_preflight() -> None:
+        raise RuntimeError("preflight failed")
+
+    if entrypoint == "result":
+        monkeypatch.setattr(coding_bootstrap, "create_services", fail_preflight)
+        with pytest.raises(RuntimeError, match="preflight failed"):
+            coding_bootstrap.create_agent_session_result(
+                session_manager=cast(Any, object()),
+                package_product_runtime_factory=cast(Any, Factory()),
+            )
+    else:
+        agent_services = SimpleNamespace(
+            extension_runner=SimpleNamespace(get_flag_values=fail_preflight),
+            services=object(),
+        )
+        with pytest.raises(RuntimeError, match="preflight failed"):
+            coding_bootstrap.create_agent_session_from_services(
+                agent_services=cast(Any, agent_services),
+                session_manager=cast(Any, object()),
+                package_product_runtime_factory=cast(Any, Factory()),
+            )
+    assert releases == ["released"]
+
+
+def test_package_product_runtime_rejects_supplied_peer_materializer(
+    tmp_path: Path,
+) -> None:
+    from typing import Any, cast
+
+    from loushang.coding._resource_catalog_shadow import (
+        CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
+    )
+    from loushang.coding.bootstrap import create_agent_session
+    from loushang.coding.session_manager import SessionManager
+
+    project = tmp_path / "project"
+    project.mkdir()
+    manager = asyncio.run(
+        SessionManager.new(
+            session_dir=tmp_path / "sessions", cwd=str(project), persist=False
+        )
+    )
+
+    class Factory:
+        def create(self, _request: object) -> None:
+            raise AssertionError("Product factory saw a peer materializer")
+
+    with pytest.raises(RuntimeError, match="cannot coexist with legacy Plugin inputs"):
+        create_agent_session(
+            session_manager=manager,
+            model=_model(),
+            composition_set="coding-minimal",
+            resource_catalog_source_policy=(
+                CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY
+            ),
+            package_materializer=cast(Any, object()),
+            package_product_runtime_factory=cast(Any, Factory()),
+        )
+
+
+@pytest.mark.parametrize(
+    "configured_input", ("package_roots", "plugin_sources")
+)
+def test_package_product_runtime_rejects_configured_legacy_sources_before_effects(
+    tmp_path: Path,
+    configured_input: str,
+) -> None:
+    from loushang.coding._resource_catalog_shadow import (
+        CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
+    )
+    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.control import ControlConfig, SettingsManager
+    from loushang.coding.session_manager import SessionManager
+    from loushang.harness.resources.packages.source import PackageSourceConfig
+
+    project = tmp_path / "project"
+    project.mkdir()
+    manager = asyncio.run(
+        SessionManager.new(
+            session_dir=tmp_path / "sessions", cwd=str(project), persist=False
+        )
+    )
+    configured_value = (
+        (PackageSourceConfig(source=str(tmp_path / "package")),)
+        if configured_input == "package_sources"
+        else (str(tmp_path / "package"),)
+    )
+    services = create_services(
+        settings_manager=SettingsManager(
+            ControlConfig(**{configured_input: configured_value})  # type: ignore[arg-type]
+        )
+    )
+
+    class Factory:
+        def create(self, _request: object) -> None:
+            raise AssertionError("Product factory was reached before exclusion")
+
+    with pytest.raises(RuntimeError, match="cannot coexist with legacy Plugin inputs"):
+        create_agent_session(
+            session_manager=manager,
+            model=_model(),
+            services=services,
+            composition_set="coding-minimal",
+            resource_catalog_source_policy=(
+                CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY
+            ),
+            package_product_runtime_factory=Factory(),  # type: ignore[arg-type]
+        )
 
 
 def test_create_agent_session_keeps_runtime_approval_resolver(tmp_path) -> None:
@@ -754,6 +1023,181 @@ def test_base_assembly_failure_releases_ephemeral_startup_lease_and_root(
         assert (
             len(plugin_lifecycle_module._PROCESS_STARTUP_LEASES) == original_lease_count
         )
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"), reason="Linux pre-fence owner"
+)
+def test_default_base_materializer_is_not_constructed_after_package_fence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import loushang.coding.bootstrap as coding_bootstrap
+    from loushang.coding.bootstrap import create_agent_session, create_services
+    from loushang.coding.control import ControlConfig, SettingsManager
+    from loushang.coding.package_epoch_layout import resolve_coding_package_epoch_layout
+    from loushang.coding.session_manager import SessionManager
+    from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
+        PackageEpochFenceJournal,
+        PackageEpochFenceRequestV1,
+    )
+    from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
+        PackagePosixEpochCutoverError,
+    )
+
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    layout = plugin_lifecycle_module.resolve_coding_plugin_lifecycle_state_layout(
+        workspace
+    )
+    lifecycle = plugin_lifecycle_module.build_coding_plugin_lifecycle(layout)
+    lifecycle.release_owned_process_startup_lease()
+    epoch = resolve_coding_package_epoch_layout(layout)
+    PackageEpochFenceJournal(epoch.control_root / "epoch.jsonl").publish(
+        PackageEpochFenceRequestV1.create(
+            store_id=epoch.store_id,
+            prior_fence=None,
+            legacy_root_identity="a" * 64,
+            fenced_root_identity="b" * 64,
+            namespace_id="c" * 64,
+            minimum_runtime_version="2.0.0",
+            minimum_runtime_protocol_epoch=2,
+            quiescence_receipt_id="d" * 64,
+            snapshot_receipt_id="e" * 64,
+            root_switch_receipt_id="f" * 64,
+        )
+    )
+    default_base_materializers: list[Path] = []
+    original_materializer = coding_bootstrap.PackageMaterializer
+
+    def materializer_spy(**kwargs):
+        if Path(kwargs["install_root"]) == layout.package_install_root:
+            default_base_materializers.append(Path(kwargs["install_root"]))
+        return original_materializer(**kwargs)
+
+    monkeypatch.setattr(coding_bootstrap, "PackageMaterializer", materializer_spy)
+    manager = asyncio.run(
+        SessionManager.new(
+            session_dir=tmp_path / "sessions",
+            cwd=str(workspace),
+            persist=True,
+        )
+    )
+    with pytest.raises(PackagePosixEpochCutoverError) as refused:
+        create_agent_session(
+            session_manager=manager,
+            model=_model(),
+            services=create_services(
+                settings_manager=SettingsManager(
+                    ControlConfig(capabilities={"coding.lsp": "disabled"})
+                )
+            ),
+        )
+    assert refused.value.code == "package_epoch_cutover_identity_changed"
+    assert default_base_materializers == []
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"), reason="Linux Product runtime owner"
+)
+def test_standalone_runtime_fenced_default_refuses_without_legacy_fallback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import loushang.coding.bootstrap as coding_bootstrap
+    import loushang.coding.package_product_runtime as product_runtime
+    from loushang.coding._plugin_lifecycle import (
+        resolve_coding_plugin_lifecycle_state_layout,
+    )
+    from loushang.coding.bootstrap import create_agent_session_runtime, create_services
+    from loushang.coding.control import ControlConfig, SettingsManager
+    from loushang.coding.package_epoch_layout import resolve_coding_package_epoch_layout
+
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
+    epoch = resolve_coding_package_epoch_layout(layout)
+    epoch.control_root.mkdir(parents=True, mode=0o700)
+    (epoch.control_root / "epoch.jsonl").write_text("invalid B fence\n")
+    selected: list[str] = []
+
+    def refuse_product(*_args: object, **_kwargs: object) -> None:
+        selected.append("product")
+        raise ValueError("invalid B fence")
+
+    def reject_legacy(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("fenced standalone startup reached legacy materializer")
+
+    monkeypatch.setattr(
+        product_runtime, "open_coding_fenced_product_application_owner", refuse_product
+    )
+    monkeypatch.setattr(coding_bootstrap, "_default_package_materializer", reject_legacy)
+
+    async def scenario() -> None:
+        runtime = create_agent_session_runtime(
+            session_dir=tmp_path / "sessions",
+            model=_model(),
+            services=create_services(
+                settings_manager=SettingsManager(ControlConfig())
+            ),
+            persist=False,
+        )
+        try:
+            with pytest.raises(ValueError, match="invalid B fence"):
+                await runtime.create_session(cwd=str(workspace))
+            assert selected == ["product"]
+        finally:
+            await runtime.dispose_session_runtime()
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.skipif(
+    not sys.platform.startswith("linux"), reason="Linux Product runtime owner"
+)
+def test_direct_session_fenced_default_refuses_without_legacy_fallback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import loushang.coding.bootstrap as coding_bootstrap
+    import loushang.coding.package_product_runtime as product_runtime
+    from loushang.coding._plugin_lifecycle import (
+        resolve_coding_plugin_lifecycle_state_layout,
+    )
+    from loushang.coding.bootstrap import create_agent_session
+    from loushang.coding.package_epoch_layout import resolve_coding_package_epoch_layout
+    from loushang.coding.session_manager import SessionManager
+
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
+    epoch = resolve_coding_package_epoch_layout(layout)
+    epoch.control_root.mkdir(parents=True, mode=0o700)
+    (epoch.control_root / "epoch.jsonl").write_text("invalid B fence\n")
+    selected: list[str] = []
+
+    def refuse_product(*_args: object, **_kwargs: object) -> None:
+        selected.append("product")
+        raise ValueError("invalid B fence")
+
+    def reject_legacy(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("fenced direct startup reached legacy materializer")
+
+    monkeypatch.setattr(
+        product_runtime, "open_coding_fenced_product_application_owner", refuse_product
+    )
+    monkeypatch.setattr(coding_bootstrap, "_default_package_materializer", reject_legacy)
+    manager = asyncio.run(
+        SessionManager.new(
+            session_dir=tmp_path / "sessions", cwd=str(workspace), persist=False
+        )
+    )
+    with pytest.raises(ValueError, match="invalid B fence"):
+        create_agent_session(session_manager=manager, model=_model())
+    assert selected == ["product"]
 
 
 def test_catalog_default_publishes_base_tools_and_commands_as_owner_generations(

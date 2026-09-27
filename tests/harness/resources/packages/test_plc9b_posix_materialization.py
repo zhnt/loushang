@@ -1,35 +1,70 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 import loushang.harness.resources.packages.plugin_lifecycle.posix_materialization as posix_materialization
+from loushang.harness.plugin_management.package_gc_binding import (
+    PluginPackageGcBindingV1,
+    PluginPackageGcClaimV1,
+    _binding_id,
+)
+from loushang.harness.plugin_management.package_gc_reservation import (
+    PluginPackageGcDeletionStartV2,
+)
+from loushang.harness.plugin_management.package_gc_results import (
+    PluginPackageGcResultError,
+    PluginPackageGcResultJournal,
+)
+from loushang.harness.plugin_management.package_gc_target import (
+    PluginPackageGcTargetError,
+    resolve_plugin_package_gc_root_target,
+)
+from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 from loushang.harness.resources.packages.plugin_lifecycle.closure import (
     NormalizedPackageRequirementV1,
     ResolvedPackageRequirementV1,
     VerifiedClosurePlanNodeV2,
     VerifiedClosurePlanV2,
 )
+from loushang.harness.resources.packages.plugin_lifecycle.commit_admission import (
+    package_operation_fingerprint,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.commit_records import (
+    DependencyClosureLockV2,
     PluginRevisionRefV1,
     VerifiedArtifactRefV1,
+)
+from loushang.harness.resources.packages.plugin_lifecycle.committed_sets import (
+    PackageCommittedSetJournal,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.posix_materialization import (
     PackagePhysicalStagingError,
     PosixPackageDependencyMaterializationStore,
     PosixPackagePluginRootMaterializationStore,
 )
+from loushang.harness.resources.packages.plugin_lifecycle.retention_handoff import (
+    PackageDesiredStateCommitRequestV1,
+    _desired_request_identity,
+    _fingerprint,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.staging import (
     PackageArtifactStagingRequestV1,
     PackagePluginRootTargetV1,
 )
+from loushang.harness.resources.packages.plugin_lifecycle.store_gc import (
+    PackageStoreGcResultV1,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.store_settlements import (
+    PACKAGE_STORE_SETTLEMENT_JOURNAL_CODEC,
     PackageStoreSettlementJournal,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.transaction_pins import (
@@ -53,6 +88,578 @@ OPERATION_ID = "operation-posix-materialization"
 REQUEST_FINGERPRINT = "9" * 64
 CLASSIFICATION_FINGERPRINT = "8" * 64
 ENVIRONMENT_FINGERPRINT = "7" * 64
+
+
+def test_gc_root_target_requires_exact_handoff_set_and_physical_settlement(
+    tmp_path: Path,
+) -> None:
+    dependency_request, dependency_candidate, request, candidate, _, _ = (
+        _requests_and_candidates()
+    )
+    dependency_root = tmp_path / "dependency-store"
+    root = tmp_path / "root-store"
+    dependency_root.mkdir(mode=0o700)
+    root.mkdir(mode=0o700)
+    dependency_store = PosixPackageDependencyMaterializationStore(
+        dependency_root,
+        store_identity="dependency-store",
+        settlement_journal=PackageStoreSettlementJournal(
+            tmp_path / "dependency-settlements.jsonl"
+        ),
+    )
+    root_settlements = PackageStoreSettlementJournal(
+        tmp_path / "root-settlements.jsonl"
+    )
+    root_store = PosixPackagePluginRootMaterializationStore(
+        root,
+        store_identity="plugin-revision-store",
+        settlement_journal=root_settlements,
+    )
+    dependency_ref = dependency_store.stage_dependency(
+        dependency_request, dependency_candidate
+    ).stable_ref
+    root_ref = root_store.stage_root(request, candidate).stable_ref
+    assert isinstance(dependency_ref, VerifiedArtifactRefV1)
+    assert isinstance(root_ref, PluginRevisionRefV1)
+    plan = VerifiedClosurePlanV2.create(
+        operation_id=request.operation_id,
+        attempt_epoch=request.attempt_epoch,
+        root_node_id=request.node_id,
+        resolution_environment_fingerprint=ENVIRONMENT_FINGERPRINT,
+        nodes=(request.plan_node, dependency_request.plan_node),
+        max_depth=1,
+    )
+    assert plan.fingerprint == request.verified_plan_fingerprint
+    closure = DependencyClosureLockV2.create(
+        plan,
+        stable_refs={
+            request.node_id: root_ref,
+            dependency_request.node_id: dependency_ref,
+        },
+    )
+    committed_sets = PackageCommittedSetJournal(tmp_path / "committed-sets.jsonl")
+    committed = committed_sets.publish(
+        closure,
+        request_fingerprint=REQUEST_FINGERPRINT,
+        product_id="coding",
+        scope_id="workspace:test",
+        installation_id="installation-test",
+        plugin_id="plugin-test",
+        classification_fingerprint=CLASSIFICATION_FINGERPRINT,
+    )
+    command_id = "gc-target-install"
+    command_fingerprint = sha256(command_id.encode()).hexdigest()
+    operation_fingerprint = package_operation_fingerprint(
+        request.operation_id, REQUEST_FINGERPRINT
+    )
+    identity = _desired_request_identity(
+        command_id=command_id,
+        command_fingerprint=command_fingerprint,
+        expected_inventory_revision=0,
+        operation_id=request.operation_id,
+        operation_fingerprint=operation_fingerprint,
+        request_fingerprint=REQUEST_FINGERPRINT,
+        attempt_epoch=request.attempt_epoch,
+        product_id="coding",
+        scope_id="workspace:test",
+        installation_id="installation-test",
+        plugin_id="plugin-test",
+        committed_set_id=committed.set_id,
+        root_ref=root_ref,
+        request_version=1,
+    )
+    desired_request = PackageDesiredStateCommitRequestV1(
+        desired_request_id=_fingerprint(identity),
+        command_id=command_id,
+        command_fingerprint=command_fingerprint,
+        expected_inventory_revision=0,
+        operation_id=request.operation_id,
+        operation_fingerprint=operation_fingerprint,
+        request_fingerprint=REQUEST_FINGERPRINT,
+        attempt_epoch=request.attempt_epoch,
+        product_id="coding",
+        scope_id="workspace:test",
+        installation_id="installation-test",
+        plugin_id="plugin-test",
+        committed_set_id=committed.set_id,
+        root_ref=root_ref,
+    )
+    package_revision = PluginPackageRevisionRefV1(
+        plugin_id="plugin-test",
+        plugin_version=root_ref.version,
+        package_content_digest=root_ref.artifact_digest,
+        dependency_lock_digest=closure.lock_digest,
+        package_source_identity=request.plan_node.canonical_source_identity,
+    )
+    binding = PluginPackageGcBindingV1(
+        record_revision=1,
+        binding_id=_binding_id(desired_request, package_revision, 1),
+        request=desired_request,
+        package_revision=package_revision,
+        desired_transition_revision=1,
+    )
+    claim = PluginPackageGcClaimV1.create(
+        record_revision=1,
+        request=desired_request,
+        package_revision=package_revision,
+    )
+    sets = committed_sets.records()
+    settlements = root_settlements.records()
+    target = resolve_plugin_package_gc_root_target(
+        package_revision,
+        bindings=(binding,),
+        claims=(claim,),
+        committed_sets=sets,
+        settlements=settlements,
+    )
+    assert target.settlement_id == settlements[0].settlement_id
+    assert target.claim == claim
+
+    for evidence, expected_code in (
+        ({"bindings": ()}, "plugin_package_gc_binding_unavailable"),
+        ({"claims": ()}, "plugin_package_gc_claim_unavailable"),
+        ({"committed_sets": ()}, "plugin_package_gc_set_unavailable"),
+        ({"settlements": ()}, "plugin_package_gc_settlement_unavailable"),
+        (
+            {"settlements": (settlements[0], settlements[0])},
+            "plugin_package_gc_settlement_unavailable",
+        ),
+    ):
+        with pytest.raises(PluginPackageGcTargetError) as caught:
+            resolve_plugin_package_gc_root_target(
+                package_revision,
+                bindings=evidence.get("bindings", (binding,)),
+                claims=evidence.get("claims", (claim,)),
+                committed_sets=evidence.get("committed_sets", sets),
+                settlements=evidence.get("settlements", settlements),
+            )
+        assert caught.value.code == expected_code
+
+    mismatched = replace(package_revision, package_source_identity="other-source")
+    alias = PluginPackageGcBindingV1(
+        record_revision=2,
+        binding_id=_binding_id(desired_request, mismatched, 1),
+        request=desired_request,
+        package_revision=mismatched,
+        desired_transition_revision=1,
+    )
+    with pytest.raises(PluginPackageGcTargetError) as aliased:
+        resolve_plugin_package_gc_root_target(
+            package_revision,
+            bindings=(binding, alias),
+            claims=(claim,),
+            committed_sets=sets,
+            settlements=settlements,
+        )
+    assert aliased.value.code == "plugin_package_gc_root_aliased"
+    alias_command_id = "gc-target-pending-alias"
+    alias_fingerprint = sha256(alias_command_id.encode()).hexdigest()
+    alias_identity = _desired_request_identity(
+        command_id=alias_command_id,
+        command_fingerprint=alias_fingerprint,
+        expected_inventory_revision=1,
+        operation_id=request.operation_id,
+        operation_fingerprint=operation_fingerprint,
+        request_fingerprint=REQUEST_FINGERPRINT,
+        attempt_epoch=request.attempt_epoch,
+        product_id="coding",
+        scope_id="workspace:test",
+        installation_id="installation-test",
+        plugin_id="plugin-test",
+        committed_set_id=committed.set_id,
+        root_ref=root_ref,
+        request_version=1,
+    )
+    pending_request = replace(
+        desired_request,
+        desired_request_id=_fingerprint(alias_identity),
+        command_id=alias_command_id,
+        command_fingerprint=alias_fingerprint,
+        expected_inventory_revision=1,
+    )
+    pending_claim = PluginPackageGcClaimV1.create(
+        record_revision=2,
+        request=pending_request,
+        package_revision=mismatched,
+    )
+    with pytest.raises(PluginPackageGcTargetError) as pending_alias:
+        resolve_plugin_package_gc_root_target(
+            package_revision,
+            bindings=(binding,),
+            claims=(claim, pending_claim),
+            committed_sets=sets,
+            settlements=settlements,
+        )
+    assert pending_alias.value.code == "plugin_package_gc_root_aliased"
+    with pytest.raises(PluginPackageGcTargetError) as source_changed:
+        resolve_plugin_package_gc_root_target(
+            mismatched,
+            bindings=(alias,),
+            claims=(PluginPackageGcClaimV1.create(
+                record_revision=1,
+                request=desired_request,
+                package_revision=mismatched,
+            ),),
+            committed_sets=sets,
+            settlements=settlements,
+        )
+    assert source_changed.value.code == "plugin_package_gc_set_mismatch"
+
+
+def test_posix_store_gc_deletes_only_recorded_root_and_replays_absence(
+    tmp_path: Path,
+) -> None:
+    dependency_request, dependency_candidate, request, candidate, _, _ = (
+        _requests_and_candidates()
+    )
+    root = tmp_path / "store"
+    root.mkdir(mode=0o700)
+    settlements = PackageStoreSettlementJournal(tmp_path / "settlements.jsonl")
+    store = PosixPackagePluginRootMaterializationStore(
+        root,
+        store_identity="plugin-revision-store",
+        settlement_journal=settlements,
+    )
+    receipt = store.stage_root(request, candidate)
+    (settlement,) = settlements.records()
+    assert settlement.receipt == receipt
+
+    result = store._store.delete_settlement(settlement)
+    assert result.disposition == "deleted"
+    assert result.stable_ref_id == receipt.stable_ref.ref_id
+    assert not (root / settlement.final_name).exists()
+    with pytest.raises(PackagePhysicalStagingError):
+        store.read_root_file(
+            settlement, "root_plugin/__init__.py", max_bytes=4096
+        )
+    replay = store._store.delete_settlement(settlement)
+    assert replay.disposition == "already_absent"
+    assert settlements.is_tombstoned(receipt.stable_ref.ref_id)
+    marker = json.loads(settlements.path.read_text(encoding="utf-8").splitlines()[-1])
+    with pytest.raises(ValueError):
+        PACKAGE_STORE_SETTLEMENT_JOURNAL_CODEC.decode_record(marker)
+    with pytest.raises(PackagePhysicalStagingError):
+        store.stage_root(request, candidate)
+    restarted = PosixPackagePluginRootMaterializationStore(
+        root,
+        store_identity="plugin-revision-store",
+        settlement_journal=PackageStoreSettlementJournal(settlements.path),
+    )
+    with pytest.raises(PackagePhysicalStagingError):
+        restarted.stage_root(request, candidate)
+
+    dependency_root = tmp_path / "dependency-store"
+    dependency_root.mkdir(mode=0o700)
+    other_store = PosixPackageDependencyMaterializationStore(
+        dependency_root,
+        store_identity="dependency-store",
+        settlement_journal=PackageStoreSettlementJournal(settlements.path),
+    )
+    other_store.stage_dependency(dependency_request, dependency_candidate)
+    assert len(settlements.records()) == 2
+
+
+def test_posix_root_store_reads_only_live_exact_settlement_bytes(tmp_path: Path) -> None:
+    _, _, request, candidate, _, root_payloads = _requests_and_candidates()
+    root = tmp_path / "store"
+    root.mkdir(mode=0o700)
+    settlements = PackageStoreSettlementJournal(tmp_path / "settlements.jsonl")
+    store = PosixPackagePluginRootMaterializationStore(
+        root,
+        store_identity="plugin-revision-store",
+        settlement_journal=settlements,
+    )
+    store.stage_root(request, candidate)
+    (settlement,) = settlements.records()
+    logical_path = "root_plugin/__init__.py"
+
+    assert store.read_root_file(settlement, logical_path, max_bytes=4096) == root_payloads[
+        logical_path
+    ]
+    reopened = PosixPackagePluginRootMaterializationStore(
+        root,
+        store_identity="plugin-revision-store",
+        settlement_journal=PackageStoreSettlementJournal(settlements.path),
+    )
+    assert reopened.read_root_file(
+        settlement, logical_path, max_bytes=4096
+    ) == root_payloads[logical_path]
+    with pytest.raises(PackagePhysicalStagingError):
+        reopened.read_root_file(settlement, "../outside", max_bytes=4096)
+    with pytest.raises(PackagePhysicalStagingError):
+        reopened.read_root_file(settlement, logical_path, max_bytes=4)
+
+    published = root / settlement.final_name / logical_path
+    published.chmod(0o600)
+    published.write_bytes(b"tampered")
+    with pytest.raises(PackagePhysicalStagingError):
+        reopened.read_root_file(settlement, logical_path, max_bytes=4096)
+
+
+def test_posix_root_store_read_refuses_replaced_store_root(tmp_path: Path) -> None:
+    _, _, request, candidate, _, _ = _requests_and_candidates()
+    root = tmp_path / "store"
+    root.mkdir(mode=0o700)
+    settlements = PackageStoreSettlementJournal(tmp_path / "settlements.jsonl")
+    store = PosixPackagePluginRootMaterializationStore(
+        root,
+        store_identity="plugin-revision-store",
+        settlement_journal=settlements,
+    )
+    store.stage_root(request, candidate)
+    (settlement,) = settlements.records()
+    root.rename(tmp_path / "moved-store")
+    root.mkdir(mode=0o700)
+
+    with pytest.raises(PackagePhysicalStagingError) as refused:
+        store.read_root_file(
+            settlement, "root_plugin/__init__.py", max_bytes=4096
+        )
+    assert refused.value.code == "package_publication_root_untrusted"
+
+
+def test_posix_root_store_read_refuses_file_swap_after_tree_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, _, request, candidate, _, _ = _requests_and_candidates()
+    root = tmp_path / "store"
+    root.mkdir(mode=0o700)
+    settlements = PackageStoreSettlementJournal(tmp_path / "settlements.jsonl")
+    store = PosixPackagePluginRootMaterializationStore(
+        root,
+        store_identity="plugin-revision-store",
+        settlement_journal=settlements,
+    )
+    store.stage_root(request, candidate)
+    (settlement,) = settlements.records()
+    outside = tmp_path / "outside"
+    outside.write_bytes(b"outside-secret")
+    published = root / settlement.final_name / "root_plugin" / "__init__.py"
+    original = posix_materialization._validate_existing_tree
+
+    def swap_after_validation(*args: object, **kwargs: object):
+        result = original(*args, **kwargs)
+        published.parent.chmod(0o700)
+        published.unlink()
+        published.symlink_to(outside)
+        return result
+
+    monkeypatch.setattr(
+        posix_materialization, "_validate_existing_tree", swap_after_validation
+    )
+    with pytest.raises(PackagePhysicalStagingError) as refused:
+        store.read_root_file(
+            settlement, "root_plugin/__init__.py", max_bytes=4096
+        )
+    assert refused.value.code == "package_publication_collision"
+    assert outside.read_bytes() == b"outside-secret"
+
+
+def test_store_gc_result_debt_replays_and_success_is_terminal(tmp_path: Path) -> None:
+    _, _, request, candidate, _, _ = _requests_and_candidates()
+    root = tmp_path / "store"
+    root.mkdir(mode=0o700)
+    settlements = PackageStoreSettlementJournal(tmp_path / "settlements.jsonl")
+    store = PosixPackagePluginRootMaterializationStore(
+        root,
+        store_identity="plugin-revision-store",
+        settlement_journal=settlements,
+    )
+    store.stage_root(request, candidate)
+    (settlement,) = settlements.records()
+    start = PluginPackageGcDeletionStartV2(
+        journal_revision=1,
+        reservation_id="a" * 64,
+        operation_id="gc-delete-start",
+        idempotency_key="gc-delete-start-request",
+        target_settlement_ids=(settlement.settlement_id,),
+    )
+    journal = PluginPackageGcResultJournal(tmp_path / "gc-results.jsonl")
+    failed = journal.record(
+        start,
+        settlement=settlement,
+        operation_id="gc-attempt-1",
+        idempotency_key="gc-attempt-1-request",
+        error_code="store.transient_failure",
+    )
+    assert failed.disposition == "retryable_failure"
+    reopened = PluginPackageGcResultJournal(journal.path)
+    assert reopened.attempts(start) == (failed,)
+    with pytest.raises(PluginPackageGcResultError) as wrong_start:
+        reopened.attempts(replace(start, operation_id="different-deletion-start"))
+    assert wrong_start.value.code == "plugin_package_gc_result_conflict"
+    with pytest.raises(PluginPackageGcResultError) as reused_key:
+        reopened.record(
+            start,
+            settlement=settlement,
+            operation_id="gc-attempt-conflicting",
+            idempotency_key="gc-attempt-1-request",
+            error_code="store.other_failure",
+        )
+    assert reused_key.value.code == "plugin_package_gc_result_conflict"
+
+    store._store.delete_settlement(settlement)
+    result = store._store.delete_settlement(settlement)
+    assert result.disposition == "already_absent"
+    succeeded = reopened.record(
+        start,
+        settlement=settlement,
+        operation_id="gc-attempt-2",
+        idempotency_key="gc-attempt-2-request",
+        store_result=result,
+    )
+    assert succeeded.disposition == "succeeded"
+    assert PluginPackageGcResultJournal(journal.path).attempts(start) == (
+        failed,
+        succeeded,
+    )
+    assert reopened.record(
+        start,
+        settlement=settlement,
+        operation_id="gc-attempt-2",
+        idempotency_key="gc-attempt-2-request",
+        store_result=result,
+    ) == succeeded
+    with pytest.raises(PluginPackageGcResultError) as terminal:
+        reopened.record(
+            start,
+            settlement=settlement,
+            operation_id="gc-attempt-3",
+            idempotency_key="gc-attempt-3-request",
+            error_code="store.retry_after_success",
+        )
+    assert terminal.value.code == "plugin_package_gc_result_terminal"
+
+
+def test_store_gc_result_refuses_a_different_store_identity(tmp_path: Path) -> None:
+    _, _, request, candidate, _, _ = _requests_and_candidates()
+    root = tmp_path / "store"
+    root.mkdir(mode=0o700)
+    settlements = PackageStoreSettlementJournal(tmp_path / "settlements.jsonl")
+    store = PosixPackagePluginRootMaterializationStore(
+        root,
+        store_identity="plugin-revision-store",
+        settlement_journal=settlements,
+    )
+    store.stage_root(request, candidate)
+    (settlement,) = settlements.records()
+    start = PluginPackageGcDeletionStartV2(
+        journal_revision=1,
+        reservation_id="a" * 64,
+        operation_id="gc-delete-start",
+        idempotency_key="gc-delete-start-request",
+        target_settlement_ids=(settlement.settlement_id,),
+    )
+    other_store_result = PackageStoreGcResultV1.create(
+        SimpleNamespace(
+            settlement_id=settlement.settlement_id,
+            store_identity="other-store",
+            receipt=settlement.receipt,
+            tree_identity=settlement.tree_identity,
+        ),
+        disposition="deleted",
+    )
+    journal = PluginPackageGcResultJournal(tmp_path / "gc-results.jsonl")
+    with pytest.raises(PluginPackageGcResultError) as mismatch:
+        journal.record(
+            start,
+            settlement=settlement,
+            operation_id="gc-attempt-1",
+            idempotency_key="gc-attempt-1-request",
+            store_result=other_store_result,
+        )
+    assert mismatch.value.code == "plugin_package_gc_result_mismatch"
+    assert journal.attempts(start) == ()
+
+
+def test_posix_store_gc_refuses_replaced_tree_without_touching_outside(
+    tmp_path: Path,
+) -> None:
+    _, _, request, candidate, _, _ = _requests_and_candidates()
+    root = tmp_path / "store"
+    root.mkdir(mode=0o700)
+    settlements = PackageStoreSettlementJournal(tmp_path / "settlements.jsonl")
+    store = PosixPackagePluginRootMaterializationStore(
+        root,
+        store_identity="plugin-revision-store",
+        settlement_journal=settlements,
+    )
+    store.stage_root(request, candidate)
+    (settlement,) = settlements.records()
+    published = root / settlement.final_name
+    outside = tmp_path / "outside.txt"
+    outside.write_bytes(b"preserve")
+    published.chmod(0o700)
+    victim = published / settlement.file_identities[0].logical_path
+    victim.unlink()
+    victim.symlink_to(outside)
+
+    with pytest.raises(PackagePhysicalStagingError) as collision:
+        store._store.delete_settlement(settlement)
+    assert collision.value.retryable is False
+    assert outside.read_bytes() == b"preserve"
+    assert published.is_dir()
+    start = PluginPackageGcDeletionStartV2(
+        journal_revision=1,
+        reservation_id="a" * 64,
+        operation_id="gc-delete-start",
+        idempotency_key="gc-delete-start-request",
+        target_settlement_ids=(settlement.settlement_id,),
+    )
+    journal = PluginPackageGcResultJournal(tmp_path / "gc-results.jsonl")
+    debt = journal.record(
+        start,
+        settlement=settlement,
+        operation_id="gc-attempt-1",
+        idempotency_key="gc-attempt-1-request",
+        error_code=collision.value.code,
+        terminal=True,
+    )
+    assert debt.disposition == "terminal_failure"
+    assert PluginPackageGcResultJournal(journal.path).attempts(start) == (debt,)
+    with pytest.raises(PluginPackageGcResultError) as blocked:
+        journal.record(
+            start,
+            settlement=settlement,
+            operation_id="gc-attempt-2",
+            idempotency_key="gc-attempt-2-request",
+            error_code="store.retry_without_repair",
+        )
+    assert blocked.value.code == "plugin_package_gc_result_terminal"
+
+
+def test_posix_store_gc_retries_after_partial_file_removal(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, _, request, candidate, _, _ = _requests_and_candidates()
+    root = tmp_path / "store"
+    root.mkdir(mode=0o700)
+    settlements = PackageStoreSettlementJournal(tmp_path / "settlements.jsonl")
+    store = PosixPackagePluginRootMaterializationStore(
+        root,
+        store_identity="plugin-revision-store",
+        settlement_journal=settlements,
+    )
+    store.stage_root(request, candidate)
+    (settlement,) = settlements.records()
+    unlink = posix_materialization.os.unlink
+    failed = False
+
+    def fail_after_one_unlink(path: str, *, dir_fd: int) -> None:
+        nonlocal failed
+        unlink(path, dir_fd=dir_fd)
+        if not failed:
+            failed = True
+            raise OSError("injected partial deletion")
+
+    monkeypatch.setattr(posix_materialization.os, "unlink", fail_after_one_unlink)
+    with pytest.raises(PackagePhysicalStagingError):
+        store._store.delete_settlement(settlement)
+    monkeypatch.setattr(posix_materialization.os, "unlink", unlink)
+    assert failed
+    assert store._store.delete_settlement(settlement).disposition == "deleted"
+    assert not (root / settlement.final_name).exists()
 
 
 @dataclass

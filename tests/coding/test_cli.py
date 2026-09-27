@@ -1271,7 +1271,9 @@ def test_default_runtime_builder_declares_global_cwd_and_home_session_sources(
 
     home = tmp_path / "user-home"
     project = tmp_path / "project"
+    global_project = tmp_path / "global-project"
     project.mkdir()
+    global_project.mkdir()
     monkeypatch.setenv("LOUSHANG_HOME", str(home))
     runtime = default_runtime_builder(
         args=SimpleNamespace(no_tools=True, tools=(), no_session=False),
@@ -1312,7 +1314,13 @@ def test_default_runtime_builder_declares_global_cwd_and_home_session_sources(
             await manager.dispose_runtime_profile()
             return path
 
-        await seed(runtime.session_dir, "global-session", "/workspace/global")
+        global_session = await runtime.create_session(cwd=str(global_project))
+        await global_session.session_manager.append_message(
+            UserMessage(role="user", content="global-session", timestamp=1.0)
+        )
+        global_session_id = (
+            global_session.session_manager.get_header().conversation_id
+        )
         cwd_file = await seed(
             source_roots["cwd"],
             "cwd-session",
@@ -1326,7 +1334,7 @@ def test_default_runtime_builder_declares_global_cwd_and_home_session_sources(
             for summary in summaries
             if summary.discovery is not None
         } == {
-            "global-session": "global",
+            global_session_id: "global",
             "cwd-session": "cwd",
             "home-session": "home",
         }
@@ -1345,7 +1353,6 @@ def test_default_runtime_builder_declares_global_cwd_and_home_session_sources(
             )
         )
         assert {item.target.opaque_id for item in page.items} == {
-            "global-session",
             "cwd-session",
             "home-session",
         }
@@ -1651,33 +1658,41 @@ def test_default_runtime_builder_rebuilds_project_bound_services_for_session_cwd
         tool_registry=registry,
     )
 
-    first = asyncio.run(runtime.create_session(cwd=str(project_a)))
-    second = asyncio.run(runtime.create_session(cwd=str(project_b)))
+    async def scenario() -> None:
+        try:
+            first = await runtime.create_session(cwd=str(project_a))
+            second = await runtime.create_session(cwd=str(project_b))
 
-    assert first.settings_manager is not second.settings_manager
-    assert first.resource_loader is not second.resource_loader
-    assert second.cwd_bound_services_audit.ok is True
-    assert "Project B guidance" in second.agent.system_prompt
-    assert "## Multi-agent collaboration" in second.agent.system_prompt
-    assert AGENT_DELEGATE_TOOL_NAME not in second.get_active_tool_names()
-    assert set(MULTIAGENT_TOOL_NAMES).issubset(second.get_active_tool_names())
-    assert not set(MULTIAGENT_TOOL_NAMES).intersection(
-        definition.name for definition in registry.list_definitions()
-    )
-    assert AGENT_DELEGATE_TOOL_NAME not in {
-        definition.name for definition in registry.list_definitions()
-    }
-    first_tools = {definition.name: definition for definition in first.get_all_tools()}
-    second_tools = {
-        definition.name: definition for definition in second.get_all_tools()
-    }
-    assert first_tools["spawn_agent"] is not second_tools["spawn_agent"]
+            assert first.settings_manager is not second.settings_manager
+            assert first.resource_loader is not second.resource_loader
+            assert second.cwd_bound_services_audit.ok is True
+            assert "Project B guidance" in second.agent.system_prompt
+            assert "## Multi-agent collaboration" in second.agent.system_prompt
+            assert AGENT_DELEGATE_TOOL_NAME not in second.get_active_tool_names()
+            assert set(MULTIAGENT_TOOL_NAMES).issubset(second.get_active_tool_names())
+            assert not set(MULTIAGENT_TOOL_NAMES).intersection(
+                definition.name for definition in registry.list_definitions()
+            )
+            assert AGENT_DELEGATE_TOOL_NAME not in {
+                definition.name for definition in registry.list_definitions()
+            }
+            first_tools = {
+                definition.name: definition for definition in first.get_all_tools()
+            }
+            second_tools = {
+                definition.name: definition for definition in second.get_all_tools()
+            }
+            assert first_tools["spawn_agent"] is not second_tools["spawn_agent"]
+        finally:
+            await runtime.dispose_session_runtime()
+
+    asyncio.run(scenario())
 
 
 def test_cwd_bound_services_factory_uses_sdk_services_creation(
     tmp_path, monkeypatch
 ) -> None:
-    import loushang.coding.cli.__main__ as cli_main
+    import loushang.coding.cli.application as cli_main
     from loushang.coding.bootstrap import create_services
     from loushang.harness.cli import cwd_bound_services_factory
 
@@ -1881,7 +1896,7 @@ def test_run_cli_shares_interactive_approval_resolver_with_tools_and_runtime(
     tmp_path,
     monkeypatch,
 ) -> None:
-    from loushang.coding.cli import __main__ as cli_main
+    from loushang.coding.cli import application as cli_main
     from loushang.harness.approval import InteractiveApprovalResolver
     from loushang.harness.tools.workspace.registry import (
         WorkspaceToolRegistry as ToolRegistry,
@@ -1962,7 +1977,7 @@ def test_cli_base_tool_owner_uses_settings_without_direct_registry_publication(
 
     import loushang.coding._base_plugin_owners as base_owners
     from loushang.coding.bootstrap import create_agent_session, create_services
-    from loushang.coding.cli import __main__ as cli_main
+    from loushang.coding.cli import application as cli_main
     from loushang.coding.control import ControlConfig, SettingsManager, ToolSettings
     from loushang.coding.session_manager import SessionManager
 
@@ -2020,7 +2035,7 @@ def test_cli_policy_settings_bind_to_an_explicit_execution_scope(
     tmp_path,
 ) -> None:
     from loushang.coding.bootstrap import create_agent_session, create_services
-    from loushang.coding.cli import __main__ as cli_main
+    from loushang.coding.cli import application as cli_main
     from loushang.coding.control import ControlConfig, SettingsManager, ToolSettings
     from loushang.coding.session_manager import SessionManager
     from loushang.harness.approval import InteractiveApprovalResolver
@@ -6758,7 +6773,7 @@ def test_run_cli_bare_resume_can_request_user_global_session_listing(
     tmp_path,
     monkeypatch,
 ) -> None:
-    from loushang.coding.cli import __main__ as cli_main
+    from loushang.coding.cli import application as cli_main
 
     runtime = FakeRuntime(FakeSession("placeholder"))
     bindings: list[dict[str, object]] = []
@@ -6811,7 +6826,7 @@ def test_run_cli_bare_resume_awaits_configured_continuity_composition(
     tmp_path,
     monkeypatch,
 ) -> None:
-    from loushang.coding.cli import __main__ as cli_main
+    from loushang.coding.cli import application as cli_main
 
     runtime = FakeRuntime(FakeSession("placeholder"))
     services = _fake_services(plugin_sources=("plugins/continuity",))
@@ -6870,7 +6885,7 @@ def test_run_cli_bare_resume_retries_partial_continuity_cleanup_on_bind_failure(
     tmp_path,
     monkeypatch,
 ) -> None:
-    from loushang.coding.cli import __main__ as cli_main
+    from loushang.coding.cli import application as cli_main
     from loushang.coding.continuity_bootstrap import (
         CodingContinuityBootstrapError,
     )
@@ -6916,7 +6931,7 @@ def test_run_cli_bare_resume_activates_selection_before_starting_main_tui(
     tmp_path,
     monkeypatch,
 ) -> None:
-    from loushang.coding.cli import __main__ as cli_main
+    from loushang.coding.cli import application as cli_main
     from loushang.harness.continuity import (
         CallbackPreparedActivationLease,
         ContinuityTarget,
@@ -8793,6 +8808,86 @@ def test_run_cli_lists_plugins_as_tsv(
         f"debug-pack\t1.0.0\t{plugin_root.resolve()}\tunknown\n"
     )
     assert stderr.getvalue() == ""
+
+
+def test_run_cli_lists_pending_plugin_operation_without_recovery(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from loushang.coding._plugin_lifecycle import (
+        resolve_coding_plugin_lifecycle_state_layout,
+    )
+    from loushang.coding.cli.__main__ import run_cli
+    from loushang.harness.plugin_management import (
+        PluginDesiredStateMutationV1,
+        PluginInstallationKeyV1,
+        PluginManagementCommandV1,
+        PluginManagementOperationEventV1,
+        PluginPackageRevisionRefV1,
+    )
+
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
+    layout.root.mkdir(parents=True)
+    package = PluginPackageRevisionRefV1(
+        plugin_id="pending-pack",
+        plugin_version="1",
+        package_content_digest="1" * 64,
+        dependency_lock_digest="2" * 64,
+        package_source_identity="local:/plugins/pending-pack",
+    )
+    key = PluginInstallationKeyV1(
+        product_id="coding",
+        installation_scope="workspace",
+        scope_id=layout.scope_id,
+        plugin_id="pending-pack",
+    )
+    command = PluginManagementCommandV1(
+        action="install",
+        mutation=PluginDesiredStateMutationV1(
+            operation_id="pending-install",
+            idempotency_key="pending-install",
+            expected_inventory_revision=0,
+            installation_key=key,
+            desired_state="installed_disabled",
+            package_revision=package,
+            actor_id="operator",
+            policy_revision="test",
+        ),
+    )
+    accepted = PluginManagementOperationEventV1.accepted(
+        journal_revision=1, command=command
+    )
+    before = (
+        json.dumps(accepted.to_dict(), ensure_ascii=False, sort_keys=True) + "\n"
+    ).encode()
+    layout.management_operations.write_bytes(before)
+    stdout = StringIO()
+    stderr = StringIO()
+
+    async def scenario() -> None:
+        assert (
+            await run_cli(
+                ["--list-plugins", "--list-plugins-format", "json"],
+                stdin=StringIO(""),
+                stdout=stdout,
+                stderr=stderr,
+                cwd=workspace,
+                services=_fake_services(),
+                runtime_builder=lambda **kwargs: FakeRuntime(FakeSession("session-1")),
+            )
+            == 0
+        )
+
+    asyncio.run(scenario())
+
+    assert layout.management_operations.read_bytes() == before
+    assert not layout.desired_state.exists()
+    assert stderr.getvalue() == ""
+    [record] = json.loads(stdout.getvalue())
+    assert record["management"]["operations"][0]["status"] == "accepted"
 
 
 def test_run_cli_lists_disabled_plugins_as_tsv(

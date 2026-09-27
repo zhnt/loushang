@@ -9,6 +9,71 @@
   [Plugin Lifecycle PLC9.0 Baseline](plugin-lifecycle-plc9-baseline.md).
 - PLC9B.0 refinement:
   [Safe Package Boundary Contract](plugin-lifecycle-plc9b-contract.md).
+- PLC9D1 refinement:
+  [Package GC Operator Projection Contract](plugin-lifecycle-plc9d1-contract.md)
+  adds an internal all-revision read model over existing retention evidence.
+  It grants no Store deletion or GC reservation authority.
+- PLC9D2 refinement:
+  [Dark Package GC Reservation Contract](plugin-lifecycle-plc9d2-contract.md)
+  adds a durable, opt-in reference-writer fence. D3a composes its gate in
+  Coding, but D2 itself grants no Store deletion authority.
+- PLC9D3a refinement:
+  [Writer Fence And Store Deletion Primitive](plugin-lifecycle-plc9d3a-contract.md)
+  adds an explicit downgrade seal, irreversible reservation start, a durable
+  handoff crosswalk, and dark Store-owned rooted deletion primitives. It does
+  not add a Product GC route or a durable deletion result/debt receipt.
+- PLC9D3b refinement:
+  [Store GC Re-publication Fence](plugin-lifecycle-plc9d3b-contract.md)
+  adds a Store-owned exact-ref tombstone before rooted deletion. Store replay
+  excludes previous codecs and refuses re-staging, but no Product GC command
+  or settled result/debt receipt exists.
+- PLC9D3c refinement:
+  [Exact Root GC Target Resolution](plugin-lifecycle-plc9d3c-contract.md)
+  joins a durable precommit claim, confirmed Product handoff, committed set,
+  and exact Store settlement only when identities and aliases are proven. It
+  is a read-only checker, not an atomic capture or deletion authority. The
+  internal claim audit distinguishes pending, failed, and missing-binding
+  debt but has no release capability.
+- PLC9D3d refinement:
+  [Committed-Set Root Ref Fence](plugin-lifecycle-plc9d3d-contract.md)
+  adds a Package-owner tombstone for one exact committed set/root ref and
+  excludes previous codecs. The future executor must sequence it after a
+  Product deletion start and before the Store tombstone.
+- PLC9D3e refinement:
+  [Durable GC Result And Retry Debt](plugin-lifecycle-plc9d3e-contract.md)
+  adds a journal for exact-start Store results, retryable errors, and
+  non-retryable Store collisions, with exact-settlement result matching; no
+  coordinator was activated by this slice.
+- PLC9D3f/D3g refinement:
+  [Internal Root GC Execution](plugin-lifecycle-plc9d3f-contract.md) and
+  [Explicit Product Root GC Command](plugin-lifecycle-plc9d3g-contract.md)
+  join the exact candidate, reservation, root Store deletion, and durable
+  result in a POSIX-tested Product owner graph. The command is explicitly
+  composed; no default management or transport route selects it.
+- PLC9D3h refinement:
+  [Root GC Result Projection](plugin-lifecycle-plc9d3h-contract.md) joins
+  active reservations, exact Store settlements, result attempts, and both
+  root tombstones. It refuses to project success if their evidence diverges.
+- PLC9D3i refinement:
+  [Fenced Product Root GC Composition](plugin-lifecycle-plc9d3i-contract.md)
+  binds the real B Product owners and exact POSIX Store behind an explicit
+  offline, no-active-Session gate. No default transport route selects it.
+- PLC9D3j refinement:
+  [Offline Root GC Command](plugin-lifecycle-plc9d3j-contract.md) selects
+  that owner through a declared POSIX operator CLI with separate prepare,
+  candidate/status, exact delete, and durable-start retry actions.
+- PLC9D3k refinement:
+  [Private-Data Confirmation And Backup Projection Seams](plugin-lifecycle-plc9d3k-contract.md)
+  adds separately authorized domain delegation and a conditional backup-owner
+  read projection. Neither production data nor backup owner is bound.
+- PLC9D3l refinement:
+  [Durable Private-Data Confirmation Evidence](plugin-lifecycle-plc9d3l-contract.md)
+  adds replayable exact-plan confirmation records for the D3k authority Port.
+  No Product operator command or real data-domain owner is bound.
+- PLC9D3m refinement:
+  [Cutover Backup Status Projection](plugin-lifecycle-plc9d3m-contract.md)
+  verifies a real pre-B workspace snapshot under the current Product fence.
+  This workspace evidence cannot stand in for Plugin-level backup retention.
 - PLC9B1 refinement: the dark internal Owner Kernel now supplies versioned
   inert records, classification, journal CAS, retry/cancel/status, and disabled
   refusal. It has no production composition or artifact capability; all
@@ -360,6 +425,41 @@
   guards, while Windows run `33709473605`/artifact `9876434660` executed 34
   native component tests and all 15 Windows manifest nodes. Every retained
   PLC9B report recorded zero skips, failures, and errors.
+- PLC9B Product transaction candidate:
+  `resources/packages/product_transaction.py` composes the existing closure,
+  transaction-pin, staging-set, commit, and Product handoff owners behind the
+  B5 router. Local Linux-native tests send each of the five transport
+  provenances through a real rooted Store, durable Package owner, and desired
+  state ledger. A route-bound wheel execution factory derives operation,
+  attempt, filename, and environment evidence for each request; unsupported
+  non-wheel Sources receive a durable refusal before Source or Store access.
+  Product issues the designated root target from exact classification and a
+  stable Product/scope/Plugin Installation identity, then projects the
+  installable revision from the exact
+  committed-set root and refuses a handoff with a changed scope. The Product
+  router requires a committed-handoff capability at
+  composition, and committed replay completes a handoff interrupted before its
+  first journal event. An admitted startup recovery can also scan durable
+  committed requests and complete that pre-journal handoff under the shared
+  epoch guard before activation. Ordinary startup recovery now also runs only
+  after a preflight epoch admission and under that guard, with a second
+  admission check before activation; its Product factory binding is still pending.
+  A Linux rooted runtime-lease registry candidate now journals registration,
+  release, and explicit orphan repair while holding per-lease OS liveness locks.
+  Its complete active snapshot can feed the existing runtime-admission owner;
+  the rooted Product guard shares its epoch coordination lock. An exclusive
+  runtime-quiescence scope keeps the complete live set stable through a cutover
+  attempt and refuses orphaned evidence, but does not claim pre-fence process
+  quiescence. A POSIX cutover coordination candidate now combines that scope
+  with a mandatory Product-owned pre-fence launch barrier; a native cutover
+  refuses an active old-process registration before asking for a snapshot.
+  The concrete pre-fence owner, real backup snapshot owner, Coding runtime
+  registration, Product factory ownership of the admitted root/guard, and a
+  Windows-native lease owner remain pending.
+  A direct-materializer route and a changed execution
+  identity reach neither Source nor Store. This is not a Coding production
+  cutover: no Windows native transaction acceptance exists, and the legacy
+  materializer callers listed below remain live.
 - PLC9C1--PLC9C4 implementation candidate:
   [Local Worker Boundary](plugin-lifecycle-plc9c0-baseline.md) retains the
   accepted threat model and implements the additive declaration topology,
@@ -385,7 +485,13 @@ implemented.
 | Instance runtime | `src/loushang/harness/plugin_management/instance_runtime.py::PluginInstanceRuntimeLedger` | Durable Instance activation, lease-family, drain, revocation, and retirement state | Retain; do not replace with Worker/process state |
 | Security retirement acceptance | `src/loushang/harness/plugin_management/security_acceptance.py::PluginInstanceSecurityRetirementJournal` | Durable acceptance evidence for security retirement | Retain; keep distinct from graceful retirement and generic management auth |
 | Package retention and cleanup | `src/loushang/harness/plugin_management/package_lifecycle.py::PluginPackageLifecycleLedger` | Durable pins, cleanup leases/attempts/repair decisions, recovery barrier, retention snapshots, and GC candidates | Retain as lifecycle evidence; PLC9D must add deletion execution/result without weakening candidate recheck |
+| Dark GC reservation and reference fence | `src/loushang/harness/plugin_management/package_gc_reservation.py::PluginPackageGcReservationJournal` and `src/loushang/harness/plugin_management/gc_fence.py::PluginPackageGcReferenceGatePort` | PLC9D2 journals exact reservation/cancellation, replays active fences, and guards opt-in desired/Instance/Package reference writers in one lock order | Retain dark; D3 needs Product-wide writer binding and downgrade exclusion before Store-owned rooted deletion; a reservation alone is not authorization |
 | Coding Product composition | `src/loushang/coding/_plugin_lifecycle.py::CodingPluginLifecycle` | Product adapter composes the generic ledgers under one workspace identity and coordination lock | Retain as an outer Product adapter until common application ports replace Product-specific call sites; it must not become a second generic owner |
+| Coding fresh B cutover and builtin bootstrap | `src/loushang/coding/package_pre_b_snapshot.py::cutover_and_bootstrap_coding_package_product`, `src/loushang/coding/package_product_runtime.py::bootstrap_coding_builtin_product_plugins`, `src/loushang/harness/package_product/product_local_wheel_runtime.py::PosixLocalWheelProductSessionOwner.settled_install_command_id`, and `src/loushang/coding/cli/package_cutover.py::main` | Declared offline `loushang-package-cutover` command prepares private roots, fences a fresh workspace, then installs and enables the three checked-in Plugins through the real Product transaction; retry reads the Product-owned settled handoff and resumes an interrupted enable only when its own install is still the latest desired transition. A fenced default Session routes five Package actions through the Product from Session, CLI, and RPC; synchronous uninstall also cannot use the legacy fallback | Retain as a fresh-workspace POSIX slice only. Any pre-B Plugin member or legacy Plugin/Package setting requires explicit adoption or migration; operator disable/remove is not overwritten. Default Session only reopens an existing fence, and Windows activation remains unproven |
+| Coding cutover backup status | `src/loushang/coding/package_cutover_backup.py::inspect_coding_package_cutover_backup` | D3m reopens the exact Product fence and verifies its real pre-B workspace snapshot owner; pathless `--backup-status` reports retained or unknown with expiry unknown | Do not interpret this workspace snapshot as per-Installation Plugin backup retention or as permission to expire/delete it |
+| Coding pre-B Source snapshot | `src/loushang/coding/package_source_snapshot.py` | Includes the legacy `disabled_plugins` settings field in an authenticated offline snapshot; it is evidence, not B Product selection | Retain as restore/adoption input; never infer a B desired Installation or enablement change from the snapshot alone |
+| Coding legacy migration foundation | `src/loushang/coding/package_legacy_classification.py`, `src/loushang/coding/package_legacy_snapshot_member.py`, `src/loushang/coding/package_legacy_local_wheel.py`, `src/loushang/coding/package_legacy_binding_catalog.py`, and `src/loushang/coding/package_legacy_review.py` | Classifies scoped legacy `disabled_plugins` and Source settings, verifies first-B snapshot members and old desired state, reacquires exact local Source bytes, and prepares an inert review; the local Wheel reacquisition uses the existing revision-store verifier | Retain as Product-internal evidence only; no operator approval or legacy Product installation entrypoint is bound, and fresh cutover still refuses migration inputs |
+| Coding B Product revision selection | `src/loushang/coding/package_product_revisions.py` | Checks built-in Plugin `manifest.enabled` against the selected B Product revision and mount policy | Retain as a selected-revision check; a manifest flag alone cannot replace Product desired-state authority |
 | Management application command adapter | `src/loushang/harness/plugin_management/application.py::PluginManagementCommandApplication` | A1-1 preserves correlation around the durable operation identity and delegates every mutation to `PluginManagementService` | Retain as the transport-neutral command boundary; transports cannot import the service or desired-state ledger directly |
 | Management query projector | `src/loushang/harness/plugin_management/application.py::PluginManagementReadModelProjector` | A1-1 joins independently revisioned desired, operation, migration, Source, Instance, Package, and retirement snapshots without persisting another clock | Retain as the common read boundary; optional owners remain explicitly unsupported/unknown and forward/reverse skew remains observable |
 | Source projection snapshot | `src/loushang/harness/plugin_management/application.py::PluginManagementSourceSnapshotV1` | A1-1 describes source identity, availability, version, and manifest install default as inert input facts | Retain behind a Product Source adapter; availability and install default never become live desired-selection writers |
@@ -394,6 +500,9 @@ implemented.
 | Legacy compatibility projection | `src/loushang/harness/plugin_management/enablement_migration.py::PluginEnablementCompatibilityProjector` | A1-2 derives legacy disabled ids from canonical desired snapshots plus migration receipts | Temporary retain; callers may consume it for downgrade compatibility but cannot mutate it as peer state |
 | Coding compatibility writer | `src/loushang/coding/plugin_enablement_compatibility.py::CodingPluginEnablementCompatibilityWriter` | A1-3 pins the private root with a POSIX no-follow directory fd or a Windows identity-checked root descriptor; Windows opens every coordination/owner lock and journal relative to that descriptor through `NtCreateFile`, then both platforms acquire common coordination, migration transaction, desired journal, and migration journal locks in fixed order; it treats only newline-terminated records as committed before submitting a monotonic typed projection through the single Product registry authority, while an absent state root remains absent | Temporary Product-owned downgrade coordinator; rooted child I/O prevents root/ancestor namespace redirection, the registry aggregates workspace projections without holding its lock across config I/O, the settings owner atomically reloads/preserves/publishes/verifies, an incomplete crash tail remains for canonical owner repair, partial publication is repaired, and canonical desired state is never rolled back |
 | Coding migration composition | `src/loushang/coding/_plugin_lifecycle.py::build_coding_plugin_lifecycle` | A1-2 binds the generic journal under the private workspace lifecycle root and checks the epoch fence before management recovery; A1-3 base, Capability, and Continuity paths import exact legacy inputs before mount | Retain as Product composition; `build_coding_plugin_management_application` and `project_coding_plugin_enablement_compatibility` keep durable owner construction out of transport adapters |
+| Coding fresh B Product state | `src/loushang/coding/package_product_runtime.py::open_coding_package_product_state` | Opens a distinct desired-state ledger and management service only after the Store epoch is fenced | Retain as Product-owned B composition; command mutations still flow through the management service |
+| Coding pre-B Source snapshot | `src/loushang/coding/package_source_snapshot.py` | Includes the legacy `disabled_plugins` settings field in an authenticated offline snapshot | Retain as restore/adoption input; never infer a B desired Installation or enablement change from the snapshot alone |
+| Coding B Product revision selection | `src/loushang/coding/package_product_revisions.py` | Checks built-in `manifest.enabled` against the selected Product revision and mount policy | Retain as a selected-revision check; a manifest flag alone cannot replace Product desired-state authority |
 | Coding configured Source projection | `src/loushang/coding/plugin_management_cli.py::CodingConfiguredPluginSourceProjection` | A1-3 projects configured Source facts relative to the expanded workspace path | Retain as an inert Product query adapter; it may inspect configured Sources but cannot construct or mutate a durable lifecycle ledger |
 | Coding management CLI composition | `src/loushang/coding/plugin_management_cli.py::build_coding_plugin_management_cli_binding` | A1-3 composes common command/query ports and invokes the Product-owned compatibility reconciler before returning the transport binding | Retain as Product composition; command admission requires a common projected migration receipt |
 | Coding base migration caller | `src/loushang/coding/_base_plugin.py::prepare_managed_coding_base_plugin_assembly` | A1-3 imports the base manifest default and legacy disable input before mount; an existing desired history wins | Retain during migration; delete the legacy input only after PLC9E finalization evidence |
@@ -418,7 +527,7 @@ compatibility rather than silently widening the v1 wire union.
 | Session activation dependency | `src/loushang/harness/session/bootstrap_activation.py::standard_agent_session_activation_plan` | Treats `disabled_plugins` as a Resource-root and Extension activation input | Delete this dependency after those consumers read the desired-state projection |
 | Package/Resource projection chain | `src/loushang/harness/resources/packages/roots.py`, `src/loushang/harness/resources/packages/catalog.py`, `src/loushang/harness/resources/packages/projection.py`, and `src/loushang/harness/resources/packages/session.py` | Threads `disabled_plugins` through package catalog/root resolution and derives enabled mounts/entries | PLC9A migrates selection to exact desired revisions; retain Package/Resource projection while deleting the legacy veto input |
 | Coding Continuity compatibility caller | `src/loushang/coding/continuity_bootstrap.py::bind_coding_configured_continuity` | A1-3 reads legacy `disabled_plugins` only as one-time migration input, resolves tombstones by canonical Source identity even without a live binding, reconciles before fingerprint/empty-source/idempotent returns, maps early compatibility failures into the stable bootstrap error/status contract, restores the last ready status when a same-fingerprint retry reuses a healthy composition, and reconciles again after new migration or desired-state changes | Retain the migration input through the compatibility window; never reinspect an absent tombstone and delete the field only at PLC9E after finalization evidence |
-| Coding package-list fallback | `src/loushang/coding/cli/__main__.py::_run_list_packages` | Passes settings `disabled_plugins` into legacy catalog projection when the session query is unavailable | Delete the fallback after the common query port is mandatory and covered by startup diagnostics |
+| Coding package-list fallback | `src/loushang/coding/cli/application.py::_run_list_packages` | Passes settings `disabled_plugins` into legacy catalog projection when the session query is unavailable | Delete the fallback after the common query port is mandatory and covered by startup diagnostics |
 | Settings disable list | `src/loushang/harness/resources/plugins/authority.py::PluginResolutionAuthority.project_package` | Combines `source.enabled` with settings `disabled_plugins` | One-time migration to desired state; delete as runtime-selection input only after replay-safe migration proves explicit disabled/removed state is preserved |
 | Resolver projection veto | `src/loushang/harness/resources/plugins/resolver.py::PluginResolver.project_package` | Computes effective enabled from source and manifest flags | Retain inert descriptor projection only after it stops deciding runtime selection |
 | Preflight veto | `src/loushang/harness/resources/plugins/selection.py::PluginSelectionResolver.preflight` | Rejects selected packages when either `source.enabled` or `manifest.enabled` is false | Delete after desired state is the sole selection writer and Source Authority availability has a distinct diagnostic |
@@ -444,9 +553,10 @@ it must not absorb Skill, theme, model, or unrelated Product settings.
 | Product application contract | `src/loushang/harness/resources/packages/product_contract.py` | A2 owns the versioned intent/outcome/pathless record, action/provenance types, and capability-poor operation Port separately from concrete activation | Transports and Product Session composition depend only on this contract; it imports no materializer, settings, Store, CLI/RPC, process, or filesystem owner |
 | Product execution binding | `src/loushang/harness/resources/packages/product_lifecycle.py::PackageProductLifecycleExecutionBinding` | Indivisibly binds one lifecycle journal owner to one transaction port and rechecks the transaction's opaque owner binding immediately before every effect | Retain as the only Product-to-transaction binding; no transport or inventory may synthesize the owner identity |
 | Product epoch transaction/query guard | `src/loushang/harness/resources/packages/product_activation.py::PackageProductEpochTransactionGuardPort`, `PackageProductLifecycleActivation.route`, and `PackageProductLifecycleActivation.execute_guarded_query` | Holds the cutover-paired shared runtime guard across fresh admission plus the complete transaction or inventory query; failure deactivates the binding | A2.3 must compose the guard from the same coordination identity as offline cutover; transports receive no lock/path capability |
+| Product file epoch guard | `src/loushang/harness/resources/packages/product_epoch_guard.py::PackageProductFileEpochTransactionGuard` | Provides a concrete shared file-lock scope across admission and effects; an exclusive lock at that exact path cannot enter until the Product scope exits | Coding composition must bind it to the same coordination file as offline cutover and provide a real complete runtime-lease snapshot; this guard alone does not issue a lease or cut over a legacy root |
 | Product lifecycle inventory and rollout mode | `src/loushang/harness/resources/packages/product_contract.py::PackageProductLifecycleInventoryPort`, `PackageProductLifecycleMode`, `PackageProductUpdateTargetV1`, `PackageProductUpdateCheckRequestV1`, and `PackageProductUpdateCheckV1` | Inventory targets bind opaque refs to exact Source identity; the typed check request carries operation id, entrypoint, and canonical scope; check output derives an opaque name and generic failure code; `legacy`, `dark`, and `enforced` are validated at the operation owner | Product inventory must carry the lifecycle `binding_id`, which is rechecked around every inventory access; legacy settings translate canonical `user` back to compatibility `global` without scope fallback |
 | Product update batch manifest | `src/loushang/harness/resources/packages/product_inventory.py::PackageProductUpdateManifestJournal` and `src/loushang/harness/resources/packages/product_contract.py::PackageProductUpdateManifestReceiptV1` | Sole durable writer for credential-free `owner binding + batch operation id + canonical scope + ordered target refs`; it returns an exact pathless receipt, rejects unsafe existing storage, and makes owner/target drift fail closed | Retain separate from the lifecycle journal because it owns collection membership, not child effects; use the shared durable JSONL contract in a private directory with regular-file/no-link/owner/mode checks, directory fsync, lock, and partial-tail repair |
-| Product activation/composition | `src/loushang/harness/resources/packages/product_activation.py::PackageProductLifecycleActivation`, `src/loushang/harness/resources/packages/product_composition.py::compose_package_product_lifecycle`, `src/loushang/harness/resources/packages/product_runtime.py::PackageProductRuntimeBindingV1`, and `src/loushang/harness/resources/packages/plugin_lifecycle/records.py::PackageLifecycleIngressRequestV2`/`PackageLifecycleRequestV2` | A2 recovers durable handoffs, admits/rechecks the exact epoch, writes the stable admission-request identity into an independent V2 lifecycle request field covered by the atomic accept/request fingerprint, preserves the V1 schema/fingerprint and real resolution-environment fingerprint, and requires the Product route DTO to match ingress with its admission receipt. A2.3 validates and activates one Product-owned aggregate before standard Session bootstrap and delivers the same lifecycle/inventory/mode to the Session | Product injects one factory at the canonical bootstrap boundary; omission remains legacy rollback. No default singleton, ambient Store, path, materializer, or deletion authority |
+| Product activation/composition | `src/loushang/harness/resources/packages/product_activation.py::PackageProductLifecycleActivation`, `src/loushang/harness/resources/packages/product_composition.py::compose_package_product_lifecycle`, `src/loushang/harness/package_product/product_runtime.py::PackageProductRuntimeBindingV1`, and `src/loushang/harness/resources/packages/plugin_lifecycle/records.py::PackageLifecycleIngressRequestV2`/`PackageLifecycleRequestV2` | A2 recovers durable handoffs, admits/rechecks the exact epoch, writes the stable admission-request identity into an independent V2 lifecycle request field covered by the atomic accept/request fingerprint, preserves the V1 schema/fingerprint and real resolution-environment fingerprint, and requires the Product route DTO to match ingress with its admission receipt. A2.3 validates and activates one Product-owned aggregate before standard Session bootstrap and delivers the same lifecycle/inventory/mode to the Session | Product injects one factory at the canonical bootstrap boundary; omission remains legacy rollback. No default singleton, ambient Store, path, materializer, or deletion authority |
 | Desired-state handoff adapter | `src/loushang/harness/plugin_management/package_product.py::PluginManagementPackageDesiredStateAdapter` | Maps the accepted post-publication install handoff to the sole management command owner with exact Package revision and inventory CAS evidence | Keep capability-poor and install-only in v1; remove/GC requires its separately accepted lifecycle contract |
 | Product retention settlement | `src/loushang/harness/resources/packages/plugin_lifecycle/product_retention.py::PackageProductRetentionSettlementOwner` | Durably owns dependency pin evidence and replay-safe exact transaction-pin release after desired commit | Retain as the narrow handoff port implementation; it has no Store deletion, acquisition, selection, or transport authority |
 | Startup source resolver | `src/loushang/harness/resources/packages/source_resolver.py::PackageSourceResolver.resolve_configured_sources_sync` | A2 routes a missing source with `startup` provenance before any synchronous legacy materialization | Only explicit `non_plugin` may fall back; Product-bound refusal is returned as a handled pathless record |
@@ -469,6 +579,7 @@ not an authority boundary.
 | --- | --- | --- | --- |
 | General package materializer | `src/loushang/harness/resources/packages/materializer.py::PackageMaterializer` | Owns install roots, lockfile mutation, source materialization, Plugin revision publication, and bindings | Split/compose behind one Package lifecycle transaction without duplicating lock or publication authority |
 | Existing source policy port | `src/loushang/harness/resources/packages/materializer.py::PackageSourcePolicy` | Allows/denies a source string before materialization | Retain as one policy input only; it is not authenticated provenance, a bounded sink, or the complete Source Authority |
+| Pinned POSIX local Wheel Source | `src/loushang/harness/resources/packages/plugin_lifecycle/local_source.py::PackagePinnedLocalWheelSourceAuthority` | Accepts only Product-listed canonical paths and policy revision with pinned SHA-256; opens each path component without following links and streams bytes through the bounded Package sink | Bind behind the Product runtime factory; Windows and network Sources need their own reviewed adapters, and this component alone does not activate a production route |
 | Python installer backend | `src/loushang/harness/resources/packages/materializer.py::PythonPackageInstallerBackend` | Calls `uv pip install` and falls back to `python -m pip install` into a temporary target; the command does not enforce verified wheel-only input | Must not publish untrusted Plugin packages after PLC9B; replace with verified wheel acquisition/extraction or a separately accepted contained build service |
 | Git materializer backend | `src/loushang/harness/resources/packages/materializer.py::GitPackageMaterializerBackend` | Shells out to fetch/clone/checkout Git sources as a source adapter/backend | Limit to authenticated fetch plus provenance/bytes; it must not choose final quarantine, publication, binding, or runtime authority |
 | Startup auto-materializer | `src/loushang/harness/resources/packages/source_resolver.py::PackageSourceResolver.resolve_configured_sources_sync` | A2 routes each missing source through the Product lifecycle before the synchronous legacy materializer | Retain explicit-non-Plugin fallback only; startup remains neither a classifier nor a safe-publication owner |
@@ -490,8 +601,8 @@ materializes packages.
 
 PLC9B.0 began with the pre-runtime-migration snapshot at parent `4bd71d63`; A2
 revises the same two independently checked source-wide inventories to 110
-ingress/declaration rows with 163 occurrences and 141 effect/capability rows
-with 157 occurrences. The executable
+ingress/declaration rows with 163 occurrences and 143 effect/capability rows
+with 159 occurrences. The executable
 guard parses Python syntax across `src/loushang`, including module/class/function
 scope, imports/renamed imports, names, attributes, and exact dynamic strings.
 Any count or qualified-site change must update this canonical inventory and
@@ -499,7 +610,7 @@ receive the same security-boundary review.
 
 | Entrypoint/owner group | Current exact owner | PLC9B target authority and gate |
 | --- | --- | --- |
-| Coding Package query | `src/loushang/coding/cli/__main__.py::_run_list_packages` | Read-only query may remain; a future Plugin-bound artifact action must use the common application gate and cannot construct a materializer |
+| Coding Package query | `src/loushang/coding/cli/application.py::_run_list_packages` | Read-only query may remain; a future Plugin-bound artifact action must use the common application gate and cannot construct a materializer |
 | CLI launch flags | `src/loushang/harness/cli/agent_args.py::agent_cli_argument_values` | Inert projection only; startup execution classifies before any side effect |
 | Shared CLI Package dispatch | `src/loushang/harness/cli/package_lifecycle.py::run_package_lifecycle` and `_invoke_source_operation` | Transport adapter calls the one PLC9B application port or returns stable refusal |
 | RPC Package transport | `src/loushang/harness/host/rpc/commands/packages.py::_PackageCapabilities`, `_DynamicPackageCapabilities`, and `RpcPackageCommands` | Transport capability cannot use dynamic fallback as authority; classify and route/refuse before Session/materializer mutation |
@@ -523,7 +634,9 @@ forwarding calls, module-level transport specifications, and dynamic strings.
 
 <!-- plc9b-entrypoint-inventory:start -->
 ```text
-src/loushang/coding/cli/__main__.py::_run_list_packages::get_packages = 5
+src/loushang/coding/cli/application.py::_run_coding_pre_runtime_operation::update_packages = 2
+src/loushang/coding/cli/application.py::_run_list_packages::get_packages = 5
+src/loushang/coding/package_product_cli.py::uninstall_coding_fenced_data_wheels::uninstall_package = 1
 src/loushang/harness/cli/agent_args.py::AgentCliArgs::check_package_updates = 1
 src/loushang/harness/cli/agent_args.py::AgentCliArgs::update_packages = 1
 src/loushang/harness/cli/agent_args.py::agent_cli_argument_values::check_package_updates = 2
@@ -680,6 +793,8 @@ src/loushang/coding/continuity_bootstrap.py::bind_coding_configured_continuity::
 src/loushang/coding/lsp/_plugin_opt_in.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/lsp/_plugin_opt_in.py::assemble_coding_lsp_plugin_opt_in::CodingPackageMaterializer = 1
 src/loushang/coding/lsp/_plugin_opt_in.py::prepare_coding_lsp_plugin_opt_in::CodingPackageMaterializer = 1
+src/loushang/coding/package_legacy_local_wheel.py::<module>::PluginRevisionStore = 1
+src/loushang/coding/package_legacy_local_wheel.py::reacquire_coding_legacy_local_plugin_wheel::PluginRevisionStore = 1
 src/loushang/coding/resource_runtime.py::<module>::CodingPackageMaterializer = 1
 src/loushang/coding/resource_runtime.py::<module>::PackageMaterializer = 1
 src/loushang/coding/resource_runtime.py::CodingPackageMaterializer::CodingPackageMaterializer = 1
@@ -804,7 +919,7 @@ capability in a new scope cannot pass silently.
 | Current seam | Exact source owner or symbol | Current fact | PLC9 disposition and gate |
 | --- | --- | --- | --- |
 | Declaration source union | `src/loushang/harness/resources/plugins/declarations.py::PluginDeclarationSourceKind` | Exactly `document` or `in_process`; this describes how the inert declaration is acquired | Retain as an independent axis; a document may declare Worker execution, so PLC9 does not invent a Worker source kind |
-| Contribution execution model | `src/loushang/harness/resources/plugins/declarations.py::PluginContributionExecutionModel`, `PluginLocalWorkerConfiguration`, `PluginContributionIndex`, and `PluginDeclarationDocument`; `src/loushang/harness/resources/plugins/selection.py::PluginSelectionResolver._finalize` | Exactly `data_only`, `in_process`, or `local_worker`; legacy index v2/IR v2/document v1 retain exact meaning, while v3/v3/v2 carry an explicit versioned Worker configuration and reject downgrade/partial records; final selection rejoins the IR version/topology/configuration to its indexed reservation | Retain as the inert execution-topology axis; `remote_service` remains separately deferred and decoding/selection mint no runtime authority |
+| Contribution execution model | `src/loushang/harness/resources/plugins/contribution_types.py::PluginContributionExecutionModel`; `src/loushang/harness/resources/plugins/declarations.py::PluginLocalWorkerConfiguration`, `PluginContributionIndex`, and `PluginDeclarationDocument`; `src/loushang/harness/resources/plugins/selection.py::PluginSelectionResolver._finalize` | Exactly `data_only`, `in_process`, or `local_worker`; legacy index v2/IR v2/document v1 retain exact meaning, while v3/v3/v2 carry an explicit versioned Worker configuration and reject downgrade/partial records; final selection rejoins the IR version/topology/configuration to its indexed reservation | Retain as the inert execution-topology axis; `remote_service` remains separately deferred and decoding/selection mint no runtime authority |
 | Author SDK | `src/loushang/plugin/__init__.py` | Exposes declarative authoring/validation and the narrow Provider runtime ABI; no management, Worker, Process Host, or Sandbox owner objects | Preserve the authority firewall; any future Worker authoring surface is data-only and versioned |
 | Raw process owner | `src/loushang/harness/workspace/process/host.py::ProcessHost` | Owns bounded child count, I/O limits, process lifetime, termination, and an optional containment-planner hook | Reuse only behind the authorized launcher; raw construction/start is not Worker admission |
 | Generic authorized process launcher | `src/loushang/harness/tools/process_hosting.py::ScopeBoundProcessLauncher.start` | Runs Policy/Approval/Authorization and permits the configured best-effort or required containment mode; it rejects private managed requests | Retain for general process Tools, but explicitly forbid this generic public method for managed Worker admission |
@@ -818,30 +933,32 @@ capability in a new scope cannot pass silently.
 | Resource owner generation | `src/loushang/harness/resource_catalog/generation.py::PreparedResourceOwnerGeneration` | Owns prepared Resource/Skill Catalog generation publication/rollback/retirement | Retain; Worker-derived Resource facts still publish through this owner path |
 | Continuity domain host | `src/loushang/harness/continuity/plugin_provider.py::PluginContinuityProvider` | Owns Continuity provider generation calls, mutation preparation, and domain deletion candidates | Retain; a Worker transport cannot become the Continuity owner |
 | Worker runtime identity and launch port | `src/loushang/harness/worker/contracts.py::{WorkerRuntimeBindingV1,WorkerLaunchIdentityV1,ManagedWorkerLaunchRequestV1,WorkerLaunchEvidenceV1}` and `src/loushang/harness/worker/launch.py::ManagedWorkerLaunchPort` | Captures contained regular executable/cwd identity and content digests, revalidates before spawn, exposes no arbitrary command/environment, and returns pathless launch evidence over the existing private managed Process substrate | Retain behind the Process/Sandbox composition root; native IPC/platform activation remains PLC9C5 |
-| Default-dark Hosting Worker seam | `src/loushang/harness/worker/session.py`, `src/loushang/harness/worker/hosting_adapter.py`, `src/loushang/harness/worker/owner_selection.py`, and `src/loushang/harness/worker/supervisor.py::WorkerSupervisor.start_session` | HOST-H5 adds an atomic process-plus-transport session shape, exact Worker-to-Hosting mapping, explicit Current/Hosting selection, pathless diagnostics, no-fallback routing, and future-attempt rollback; no non-Worker production module composes it | Retain as migration evidence only; the existing Sandbox sealed-descriptor preparation is not Hosting-consumable, so this is not PLC9C5 Product/native activation |
+| Hosting Worker seam | `src/loushang/harness/worker/session.py`, `src/loushang/harness/worker/hosting_adapter.py`, `src/loushang/harness/worker/owner_selection.py`, and `src/loushang/harness/worker/supervisor.py::WorkerSupervisor.start_session` | HOST-H5 added an atomic process-plus-transport session shape, exact Worker-to-Hosting mapping, explicit Current/Hosting selection, pathless diagnostics, no-fallback routing, and future-attempt rollback; PLC9C5 C5.4/C5.5c now compose it from the sole explicit Coding Product canary | Retain as the Worker mechanism for the accepted Linux/Windows AMD64 canaries; only their receipt-bound H6 friend profiles make native preparation available, while Current remains the default and unlisted Product routes stay closed |
 | Product-neutral Worker protocol and supervisor | `src/loushang/harness/worker/protocol.py`, `src/loushang/harness/worker/supervisor.py`, and `src/loushang/harness/worker/journal.py` | Exact bounded canonical-JSON frames over an injected byte transport; owns handshake, direction/state validation, correlation/tombstones, heartbeat, shutdown, process-exit fencing, and durable contiguous attempt epoch/restart budget | Retain as mechanism only; it owns no semantic action, contribution publication, rollback, or retirement |
 | Exact read-only Capability Worker adapter | `src/loushang/harness/worker/capability_query.py::{CapabilityQueryWorkerAdapter,bind_capability_query_worker_adapter}` | Binds one Plugin/contribution/Product/scope/owner generation to a sorted Capability allowlist, rechecks authority around every response, returns typed descriptors, and fences invalid/stale output; construction is disabled by policy unless explicitly enabled | Retain as the C4 low-authority canary; it has no publish, retire, mutation, credential, or arbitrary execution capability |
-| Product/native Worker activation | absent through PLC9C4 and PLC9C5 C5.0 | No production Product route connects a child to the injected byte transport, publishes a generation, or claims Linux/Windows native handle/containment conformance; the accepted C5.0 baseline adds only design, exact inventory, and guards | C5.1--C5.4 add receipt/lifecycle, Linux native, Windows mechanics/rejection, then exact Linux Product convergence evidence without weakening default-dark behavior; Windows Product activation remains closed pending a separate accepted required-containment profile; see the [C5.0 baseline](plugin-lifecycle-plc9c5-c50-baseline.md) and [inventory](plugin-lifecycle-plc9c5-c50-inventory.md) |
-| Remote-service topology | absent through PLC9C4 | No service identity, authentication, egress, tenant, residency, or remote revocation contract exists | Defer to a separate threat model; never add it as a `local_worker` compatibility arm |
+| Product/native Worker activation | explicit canaries implemented through PLC9C5 C5.5c | C5.1 owns receipt/lifecycle and durable cleanup evidence; C5.2/C5.4 bind the exact Linux native profile and Coding Product route; C5.3 retains rejected Windows mechanics; C5.5b/c add accepted Windows LPAC containment and the exact Windows AMD64 Coding route | Retain default-Current, explicit-policy, no-same-attempt-fallback behavior; general third-party authoring, other Products/domains/platforms, and `remote_service` remain closed; see the [C5.0 baseline](plugin-lifecycle-plc9c5-c50-baseline.md), [C5.5 contract](plugin-lifecycle-plc9c5-c55-windows-containment.md), and [current inventory](plugin-lifecycle-plc9c5-c50-inventory.md) |
+| Remote-service topology | absent through PLC9C5 C5.5c | No service identity, authentication, egress, tenant, residency, or remote revocation contract exists | Defer to a separate threat model; never add it as a `local_worker` compatibility arm |
 
-The internal Plugin `local_worker` declaration and supervised mechanism exist
-through PLC9C4, but no production Product/native activation route exists. There
-is also no accepted `remote_service` declaration/client topology. Process Host
-and Sandbox substrate existence alone still proves neither Worker admission nor
-domain publication.
+The internal Plugin `local_worker` declaration and supervised mechanism exist,
+and PLC9C5 adds only the two explicit Linux/Windows AMD64 Coding canary routes.
+There is still no general third-party Product/native activation path or accepted
+`remote_service` declaration/client topology. Process Host and Sandbox
+substrate existence alone proves neither Worker admission nor domain
+publication outside those exact canaries.
 
 ## Cleanup, Data, And Compatibility Seams
 
 | Current seam | Exact source owner or symbol | Current fact | PLC9 disposition and gate |
 | --- | --- | --- | --- |
-| Cleanup attempts and repair | `src/loushang/harness/plugin_management/package_lifecycle.py::PluginPackageLifecycleLedger` | Derives `pending`, `retryable_failure`, `terminal_failure`, `retry_permitted`, `succeeded`, and `safe_abandoned` from durable attempts/decisions | Retain; PLC9D adds operator projection and exact deletion execution without releasing debt implicitly |
-| GC candidate | `src/loushang/harness/plugin_management/package_lifecycle.py::PluginPackageGcCandidateV1` | Binds desired, Instance, package-journal, and recovery-barrier revisions | Retain and recheck immediately before exact revision deletion; desired absence alone is insufficient |
+| Cleanup attempts and repair | `src/loushang/harness/plugin_management/package_lifecycle.py::PluginPackageLifecycleLedger` | Derives `pending`, `retryable_failure`, `terminal_failure`, `retry_permitted`, `succeeded`, and `safe_abandoned` from durable attempts/decisions | Retain; PLC9D1 projects this evidence, while later deletion execution must not release debt implicitly |
+| Package GC operator projection | `src/loushang/harness/plugin_management/package_gc.py::PluginPackageGcReadModel`, `src/loushang/harness/package_product/product_gc_executor.py::PackageProductRootGcReadModel`, and `src/loushang/coding/cli/package_gc.py::main` | D1 projects every known revision and cleanup blocker; D3h projects active root-GC reservations and durable result/debt, verifying both root fences before success; D3i composes real POSIX Product owners while excluding active Session leases; D3j exposes explicit offline CLI preparation, status, deletion, and started-deletion retry | Retain pathless operator evidence; default management/RPC selection, terminal debt repair, and Windows native execution remain open |
+| GC candidate | `src/loushang/harness/plugin_management/package_lifecycle.py::PluginPackageGcCandidateV1` | Binds desired, Instance, package-journal, and recovery-barrier revisions | Retain; later executable GC must reserve against new references and recheck under the owner fence before exact revision deletion; desired absence alone is insufficient |
 | Coding private roots | `src/loushang/coding/_plugin_lifecycle.py::CodingPluginLifecycleStateLayout` | Separates private lifecycle state and package data bases and prepares private directory permissions | Retain path containment; path ownership is not deletion authorization |
 | Continuity deletion authorization | `src/loushang/harness/plugin_management/continuity_mutation.py::PluginContinuityDeletionAuthority` | Serializes one exact deletion, durably authorizes it, and settles terminal receipt/cancel evidence; it does not perform the source mutation | Retain as Product authorization/settlement precedent; never elevate it into a generic destructive executor |
 | Continuity destructive commit | `src/loushang/harness/continuity/mutation.py::AuthorizedContinuityDeletionLease._commit_complete_and_release` over the source-owned `PreparedContinuityDeletion.commit` port, prepared by `src/loushang/harness/continuity/plugin_provider.py::PluginContinuityProvider._prepare_delete` | Calls the source/data-domain candidate commit first, validates its receipt, then asks the Product authority to settle | Retain the plan -> authorization -> source commit -> receipt settlement order for any future domain deletion contract |
 | Continuity lifecycle adapter | `src/loushang/harness/plugin_management/continuity_adapter.py::PluginInstanceLedgerContinuityFamilyAuthority` | Adapts Continuity provider family lifetime to generic Instance/package ledgers | Retain until the same exact domain contract has another accepted composition; never delete merely because its filename says adapter |
-| Generic private-data deletion | no common owner/contract on this baseline | Plugin removal does not generically delete private mutable data | PLC9D requires separate confirmation, domain-owned plan/receipt, and tests proving remove/GC cannot invoke it |
-| Backup retention/expiry | no common Plugin projection on this baseline | Local deletion has no authority to claim backup expiry | PLC9D projects the exact backup owner or reports unsupported/unknown; it never guesses completion |
+| Generic private-data deletion | `src/loushang/harness/plugin_management/private_data_deletion.py::PluginPrivateDataDeletionCoordinator` and `private_data_confirmation.py::PluginPrivateDataConfirmationJournal` | D3k checks an exact plan and domain-owned receipt; D3l persists independently issued confirmation evidence; no production owner or command is bound | Bind an exact data-domain owner and authenticated Product/operator confirmation command before enabling deletion; remove/GC cannot invoke this coordinator |
+| Backup retention/expiry | `src/loushang/harness/plugin_management/application.py::PluginManagementReadModelProjector` | D3k conditionally projects a backup-owner snapshot and receipt-backed expiry; no production per-Installation backup owner is bound. D3m separately verifies the real workspace cutover snapshot | Bind and authenticate the exact per-Installation backup owner or continue reporting unsupported/unknown; never infer expiry from local deletion or workspace-level backup availability |
 
 ## Compatibility Candidate Ledger
 
@@ -878,9 +995,11 @@ PLC9A1 contract:
   domain generation publication, and recovery/rollback composition; C5.0
   documents and guards these absences but implements none of them;
 - `remote_service` topology contract and client;
-- executable artifact-GC owner/receipt;
-- generic Plugin-private data deletion command/receipt; and
-- correlated backup-retention projection.
+- default management/RPC selection beyond the declared D3j offline GC CLI,
+  terminal GC debt repair, and Windows native Product execution evidence;
+- a production private-data owner, authenticated confirmation issuer, and bound
+  deletion command beyond the D3k/D3l contracts; and
+- production backup-owner binding beyond the D3k conditional projection.
 
 Later slices must first add a focused contract and negative tests for the
 relevant boundary, then revise this inventory in the same change. Absence is a

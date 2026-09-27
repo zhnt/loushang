@@ -31,9 +31,13 @@ from loushang.harness.resources.packages.plugin_lifecycle.staging import (
     PackageArtifactStagingRequestV1,
     PackagePluginRootTargetV1,
 )
+from loushang.harness.resources.packages.plugin_lifecycle.store_gc import (
+    PackageStoreGcResultV1,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.store_settlements import (
     PackageStoreSettlementJournal,
     PackageStoreSettlementJournalError,
+    PackageStoreSettlementRecordV1,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.tree_transfer import (
     PackagePhysicalStagingError,
@@ -140,6 +144,26 @@ class PosixPackagePluginRootMaterializationStore:
         receipt: PackageArtifactStagingReceiptV1,
     ) -> PackageArtifactStagingReceiptV1:
         return self._store.validate_receipt(receipt)
+
+    def read_root_file(
+        self,
+        settlement: PackageStoreSettlementRecordV1,
+        logical_path: str,
+        *,
+        max_bytes: int,
+    ) -> bytes:
+        """Read one verified member without exposing a Store pathname."""
+
+        return self._store.read_settlement_file(
+            settlement, logical_path, max_bytes=max_bytes
+        )
+
+    def delete_settlement(
+        self, settlement: PackageStoreSettlementRecordV1
+    ) -> PackageStoreGcResultV1:
+        """Delete only an exact root settlement through this Store owner."""
+
+        return self._store.delete_settlement(settlement)
 
     def authorize_adoption(
         self,
@@ -267,6 +291,185 @@ class _PosixRoleStore:
             finally:
                 self._lock.release()
 
+    def read_settlement_file(
+        self,
+        settlement: PackageStoreSettlementRecordV1,
+        logical_path: str,
+        *,
+        max_bytes: int,
+    ) -> bytes:
+        if self._role != "root" or (
+            not isinstance(settlement, PackageStoreSettlementRecordV1)
+            or settlement.store_role != self._role
+            or settlement.store_identity != self._store_identity
+        ):
+            raise _collision()
+        if not isinstance(logical_path, str):
+            raise TypeError("Package Store logical path is required")
+        if type(max_bytes) is not int or max_bytes < 0:
+            raise ValueError("Package Store read budget is invalid")
+        entry = next(
+            (
+                item
+                for item in settlement.manifest.entries
+                if item.logical_path == logical_path
+            ),
+            None,
+        )
+        if entry is None or entry.byte_count > max_bytes:
+            raise _collision()
+        try:
+            with self._lock, self._settlement_journal.owner_lock():
+                root = _PinnedPosixRoot.open(
+                    self._root, expected_identities=self._root_identities
+                )
+                try:
+                    if (
+                        tuple(
+                            identity.to_native()
+                            for identity in settlement.root_identities
+                        )
+                        != root.identities
+                        or settlement not in self._settlement_journal.records()
+                        or self._settlement_journal.is_tombstoned(
+                            settlement.receipt.stable_ref.ref_id
+                        )
+                    ):
+                        raise _collision()
+                    return _read_existing_tree_file(root, settlement, entry)
+                finally:
+                    root.close()
+        except PackagePhysicalStagingError:
+            raise
+        except (OSError, PackageStoreSettlementJournalError):
+            raise _root_untrusted() from None
+
+    def delete_settlement(
+        self, settlement: PackageStoreSettlementRecordV1
+    ) -> PackageStoreGcResultV1:
+        """Delete only the exact recorded tree; support a partial-delete retry."""
+
+        if (
+            not isinstance(settlement, PackageStoreSettlementRecordV1)
+            or settlement.store_role != self._role
+            or settlement.store_identity != self._store_identity
+        ):
+            raise _collision()
+        self._lock.acquire()
+        owner_lock = self._settlement_journal.owner_lock()
+        owner_locked = False
+        try:
+            owner_lock.__enter__()
+            owner_locked = True
+            root = _PinnedPosixRoot.open(
+                self._root, expected_identities=self._root_identities
+            )
+            try:
+                if (
+                    tuple(
+                        identity.to_native() for identity in settlement.root_identities
+                    )
+                    != root.identities
+                    or settlement not in self._settlement_journal.records()
+                ):
+                    raise _collision()
+                self._settlement_journal.tombstone(settlement)
+                try:
+                    tree_fd = _open_directory(
+                        settlement.final_name, dir_fd=root.descriptor
+                    )
+                except FileNotFoundError:
+                    root.validate_visible()
+                    return PackageStoreGcResultV1.create(
+                        settlement, disposition="already_absent"
+                    )
+                try:
+                    if (
+                        _identity(os.fstat(tree_fd))
+                        != settlement.tree_identity.to_native()
+                    ):
+                        raise _collision()
+                    directories = {
+                        tuple(
+                            item.logical_path.split("/")
+                        ): item.native_identity.to_native()
+                        for item in settlement.directory_identities
+                    }
+                    files = {
+                        tuple(
+                            item.logical_path.split("/")
+                        ): item.native_identity.to_native()
+                        for item in settlement.file_identities
+                    }
+                    expected = {
+                        item.logical_path: item for item in settlement.manifest.entries
+                    }
+                    observed, present_directories, present_files = _collect_tree(
+                        tree_fd,
+                        expected,
+                        directory_identities=directories,
+                        file_identities=files,
+                        allow_partial=True,
+                    )
+                    if any(
+                        observed[path]
+                        != (expected[path].byte_count, expected[path].content_digest)
+                        for path in observed
+                    ):
+                        raise _collision()
+                    for parts in sorted(present_files, reverse=True):
+                        parent_fd = _open_relative_directory(tree_fd, parts[:-1])
+                        try:
+                            current = os.stat(
+                                parts[-1], dir_fd=parent_fd, follow_symlinks=False
+                            )
+                            if (
+                                not stat.S_ISREG(current.st_mode)
+                                or _identity(current) != present_files[parts]
+                            ):
+                                raise _collision()
+                            os.unlink(parts[-1], dir_fd=parent_fd)
+                        finally:
+                            os.close(parent_fd)
+                    for parts in sorted(
+                        present_directories,
+                        key=lambda value: (len(value), value),
+                        reverse=True,
+                    ):
+                        parent_fd = _open_relative_directory(tree_fd, parts[:-1])
+                        try:
+                            current = os.stat(
+                                parts[-1], dir_fd=parent_fd, follow_symlinks=False
+                            )
+                            if (
+                                not stat.S_ISDIR(current.st_mode)
+                                or _identity(current) != present_directories[parts]
+                            ):
+                                raise _collision()
+                            os.rmdir(parts[-1], dir_fd=parent_fd)
+                        finally:
+                            os.close(parent_fd)
+                    os.fsync(tree_fd)
+                finally:
+                    os.close(tree_fd)
+                root.validate_visible()
+                os.rmdir(settlement.final_name, dir_fd=root.descriptor)
+                os.fsync(root.descriptor)
+                root.validate_visible()
+                return PackageStoreGcResultV1.create(settlement, disposition="deleted")
+            finally:
+                root.close()
+        except PackagePhysicalStagingError:
+            raise
+        except Exception:
+            raise _root_untrusted() from None
+        finally:
+            try:
+                if owner_locked:
+                    owner_lock.__exit__(None, None, None)
+            finally:
+                self._lock.release()
+
     def authorizes_root_identity(self, expected_identity: str) -> bool:
         if self._role != "root" or not isinstance(expected_identity, str):
             return False
@@ -304,8 +507,13 @@ class _PosixRoleStore:
         stable_ref = receipt.stable_ref
         if (
             stable_ref.store_identity != self._store_identity
-            or (self._role == "dependency" and not isinstance(stable_ref, VerifiedArtifactRefV1))
-            or (self._role == "root" and not isinstance(stable_ref, PluginRevisionRefV1))
+            or (
+                self._role == "dependency"
+                and not isinstance(stable_ref, VerifiedArtifactRefV1)
+            )
+            or (
+                self._role == "root" and not isinstance(stable_ref, PluginRevisionRefV1)
+            )
         ):
             raise _collision()
         settlements = self._settlement_journal.settlements_for_receipt(
@@ -545,6 +753,8 @@ class _PosixVerifiedTreeSink:
     def _prepare(self) -> None:
         try:
             self._root.validate_visible()
+            if self._settlement_journal.is_tombstoned(self._stable_ref.ref_id):
+                raise _collision()
             if _entry_exists(self._root.descriptor, self._staging_name):
                 raise _root_untrusted()
             if _entry_exists(self._root.descriptor, self._final_name):
@@ -1129,6 +1339,90 @@ def _validate_existing_tree(
     return tree_identity, observed_directories, observed_files
 
 
+def _read_existing_tree_file(
+    root: _PinnedPosixRoot,
+    settlement: PackageStoreSettlementRecordV1,
+    entry: PackageVerifiedTreeEntryV1,
+) -> bytes:
+    directories = {
+        tuple(item.logical_path.split("/")): item.native_identity.to_native()
+        for item in settlement.directory_identities
+    }
+    files = {
+        tuple(item.logical_path.split("/")): item.native_identity.to_native()
+        for item in settlement.file_identities
+    }
+    tree_identity = settlement.tree_identity.to_native()
+    _validate_existing_tree(
+        root,
+        settlement.final_name,
+        settlement.manifest,
+        expected_tree_identity=tree_identity,
+        directory_identities=directories,
+        file_identities=files,
+    )
+    try:
+        tree_fd = _open_directory(settlement.final_name, dir_fd=root.descriptor)
+        try:
+            if _identity(os.fstat(tree_fd)) != tree_identity:
+                raise OSError("Published Package tree identity changed")
+            parts = tuple(entry.logical_path.split("/"))
+            parent_fd = _open_relative_directory(tree_fd, parts[:-1])
+            try:
+                expected_parent = (
+                    directories.get(parts[:-1]) if len(parts) > 1 else tree_identity
+                )
+                if _identity(os.fstat(parent_fd)) != expected_parent:
+                    raise OSError("Published Package directory identity changed")
+                file_fd = os.open(
+                    parts[-1],
+                    os.O_RDONLY
+                    | os.O_NONBLOCK
+                    | os.O_NOFOLLOW
+                    | getattr(os, "O_CLOEXEC", 0),
+                    dir_fd=parent_fd,
+                )
+                try:
+                    metadata = os.fstat(file_fd)
+                    if (
+                        not stat.S_ISREG(metadata.st_mode)
+                        or metadata.st_nlink != 1
+                        or _identity(metadata) != files.get(parts)
+                        or metadata.st_size != entry.byte_count
+                    ):
+                        raise OSError("Published Package file identity changed")
+                    data = bytearray()
+                    while chunk := os.read(
+                        file_fd, min(64 * 1024, entry.byte_count + 1 - len(data))
+                    ):
+                        data.extend(chunk)
+                        if len(data) > entry.byte_count:
+                            raise OSError("Published Package file exceeds verified size")
+                    if (
+                        _identity(os.fstat(file_fd)) != files[parts]
+                        or len(data) != entry.byte_count
+                        or sha256(data).hexdigest() != entry.content_digest
+                    ):
+                        raise OSError("Published Package file content changed")
+                finally:
+                    os.close(file_fd)
+            finally:
+                os.close(parent_fd)
+        finally:
+            os.close(tree_fd)
+        root.validate_visible()
+        visible = os.stat(
+            settlement.final_name,
+            dir_fd=root.descriptor,
+            follow_symlinks=False,
+        )
+        if _identity(visible) != tree_identity:
+            raise OSError("Published Package tree visibility changed")
+        return bytes(data)
+    except Exception:
+        raise _collision() from None
+
+
 def _validate_owned_tree(
     tree_fd: int,
     expected_tree_identity: _Identity,
@@ -1184,6 +1478,7 @@ def _collect_tree(
     *,
     directory_identities: dict[tuple[str, ...], _Identity] | None,
     file_identities: dict[tuple[str, ...], _Identity] | None,
+    allow_partial: bool = False,
 ) -> tuple[
     dict[str, tuple[int, str]],
     dict[tuple[str, ...], _Identity],
@@ -1240,9 +1535,8 @@ def _collect_tree(
                     if entry is None or metadata.st_nlink != 1:
                         raise OSError("Published Package tree has an unexpected file")
                     identity = _identity(metadata)
-                    if (
-                        file_identities is not None
-                        and identity != file_identities.get(parts)
+                    if file_identities is not None and identity != file_identities.get(
+                        parts
                     ):
                         raise OSError("Published Package file identity changed")
                     descriptor = _open_regular_file(
@@ -1273,15 +1567,21 @@ def _collect_tree(
                     observed_files[parts] = identity
                 else:
                     raise OSError("Published Package tree entry type changed")
-        if not saw_entry and prefix:
+        if not saw_entry and prefix and not allow_partial:
             raise OSError("Published Package tree contains an empty directory")
 
     visit(root_fd, ())
-    if directory_identities is not None and set(observed_directories) != set(
-        directory_identities
+    if (
+        not allow_partial
+        and directory_identities is not None
+        and set(observed_directories) != set(directory_identities)
     ):
         raise OSError("Published Package directory set changed")
-    if file_identities is not None and set(observed_files) != set(file_identities):
+    if (
+        not allow_partial
+        and file_identities is not None
+        and set(observed_files) != set(file_identities)
+    ):
         raise OSError("Published Package file set changed")
     return observed, observed_directories, observed_files
 

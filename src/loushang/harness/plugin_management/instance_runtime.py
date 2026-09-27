@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Protocol
@@ -13,6 +14,17 @@ from loushang.harness.journal import (
     append_jsonl_record,
     journal_file_lock,
     load_jsonl,
+)
+from loushang.harness.plugin_management.gc_fence import (
+    PluginPackageGcReferenceGatePort,
+    gc_reference_guard,
+)
+from loushang.harness.plugin_management.gc_writer_epoch import (
+    PluginGcWriterEpochError,
+    PluginGcWriterEpochRecords,
+    PluginGcWriterEpochSealV1,
+    gc_writer_epoch_codec,
+    split_gc_writer_epoch_records,
 )
 from loushang.harness.plugin_management.instance_records import (
     PLUGIN_INSTANCE_RUNTIME_EVENT_CODEC,
@@ -277,6 +289,8 @@ class PluginInstanceRuntimeLedger:
         retirement_intents: PluginInstanceRetirementIntentSourcePort,
         retirement_sets: PluginInstanceRetirementSetSourcePort,
         security_acceptances: PluginInstanceSecurityAcceptanceSourcePort,
+        gc_gate: PluginPackageGcReferenceGatePort | None = None,
+        load_policy: JournalLoadPolicy | None = None,
     ) -> None:
         # Lock sidecars are derived from these stored paths, so normalize once
         # before any equality check or cross-process operation gate is used.
@@ -287,6 +301,7 @@ class PluginInstanceRuntimeLedger:
         self._retirement_sets = retirement_sets
         self._validate_security_acceptance_source(security_acceptances)
         self._security_acceptances = security_acceptances
+        self._gc_gate = gc_gate
         journal_paths = {
             self._path.resolve(),
             self._operation_path.resolve(),
@@ -298,11 +313,56 @@ class PluginInstanceRuntimeLedger:
         if len(journal_paths) != 6:
             raise ValueError("Plugin Instance runtime journals must be distinct")
         self._unlocked_durability = replace(DURABLE_LOCKED_JOURNAL, locking=False)
-        self._load_policy = JournalLoadPolicy(partial_tail="repair")
+        self._load_policy = load_policy or JournalLoadPolicy(partial_tail="repair")
 
     @property
     def path(self) -> Path:
         return self._path
+
+    @property
+    def gc_gate(self) -> PluginPackageGcReferenceGatePort | None:
+        return self._gc_gate
+
+    def seal_gc_writer_epoch(self) -> None:
+        if self._gc_gate is None:
+            raise PluginInstanceRuntimeError(
+                "GC writer epoch requires a reservation gate",
+                code="plugin_package_gc_writer_epoch_unsupported",
+                path=self._path,
+            )
+        with ExitStack() as locks:
+            locks.enter_context(gc_reference_guard(self._gc_gate))
+            locks.enter_context(
+                journal_file_lock(
+                    self._path,
+                    "exclusive",
+                    lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
+                )
+            )
+            records = self._load_epoch_records_unlocked()
+            _replay(records.records, path=self._path)
+            if not records.sealed:
+                append_jsonl_record(
+                    self._path,
+                    PluginGcWriterEpochSealV1.create(
+                        journal_kind="instance",
+                        owner_path=self._path,
+                        gate=self._gc_gate,
+                    ),
+                    record_codec=gc_writer_epoch_codec(
+                        PLUGIN_INSTANCE_RUNTIME_EVENT_CODEC
+                    ),
+                    format_profile=SORTED_UNICODE_JSONL_FORMAT,
+                    durability=self._unlocked_durability,
+                )
+
+    def gc_writer_epoch_sealed(self) -> bool:
+        with journal_file_lock(
+            self._path,
+            "exclusive",
+            lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
+        ):
+            return self._load_epoch_records_unlocked().sealed
 
     @property
     def management_operation_journal_path(self) -> Path:
@@ -352,11 +412,15 @@ class PluginInstanceRuntimeLedger:
         _require_nonempty(operation_id, name="activation operation id")
         _require_nonempty(idempotency_key, name="activation idempotency key")
         _require_nonempty(direct_host_reference, name="direct host reference")
-        with journal_file_lock(
-            self._operation_path,
-            "exclusive",
-            lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
-        ):
+        with ExitStack() as locks:
+            reserved = locks.enter_context(gc_reference_guard(self._gc_gate))
+            locks.enter_context(
+                journal_file_lock(
+                    self._operation_path,
+                    "exclusive",
+                    lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
+                )
+            )
             sources = self._load_sources()
             with journal_file_lock(
                 self._path,
@@ -398,6 +462,12 @@ class PluginInstanceRuntimeLedger:
                     raise _unavailable(
                         self._path,
                         "Plugin Installation has no current enabled Instance",
+                    )
+                if selection.package_revision in reserved:
+                    raise PluginInstanceRuntimeError(
+                        "Plugin Package Revision is reserved for GC",
+                        code="plugin_package_gc_reserved",
+                        path=self._path,
                     )
                 self._require_not_security_accepted((selection.instance_revision_ref,))
                 if selection.instance_revision_ref in replayed.instances:
@@ -452,11 +522,15 @@ class PluginInstanceRuntimeLedger:
             (holder_reference, "lease holder reference"),
         ):
             _require_nonempty(value, name=name)
-        with journal_file_lock(
-            self._operation_path,
-            "exclusive",
-            lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
-        ):
+        with ExitStack() as locks:
+            reserved = locks.enter_context(gc_reference_guard(self._gc_gate))
+            locks.enter_context(
+                journal_file_lock(
+                    self._operation_path,
+                    "exclusive",
+                    lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
+                )
+            )
             sources = self._load_sources()
             with journal_file_lock(
                 self._path,
@@ -501,6 +575,12 @@ class PluginInstanceRuntimeLedger:
                     )
                     for installation_key in keys
                 )
+                if any(package in reserved for _, _, package in subjects):
+                    raise PluginInstanceRuntimeError(
+                        "Plugin Package Revision is reserved for GC",
+                        code="plugin_package_gc_reserved",
+                        path=self._path,
+                    )
                 family = PluginInstanceLeaseFamilyV1.create(
                     lease_kind=lease_kind,
                     operation_id=operation_id,
@@ -537,11 +617,15 @@ class PluginInstanceRuntimeLedger:
             (holder_reference, "lease holder reference"),
         ):
             _require_nonempty(value, name=name)
-        with journal_file_lock(
-            self._operation_path,
-            "exclusive",
-            lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
-        ):
+        with ExitStack() as locks:
+            reserved = locks.enter_context(gc_reference_guard(self._gc_gate))
+            locks.enter_context(
+                journal_file_lock(
+                    self._operation_path,
+                    "exclusive",
+                    lock_suffix=DURABLE_LOCKED_JOURNAL.lock_suffix,
+                )
+            )
             sources = self._load_sources()
             with journal_file_lock(
                 self._path,
@@ -600,6 +684,12 @@ class PluginInstanceRuntimeLedger:
                     )
                     for member in parent.family.members
                 )
+                if any(package in reserved for _, _, package in subjects):
+                    raise PluginInstanceRuntimeError(
+                        "Plugin Package Revision is reserved for GC",
+                        code="plugin_package_gc_reserved",
+                        path=self._path,
+                    )
                 if any(
                     replayed.instances[instance_ref].state not in {"ACTIVE", "DRAINING"}
                     for _, instance_ref, _ in subjects
@@ -1123,16 +1213,33 @@ class PluginInstanceRuntimeLedger:
                     )
 
     def _load_and_replay_unlocked(self) -> _ReplayedInstanceRuntime:
+        return _replay(self._load_epoch_records_unlocked().records, path=self._path)
+
+    def _load_epoch_records_unlocked(
+        self,
+    ) -> PluginGcWriterEpochRecords[PluginInstanceRuntimeEventV1]:
         if not self._path.exists():
-            return _empty_replay()
+            return PluginGcWriterEpochRecords(records=(), sealed=False)
         try:
-            snapshot: JsonlSnapshot[None, PluginInstanceRuntimeEventV1] = load_jsonl(
+            snapshot: JsonlSnapshot[
+                None, PluginInstanceRuntimeEventV1 | PluginGcWriterEpochSealV1
+            ] = load_jsonl(
                 self._path,
-                record_codec=PLUGIN_INSTANCE_RUNTIME_EVENT_CODEC,
+                record_codec=gc_writer_epoch_codec(PLUGIN_INSTANCE_RUNTIME_EVENT_CODEC),
                 format_profile=SORTED_UNICODE_JSONL_FORMAT,
                 durability=self._unlocked_durability,
                 load_policy=self._load_policy,
             )
+            return split_gc_writer_epoch_records(
+                snapshot.records,
+                journal_kind="instance",
+                owner_path=self._path,
+                gate=self._gc_gate,
+            )
+        except PluginGcWriterEpochError as exc:
+            raise PluginInstanceRuntimeError(
+                str(exc), code=exc.code, path=self._path
+            ) from exc
         except JournalFileError as exc:
             code = (
                 exc.code
@@ -1148,7 +1255,6 @@ class PluginInstanceRuntimeLedger:
                 code=code,
                 path=self._path,
             ) from exc
-        return _replay(snapshot.records, path=self._path)
 
     def _append_and_apply_unlocked(
         self,

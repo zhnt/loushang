@@ -849,8 +849,8 @@ def test_plc9b_canonical_entrypoint_inventory_exactly_matches_source_ast() -> No
     documented = _documented_entrypoint_counts()
     actual = _package_entrypoint_scope_counts()
 
-    assert len(documented) == 116
-    assert sum(documented.values()) == 170
+    assert len(documented) == 118
+    assert sum(documented.values()) == 173
     assert actual == documented
     assert "test_plc9_freezes_named_package_lifecycle_sites_and_occurrences" in (
         _source(BASELINE_TEST)
@@ -862,10 +862,10 @@ def test_plc9b_effect_inventory_freezes_owner_and_bypass_capabilities() -> None:
     documented = _documented_effect_counts()
     actual = _package_effect_scope_counts()
 
-    assert len(documented) == 141
-    assert sum(documented.values()) == 157
+    assert len(documented) == 143
+    assert sum(documented.values()) == 159
     assert actual == documented
-    assert "141 effect/capability rows\nwith 157 occurrences" in inventory
+    assert "143 effect/capability rows\nwith 159 occurrences" in inventory
     for required in (
         (
             PACKAGE_OPERATIONS,
@@ -2231,9 +2231,45 @@ def test_plc9b1_owner_kernel_stays_internal_dark_and_capability_free() -> None:
             ):
                 production_importers.append(path)
     assert set(production_importers) == {
+        # Coding-only migration evidence consumes B records and snapshot reads;
+        # these modules expose no Plugin-author or transport owner.
+        Path("src/loushang/coding/package_legacy_binding_catalog.py"),
+        Path("src/loushang/coding/package_legacy_review.py"),
+        Path("src/loushang/coding/package_legacy_snapshot_member.py"),
+        # PLC9 Product Source capture and management list consume inert B
+        # helpers only; neither grants Package publication to Coding.
+        Path("src/loushang/coding/package_external_data_wheel.py"),
+        Path("src/loushang/coding/package_product_management_cli.py"),
+        # Product-internal, default-dark GC evidence and target readers consume
+        # B owner records without exposing a Package or Plugin-author facade.
+        Path("src/loushang/harness/plugin_management/package_gc_binding.py"),
+        Path("src/loushang/harness/plugin_management/package_gc_results.py"),
+        Path("src/loushang/harness/plugin_management/package_gc_target.py"),
         Path("src/loushang/harness/plugin_management/package_product.py"),
         Path("src/loushang/harness/resources/packages/product_activation.py"),
         Path("src/loushang/harness/resources/packages/product_composition.py"),
+        # Product-facing Linux old-runtime admission keeps Coding away from
+        # the internal pre-fence owner and grants no Package publication.
+        Path("src/loushang/harness/resources/packages/product_epoch_guard.py"),
+        # Internal root-GC coordinator consumes exact Store settlement evidence;
+        # it exposes no Plugin author or transport deletion surface.
+        Path("src/loushang/harness/package_product/product_gc_executor.py"),
+        # Fenced Product composition supplies the real Store and journals;
+        # its offline lease gate excludes active Sessions during deletion.
+        Path("src/loushang/harness/package_product/product_root_gc_runtime.py"),
+        Path("src/loushang/harness/resources/packages/product_handoff.py"),
+        # Product-owned local Wheel ingress/facts consume the internal records
+        # and Source Port without granting a materialization capability.
+        Path("src/loushang/harness/resources/packages/product_local_wheel_policy.py"),
+        # Explicit POSIX Product composition consumes Package owners behind
+        # admitted epoch and existing Product management/GC authorities.
+        Path("src/loushang/harness/package_product/product_local_wheel_runtime.py"),
+        Path("src/loushang/harness/package_product/product_local_wheel_inventory.py"),
+        Path("src/loushang/harness/resources/packages/product_root_target.py"),
+        Path("src/loushang/harness/resources/packages/product_transaction.py"),
+        # Product-facing pre-B snapshot publication keeps Coding away from the
+        # internal Package snapshot owner and exposes no peer writer.
+        Path("src/loushang/harness/resources/packages/product_pre_b_snapshot.py"),
         LINUX_LEGACY_RUNTIME,
         PRODUCT_LIFECYCLE,
         WINDOWS_LEGACY_RUNTIME,
@@ -2290,6 +2326,32 @@ def test_plc9b5_product_router_is_capability_poor_and_internal() -> None:
     assert "Harness Quality run `33709473590`" in normalized
     assert "122 tests total" in normalized
     assert "all 23 PR checks passed" in normalized
+
+
+def test_product_transaction_has_no_legacy_materializer_or_revision_store() -> None:
+    path = PACKAGE_ROOT / "product_transaction.py"
+    tree = ast.parse(_source(path), filename=str(path))
+    imported = {
+        node.module or ""
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+    }
+    imported.update(
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+    )
+    for forbidden in (
+        "loushang.harness.resources.packages.materializer",
+        "loushang.harness.resources.plugins.revisions",
+        "loushang.harness.resources.packages.source_resolver",
+        "loushang.coding",
+    ):
+        assert not any(
+            module == forbidden or module.startswith(f"{forbidden}.")
+            for module in imported
+        )
 
 
 def test_plc9b2a_acquisition_is_unbound_bounded_and_pathless() -> None:

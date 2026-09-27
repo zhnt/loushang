@@ -14,7 +14,7 @@ ACTIVATION = Path("src/loushang/harness/resources/packages/product_activation.py
 PRODUCT_CONTRACT = Path("src/loushang/harness/resources/packages/product_contract.py")
 PRODUCT_INVENTORY = Path("src/loushang/harness/resources/packages/product_inventory.py")
 PRODUCT_LIFECYCLE = Path("src/loushang/harness/resources/packages/product_lifecycle.py")
-PRODUCT_RUNTIME = Path("src/loushang/harness/resources/packages/product_runtime.py")
+PRODUCT_RUNTIME = Path("src/loushang/harness/package_product/product_runtime.py")
 KERNEL_RECORDS = Path(
     "src/loushang/harness/resources/packages/plugin_lifecycle/records.py"
 )
@@ -144,7 +144,7 @@ def test_plc9a2_product_activation_is_capability_poor_and_pathless() -> None:
         PRODUCT_CONTRACT, "PackageProductLifecycleRecordV1.to_dict"
     )
     assert "for recovery in self._recoveries" in source
-    assert source.count("self._admit()") == 3
+    assert source.count("self._admit()") == 4
 
 
 def test_plc9a2_freezes_atomic_admission_guard_and_inventory_owners() -> None:
@@ -152,6 +152,10 @@ def test_plc9a2_freezes_atomic_admission_guard_and_inventory_owners() -> None:
     inventory = _source(PRODUCT_INVENTORY)
     records = _source(KERNEL_RECORDS)
 
+    activate = _function_source(
+        ACTIVATION,
+        "PackageProductLifecycleActivation.activate",
+    )
     route = _function_source(ACTIVATION, "PackageProductLifecycleActivation.route")
     query = _function_source(
         ACTIVATION,
@@ -160,6 +164,13 @@ def test_plc9a2_freezes_atomic_admission_guard_and_inventory_owners() -> None:
     guarded = _function_source(
         ACTIVATION,
         "PackageProductLifecycleActivation._route_guarded",
+    )
+    assert (
+        activate.index("with self._transaction_guard.shared_runtime(")
+        < activate.index("preflight = self._admit()")
+        < activate.index("for recovery in self._recoveries")
+        < activate.index("receipt = self._admit()")
+        < activate.index("self._receipt = receipt")
     )
     assert (
         route.index("with guard:")
