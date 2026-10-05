@@ -18,6 +18,7 @@ from contextlib import AbstractContextManager, contextmanager, suppress
 from hashlib import sha256
 from pathlib import Path
 from threading import Lock
+from typing import BinaryIO
 
 from loushang.harness.journal import (
     JournalLockUnavailable,
@@ -63,7 +64,7 @@ class PackagePosixPreFenceRegistrationHandle:
     def __init__(
         self,
         registration_id: str,
-        lock: AbstractContextManager[None],
+        lock: AbstractContextManager[BinaryIO],
     ) -> None:
         self.registration_id = registration_id
         self._lock = lock
@@ -85,6 +86,13 @@ class PackagePosixPreFenceRegistrationHandle:
 
 class PackagePosixPreFenceRegistrationOwner:
     """Block cooperative launches and project their complete live set."""
+
+    authority_root: Path
+    store_id: str
+    _fences: PackageEpochFenceJournal
+    _registrations_name: str
+    _registration_identity: tuple[int, int]
+    _root_identities: tuple[tuple[int, int], ...]
 
     def __init__(
         self,
@@ -146,7 +154,7 @@ class PackagePosixPreFenceRegistrationOwner:
             )
         ).hexdigest()
         root, registrations_fd = self._open()
-        lock: AbstractContextManager[None] | None = None
+        lock: AbstractContextManager[BinaryIO] | None = None
         acquired = False
         try:
             _flock(root.descriptor, exclusive=False, blocking=False)
