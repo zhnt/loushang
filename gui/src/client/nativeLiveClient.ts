@@ -218,6 +218,10 @@ export function createNativeLiveClient(): HarnessClientUiPort {
       });
       return { accepted: receipt.accepted, reason: receipt.reason ?? undefined };
     },
+    async createSession(input) {
+      const value = object(await invoke("live_create_session", { input }));
+      return { sessionId: identifier(value.sessionId) };
+    },
     async sessionModels(sessionId) {
       return validateSessionModels(await invoke("live_session_models", { input: { sessionId } }));
     },
@@ -379,6 +383,8 @@ function validateEventRound(
       || session.executions.revision < (executionRevisions.get(sessionId) ?? 0)) {
       throw new Error("snapshot watermark");
     }
+    contentCursors.set(sessionId, cursor);
+    executionRevisions.set(sessionId, session.executions.revision);
   });
   return { snapshot, sequence, contentCursors, executionRevisions };
 }
@@ -401,6 +407,7 @@ function projectSnapshot(initial: NativeInitialSnapshot): ClientSnapshot {
       kind: "live",
       serviceInstanceId: initial.serviceInstanceId,
       muxSpaceId: initial.muxSpace.muxSpaceId,
+      muxName: initial.muxSpace.name,
       connectionEpoch: initial.connectionEpoch,
     },
     capabilities: ["workspace", "changes", "artifacts", "tasks", "agents"].map((name) => ({
@@ -471,6 +478,8 @@ function projectSession(
     context: {
       project: source.identity.productId,
       rootLabel: `${source.identity.scope}:${source.identity.scopeFingerprint.slice(0, 12)}`,
+      scope: source.identity.scope,
+      scopeFingerprint: source.identity.scopeFingerprint,
       applicationId: initial.serviceInstanceId,
       muxId: initial.muxSpace.muxSpaceId,
       memberId,

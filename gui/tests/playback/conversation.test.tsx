@@ -211,6 +211,113 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
     expect(selector).toHaveValue("provider-b:endpoint-b:shared-model");
   });
 
+  it("shows accepted AppHost context without inventing a workspace or repository", async () => {
+    const fixture = createMockAppClient();
+    const snapshot = await fixture.snapshot();
+    const session = snapshot.sessions[0];
+    render(<HarnessGui client={{
+      snapshot: async () => ({
+        ...snapshot,
+        connection: "connected",
+        source: {
+          kind: "live", serviceInstanceId: "service-live", muxSpaceId: "mux-live",
+          muxName: "Coding sessions", connectionEpoch: "1",
+        },
+        capabilities: snapshot.capabilities.map((capability) => ({
+          ...capability, availability: "unavailable", version: null,
+        })),
+        workspaces: [],
+        sessions: [{
+          ...session, status: "idle", documents: [], run: null, changeSet: null,
+          context: {
+            ...session.context, project: "coding", source: "live", scope: "cwd",
+            scopeFingerprint: "a".repeat(64), muxId: "mux-live",
+          },
+        }],
+        recentSessionIds: [session.id],
+        selectedSessionId: session.id,
+      }),
+      subscribe: () => () => undefined,
+      submitText: async (input) => ({ submissionId: input.submissionId, accepted: true }),
+      interrupt: async () => ({ accepted: false }),
+    }} />);
+
+    const navigation = await screen.findByLabelText("Attached AppHost sessions");
+    expect(within(navigation).getByText("Coding sessions")).toBeVisible();
+    expect(within(navigation).getByRole("button", { name: `${session.title} · Idle` })).toBeVisible();
+    expect(within(navigation).getByText("Workspace details unavailable")).toBeVisible();
+    expect(within(navigation).queryByText(/git ·/)).not.toBeInTheDocument();
+    const context = within(screen.getByLabelText("Environment summary")).getByLabelText("AppHost session context");
+    expect(within(context).getByText("cwd")).toBeVisible();
+    expect(within(context).getByText("a".repeat(64))).toBeVisible();
+    expect(within(context).getByText(/workspace capability.*unavailable/)).toBeVisible();
+  });
+
+  it("creates a live Session and selects it after the replacement snapshot", async () => {
+    const user = userEvent.setup();
+    const fixture = createMockAppClient();
+    const fixtureSnapshot = await fixture.snapshot();
+    const snapshot: ClientSnapshot = {
+      ...fixtureSnapshot,
+      connection: "connected",
+      source: {
+        kind: "live",
+        serviceInstanceId: "service-live",
+        muxSpaceId: "mux-live",
+        connectionEpoch: "1",
+      },
+      sessions: fixtureSnapshot.sessions.map((session) => ({
+        ...session,
+        status: "idle" as const,
+        context: { ...session.context, source: "live" as const },
+      })),
+    };
+    let publishSnapshot: ((value: ClientSnapshot) => void) | undefined;
+    const createSession = vi.fn(async () => ({ sessionId: "session-new" }));
+    render(<HarnessGui client={{
+      snapshot: async () => snapshot,
+      subscribe: () => () => undefined,
+      subscribeSnapshots: (listener) => {
+        publishSnapshot = listener;
+        return () => { publishSnapshot = undefined; };
+      },
+      submitText: async (input) => ({ submissionId: input.submissionId, accepted: true }),
+      interrupt: async () => ({ accepted: false }),
+      createSession,
+    }} />);
+
+    await screen.findByRole("heading", { name: "GUI development" });
+    await user.click(screen.getByRole("button", { name: "New Session" }));
+    expect(createSession).toHaveBeenCalledWith({
+      sourceSessionId: "session-gui",
+      title: "New Session",
+    });
+    expect(screen.getByRole("button", { name: "Creating…" })).toBeDisabled();
+
+    const source = snapshot.sessions[0];
+    const created = {
+      ...source,
+      id: "session-new",
+      title: "New Session",
+      context: {
+        ...source.context,
+        memberId: "member-new",
+        sessionId: "session-new",
+      },
+    };
+    await act(async () => {
+      publishSnapshot?.({
+        ...snapshot,
+        generation: "2",
+        sessions: [...snapshot.sessions, created],
+        recentSessionIds: ["session-new", ...snapshot.recentSessionIds],
+        selectedSessionId: "session-new",
+      });
+    });
+    expect(screen.getByRole("heading", { name: "New Session" })).toBeVisible();
+    expect(screen.getByText("New Session created and attached.")).toBeVisible();
+  });
+
   it("navigates three Workspace kinds and preserves per-Session drafts", async () => {
     const user = userEvent.setup();
     render(<HarnessGui client={createMockAppClient()} />);

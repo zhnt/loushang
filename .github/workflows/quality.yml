@@ -61,7 +61,7 @@ jobs:
 
   gui:
     needs: changes
-    if: ${{ fromJSON(needs.changes.outputs.plan).workflows['gui'] }}
+    if: ${{ needs.changes.outputs.reused_run == '' && fromJSON(needs.changes.outputs.plan).workflows['gui'] }}
     uses: ./.github/workflows/gui-quality.yml
     with:
       plan: ${{ needs.changes.outputs.plan }}

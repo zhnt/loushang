@@ -39,6 +39,8 @@ export interface WorkspaceSummary {
 export interface ContextIdentity {
   readonly project: string;
   readonly rootLabel: string;
+  readonly scope?: "cwd" | "user_home";
+  readonly scopeFingerprint?: string;
   readonly applicationId: string;
   readonly muxId: string;
   readonly memberId: string;
@@ -157,6 +159,7 @@ export type ClientSource =
       readonly kind: "live";
       readonly serviceInstanceId: string;
       readonly muxSpaceId: string;
+      readonly muxName?: string;
       readonly connectionEpoch: string;
     };
 
@@ -257,6 +260,15 @@ export interface SessionModels {
   readonly models: readonly ModelChoice[];
 }
 
+export interface CreateSessionInput {
+  readonly sourceSessionId: string;
+  readonly title: string;
+}
+
+export interface CreateSessionReceipt {
+  readonly sessionId: string;
+}
+
 export interface PlaybackStep {
   readonly label: string;
   readonly remaining: number;
@@ -270,6 +282,7 @@ export interface HarnessClientUiPort {
   requestResync?(): Promise<void>;
   submitText(input: SubmitTextInput): Promise<SubmitReceipt>;
   interrupt(sessionId: string): Promise<ControlReceipt>;
+  createSession?(input: CreateSessionInput): Promise<CreateSessionReceipt>;
   sessionModels?(sessionId: string): Promise<SessionModels>;
   selectModel?(sessionId: string, modelId: string): Promise<SessionModels>;
 }

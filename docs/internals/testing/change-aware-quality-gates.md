@@ -81,12 +81,12 @@ coverage still requires the planned shard collection and ownership checks.
 | Change | Required scope |
 | --- | --- |
 | Ordinary Markdown/RST documentation | Existing documentation invariants and changed Markdown links; no product dependency installation |
+| HarnessGUI source, fixtures, dependencies and `scripts/gui/**` | Rapid-development GUI typecheck and offline unit/playback tests; native/full/layout checks run on demand |
 | Ordinary package source on a PR or main push | That package's complete offline regression directory and explicitly owned extras, plus documentation and source dependency facts |
 | Test implementation or package-owned test fixture only | Its existing module or targeted owner; no global integration, consumer, native, or E2E expansion |
 | Session, conversation, transcript, or hosted application code on a PR or main push | Package units plus a focused create → turn → resume → turn → close E2E smoke |
 | Public AI contracts, shared Foundation, plugin SDK, and platform or native code | Existing affected package and consumer gates |
 | Terminal lifecycle/platform code | TUI units, playback, native PTY/ConPTY, and tmux; a PR runs one Windows ConPTY startup/exit case unless it changes native backend ownership |
-| HarnessGUI source, fixtures, dependencies and `scripts/gui/**` | Rapid-development GUI typecheck and offline unit/playback tests; native/full/layout checks run on demand |
 | Hosting provider source | Hosting checks and its AppHost/AppService startup and settlement consumers |
 | Hosted native/wheel evidence helpers, supervisors, and PTY/ConPTY fixture drivers | AppService quality plus G16/G17 native and installed matrices; native evidence changes retain full Windows coverage on the PR |
 | Edits to the CI routing table, unit inventory, selector, gate verifier, or their existing contract tests | CI routing regressions, pinned Actions syntax check, one Agent module regression, and the three-platform E2E smoke |
