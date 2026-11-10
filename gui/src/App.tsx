@@ -1,28 +1,81 @@
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { i18n } from "./i18n";
+import { appName } from "./branding";
+import { useTranslation } from "react-i18next";
+import { AccountMenu } from "./AccountMenu";
+import { SettingsDialog } from "./SettingsDialog";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import "./App.css";
+import type { OfflineAccount } from "./client/offlineAccount";
+import { ModelPicker } from "./ModelPicker";
+import { MessageMarkdown } from "./markdown/MessageMarkdown";
+import { readMarkdownPreferences } from "./markdown/preferences";
 import { UiIcon } from "./UiIcon";
 import { DesktopFrame, PanelIcon } from "./DesktopFrame";
-import { createMockAppClient } from "./client/mockAppClient";
-import { createNativeLiveClient, nativeLiveAvailable } from "./client/nativeLiveClient";
+import { isTauri } from "@tauri-apps/api/core";
+import { useSessionHistory } from "./useSessionHistory";
+import { readSidebarPreferences, saveSidebarPreferences, updateSidebarPreferences, sidebarPreferencesKey } from "./client/sidebarPreferences";
+import { liveSelectionKey, rememberSessionSelection, restoreSessionSelection } from "./client/sessionSelection";
+import { createNativeLiveClient } from "./client/nativeLiveClient";
 import { probeFixtureBridge, type BridgeProbe } from "./client/nativeFixtureBridge";
 import type {
   AgentRunProjection,
   ChangeSetProjection,
   ClientEvent,
+  ClientSnapshot,
+  ConnectionState,
   FixturePlaybackPort,
   HarnessClientUiPort,
   ReadonlyDocument,
   RunProjection,
   SessionSnapshot,
   SessionModels,
+  ThinkingLevel,
   TaskProjection,
   WorkspaceSummary,
 } from "./client/model";
 import { emptyGuiState, guiReducer, hasCapability, type DockTab, type GuiState } from "./client/state";
 
-interface HarnessGuiProps {
-  readonly client: HarnessClientUiPort | FixturePlaybackPort;
+type NoticeKey = `notice.${keyof typeof import("./i18n/locales/en-US/session.json")["notice"]}`;
+type Notice =
+  | { key: Exclude<NoticeKey, "notice.rejected" | "notice.interruptReason" | "notice.playback" | "notice.modelChanged"> }
+  | { key: "notice.rejected" | "notice.interruptReason"; params: { reason: string } }
+  | { key: "notice.playback"; params: { label: string } }
+  | { key: "notice.modelChanged"; params: { model: string } };
+
+function NoticeText({ notice }: { notice: Notice }) {
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
+  switch (notice.key) {
+    case "notice.rejected":
+    case "notice.interruptReason": return <>{t(notice.key)}{notice.params.reason ? <span> {t("session:diagnostic.details")}: <code>{notice.params.reason}</code></span> : null}</>;
+    case "notice.playback": return t(notice.key, notice.params);
+    case "notice.modelChanged": return t(notice.key, notice.params);
+    default: return t(notice.key);
+  }
 }
+
+interface HarnessGuiProps {
+  readonly client: HarnessClientUiPort | FixturePlaybackPort | null;
+  readonly account?: OfflineAccount | null;
+  readonly hostSettings?: ReactNode;
+  readonly hostSettingsRequest?: number;
+  readonly onConnectionChange?: (connection: ConnectionState | "connecting") => void;
+}
+
+const offlineClient: HarnessClientUiPort = {
+  snapshot: async () => ({
+    generation: "",
+    connection: "disconnected",
+    source: emptyGuiState().remote.source,
+    capabilities: [],
+    workspaces: [],
+    sessions: [],
+    recentSessionIds: [],
+    selectedSessionId: "",
+  }),
+  subscribe: () => () => {},
+  submitText: async ({ submissionId }) => ({ submissionId, accepted: false }),
+  interrupt: async () => ({ accepted: false }),
+};
 
 function fixturePlayback(client: HarnessClientUiPort): FixturePlaybackPort | null {
   return "advanceFixture" in client && "remainingFixtureSteps" in client
@@ -30,21 +83,40 @@ function fixturePlayback(client: HarnessClientUiPort): FixturePlaybackPort | nul
     : null;
 }
 
-const dockTabs: readonly { id: DockTab; label: string; glyph: string }[] = [
-  { id: "environment", label: "Environment", glyph: "◎" },
-  { id: "tasks", label: "Tasks", glyph: "☷" },
-  { id: "agents", label: "Subagents", glyph: "✣" },
-  { id: "review", label: "Review", glyph: "▣" },
-];
+const dockTabs = [
+  { id: "environment", label: "workspace:environment.title", glyph: "◎" },
+  { id: "tasks", label: "panels:dock.tasks", glyph: "☷" },
+  { id: "agents", label: "panels:dock.agents", glyph: "✣" },
+  { id: "review", label: "panels:changes.review", glyph: "▣" },
+] as const;
 
-export function HarnessGui({ client }: HarnessGuiProps) {
+export function HarnessGui({ client: attachedClient, account, hostSettings, hostSettingsRequest = 0, onConnectionChange }: HarnessGuiProps) {
+  const client = attachedClient ?? offlineClient;
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
   const fixture = fixturePlayback(client);
+  const native = isTauri();
+  const { t: shellText } = useTranslation("shell");
+  const [markdown, setMarkdown] = useState(readMarkdownPreferences);
+  const settingsDialog = useRef<HTMLDialogElement>(null);
+  function openSettings() {
+    const dialog = settingsDialog.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }
+  useEffect(() => { if (hostSettingsRequest > 0) openSettings(); }, [hostSettingsRequest]);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const previousSidebarOpen = useRef(true);
+  useEffect(() => {
+    if (previousSidebarOpen.current !== sidebarOpen) {
+      document.querySelector<HTMLButtonElement>(sidebarOpen ? ".brand-actions .frame-icon" : ".collapsed-rail .frame-icon")?.focus({ preventScroll: true });
+      previousSidebarOpen.current = sidebarOpen;
+    }
+  }, [sidebarOpen]);
   const [sidebarWidth, setSidebarWidth] = useState(280);
   const [environmentOpen, setEnvironmentOpen] = useState(true);
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
   const [contentMetrics, setContentMetrics] = useState({ gutter: 24, scrollbar: 0 });
   const conversationRef = useRef<HTMLElement | null>(null);
+  const transcriptPosition = useRef<number | null>(null);
   useEffect(() => {
     const resize = () => setViewportWidth(window.innerWidth);
     window.addEventListener("resize", resize);
@@ -61,13 +133,14 @@ export function HarnessGui({ client }: HarnessGuiProps) {
     return () => window.removeEventListener("keydown", keydown);
   }, []);
   const [state, dispatch] = useReducer(guiReducer, undefined, emptyGuiState);
-  const [notice, setNotice] = useState("Loading snapshot…");
+  const [notice, setNotice] = useState<Notice>({ key: "notice.loading" });
   const [syncing, setSyncing] = useState(true);
   const refreshRef = useRef<(() => void) | null>(null);
   const syncPendingRef = useRef(true);
   const [remainingSteps, setRemainingSteps] = useState(fixture?.remainingFixtureSteps() ?? 0);
   const [controlPending, setControlPending] = useState<"submit" | "interrupt" | null>(null);
-  const [sessionModels, setSessionModels] = useState<SessionModels | null>(null);
+  const [modelResult, setModelResult] = useState<{ scope: string; query: string; models: SessionModels | null } | null>(null);
+  const modelRequest = useRef(0);
   const [modelPending, setModelPending] = useState(false);
   const [createPending, setCreatePending] = useState(false);
   const createdSessionRef = useRef<string | null>(null);
@@ -75,6 +148,8 @@ export function HarnessGui({ client }: HarnessGuiProps) {
   const [awaitingPublication, setAwaitingPublication] = useState<{
     readonly sessionId: string;
     readonly cursor: string;
+    readonly executionId?: string;
+    readonly text: string;
   } | null>(null);
   const [bridgeProbe, setBridgeProbe] = useState<BridgeProbe>({
     status: "web-mock",
@@ -90,25 +165,30 @@ export function HarnessGui({ client }: HarnessGuiProps) {
     let pending = false;
     let buffered: ClientEvent[] = [];
     let overflow = false;
+    let latestSnapshot: ClientSnapshot | null = null;
     async function refresh(): Promise<void> {
       if (!active || pending) return;
       pending = true;
       syncPendingRef.current = true;
       buffered = [];
       overflow = false;
+      latestSnapshot = null;
       setSyncing(true);
       try {
         const snapshot = await client.snapshot();
+        if (snapshot.source.kind === "live") {
+          await updateSidebarPreferences(sidebarPreferencesKey(snapshot.source)).catch(() => {});
+        }
         if (!active) return;
         if (overflow) throw new Error("Snapshot event buffer exceeded its limit.");
-        dispatch({ type: "snapshot.installed", snapshot });
+        dispatch({ type: "snapshot.installed", snapshot: restoreSessionSelection(latestSnapshot ?? snapshot) });
         // The reducer ignores cursors already covered by the snapshot and freezes
         // on any remaining gap. Never infer continuity from arrival timing.
         for (const event of buffered) dispatch({ type: "event.received", event });
         setRemainingSteps(fixture?.remainingFixtureSteps() ?? 0);
         setNotice(snapshot.source.kind === "fixture"
-          ? "Fixture snapshot installed. No backend is running."
-          : "Live AppHost connection installed.");
+          ? { key: "notice.fixtureReady" }
+          : { key: "notice.liveReady" });
       } catch {
         if (active) dispatch({
           type: "sync.failed",
@@ -136,15 +216,16 @@ export function HarnessGui({ client }: HarnessGuiProps) {
     });
     const unsubscribeSnapshots = client.subscribeSnapshots?.((snapshot) => {
       if (!active) return;
-      dispatch({ type: "snapshot.installed", snapshot });
+      latestSnapshot = snapshot;
+      dispatch({ type: "snapshot.installed", snapshot: restoreSessionSelection(snapshot) });
       const createdSessionId = createdSessionRef.current;
       if (createdSessionId && snapshot.sessions.some((session) => session.id === createdSessionId)) {
         createdSessionRef.current = null;
         dispatch({ type: "session.selected", sessionId: createdSessionId });
         setCreatePending(false);
-        setNotice("New Session created and attached.");
+        setNotice({ key: "notice.created" });
       } else {
-        setNotice("Live AppHost event round installed.");
+        setNotice({ key: "notice.liveUpdated" });
       }
       setSyncing(false);
     }) ?? (() => undefined);
@@ -197,37 +278,85 @@ export function HarnessGui({ client }: HarnessGuiProps) {
   }, [state.local.quickLookDocumentId]);
 
   const selectedId = state.local.selectedSessionId;
+  const selectionKey = liveSelectionKey(state.remote.source);
+  const connected = state.remote.connection === "connected";
+  const liveConnecting = Boolean(attachedClient && !fixture && syncing);
+  useEffect(() => {
+    onConnectionChange?.(liveConnecting ? "connecting" : state.remote.connection);
+  }, [liveConnecting, state.remote, onConnectionChange]);
+  useEffect(() => {
+    if (connected && selectionKey && selectedId) rememberSessionSelection(selectionKey, selectedId);
+  }, [connected, selectionKey, selectedId]);
+  const history = useSessionHistory(selectionKey ?? client, selectedId, state.remote.sessions, (sessionId) => dispatch({ type: "session.selected", sessionId }));
   const panelOpen = state.local.dockOpen && state.local.dockTab !== "environment";
   useEffect(() => { if (panelOpen) setEnvironmentOpen(false); }, [panelOpen]);
   const rightVisible = environmentOpen || panelOpen;
-  const rightWidth = environmentOpen ? 330 : 380;
-  const remainingWidth = viewportWidth - (sidebarOpen && viewportWidth > 760 ? sidebarWidth : 0);
+  const rightWidth = 380;
+  const remainingWidth = viewportWidth - (sidebarOpen && viewportWidth > 760 ? sidebarWidth : 48);
   const stackedRight = rightVisible && remainingWidth < rightWidth + 360;
   const tasksAvailable = hasCapability(state, "tasks");
   const changesAvailable = hasCapability(state, "changes");
   const selected = selectedId ? state.remote.sessions[selectedId] : undefined;
+  const modelScope = connected && selectedId && state.remote.source.kind === "live"
+    ? JSON.stringify([selectionKey, state.remote.source.serviceInstanceId, state.remote.source.connectionEpoch, selectedId])
+    : null;
+  const modelQuery = JSON.stringify([modelScope, selected?.execution?.id, selected?.execution?.status]);
+  const modelRunning = selected?.status === "running";
+  const confirmedModels = modelResult?.scope === modelScope && (modelRunning || modelResult.query === modelQuery)
+    ? modelResult
+    : null;
+  const sessionModels = confirmedModels?.models ?? null;
+  const modelLabel = !modelScope || !client.sessionModels || modelRunning ? "none"
+    : !confirmedModels ? "loading"
+    : !sessionModels ? "unavailable"
+    : sessionModels.models.length === 0 ? "empty" : "choose";
+  const canChangeModel = Boolean(client.selectModel && sessionModels && (
+    sessionModels.models.some((model) => model.id !== sessionModels.currentId)
+    || (sessionModels.thinking?.availableLevels.length ?? 0) > 1
+  ));
   useEffect(() => {
+    if (!modelScope || !selectedId || modelRunning || !client.sessionModels) return;
     let active = true;
-    setSessionModels(null);
-    if (!selectedId || state.remote.connection !== "connected" || !client.sessionModels) return () => { active = false; };
+    const request = ++modelRequest.current;
+    setModelResult(null);
     void client.sessionModels(selectedId).then((models) => {
-      if (active) setSessionModels(models);
+      if (active && request === modelRequest.current) setModelResult({ scope: modelScope, query: modelQuery, models });
     }).catch(() => {
-      if (active) setNotice("The AppHost model catalog is unavailable.");
+      if (active && request === modelRequest.current) {
+        setModelResult({ scope: modelScope, query: modelQuery, models: null });
+        setNotice({ key: "notice.modelsUnavailable" });
+      }
     });
     return () => { active = false; };
-  }, [client, selectedId, state.remote.connection]);
+  }, [client, selectedId, modelScope, modelQuery, modelRunning]);
   useEffect(() => {
     if (!awaitingPublication) return;
     const session = state.remote.sessions[awaitingPublication.sessionId];
-    if (state.remote.connection !== "connected" || !session || session.cursor !== awaitingPublication.cursor) {
+    if (state.remote.connection !== "connected" || !session) {
       setAwaitingPublication(null);
+      return;
     }
+    const execution = session.execution?.id === awaitingPublication.executionId ? session.execution : null;
+    const contentPublished = session.cursor !== awaitingPublication.cursor;
+    const terminal = execution?.status === "succeeded" || execution?.status === "failed" || execution?.status === "interrupted";
+    if (!contentPublished && !terminal) return;
+    if (awaitingPublication.executionId && (contentPublished || execution?.status === "succeeded")) {
+      dispatch({ type: "draft.submitted", sessionId: session.id, expected: awaitingPublication.text });
+    }
+    setAwaitingPublication(null);
   }, [awaitingPublication, state.remote.connection, state.remote.sessions]);
-  const mutationsAllowed = !syncing && !controlPending && !awaitingPublication && (
+  const controlsAllowed = !syncing && !controlPending && (
     (state.remote.source.kind === "fixture" && state.remote.connection === "fixture-offline")
     || (state.remote.source.kind === "live" && state.remote.connection === "connected")
   );
+  const mutationsAllowed = controlsAllowed && !awaitingPublication && !modelPending;
+  const submitAllowed = mutationsAllowed && (
+    state.remote.source.kind === "fixture"
+    || sessionModels?.models.some((model) => model.id === sessionModels.currentId)
+  );
+  useLayoutEffect(() => {
+    transcriptPosition.current = state.local.transcriptScrollTop;
+  }, [state.local.transcriptScrollTop]);
   useLayoutEffect(() => {
     const pane = conversationRef.current;
     const transcript = transcriptRef.current;
@@ -236,6 +365,7 @@ export function HarnessGui({ client }: HarnessGuiProps) {
       const scrollbar = Math.max(0, transcript.offsetWidth - transcript.clientWidth);
       const gutter = Math.max(24, (pane.clientWidth - scrollbar - 760) / 2);
       setContentMetrics((old) => old.gutter === gutter && old.scrollbar === scrollbar ? old : { gutter, scrollbar });
+      if (transcriptPosition.current === null) transcript.scrollTop = transcript.scrollHeight;
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -244,8 +374,9 @@ export function HarnessGui({ client }: HarnessGuiProps) {
     return () => observer.disconnect();
   }, [selected?.id]);
   useLayoutEffect(() => {
-    if (transcriptRef.current) transcriptRef.current.scrollTop = state.local.transcriptScrollTop;
-  }, [selected, state.local.transcriptScrollTop]);
+    const transcript = transcriptRef.current;
+    if (transcript) transcript.scrollTop = transcriptPosition.current ?? transcript.scrollHeight;
+  }, [selected]);
   const selectedDocument = selected
     ? findSelectedDocument(selected, state.local.selectedDocuments[selected.id] ?? null)
     : undefined;
@@ -254,10 +385,10 @@ export function HarnessGui({ client }: HarnessGuiProps) {
   );
 
   async function submit(): Promise<void> {
-    if (!selected || syncPendingRef.current || controlPendingRef.current || !mutationsAllowed || selected.status === "running") return;
+    if (!selected || syncPendingRef.current || controlPendingRef.current || !submitAllowed || selected.status === "running") return;
     const text = state.local.drafts[selected.id] ?? "";
     if (!text.trim()) {
-      setNotice("Enter a fixture prompt before sending.");
+      setNotice({ key: "notice.emptyPrompt" });
       return;
     }
     const submissionId = fixture
@@ -269,18 +400,18 @@ export function HarnessGui({ client }: HarnessGuiProps) {
       const receipt = await client.submitText({ sessionId: selected.id, submissionId, text });
       if (!receipt.accepted) {
         setNotice(receipt.reason === "submission_outcome_unknown"
-          ? "Submission outcome is unknown. The draft was preserved; resynchronize before retrying."
-          : `Submission rejected${receipt.reason ? `: ${receipt.reason}` : "."}`);
+          ? { key: "notice.unknownSubmission" }
+          : { key: "notice.rejected", params: { reason: receipt.reason ?? "" } });
         return;
       }
-      dispatch({ type: "draft.submitted", sessionId: selected.id, expected: text });
-      if (!fixture) setAwaitingPublication({ sessionId: selected.id, cursor: selected.cursor });
+      if (!receipt.executionId) dispatch({ type: "draft.submitted", sessionId: selected.id, expected: text });
+      if (!fixture) setAwaitingPublication({ sessionId: selected.id, cursor: selected.cursor, executionId: receipt.executionId, text });
       setRemainingSteps(fixture?.remainingFixtureSteps() ?? 0);
       setNotice(fixture
-        ? "Fixture accepted the prompt. Advance it step by step."
-        : "AppHost accepted the prompt.");
+        ? { key: "notice.fixtureAccepted" }
+        : { key: "notice.liveAccepted" });
     } catch {
-      setNotice("Submit failed before its outcome could be confirmed. The draft was preserved.");
+      setNotice({ key: "notice.submitFailed" });
     } finally {
       controlPendingRef.current = false;
       setControlPending(null);
@@ -291,64 +422,75 @@ export function HarnessGui({ client }: HarnessGuiProps) {
     if (!fixture || syncPendingRef.current || !mutationsAllowed) return;
     const step = await fixture.advanceFixture();
     if (!step) {
-      setNotice("No fixture event is waiting.");
+      setNotice({ key: "notice.noEvent" });
       return;
     }
     setRemainingSteps(step.remaining);
-    setNotice(`Playback: ${step.label}.`);
+    setNotice({ key: "notice.playback", params: { label: step.label } });
   }
 
   async function interrupt(): Promise<void> {
-    if (!selected || syncPendingRef.current || controlPendingRef.current || !mutationsAllowed || selected.status !== "running") return;
+    if (!selected || syncPendingRef.current || controlPendingRef.current || !controlsAllowed || selected.status !== "running") return;
     controlPendingRef.current = true;
     setControlPending("interrupt");
     try {
       const receipt = await client.interrupt(selected.id);
       setRemainingSteps(fixture?.remainingFixtureSteps() ?? 0);
       setNotice(receipt.accepted
-        ? (fixture ? "Fixture execution interrupted." : "Interrupt requested.")
-        : (receipt.reason ?? "Interrupt was not accepted."));
+        ? (fixture ? { key: "notice.fixtureInterrupted" } : { key: "notice.interruptRequested" })
+        : { key: "notice.interruptReason", params: { reason: receipt.reason ?? "" } });
     } catch {
-      setNotice("Interrupt failed. Resynchronize before retrying.");
+      setNotice({ key: "notice.interruptFailed" });
     } finally {
       controlPendingRef.current = false;
       setControlPending(null);
     }
   }
 
-  async function selectModel(modelId: string): Promise<void> {
-    if (!selected || !client.selectModel || selected.status === "running" || modelPending) return;
+  async function selectModel(modelId: string, level?: ThinkingLevel): Promise<SessionModels | null> {
+    if (!selected || !modelScope || !client.selectModel || modelRunning || modelPending || awaitingPublication || controlPendingRef.current) return null;
+    const request = ++modelRequest.current;
     setModelPending(true);
     try {
-      const models = await client.selectModel(selected.id, modelId);
-      setSessionModels(models);
+      const models = level === undefined
+        ? await client.selectModel(selected.id, modelId)
+        : await client.selectModel(selected.id, modelId, level);
+      if (request !== modelRequest.current) return null;
       const choice = models.models.find((model) => model.id === models.currentId);
-      setNotice(`Session model changed to ${choice?.label ?? modelId}.`);
+      if (!choice || choice.id !== modelId) throw new Error("Unconfirmed model selection");
+      setModelResult({ scope: modelScope, query: modelQuery, models });
+      setNotice(level === undefined ? { key: "notice.modelChanged", params: { model: choice.label } } : { key: "notice.thinkingChanged" });
+      return models;
     } catch {
-      setNotice("Model change was rejected. The Session kept its previous model.");
+      if (request !== modelRequest.current) return null;
+      if (level === undefined && sessionModels) {
+        setModelResult({ scope: modelScope, query: modelQuery, models: { currentId: null, models: sessionModels.models } });
+      }
+      setNotice({ key: level === undefined ? "notice.modelRejected" : "notice.thinkingRejected" });
+      return null;
     } finally {
       setModelPending(false);
     }
   }
 
   async function createSession(): Promise<void> {
-    if (!selected || !client.createSession || createPending
+    if (!client.createSession || createPending
       || state.remote.connection !== "connected") return;
     setCreatePending(true);
     try {
       const receipt = await client.createSession({
-        sourceSessionId: selected.id,
-        title: "New Session",
+        sourceSessionId: selected?.id,
+        title: i18n.t("workspace:sidebar.newSession"),
       });
       createdSessionRef.current = receipt.sessionId;
-      setNotice("New Session created. Reattaching to the updated workspace…");
+      setNotice({ key: "notice.creating" });
       // Creation replaces the mux projection and invalidates the old controller.
       // Ask for another authoritative snapshot as a race-safe fallback in case
       // the automatic reconnect completed before the command reply reached UI.
       void client.requestResync?.().catch(() => undefined);
     } catch {
       setCreatePending(false);
-      setNotice("New Session could not be created.");
+      setNotice({ key: "notice.createFailed" });
     }
   }
 
@@ -367,20 +509,37 @@ export function HarnessGui({ client }: HarnessGuiProps) {
   }
 
   return (
-    <div className="desktop-shell">
-      <DesktopFrame sidebarOpen={sidebarOpen} onToggleSidebar={() => setSidebarOpen((open) => !open)} />
-      <main style={{ "--rail-width": `${sidebarOpen ? sidebarWidth : 0}px`, "--right-width": `${rightWidth}px` } as React.CSSProperties} className={`app-shell desktop-layout${sidebarOpen ? "" : " sidebar-closed"}${rightVisible ? " right-visible" : " dock-closed"}${stackedRight ? " right-stacked" : ""}`}>
+    <div className={`desktop-shell ${native ? "native-shell" : "web-shell"}`}
+      onPointerDownCapture={(event) => { event.currentTarget.dataset.inputModality = "pointer"; }}
+      onKeyDownCapture={(event) => { event.currentTarget.dataset.inputModality = "keyboard"; }}>
+      <DesktopFrame sidebarOpen={sidebarOpen} onToggleSidebar={() => setSidebarOpen((open) => !open)}
+        {...history}
+        onSettings={openSettings}
+        onNewSession={client.createSession && state.remote.connection === "connected" && !createPending ? () => { void createSession(); } : undefined}
+        onFocusComposer={selected ? () => document.getElementById("message-input")?.focus() : undefined}
+        environmentOpen={environmentOpen}
+        onToggleEnvironment={selected ? () => { if (!environmentOpen) dispatch({ type: "dock.closed" }); setEnvironmentOpen((open) => !open); } : undefined}
+        dockOpen={panelOpen}
+        onToggleDock={selected ? () => { setEnvironmentOpen(false); dispatch(panelOpen ? { type: "dock.closed" } : { type: "dock.opened", tab: state.local.dockTab === "environment" ? "tasks" : state.local.dockTab }); } : undefined} />
+      <main style={{ "--rail-width": `${sidebarOpen ? sidebarWidth : 48}px`, "--right-width": `${rightWidth}px` } as React.CSSProperties} className={`app-shell desktop-layout${sidebarOpen ? "" : " sidebar-closed"}${rightVisible ? " right-visible" : " dock-closed"}${stackedRight ? " right-stacked" : ""}`}>
+        {!sidebarOpen ? <aside className="collapsed-rail" aria-label={shellText("collapsedSidebar")}>
+          <button className="frame-icon" aria-label={shellText("toggleSidebar")} title={shellText("toggleSidebarHint")} aria-expanded="false" onClick={() => setSidebarOpen(true)}><PanelIcon side="left" /></button>
+          <AccountMenu compact account={account} onSettings={openSettings} />
+        </aside> : null}
         <div className="sidebar-container" hidden={!sidebarOpen}>
         <Sidebar
+          onToggleSidebar={() => setSidebarOpen(false)}
+          onSettings={openSettings}
           state={state}
-          bridgeProbe={bridgeProbe}
+          account={account}
+          managedLocal={Boolean(hostSettings)}
           onSelect={(sessionId) => dispatch({ type: "session.selected", sessionId })}
           onToggleWorkspace={(workspaceId) => dispatch({ type: "workspace.toggled", workspaceId })}
           onNewSession={() => { void createSession(); }}
           newSessionEnabled={Boolean(client.createSession) && state.remote.connection === "connected"}
           newSessionPending={createPending}
         />
-        <div className="sidebar-resizer" role="separator" aria-label="Sidebar width" aria-orientation="vertical" tabIndex={0}
+        <div className="sidebar-resizer" role="separator" aria-label={t("panels:layout.sidebarWidth")} aria-orientation="vertical" tabIndex={0}
           aria-valuemin={200} aria-valuemax={420} aria-valuenow={sidebarWidth}
           onDoubleClick={() => setSidebarWidth(280)}
           onKeyDown={(event) => { if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); setSidebarWidth((width) => Math.max(200, Math.min(420, width + (event.key === "ArrowLeft" ? -10 : 10)))); } }}
@@ -389,38 +548,51 @@ export function HarnessGui({ client }: HarnessGuiProps) {
           onPointerUp={() => { sidebarDrag.current = null; }} onPointerCancel={() => { sidebarDrag.current = null; }} onLostPointerCapture={() => { sidebarDrag.current = null; }} />
         </div>
 
-        <section ref={conversationRef} style={{ "--content-gutter": `${contentMetrics.gutter}px`, "--scrollbar-width": `${contentMetrics.scrollbar}px` } as React.CSSProperties} className="conversation-pane" aria-label="Session workspace">
-          {syncing || state.diagnostic || state.remote.connection === "disconnected" ? (
+        {selected || (attachedClient && !fixture) ? <SessionHeader
+          session={selected}
+          connection={liveConnecting ? "connecting" : state.remote.connection}
+          dockOpen={panelOpen}
+          environmentOpen={environmentOpen}
+          onEnvironment={() => { if (!environmentOpen) dispatch({ type: "dock.closed" }); setEnvironmentOpen((open) => !open); }}
+          onOpenDock={() => {
+            setEnvironmentOpen(false);
+            dispatch(panelOpen ? { type: "dock.closed" } : { type: "dock.opened", tab: state.local.dockTab === "environment" ? "tasks" : state.local.dockTab });
+          }}
+        /> : null}
+
+        <section ref={conversationRef} style={{ "--content-gutter": `${contentMetrics.gutter}px`, "--scrollbar-width": `${contentMetrics.scrollbar}px` } as React.CSSProperties} className="conversation-pane" aria-label={t("panels:layout.workspace")}>
+          {attachedClient && !liveConnecting && (syncing || state.diagnostic || state.remote.connection === "disconnected") ? (
             <div className="diagnostic" role="status">
-              <span>{syncing ? (fixture ? "Synchronizing fixture…" : "Connecting to AppHost…") : state.diagnostic ?? "Disconnected."}</span>
-              {fixture ? <button type="button" disabled={syncing} onClick={() => refreshRef.current?.()}>Resynchronize fixture</button> : null}
+              <span>{syncing ? t("session:sync.fixture") : t("session:diagnostic.title")}</span>
+              {state.diagnostic ? <details><summary>{t("session:diagnostic.details")}</summary><pre>{state.diagnostic}</pre></details> : null}
+              {fixture ? <button type="button" disabled={syncing} onClick={() => refreshRef.current?.()}>{t("session:sync.retry")}</button> : null}
             </div>
           ) : null}
           {selected ? (
             <>
-              <SessionHeader
-                session={selected}
-                connection={state.remote.connection}
-                dockOpen={panelOpen}
-                environmentOpen={environmentOpen}
-                onEnvironment={() => { if (!environmentOpen) dispatch({ type: "dock.closed" }); setEnvironmentOpen((open) => !open); }}
-                onOpenDock={() => {
-                  setEnvironmentOpen(false);
-                  dispatch(panelOpen ? { type: "dock.closed" } : { type: "dock.opened", tab: state.local.dockTab === "environment" ? "tasks" : state.local.dockTab });
-                }}
-              />
-              <div className="transcript" aria-label="Session transcript" aria-live="polite" ref={transcriptRef}
-                onScroll={(event) => dispatch({ type: "transcript.scrolled", sessionId: selected.id, scrollTop: event.currentTarget.scrollTop })}>
-                {selected.messages.map((message) => (
-                  <article className={`message ${message.role}`} key={message.id} aria-label={`${message.role} message`}>
+
+              <div key={selected.id} className="transcript markdown-reading"
+                data-markdown-theme={markdown.theme}
+                aria-label={t("session:transcript.label")} aria-live="polite" ref={transcriptRef}
+                onScroll={(event) => {
+                  const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
+                  const following = !fixture && scrollHeight - clientHeight - scrollTop <= 32;
+                  dispatch({ type: "transcript.scrolled", sessionId: selected.id, scrollTop: following ? null : scrollTop });
+                }}>
+                {selected.messages.map((message) => message.role === "status" ? (
+                  <p className="message transcript-status" role="status" key={message.id}>{message.content}</p>
+                ) : (
+                  <article className={`message ${message.role}`} key={message.id} aria-label={t("session:transcript.message", { role: valueLabel(message.role) })}>
                     <div className="message-meta">
-                      <strong>{message.role === "user" ? "You" : "Harness"}</strong>
-                      <span>{message.phase}</span>
+                      <strong>{message.role === "user" ? t("session:transcript.you") : t("session:transcript.harness")}</strong>
+                      <span>{valueLabel(message.phase)}</span>
                     </div>
-                    <p>{message.content || "Waiting for output…"}</p>
+                    {message.role === "assistant" && message.content
+                      ? <MessageMarkdown text={message.content} />
+                      : <p>{message.content || t(message.phase === "streaming" ? "session:transcript.waiting" : "session:transcript.noText")}</p>}
                   </article>
                 ))}
-                {selected.execution ? <ExecutionDetail execution={selected.execution} /> : null}
+                {selected.execution ? <ExecutionDetail execution={selected.execution} stale={!fixture && !connected} /> : null}
                 {selected.run && tasksAvailable ? (
                   <RunActivity
                     run={selected.run}
@@ -452,15 +624,15 @@ export function HarnessGui({ client }: HarnessGuiProps) {
                 />
               ) : null}
 
-              {fixture ? <details className="playback-strip" aria-label="Fixture playback controls">
-                <summary>Fixture playback · {remainingSteps} queued events</summary>
+              {fixture ? <details className="playback-strip" aria-label={t("session:fixture.controls")}>
+                <summary>{t("session:fixture.summary", { count: remainingSteps })}</summary>
                 <div className="playback-body">
                 <div>
-                  <strong>Deterministic fixture</strong>
-                  <span>{remainingSteps} queued event{remainingSteps === 1 ? "" : "s"}</span>
-                  <small>{bridgeProbe.label}</small>
+                  <strong>{t("session:fixture.deterministic")}</strong>
+                  <span>{t("session:fixture.queued", { count: remainingSteps })}</span>
+                  <small>{t(bridgeLabels[bridgeProbe.status])}</small>
                 </div>
-                <button type="button" disabled={!mutationsAllowed} onClick={() => void advance()}>Advance fixture</button>
+                <button type="button" disabled={!mutationsAllowed} onClick={() => void advance()}>{t("session:fixture.advance")}</button>
                 </div>
               </details> : null}
 
@@ -480,47 +652,50 @@ export function HarnessGui({ client }: HarnessGuiProps) {
                     void submit();
                   }}
                 >
-                  <label className="visually-hidden" htmlFor="message-input">Message for {selected.title}</label>
+                  <label className="visually-hidden" htmlFor="message-input">{t("session:composer.messageFor", { title: displaySessionTitle(selected) })}</label>
                   <textarea
                     id="message-input"
+                    aria-describedby="message-keyboard-hint"
                     rows={2}
                     value={state.local.drafts[selected.id] ?? ""}
-                    placeholder={state.remote.source.kind === "fixture" ? "Type a fixture prompt…" : "Message the live Agent…"}
+                    placeholder={state.remote.source.kind === "fixture" ? t("session:composer.fixturePlaceholder") : t("session:composer.livePlaceholder")}
                     onChange={(event) =>
                       dispatch({ type: "draft.changed", sessionId: selected.id, value: event.currentTarget.value })
                     }
                     onKeyDown={(event) => {
-                      if (!event.nativeEvent.isComposing && event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                      if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+                      if (event.ctrlKey && !event.altKey && !event.metaKey) {
                         event.preventDefault();
-                        void submit();
+                        const input = event.currentTarget;
+                        input.setRangeText("\n", input.selectionStart, input.selectionEnd, "end");
+                        dispatch({ type: "draft.changed", sessionId: selected.id, value: input.value });
+                      } else if (!event.shiftKey && !event.altKey && !event.metaKey) {
+                        event.preventDefault();
+                        if (!event.repeat) void submit();
                       }
                     }}
                   />
+                  <span id="message-keyboard-hint" className="visually-hidden">{t("session:composer.keyboardHint")}</span>
                   <div className="composer-actions">
-                    <button type="button" className="icon-button" aria-label="Attach file unavailable" title="Attachments are unavailable" disabled>＋</button>
-                    <span className="permission-label">◉ {state.remote.source.kind === "fixture" ? "Fixture access" : "AppHost control"}</span>
-                    <p className="visually-hidden" role="status">{notice}</p>
-                    <select
-                      className="effort-selector"
-                      aria-label="Session model"
-                      title={sessionModels ? "Change the model for this Session" : "Model catalog unavailable"}
-                      value={sessionModels?.currentId ?? ""}
-                      disabled={!sessionModels?.models.length || modelPending || selected.status === "running"}
-                      onChange={(event) => void selectModel(event.currentTarget.value)}
-                    >
-                      {!sessionModels?.currentId ? <option value="">No model · Effort unavailable</option> : null}
-                      {sessionModels?.models.map((model) => (
-                        <option key={model.id} value={model.id} title={`Endpoint: ${model.endpointId}`}>
-                          {model.provider} · {model.modelId}{model.supportsThinking ? " · Reasoning" : ""}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="composer-permissions">
+                      <button type="button" className="icon-button" aria-label={t("session:composer.attachUnavailable")} title={t("session:composer.attachHint")} disabled>＋</button>
+                      {fixture ? <span className="permission-label">◉ {t("session:composer.fixtureAccess")}</span> : null}
+                    </div>
+                    <p className="visually-hidden" role="status"><NoticeText notice={notice} /></p>
+                    <ModelPicker
+                      key={modelScope ?? selected.id}
+                      models={sessionModels}
+                      emptyLabel={modelLabel}
+                      disabled={!canChangeModel || modelRunning || Boolean(awaitingPublication) || Boolean(controlPending)}
+                      busy={modelPending}
+                      onSelect={selectModel}
+                    />
                     <button
                       className="composer-submit"
                       type={selected.status === "running" ? "button" : "submit"}
-                      aria-label={selected.status === "running" ? "Interrupt" : "Send"}
-                      title={selected.status === "running" ? "Stop execution" : "Send (Ctrl+Enter)"}
-                      disabled={!mutationsAllowed || (selected.status !== "running" && !(state.local.drafts[selected.id] ?? "").trim())}
+                      aria-label={selected.status === "running" ? t("session:composer.interrupt") : t("session:composer.send")}
+                      title={selected.status === "running" ? t("session:composer.stopHint") : t("session:composer.sendHint")}
+                      disabled={selected.status === "running" ? !controlsAllowed : !submitAllowed || !(state.local.drafts[selected.id] ?? "").trim()}
                       onClick={selected.status === "running" ? () => void interrupt() : undefined}
                     >
                       {selected.status === "running" ? <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1" fill="currentColor" /></svg>
@@ -530,41 +705,43 @@ export function HarnessGui({ client }: HarnessGuiProps) {
                 </form>
               </div>
             </>
-          ) : (
-            <div className="empty-state">No Session is available.</div>
-          )}
+          ) : !liveConnecting ? (
+            <div className="empty-state">
+              <p>{t(attachedClient ? "session:emptySession" : "session:sync.offlineHost")}</p>
+              {attachedClient ? <p role="status"><NoticeText notice={notice} /></p> : null}
+            </div>
+          ) : null}
         </section>
 
-        {environmentOpen && selected ? <aside className="environment-popover" aria-label="Environment summary">
-          <header><span>Environment</span><button type="button" className="icon-close" aria-label="Close environment" onClick={() => setEnvironmentOpen(false)}><UiIcon name="close" /></button></header>
-          {hasCapability(state, "workspace") ? <EnvironmentPanel state={state} session={selected} />
-            : state.remote.source.kind === "live" ? <LiveContextPanel state={state} session={selected} />
-              : <UnavailablePanel label="workspace capability (missing, unavailable or incompatible)" />}
-          <div className="environment-links">
-            <button type="button" disabled={!changesAvailable || !selected.changeSet?.files.length} onClick={() => { const id = selected.changeSet?.files[0]?.documentId; if (id) openReview(id); }}>Changes →</button>
-            <button type="button" disabled={!hasCapability(state, "agents")} onClick={() => { setEnvironmentOpen(false); dispatch({ type: "dock.opened", tab: "agents" }); }}>Subagents →</button>
-          </div>
-        </aside> : null}
-        {!environmentOpen && panelOpen && selected ? (
+        {rightVisible && selected ? (
           <WorkDock
+            tab={environmentOpen ? "environment" : state.local.dockTab}
             state={state}
             session={selected}
             selectedDocument={selectedDocument}
-            onClose={() => dispatch({ type: "dock.closed" })}
-            onTab={(tab) => dispatch({ type: "dock.opened", tab })}
+            onClose={() => { setEnvironmentOpen(false); dispatch({ type: "dock.closed" }); }}
+            onTab={(tab) => {
+              setEnvironmentOpen(tab === "environment");
+              dispatch(tab === "environment" ? { type: "dock.closed" } : { type: "dock.opened", tab });
+            }}
             onSelectDocument={(documentId) => dispatch({ type: "document.selected", sessionId: selected.id, documentId })}
             onSelectTask={(taskId) => dispatch({ type: "task.selected", taskId })}
             onSelectAgent={(agentRunId) => dispatch({ type: "agent.selected", agentRunId })}
           />
         ) : null}
       </main>
+      <SettingsDialog dialogRef={settingsDialog} hostSettings={hostSettings} hostRequest={hostSettingsRequest}
+        markdown={markdown} onMarkdownChange={setMarkdown} />
     </div>
   );
 }
 
 interface SidebarProps {
+  readonly onToggleSidebar: () => void;
+  readonly onSettings: () => void;
   readonly state: GuiState;
-  readonly bridgeProbe: BridgeProbe;
+  readonly account?: OfflineAccount | null;
+  readonly managedLocal: boolean;
   readonly onSelect: (sessionId: string) => void;
   readonly onToggleWorkspace: (workspaceId: string) => void;
   readonly onNewSession: () => void;
@@ -572,125 +749,195 @@ interface SidebarProps {
   readonly newSessionPending: boolean;
 }
 
-function Sidebar({ state, bridgeProbe, onSelect, onToggleWorkspace, onNewSession, newSessionEnabled, newSessionPending }: SidebarProps) {
+function Sidebar({ state, account, managedLocal, onSelect, onToggleWorkspace, onNewSession, newSessionEnabled, newSessionPending, onToggleSidebar, onSettings }: SidebarProps) {
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
+  const { t: shellText } = useTranslation("shell");
+  const preferencesKey = sidebarPreferencesKey(state.remote.source);
   return (
-    <aside className="session-rail" aria-label="Workspace and Session navigation">
+    <aside className="session-rail" aria-label={t("workspace:sidebar.navigation")}>
       <div className="brand-row">
-        <span className="brand-name"><strong>HarnessGUI</strong><UiIcon name="chevron-down" /></span>
-        <button className="brand-search" type="button" aria-label="Search unavailable" title="Search is unavailable in the offline fixture" disabled><UiIcon name="search" /></button>
+        {/* i18next-instrument-ignore-next-line: product name */}
+        <span className="brand-name"><strong>{appName}</strong><UiIcon name="chevron-down" /></span>
+        <div className="brand-actions">
+          <button className="brand-search" type="button" aria-label={t("workspace:sidebar.searchUnavailable")} title={t("workspace:sidebar.searchHint")} disabled><UiIcon name="search" /></button>
+          <button className="frame-icon" type="button" aria-label={shellText("toggleSidebar")} title={shellText("toggleSidebarHint")} aria-expanded="true" onClick={onToggleSidebar}><PanelIcon side="left" /></button>
+        </div>
       </div>
       <button className="new-session" type="button" onClick={onNewSession}
         disabled={!newSessionEnabled || newSessionPending}>
-        <UiIcon name="new-session" /> {newSessionPending ? "Creating…" : "New Session"} <kbd aria-hidden="true">+</kbd>
+        <UiIcon name="new-session" /> {newSessionPending ? t("workspace:sidebar.creating") : t("workspace:sidebar.newSession")} <kbd aria-hidden="true">+</kbd>
       </button>
-      <nav className="sidebar-shortcuts" aria-label="Application shortcuts">
-        <button type="button" disabled title="Pull requests are unavailable in the offline fixture"><UiIcon name="pull-request" /><span>Pull requests</span></button>
-        <button type="button" disabled title="Scheduling is unavailable in the offline fixture"><UiIcon name="scheduled" /><span>Scheduled</span></button>
-        <button type="button" disabled title="Plugins are unavailable in the offline fixture"><UiIcon name="plugins" /><span>Plugins</span></button>
+      <div className="workspace-scroll">
+      <nav className="sidebar-shortcuts" aria-label={t("workspace:sidebar.shortcuts")}>
+        <button type="button" disabled title={t("workspace:sidebar.prHint")}><UiIcon name="pull-request" /><span>{t("workspace:sidebar.pullRequests")}</span></button>
+        <button type="button" disabled title={t("workspace:sidebar.scheduleHint")}><UiIcon name="scheduled" /><span>{t("workspace:sidebar.scheduled")}</span></button>
+        <button type="button" disabled title={t("workspace:sidebar.pluginsHint")}><UiIcon name="plugins" /><span>{t("workspace:sidebar.plugins")}</span></button>
       </nav>
-      <div className="fixture-banner"><span className="fixture-dot" />{state.remote.source.kind === "fixture" ? "Fixture data · no backend" : "Live AppHost · controlled"}</div>
+      {!managedLocal ? <div className="fixture-banner"><span className="fixture-dot" />{state.remote.source.kind === "fixture" ? t("workspace:sidebar.fixtureBanner") : t("workspace:sidebar.liveBanner")}</div> : null}
 
-      <nav className="workspace-scroll" aria-label="Workspaces">
-        {!hasCapability(state, "workspace") ? state.remote.source.kind === "live" ? (
-          <section className="workspace-group" aria-label="Attached AppHost sessions">
-            <div className="workspace-heading static">
-              <span className="folder-glyph"><UiIcon name="folder" /></span>
-              <span>{state.remote.source.muxName ?? "AppHost mux"}</span>
-            </div>
-            <div className="session-list">
-              {state.remote.sessionOrder.map((id) => <SessionButton key={id} session={state.remote.sessions[id]}
-                stale={isStale(state)} selected={id === state.local.selectedSessionId} unread={Boolean(state.local.unread[id])} onSelect={() => onSelect(id)} />)}
-            </div>
-            <p className="section-label">Workspace details unavailable</p>
-          </section>
-        ) : <>
-          <UnavailablePanel label="workspace capability (missing, unavailable or incompatible)" />
-          {state.remote.sessionOrder.map((id) => <SessionButton key={id} session={state.remote.sessions[id]}
-            stale={isStale(state)} selected={id === state.local.selectedSessionId} unread={Boolean(state.local.unread[id])} onSelect={() => onSelect(id)} />)}
-        </> : state.remote.workspaceOrder.map((workspaceId) => {
-          const workspace = state.remote.workspaces[workspaceId];
-          const sessions = state.remote.sessionOrder
-            .map((id) => state.remote.sessions[id])
-            .filter((session) => session.workspaceId === workspaceId);
-          const expanded = state.local.expandedWorkspaces[workspaceId] ?? true;
-          return (
-            <section className="workspace-group" key={workspace.id}>
-              <button
-                className="workspace-heading"
-                type="button"
-                aria-expanded={expanded}
-                onClick={() => onToggleWorkspace(workspace.id)}
-              >
-                <span className="folder-glyph"><UiIcon name="folder" /></span>
-                <span>{workspace.title}</span>
-                <VcsBadge workspace={workspace} />
-                <UiIcon name={expanded ? "chevron-up" : "chevron-down"} />
-              </button>
-              {expanded ? (
-                <div className="session-list">
-                  {sessions.map((session) => (
-                    <SessionButton
-                      key={session.id}
-                      session={session}
-                      stale={isStale(state)}
-                      selected={session.id === state.local.selectedSessionId}
-                      unread={Boolean(state.local.unread[session.id])}
-                      onSelect={() => onSelect(session.id)}
-                    />
-                  ))}
-                </div>
-              ) : null}
-            </section>
-          );
-        })}
+      <SessionNavigation key={preferencesKey} preferencesKey={preferencesKey} state={state}
+        onSelect={onSelect} onToggleWorkspace={onToggleWorkspace} />
 
-        <section className="recent-group">
-          <p className="section-label">Recent</p>
-          {state.remote.recentSessionIds.map((sessionId) => {
-            const session = state.remote.sessions[sessionId];
-            return session ? (
-              <button className="recent-session" type="button" key={sessionId} onClick={() => onSelect(sessionId)}>
-                <span>{session.title}</span><StatusMark status={session.status} stale={isStale(state)} />
-              </button>
-            ) : null;
-          })}
-        </section>
-      </nav>
-
-      <div className="rail-footer">
-        <div className="user-avatar" aria-hidden="true">Z</div>
-        <div><strong>zhnt</strong><span title={state.remote.source.kind === "fixture" ? bridgeProbe.label : state.remote.source.serviceInstanceId}>{state.remote.source.kind === "fixture" ? "Offline fixture" : "Live · AppHost"}</span></div>
-        <span aria-hidden="true">⋯</span>
       </div>
+      <AccountMenu account={account} onSettings={onSettings} />
     </aside>
   );
 }
 
+function SessionNavigation({ state, preferencesKey, onSelect, onToggleWorkspace }: Pick<SidebarProps,
+  "state" | "onSelect" | "onToggleWorkspace"> & { readonly preferencesKey: string }) {
+  const { t } = useTranslation("workspace");
+  const [preferences, setPreferences] = useState(() => readSidebarPreferences(preferencesKey));
+  const list = useRef<HTMLElement>(null);
+  const restorePinFocus = useRef<string | null>(null);
+  const { selectedSessionId } = state.local;
+  const { sessions, sessionOrder, recentSessionIds, workspaces, workspaceOrder } = state.remote;
+  const stale = isStale(state);
+
+  useEffect(() => {
+    if (!selectedSessionId || stale) return;
+    setPreferences((current) => current.recent[0] === selectedSessionId ? current : {
+      ...current,
+      recent: [selectedSessionId, ...current.recent.filter((id) => id !== selectedSessionId)].slice(0, 128),
+    });
+  }, [selectedSessionId, stale]);
+
+  useEffect(() => {
+    if (preferencesKey === "fixture") { saveSidebarPreferences(preferencesKey, preferences); return; }
+  }, [preferencesKey, preferences]);
+
+  useEffect(() => {
+    if (preferencesKey === "fixture") return;
+    let active = true;
+    let pending = false;
+    const refresh = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const value = await updateSidebarPreferences(preferencesKey);
+        if (active) setPreferences(value);
+      } catch { /* Keep the last confirmed records while disconnected. */ }
+      finally { pending = false; }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 1000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [preferencesKey]);
+
+  useLayoutEffect(() => {
+    const id = restorePinFocus.current;
+    if (!id) return;
+    restorePinFocus.current = null;
+    Array.from(list.current?.querySelectorAll<HTMLButtonElement>("[data-pin-session]") ?? [])
+      .find((button) => button.dataset.pinSession === id)?.focus();
+  }, [preferences.pinned]);
+
+  const knownSessions = new Set(sessionOrder);
+  const pinned = new Set(preferences.pinned);
+  const orderedIds = [...new Set([...preferences.recent, ...recentSessionIds, ...sessionOrder])];
+  const availableWorkspaces = hasCapability(state, "workspace") ? workspaceOrder : [];
+  const workspaceIds = new Set(availableWorkspaces);
+  const ungrouped: SessionSnapshot[] = [];
+  const grouped = new Map<string, SessionSnapshot[]>();
+  for (const id of orderedIds) {
+    if (!knownSessions.has(id) || pinned.has(id)) continue;
+    const session = sessions[id];
+    if (!workspaceIds.has(session.workspaceId)) {
+      ungrouped.push(session);
+      continue;
+    }
+    const group = grouped.get(session.workspaceId) ?? [];
+    group.push(session);
+    grouped.set(session.workspaceId, group);
+  }
+
+  function renderSession(session: SessionSnapshot, isPinned = false) {
+    return <SessionButton key={session.id} session={session} stale={stale}
+      selected={session.id === selectedSessionId} unread={Boolean(state.local.unread[session.id])}
+      pinned={isPinned} onSelect={() => onSelect(session.id)} onTogglePin={() => {
+        restorePinFocus.current = session.id;
+        if (isPinned && workspaceIds.has(session.workspaceId) && state.local.expandedWorkspaces[session.workspaceId] === false) {
+          onToggleWorkspace(session.workspaceId);
+        }
+        if (preferencesKey !== "fixture") {
+          void updateSidebarPreferences(preferencesKey, isPinned ? "unpin" : "pin", session.id)
+            .then(setPreferences).catch(() => {});
+        } else {
+          setPreferences((current) => ({ ...current,
+            pinned: isPinned ? current.pinned.filter((id) => id !== session.id) : [session.id, ...current.pinned] }));
+        }
+      }} />;
+  }
+
+  const pinnedSessions = preferences.pinned.filter((id) => knownSessions.has(id)).map((id) => sessions[id]);
+  return <nav ref={list} aria-label={t("sidebar.chats")}>
+    {pinnedSessions.length ? <section className="sidebar-session-section" aria-labelledby="pinned-sessions">
+      <h2 id="pinned-sessions" className="section-label">{t("sidebar.pinned")}</h2>
+      {pinnedSessions.map((session) => renderSession(session, true))}
+    </section> : null}
+    <section className="sidebar-session-section" aria-labelledby="chat-sessions">
+      <h2 id="chat-sessions" className="section-label">{t("sidebar.chats")}</h2>
+      {ungrouped.length ? <div className="workspace-group">
+        {grouped.size ? <p className="section-label">{t("sidebar.unassigned")}</p> : null}
+        {ungrouped.map((session) => renderSession(session))}
+      </div> : null}
+      {availableWorkspaces.map((id) => {
+        const workspace = workspaces[id];
+        const group = grouped.get(id);
+        if (!group) return null;
+        const expanded = state.local.expandedWorkspaces[id] ?? true;
+        return <section className="workspace-group" key={id}>
+          <button className="workspace-heading" type="button" aria-expanded={expanded}
+            onClick={() => onToggleWorkspace(id)}>
+            <span className="folder-glyph"><UiIcon name="folder" /></span>
+            <span>{workspace.title}</span>
+            <VcsBadge workspace={workspace} />
+            <UiIcon name={expanded ? "chevron-up" : "chevron-down"} />
+          </button>
+          {expanded ? <div className="session-list">{group.map((session) => renderSession(session))}</div> : null}
+        </section>;
+      })}
+    </section>
+  </nav>;
+}
+
 function VcsBadge({ workspace }: { readonly workspace: WorkspaceSummary }) {
-  if (!workspace.vcs) return <span className="vcs-badge none">plain</span>;
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
+  if (!workspace.vcs) return <span className="vcs-badge none">{t("workspace:sidebar.plain")}</span>;
   return <span className={`vcs-badge ${workspace.vcs.kind}`}>{workspace.vcs.kind} · {workspace.vcs.label}</span>;
 }
 
-function SessionButton({ session, selected, unread, stale, onSelect }: {
+function SessionButton({ session, selected, unread, stale, pinned, onSelect, onTogglePin }: {
   readonly session: SessionSnapshot;
   readonly selected: boolean;
   readonly unread: boolean;
   readonly stale: boolean;
+  readonly pinned: boolean;
   readonly onSelect: () => void;
+  readonly onTogglePin: () => void;
 }) {
-  const label = stale ? `Stale · was ${statusLabel(session.status)}` : statusLabel(session.status);
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
+  const label = stale ? t("workspace:sidebar.stale", { status: valueLabel(session.status) }) : valueLabel(session.status);
+  const title = displaySessionTitle(session);
+  const pinLabel = t(pinned ? "workspace:sidebar.unpinChat" : "workspace:sidebar.pinChat", { title });
   return (
-    <button
-      className={`session-item${selected ? " selected" : ""}`}
-      type="button"
-      aria-current={selected ? "page" : undefined}
-      aria-label={`${session.title} · ${label}`}
-      onClick={onSelect}
-    >
-      <span className="session-title">{session.title}</span>
-      <StatusMark status={session.status} stale={stale} />
-      {unread ? <span className="unread-dot" aria-label="Unread updates" /> : null}
-    </button>
+    <div className={`session-row${selected ? " selected" : ""}`}>
+      <button
+        className="session-item"
+        type="button"
+        aria-current={selected ? "page" : undefined}
+        aria-label={t("workspace:sidebar.sessionLabel", { title, status: label })}
+        onClick={onSelect}
+      >
+        <span className="session-title">{title}</span>
+        <StatusMark status={session.status} stale={stale} />
+        {unread ? <span className="unread-dot" aria-label={t("workspace:sidebar.unread")} /> : null}
+      </button>
+      <button type="button" className="session-pin" data-pin-session={session.id}
+        data-pinned={pinned} aria-label={pinLabel} title={pinLabel} onClick={onTogglePin}>
+        <UiIcon name="pin" />
+      </button>
+    </div>
   );
 }
 
@@ -698,7 +945,8 @@ function StatusMark({ status, stale = false }: {
   readonly status: SessionSnapshot["status"];
   readonly stale?: boolean;
 }) {
-  const label = stale ? `Stale · was ${statusLabel(status)}` : statusLabel(status);
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
+  const label = stale ? t("workspace:sidebar.stale", { status: valueLabel(status) }) : valueLabel(status);
   return (
     <span className={`status-mark ${status}${stale ? " stale" : ""}`} title={label}>
       <span className="status-glyph" aria-hidden="true">{stale ? "–" : status === "running" ? "◌" : status === "waiting" ? "!" : status === "failed" ? "×" : ""}</span>
@@ -711,22 +959,26 @@ function isStale(state: GuiState): boolean {
   return state.remote.connection === "disconnected" || state.remote.connection === "resync-required";
 }
 
-function ExecutionDetail({ execution }: {
+function ExecutionDetail({ execution, stale }: {
   readonly execution: NonNullable<SessionSnapshot["execution"]>;
+  readonly stale: boolean;
 }) {
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
   return (
-    <details className="execution-detail" aria-label="Live execution details">
+    <details className="execution-detail" aria-label={t("panels:execution.details")}>
       <summary>
-        <span className={`run-indicator ${execution.status}`} aria-hidden="true">◌</span>
-        <strong>Execution {execution.status}</strong>
-        <span>revision {execution.revision}</span>
+        <span className={`run-indicator ${stale ? "unknown" : execution.status}`} aria-hidden="true">◌</span>
+        <strong>{t(stale ? "panels:execution.lastKnownStatus" : "panels:execution.status", { status: valueLabel(execution.status) })}</strong>
+        <span className="execution-disclosure" aria-hidden="true">⌄</span>
       </summary>
       <dl>
-        <dt>Execution</dt><dd><code>{execution.id}</code></dd>
-        <dt>Source</dt><dd>{execution.sourceStatus ?? "not observed"}</dd>
-        <dt>Final cursor</dt><dd>{execution.finalCursor ?? "not terminal"}</dd>
-        <dt>Interrupt</dt><dd>{execution.interruptRequested ? "requested" : "not requested"}</dd>
-        <dt>Transcript</dt><dd>{execution.truncated ? "truncated" : "complete snapshot"}</dd>
+        <dt>{t("panels:execution.title")}</dt><dd><code>{execution.id}</code></dd>
+        <dt>{t("panels:execution.revision")}</dt><dd>{execution.revision}</dd>
+        {execution.errorCode ? <><dt>{t("panels:execution.failureCode")}</dt><dd><code>{execution.errorCode}</code></dd></> : null}
+        <dt>{t("panels:execution.source")}</dt><dd>{(execution.sourceStatus ? valueLabel(execution.sourceStatus) : null) ?? t("panels:execution.notObserved")}</dd>
+        <dt>{t("panels:execution.finalCursor")}</dt><dd>{execution.finalCursor ?? t("panels:execution.notTerminal")}</dd>
+        <dt>{t("session:composer.interrupt")}</dt><dd>{execution.interruptRequested ? t("panels:execution.requested") : t("panels:execution.notRequested")}</dd>
+        <dt>{t("panels:execution.transcript")}</dt><dd>{execution.truncated ? t("panels:execution.truncated") : t("panels:execution.completeSnapshot")}</dd>
       </dl>
     </details>
   );
@@ -735,25 +987,29 @@ function ExecutionDetail({ execution }: {
 function SessionHeader({ session, connection, dockOpen, onOpenDock, environmentOpen, onEnvironment }: {
   readonly environmentOpen: boolean;
   readonly onEnvironment: () => void;
-  readonly session: SessionSnapshot;
-  readonly connection: string;
+  readonly session: SessionSnapshot | undefined;
+  readonly connection: ConnectionState | "connecting";
   readonly dockOpen: boolean;
   readonly onOpenDock: () => void;
 }) {
-  const currentWorkspace = session.context.project;
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
+  const label = connectionLabel(connection);
   return (
     <header className="conversation-header">
       <div className="session-heading">
-        <UiIcon name="folder" />
-        <div><h1>{session.title}</h1><p>{currentWorkspace} · {session.context.muxId}</p></div>
-        <button type="button" aria-label="Session actions">•••</button>
+        {session ? <>
+          <UiIcon name="folder" />
+          <div><h1>{displaySessionTitle(session)}</h1></div>
+          <button type="button" aria-label={t("panels:header.actions")}><span aria-hidden="true">⋯</span></button>
+        </> : null}
       </div>
-      <div className="header-actions">
-        <span className={`connection-chip ${connection}`}>{connectionLabel(connection)}</span>
-        <button type="button" aria-label="Share unavailable" disabled>⇧ Share</button>
-        <button type="button" aria-label="Toggle environment" title="Environment" aria-pressed={environmentOpen} onClick={onEnvironment}><PanelIcon side="environment" /></button>
-        <button type="button" aria-label="Bottom panel unavailable" title="Bottom panel unavailable in this fixture" disabled><PanelIcon side="bottom" /></button>
-        <button type="button" aria-label="Open Work Dock" title="Toggle right panel" aria-pressed={dockOpen} onClick={onOpenDock}><PanelIcon side="right" /></button>
+      <div className="header-actions" data-session-ready={Boolean(session)}>
+        <span className={`connection-chip ${connection}`} role="status"
+          title={connection === "connecting" ? t("session:sync.live") : label}>{label}</span>
+        <button type="button" aria-label={t("panels:header.shareUnavailable")} disabled>{t("panels:header.share")}</button>
+        <button type="button" aria-label={t("panels:header.toggleEnvironment")} title={t("workspace:environment.title")} aria-pressed={environmentOpen} onClick={onEnvironment}><PanelIcon side="environment" /></button>
+        <button type="button" aria-label={t("panels:header.bottomUnavailable")} title={t("panels:header.bottomHint")} disabled><PanelIcon side="bottom" /></button>
+        <button type="button" aria-label={t("panels:header.openDock")} title={t("panels:header.toggleDock")} aria-pressed={dockOpen} onClick={onOpenDock}><PanelIcon side="right" /></button>
       </div>
     </header>
   );
@@ -765,12 +1021,13 @@ function RunActivity({ run, expanded, onToggle, onSelectTask }: {
   readonly onToggle: () => void;
   readonly onSelectTask: (taskId: string) => void;
 }) {
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
   const failures = run.activities.filter((activity) => activity.status === "failed").length;
   return (
-    <section className="run-activity" aria-label="Run activity">
+    <section className="run-activity" aria-label={t("panels:activity.label")}>
       <button className="activity-summary" type="button" aria-expanded={expanded} onClick={onToggle}>
         <span className={`run-indicator ${run.status}`} aria-hidden="true">◌</span>
-        <span><strong>{run.title}</strong><small>{run.activities.length} activities · {failures} failures</small></span>
+        <span><strong>{run.title}</strong><small>{t("panels:activity.summary", { activities: run.activities.length, failures })}</small></span>
         <span aria-hidden="true">{expanded ? "⌃" : "⌄"}</span>
       </button>
       {expanded ? (
@@ -782,7 +1039,7 @@ function RunActivity({ run, expanded, onToggle, onSelectTask }: {
                 <button type="button" onClick={() => onSelectTask(activity.taskId)}>{activity.label}</button>
                 {activity.detail ? <code>{activity.detail}</code> : null}
               </div>
-              <span>{activity.durationLabel ?? activity.status}</span>
+              <span>{activity.durationLabel ?? valueLabel(activity.status)}</span>
             </li>
           ))}
         </ol>
@@ -797,13 +1054,14 @@ function TaskProgressControl({ run, open, onToggle, onSelect }: {
   readonly onToggle: () => void;
   readonly onSelect: (taskId: string) => void;
 }) {
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
   const currentIndex = run.currentTaskId ? run.tasks.findIndex((task) => task.id === run.currentTaskId) : -1;
   const completed = run.tasks.filter((task) => task.status === "completed").length;
-  const label = currentIndex >= 0 ? `Step ${currentIndex + 1} / ${run.tasks.length}` : `${completed} / ${run.tasks.length} complete`;
+  const label = currentIndex >= 0 ? t("panels:progress.step", { current: currentIndex + 1, total: run.tasks.length }) : t("panels:progress.complete", { completed, total: run.tasks.length });
   return (
     <div className="task-progress-wrap">
       {open ? (
-        <div className="task-popover" aria-label="Run tasks">
+        <div className="task-popover" aria-label={t("panels:progress.tasks")}>
           {run.tasks.map((task) => (
             <button type="button" key={task.id} className={task.id === run.currentTaskId ? "current" : ""} onClick={() => onSelect(task.id)}>
               <TaskStatusGlyph status={task.status} /><span>{task.title}</span>
@@ -823,22 +1081,23 @@ function ChangeSetCard({ changeSet, onOpenFile, onOpenReview }: {
   readonly onOpenFile: (documentId: string, trigger: HTMLButtonElement) => void;
   readonly onOpenReview: () => void;
 }) {
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
   return (
-    <section className="change-card" aria-label="Fixture changes">
+    <section className="change-card" aria-label={t("panels:changes.label")}>
       <header>
         <span className="change-icon" aria-hidden="true">▣</span>
-        <div><strong>Edited {changeSet.files.length} files</strong><small>{changeSet.scopeLabel}</small></div>
-        <span className="additions">+{changeSet.additions}</span><span className="deletions">-{changeSet.deletions}</span>
-        <button type="button" onClick={onOpenReview}>Review</button>
+        <div><strong>{t("panels:changes.edited", { count: changeSet.files.length })}</strong><small>{changeSet.scopeLabel}</small></div>
+        <span className="additions">{t("common:additions", { value: changeSet.additions })}</span><span className="deletions">{t("common:deletions", { value: changeSet.deletions })}</span>
+        <button type="button" onClick={onOpenReview}>{t("panels:changes.review")}</button>
       </header>
       <div className="change-files">
         {changeSet.files.map((file) => (
           <button type="button" key={file.id} onClick={(event) => onOpenFile(file.documentId, event.currentTarget)}>
-            <span>{file.path}</span><span className="additions">+{file.additions}</span><span className="deletions">-{file.deletions}</span>
+            <span>{file.path}</span><span className="additions">{t("common:additions", { value: file.additions })}</span><span className="deletions">{t("common:deletions", { value: file.deletions })}</span>
           </button>
         ))}
       </div>
-      <footer><code>{changeSet.revision}</code><span>Read-only fixture · repository actions unavailable</span></footer>
+      <footer><code>{changeSet.revision}</code><span>{t("panels:changes.readOnly")}</span></footer>
     </section>
   );
 }
@@ -848,16 +1107,18 @@ function QuickLook({ document, onClose, onOpenReview }: {
   readonly onClose: () => void;
   readonly onOpenReview: () => void;
 }) {
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
   return (
-    <aside className="quick-look" aria-label={`Quick look ${document.title}`}>
-      <header><strong>{document.title}</strong><button type="button" className="icon-close" onClick={onClose} aria-label="Close quick look"><UiIcon name="close" /></button></header>
+    <aside className="quick-look" aria-label={t("panels:review.quickLook", { title: document.title })}>
+      <header><strong>{document.title}</strong><button type="button" className="icon-close" onClick={onClose} aria-label={t("panels:review.closeQuickLook")}><UiIcon name="close" /></button></header>
       <DocumentView document={document} compact />
-      <footer><button type="button" onClick={onOpenReview}>Open full review →</button></footer>
+      <footer><button type="button" onClick={onOpenReview}>{t("panels:review.openFull")}</button></footer>
     </aside>
   );
 }
 
 interface WorkDockProps {
+  readonly tab: DockTab;
   readonly state: GuiState;
   readonly session: SessionSnapshot;
   readonly selectedDocument: ReadonlyDocument | undefined;
@@ -869,8 +1130,9 @@ interface WorkDockProps {
 }
 
 function WorkDock(props: WorkDockProps) {
-  const { state, session, selectedDocument, onClose, onTab, onSelectDocument, onSelectTask, onSelectAgent } = props;
-  const facet = state.local.dockTab === "environment" ? "workspace" : state.local.dockTab === "review" ? "changes" : state.local.dockTab;
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
+  const { tab, state, session, selectedDocument, onClose, onTab, onSelectDocument, onSelectTask, onSelectAgent } = props;
+  const facet = tab === "environment" ? "workspace" : tab === "review" ? "changes" : tab;
   const available = hasCapability(state, facet);
   const visibleRun = session.run ? {
     ...session.run,
@@ -878,30 +1140,30 @@ function WorkDock(props: WorkDockProps) {
     agentRuns: hasCapability(state, "agents") ? session.run.agentRuns : [],
   } : null;
   return (
-    <aside className={`work-dock${state.local.dockTab === "environment" ? " environment-card" : ""}`} aria-label="Work Dock">
+    <aside className={`work-dock${tab === "environment" ? " dock-environment" : ""}`} aria-label={t(tab === "environment" ? "workspace:environment.summary" : "panels:dock.title")}>
       <header className="dock-header">
-        <strong>{dockTabs.find((tab) => tab.id === state.local.dockTab)?.label}</strong>
-        <button type="button" className="icon-close" onClick={onClose} aria-label="Close Work Dock"><UiIcon name="close" /></button>
+        <strong>{t(dockTabs.find((item) => item.id === tab)!.label)}</strong>
+        <button type="button" className="icon-close" onClick={onClose} aria-label={t(tab === "environment" ? "workspace:environment.close" : "panels:dock.close")}><UiIcon name="close" /></button>
       </header>
-      <nav className="dock-tabs" aria-label="Work Dock panels">
-        {dockTabs.filter((tab) => tab.id !== "environment").map((tab) => (
-          <button type="button" key={tab.id} aria-pressed={state.local.dockTab === tab.id} onClick={() => onTab(tab.id)}>
-            <span aria-hidden="true">{tab.glyph}</span><span>{tab.label}</span>
+      <nav className="dock-tabs" aria-label={t("panels:dock.panels")}>
+        {dockTabs.map((item) => (
+          <button type="button" key={item.id} aria-pressed={tab === item.id} onClick={() => onTab(item.id)}>
+            <span aria-hidden="true">{item.glyph}</span><span>{t(item.label)}</span>
           </button>
         ))}
       </nav>
       <div className="dock-content">
-        {!available ? state.local.dockTab === "environment" && state.remote.source.kind === "live"
+        {!available ? tab === "environment" && state.remote.source.kind === "live"
           ? <LiveContextPanel state={state} session={session} />
-          : <UnavailablePanel label={`${facet} capability (missing, unavailable or incompatible)`} /> : <>
-        {state.local.dockTab === "environment" ? <EnvironmentPanel state={state} session={session} /> : null}
-        {state.local.dockTab === "tasks" ? (
+          : <UnavailablePanel label={facet === "workspace" ? t("workspace:capability.workspace") : t("workspace:capability.missing", { capability: capabilityLabel(facet) })} /> : <>
+        {tab === "environment" ? <EnvironmentPanel state={state} session={session} /> : null}
+        {tab === "tasks" ? (
           <TasksPanel run={visibleRun} selectedTaskId={state.local.selectedTaskId} onSelectTask={onSelectTask} onSelectAgent={onSelectAgent} />
         ) : null}
-        {state.local.dockTab === "agents" ? (
+        {tab === "agents" ? (
           <AgentsPanel run={visibleRun} selectedAgentRunId={state.local.selectedAgentRunId} onSelectAgent={onSelectAgent} onSelectTask={onSelectTask} />
         ) : null}
-        {state.local.dockTab === "review" ? (
+        {tab === "review" ? (
           <ReviewPanel session={session} selectedDocument={selectedDocument} onSelectDocument={onSelectDocument} />
         ) : null}
         </>}
@@ -911,24 +1173,25 @@ function WorkDock(props: WorkDockProps) {
 }
 
 function EnvironmentPanel({ state, session }: { readonly state: GuiState; readonly session: SessionSnapshot }) {
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
   const workspace = state.remote.workspaces[session.workspaceId];
   return (
-    <section className="panel-stack" aria-label="Environment details">
-      <p className="fixture-panel-label">Fixture projection</p>
+    <section className="panel-stack" aria-label={t("workspace:environment.details")}>
+      <p className="fixture-panel-label">{t("workspace:environment.fixture")}</p>
       <dl className="detail-list">
-        <div><dt>Workspace</dt><dd>{workspace?.title ?? "Unavailable"}</dd></div>
-        <div><dt>Root</dt><dd>{workspace?.rootLabel ?? session.context.rootLabel}</dd></div>
-        <div><dt>Version control</dt><dd>{workspace?.vcs ? `${workspace.vcs.kind} · ${workspace.vcs.label}` : "None"}</dd></div>
-        <div><dt>Application</dt><dd>{session.context.applicationId}</dd></div>
-        <div><dt>Mux / member</dt><dd>{session.context.muxId} / {session.context.memberId}</dd></div>
-        <div><dt>Session</dt><dd>{session.context.sessionId}</dd></div>
-        <div><dt>Generation</dt><dd>{state.remote.generation}</dd></div>
+        <div><dt>{t("workspace:environment.workspace")}</dt><dd>{workspace?.title ?? t("workspace:environment.unavailable")}</dd></div>
+        <div><dt>{t("workspace:environment.root")}</dt><dd>{workspace?.rootLabel ?? session.context.rootLabel}</dd></div>
+        <div><dt>{t("workspace:environment.vcs")}</dt><dd>{workspace?.vcs ? `${workspace.vcs.kind} · ${workspace.vcs.label}` : t("workspace:environment.none")}</dd></div>
+        <div><dt>{t("workspace:environment.application")}</dt><dd>{session.context.applicationId}</dd></div>
+        <div><dt>{t("workspace:environment.member")}</dt><dd>{session.context.muxId} / {session.context.memberId}</dd></div>
+        <div><dt>{t("workspace:environment.session")}</dt><dd>{session.context.sessionId}</dd></div>
+        <div><dt>{t("workspace:environment.generation")}</dt><dd>{state.remote.generation}</dd></div>
       </dl>
-      <h2>Capabilities</h2>
+      <h2>{t("workspace:environment.capabilities")}</h2>
       <div className="capability-list">
         {state.remote.capabilities.map((capability) => (
           <span className={`capability ${capability.availability}`} key={capability.name}>
-            {capability.name} · {capability.version ?? "unavailable"}
+            {capabilityLabel(capability.name)} · {capability.version ?? t("workspace:environment.unavailableValue")}
           </span>
         ))}
       </div>
@@ -937,20 +1200,21 @@ function EnvironmentPanel({ state, session }: { readonly state: GuiState; readon
 }
 
 function LiveContextPanel({ state, session }: { readonly state: GuiState; readonly session: SessionSnapshot }) {
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
   const source = state.remote.source;
   if (source.kind !== "live") return null;
   return (
-    <section className="panel-stack" aria-label="AppHost session context">
-      <p className="fixture-panel-label">Accepted AppHost identity</p>
+    <section className="panel-stack" aria-label={t("workspace:live.context")}>
+      <p className="fixture-panel-label">{t("workspace:live.identity")}</p>
       <dl className="detail-list">
-        <div><dt>Product</dt><dd>{session.context.project}</dd></div>
-        <div><dt>Scope</dt><dd>{session.context.scope ?? "Unavailable"}</dd></div>
-        <div><dt>Scope fingerprint</dt><dd>{session.context.scopeFingerprint ?? "Unavailable"}</dd></div>
-        <div><dt>Mux</dt><dd>{source.muxName ?? source.muxSpaceId}</dd></div>
-        <div><dt>Session</dt><dd>{session.context.sessionId}</dd></div>
-        <div><dt>Service</dt><dd>{source.serviceInstanceId}</dd></div>
+        <div><dt>{t("workspace:live.product")}</dt><dd>{session.context.project}</dd></div>
+        <div><dt>{t("workspace:live.scope")}</dt><dd>{session.context.scope ?? t("workspace:environment.unavailable")}</dd></div>
+        <div><dt>{t("workspace:live.fingerprint")}</dt><dd>{session.context.scopeFingerprint ?? t("workspace:environment.unavailable")}</dd></div>
+        <div><dt>{t("workspace:live.mux")}</dt><dd>{source.muxName ?? source.muxSpaceId}</dd></div>
+        <div><dt>{t("workspace:environment.session")}</dt><dd>{session.context.sessionId}</dd></div>
+        <div><dt>{t("workspace:live.service")}</dt><dd>{source.serviceInstanceId}</dd></div>
       </dl>
-      <UnavailablePanel label="workspace capability (missing, unavailable or incompatible)" />
+      <UnavailablePanel label={t("workspace:capability.workspace")} />
     </section>
   );
 }
@@ -961,11 +1225,12 @@ function TasksPanel({ run, selectedTaskId, onSelectTask, onSelectAgent }: {
   readonly onSelectTask: (taskId: string) => void;
   readonly onSelectAgent: (agentRunId: string) => void;
 }) {
-  if (!run) return <UnavailablePanel label="Task projection" />;
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
+  if (!run) return <UnavailablePanel label={t("panels:tasks.projection")} />;
   const selected = run.tasks.find((task) => task.id === selectedTaskId) ?? run.tasks[0];
   return (
-    <section className="panel-stack" aria-label="Task details">
-      <p className="fixture-panel-label">{run.status} · {run.tasks.length} Tasks</p>
+    <section className="panel-stack" aria-label={t("panels:tasks.details")}>
+      <p className="fixture-panel-label">{t("panels:tasks.summary", { status: valueLabel(run.status), count: run.tasks.length })}</p>
       <div className="task-tree">
         {run.tasks.map((task) => (
           <button type="button" key={task.id} className={task.id === selected?.id ? "selected" : ""} onClick={() => onSelectTask(task.id)}>
@@ -983,16 +1248,17 @@ function TaskDetail({ task, run, onSelectAgent }: {
   readonly run: RunProjection;
   readonly onSelectAgent: (agentRunId: string) => void;
 }) {
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
   const activities = run.activities.filter((activity) => task.activityIds.includes(activity.id));
   return (
     <article className="selection-detail">
-      <span className={`detail-status ${task.status}`}>{task.status}</span>
+      <span className={`detail-status ${task.status}`}>{valueLabel(task.status)}</span>
       <h2>{task.title}</h2>
-      <p>{activities.length} projected activities</p>
-      <h3>Assigned AgentRuns</h3>
+      <p>{t("panels:tasks.activities", { count: activities.length })}</p>
+      <h3>{t("panels:tasks.assignedAgents")}</h3>
       {task.assignedAgentRunIds.map((agentRunId) => {
         const agent = run.agentRuns.find((item) => item.id === agentRunId);
-        return agent ? <button type="button" key={agent.id} onClick={() => onSelectAgent(agent.id)}>Open {agent.label} →</button> : null;
+        return agent ? <button type="button" key={agent.id} onClick={() => onSelectAgent(agent.id)}>{t("common:openItem", { title: agent.label })}</button> : null;
       })}
     </article>
   );
@@ -1004,16 +1270,17 @@ function AgentsPanel({ run, selectedAgentRunId, onSelectAgent, onSelectTask }: {
   readonly onSelectAgent: (agentRunId: string) => void;
   readonly onSelectTask: (taskId: string) => void;
 }) {
-  if (!run) return <UnavailablePanel label="AgentRun projection" />;
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
+  if (!run) return <UnavailablePanel label={t("panels:agents.projection")} />;
   const selected = run.agentRuns.find((agent) => agent.id === selectedAgentRunId) ?? run.agentRuns[0];
   return (
-    <section className="panel-stack" aria-label="AgentRun details">
-      <p className="fixture-panel-label">{run.agentRuns.length} AgentRuns · identities remain separate from Tasks</p>
+    <section className="panel-stack" aria-label={t("panels:agents.details")}>
+      <p className="fixture-panel-label">{t("panels:agents.summary", { count: run.agentRuns.length })}</p>
       <div className="agent-tree">
         {run.agentRuns.map((agent) => (
           <button type="button" key={agent.id} className={agent.id === selected?.id ? "selected" : ""} onClick={() => onSelectAgent(agent.id)}>
             <span className={`agent-avatar ${agent.role}`} aria-hidden="true">{agent.role === "root" ? "H" : "R"}</span>
-            <span><strong>{agent.label}</strong><small>{agent.role} · {agent.status}</small></span>
+            <span><strong>{agent.label}</strong><small>{valueLabel(agent.role)} · {valueLabel(agent.status)}</small></span>
           </button>
         ))}
       </div>
@@ -1027,14 +1294,15 @@ function AgentDetail({ agent, run, onSelectTask }: {
   readonly run: RunProjection;
   readonly onSelectTask: (taskId: string) => void;
 }) {
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
   return (
     <article className="selection-detail">
-      <span className={`detail-status ${agent.status}`}>{agent.status}</span>
-      <h2>{agent.label}</h2><p>{agent.summary ?? "No fixture summary."}</p>
-      <h3>Assigned Tasks</h3>
+      <span className={`detail-status ${agent.status}`}>{valueLabel(agent.status)}</span>
+      <h2>{agent.label}</h2><p>{agent.summary ?? t("panels:agents.noSummary")}</p>
+      <h3>{t("panels:agents.assignedTasks")}</h3>
       {agent.taskIds.map((taskId) => {
         const task = run.tasks.find((item) => item.id === taskId);
-        return task ? <button type="button" key={task.id} onClick={() => onSelectTask(task.id)}>Open {task.title} →</button> : null;
+        return task ? <button type="button" key={task.id} onClick={() => onSelectTask(task.id)}>{t("common:openItem", { title: task.title })}</button> : null;
       })}
     </article>
   );
@@ -1045,36 +1313,39 @@ function ReviewPanel({ session, selectedDocument, onSelectDocument }: {
   readonly selectedDocument: ReadonlyDocument | undefined;
   readonly onSelectDocument: (documentId: string) => void;
 }) {
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
   const changeDocuments = session.changeSet?.files
     .map((file) => session.documents.find((document) => document.id === file.documentId))
     .filter((document): document is ReadonlyDocument => Boolean(document)) ?? [];
-  if (!session.changeSet) return <UnavailablePanel label="ChangeSet projection" />;
+  if (!session.changeSet) return <UnavailablePanel label={t("panels:review.projection")} />;
   const visibleDocument = selectedDocument?.kind === "diff" ? selectedDocument : changeDocuments[0];
   return (
-    <section className="review-panel" aria-label="Read-only review">
+    <section className="review-panel" aria-label={t("panels:review.label")}>
       <header>
-        <div><strong>{session.changeSet.scopeLabel}</strong><span><b>+{session.changeSet.additions}</b> <em>-{session.changeSet.deletions}</em></span></div>
-        <button type="button" disabled>Commit or push</button>
+        <div><strong>{session.changeSet.scopeLabel}</strong><span><b>{t("common:additions", { value: session.changeSet.additions })}</b> <em>{t("common:deletions", { value: session.changeSet.deletions })}</em></span></div>
+        <button type="button" disabled>{t("panels:review.commit")}</button>
       </header>
       <div className="review-files">
         {changeDocuments.map((document) => (
           <button type="button" key={document.id} className={document.id === visibleDocument?.id ? "selected" : ""} onClick={() => onSelectDocument(document.id)}>{document.title}</button>
         ))}
       </div>
-      {visibleDocument ? <DocumentView document={visibleDocument} /> : <p>No Diff fixture is available.</p>}
+      {visibleDocument ? <DocumentView document={visibleDocument} /> : <p>{t("panels:review.noDiff")}</p>}
     </section>
   );
 }
 
 function UnavailablePanel({ label }: { readonly label: string }) {
-  return <div className="unavailable-panel"><strong>{label} unavailable</strong><p>This Session has no accepted value. The GUI does not infer one from transcript text.</p></div>;
+  const { t } = useTranslation(["session", "workspace", "panels", "common"]);
+  return <div className="unavailable-panel"><strong>{t("common:unavailableTitle", { label })}</strong><p>{t("common:unavailableExplanation")}</p></div>;
 }
 
 function DocumentView({ document, compact = false }: { readonly document: ReadonlyDocument; readonly compact?: boolean }) {
+  useTranslation(["session", "workspace", "panels", "common"]);
   const lines = document.content.split("\n");
   return (
     <article className={`document-view${compact ? " compact" : ""}`} aria-label={document.title}>
-      <header><span>{document.kind}</span><code>{document.revision}</code></header>
+      <header><span>{valueLabel(document.kind)}</span><code>{document.revision}</code></header>
       <p className="document-source">{document.sourceLabel}</p>
       <pre>{lines.map((line, index) => <span className={diffLineClass(document, line)} key={`${index}-${line}`}>{line || " "}{index < lines.length - 1 ? "\n" : ""}</span>)}</pre>
     </article>
@@ -1082,8 +1353,9 @@ function DocumentView({ document, compact = false }: { readonly document: Readon
 }
 
 function TaskStatusGlyph({ status }: { readonly status: TaskProjection["status"] }) {
+  useTranslation(["session", "workspace", "panels", "common"]);
   const glyph = status === "completed" ? "✓" : status === "running" ? "◌" : status === "failed" ? "×" : status === "cancelled" ? "–" : "○";
-  return <span className={`task-status ${status}`} aria-label={status}>{glyph}</span>;
+  return <span className={`task-status ${status}`} aria-label={valueLabel(status)}>{glyph}</span>;
 }
 
 function diffLineClass(document: ReadonlyDocument, line: string): string {
@@ -1102,29 +1374,62 @@ function findSelectedDocument(session: SessionSnapshot, selectedDocumentId: stri
   return session.documents.find((document) => document.id === selectedDocumentId) ?? session.documents[0];
 }
 
-function statusLabel(status: SessionSnapshot["status"]): string {
-  return { idle: "Idle", running: "Running", waiting: "Needs input", interrupted: "Interrupted", failed: "Failed" }[status];
+
+const bridgeLabels = { "web-mock": "session:bridge.web-mock", locked: "session:bridge.locked", verified: "session:bridge.verified" } as const;
+const valueLabels = {
+  "idle": "common:status.idle",
+  "running": "common:status.running",
+  "waiting": "common:status.waiting",
+  "interrupted": "common:status.interrupted",
+  "failed": "common:status.failed",
+  "completed": "common:status.completed",
+  "cancelled": "common:status.cancelled",
+  "pending": "common:status.pending",
+  "succeeded": "common:status.succeeded",
+  "streaming": "common:status.streaming",
+  "root": "common:status.root",
+  "subagent": "common:status.subagent",
+  "assistant": "common:status.assistant",
+  "user": "common:status.user",
+  "diff": "common:status.diff",
+  "markdown": "common:status.markdown",
+  "text": "common:status.text",
+  "sent": "common:status.sent",
+  "complete": "common:status.complete",
+  "accepted": "common:status.accepted"
+} as const;
+function displaySessionTitle(session: SessionSnapshot): string {
+  return session.context.source === "live" && session.title === "New Session"
+    ? i18n.t("workspace:sidebar.newSession") : session.title;
 }
 
-function connectionLabel(connection: string): string {
-  return { "fixture-offline": "Offline fixture", connected: "Connected", disconnected: "Disconnected", "resync-required": "Resync required" }[connection] ?? connection;
+function valueLabel(value: keyof typeof valueLabels): string { return i18n.t(valueLabels[value]); }
+function capabilityLabel(value: string): string {
+  switch (value) {
+    case "workspace": return i18n.t("workspace:environment.workspace");
+    case "tasks": return i18n.t("panels:dock.tasks");
+    case "agents": return i18n.t("panels:dock.agents");
+    case "artifacts": return i18n.t("workspace:environment.artifacts");
+    case "changes": return i18n.t("panels:changes.review");
+    default: return value;
+  }
 }
 
-function App() {
-  const fixture = useMemo(() => createMockAppClient(), []);
-  const [client, setClient] = useState<HarnessClientUiPort | FixturePlaybackPort | null>(null);
-  useEffect(() => {
-    let active = true;
-    void nativeLiveAvailable()
-      .then((available) => {
-        if (active) setClient(available ? createNativeLiveClient() : fixture);
-      })
-      .catch(() => {
-        if (active) setClient(fixture);
-      });
-    return () => { active = false; };
-  }, [fixture]);
-  return client ? <HarnessGui client={client} /> : <div className="empty-state">Opening HarnessGUI…</div>;
+
+
+function connectionLabel(connection: ConnectionState | "connecting"): string {
+  switch (connection) {
+    case "fixture-offline": return i18n.t("workspace:sidebar.offline");
+    case "connecting": return i18n.t("common:connection.connecting");
+    case "connected": return i18n.t("common:connection.connected");
+    case "disconnected": return i18n.t("common:connection.disconnected");
+    case "resync-required": return i18n.t("common:connection.resync");
+  }
+}
+
+function App({ account }: { account?: OfflineAccount | null }) {
+  const client = useMemo(() => createNativeLiveClient(), []);
+  return <HarnessGui client={client} account={account} />;
 }
 
 export default App;

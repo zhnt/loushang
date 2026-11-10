@@ -1,19 +1,22 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "HarnessGUI",
+  "productName": "loushang-gui",
+  "mainBinaryName": "loushang-gui",
   "version": "0.1.0",
   "identifier": "ai.loushang.harnessgui",
   "build": {
-    "beforeDevCommand": "pnpm dev:web",
+    "beforeDevCommand": "npm run dev:web -- --mode desktop",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build:web",
+    "beforeBuildCommand": "npm run build:web",
     "frontendDist": "../dist"
   },
   "app": {
     "windows": [
       {
-        "title": "HarnessGUI",
         "decorations": false,
+        "resizable": true,
+        "minWidth": 560,
+        "minHeight": 420,
         "width": 1440,
         "height": 720
       }

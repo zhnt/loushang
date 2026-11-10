@@ -26,12 +26,12 @@ with the Coding design. This does not activate a remote wire contract.
 
 The implemented
 [G11 In-Process Hosted Application](hosted-application-g11.md) adds a strict
-protocol kernel and transport-neutral AppClient contract here, plus a separate
+protocol kernel and transport-neutral `AppServicePortV1` contract here, plus a separate
 Product-neutral `loushang.appservice` semantic package.  It adds no AppServer
 runtime or external entrypoint.
 
 G14 adds a separately imported connection runtime, bounded framing and stdio
-AppClient. It accepts an injected semantic client and already-owned IO, never
+AppClient. It accepts an injected service port and already-owned IO, never
 constructs an AppService, and has no process launch or listener authority.
 The Product-owned `loushang-hosted` entrypoint composes this explicit route;
 it remains separate from the existing default CLI/TUI entrypoints.
@@ -45,7 +45,7 @@ records native fault and isolated-wheel terminal acceptance on all three platfor
 and promotion to main. G17.0 separately tracks the subsequent Hosting test
 regression; historical G16 checkpoints are not rewritten as current status.
 
-G12's optional AppHost application edge consumes the client contract for its
+G12's optional AppHost application edge consumes the service port for its
 in-process view. AppServer neither constructs nor imports that composition.
 
 The [optional execution delivery](../appservice/execution-service-delivery.md)
@@ -55,6 +55,102 @@ the AppService instance and states its retention guarantee. AppService owns
 submission registration and cleanup; this transport still owns only request
 delivery and borrowed scoped capabilities. Existing v1 frames and default
 profiles are unchanged. Native GUI acceptance follows the documented handoff.
+
+## Service Port Names And Legacy Compatibility
+
+Canonical source names adopted in the R2 implementation on 2026-11-09:
+
+| Legacy public type | Canonical import name | Kind |
+| --- | --- | --- |
+| `AppClientV1` | `AppServicePortV1` | Shared 17-method service Protocol |
+| `SessionDiscoveryClientV1` | `SessionDiscoveryPortV1` | Optional discovery Protocol |
+| `ExecutionClientV1` | `ExecutionPortV1` | Optional execution Protocol |
+| `ResumeInputLookupClientV1` | `ResumeInputLookupPortV1` | Optional Resume lookup Protocol |
+| `ManagedMuxCreationClientV1` | `ManagedMuxCreationPortV1` | Optional creation Protocol |
+| `ManagedMuxCloseClientV1` | `ManagedMuxClosePortV1` | Optional close/result-read Protocol |
+| `appservice.client_scope.AppClientScopeV1` | `appservice.client_scope.ScopedAppServicePortV1` | Concrete application-created authority facade |
+
+Each canonical name is an assignment to the original type object in its
+existing module. Old imports, runtime names, Protocol members and exact-type
+checks remain compatible. The shared Protocol has no controller or lifecycle
+state; the scoped facade implements it while retaining original controller
+membership and delivery fencing. AppService still owns semantic operations;
+AppServer still owns these Protocol declarations. No scope is split.
+
+The serving connection stores `_service_port`; typed dispatch and foreground
+composition name their operation target `service_port`. Public `client=`
+parameters, `.client` getters, capability getters and `open_client_scope()`
+retain their spellings. Genuine caller facades and remote proxies keep Client
+names. The separate `AppServerProductPortsV1` bundle is unchanged.
+
+This delivery improves source vocabulary and serving-path readability. Runtime
+reflection and existing exception text can still show legacy Client names.
+It changes no method shape, wire value, protocol version, default route,
+authentication or accepted-work lifetime. Frozen delivery records retain old
+terminology. See the [R2 plan and delivery evidence](../drafts/appclient-contract-rename-plan.md).
+
+## Optional Session Reasoning
+
+Internal acceptance by the implementation agent (Codex), 2026-11-09.
+Reviewed the `feature/gui-settings-reasoning` change based on `58a937909`
+across HarnessGUI, AppServer, AppService and Coding. Coding projects the
+current and available levels from its existing Session control. AppService
+retains the attached-member and current-model checks. The GUI requests one
+of the returned levels and displays the confirmed value.
+
+The execution hello remains byte-compatible by default. An authenticated
+execution client can echo the canonical hello with `sessionThinking: true`
+and wait for an identical acknowledgement before attaching. Only that
+connection can receive the optional `thinking` model metadata and send
+`thinkingLevel` on model selection. An older Host closes the augmented
+exchange. HarnessGUI retries the original exchange within the same startup
+budget before acquiring attachment authority. The original exchange keeps
+the two-field model result and model-only selection behavior.
+
+The reviewed decision keeps level resolution in Coding and uses the
+existing model selection authority, with an explicit opt-in to protect
+strict legacy decoders. Evidence includes the
+[connection](../../../../tests/appserver/test_execution_connection.py),
+[protocol](../../../../tests/appserver/test_protocol.py) and
+[hosted session](../../../../tests/coding/test_hosted_session.py) regressions
+and a Linux native build against an isolated managed AppHost with a
+deterministic model transport.
+
+Reviewability budget reconciliation by the implementation agent (Codex),
+2026-11-09, against the integrated GUI revision `39efc0910`. The G11 check
+accounts for 63 net lines in AppServer protocol values, exports and codecs,
+five in AppService's existing model selection authority, and 28 in the Coding
+adapter. The counted files and remaining headroom stay the same. The
+[G11 architecture test](../../../../tests/architecture/test_hosted_application_g11.py)
+continues to check those boundaries.
+
+## Automatic GUI Session Titles
+
+Internal acceptance by the implementation agent (Codex), 2026-11-09.
+Reviewed `feature/gui-session-title` based on `6ec51010b` across Coding's
+Hosted Session and the existing Model Input boundary. GUI-created sessions
+use the `gui-new-` and `gui-default-` continuity prefixes. After a successful
+execution settles, an unnamed session can schedule a background title request
+using a bounded excerpt of the original first user message. The request uses
+the selected model and the existing prepared-request barrier, with an
+eight-second budget and no tools.
+
+Both requests write Model Input evidence to the same transcript. The
+implementation starts title preparation after the primary execution settles
+and lets the primary execution publish its outcome immediately. Follow-up
+execution and model selection wait for any in-flight title request so their
+transcript writes remain ordered. The Hosted Session cancels and joins the
+title task on close. The existing metadata writer persists the title and
+signals snapshot readers through a status event without adding a transcript row.
+
+An empty session displays `New Session`. Once the first user message is
+recorded, live and restored snapshots display a single-line preview of up to
+48 characters until the generated title is stored. If title generation fails,
+the preview remains visible and the next successful execution can try again
+with the original first message. The
+[hosted-session regression](../../../../tests/coding/test_hosted_session.py)
+exercises the prepared-request barrier with a deterministic transport and
+covers the primary outcome, background title publication and history restoration.
 
 ## Accepted Resume Contract
 
@@ -106,7 +202,7 @@ concrete semantic coordination and its in-process client implementation. The
 G14 connection edge now accepts foreground stdio lifecycle and framing.
 G16's optional local edge now composes authentication and connection-scoped
 authority. Product constructs the real Coding deployment without reverse imports;
-the installed interactive terminal borrows only AppClient. The delivery record
+the installed interactive terminal borrows only the service port. The delivery record
 links the accepted platform evidence. The G14 foreground contract is unchanged.
 
 ## Invariants

@@ -1,9 +1,18 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { HarnessGui } from "../../src/App";
-import { createMockAppClient } from "../../src/client/mockAppClient";
-import type { ClientSnapshot, FixturePlaybackPort } from "../../src/client/model";
+import { createMockAppClient } from "../support/mockAppClient";
+import type { ClientSnapshot, FixturePlaybackPort, SessionModels, ThinkingLevel } from "../../src/client/model";
+
+const liveModel = {
+  id: "test:primary:model",
+  provider: "test",
+  endpointId: "primary",
+  modelId: "model",
+  label: "Test model",
+  supportsThinking: false,
+};
 
 function withSnapshot(client: FixturePlaybackPort, snapshot: ClientSnapshot): FixturePlaybackPort {
   return {
@@ -17,22 +26,158 @@ function withSnapshot(client: FixturePlaybackPort, snapshot: ClientSnapshot): Fi
 }
 
 describe("GUI-B1 Workspace / Task / Review fixture", () => {
+  it("renders assistant Markdown while keeping user text and untrusted markup inert", async () => {
+    const fixture = createMockAppClient();
+    const snapshot = await fixture.snapshot();
+    const selected = snapshot.sessions.find((session) => session.id === snapshot.selectedSessionId)!;
+    const userText = "**Keep my exact input**";
+    const markdown = [
+      "### Report",
+      "",
+      "**Strong** text with `inline code`.",
+      "",
+      "- first item",
+      "",
+      "| A | B |",
+      "| --- | --- |",
+      "| x | y |",
+      "",
+      "```text",
+      "code sample",
+      "```",
+      "",
+      "```python",
+      "def example():",
+      "    return '<script>inert</script>'",
+      "```",
+      "",
+      "[Website](https://example.com/) [Script](javascript:alert(1))",
+      "",
+      "![image description](https://example.com/pixel.png)",
+      "",
+      "<iframe src='https://example.com/'></iframe>",
+    ].join("\n");
+    render(<HarnessGui client={withSnapshot(fixture, {
+      ...snapshot,
+      sessions: snapshot.sessions.map((session) => session.id === selected.id ? {
+        ...session,
+        messages: [
+          { id: "user-md", role: "user", content: userText, phase: "complete" },
+          { id: "assistant-md", role: "assistant", content: markdown, phase: "streaming" },
+        ],
+      } : session),
+    })} />);
+    const reply = await screen.findByRole("article", { name: "assistant message" });
+    expect(within(reply).getByRole("heading", { name: "Report", level: 3 })).toBeVisible();
+    expect(within(reply).getByText("Strong").tagName).toBe("STRONG");
+    expect(within(reply).getByText("inline code").tagName).toBe("CODE");
+    expect(within(reply).getByRole("listitem")).toHaveTextContent("first item");
+    expect(within(reply).getByRole("table")).toBeVisible();
+    expect(reply.querySelector("pre code")).toHaveTextContent("code sample");
+    expect(within(reply).getByText("python")).toBeVisible();
+    expect(reply.querySelector(".language-python .hljs-keyword")).toHaveTextContent("def");
+    expect(reply.querySelector(".language-python")?.textContent).toContain("\n    return '<script>inert</script>'");
+    expect(within(reply).getByRole("link", { name: "Website" })).toHaveAttribute("href", "https://example.com/");
+    expect(within(reply).queryByRole("link", { name: "Script" })).toBeNull();
+    expect(reply.querySelector("iframe, img, script")).toBeNull();
+    expect(within(screen.getByRole("article", { name: "user message" })).getByText(userText)).toBeVisible();
+  });
+
+  it("lets the user retry a failed execution that published no transcript records", async () => {
+    const seed = await createMockAppClient().snapshot();
+    const initial: ClientSnapshot = {
+      ...seed,
+      source: { kind: "live", muxSpaceId: "retry-mux", serviceInstanceId: "retry-host", connectionEpoch: "1" },
+      connection: "connected",
+      sessions: seed.sessions.map((session) => ({ ...session, status: "idle", execution: null })),
+    };
+    let publish: (snapshot: ClientSnapshot) => void = () => {};
+    const submit = vi.fn(async ({ submissionId }: { submissionId: string }) => ({
+      submissionId, accepted: true, executionId: "execution-retry",
+    }));
+    const user = userEvent.setup();
+    render(<HarnessGui client={{
+      snapshot: async () => initial,
+      subscribe: () => () => undefined,
+      subscribeSnapshots: (listener) => { publish = listener; return () => undefined; },
+      submitText: submit,
+      interrupt: async () => ({ accepted: false }),
+      sessionModels: async () => ({ currentId: liveModel.id, models: [liveModel] }),
+    }} />);
+    const input = await screen.findByRole("textbox", { name: "Message for GUI development" });
+    await user.type(input, "Keep this message");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(input).toHaveValue("Keep this message");
+    act(() => publish({
+      ...initial,
+      sessions: initial.sessions.map((session) => session.id === initial.selectedSessionId ? {
+        ...session,
+        status: "failed",
+        execution: {
+          id: "execution-retry", status: "failed", revision: 2, errorCode: "execution_start_failed",
+          sourceStatus: null, finalCursor: null, interruptRequested: false, truncated: false,
+        },
+      } : session),
+    }));
+    expect(await screen.findByText(/^Execution failed$/i)).toBeVisible();
+    expect(input).toHaveValue("Keep this message");
+    await user.click(screen.getByText(/^Execution failed$/i));
+    expect(screen.getByText("execution_start_failed")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    expect(submit).toHaveBeenCalledTimes(2);
+  });
+
+  it("follows the live transcript until the reader scrolls back", async () => {
+    const fixture = await createMockAppClient().snapshot();
+    const initial: ClientSnapshot = {
+      ...fixture,
+      connection: "connected",
+      source: { kind: "live", muxSpaceId: "scroll-mux", serviceInstanceId: "scroll-host", connectionEpoch: "1" },
+      sessions: fixture.sessions.map((session) => ({
+        ...session,
+        context: { ...session.context, source: "live" },
+      })),
+    };
+    let publish: (snapshot: ClientSnapshot) => void = () => {};
+    render(<HarnessGui client={{
+      snapshot: async () => initial,
+      subscribe: () => () => undefined,
+      subscribeSnapshots: (listener) => { publish = listener; return () => undefined; },
+      submitText: async ({ submissionId }) => ({ submissionId, accepted: false }),
+      interrupt: async () => ({ accepted: false }),
+    }} />);
+    const transcript = await screen.findByLabelText("Session transcript");
+    let height = 900;
+    Object.defineProperties(transcript, { scrollHeight: { get: () => height }, clientHeight: { value: 400 } });
+    act(() => publish({ ...initial, sessions: initial.sessions.map((session) => ({ ...session })) }));
+    expect(transcript.scrollTop).toBe(900);
+    fireEvent.scroll(transcript, { target: { scrollTop: 120 } });
+    height = 1100;
+    act(() => publish({ ...initial, sessions: initial.sessions.map((session) => ({ ...session })) }));
+    expect(transcript.scrollTop).toBe(120);
+    fireEvent.scroll(transcript, { target: { scrollTop: 700 } });
+    height = 1300;
+    act(() => publish({ ...initial, sessions: initial.sessions.map((session) => ({ ...session })) }));
+    expect(transcript.scrollTop).toBe(1300);
+  });
+
   it("restores independent transcript positions when switching Sessions", async () => {
     const user = userEvent.setup();
     const client = createMockAppClient();
     render(<HarnessGui client={client} />);
     await screen.findByRole("heading", { name: "GUI development" });
-    const transcript = screen.getByLabelText("Session transcript");
-    fireEvent.scroll(transcript, { target: { scrollTop: 180 } });
+    const transcript = () => screen.getByLabelText("Session transcript");
+    fireEvent.scroll(transcript(), { target: { scrollTop: 180 } });
     await user.click(screen.getByRole("button", { name: "Operational ontology · Idle" }));
-    expect(transcript.scrollTop).toBe(0);
-    fireEvent.scroll(transcript, { target: { scrollTop: 45 } });
+    expect(transcript().scrollTop).toBe(0);
+    fireEvent.scroll(transcript(), { target: { scrollTop: 45 } });
     await user.click(screen.getByRole("button", { name: "GUI development · Running" }));
-    expect(transcript.scrollTop).toBe(180);
+    expect(transcript().scrollTop).toBe(180);
     await act(async () => { await client.advanceFixture(); });
-    expect(transcript.scrollTop).toBe(180);
+    expect(transcript().scrollTop).toBe(180);
     await user.click(screen.getByRole("button", { name: "Operational ontology · Idle" }));
-    expect(transcript.scrollTop).toBe(45);
+    expect(transcript().scrollTop).toBe(45);
   });
 
   it.each(["missing", "unavailable", "incompatible"])("downgrades %s capabilities and removes previously visible projections", async (mode) => {
@@ -51,16 +196,16 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
         version: mode === "incompatible" ? "fixture/v999" : capability.version,
       })),
     })} />);
-    await screen.findAllByText(/workspace capability/);
+    await screen.findAllByText("Workspace details unavailable");
     expect(screen.queryByLabelText("Fixture changes")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Quick look gui-interface-specification.md")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Step 1 / 4" })).not.toBeInTheDocument();
     expect(screen.queryByText("git · main")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Open Work Dock" }));
     const dock = screen.getByLabelText("Work Dock");
-    for (const [label, facet] of [["Tasks", "tasks"], ["Subagents", "agents"], ["Review", "changes"]]) {
+    for (const label of ["Tasks", "Subagents", "Review"]) {
       await user.click(within(dock).getByRole("button", { name: label }));
-      expect(within(dock).getByText(new RegExp(`${facet} capability`))).toBeVisible();
+      expect(within(dock).getByText(new RegExp(`${label} capability`))).toBeVisible();
     }
     view.rerender(<HarnessGui client={withSnapshot(client, snapshot)} />);
     expect(await screen.findByLabelText("Fixture changes")).toBeVisible();
@@ -97,6 +242,26 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
     expect(screen.getByText(/and projects shared service facts through its UI port/)).toBeVisible();
   });
 
+  it("uses the header chip while waiting for the AppHost snapshot", async () => {
+    let failSnapshot: () => void = () => {};
+    const snapshot = new Promise<ClientSnapshot>((_resolve, reject) => {
+      failSnapshot = () => reject(new Error("AppHost unavailable"));
+    });
+    const client = createMockAppClient();
+    render(<HarnessGui client={{
+      snapshot: () => snapshot,
+      subscribe: (listener) => client.subscribe(listener),
+      submitText: (input) => client.submitText(input),
+      interrupt: (id) => client.interrupt(id),
+    }} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Connecting");
+    expect(screen.queryByText("No Session is available.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Connecting to AppHost…")).not.toBeInTheDocument();
+    await act(async () => failSnapshot());
+    expect(screen.getByText("Resync required")).toBeVisible();
+    expect(screen.getByText("Synchronization interrupted. Resynchronize to continue.")).toBeVisible();
+  });
+
   it("keeps drafts editable but blocks commands while disconnected", async () => {
     const user = userEvent.setup();
     const client = createMockAppClient();
@@ -116,7 +281,7 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
     await user.click(screen.getByRole("button", { name: "Operational ontology · Stale · was Idle" }));
     const input = screen.getByRole("textbox", { name: "Message for Operational ontology" });
     await user.type(input, "Keep this draft");
-    await user.keyboard("{Control>}{Enter}{/Control}");
+    await user.keyboard("{Enter}");
     expect(input).toHaveValue("Keep this draft");
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
     expect(screen.queryByText("Keep this draft", { selector: "article p" })).not.toBeInTheDocument();
@@ -124,7 +289,7 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
     expect(screen.getByRole("button", { name: "Advance fixture" })).toBeDisabled();
   });
 
-  it("enables controlled live submission and hides fixture controls", async () => {
+  it("requires a model for live submission and preserves the draft while selecting it", async () => {
     const user = userEvent.setup();
     const fixture = createMockAppClient();
     const snapshot = await fixture.snapshot();
@@ -132,6 +297,7 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
       submissionId: input.submissionId,
       accepted: true,
     }));
+    let confirmModel!: (models: SessionModels) => void;
     render(<HarnessGui client={{
       snapshot: async () => ({
         ...snapshot,
@@ -155,17 +321,42 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
       subscribe: () => () => undefined,
       submitText,
       interrupt: async () => ({ accepted: false }),
+      sessionModels: async () => ({ currentId: null, models: [liveModel] }),
+      selectModel: () => new Promise((resolve) => { confirmModel = resolve; }),
     }} />);
     await screen.findByText("Live AppHost · controlled");
     expect(screen.queryByLabelText("Fixture playback controls")).not.toBeInTheDocument();
     const input = screen.getByRole("textbox", { name: "Message for GUI development" });
     expect(input).toBeEnabled();
-    expect(screen.getByText("Live · AppHost")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Account menu" })).toBeVisible();
     await user.type(input, "Talk to the real Agent");
-    await user.click(screen.getByRole("button", { name: "Send" }));
+    const send = screen.getByRole("button", { name: "Send" });
+    expect(send).toBeDisabled();
+    await user.click(send);
+    input.focus();
+    await user.keyboard("{Enter}");
+    expect(submitText).not.toHaveBeenCalled();
+    expect(input).toHaveValue("Talk to the real Agent");
+
+    const picker = screen.getByRole("button", { name: "Session model" });
+    expect(picker).toHaveTextContent("Select a model");
+    await user.click(picker);
+    await user.click(screen.getByRole("menuitemradio", { name: /test · model/ }));
+    expect(send).toBeDisabled();
+    await act(async () => confirmModel({ currentId: liveModel.id, models: [liveModel] }));
+    expect(send).toBeEnabled();
+    expect(input).toHaveValue("Talk to the real Agent");
+    input.focus();
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(submitText).not.toHaveBeenCalled();
+    (input as HTMLTextAreaElement).setSelectionRange(8, 17);
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(input).toHaveValue("Talk to \nAgent");
+    expect(submitText).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
     expect(submitText).toHaveBeenCalledWith(expect.objectContaining({
       sessionId: "session-gui",
-      text: "Talk to the real Agent",
+      text: "Talk to \nAgent",
     }));
     expect(input).toHaveValue("");
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
@@ -180,12 +371,13 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
       currentId: "provider-a:endpoint-a:shared-model",
       models: [
         { id: "provider-a:endpoint-a:shared-model", provider: "provider-a", endpointId: "endpoint-a", modelId: "shared-model", label: "Provider A", supportsThinking: true },
-        { id: "provider-b:endpoint-b:shared-model", provider: "provider-b", endpointId: "endpoint-b", modelId: "shared-model", label: "Provider B", supportsThinking: false },
+        { id: "provider-b:endpoint-b:shared-model", provider: "provider-b", endpointId: "endpoint-b", modelId: "shared-model", label: "Provider B", supportsThinking: true },
       ],
     } as const;
-    const selectModel = vi.fn(async (_sessionId: string, modelId: string) => ({
+    const selectModel = vi.fn(async (_sessionId: string, modelId: string, level?: ThinkingLevel): Promise<SessionModels> => ({
       ...models,
       currentId: modelId,
+      thinking: { currentLevel: level ?? "medium", availableLevels: ["off", "low", "medium", "high"] },
     }));
     render(<HarnessGui client={{
       snapshot: async () => ({
@@ -201,14 +393,89 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
       selectModel,
     }} />);
 
-    const selector = await screen.findByRole("combobox", { name: "Session model" });
-    await screen.findByRole("option", { name: "provider-a · shared-model · Reasoning" });
-    expect(selector).toHaveValue("provider-a:endpoint-a:shared-model");
-    expect(screen.getByRole("option", { name: "provider-a · shared-model · Reasoning" })).toBeVisible();
-    expect(screen.getByRole("option", { name: "provider-b · shared-model" })).toBeVisible();
-    await user.selectOptions(selector, "provider-b:endpoint-b:shared-model");
+    const selector = await screen.findByRole("button", { name: "Session model" });
+    await waitFor(() => expect(selector).toBeEnabled());
+    expect(selector).toHaveTextContent("provider-a · shared-model");
+    selector.focus();
+    await user.keyboard("{ArrowDown}");
+    const first = screen.getByRole("menuitemradio", { name: /provider-a · shared-model/ });
+    const second = screen.getByRole("menuitemradio", { name: /provider-b · shared-model/ });
+    expect(first).toHaveFocus();
+    expect(first).toBeChecked();
+    await user.keyboard("{ArrowDown}");
+    expect(second).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(selector).toHaveFocus();
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    await user.click(selector);
+    await user.click(screen.getByRole("menuitemradio", { name: /provider-b · shared-model/ }));
     expect(selectModel).toHaveBeenCalledWith("session-gui", "provider-b:endpoint-b:shared-model");
-    expect(selector).toHaveValue("provider-b:endpoint-b:shared-model");
+    const effort = await screen.findByRole("menu", { name: "Reasoning effort" });
+    expect(within(effort).getByRole("menuitemradio", { name: "Medium" })).toBeChecked();
+    expect(within(effort).getByRole("menuitemradio", { name: "Default" })).toBeVisible();
+    await user.click(within(effort).getByRole("menuitemradio", { name: "High" }));
+    expect(selectModel).toHaveBeenLastCalledWith("session-gui", "provider-b:endpoint-b:shared-model", "high");
+    expect(selector).toHaveTextContent("provider-b · shared-model");
+    expect(selector).toHaveTextContent("High");
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    await user.click(selector);
+    await user.click(screen.getByRole("menuitemradio", { name: /provider-b · shared-model/ }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Default" }));
+    expect(selectModel).toHaveBeenLastCalledWith("session-gui", "provider-b:endpoint-b:shared-model", "off");
+    expect(selector).toHaveTextContent("Default");
+  });
+
+  it.each(["empty", "failed"])("blocks sending while the model query is pending or %s", async (result) => {
+    const snapshot = await createMockAppClient().snapshot();
+    const restored: ClientSnapshot = {
+      ...snapshot,
+      connection: "connected",
+      source: { kind: "live", serviceInstanceId: "service-restored", muxSpaceId: "mux-restored", connectionEpoch: "1" },
+      sessions: snapshot.sessions.map((session) => ({ ...session, status: "idle", execution: null })),
+    };
+    let publish: (snapshot: ClientSnapshot) => void = () => {};
+    const choice = { id: "test:primary:confirmed-model", provider: "test", endpointId: "primary", modelId: "confirmed-model", label: "Confirmed model", supportsThinking: false };
+    let finishQuery!: (models: SessionModels) => void;
+    let failQuery!: (error: Error) => void;
+    const sessionModels = vi.fn(() => new Promise<SessionModels>((resolve, reject) => {
+      finishQuery = resolve;
+      failQuery = reject;
+    }));
+    const submitText = vi.fn();
+    render(<HarnessGui client={{
+      snapshot: async () => restored,
+      subscribe: () => () => undefined,
+      subscribeSnapshots: (listener) => { publish = listener; return () => undefined; },
+      submitText,
+      interrupt: async () => ({ accepted: false }),
+      sessionModels,
+    }} />);
+    expect(await screen.findByText("Loading models…")).toBeInTheDocument();
+    await waitFor(() => expect(sessionModels).toHaveBeenCalledOnce());
+    const input = screen.getByRole("textbox", { name: "Message for GUI development" });
+    fireEvent.change(input, { target: { value: "Continue this session" } });
+    const send = screen.getByRole("button", { name: "Send" });
+    expect(send).toBeDisabled();
+    act(() => {
+      if (result === "empty") finishQuery({ currentId: null, models: [] });
+      else failQuery(new Error("Model request failed"));
+    });
+    expect(await screen.findByText(result === "empty" ? "No models available" : "Model catalog unavailable")).toBeInTheDocument();
+    expect(send).toBeDisabled();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(submitText).not.toHaveBeenCalled();
+    expect(input).toHaveValue("Continue this session");
+    sessionModels.mockResolvedValue({ currentId: choice.id, models: [choice] });
+    act(() => publish({
+      ...restored,
+      sessions: restored.sessions.map((session) => session.id === restored.selectedSessionId ? {
+        ...session,
+        cursor: "10",
+        execution: { id: "restored-turn", status: "succeeded", revision: 1, interruptRequested: false, sourceStatus: "succeeded", finalCursor: 10, truncated: false },
+      } : session),
+    }));
+    expect(await screen.findByText("test · confirmed-model")).toBeInTheDocument();
+    expect(send).toBeEnabled();
   });
 
   it("shows accepted AppHost context without inventing a workspace or repository", async () => {
@@ -242,18 +509,19 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
       interrupt: async () => ({ accepted: false }),
     }} />);
 
-    const navigation = await screen.findByLabelText("Attached AppHost sessions");
-    expect(within(navigation).getByText("Coding sessions")).toBeVisible();
+    await screen.findByRole("heading", { name: session.title });
+    const navigation = screen.getByRole("region", { name: "Chats" });
     expect(within(navigation).getByRole("button", { name: `${session.title} · Idle` })).toBeVisible();
-    expect(within(navigation).getByText("Workspace details unavailable")).toBeVisible();
+    expect(within(navigation).queryByText("Coding sessions")).not.toBeInTheDocument();
+    expect(within(navigation).queryByText("Workspace details unavailable")).not.toBeInTheDocument();
     expect(within(navigation).queryByText(/git ·/)).not.toBeInTheDocument();
     const context = within(screen.getByLabelText("Environment summary")).getByLabelText("AppHost session context");
     expect(within(context).getByText("cwd")).toBeVisible();
     expect(within(context).getByText("a".repeat(64))).toBeVisible();
-    expect(within(context).getByText(/workspace capability.*unavailable/)).toBeVisible();
+    expect(within(context).getByText("Workspace details unavailable")).toBeVisible();
   });
 
-  it("creates a live Session and selects it after the replacement snapshot", async () => {
+  it.each([false, true])("creates a live Session and selects it after the replacement snapshot (empty=%s)", async (empty) => {
     const user = userEvent.setup();
     const fixture = createMockAppClient();
     const fixtureSnapshot = await fixture.snapshot();
@@ -274,8 +542,9 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
     };
     let publishSnapshot: ((value: ClientSnapshot) => void) | undefined;
     const createSession = vi.fn(async () => ({ sessionId: "session-new" }));
+    if (empty) createSession.mockRejectedValueOnce(new Error("creation unavailable"));
     render(<HarnessGui client={{
-      snapshot: async () => snapshot,
+      snapshot: async () => empty ? { ...snapshot, sessions: [], selectedSessionId: "", recentSessionIds: [] } : snapshot,
       subscribe: () => () => undefined,
       subscribeSnapshots: (listener) => {
         publishSnapshot = listener;
@@ -286,10 +555,15 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
       createSession,
     }} />);
 
-    await screen.findByRole("heading", { name: "GUI development" });
+    if (empty) await screen.findByText("No Session is available.");
+    else await screen.findByRole("heading", { name: "GUI development" });
     await user.click(screen.getByRole("button", { name: "New Session" }));
+    if (empty) {
+      expect(await screen.findByText("New Session could not be created.")).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "New Session" }));
+    }
     expect(createSession).toHaveBeenCalledWith({
-      sourceSessionId: "session-gui",
+      sourceSessionId: empty ? undefined : "session-gui",
       title: "New Session",
     });
     expect(screen.getByRole("button", { name: "Creating…" })).toBeDisabled();
@@ -356,7 +630,7 @@ describe("GUI-B1 Workspace / Task / Review fixture", () => {
     const taskList = screen.getByLabelText("Run tasks");
     expect(within(taskList).getByRole("button", { name: /Inspect GUI workspace/ })).toBeVisible();
 
-    const activity = screen.getByRole("button", { name: /Build the Workspace.*3 activities/ });
+    const activity = screen.getByRole("button", { name: /Build the Workspace.*Activities: 3/ });
     await user.click(activity);
     const timeline = screen.getByLabelText("Run activity");
     expect(within(timeline).getByText(/rg -n.*SessionSnapshot/)).toBeVisible();

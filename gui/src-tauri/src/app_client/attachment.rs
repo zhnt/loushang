@@ -2,6 +2,7 @@
 use super::transport_auth::Channel;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, value::RawValue, Value};
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 #[path = "projection.rs"]
@@ -219,6 +220,7 @@ pub(crate) struct ReadSession {
     next_id: u64,
     readers: Option<Vec<EventReader>>,
     closed: bool,
+    default_template: SessionTemplate,
 }
 
 #[derive(Clone)]
@@ -229,6 +231,7 @@ pub(crate) struct ControlAuthority {
     mux_name: String,
     members: BTreeMap<String, String>,
     session_templates: BTreeMap<String, SessionTemplate>,
+    default_template: SessionTemplate,
 }
 
 #[derive(Clone)]
@@ -240,6 +243,7 @@ struct SessionTemplate {
 
 pub(crate) enum ControlResult {
     Accepted,
+    Submitted(String),
     Missing,
     Rejected(String),
 }
@@ -282,6 +286,7 @@ impl ReadSession {
         instance: &str,
         mux_name: &str,
         attempt: &super::connection_epoch::Attempt,
+        record: &super::transport_auth::record_value::Record,
     ) -> Result<Self, ()> {
         let response = request(
             channel,
@@ -294,13 +299,58 @@ impl ReadSession {
         }
         let attachment: Attachment = serde_json::from_str(response.result.get()).map_err(|_| ())?;
         attempt.apply(|| attachment.validate(mux_name))?;
+        let (product, scope, fingerprint) = record.creation_context();
         Ok(Self {
             attachment,
             instance: instance.to_owned(),
             next_id: 2,
             readers: None,
             closed: false,
+            default_template: SessionTemplate {
+                product_id: product.to_owned(),
+                scope: scope.to_owned(),
+                scope_fingerprint: fingerprint.to_owned(),
+            },
         })
+    }
+
+    /// Prepare an empty controlled mux before publishing its first snapshot.
+    /// A stable continuity identity lets AppHost recover the same Session after
+    /// a lost reply/restart; existing members always win over default creation.
+    pub(crate) fn ensure_default<R: Read, W: Write>(
+        &mut self,
+        channel: &mut Channel<R, W>,
+        attempt: &super::connection_epoch::Attempt,
+    ) -> Result<(), ()> {
+        if !self.attachment.sessions.is_empty() {
+            return Ok(());
+        }
+        let continuity_id = format!(
+            "gui-default-{:x}",
+            Sha256::digest(self.attachment.mux_space.mux_space_id.as_bytes())
+        );
+        let authority = self.control_authority()?;
+        let request_id = self.next_control_request_id()?;
+        match authority.create_session(channel, None, &continuity_id, "New Session", &request_id)? {
+            CreateSessionResult::Accepted(_) => (),
+            CreateSessionResult::Rejected(_) => return Err(()),
+        }
+        // Member publication invalidates the old controller. Acquire its new
+        // authoritative attachment before exposing any Session to the WebView.
+        let request_id = self.next_control_request_id()?;
+        let response = request(
+            channel,
+            "mux/attach",
+            &request_id,
+            json!({"selector":{"muxSpaceId":null,"name":self.attachment.mux_space.name},"mailboxCapacity":256}),
+        )?;
+        if response.result_type != "attachment" {
+            return Err(());
+        }
+        let attachment: Attachment = serde_json::from_str(response.result.get()).map_err(|_| ())?;
+        attempt.apply(|| attachment.validate(&self.attachment.mux_space.name))?;
+        self.attachment = attachment;
+        Ok(())
     }
 
     pub(crate) fn initialize<R: Read, W: Write>(
@@ -381,6 +431,7 @@ impl ReadSession {
             mux_name: self.attachment.mux_space.name.clone(),
             members,
             session_templates,
+            default_template: self.default_template.clone(),
         })
     }
 
@@ -568,7 +619,7 @@ impl ControlAuthority {
     pub(crate) fn create_session<R: Read, W: Write>(
         &self,
         channel: &mut Channel<R, W>,
-        source_session_id: &str,
+        source_session_id: Option<&str>,
         continuity_id: &str,
         title: &str,
         request_id: &str,
@@ -577,7 +628,10 @@ impl ControlAuthority {
         {
             return Err(());
         }
-        let template = self.session_templates.get(source_session_id).ok_or(())?;
+        let template = match source_session_id {
+            Some(id) => self.session_templates.get(id).ok_or(())?,
+            None => &self.default_template,
+        };
         let response = request(
             channel,
             "mux/member/open",
@@ -620,7 +674,14 @@ impl ControlAuthority {
         session_id: &str,
         request_id: &str,
     ) -> Result<ModelControlResult, ()> {
-        self.model_request(channel, "session/models", session_id, None, request_id)
+        self.model_request(
+            channel,
+            "session/models",
+            session_id,
+            None,
+            None,
+            request_id,
+        )
     }
 
     pub(crate) fn select_model<R: Read, W: Write>(
@@ -628,9 +689,13 @@ impl ControlAuthority {
         channel: &mut Channel<R, W>,
         session_id: &str,
         model_id: &str,
+        thinking_level: Option<&str>,
         request_id: &str,
     ) -> Result<ModelControlResult, ()> {
-        if model_id.trim().is_empty() || model_id.chars().count() > 512 {
+        if model_id.trim().is_empty()
+            || model_id.chars().count() > 512
+            || thinking_level.is_some_and(|level| !THINKING_LEVELS.contains(&level))
+        {
             return Err(());
         }
         self.model_request(
@@ -638,6 +703,7 @@ impl ControlAuthority {
             "session/model/select",
             session_id,
             Some(model_id),
+            thinking_level,
             request_id,
         )
     }
@@ -648,14 +714,22 @@ impl ControlAuthority {
         operation: &str,
         session_id: &str,
         model_id: Option<&str>,
+        thinking_level: Option<&str>,
         request_id: &str,
     ) -> Result<ModelControlResult, ()> {
         let mut payload = self.app_payload(session_id)?;
         if let Some(model_id) = model_id {
             payload["modelId"] = Value::String(model_id.to_owned());
         }
+        if let Some(level) = thinking_level {
+            payload["thinkingLevel"] = Value::String(level.to_owned());
+        }
         let response = request(channel, operation, request_id, payload)?;
         decode_model_result(&response.result_type, &response.result)
+    }
+
+    pub(crate) fn service_instance_id(&self) -> &str {
+        &self.instance
     }
 
     fn payload(&self, session_id: &str) -> Result<Value, ()> {
@@ -757,9 +831,12 @@ impl ControlAuthority {
         {
             return Err(());
         }
-        Ok(ControlResult::Accepted)
+        let execution_id = record["state"]["executionId"].as_str().ok_or(())?;
+        Ok(ControlResult::Submitted(execution_id.to_owned()))
     }
 }
+
+const THINKING_LEVELS: [&str; 6] = ["off", "minimal", "low", "medium", "high", "xhigh"];
 
 fn decode_model_result(result_type: &str, result: &RawValue) -> Result<ModelControlResult, ()> {
     if let Some(code) = decode_app_error(result_type, result)? {
@@ -770,13 +847,41 @@ fn decode_model_result(result_type: &str, result: &RawValue) -> Result<ModelCont
     }
     let value: Value = serde_json::from_str(result.get()).map_err(|_| ())?;
     let root = value.as_object().ok_or(())?;
-    if root.len() != 2 || !root.contains_key("currentId") || !root.contains_key("models") {
+    if !root.contains_key("currentId")
+        || !root.contains_key("models")
+        || root
+            .keys()
+            .any(|key| !["currentId", "models", "thinking"].contains(&key.as_str()))
+    {
         return Err(());
     }
     if !root["models"].is_array()
         || (!root["currentId"].is_null() && !root["currentId"].is_string())
     {
         return Err(());
+    }
+    if let Some(thinking) = root.get("thinking") {
+        let settings = thinking.as_object().ok_or(())?;
+        let current = settings
+            .get("currentLevel")
+            .and_then(Value::as_str)
+            .ok_or(())?;
+        let levels = settings
+            .get("availableLevels")
+            .and_then(Value::as_array)
+            .ok_or(())?;
+        if settings.len() != 2
+            || root["currentId"].is_null()
+            || levels.len() > THINKING_LEVELS.len()
+            || !levels.iter().any(|level| level.as_str() == Some(current))
+            || levels.iter().any(|level| {
+                !level
+                    .as_str()
+                    .is_some_and(|name| THINKING_LEVELS.contains(&name))
+            })
+        {
+            return Err(());
+        }
     }
     Ok(ModelControlResult::Accepted(value))
 }

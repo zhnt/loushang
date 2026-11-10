@@ -1,6 +1,10 @@
 //! Blocking, read-only AppHost adapter. The desktop owns its worker and stop.
 mod attachment;
 mod connection_epoch;
+#[cfg(not(target_os = "linux"))]
+mod record_native;
+#[cfg(target_os = "linux")]
+#[path = "record_linux.rs"]
 mod record_native;
 mod request_deadline;
 mod transport_auth;
@@ -10,6 +14,7 @@ pub(crate) use attachment::{
 
 use request_deadline::RequestDeadline;
 use serde::{Deserialize, Serialize};
+use std::cell::Cell;
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpStream};
 use std::path::Path;
@@ -39,7 +44,7 @@ pub(crate) struct LiveEventRound {
 
 pub(crate) enum ControlCommand {
     CreateSession {
-        source_session_id: String,
+        source_session_id: Option<String>,
         continuity_id: String,
         title: String,
         reply: SyncSender<Result<CreateSessionResult, ()>>,
@@ -67,6 +72,7 @@ pub(crate) enum ControlCommand {
     SelectModel {
         session_id: String,
         model_id: String,
+        thinking_level: Option<String>,
         reply: SyncSender<Result<ModelControlResult, ()>>,
     },
 }
@@ -91,6 +97,31 @@ impl Write for DeadlineStream {
     fn flush(&mut self) -> io::Result<()> {
         self.stream.flush()
     }
+}
+
+fn validate_hello(bytes: &[u8], profile: &str) -> Result<Hello, ()> {
+    let hello: Hello = serde_json::from_slice(bytes).map_err(|_| ())?;
+    let instance = &hello.service_instance_id;
+    if hello.profile != profile
+        || hello.protocol_version != "loushang.app/v1"
+        || hello.execution_version != "loushang.execution/v1"
+        || hello.restart_recovery
+        || hello.submission_retention != "service_instance_lifetime"
+        || instance.is_empty()
+        || instance.len() > 128
+        || !instance.as_bytes()[0].is_ascii_alphanumeric()
+        || !instance
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._~-".contains(&byte))
+    {
+        return Err(());
+    }
+    let canonical =
+        serde_json::to_vec(&serde_json::to_value(&hello).map_err(|_| ())?).map_err(|_| ())?;
+    if bytes != canonical {
+        return Err(());
+    }
+    Ok(hello)
 }
 
 struct CancelOwner {
@@ -126,38 +157,31 @@ pub(crate) struct ConnectionOptions<'a> {
     pub(crate) timeout: Duration,
     pub(crate) cancel: Option<Duration>,
     pub(crate) attach: bool,
+    pub(crate) prepare_default_session: bool,
     pub(crate) mux_name: &'a str,
     pub(crate) stop: Option<super::read_stop::ReadStop>,
     pub(crate) control_commands: Option<&'a Receiver<ControlCommand>>,
 }
 
-fn run_attempt(
-    owner: &connection_epoch::ConnectionOwner,
-    options: ConnectionOptions<'_>,
-    connection_epoch: u64,
-    publish_initial: &mut dyn FnMut(LiveInitialSnapshot) -> Result<(), ()>,
-    publish_round: &mut dyn FnMut(LiveEventRound) -> Result<(), ()>,
-    publish_control: &mut dyn FnMut(Option<attachment::ControlAuthority>) -> Result<(), ()>,
-    continue_reading: &mut dyn FnMut() -> Result<bool, ()>,
-) -> Result<String, ()> {
-    let ConnectionOptions {
-        root,
-        timeout,
-        cancel,
-        attach,
-        mux_name,
-        stop,
-        control_commands,
-    } = options;
-    let deadline = RequestDeadline::new(timeout)?;
-    let attempt = owner.begin()?;
-    let name = transport_auth::record_value::Record::filename("workspace")?;
-    let record = transport_auth::record_value::Record::decode(&record_native::read(root, &name)?)?;
-    let profile = "local-detachable-execution/v1";
-    record.selected("workspace", profile)?;
-    if cancel == Some(Duration::ZERO) {
-        return Err(());
-    }
+type OpenChannel = (
+    TcpStream,
+    CancelOwner,
+    transport_auth::Channel<DeadlineStream, DeadlineStream>,
+    Hello,
+);
+
+#[allow(clippy::too_many_arguments)]
+fn open_channel(
+    client: &AppClient,
+    record: &transport_auth::record_value::Record,
+    profile: &str,
+    deadline: &RequestDeadline,
+    cancel: Option<Duration>,
+    stop: Option<&super::read_stop::ReadStop>,
+    attempt: &connection_epoch::Attempt,
+    request_thinking: bool,
+) -> Result<Option<OpenChannel>, ()> {
+    client.1.set("connection_failed");
     let address = SocketAddr::from((Ipv4Addr::LOCALHOST, record.port()));
     let stream = TcpStream::connect_timeout(&address, deadline.remaining().map_err(|_| ())?)
         .map_err(|_| ())?;
@@ -165,7 +189,7 @@ fn run_attempt(
     let worker = if let Some(delay) = cancel {
         let socket = stream.try_clone().map_err(|_| ())?;
         let fence = attempt.cancellation();
-        let stop = stop.clone();
+        let stop = stop.cloned();
         Some(thread::spawn(move || {
             if receiver.recv_timeout(delay).is_err() {
                 if let Some(stop) = stop {
@@ -179,7 +203,7 @@ fn run_attempt(
     } else {
         None
     };
-    let _cancel_owner = CancelOwner {
+    let cancel_owner = CancelOwner {
         finish: Some(finish),
         worker,
     };
@@ -191,40 +215,98 @@ fn run_attempt(
         stream: stream.try_clone().map_err(|_| ())?,
         deadline: deadline.clone(),
     };
-    let mut channel = transport_auth::Channel::authenticate(
-        transport_auth::Frames::new(reader, writer),
-        &record,
-    )?;
+    client.1.set("authentication_failed");
+    let mut channel =
+        transport_auth::Channel::authenticate(transport_auth::Frames::new(reader, writer), record)?;
     let send_deadline = deadline.clone();
     channel.before_send(move || send_deadline.before_send());
+    client.1.set("connection_failed");
     channel.send(b"app")?;
     let bytes = channel.receive()?;
-    let hello: Hello = serde_json::from_slice(&bytes).map_err(|_| ())?;
+    client.1.set("protocol_incompatible");
+    let hello = validate_hello(&bytes, profile)?;
+    if request_thinking {
+        let mut capabilities = serde_json::to_value(&hello).map_err(|_| ())?;
+        capabilities["sessionThinking"] = serde_json::Value::Bool(true);
+        let echo = serde_json::to_vec(&capabilities).map_err(|_| ())?;
+        channel.send(&echo)?;
+        let Ok(acknowledgement) = channel.receive() else {
+            return Ok(None);
+        };
+        if acknowledgement != echo {
+            return Err(());
+        }
+    } else {
+        channel.send(&bytes)?;
+    }
+    Ok(Some((stream, cancel_owner, channel, hello)))
+}
+
+fn run_attempt(
+    client: &AppClient,
+    options: ConnectionOptions<'_>,
+    connection_epoch: u64,
+    publish_initial: &mut dyn FnMut(LiveInitialSnapshot) -> Result<(), ()>,
+    publish_round: &mut dyn FnMut(LiveEventRound) -> Result<(), ()>,
+    publish_control: &mut dyn FnMut(Option<attachment::ControlAuthority>) -> Result<(), ()>,
+    continue_reading: &mut dyn FnMut() -> Result<bool, ()>,
+) -> Result<String, ()> {
+    let owner = &client.0;
+    client.1.set("record_invalid");
+    let ConnectionOptions {
+        root,
+        timeout,
+        cancel,
+        attach,
+        prepare_default_session,
+        mux_name,
+        stop,
+        control_commands,
+    } = options;
+    let deadline = RequestDeadline::new(timeout)?;
+    let attempt = owner.begin()?;
+    let name = transport_auth::record_value::Record::filename("workspace")?;
+    let record = transport_auth::record_value::Record::decode(&record_native::read(root, &name)?)?;
+    client.1.set("protocol_incompatible");
+    let profile = record.semantic_profile()?;
+    record.selected("workspace", &profile)?;
+    if !record.supports_execution() {
+        return Err(());
+    }
+    if cancel == Some(Duration::ZERO) {
+        return Err(());
+    }
+    let open = |request_thinking| {
+        open_channel(
+            client,
+            &record,
+            &profile,
+            &deadline,
+            cancel,
+            stop.as_ref(),
+            &attempt,
+            request_thinking,
+        )
+    };
+    let preferred = open(control_commands.is_some())?;
+    let (stream, _cancel_owner, mut channel, hello) = match preferred {
+        Some(connection) => connection,
+        None => {
+            // An older Host closes an unrecognized hello. Retry once with
+            // the original hello before acquiring any attachment authority.
+            attempt.apply(|| Ok(()))?;
+            open(false)?.ok_or(())?
+        }
+    };
     let instance = &hello.service_instance_id;
-    if hello.profile != profile
-        || hello.protocol_version != "loushang.app/v1"
-        || hello.execution_version != "loushang.execution/v1"
-        || hello.restart_recovery
-        || hello.submission_retention != "service_instance_lifetime"
-        || instance.is_empty()
-        || instance.len() > 128
-        || !instance.as_bytes()[0].is_ascii_alphanumeric()
-        || !instance
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"._~-".contains(&byte))
-    {
-        return Err(());
-    }
-    let canonical =
-        serde_json::to_vec(&serde_json::to_value(&hello).map_err(|_| ())?).map_err(|_| ())?;
-    if bytes != canonical {
-        return Err(());
-    }
-    channel.send(&bytes)?;
     if attach {
+        client.1.set("attachment_unavailable");
         let mut session =
-            attachment::ReadSession::attach(&mut channel, instance, mux_name, &attempt)?;
+            attachment::ReadSession::attach(&mut channel, instance, mux_name, &attempt, &record)?;
         let outcome = (|| {
+            if prepare_default_session {
+                session.ensure_default(&mut channel, &attempt)?;
+            }
             let initial = session.initialize(&mut channel, &attempt)?;
             let authority = session.control_authority()?;
             let control_authority = authority.clone();
@@ -241,6 +323,7 @@ fn run_attempt(
                     sessions: initial.sessions,
                 })
             })?;
+            client.1.set("client_disconnected");
             deadline.enter_session()?;
             let mut sequence = 0_u64;
             if let Some(stop) = stop.as_ref() {
@@ -293,9 +376,13 @@ fn run_attempt(
 }
 
 #[derive(Default)]
-pub(crate) struct AppClient(connection_epoch::ConnectionOwner);
+pub(crate) struct AppClient(connection_epoch::ConnectionOwner, Cell<&'static str>);
 
 impl AppClient {
+    pub(crate) fn failure_code(&self) -> &'static str {
+        self.1.get()
+    }
+
     #[allow(dead_code)] // One-shot contract probes do not use reconnect streaming.
     pub(crate) fn run(
         &self,
@@ -303,7 +390,7 @@ impl AppClient {
         publish: &mut dyn FnMut(LiveInitialSnapshot) -> Result<(), ()>,
     ) -> Result<String, ()> {
         run_attempt(
-            &self.0,
+            self,
             options,
             1,
             publish,
@@ -324,7 +411,7 @@ impl AppClient {
         continue_reading: &mut dyn FnMut() -> Result<bool, ()>,
     ) -> Result<String, ()> {
         run_attempt(
-            &self.0,
+            self,
             options,
             connection_epoch,
             publish_initial,
@@ -357,7 +444,7 @@ fn process_controls<R: Read, W: Write>(
             } => {
                 let result = authority.create_session(
                     channel,
-                    &source_session_id,
+                    source_session_id.as_deref(),
                     &continuity_id,
                     &title,
                     &request_id,
@@ -408,9 +495,16 @@ fn process_controls<R: Read, W: Write>(
             ControlCommand::SelectModel {
                 session_id,
                 model_id,
+                thinking_level,
                 reply,
             } => {
-                let result = authority.select_model(channel, &session_id, &model_id, &request_id);
+                let result = authority.select_model(
+                    channel,
+                    &session_id,
+                    &model_id,
+                    thinking_level.as_deref(),
+                    &request_id,
+                );
                 let failed = result.is_err();
                 let _ = reply.send(result);
                 failed
@@ -425,6 +519,36 @@ fn process_controls<R: Read, W: Write>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn execution_hello_requires_exact_profile_version_and_lifetime() {
+        let profile = "local-detachable-discovery-execution-managed/v2";
+        let value = serde_json::json!({"profile":profile,"protocolVersion":"loushang.app/v1",
+            "executionVersion":"loushang.execution/v1","serviceInstanceId":"host-1",
+            "restartRecovery":false,"submissionRetention":"service_instance_lifetime"});
+        assert!(validate_hello(&serde_json::to_vec(&value).unwrap(), profile).is_ok());
+        for (field, bad) in [
+            (
+                "profile",
+                serde_json::json!("local-detachable-execution/v1"),
+            ),
+            ("protocolVersion", serde_json::json!("loushang.app/v2")),
+            (
+                "executionVersion",
+                serde_json::json!("loushang.execution/v2"),
+            ),
+            ("restartRecovery", serde_json::json!(true)),
+            ("serviceInstanceId", serde_json::json!("")),
+            ("submissionRetention", serde_json::json!("persistent")),
+        ] {
+            let mut changed = value.clone();
+            changed[field] = bad;
+            assert!(validate_hello(&serde_json::to_vec(&changed).unwrap(), profile).is_err());
+        }
+        let mut bytes = serde_json::to_vec(&value).unwrap();
+        bytes.push(b' ');
+        assert!(validate_hello(&bytes, profile).is_err());
+    }
 
     #[test]
     fn initial_snapshot_never_serializes_attachment_authority() {

@@ -1,9 +1,10 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
+import { initializeI18n } from "./i18n";
+import LocalHostGate from "./LocalHostGate";
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+void initializeI18n().then(() => ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <App />
+    <LocalHostGate />
   </React.StrictMode>,
-);
+));

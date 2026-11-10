@@ -31,6 +31,7 @@ pub(crate) struct LiveLaunchState {
 
 #[derive(Clone)]
 struct LiveControl {
+    service_instance_id: String,
     connection_epoch: u64,
     sender: mpsc::Sender<ControlCommand>,
 }
@@ -50,6 +51,7 @@ impl LiveLaunchState {
 struct ConnectionState {
     state: &'static str,
     connection_epoch: String,
+    reason: Option<&'static str>,
 }
 
 #[derive(Deserialize)]
@@ -78,12 +80,13 @@ pub(crate) struct LiveModelsInput {
 pub(crate) struct LiveSelectModelInput {
     session_id: String,
     model_id: String,
+    thinking_level: Option<String>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct LiveCreateSessionInput {
-    source_session_id: String,
+    source_session_id: Option<String>,
     title: String,
 }
 
@@ -98,6 +101,7 @@ pub(crate) struct LiveCreateSessionReceipt {
 pub(crate) struct LiveControlReceipt {
     accepted: bool,
     reason: Option<String>,
+    execution_id: Option<String>,
 }
 
 enum Publication {
@@ -108,7 +112,7 @@ enum Publication {
 
 #[tauri::command]
 pub(crate) fn live_readonly_available(app: tauri::AppHandle) -> bool {
-    matches!(app.state::<LiveLaunchState>().launch, Ok(Some(_)))
+    matches!(&app.state::<LiveLaunchState>().launch, Ok(Some(_)))
 }
 
 fn parse_launch(arguments: impl IntoIterator<Item = OsString>) -> Result<Option<LiveLaunch>, ()> {
@@ -144,12 +148,9 @@ fn parse_launch(arguments: impl IntoIterator<Item = OsString>) -> Result<Option<
 #[tauri::command]
 pub(crate) fn start_live_readonly(app: tauri::AppHandle) -> Result<(), String> {
     let state = app.state::<LiveLaunchState>();
-    let launch = state
-        .launch
-        .as_ref()
-        .map_err(|_| "invalid native launch configuration".to_owned())?
-        .clone()
-        .ok_or_else(|| "live AppHost launch configuration is unavailable".to_owned())?;
+    let Ok(Some(launch)) = state.launch.clone() else {
+        return Err("live AppHost launch configuration is unavailable".to_owned());
+    };
     let resync = state.resync.clone();
     let control = state.control.clone();
     let owner = app.state::<Arc<ConnectionLifecycle>>().inner().clone();
@@ -167,12 +168,14 @@ pub(crate) fn start_live_readonly(app: tauri::AppHandle) -> Result<(), String> {
                 publish
                     .send(Publication::State(ConnectionState {
                         state: "connecting",
+                        reason: None,
                         connection_epoch: epoch.to_string(),
                     }))
                     .map_err(|_| ())?;
                 let mut installed = false;
                 let outcome = client.run_stream(
                     ConnectionOptions {
+                        prepare_default_session: true,
                         root: &launch.record_root,
                         timeout: Duration::from_secs(5),
                         cancel: None,
@@ -188,10 +191,12 @@ pub(crate) fn start_live_readonly(app: tauri::AppHandle) -> Result<(), String> {
                     },
                     &mut |round| publish.send(Publication::Round(round)).map_err(|_| ()),
                     &mut |authority| {
-                        *control.write().map_err(|_| ())? = authority.map(|_| LiveControl {
-                            connection_epoch: epoch,
-                            sender: control_sender.clone(),
-                        });
+                        *control.write().map_err(|_| ())? =
+                            authority.map(|authority| LiveControl {
+                                service_instance_id: authority.service_instance_id().to_owned(),
+                                connection_epoch: epoch,
+                                sender: control_sender.clone(),
+                            });
                         Ok(())
                     },
                     &mut || Ok(resync.load(Ordering::Acquire) == token),
@@ -203,6 +208,7 @@ pub(crate) fn start_live_readonly(app: tauri::AppHandle) -> Result<(), String> {
                 publish
                     .send(Publication::State(ConnectionState {
                         state: "disconnected",
+                        reason: outcome.as_ref().err().map(|_| client.failure_code()),
                         connection_epoch: epoch.to_string(),
                     }))
                     .map_err(|_| ())?;
@@ -257,11 +263,15 @@ pub(crate) async fn live_submit_text(
             .map_err(|_| "live control connection changed".to_owned())?;
         let result = receive
             .recv_timeout(Duration::from_secs(6))
-            .map_err(|_| "live submit response timed out".to_owned())?;
+            .unwrap_or(Err(()));
         match result {
             Ok(result) => control_receipt(Ok(result), true),
             Err(()) => {
-                let recovered = wait_for_reconnected_control(&controls, control.connection_epoch)?;
+                let recovered = wait_for_reconnected_control(
+                    &controls,
+                    control.connection_epoch,
+                    &control.service_instance_id,
+                )?;
                 let (reply, receive) = mpsc::sync_channel(1);
                 recovered
                     .sender
@@ -313,7 +323,7 @@ pub(crate) async fn live_create_session(
     input: LiveCreateSessionInput,
 ) -> Result<LiveCreateSessionReceipt, String> {
     let control = current_control(&state)?;
-    let continuity_id = random_id()?;
+    let continuity_id = format!("gui-new-{}", random_id()?);
     tauri::async_runtime::spawn_blocking(move || {
         let (reply, receive) = mpsc::sync_channel(1);
         control
@@ -390,6 +400,7 @@ pub(crate) async fn live_select_model(
             .send(ControlCommand::SelectModel {
                 session_id: input.session_id,
                 model_id: input.model_id,
+                thinking_level: input.thinking_level,
                 reply,
             })
             .map_err(|_| "live control connection changed".to_owned())?;
@@ -420,6 +431,7 @@ fn current_control(state: &LiveLaunchState) -> Result<LiveControl, String> {
 fn wait_for_reconnected_control(
     controls: &Arc<RwLock<Option<LiveControl>>>,
     previous_epoch: u64,
+    expected_instance: &str,
 ) -> Result<LiveControl, String> {
     let deadline = std::time::Instant::now()
         .checked_add(Duration::from_secs(6))
@@ -431,6 +443,9 @@ fn wait_for_reconnected_control(
             .clone();
         if let Some(control) = current {
             if control.connection_epoch > previous_epoch {
+                if control.service_instance_id != expected_instance {
+                    return Err("submission outcome unknown: Host instance changed".to_owned());
+                }
                 return Ok(control);
             }
         }
@@ -449,14 +464,22 @@ fn control_receipt(
         Ok(ControlResult::Accepted) => Ok(LiveControlReceipt {
             accepted: true,
             reason: None,
+            execution_id: None,
+        }),
+        Ok(ControlResult::Submitted(execution_id)) => Ok(LiveControlReceipt {
+            accepted: true,
+            reason: None,
+            execution_id: Some(execution_id),
         }),
         Ok(ControlResult::Rejected(reason)) => Ok(LiveControlReceipt {
             accepted: false,
             reason: Some(reason),
+            execution_id: None,
         }),
         Ok(ControlResult::Missing) if submit => Ok(LiveControlReceipt {
             accepted: false,
             reason: Some("submission_outcome_unknown".to_owned()),
+            execution_id: None,
         }),
         Ok(ControlResult::Missing) => Err("interrupt result is missing".to_owned()),
         Err(()) => Err("live control request failed".to_owned()),
@@ -467,7 +490,7 @@ fn control_receipt(
 pub(crate) fn resync_live_readonly(app: tauri::AppHandle) -> Result<(), String> {
     app.state::<LiveLaunchState>()
         .resync
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| {
+        .try_update(Ordering::AcqRel, Ordering::Acquire, |value| {
             value.checked_add(1)
         })
         .map(|_| ())
@@ -488,6 +511,18 @@ pub(crate) fn stop_live_readonly(app: tauri::AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn submission_recovery_rejects_a_replacement_host() {
+        let (sender, _) = mpsc::channel();
+        let controls = Arc::new(RwLock::new(Some(LiveControl {
+            service_instance_id: "replacement".into(),
+            connection_epoch: 2,
+            sender,
+        })));
+        assert!(wait_for_reconnected_control(&controls, 1, "original").is_err());
+        assert!(wait_for_reconnected_control(&controls, 1, "replacement").is_ok());
+    }
 
     #[test]
     fn launch_is_all_or_nothing_and_rejects_duplicates() {

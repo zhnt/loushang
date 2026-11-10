@@ -6,14 +6,17 @@ import asyncio
 import inspect
 import json
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import replace
+from functools import cached_property
 from pathlib import Path
 from secrets import token_hex
 from typing import TYPE_CHECKING, cast
 
 from loushang.agent.types import StreamFn
-from loushang.ai.model import Model, ModelSelection
-from loushang.ai.types import AssistantMessage, UserMessage
+from loushang.ai.model import Model, ModelSelection, normalize_model_selection
+from loushang.ai.model.selection import is_usable_model_selection
+from loushang.ai.types import AssistantMessage, ToolCall, UserMessage
 from loushang.apphost import SessionBindingKeyV1
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
@@ -35,13 +38,20 @@ from loushang.harness.approval import (
 from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.events.runtime_projection import project_session_runtime_event
+from loushang.harness.model_catalog import ModelCatalog
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
 )
 from loushang.harness.policy import PolicyEvaluator, PolicyEvaluatorChain
 from loushang.harness.session import SessionControlPort
+from loushang.harness.session.model_resolution import resolve_default_model
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace import workspace_tool_runtime_settings
+from loushang.harness.transcript.session_catalog import (
+    build_agent_transcript_session_context,
+    load_agent_transcript_session_metadata,
+)
+from loushang.harness.transcript.types import AgentTranscriptContext
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 from .appservice_adapter import (
@@ -115,12 +125,12 @@ class CodingHostedHistoryBindingV1:
                 TranscriptRecordKindV1.STATUS,
                 "Earlier messages omitted from this bounded snapshot; the canonical transcript is unchanged.",
             ))
-        records.append(TranscriptRecordV1(
-            TranscriptRecordKindV1.STATUS,
-            "Historical session is read-only; continuing requires current runtime activation.",
-        ))
+        title = load_agent_transcript_session_metadata(
+            history.header_preview.header, history.records
+        ).name
         self._projection = CodingHostedSnapshotProjectionV1(
-            title="Coding", revision=0, running=False, records=tuple(records),
+            title=_session_title(title, (entry.payload for entry in history.records)),
+            revision=0, running=False, records=tuple(records),
             truncated=omitted,
         )
 
@@ -128,16 +138,28 @@ class CodingHostedHistoryBindingV1:
     def control(self) -> None:
         return None
 
+    @cached_property
+    def context(self) -> AgentTranscriptContext:
+        history = self.resume_history
+        return build_agent_transcript_session_context(history.records, history.selected_leaf_id)
+
     @property
     def resume_history(self) -> CodingResumeHistoryPreview:
         if self._closed:
             raise RuntimeError("coding_hosted_session_closed")
         return self._history
 
-    def project_snapshot(self) -> CodingHostedSnapshotProjectionV1:
+    def project_snapshot(self, *, resume_on_submit: bool = False) -> CodingHostedSnapshotProjectionV1:
         if self._closed:
             raise RuntimeError("coding_hosted_session_closed")
-        return self._projection
+        notice = (
+            "Sending a message resumes the session runtime."
+            if resume_on_submit else "Historical session is read-only."
+        )
+        return replace(
+            self._projection,
+            records=(*self._projection.records, TranscriptRecordV1(TranscriptRecordKindV1.STATUS, notice)),
+        )
 
     def project_event(
         self, event: RuntimeEvent[object],
@@ -165,6 +187,7 @@ class CodingRealHostedSessionV1:
         self._interrupted = False
         self._revision = 0
         self._close_task: asyncio.Task[None] | None = None
+        self._title_task: asyncio.Task[None] | None = None
         self._execution_claimed = False
         session.set_approval_presenter(
             self._present_approval, dismisser=self._dismiss_approval
@@ -173,6 +196,10 @@ class CodingRealHostedSessionV1:
     @property
     def control(self) -> SessionControlPort:
         return self._session
+
+    @property
+    def current_model(self) -> Model:
+        return self._session.agent.model
 
     @property
     def execution_claimed(self) -> bool:
@@ -227,9 +254,7 @@ class CodingRealHostedSessionV1:
                 ),
             )
         return CodingHostedSnapshotProjectionV1(
-            title=_bounded(
-                (self._session.session_name or "").strip() or "Coding", limit=256
-            ),
+            title=_session_title(self._session.session_name, _title_messages(self._session)),
             revision=self._revision,
             running=self._session.is_streaming,
             records=tuple(records),
@@ -244,6 +269,9 @@ class CodingRealHostedSessionV1:
         if payload is None:
             return None
         kind = payload.get("type")
+        if kind == "session_info_changed":
+            # Notify snapshot readers without appending a transcript row.
+            return CodingHostedEventProjectionV1(SessionEventKindV1.STATUS)
         if kind == "agent_start":
             self._interrupted = False
             return CodingHostedEventProjectionV1(SessionEventKindV1.TURN_STARTED)
@@ -360,6 +388,9 @@ class CodingRealHostedSessionV1:
 
     async def _close_once(self) -> None:
         self._approval.end_session()
+        if self._title_task is not None:
+            self._title_task.cancel()
+            await asyncio.gather(self._title_task, return_exceptions=True)
         await self._session.dispose()
         self._interactions.clear()
 
@@ -372,7 +403,34 @@ class CodingRealHostedSessionV1:
     ) -> ExecutionWorkV1:
         from ._hosted_execution_work import CodingExecutionWorkV1
 
-        return CodingExecutionWorkV1(self._session, text, cancel_requested)
+        return CodingExecutionWorkV1(
+            self._session, text, cancel_requested,
+            start_title=self.start_title_if_unnamed,
+            wait_for_title=self.wait_for_title,
+        )
+
+    async def wait_for_title(self) -> None:
+        # The title and the conversation share the durable Model Input writer.
+        task = self._title_task
+        if task is not None and not task.done():
+            await asyncio.shield(task)
+
+    def start_title_if_unnamed(self) -> None:
+        if (
+            self._close_task is not None or self._session.session_name
+            or not _uses_automatic_title(self.identity)
+            or (self._title_task is not None and not self._title_task.done())
+        ):
+            return
+        question = next((
+            text for message in _title_messages(self._session)
+            if isinstance(message, UserMessage) and (text := _message_text(message).strip())
+        ), None)
+        if question is None:
+            return
+        from ._hosted_execution_work import set_first_turn_title
+
+        self._title_task = asyncio.create_task(set_first_turn_title(self._session, question))
 
 
 class CodingRealHostedSessionFactoryV1:
@@ -488,9 +546,16 @@ class CodingRealHostedSessionFactoryV1:
                 runtime_factory = self._default_product_factory_for_session(
                     manager, services
                 )
+            created = opaque_session_binding.created
+            model = self._model
+            if not created and model is not None:
+                model = _resolve_hosted_saved_model(
+                    manager.build_session_context().model, services.model_registry, model,
+                )
             session = create_agent_session(
                 session_manager=manager,
-                model=self._model,
+                model=model,
+                _use_default_model=created,
                 stream_fn=self._stream_fn,
                 services=services,
                 tools=self._tools,
@@ -506,6 +571,11 @@ class CodingRealHostedSessionFactoryV1:
                 package_product_runtime_factory=runtime_factory,
             )
             opaque_session_binding.retain_constructed_owner(session.dispose)
+            selection = normalize_model_selection(session.agent.model)
+            if created and selection is not None and is_usable_model_selection(selection):
+                await manager.append_model_change(
+                    selection.provider, selection.model_id, endpoint_id=selection.endpoint_id,
+                )
             real_binding = CodingRealHostedSessionV1(session, identity, approval)
             opaque_session_binding.take_manager()
             return real_binding
@@ -516,36 +586,82 @@ class CodingRealHostedSessionFactoryV1:
             raise
 
 
+def _resolve_hosted_saved_model(
+    saved: object,
+    catalog: ModelCatalog,
+    explicit: Model | ModelSelection | None,
+) -> Model | None:
+    """Restore the recorded route, or use an explicitly injected Host model."""
+    selection = normalize_model_selection(saved if saved is not None else explicit)
+    if not is_usable_model_selection(selection):
+        return None
+    if isinstance(explicit, Model) and normalize_model_selection(explicit) == selection:
+        return explicit
+    return resolve_default_model(selection, build_model=catalog.build_model).model
+
+
 def _bounded(text: str, *, limit: int = _TEXT_LIMIT) -> str:
     marker = " … [truncated]"
     return text if len(text) <= limit else text[: limit - len(marker)] + marker
 
 
+def _uses_automatic_title(identity: SessionIdentityV1) -> bool:
+    return identity.continuity_id.startswith(("gui-new-", "gui-default-"))
+
+
+def _title_messages(session: AgentSession) -> Iterable[object]:
+    manager = getattr(session, "session_manager", None)
+    if isinstance(manager, SessionManager):
+        return (entry.payload for entry in manager.entries)
+    return session.messages
+
+
+def _session_title(name: str | None, messages: Iterable[object]) -> str:
+    if name and name.strip():
+        return _bounded(name.strip(), limit=256)
+    # Read the first prompt from the full transcript, including turns omitted
+    # by the display window or by context compaction.
+    for message in messages:
+        if isinstance(message, UserMessage) and (title := " ".join(_message_text(message).split())):
+            if len(title) <= 48:
+                return title
+            prefix = title[:47].rstrip()
+            word_boundary = prefix.rfind(" ")
+            if word_boundary >= 30:
+                prefix = prefix[:word_boundary]
+            return f"{prefix}…"
+    return "New Session"
+
+
 def _message_record(message: object) -> TranscriptRecordV1 | None:
     if not isinstance(message, UserMessage | AssistantMessage):
+        return None
+    text = _message_text(message)
+    if (
+        isinstance(message, AssistantMessage)
+        and message.stop_reason not in {"error", "aborted"}
+        and not text
+        and any(isinstance(part, ToolCall) for part in message.content)
+    ):
         return None
     return TranscriptRecordV1(
         TranscriptRecordKindV1.USER
         if isinstance(message, UserMessage)
         else TranscriptRecordKindV1.ASSISTANT,
-        _bounded(_message_text(message)),
+        _bounded(text),
     )
 
 
 def _message_text(message: object) -> str:
     if not isinstance(message, UserMessage | AssistantMessage):
         return ""
-    content = message.content
-    text = (
-        content
-        if isinstance(content, str)
-        else "".join(
-            getattr(part, "text", "")
-            for part in content
-            if getattr(part, "type", None) == "text"
-        )
+    if isinstance(message.content, str):
+        return message.content
+    return "".join(
+        getattr(part, "text", "")
+        for part in message.content
+        if getattr(part, "type", None) == "text"
     )
-    return text
 
 
 def _observe_close(task: asyncio.Task[None]) -> None:

@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { thinkingLevels, type ThinkingLevel } from "./model";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   ExecutionObservationV1,
@@ -201,10 +202,11 @@ export function createNativeLiveClient(): HarnessClientUiPort {
       await invoke("resync_live_readonly");
     },
     async submitText(input) {
-      const receipt = await invoke<{ accepted: boolean; reason?: string | null }>("live_submit_text", { input });
+      const receipt = await invoke<{ accepted: boolean; reason?: string | null; executionId?: string | null }>("live_submit_text", { input });
       return {
         submissionId: input.submissionId,
         accepted: receipt.accepted,
+        executionId: receipt.executionId ?? undefined,
         reason: receipt.reason ?? undefined,
       };
     },
@@ -225,13 +227,13 @@ export function createNativeLiveClient(): HarnessClientUiPort {
     async sessionModels(sessionId) {
       return validateSessionModels(await invoke("live_session_models", { input: { sessionId } }));
     },
-    async selectModel(sessionId, modelId) {
-      return validateSessionModels(await invoke("live_select_model", { input: { sessionId, modelId } }));
+    async selectModel(sessionId, modelId, thinkingLevel) {
+      return validateSessionModels(await invoke("live_select_model", { input: { sessionId, modelId, thinkingLevel } }));
     },
   };
 }
 
-function validateSessionModels(value: unknown): SessionModels {
+export function validateSessionModels(value: unknown): SessionModels {
   const root = object(value);
   if (!Array.isArray(root.models) || (root.currentId !== null && typeof root.currentId !== "string")) {
     throw new Error("session models");
@@ -248,7 +250,15 @@ function validateSessionModels(value: unknown): SessionModels {
   if (root.currentId !== null && !models.some((model) => model.id === root.currentId)) {
     throw new Error("current session model");
   }
-  return { currentId: root.currentId as string | null, models };
+  if (root.thinking === undefined) return { currentId: root.currentId, models };
+  const { currentLevel, availableLevels } = object(root.thinking);
+  const validLevel = (level: unknown): level is ThinkingLevel => thinkingLevels.some((known) => known === level);
+  if (root.currentId === null || !validLevel(currentLevel) || !Array.isArray(availableLevels)
+    || availableLevels.length > thinkingLevels.length || !availableLevels.every(validLevel)
+    || new Set(availableLevels).size !== availableLevels.length || !availableLevels.includes(currentLevel)) {
+    throw new Error("session thinking settings");
+  }
+  return { currentId: root.currentId, models, thinking: { currentLevel, availableLevels } };
 }
 
 function validateInitialSnapshot(value: unknown): NativeInitialSnapshot {
@@ -277,6 +287,9 @@ function validateInitialSnapshot(value: unknown): NativeInitialSnapshot {
     if (identifier(session.serviceInstanceId) !== serviceInstanceId) throw new Error("instance");
     const source = object(session.source);
     const sourceSnapshot = object(source.source);
+    if ("submissionMode" in sourceSnapshot && sourceSnapshot.submissionMode !== "execution") {
+      throw new Error("submission mode");
+    }
     const sourceIdentity = identity(sourceSnapshot.identity);
     if (sourceIdentity.sessionId !== members[index].session.sessionId) throw new Error("identity");
     const cursor = decimal(sourceSnapshot.cursor);
@@ -448,7 +461,7 @@ function projectSession(
   const source = snapshot.source.source;
   const messages: ConversationMessage[] = source.records.map((record, index) => ({
     id: `live-${source.identity.sessionId}-${index}`,
-    role: record.kind === "user" ? "user" as const : "assistant" as const,
+    role: record.kind === "user" || record.kind === "status" ? record.kind : "assistant",
     content: record.text,
     phase: record.kind === "error" ? "failed" as const : "complete" as const,
   }));
@@ -503,6 +516,7 @@ function projectExecution(snapshot: ExecutionSessionSnapshotV1): ExecutionProjec
   if (!status) return null;
   return {
     id,
+    errorCode: state?.outcome?.errorCode ?? undefined,
     status,
     revision: state?.revision ?? 0,
     interruptRequested: state?.interruptRequested ?? false,

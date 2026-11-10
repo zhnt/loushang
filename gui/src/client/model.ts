@@ -50,13 +50,14 @@ export interface ContextIdentity {
 
 export interface ConversationMessage {
   readonly id: string;
-  readonly role: "user" | "assistant";
+  readonly role: "user" | "assistant" | "status";
   readonly content: string;
   readonly phase: MessagePhase;
 }
 
 export interface ExecutionProjection {
   readonly id: string;
+  readonly errorCode?: string;
   readonly status: "accepted" | "running" | "succeeded" | "failed" | "interrupted";
   readonly revision: number;
   readonly interruptRequested: boolean;
@@ -155,8 +156,10 @@ export interface CapabilitySummary {
 
 export type ClientSource =
   | { readonly kind: "fixture"; readonly label: string }
+  | { readonly kind: "disconnected"; readonly label: string }
   | {
       readonly kind: "live";
+      readonly connectionId?: string;
       readonly serviceInstanceId: string;
       readonly muxSpaceId: string;
       readonly muxName?: string;
@@ -238,6 +241,7 @@ export interface SubmitTextInput {
 export interface SubmitReceipt {
   readonly submissionId: string;
   readonly accepted: boolean;
+  readonly executionId?: string;
   readonly reason?: string;
 }
 
@@ -255,13 +259,20 @@ export interface ModelChoice {
   readonly supportsThinking: boolean;
 }
 
+export const thinkingLevels = ["off", "minimal", "low", "medium", "high", "xhigh"] as const;
+export type ThinkingLevel = (typeof thinkingLevels)[number];
+
 export interface SessionModels {
   readonly currentId: string | null;
   readonly models: readonly ModelChoice[];
+  readonly thinking?: {
+    readonly currentLevel: ThinkingLevel;
+    readonly availableLevels: readonly ThinkingLevel[];
+  };
 }
 
 export interface CreateSessionInput {
-  readonly sourceSessionId: string;
+  readonly sourceSessionId?: string;
   readonly title: string;
 }
 
@@ -284,7 +295,7 @@ export interface HarnessClientUiPort {
   interrupt(sessionId: string): Promise<ControlReceipt>;
   createSession?(input: CreateSessionInput): Promise<CreateSessionReceipt>;
   sessionModels?(sessionId: string): Promise<SessionModels>;
-  selectModel?(sessionId: string, modelId: string): Promise<SessionModels>;
+  selectModel?(sessionId: string, modelId: string, thinkingLevel?: ThinkingLevel): Promise<SessionModels>;
 }
 
 export interface FixturePlaybackPort extends HarnessClientUiPort {

@@ -18,6 +18,34 @@ pub struct Record {
     capabilities: Vec<String>,
     key: String,
 }
+
+#[cfg(test)]
+mod creation_tests {
+    use super::*;
+
+    #[test]
+    fn creation_uses_admitted_workspace_even_when_home_is_first() {
+        let mut value: Value = serde_json::from_str(include_str!(
+            "../../../contracts/fixtures/local-record.json"
+        ))
+        .unwrap();
+        value["scopes"] = json!([
+            {"scope":"user_home","fingerprint":"c".repeat(64)},
+            {"scope":"cwd","fingerprint":"b".repeat(64)}
+        ]);
+        let record = Record::decode(&serde_json::to_vec(&value).unwrap()).unwrap();
+        assert_eq!(
+            record.creation_context(),
+            ("coding", "cwd", "b".repeat(64).as_str())
+        );
+        value["scopes"].as_array_mut().unwrap().pop();
+        let record = Record::decode(&serde_json::to_vec(&value).unwrap()).unwrap();
+        assert_eq!(
+            record.creation_context(),
+            ("coding", "user_home", "c".repeat(64).as_str())
+        );
+    }
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Scope {
@@ -41,6 +69,16 @@ fn hex(value: &str, size: usize) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 impl Record {
+    /// Default creation uses the admitted workspace, falling back to the sole
+    /// home scope when no workspace scope was published. No path is inferred.
+    pub(crate) fn creation_context(&self) -> (&str, &str, &str) {
+        let scope = self
+            .scopes
+            .iter()
+            .find(|scope| scope.scope == "cwd")
+            .unwrap_or(&self.scopes[0]);
+        (&self.product_id, &scope.scope, &scope.fingerprint)
+    }
     pub fn port(&self) -> u16 {
         self.port
     }
@@ -77,21 +115,42 @@ impl Record {
         value.semantic_profile()?;
         Ok(value)
     }
-    pub fn semantic_profile(&self) -> Result<&'static str, ()> {
+    pub fn semantic_profile(&self) -> Result<String, ()> {
+        // Match the Python closed capability algebra, including its canonical order.
         let caps: Vec<_> = self.capabilities.iter().map(String::as_str).collect();
-        match caps.as_slice() {
-            ["named_mux", "text_turns", "approvals"] => Ok("local-detachable/v1"),
-            ["named_mux", "text_turns", "approvals", "session_discovery"] => {
-                Ok("local-detachable-discovery/v1")
-            }
-            ["named_mux", "text_turns", "approvals", "session_execution"] => {
-                Ok("local-detachable-execution/v1")
-            }
-            ["named_mux", "text_turns", "approvals", "session_discovery", "session_execution"] => {
-                Ok("local-detachable-discovery-execution/v1")
-            }
-            _ => Err(()),
+        if !caps.starts_with(&["named_mux", "text_turns", "approvals"]) {
+            return Err(());
         }
+        let mut index = 3;
+        let mut take = |name: &str| {
+            if caps.get(index) == Some(&name) {
+                index += 1;
+                true
+            } else {
+                false
+            }
+        };
+        let discovery = take("session_discovery");
+        let execution = take("session_execution");
+        let managed = take("mux_management");
+        let closure = take("mux_closure");
+        let resume = take("resume_input_lookup");
+        if index != caps.len() || (closure && !managed) || (resume && !execution) {
+            return Err(());
+        }
+        Ok(format!(
+            "local-detachable{}{}{}{}{version}",
+            if discovery { "-discovery" } else { "" },
+            if resume { "-resume" } else { "" },
+            if execution { "-execution" } else { "" },
+            if managed { "-managed" } else { "" },
+            version = if closure { "/v2" } else { "/v1" }
+        ))
+    }
+    pub fn supports_execution(&self) -> bool {
+        self.capabilities
+            .iter()
+            .any(|cap| cap == "session_execution")
     }
     pub fn public(&self) -> Value {
         json!({"schemaVersion": self.schema_version, "profile": self.profile,

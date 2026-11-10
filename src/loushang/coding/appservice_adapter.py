@@ -9,6 +9,8 @@ from contextlib import suppress
 from dataclasses import dataclass
 from typing import Protocol
 
+from loushang.ai.model import model_selection_ref, normalize_model_selection
+from loushang.ai.model.selection import is_usable_model_selection
 from loushang.apphost import SessionDiscoveryScope, SessionIdentityEnvelopeV1
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
@@ -22,6 +24,7 @@ from loushang.appserver.protocol import (
     SessionOpenSpecV1,
     SessionSnapshotV1,
     SessionSubmissionModeV1,
+    SessionThinkingV1,
     TranscriptRecordV1,
 )
 from loushang.appservice import HostedSessionEventListenerV1, HostedSessionPortV1
@@ -36,12 +39,12 @@ from loushang.harness.session import (
     SessionPromptRequest,
 )
 from loushang.harness.session.model_selection import (
-    apply_session_model_selection,
-    get_session_model_identity,
+    get_session_model_selection,
     iter_available_model_details,
     model_choice_data_from_details,
 )
 
+from .model_selection import apply_model_selection
 from .product_plan import CODING_PRODUCT_ID
 
 
@@ -116,9 +119,7 @@ class CodingHostedSessionBindingV1(Protocol):
     async def close(self) -> None: ...
 
 
-CodingHostedOpen = Callable[
-    [SessionOpenSpecV1], Awaitable[CodingHostedSessionBindingV1]
-]
+CodingHostedOpen = Callable[[SessionOpenSpecV1], Awaitable[CodingHostedSessionBindingV1]]
 
 
 class CodingHostedSessionV1:
@@ -126,6 +127,7 @@ class CodingHostedSessionV1:
 
     __slots__ = (
         "_binding",
+        "_model_lock",
         "_close_lock",
         "_close_task",
         "_cursor",
@@ -174,13 +176,12 @@ class CodingHostedSessionV1:
         self._unsubscribed = False
         self._close_task: asyncio.Task[None] | None = None
         self._close_lock = asyncio.Lock()
+        self._model_lock = asyncio.Lock()
         if control is None:
             self._unsubscribe = lambda: None
             return
         try:
-            unsubscribe = control.subscribe_runtime_events(
-                self._on_runtime_event
-            )
+            unsubscribe = control.subscribe_runtime_events(self._on_runtime_event)
         except BaseException:
             raise TypeError("Coding hosted event subscription is unavailable") from None
         if not callable(unsubscribe):
@@ -221,9 +222,10 @@ class CodingHostedSessionV1:
 
     async def start_turn(self, text: str) -> None:
         self._require_open()
-        await self._require_operations().prompt(
-            request=self._prompt_request(text),
-        )
+        operations = self._require_operations()
+        if (await self.list_models()).current_id is None or self._model_lock.locked():
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        await operations.prompt(request=self._prompt_request(text))
 
     def steer_turn(self, text: str) -> None:
         self._require_open()
@@ -261,43 +263,74 @@ class CodingHostedSessionV1:
     async def list_models(self) -> SessionModelsV1:
         self._require_open()
         control = self._binding.control
-        identity = await get_session_model_identity(control)
-        choices = model_choice_data_from_details(
-            await iter_available_model_details(control)
-        )
-        models = tuple(
-            SessionModelChoiceV1(
+        active_model = getattr(getattr(control, "agent", None), "model", None)
+        selection = normalize_model_selection(active_model)
+        if not is_usable_model_selection(selection):
+            active_model = selection = await get_session_model_selection(control)
+        selection = selection if is_usable_model_selection(selection) else None
+        current = model_selection_ref(selection) if selection is not None else None
+        details = await iter_available_model_details(control)
+        if selection is not None:
+            details.append(active_model)
+        models: list[SessionModelChoiceV1] = []
+        for choice in model_choice_data_from_details(details):
+            reference = normalize_model_selection(choice.selection)
+            if reference is None or not is_usable_model_selection(reference):
+                continue
+            models.append(SessionModelChoiceV1(
                 id=choice.value,
-                provider=choice.value.split(":", 1)[0],
-                endpoint_id=choice.endpoint_id,
-                model_id=choice.value.rsplit(":", 1)[-1],
+                provider=reference.provider,
+                endpoint_id=reference.endpoint_id,
+                model_id=reference.model_id,
                 label=choice.label,
                 supports_thinking=bool(
                     getattr(choice.selection, "supports_thinking", False)
                     or getattr(choice.selection, "reasoning", False)
                 ),
-            )
-            for choice in choices
+            ))
+        visible = models[:256]
+        active_choice = next((model for model in models[256:] if model.id == current), None)
+        if active_choice is not None:
+            visible[-1] = active_choice
+        return SessionModelsV1(
+            current, tuple(visible), _thinking_settings(control) if current is not None else None
         )
-        current = identity.value
-        if current is not None and current not in {model.id for model in models}:
-            current = None
-        return SessionModelsV1(current, models)
 
-    async def select_model(self, model_id: str) -> SessionModelsV1:
+    async def select_model(
+        self, model_id: str, thinking_level: str | None = None,
+    ) -> SessionModelsV1:
+        self._require_open()
+        async with self._model_lock:
+            return await self._select_model(model_id, thinking_level)
+
+    async def _select_model(self, model_id: str, thinking_level: str | None) -> SessionModelsV1:
         self._require_open()
         control = self._binding.control
         if getattr(control, "is_streaming", False):
             raise RuntimeError("coding_model_change_while_running")
+        if thinking_level is not None:
+            before = await self.list_models()
+            setter = getattr(control, "set_thinking_level", None)
+            if (
+                getattr(control, "is_streaming", False)
+                or before.current_id != model_id or before.thinking is None
+                or thinking_level not in before.thinking.available_levels
+                or not callable(setter)
+            ):
+                raise ValueError("coding_thinking_level_unavailable")
+            await setter(thinking_level)
+            return await self.list_models()
         choices = model_choice_data_from_details(
             await iter_available_model_details(control)
         )
         selected = next(
             (choice.selection for choice in choices if choice.value == model_id), None
         )
-        if selected is None:
+        if not is_usable_model_selection(normalize_model_selection(selected)):
             raise ValueError("coding_model_unavailable")
-        await apply_session_model_selection(control, selected)
+        result = await apply_model_selection(control, selected)
+        if result.persistence_error is not None:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from result.persistence_error
         return await self.list_models()
 
     async def close(self) -> None:
@@ -336,12 +369,10 @@ class CodingHostedSessionV1:
         try:
             projection = self._binding.project_event(event)
         except BaseException:
-            projection = CodingHostedEventProjectionV1(
-                SessionEventKindV1.ERROR,
-                "event_projection_unavailable",
-            )
-        if projection is None:
-            return
+            projection = None
+        else:
+            if projection is None:
+                return
         if type(projection) is not CodingHostedEventProjectionV1:
             projection = CodingHostedEventProjectionV1(
                 SessionEventKindV1.ERROR,
@@ -381,8 +412,6 @@ class CodingHostedSessionV1:
 
     def _require_operations(self) -> SessionOperationRuntime:
         if self._operations is None:
-            from loushang.appserver.protocol import AppErrorCodeV1, AppServiceError
-
             raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
         return self._operations
 
@@ -391,6 +420,17 @@ class CodingHostedSessionV1:
         from .hosted_session import _require_coding_hosted_binding
 
         _require_coding_hosted_binding(binding)
+
+
+def _thinking_settings(control: object) -> SessionThinkingV1 | None:
+    getter = getattr(control, "get_available_thinking_levels", None)
+    current = getattr(control, "thinking_level", None)
+    if not callable(getter) or not isinstance(current, str):
+        return None
+    levels = tuple(getter())
+    if current not in levels or levels == ("off",):
+        return None
+    return SessionThinkingV1(current, levels)
 
 
 def coding_hosted_identity_from_envelope(

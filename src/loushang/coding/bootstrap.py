@@ -60,7 +60,7 @@ from loushang.coding._product_capability_plugin_composition import (
     prepare_coding_builtin_product_composition,
     prepare_coding_product_capability_plugin_composition,
 )
-from loushang.coding._resource_catalog_shadow import (
+from loushang.coding._resource_catalog_adapter import (
     CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
     CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
     CodingResourceCatalogAdmissionError,
@@ -623,6 +623,7 @@ def _create_agent_session(
         CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
     ),
     invocation_product_profile: CodingAgentInvocationProductProfile | None = None,
+    use_default_model: bool = True,
     _resume_bootstrap_admission: _CodingResumeBootstrapAdmission | None = None,
     _resume_plugin_parents: CodingResumePluginParents | None = None,
     _resume_worker_parent: ResumeEffectParentContextV1 | None = None,
@@ -1479,6 +1480,42 @@ def _create_agent_session(
             tool_registry=session_tool_registry,
             tools=construction_tools,
         )
+
+        def build_product_capability_configurations(
+            selected_ids: list[str],
+        ) -> dict[str, CodingLspPluginConfigV1 | CodingArchPluginConfigV1]:
+            """Reuse config expressions without transferring state ownership."""
+
+            configurations: dict[
+                str, CodingLspPluginConfigV1 | CodingArchPluginConfigV1
+            ] = {}
+            if "coding.lsp.default" in selected_ids:
+                configurations["coding.lsp.default"] = (
+                    CodingLspPluginConfigV1.from_runtime_inputs(
+                        workspace_root=session_manager.get_cwd(),
+                        definitions=resolved_lsp_definitions,
+                        baseline_environment=resolved_lsp_environment,
+                    )
+                )
+            if "coding.arch.default" in selected_ids:
+                configurations["coding.arch.default"] = (
+                    CodingArchPluginConfigV1.from_runtime_inputs(
+                        workspace_root=session_manager.get_cwd(),
+                        private_data_root=(
+                            Path(arch_private_ephemeral_state.name)
+                            if arch_private_ephemeral_state is not None
+                            else prepare_coding_product_arch_private_data_root(
+                                resolve_coding_plugin_lifecycle_state_layout(
+                                    session_manager.get_cwd()
+                                ),
+                                product_runtime,
+                                session_id=session_id,
+                            )
+                        ),
+                    )
+                )
+            return configurations
+
         base_selection = product_runtime.capture_plugin_desired_selection_for(
             "coding.base"
         )
@@ -1550,34 +1587,9 @@ def _create_agent_session(
                         session_manager, session_id=session_id
                     )
                 )
-                no_base_configurations: dict[
-                    str, CodingLspPluginConfigV1 | CodingArchPluginConfigV1
-                ] = {}
-                if "coding.lsp.default" in enabled_capability_ids:
-                    no_base_configurations["coding.lsp.default"] = (
-                        CodingLspPluginConfigV1.from_runtime_inputs(
-                            workspace_root=session_manager.get_cwd(),
-                            definitions=resolved_lsp_definitions,
-                            baseline_environment=resolved_lsp_environment,
-                        )
-                    )
-                if "coding.arch.default" in enabled_capability_ids:
-                    no_base_configurations["coding.arch.default"] = (
-                        CodingArchPluginConfigV1.from_runtime_inputs(
-                            workspace_root=session_manager.get_cwd(),
-                            private_data_root=(
-                                Path(arch_private_ephemeral_state.name)
-                                if arch_private_ephemeral_state is not None
-                                else prepare_coding_product_arch_private_data_root(
-                                    resolve_coding_plugin_lifecycle_state_layout(
-                                        session_manager.get_cwd()
-                                    ),
-                                    product_runtime,
-                                    session_id=session_id,
-                                )
-                            ),
-                        )
-                    )
+                no_base_configurations = build_product_capability_configurations(
+                    enabled_capability_ids
+                )
                 try:
                     capability_plugin_preparation = (
                         prepare_coding_product_capability_plugin_composition(
@@ -1741,34 +1753,9 @@ def _create_agent_session(
                     session_id=session_id,
                 )
             )
-            configurations: dict[
-                str, CodingLspPluginConfigV1 | CodingArchPluginConfigV1
-            ] = {}
-            if "coding.lsp.default" in enabled_capability_ids:
-                configurations["coding.lsp.default"] = (
-                    CodingLspPluginConfigV1.from_runtime_inputs(
-                        workspace_root=session_manager.get_cwd(),
-                        definitions=resolved_lsp_definitions,
-                        baseline_environment=resolved_lsp_environment,
-                    )
-                )
-            if "coding.arch.default" in enabled_capability_ids:
-                configurations["coding.arch.default"] = (
-                    CodingArchPluginConfigV1.from_runtime_inputs(
-                        workspace_root=session_manager.get_cwd(),
-                        private_data_root=(
-                            Path(arch_private_ephemeral_state.name)
-                            if arch_private_ephemeral_state is not None
-                            else prepare_coding_product_arch_private_data_root(
-                                resolve_coding_plugin_lifecycle_state_layout(
-                                    session_manager.get_cwd()
-                                ),
-                                product_runtime,
-                                session_id=session_id,
-                            )
-                        ),
-                    )
-                )
+            configurations = build_product_capability_configurations(
+                enabled_capability_ids
+            )
             try:
                 builtin_product_preparation = (
                     prepare_coding_builtin_product_composition(
@@ -2637,6 +2624,7 @@ def _create_agent_session(
             explicit_system_prompt=system_prompt,
             append_system_prompt=resolved_append_system_prompt,
             model=model,
+            use_default_model=use_default_model,
             thinking_level=thinking_level,
             tools=construction_tools,
             tool_registry=session_tool_registry,
@@ -2982,6 +2970,7 @@ def create_agent_session(
     lsp_definitions: Iterable[LspServerDefinition] = (),
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
+    _use_default_model: bool = True,
 ) -> AgentSession:
     session_manager.require_no_unsettled_resume_activation()
     if worker_candidate_plugin_id is not None and (
@@ -3007,6 +2996,7 @@ def create_agent_session(
         return _create_agent_session(
             session_manager=session_manager,
             model=model,
+            use_default_model=_use_default_model,
             stream_fn=stream_fn,
             system_prompt=system_prompt,
             thinking_level=thinking_level,

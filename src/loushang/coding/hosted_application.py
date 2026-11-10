@@ -60,6 +60,7 @@ from loushang.appservice.ports import (
     HostedSessionResolutionErrorV1,
     HostedSessionResolutionFailureV1,
 )
+from loushang.harness.runtime import await_owned_task
 
 from ._hosted_goal_config import HostedGoalSetup
 from ._hosted_method_config import CodingHostedMethodV1
@@ -146,7 +147,12 @@ class CodingForegroundHostedApplicationRequestV1:
         if self.managed_selection and self.session_owner is not self.sessions:
             raise ValueError("managed Session catalog must retain its shutdown owner")
         if self.managed_selection and self.execution is not None:
-            raise ValueError("managed selection execution adapter is not admitted")
+            from .hosted_execution import _select_coding_execution_port
+
+            if (type(self.execution) is not HostedExecutionServiceBindingV1
+                    or self.execution.select_port is not _select_coding_execution_port
+                    or self.method is not None or self.goal is not None):
+                raise ValueError("managed selection requires the Coding execution adapter")
         if self.managed_mux is not None and (type(self.managed_mux) is not ManagedMuxServiceBindingV1
                                             or not self.managed_selection):
             raise ValueError("managed Mux requires managed Coding selection")
@@ -223,7 +229,7 @@ class _ForegroundSessionOwner:
                 task = asyncio.create_task(self.binding.close())
                 task.add_done_callback(_observe_background_result)
                 self._close_task = task
-        await _join_void_owner(task)
+        await await_owned_task(task)
         async with self._close_lock:
             if self._close_task is task:
                 self._closed = True
@@ -430,6 +436,7 @@ class _LeasedCodingHostedBinding:
         "_runtime",
         "_runtime_closed",
         "_identity",
+        "_execution_projection",
     )
 
     def __init__(
@@ -444,6 +451,7 @@ class _LeasedCodingHostedBinding:
         self._lease = lease
         self._binding = binding
         self._identity = identity
+        self._execution_projection: tuple[object, ...] | None = None
         self._lease_closed = False
         self._runtime_closed = False
         self._close_lock = asyncio.Lock()
@@ -475,7 +483,7 @@ class _LeasedCodingHostedBinding:
                 task = asyncio.create_task(self._close_once())
                 task.add_done_callback(_observe_background_result)
                 self._close_task = task
-        await _join_void_owner(task)
+        await await_owned_task(task)
 
     async def _close_once(self) -> None:
         if not self._lease_closed:
@@ -513,8 +521,6 @@ class CodingAppHostHostedSessionResolverV1:
         self._managed_selection = managed_selection
         if type(execution) is not bool:
             raise TypeError("invalid Coding execution activation")
-        if managed_selection and execution:
-            raise ValueError("managed selection execution adapter is not admitted")
         if method is not None and (type(method) is not CodingHostedMethodV1 or not execution):
             raise ValueError("invalid hosted Method resolver configuration")
         self._goal = goal
@@ -591,8 +597,13 @@ class CodingAppHostHostedSessionResolverV1:
                     raise TypeError("hosted Method requires a fresh Coding Session")
                 return CodingHostedMethodSessionV1(binding, self._method, owner=wrapper)
             if self._execution:
-                from .hosted_execution import create_leased_coding_execution_session
+                from .hosted_execution import (
+                    _admit_execution_projection,
+                    create_leased_coding_execution_session,
+                )
 
+                if self._managed_selection:
+                    _admit_execution_projection(wrapper, self, request)
                 return create_leased_coding_execution_session(binding, wrapper)
             return CodingHostedSessionV1(wrapper)
         except BaseException:
@@ -789,7 +800,7 @@ async def _settle_failed_construction(
             raise RuntimeError("coding_foreground_cleanup_incomplete") from None
 
     task = asyncio.create_task(settle())
-    await _join_void_owner(task)
+    await await_owned_task(task)
 
 
 async def _close_rejected_lease(
@@ -809,7 +820,7 @@ async def _close_rejected_lease(
         if failures:
             raise RuntimeError("coding_foreground_cleanup_incomplete") from None
 
-    await _join_void_owner(asyncio.create_task(settle()))
+    await await_owned_task(asyncio.create_task(settle()))
 
 
 def _validate_hosted_binding(
@@ -907,21 +918,6 @@ def _method_descriptor(value: object, name: str) -> object:
 def _require_async_method(value: object, name: str) -> None:
     if not inspect.iscoroutinefunction(_method_descriptor(value, name)):
         raise TypeError(f"Coding hosted application {name} port is invalid")
-
-
-async def _join_void_owner(task: asyncio.Task[None]) -> None:
-    cancellation: asyncio.CancelledError | None = None
-    caller = asyncio.current_task()
-    while not task.done():
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError as error:
-            if caller is None or caller.cancelling() == 0:
-                return task.result()
-            cancellation = error
-    task.result()
-    if cancellation is not None:
-        raise cancellation
 
 
 def _observe_background_result(task: asyncio.Task[object]) -> None:
