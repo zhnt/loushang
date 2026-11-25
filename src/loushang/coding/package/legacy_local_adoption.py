@@ -51,6 +51,7 @@ from .legacy_local_binding_owner import (
     bind_coding_accepted_legacy_local_source as bind_coding_accepted_legacy_local_source,
 )
 from .legacy_local_installation import (
+    _INSTALL_POLICY,
     CodingLegacyLocalEnablementReceiptV1,
     CodingLegacyLocalInstallReceiptV1,
 )
@@ -205,23 +206,9 @@ def adopt_coding_legacy_local_data_review(
         accepted_review_id=accepted_review_id,
         resource_kind=resource_kind,
         trust_classes=LEGACY_LOCAL_DATA_TRUST_CLASSES,
-        expected_trust=partial(trust_class_for_legacy_data_resource, resource_kind),
         product_label="Coding",
-        install=lambda: install_coding_accepted_legacy_local_plugin(
-            lifecycle,
-            workspace=workspace,
-            plugin_id=plugin_id,
-            runtime_version=runtime_version,
-            runtime_protocol_epoch=runtime_protocol_epoch,
-        ),
-        enable=lambda: enable_coding_accepted_legacy_local_data_plugin(
-            lifecycle,
-            workspace=workspace,
-            plugin_id=plugin_id,
-            runtime_version=runtime_version,
-            runtime_protocol_epoch=runtime_protocol_epoch,
-            resource_kind=resource_kind,
-        ),
+        install_policy=_INSTALL_POLICY,
+        scope_id=lifecycle.scope_id,
         reviewed_choices=lambda accepted: _reviewed_local_builtin_choices(
             accepted.review
         ),
@@ -230,8 +217,11 @@ def adopt_coding_legacy_local_data_review(
     )
     return CodingLegacyLocalSkillAdoptionV1(
         acceptance=acceptance,
-        installation=installation,
-        enablement=enablement,
+        installation=CodingLegacyLocalInstallReceiptV1._from_replay(installation, plugin_id),
+        enablement=(
+            None if enablement is None
+            else CodingLegacyLocalEnablementReceiptV1._from_replay(enablement, plugin_id)
+        ),
     )
 
 

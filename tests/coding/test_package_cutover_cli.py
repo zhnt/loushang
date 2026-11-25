@@ -3365,7 +3365,7 @@ def test_offline_local_skill_review_adoption_and_replay(
     assert cutover_main(("--workspace", str(workspace))) == 1
     assert capsys.readouterr().out == ""
     with patch(
-        "loushang.coding.package_legacy_local_adoption.enable_coding_accepted_legacy_local_data_plugin",
+        "loushang.harness.package_product._legacy_local_migration._LegacyLocalInstallation.enable",
         side_effect=RuntimeError("interrupted after install"),
     ):
         assert cutover_main(adoption) == 1

@@ -14,6 +14,7 @@ import stat
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import (
@@ -113,6 +114,8 @@ from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
     _FencedRuntime,
     _LegacyEpoch,
+    _LegacyStateRoots,
+    legacy_product_projection_parent,
     matches_epoch_layout,
 )
 from ._local_source_catalog import wheel_source_binding_digest
@@ -803,7 +806,7 @@ class _AcceptedSource(Protocol):
     def review(self) -> _AcceptedReview: ...
 
     @property
-    def resource_kind(self) -> str: ...
+    def resource_kind(self) -> _LegacyResourceKind: ...
 
 
 class LegacyLocalBindingRecord:
@@ -1394,8 +1397,6 @@ def match_legacy_replay_source(
 
 
 _AcceptedT = TypeVar("_AcceptedT", bound=_AcceptedSource)
-_InstallationReceiptT = TypeVar("_InstallationReceiptT")
-_EnablementReceiptT = TypeVar("_EnablementReceiptT")
 
 
 _ReplayRoute = tuple[
@@ -1522,14 +1523,13 @@ def adopt_legacy_local_data(
     accepted_review_id: str,
     resource_kind: _LegacyResourceKind,
     trust_classes: Collection[str],
-    expected_trust: Callable[[], str],
     product_label: str,
-    install: Callable[[], _InstallationReceiptT],
-    enable: Callable[[], _EnablementReceiptT],
+    install_policy: _LegacyLocalInstallPolicy,
+    scope_id: str,
     reviewed_choices: Callable[[_AcceptedT], ReviewedPluginChoices],
     bootstrap_policy: _PluginBootstrapPolicy,
     removal_label: str,
-) -> tuple[_AcceptedT, _InstallationReceiptT, _EnablementReceiptT | None]:
+) -> tuple[_AcceptedT, _LegacyLocalInstallationResult, _LegacyLocalInstallationResult | None]:
     """Complete the replayable Source, installation and builtin adoption chain."""
 
     def accept_and_consume(
@@ -1561,7 +1561,7 @@ def adopt_legacy_local_data(
             acceptance,
             plugin_id=plugin_id,
             trust_classes=trust_classes,
-            expected_trust=expected_trust(),
+            expected_trust=install_policy.source_trust(resource_kind),
         )
         if not matches:
             raise RuntimeError(
@@ -1572,8 +1572,15 @@ def adopt_legacy_local_data(
             if not first_acceptance:
                 require_live_source(epoch)
             bind_source(epoch)
-    installation = install()
-    enablement = enable() if acceptance.review.desired_state == "installed_enabled" else None
+    replay = partial(
+        install_policy.replay, reopen_acceptance=read_acceptance, scope_id=scope_id,
+        plugin_id=plugin_id,
+    )
+    installation = replay(open_application(), enable=False, resource_kind=None)
+    enablement = (
+        replay(open_application(), enable=True, resource_kind=resource_kind)
+        if acceptance.review.desired_state == "installed_enabled" else None
+    )
     with closing(open_application()) as application:
         choices = reviewed_choices(acceptance)
         replay_reviewed_product_plugins(
@@ -1600,6 +1607,7 @@ class _LegacyLocalInstallPolicy:
     install_prefix: str
     enable_prefix: str
     session_prefix: str
+    source_trust: Callable[[_LegacyResourceKind], str]
     error_type: type[Exception]
 
     def operation_identity(
@@ -1620,7 +1628,6 @@ class _LegacyLocalInstallPolicy:
         ],
         scope_id: str,
         plugin_id: str,
-        trust_class_for: Callable[[_AcceptedT], str],
         enable: bool,
         resource_kind: str | None,
     ) -> _LegacyLocalInstallationResult:
@@ -1649,7 +1656,7 @@ class _LegacyLocalInstallPolicy:
                 accepted,
                 scope_id=scope_id,
                 plugin_id=plugin_id,
-                source_trust_class=trust_class_for(accepted),
+                source_trust_class=self.source_trust(accepted.resource_kind),
                 policy=self,
             )
             command_id, revision = (
@@ -1903,6 +1910,9 @@ def _valid_snapshot_package_source(value: object) -> bool:
     )
 
 
+_CutoverT = TypeVar("_CutoverT")
+
+
 @dataclass(frozen=True)
 class _LegacySourceProjection:
     """Keep the original Settings transaction and native projection alive together.
@@ -1919,6 +1929,40 @@ class _LegacySourceProjection:
     prefix: str
     maximum_bytes: int
     loaded_fields: tuple[str, ...] = ()
+
+    def prepare_cutover(
+        self,
+        settings: SettingsManager,
+        *,
+        lifecycle: _LegacyStateRoots,
+        projection_prefix: str,
+        fresh_only: bool,
+        has_snapshot_admission: bool,
+        prepare_roots: Callable[[], object],
+        require_fresh_state: Callable[..., None],
+        commit: Callable[..., _CutoverT],
+    ) -> _CutoverT:
+        """Preflight the native roots and retain the private projection through commit."""
+        if type(fresh_only) is not bool:
+            raise TypeError(f"{self.label} fresh Product cutover policy is invalid")
+        require_fresh = fresh_only or (os.name == "nt" and not has_snapshot_admission)
+        if require_fresh:
+            global_path = settings.global_settings_path
+            project_path = settings.project_settings_path
+            if global_path is None or project_path is None:
+                raise RuntimeError(f"{self.label} fresh Product settings paths are required")
+            self.require_fresh_inputs(self.has_pre_fence_inputs(global_path, project_path))
+            require_fresh_state(roots_may_be_absent=True)
+        prepare_roots()
+        if require_fresh:
+            require_fresh_state()
+        with hold_legacy_product_projection_root(
+            legacy_product_projection_parent(lifecycle.root),
+            prefix=projection_prefix,
+            projection_name=self.projection_name,
+            projection_label=f"{self.label} Source projection",
+        ) as projection_parent:
+            return commit(projection_parent=projection_parent)
 
     @contextmanager
     def hold(

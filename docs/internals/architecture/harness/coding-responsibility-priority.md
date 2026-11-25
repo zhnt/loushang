@@ -8,6 +8,16 @@
 
 验收复用现有 Cutover CLI、首次快照和本地采用回归。覆盖只读审阅、先写围栏后安装时的中断与重放、已移除来源不复活，以及历史记录的原读取路径。保留 Windows 候选的显式准入和 POSIX 对本地数据的重放范围，分别记录原生验证。按完整事务提交，同时核对 Coding 与系统生产行数。
 
+### 首次快照与本地采用
+
+Harness Package Product 接管首次快照前后的空工作区复核、原生目录准备和临时 Source 投影寿命。离线 CLI 与普通 Session 继续走原先的首次切换入口。已审阅的本地数据采用和独立安装入口直接复用同一个安装策略。采用在安装后重新打开原权威，按原范围和资源类型启用。Coding 保留信任分类、兼容回执与机器可读 CLI 输出。故障注入作用于实际启用 owner，覆盖安装完成后、启用前的中断。
+
+相对 `207c22363`，Coding 减少 31 行，Harness 增加 44 行，Hosting 和其他生产 Python 的差值均为 0，系统增加 13 行。现有一项故障注入随实现改到所属 owner，测试行数差值为 0。Linux 上 12 项既有用例通过，覆盖审阅后安装、启用中断后重放、不同资源种类的批准隔离、保留禁用状态及普通 Session 重试。原生 Windows 未执行。
+
+### 插件管理的工作区绑定
+
+读写两条 CLI 路线共用工作区与 Source 投影准备，并由 Harness 的 CLI Profile 构建统一绑定。读路径保留原工作区身份复核和回执限制，写路径保留进程启动租约和兼容投影的异常回收。相对 `464602ee2`，Coding 减少 5 行，Harness 减少 11 行，系统减少 16 行，Hosting 与其他生产 Python 的差值为 0。8 项既有 Linux 用例通过，覆盖读取空工作区、目录替换、作用域和重启。
+
 ## 会话启动装配复核
 
 以本地 Worker 交付候选 `c4ef1b7b2` 为库存基线。优先核对普通会话的旧管理态与已围栏 Product 两条启动路径。`composition/bootstrap.py`、`base_plugin.py`、`capability_plugins.py`、`product_capability_plugins.py`、`package_catalog.py` 与 `package/product_runtime.py` 共 6,441 行。沿 `create_agent_session` 的实际入口一起核对选择、插件准备、Catalog 投影、所有者发布和失败回收。

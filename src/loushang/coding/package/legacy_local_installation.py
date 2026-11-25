@@ -5,10 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal, Self, cast
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_local_migration import (
+    _LegacyLocalInstallationResult,
     _LegacyLocalInstallPolicy,
 )
 from loushang.harness.plugin_management.records import (
@@ -44,6 +45,7 @@ _INSTALL_POLICY = _LegacyLocalInstallPolicy(
     install_prefix="coding-legacy-local-install:",
     enable_prefix="coding-legacy-local-enable:",
     session_prefix="coding-legacy-local:",
+    source_trust=trust_class_for_legacy_data_resource,
     error_type=CodingLegacyLocalInstallationError,
 )
 
@@ -56,6 +58,13 @@ class CodingLegacyLocalInstallReceiptV1:
     plugin_id: str
     package_revision: PluginPackageRevisionRefV1
 
+    @classmethod
+    def _from_replay(cls, result: _LegacyLocalInstallationResult, plugin_id: str) -> Self:
+        return cls(
+            result.acceptance_id, result.install_operation_id, result.install_command_id,
+            plugin_id, result.package_revision,
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class CodingLegacyLocalEnablementReceiptV1:
@@ -65,6 +74,13 @@ class CodingLegacyLocalEnablementReceiptV1:
     enable_operation_id: str
     plugin_id: str
     package_revision: PluginPackageRevisionRefV1
+
+    @classmethod
+    def _from_replay(cls, result: _LegacyLocalInstallationResult, plugin_id: str) -> Self:
+        return cls(
+            result.acceptance_id, result.install_operation_id, result.install_command_id,
+            result.enable_operation_id, plugin_id, result.package_revision,
+        )
 
 
 def install_coding_accepted_legacy_local_plugin(
@@ -161,28 +177,12 @@ def _replay_accepted_installation(
         ),
         scope_id=lifecycle.scope_id,
         plugin_id=plugin_id,
-        trust_class_for=lambda accepted: trust_class_for_legacy_data_resource(
-            accepted.resource_kind
-        ),
         enable=enable,
         resource_kind=resource_kind,
     )
     if enable:
-        return CodingLegacyLocalEnablementReceiptV1(
-            acceptance_id=result.acceptance_id,
-            install_operation_id=result.install_operation_id,
-            install_command_id=result.install_command_id,
-            enable_operation_id=result.enable_operation_id,
-            plugin_id=plugin_id,
-            package_revision=result.package_revision,
-        )
-    return CodingLegacyLocalInstallReceiptV1(
-        acceptance_id=result.acceptance_id,
-        operation_id=result.install_operation_id,
-        desired_command_id=result.install_command_id,
-        plugin_id=plugin_id,
-        package_revision=result.package_revision,
-    )
+        return CodingLegacyLocalEnablementReceiptV1._from_replay(result, plugin_id)
+    return CodingLegacyLocalInstallReceiptV1._from_replay(result, plugin_id)
 
 
 __all__ = [

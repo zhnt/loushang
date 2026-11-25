@@ -33,7 +33,7 @@ from loushang.coding.package.product_runtime import (
 )
 from loushang.coding.package.source_snapshot import (
     _PROJECTION_NAME,
-    require_coding_fresh_settings_without_writes,
+    _source_projection,
 )
 from loushang.coding.package.source_snapshot import (
     hold_coding_pre_b_source_configuration as hold_coding_pre_b_source_configuration,
@@ -43,7 +43,6 @@ from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_runtime import (
     commit_legacy_product_snapshot,
     hold_legacy_pre_b_snapshot_owner,
-    legacy_product_projection_parent,
     prepare_legacy_product_cutover_roots,
     reopen_legacy_product_cutover,
 )
@@ -54,7 +53,6 @@ from loushang.harness.resources.packages.product_pre_b_snapshot import (
     PackagePosixEpochCutoverResultV1,
     PackageProductPosixCutoverAttemptV1,
     PackageProductPreBSnapshotOwner,
-    hold_legacy_product_projection_root,
 )
 from loushang.harness.resources.packages.product_pre_b_snapshot import (
     PackageProductPreBSnapshotSharedMemberV1 as PackageProductPreBSnapshotSharedMemberV1,
@@ -66,8 +64,6 @@ from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
     PackageProductWindowsCutoverAttemptV1,
     PackageProductWindowsPreBSnapshotOwner,
 )
-
-_FRESH_SETTINGS_PATHS_REQUIRED = "Coding fresh Product settings paths are required"
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,40 +110,23 @@ def prepare_and_cutover_coding_package_store_from_legacy(
 ) -> CodingPackagePreBCutover:
     """Run one offline B cutover from an empty or existing Coding workspace."""
 
-    if type(fresh_only) is not bool:
-        raise TypeError("Coding fresh Product cutover policy is invalid")
-    require_fresh = fresh_only or (os.name == "nt" and snapshot_admission is None)
-    if require_fresh:
-        if (
-            settings_manager.global_settings_path is None
-            or settings_manager.project_settings_path is None
-        ):
-            raise RuntimeError(_FRESH_SETTINGS_PATHS_REQUIRED)
-        require_coding_fresh_settings_without_writes(
-            settings_manager.global_settings_path,
-            settings_manager.project_settings_path,
-        )
-        require_fresh_coding_product_inputs(
-            lifecycle, settings_manager, roots_may_be_absent=True
-        )
-    prepare_coding_package_cutover_roots(lifecycle)
-    if require_fresh:
-        require_fresh_coding_product_inputs(lifecycle, settings_manager)
-    with hold_legacy_product_projection_root(
-        legacy_product_projection_parent(lifecycle.root),
-        prefix="coding-pre-b-projection-",
-        projection_name=_PROJECTION_NAME,
-        projection_label="Coding Source projection",
-    ) as projection_parent:
-        return cutover_coding_package_store_from_legacy(
-            lifecycle,
-            settings_manager,
-            projection_parent=projection_parent,
-            namespace_id=namespace_id,
-            minimum_runtime_version=minimum_runtime_version,
+    return _source_projection.prepare_cutover(
+        settings_manager,
+        lifecycle=lifecycle,
+        projection_prefix="coding-pre-b-projection-",
+        fresh_only=fresh_only,
+        has_snapshot_admission=snapshot_admission is not None,
+        prepare_roots=partial(prepare_coding_package_cutover_roots, lifecycle),
+        require_fresh_state=partial(
+            require_fresh_coding_product_inputs, lifecycle, settings_manager
+        ),
+        commit=partial(
+            cutover_coding_package_store_from_legacy, lifecycle, settings_manager,
+            namespace_id=namespace_id, minimum_runtime_version=minimum_runtime_version,
             minimum_runtime_protocol_epoch=minimum_runtime_protocol_epoch,
             snapshot_admission=snapshot_admission,
-        )
+        ),
+    )
 
 
 def cutover_and_bootstrap_coding_package_product(
