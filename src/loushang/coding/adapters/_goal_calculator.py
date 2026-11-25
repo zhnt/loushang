@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import shlex
 import stat
 import sys
 from collections.abc import Mapping, Sequence
@@ -15,7 +14,7 @@ from uuid import uuid4
 from loushang.coding.adapters import _goal_driver as driver
 from loushang.coding.adapters._verification_work import (
     inspect_verification,
-    prepare_coding_verification_command,
+    prepare_coding_python_verification,
 )
 from loushang.coding.adapters.harnesswork import (
     CODING_WORK_PROFILE,
@@ -275,17 +274,6 @@ class CalculatorPolicy:
                 return PolicyStop(str(error))
         return self.prepare_verification(basis, snapshot, source, tests, code)
 
-    def _bind_source(self, operation, spec, executor):
-        if self.transcript_source is None:
-            return operation, executor
-        return prepare_session_work_source(
-            operation,
-            spec=spec,
-            session=self.execution_session,
-            executor=executor,
-            source=self.transcript_source,
-        )
-
     def _operation_inputs(self, basis, snapshot):
         return f"goal-op-{uuid4().hex}", {
             "inventory": snapshot,
@@ -351,7 +339,13 @@ class CalculatorPolicy:
             operation_id=op_id,
         )
         spec = build_session_work_plan_spec(turns, profile=CODING_WORK_PROFILE)
-        operation, executor = self._bind_source(operation, spec, executor)
+        operation, executor = prepare_session_work_source(
+            operation,
+            spec=spec,
+            session=self.execution_session,
+            executor=executor,
+            source=self.transcript_source,
+        )
         self.prepared[op_id] = WorkExecutionBinding(executor, executor)
         return WorkCandidate(basis, operation, spec, {**common, "phase": "repair"})
 
@@ -380,23 +374,13 @@ class CalculatorPolicy:
             return PolicyStop("input bundle exceeds calculator profile")
         bundle_ref = put(self.blobs, bundle, f"{op_id}/input.json")
         source_ref = put(self.blobs, source, f"{op_id}/calculator.py")
-        command = shlex.join(
-            [
-                str(Path(sys.executable).resolve()),
-                "-I",
-                "-S",
-                str(Path(driver.__file__).resolve()),
-            ]
-        )
-        operation, spec = prepare_coding_verification_command(
+        operation, spec = prepare_coding_python_verification(
             operation_id=op_id,
             session_id=basis.header.session_id,
-            command=command,
-            execution={
-                "stdin": bundle.decode(),
-                "cwd": str(self.root),
-                "env": [["PYTHONDONTWRITEBYTECODE", "1"]],
-            },
+            python=str(Path(sys.executable).resolve()),
+            script=str(Path(driver.__file__).resolve()),
+            stdin=bundle.decode(),
+            cwd=str(self.root),
         )
         return WorkCandidate(
             basis,

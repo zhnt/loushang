@@ -25,11 +25,21 @@ Session 构造完成但未交付时，CLI、Hosted 和 Resume 继续沿各自的
 
 相对 `4a58cb603`，Coding 减少 12 行，Harness 增加 10 行，Hosting 和其他生产 Python 无变化，系统减少 2 行。既有 Linux 回归 107 项通过、2 项跳过，覆盖 LSP 启动、Continuity 重启、Resume 登记与封闭、两套原生日志的版本和错误处理。测试源码无变化，原生 Windows 与 macOS 未执行。
 
-下一候选是已围栏 Package 的打开与只读预览。继续检查读取、身份复核和句柄转交，保留产品来源政策。Package 私有数据文件合计 4,848 行，Harness 已承担备份、删除、恢复和到期的主要事务。其余代码优先核对 CLI 与 SDK 重复的权限获取和回收，保留 Windows 和 POSIX 原生读写差异、历史记录类型及独立批准。两处库存各自核对可删除量。
+### Goal 验证命令与 Session 证据交接
+
+Calculator 和 Repository 直接复用 HarnessWork 的 Python 验证命令准备，保持 `-I -S`、工作区约束、命令身份和证据格式。Goal 路线共用 Session 验证证据入口。没有 Transcript 时保留原操作和执行器，存在 Transcript 时继续核对其身份后登记。
+
+相对 `2be95d48b`，Coding 减少 25 行，Harness 和 Hosting 无变化，其他生产 Python 增加 25 行，位于 HarnessWork。系统生产 Python 和测试源码的差值均为 0。Linux 上 145 项既有回归通过，覆盖 Calculator、Repository、Hosted Goal、交互命令和 Transcript 交接。原生 Windows 与 macOS 未执行。
+
+### 下一批优先收敛 Session 启动装配
+
+在 `2be95d48b` 复核启动装配的六个核心文件，共 6,425 物理行。SDK、CLI 和 Hosted 从不同入口取得 Product 工厂，随后使用同一套 Coding 会话构造。优先把工作区绑定、Base 和 Capability 交接、Catalog 发布、未交付 Session 的回收作为一批。比较旧管理态与已围栏态，沿现有 Harness Session 构造和 Package Product 工厂接入，核对哪一整段 Coding 调度可以撤掉。Coding 继续提供 Profile、默认工具、LSP 和 Arch 开关、Worker 准入以及 SDK 名义类型。两种工厂的借用与所有权转移、Catalog 先后顺序和回收失败重试都需要从真实入口复验。
+
+Package 围栏打开与只读预览的复核范围包括 `package/{product_runtime,product_preview,management_binding}.py` 和 `plugin_manager/{preview,binding}.py`，共 2,247 行。Harness 已持有围栏打开、只读句柄回收和资源预览的主体。仍需保留预览两次复核、只读错误语义和写入口的工作区身份校验。Package 私有数据文件目前合计 4,594 行，Harness 已承担备份、删除、恢复和到期事务。后续按 CLI 与 SDK 是否重复获取和回收权限排序。以上行数均为文件库存，交付时按实际删除的实现和生产 Python 净变化计量。
 
 ## 旧插件切换
 
-在 Worker 交付候选及 C01 本地提交上核对现有入口。旧插件切换涉及 34 个 Coding 文件、5,045 行，包括 Package 的旧版审阅、接受与采用路径、首次快照、Epoch Layout 和离线 CLI。离线命令和普通 Session 都可以触发首次切换及后续重放，共用同一份持久化围栏与安装状态。已围栏的 Product 打开及只读预览另有 5 个文件、2,168 行，作为后续候选。以上行数为代码库存。
+在 Worker 交付候选及 C01 本地提交上核对现有入口。旧插件切换涉及 34 个 Coding 文件、5,045 行，包括 Package 的旧版审阅、接受与采用路径、首次快照、Epoch Layout 和离线 CLI。离线命令和普通 Session 都可以触发首次切换及后续重放，共用同一份持久化围栏与安装状态。以上行数为代码库存。
 
 下一批从离线 CLI 和普通 Session 一起接入现有 Harness Package Product，先走通首次快照、围栏提交、默认插件安装与中断后重放，再核对内置、已禁用、已移除和本地来源的审阅及采用。已有 `_legacy_runtime`、`_plugin_bootstrap` 和 `_legacy_local_migration` 分别持有围栏、默认安装和接受及本地采用事务。核算收益时只计算本批能撤掉的 Coding 执行体。合并相同的事实读取、历史复核与失败恢复，沿两条入口直接复用。Coding 持有内置成员及来源政策、批准条件、旧内容的产品解释和公开兼容记录。
 

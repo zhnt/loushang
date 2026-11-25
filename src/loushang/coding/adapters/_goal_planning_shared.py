@@ -13,7 +13,9 @@ from loushang.harnesswork.goal.records import canonical
 from loushang.harnesswork.integrations.session import (
     SessionTurnExecutor,
     SessionWorkTurn,
+    prepare_session_work_source,
 )
+from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
 from loushang.harnesswork.ports import WorkExecutionBinding
 
 from . import _goal_driver as driver
@@ -46,6 +48,7 @@ class BatchPlanningPolicy(_SharedBatchPlanningPolicy):
     parse_proposal = staticmethod(parse_proposal)
     make_prompt = staticmethod(planning_prompt)
     decode_planning_document = staticmethod(driver.strict_json)
+    transcript_source: WorkTranscriptSource | None = None
 
     def planning_material(self, snapshot):
         return {}
@@ -129,7 +132,13 @@ class BatchPlanningPolicy(_SharedBatchPlanningPolicy):
             operation_id=operation_id,
         )
         spec = WorkRunSpec(plan_id=turn.plan_id, steps=(WorkStepSpec("planning"),))
-        operation, original = self._bind_source(operation, spec, original)
+        operation, original = prepare_session_work_source(
+            operation,
+            spec=spec,
+            session=self.execution_session,
+            executor=original,
+            source=self.transcript_source,
+        )
         scoped = ScopedSessionWork(
             original,
             session=self.session,

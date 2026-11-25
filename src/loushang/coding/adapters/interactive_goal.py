@@ -268,9 +268,6 @@ class _Domain:
             expected_evidence=ACTION_EVIDENCE,
         )
 
-    def _bind_source(self, operation, spec, executor):
-        return operation, executor
-
     def confirm_candidate(self, candidate):
         try:
             return self.planning_context(candidate.basis)[0] == plain(

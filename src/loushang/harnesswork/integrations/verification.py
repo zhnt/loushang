@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import ClassVar, Protocol, TypeVar
@@ -43,6 +44,28 @@ class VerificationProfile:
     evidence_source: str
     wrong_run: str
     invalid_document: str
+
+    def prepare_python_script(
+        self,
+        *,
+        operation_id: str,
+        session_id: str,
+        python: str,
+        script: str,
+        cwd: str,
+        stdin: str,
+    ) -> tuple[WorkOperation, WorkRunSpec]:
+        """Bind an already selected verifier to its isolated Python invocation."""
+        return self.prepare_command(
+            operation_id=operation_id,
+            session_id=session_id,
+            command=shlex.join((python, "-I", "-S", script)),
+            execution={
+                "stdin": stdin,
+                "cwd": cwd,
+                "env": [["PYTHONDONTWRITEBYTECODE", "1"]],
+            },
+        )
 
     def prepare_command(
         self,

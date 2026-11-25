@@ -480,13 +480,15 @@ def prepare_session_work_source(
     spec: WorkRunSpec,
     session: SessionPromptPort,
     executor: SessionTurnExecutor,
-    source: WorkTranscriptSource,
+    source: WorkTranscriptSource | None,
 ) -> tuple[WorkOperation, SessionTurnExecutor]:
     """Freeze source handoffs before admission, without executing or reading.
 
     Product wrappers must be assembled around the returned standard executor;
     this function never inspects arbitrary wrapper chains or owns a runtime.
     """
+    if source is None:
+        return operation, executor
     if type(executor) is not SessionTurnExecutor or executor.session is not session:
         raise WorkTranscriptError(
             "source requires the standard executor for this Session"

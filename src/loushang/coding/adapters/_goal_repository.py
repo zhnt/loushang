@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shlex
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from functools import partial
@@ -53,7 +52,7 @@ from ._goal_repository_review import review_candidate, review_value, validate_re
 from ._goal_repository_task import RepositoryTask, digest
 from ._verification_work import (
     inspect_verification,
-    prepare_coding_verification_command,
+    prepare_coding_python_verification,
 )
 from ._work_evidence import project_work_evidence
 from .goal import CodingGoal, CodingGoalView, _inspect_goal, _view
@@ -456,17 +455,6 @@ class RepositoryDomain:
         self.delegation = None
         self.source_reader = None
 
-    def _bind_source(self, operation, spec, executor):
-        if self.transcript_source is None:
-            return operation, executor
-        return prepare_session_work_source(
-            operation,
-            spec=spec,
-            session=self.execution_session,
-            executor=executor,
-            source=self.transcript_source,
-        )
-
     def _current_inputs(self, basis):
         if (
             self.allowance is not None
@@ -798,23 +786,13 @@ class RepositoryDomain:
                 "operation_id": op_id,
             },
         }
-        command = shlex.join(
-            [
-                self.task.config["python"],
-                "-I",
-                "-S",
-                str(self.task.path.parent / "driver.py"),
-            ]
-        )
-        operation, spec = prepare_coding_verification_command(
+        operation, spec = prepare_coding_python_verification(
             operation_id=op_id,
             session_id=basis.header.session_id,
-            command=command,
-            execution={
-                "stdin": canonical(request),
-                "cwd": str(self.root),
-                "env": [["PYTHONDONTWRITEBYTECODE", "1"]],
-            },
+            python=self.task.config["python"],
+            script=str(self.task.path.parent / "driver.py"),
+            stdin=canonical(request),
+            cwd=str(self.root),
         )
         return WorkCandidate(
             basis,
@@ -893,7 +871,13 @@ class RepositoryDomain:
                     return PolicyStop("child_session_admission:" + error.code)
                 common[KEY] = selection
             else:
-                operation, original = self._bind_source(operation, spec, original)
+                operation, original = prepare_session_work_source(
+                    operation,
+                    spec=spec,
+                    session=self.execution_session,
+                    executor=original,
+                    source=self.transcript_source,
+                )
                 scoped = ScopedSessionWork(
                     original,
                     session=self.session,
