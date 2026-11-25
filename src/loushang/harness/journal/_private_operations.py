@@ -69,7 +69,12 @@ class _PrivateJournalOperations(Generic[RecordT, SnapshotT]):
     def _require_admitted(self, snapshot: SnapshotT) -> None:
         raise NotImplementedError
 
-    def _read_snapshot(self) -> SnapshotT:
+    @property
+    def path(self) -> Path:
+        return self._path
+
+    def snapshot(self) -> SnapshotT:
+        """Read the current projection without creating storage."""
         if not self._path.exists():
             return self._project_snapshot(())
         try:
@@ -78,7 +83,8 @@ class _PrivateJournalOperations(Generic[RecordT, SnapshotT]):
         except FileNotFoundError:
             return self._project_snapshot(())
 
-    async def _read_snapshot_async(self, *, timeout_seconds: float) -> SnapshotT:
+    async def snapshot_async(self, *, timeout_seconds: float) -> SnapshotT:
+        """Read the projection with asynchronous lock acquisition."""
         if not self._path.exists():
             return self._project_snapshot(())
         context = await self._acquire_private_lock_async(
@@ -89,16 +95,19 @@ class _PrivateJournalOperations(Generic[RecordT, SnapshotT]):
         finally:
             context.__exit__(None, None, None)
 
-    def _admitted_run_iterator(self) -> Iterator[SnapshotT]:
+    @contextmanager
+    def admitted_run(self) -> Iterator[SnapshotT]:
+        """Hold the admitted snapshot until the operation has settled."""
         with self._private_lock(create=True, mode="exclusive"):
             snapshot = self._snapshot_unlocked()
             self._require_admitted(snapshot)
             yield snapshot
 
     @asynccontextmanager
-    async def _admitted_run_context_async(
+    async def admitted_run_async(
         self, *, timeout_seconds: float
     ) -> AsyncIterator[SnapshotT]:
+        """Wait asynchronously for admission and retain the lock through use."""
         context = await self._acquire_private_lock_async(
             create=True, mode="exclusive", timeout_seconds=timeout_seconds
         )

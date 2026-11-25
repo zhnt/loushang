@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncIterator, Callable, Iterator
-from contextlib import asynccontextmanager, contextmanager
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -167,28 +166,11 @@ class CodingAppHostCanaryControlJournal(
     _timeout_message = "Coding AppHost canary lock timeout is invalid"
     _format_profile = SORTED_UNICODE_JSONL_FORMAT
 
-    def __init__(self, path: str | Path) -> None:
-        super().__init__(path)
-
-    @property
-    def path(self) -> Path:
-        return self._path
-
-    def snapshot(self) -> CodingAppHostCanaryControlSnapshotV1:
-        return self._read_snapshot()
-
     def enable(self, *, operation_id: str) -> CodingAppHostCanaryControlSnapshotV1:
         return self._transition("enable", operation_id=operation_id)
 
     def rollback(self, *, operation_id: str) -> CodingAppHostCanaryControlSnapshotV1:
         return self._transition("rollback", operation_id=operation_id)
-
-    async def snapshot_async(
-        self,
-        *,
-        timeout_seconds: float,
-    ) -> CodingAppHostCanaryControlSnapshotV1:
-        return await self._read_snapshot_async(timeout_seconds=timeout_seconds)
 
     async def enable_async(
         self,
@@ -213,25 +195,6 @@ class CodingAppHostCanaryControlJournal(
             operation_id=operation_id,
             timeout_seconds=timeout_seconds,
         )
-
-    @contextmanager
-    def admitted_run(self) -> Iterator[CodingAppHostCanaryControlSnapshotV1]:
-        """Hold the final enabled decision until the exact run has settled."""
-
-        yield from self._admitted_run_iterator()
-
-    @asynccontextmanager
-    async def admitted_run_async(
-        self,
-        *,
-        timeout_seconds: float,
-    ) -> AsyncIterator[CodingAppHostCanaryControlSnapshotV1]:
-        """Acquire without blocking an event loop, then retain until settlement."""
-
-        async with self._admitted_run_context_async(
-            timeout_seconds=timeout_seconds
-        ) as snapshot:
-            yield snapshot
 
     def _transition(
         self,
@@ -277,7 +240,7 @@ class CodingAppHostCanaryControlJournal(
         target_state: Literal["enabled", "disabled"] = (
             "enabled" if operation == "enable" else "disabled"
         )
-        current = _snapshot_from_records(records)
+        current = self._project_snapshot(records)
         if current.state == target_state:
             return None, lambda: current, lambda: current.selection_generation
         revision = current.record_revision + 1
@@ -290,7 +253,7 @@ class CodingAppHostCanaryControlJournal(
         )
         return (
             record,
-            lambda: _snapshot_from_records((record,)),
+            lambda: self._project_snapshot((record,)),
             lambda: current.selection_generation,
         )
 
@@ -305,12 +268,30 @@ class CodingAppHostCanaryControlJournal(
     def _validate_records(
         self, records: tuple[CodingAppHostCanaryControlRecordV1, ...]
     ) -> None:
-        _validate_history(records)
+        prior_state: str | None = None
+        operation_ids: set[str] = set()
+        for expected, record in enumerate(records, start=1):
+            if (
+                record.record_revision != expected
+                or record.selection_generation != expected
+                or record.state == prior_state
+                or record.operation_id in operation_ids
+            ):
+                raise ValueError("Coding AppHost canary control history is invalid")
+            prior_state = record.state
+            operation_ids.add(record.operation_id)
 
     def _project_snapshot(
         self, records: tuple[CodingAppHostCanaryControlRecordV1, ...]
     ) -> CodingAppHostCanaryControlSnapshotV1:
-        return _snapshot_from_records(records)
+        if not records:
+            return CodingAppHostCanaryControlSnapshotV1("unconfigured", 0, 0)
+        current = records[-1]
+        return CodingAppHostCanaryControlSnapshotV1(
+            state=current.state,
+            selection_generation=current.selection_generation,
+            record_revision=current.record_revision,
+        )
 
     def _require_admitted(self, snapshot: CodingAppHostCanaryControlSnapshotV1) -> None:
         if snapshot.state != "enabled":
@@ -363,44 +344,6 @@ CODING_APPHOST_CANARY_CONTROL_CODEC = FunctionalJournalRecordCodec(
     encoder=_encode_record,
     decoder=_decode_record,
 )
-
-
-def _unconfigured_snapshot() -> CodingAppHostCanaryControlSnapshotV1:
-    return CodingAppHostCanaryControlSnapshotV1(
-        state="unconfigured",
-        selection_generation=0,
-        record_revision=0,
-    )
-
-
-def _snapshot_from_records(
-    records: tuple[CodingAppHostCanaryControlRecordV1, ...],
-) -> CodingAppHostCanaryControlSnapshotV1:
-    if not records:
-        return _unconfigured_snapshot()
-    current = records[-1]
-    return CodingAppHostCanaryControlSnapshotV1(
-        state=current.state,
-        selection_generation=current.selection_generation,
-        record_revision=current.record_revision,
-    )
-
-
-def _validate_history(
-    records: tuple[CodingAppHostCanaryControlRecordV1, ...],
-) -> None:
-    prior_state: str | None = None
-    operation_ids: set[str] = set()
-    for expected, record in enumerate(records, start=1):
-        if (
-            record.record_revision != expected
-            or record.selection_generation != expected
-            or record.state == prior_state
-            or record.operation_id in operation_ids
-        ):
-            raise ValueError("Coding AppHost canary control history is invalid")
-        prior_state = record.state
-        operation_ids.add(record.operation_id)
 
 
 __all__ = [

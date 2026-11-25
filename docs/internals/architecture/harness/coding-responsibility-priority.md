@@ -18,6 +18,16 @@ Harness Package Product 接管首次快照前后的空工作区复核、原生�
 
 读写两条 CLI 路线共用工作区与 Source 投影准备，并由 Harness 的 CLI Profile 构建统一绑定。读路径保留原工作区身份复核和回执限制，写路径保留进程启动租约和兼容投影的异常回收。相对 `464602ee2`，Coding 减少 5 行，Harness 减少 11 行，系统减少 16 行，Hosting 与其他生产 Python 的差值为 0。8 项既有 Linux 用例通过，覆盖读取空工作区、目录替换、作用域和重启。
 
+### Canary 的锁与清理
+
+Canary 直接继承 Harness Journal 的快照与带锁运行，移除 Coding 中两套同步和异步转发。AppHost 在原有保管任务内调用 Foundation 的有序清理，清理失败和取消仍按原顺序返回。Coding 保留启用与回滚语义、历史记录类型、状态与错误码。
+
+相对 `fcd6f7a5d`，Coding 减少 57 行，Harness 增加 9 行，Hosting 差值为 0，其他生产 Python 减少 6 行，系统减少 54 行。Linux G10 的 15 项用例通过，最终组合另有 11 项用例通过，包含锁获取、取消后清理与回滚。原生 Windows 未执行。
+
+### 距离 20,000 行的库存
+
+本地候选 Coding 为 77,800 行。Package、Hosted、Composition、Adapters 和 CLI 合计 53,371 行。即使假设这五个目录全部迁出，其他目录合计也有 24,429 行。按实际职责推进须继续区分这些大目录中的 Coding 产品逻辑与通用执行，同时检查 Session、Resume、Plugin Manager 的运行时、共享存储与交接。LSP 的代码领域语义留在 Coding，其共享基础设施单独核算。
+
 ## 会话启动装配复核
 
 以本地 Worker 交付候选 `c4ef1b7b2` 为库存基线。优先核对普通会话的旧管理态与已围栏 Product 两条启动路径。`composition/bootstrap.py`、`base_plugin.py`、`capability_plugins.py`、`product_capability_plugins.py`、`package_catalog.py` 与 `package/product_runtime.py` 共 6,441 行。沿 `create_agent_session` 的实际入口一起核对选择、插件准备、Catalog 投影、所有者发布和失败回收。
