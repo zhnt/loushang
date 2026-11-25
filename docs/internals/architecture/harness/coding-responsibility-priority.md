@@ -24,6 +24,12 @@ Canary 直接继承 Harness Journal 的快照与带锁运行，移除 Coding 中
 
 相对 `fcd6f7a5d`，Coding 减少 57 行，Harness 增加 9 行，Hosting 差值为 0，其他生产 Python 减少 6 行，系统减少 54 行。Linux G10 的 15 项用例通过，最终组合另有 11 项用例通过，包含锁获取、取消后清理与回滚。原生 Windows 未执行。
 
+### Embedded Resume 与 Session 的审批交互
+
+Embedded Resume 的 Root 和普通 Session 复用 Harness Session 对 presenter 的绑定、应答、权限快照及旧 lease 的关闭隔离。Embedded 解绑 presenter 时保留原 Root resolver。普通 Session 仍在关闭现有 presenter 时结算该 Session 的待决请求，收到已采纳的终止应答时继续触发原 abort。Coding 保留 Root 接线、权限配置和原公开构造类型。
+
+相对 `a15fbfe33`，Coding 减少 36 行，Harness 增加 18 行，Hosting 和其他生产 Python 的差值为 0，系统减少 18 行。Linux 上 98 项既有审批和 Embedded Resume 用例通过，覆盖会话前权限、持久化首条输入和 Worker 审批接线。
+
 ### 距离 20,000 行的库存
 
 本地候选 Coding 为 77,800 行。Package、Hosted、Composition、Adapters 和 CLI 合计 53,371 行。即使假设这五个目录全部迁出，其他目录合计也有 24,429 行。按实际职责推进须继续区分这些大目录中的 Coding 产品逻辑与通用执行，同时检查 Session、Resume、Plugin Manager 的运行时、共享存储与交接。LSP 的代码领域语义留在 Coding，其共享基础设施单独核算。
