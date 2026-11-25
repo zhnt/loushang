@@ -21,6 +21,8 @@ from loushang.harness.package_product._linux_worker_native_release import (
 )
 from loushang.harness.package_product._worker_history_access import (
     PosixProductWorkerHistoryAccess,
+    bind_posix_product_worker_activation_journal,
+    bind_posix_product_worker_opt_in_journal,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -132,6 +134,16 @@ class HistoryProofBindings(Generic[ReviewT]):
     review: Callable[[], Callable[..., ReviewT]]
     reference: Callable[[], Callable[..., AttemptReference]]
     backup_attestation: Callable[..., BackupObservation]
+
+    def open_opt_in_journal(self, product: PosixLocalWheelProductSessionOwner) -> OptInJournal:
+        return bind_posix_product_worker_opt_in_journal(self.opt_in_type(), product)
+
+    def open_activation_journal(
+        self, product: PosixLocalWheelProductSessionOwner, *, store_id: str
+    ) -> SegmentedActivationJournal:
+        return bind_posix_product_worker_activation_journal(
+            self.activation_type(), product, store_id=store_id
+        )
 
 
 _HISTORY_STEMS = (
@@ -299,12 +311,7 @@ def review_history_under_guard(
         if receipt is None
         else bindings.admitted_opt_in(product).current(receipt.receipt.policy.plugin_id)
     )
-    opt_in_projection = bindings.opt_in_type()(
-        product.state_root / "worker-opt-in.jsonl",
-        scope_id=product.policy.project_scope_id,
-        gc_gate=product.gc_gate,
-        store_id=product.epoch_runtime.registry.store_id,
-    ).retention_projection_under_gc_guard()
+    opt_in_projection = bindings.open_opt_in_journal(product).retention_projection_under_gc_guard()
     decisions_by_digest: dict[str, list[_OptInDecisionMethods]] = {}
     for decision in opt_in_projection.reference_decisions:
         decisions_by_digest.setdefault(decision.decision_digest, []).append(decision)
@@ -742,12 +749,7 @@ def require_settled_history(
         supervisor = bindings.supervisor(product)
         attempts = supervisor.attempts()
         receipts = bindings.receipts(product).read_records(retained_only=True)
-        opt_in_projection = bindings.opt_in_type()(
-            product.state_root / "worker-opt-in.jsonl",
-            scope_id=product.policy.project_scope_id,
-            gc_gate=product.gc_gate,
-            store_id=product.epoch_runtime.registry.store_id,
-        ).retention_projection_under_gc_guard()
+        opt_in_projection = bindings.open_opt_in_journal(product).retention_projection_under_gc_guard()
         opt_in_by_digest = {
             decision.decision_digest: decision
             for decision in opt_in_projection.reference_decisions
@@ -1004,12 +1006,7 @@ def prepare_history_cutover_under_guard(
     histories = bindings.snapshots().read_histories(bindings.access(product))
     no_effect_archive = None
     if no_effect_reviews:
-        opt_in_projection = bindings.opt_in_type()(
-            product.state_root / "worker-opt-in.jsonl",
-            scope_id=product.policy.project_scope_id,
-            gc_gate=product.gc_gate,
-            store_id=product.epoch_runtime.registry.store_id,
-        ).retention_projection_under_gc_guard()
+        opt_in_projection = bindings.open_opt_in_journal(product).retention_projection_under_gc_guard()
         decisions = {
             item.decision_digest: item for item in opt_in_projection.reference_decisions
         }

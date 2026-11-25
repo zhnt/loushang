@@ -1,6 +1,14 @@
 # Coding剩余职责实施优先级
 
-## 下一批大型候选：Session 构造与接管
+## 下一批大型候选：插件私有数据生命周期
+
+在 `5cb3e5345` 复核现有 SDK 和 `plugin private-data` CLI。范围包括 30 个文件、5,181 物理行。Windows 原生事务与 SDK 占 14 文件、2,209 行，POSIX 及共享记录和 SDK 占 14 文件、2,385 行，安装目录绑定和 CLI 占 2 文件、587 行。函数及方法体跨度合计 1,843 行，包括已有共享调用和产品边界。
+
+将备份验证、删除预览与确认、恢复及其确认、归档过期作为同一次交付。从 CLI 与 SDK 两条入口复用 Package Product 的只读和写入保管，再沿 Plugin Management 已有事务复用安装身份、存量回执、恢复后的目录世代和中断重放。Windows 的读侧和三个原生写事务已分别具有共享 owner，评估重点是它们之间仍由 Coding 重复完成的证据读取和关联。POSIX 保留原只读通道、离线门和恢复锁。Coding 保有 Arch Installation 映射、操作员准入、公开记录和 CLI 输出合同。职责复核采用本地架构方法 `0f9bd3f`。
+
+实施时先核实现有只读 API 能否向确认和恢复提供相同的身份与档案证据，再处理写入口的锁内复核和失败回放。按原用例覆盖只读不落盘、确认失效、先写启动事件后中断、提交后重放和目录身份变化。用整批实际差值衡量收益，保留原生 Windows 对不可观察状态的区分和各平台的历史格式。
+
+## Session 构造与接管
 
 在本地候选 `2aaa1101b` 复核 SDK 直接构造、CLI 常规运行时、Hosted 新建及历史恢复、Embedded Resume。优先处理从取得 Product 工厂到未发布 Session 交接的完整链。现有 Harness Package Product 已持有选择锁、原生工厂和借用或转移规则。Harness Session 已持有构造、Catalog 维护及 Resume 提交，AppHost 已持有 Hosted Candidate 清理和执行发布。
 
@@ -118,6 +126,8 @@ Harness Plugin Management 以同一条链处理 Base 和 Capability 的包发布
 相对 `69e8c2a93`，Coding 减少 46 行，Harness 增加 12 行，Hosting、其他生产 Python 和测试均变化 0 行，系统生产 Python 减少 34 行。Coding 为 77,880 行。67 项 Linux 既有用例通过，包含回收拒绝、中断后重放和保留历史复核。Ruff 与 mypy 通过，读取型绑定生成时未新增加载模块。
 
 后续 C54 架构清单移除了已由 Package Product 接管的 Windows 批准依赖。修正涉及 3 行测试代码，C54 的 7 项既有断言均通过。
+
+POSIX 的 Product Opt-in 与 Activation 日志统一由 Package Product 绑定。SDK 准入、回执签发、历史复核和恢复共 11 处调用共用原有日志路径和 Product 身份。恢复继续在原锁内传入 Store 身份。历史读取仍使用原只读入口。相对 `5cb3e5345`，Coding 和 Harness 各减少 1 行，系统生产 Python 减少 2 行，Hosting、其他生产 Python 和测试源码无行数变化。现有 Linux 定向回归 54 项通过、15 项按原选择器排除，覆盖 Opt-in、收据、历史快照和恢复。原生 Windows 未执行。
 
 ## Worker 原生操作入口和历史识别
 

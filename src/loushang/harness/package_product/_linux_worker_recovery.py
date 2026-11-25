@@ -182,14 +182,6 @@ class RecoveryBindings(Generic[HistoryT]):
     cleanup_owner_message: str
 
 
-def _activation_journal(
-    bindings: RecoveryBindings[HistoryT], path: Path, *, scope_id: str, store_id: str
-) -> SegmentedActivationJournal:
-    return bindings.history.activation_type()(
-        path, scope_id=scope_id, store_id=store_id
-    )
-
-
 def _registered_journal(
     bindings: RecoveryBindings[HistoryT],
 ) -> RepairJournal[RegisteredIntent]:
@@ -605,12 +597,7 @@ def review_registered_orphan(
         product.assert_root_gc_authority_current()
         gate = bindings.history.gates(product).current(attempt_id)
         supervisor = bindings.history.supervisor(product).status(attempt_id)
-        journal = _activation_journal(
-            bindings,
-            product.state_root / "worker-activation-state.jsonl",
-            scope_id=product.policy.project_scope_id,
-            store_id=registry.store_id,
-        )
+        journal = bindings.history.open_activation_journal(product, store_id=registry.store_id)
         matching = tuple(
             (
                 item
@@ -791,11 +778,8 @@ def _require_same_registered_evidence(
 ) -> None:
     gate = bindings.history.gates(product).current(review.attempt_id)
     supervisor = bindings.history.supervisor(product).status(review.attempt_id)
-    journal = _activation_journal(
-        bindings,
-        product.state_root / "worker-activation-state.jsonl",
-        scope_id=product.policy.project_scope_id,
-        store_id=product.epoch_runtime.registry.store_id,
+    journal = bindings.history.open_activation_journal(
+        product, store_id=product.epoch_runtime.registry.store_id
     )
     matching = tuple(
         (
@@ -1083,12 +1067,7 @@ def _reopen_settled_registered_c5(
                     f"{bindings.history.product_id}_worker_registered_c5_settlement_unverified"
                 )
         require_settled_history(bindings.history, product, observed_names=names)
-        journal = _activation_journal(
-            bindings,
-            product.state_root / "worker-activation-state.jsonl",
-            scope_id=product.policy.project_scope_id,
-            store_id=registry.store_id,
-        )
+        journal = bindings.history.open_activation_journal(product, store_id=registry.store_id)
         if tuple(
             (
                 item
@@ -1140,12 +1119,7 @@ def settle_registered_c5(
         _require_registered_witness(
             bindings, product, review=review, witness=witness
         )
-        journal = _activation_journal(
-            bindings,
-            product.state_root / "worker-activation-state.jsonl",
-            scope_id=product.policy.project_scope_id,
-            store_id=registry.store_id,
-        )
+        journal = bindings.history.open_activation_journal(product, store_id=registry.store_id)
         state = journal.load()
         attempts = None if state is None else state.get("attempts")
         if not isinstance(attempts, Mapping):
@@ -1290,11 +1264,8 @@ def _settle_crash_c5_under_guard(
         raise bindings.crash_c5_error(
             f"{bindings.history.product_id}_worker_crash_c5_payload_unproven"
         )
-    journal = _activation_journal(
-        bindings,
-        product.state_root / "worker-activation-state.jsonl",
-        scope_id=product.policy.project_scope_id,
-        store_id=product.epoch_runtime.registry.store_id,
+    journal = bindings.history.open_activation_journal(
+        product, store_id=product.epoch_runtime.registry.store_id
     )
     retained = tuple(
         (

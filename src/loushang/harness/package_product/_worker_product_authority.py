@@ -122,7 +122,11 @@ from loushang.hosting.windows_backend_material import (
 )
 
 from ._windows_worker_backend_release import _WindowsBackendInstalledMethods
-from ._worker_history_access import WindowsProductWorkerHistoryAccess
+from ._worker_history_access import (
+    WORKER_OPT_IN_JOURNAL_NAME,
+    WindowsProductWorkerHistoryAccess,
+    bind_posix_product_worker_opt_in_journal,
+)
 
 _STALE_WITNESS: ActivationWitness = ("0" * 64, "0" * 64, "stale", 0, 0)
 R = TypeVar("R", bound=_ReceiptRecordMethods)
@@ -1022,7 +1026,7 @@ class _PosixWorkerProductReceiptAuthority(
             or runtime.product_runtime_id is None
             or selected.snapshot.installation_key.scope_id
             != product_owner.policy.project_scope_id
-            or opt_in_journal.path != product_owner.state_root / "worker-opt-in.jsonl"
+            or opt_in_journal.path != product_owner.state_root / WORKER_OPT_IN_JOURNAL_NAME
             or opt_in_journal.gc_gate is not product_owner.gc_gate
             or opt_in_journal.scope_id != product_owner.policy.project_scope_id
         ):
@@ -1075,11 +1079,8 @@ class _PosixWorkerProductReceiptAuthority(
             product_owner=product_owner,
             plugin_id=plugin_id,
         )
-        opt_in = cls._receipt_opt_in_journal_type()(
-            product_owner.state_root / "worker-opt-in.jsonl",
-            scope_id=product_owner.policy.project_scope_id,
-            gc_gate=product_owner.gc_gate,
-            store_id=product_owner.epoch_runtime.registry.store_id,
+        opt_in = bind_posix_product_worker_opt_in_journal(
+            cls._receipt_opt_in_journal_type(), product_owner
         )
         discovery = cls._receipt_discovery_type()(
             directory=transcript_directory,

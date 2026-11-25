@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from loushang.harness.package_product._worker_history_access import (
+    bind_posix_product_worker_opt_in_journal,
     is_posix_worker_candidate_product,
 )
 from loushang.harness.package_product._worker_product_authority import (
@@ -54,11 +55,8 @@ class CodingWorkerProductOptInOwner(
         if not is_posix_worker_candidate_product(product_owner, product_id="coding"):
             raise ValueError("Coding Worker candidate Product owner is required")
         self._product = product_owner
-        self._journal = CodingWorkerOptInJournal(
-            product_owner.state_root / "worker-opt-in.jsonl",
-            scope_id=product_owner.policy.project_scope_id,
-            gc_gate=product_owner.gc_gate,
-            store_id=product_owner.epoch_runtime.registry.store_id,
+        self._journal = bind_posix_product_worker_opt_in_journal(
+            CodingWorkerOptInJournal, product_owner
         )
 
 

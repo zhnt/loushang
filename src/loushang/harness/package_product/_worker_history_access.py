@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeVar
 
 from loushang.harness.resources.packages.plugin_lifecycle.windows_lease_registry import (
     PackageWindowsEpochRuntimeLeaseRegistry,
@@ -20,6 +21,35 @@ from .product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
 )
+
+WORKER_OPT_IN_JOURNAL_NAME = "worker-opt-in.jsonl"
+_JournalT = TypeVar("_JournalT")
+
+
+def bind_posix_product_worker_opt_in_journal(
+    create: Callable[..., _JournalT], product: PosixLocalWheelProductSessionOwner
+) -> _JournalT:
+    """Bind the existing record codec to the selected state's original GC gate."""
+    return create(
+        product.state_root / WORKER_OPT_IN_JOURNAL_NAME,
+        scope_id=product.policy.project_scope_id,
+        gc_gate=product.gc_gate,
+        store_id=product.epoch_runtime.registry.store_id,
+    )
+
+
+def bind_posix_product_worker_activation_journal(
+    create: Callable[..., _JournalT],
+    product: PosixLocalWheelProductSessionOwner,
+    *,
+    store_id: str,
+) -> _JournalT:
+    """Bind C5 state to its Product scope and the caller's registry witness."""
+    return create(
+        product.state_root / "worker-activation-state.jsonl",
+        scope_id=product.policy.project_scope_id,
+        store_id=store_id,
+    )
 
 
 @contextmanager

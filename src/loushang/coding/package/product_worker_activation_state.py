@@ -13,6 +13,7 @@ from loushang.harness.package_product._linux_worker_recovery import (
     ProductActivationStateStore,
 )
 from loushang.harness.package_product._worker_history_access import (
+    bind_posix_product_worker_activation_journal,
     require_current_worker_activation_product,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -39,9 +40,9 @@ class CodingProductWorkerActivationStateStore(ProductActivationStateStore):
         )
         super().__init__(
             product,
-            CodingProductWorkerActivationStateJournal(
-                product.state_root / "worker-activation-state.jsonl",
-                scope_id=product.policy.project_scope_id,
+            bind_posix_product_worker_activation_journal(
+                CodingProductWorkerActivationStateJournal,
+                product,
                 store_id=product.epoch_runtime.registry.store_id,
             ),
         )
