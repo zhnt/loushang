@@ -26,6 +26,9 @@ from loushang.coding.package.private_data_backup_expiry_journal import (
 from loushang.coding.package.private_data_backup_sdk import (
     open_coding_arch_private_data_backup_client,
 )
+from loushang.coding.package.private_data_deletion_journal import (
+    CodingArchPrivateDataDeletionJournal,
+)
 from loushang.coding.package.private_data_deletion_owner import (
     CodingArchPrivateDataDeletionOwner,
 )
@@ -37,11 +40,7 @@ from loushang.coding.package.private_data_restore import (
 from loushang.coding.package.private_data_windows_backup_client import (
     open_coding_windows_arch_backup_candidate_client,
 )
-from loushang.coding.package.product_runtime import (
-    CodingFencedProductApplicationOwner,
-    _open_installed_product,
-    open_coding_package_product_state,
-)
+from loushang.coding.package.product_runtime import _open_installed_product
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
@@ -68,7 +67,6 @@ from loushang.harness.plugin_management.private_data_confirmation import (
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionCoordinator,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
@@ -136,7 +134,7 @@ def _run_posix_product_action(
             return _run_restore(layout, product, args)
         if args.action in {"backup-expiry-confirm", "backup-expire"}:
             return _run_backup_expiry(layout, product, args)
-        return _run_product_action(layout, application, product, args)
+        return _run_deletion(layout, product, args)
 
 
 def _run_posix_backup_action(
@@ -262,33 +260,22 @@ def _run_backup_expiry(
     )
 
 
-def _run_product_action(
+def _run_deletion(
     layout: CodingPluginLifecycleStateLayout,
-    application: CodingFencedProductApplicationOwner,
     product: PosixLocalWheelProductSessionOwner,
     args: argparse.Namespace,
 ) -> dict[str, object]:
-    state = open_coding_package_product_state(layout, application.epoch_runtime)
+    product.assert_root_gc_authority_current()
+    confirmations = PluginPrivateDataConfirmationJournal(
+        product.state_root / "private-data-confirmations.jsonl"
+    )
     domain_owner = CodingArchPrivateDataDeletionOwner(
-        layout,
-        product,
-        state.private_data_confirmation,
-        state.private_data_deletion,
+        layout, product, confirmations, CodingArchPrivateDataDeletionJournal(product.state_root)
     )
     coordinator = PluginPrivateDataDeletionCoordinator(
-        domain_owner,
-        confirmation_authority=state.private_data_confirmation,
+        domain_owner, confirmation_authority=confirmations
     )
     key = coding_arch_workspace_installation_key(layout.scope_id)
-    return _run(coordinator, state.private_data_confirmation, key, args)
-
-
-def _run(
-    coordinator: PluginPrivateDataDeletionCoordinator,
-    confirmations: PluginPrivateDataConfirmationJournal,
-    key: PluginInstallationKeyV1,
-    args: argparse.Namespace,
-) -> dict[str, object]:
     return run_private_data_deletion(
         args, _RECORD_INPUT,
         preview=lambda: coordinator.preview(key),

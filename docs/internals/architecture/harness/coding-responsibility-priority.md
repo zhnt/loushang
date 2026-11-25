@@ -63,6 +63,14 @@ V1 和 V2 Activation Attempt 共用 Harness Transcript 对扩展记录的读取�
 
 私有数据批次以三条既有操作链的真实 CLI 和 SDK 调用为验收入口。分别核对只读检查、Product 取得失败、独立确认、回放及工作区换代。已经共享的事务写入、原生文件操作和保留归档核验沿用，验收按 Coding 与系统生产 Python 的净变化计量。
 
+### 私有数据命令与 Product 保管
+
+POSIX CLI 的确认和删除复用已打开的 Product。首次打开仍校验备份拓扑并执行管理日志恢复。命令进入删除路径时复核同一工作区、状态根和 Store，直接绑定确认与删除日志，去掉重复的状态根准备和管理日志恢复。预览、确认、执行及回执重放继续由 Harness 的删除协调器和原事务执行。
+
+Windows Candidate 的 13 个操作在已有 Package Product 保管内统一构造实际操作 owner。所有操作仍经过原备份准入，后续构造、成功后的工作区复核及关闭顺序经 52 项基线轨迹对照。恢复与过期的 CLI 原型新增适配超过去重收益，最终采用已有执行入口。
+
+相对 `3ba38930b`，Coding 与系统生产 Python 各净减 23 行，Harness、Hosting 和其他生产 Python 的行数差值为 0。Linux 通过 25 项 CLI、SDK 和删除回放回归，以及 38 项 Windows 合同测试。原生 Windows 与 macOS 待验证。剩余私有数据代码主要包含产品准入、历史记录、目录和原生绑定，2,361 行库存仍按上述边界逐项核对。
+
 ### Session 启动装配的前次复核
 
 在 `2be95d48b` 复核启动装配的六个核心文件，共 6,425 物理行。SDK、CLI 和 Hosted 从不同入口取得 Product 工厂，随后使用同一套 Coding 会话构造。优先把工作区绑定、Base 和 Capability 交接、Catalog 发布、未交付 Session 的回收作为一批。比较旧管理态与已围栏态，沿现有 Harness Session 构造和 Package Product 工厂接入，核对哪一整段 Coding 调度可以撤掉。Coding 继续提供 Profile、默认工具、LSP 和 Arch 开关、Worker 准入以及 SDK 名义类型。两种工厂的借用与所有权转移、Catalog 先后顺序和回收失败重试都需要从真实入口复验。
