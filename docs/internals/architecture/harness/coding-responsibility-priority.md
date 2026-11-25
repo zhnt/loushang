@@ -1,6 +1,14 @@
 # Coding剩余职责实施优先级
 
-## 下一批会话启动装配
+## 下一批大型候选：旧插件切换
+
+在 Worker 交付候选及 C01 本地提交上核对现有入口。旧插件切换涉及 34 个 Coding 文件、5,045 行，包括 Package 的旧版审阅、接受与采用路径、首次快照、Epoch Layout 和离线 CLI。离线命令和普通 Session 都可以触发首次切换及后续重放，共用同一份持久化围栏与安装状态。已围栏的 Product 打开及只读预览另有 5 个文件、2,168 行，作为后续候选。以上行数为代码库存。
+
+下一批从离线 CLI 和普通 Session 一起接入现有 Harness Package Product，先走通首次快照、围栏提交、默认插件安装与中断后重放，再核对内置、已禁用、已移除和本地来源的审阅及采用。已有 `_legacy_runtime`、`_plugin_bootstrap` 和 `_legacy_local_migration` 分别持有围栏、默认安装和接受及本地采用事务。核算收益时只计算本批能撤掉的 Coding 执行体。合并相同的事实读取、历史复核与失败恢复，沿两条入口直接复用。Coding 持有内置成员及来源政策、批准条件、旧内容的产品解释和公开兼容记录。
+
+验收复用现有 Cutover CLI、首次快照和本地采用回归。覆盖只读审阅、先写围栏后安装时的中断与重放、已移除来源不复活，以及历史记录的原读取路径。保留 Windows 候选的显式准入和 POSIX 对本地数据的重放范围，分别记录原生验证。按完整事务提交，同时核对 Coding 与系统生产行数。
+
+## 会话启动装配复核
 
 以本地 Worker 交付候选 `c4ef1b7b2` 为库存基线。优先核对普通会话的旧管理态与已围栏 Product 两条启动路径。`composition/bootstrap.py`、`base_plugin.py`、`capability_plugins.py`、`product_capability_plugins.py`、`package_catalog.py` 与 `package/product_runtime.py` 共 6,441 行。沿 `create_agent_session` 的实际入口一起核对选择、插件准备、Catalog 投影、所有者发布和失败回收。
 
@@ -29,6 +37,12 @@ Harness Session 已负责 Catalog 投影以及启动准备和失败交接。Pack
 Harness Session 在 Workspace 绑定完成时接收未发布 Capability 的清理权。正常构造后移交给 Session。若 Base 绑定、Worker 准入或 Catalog 构造失败，同一个 startup guard 先尝试关闭未发布的 Capability，然后让外层 Product runtime 回收。保留原始异常和清理诊断，Catalog 自身的回滚仍在该 guard 内先执行。Coding 只登记已有的程序集，退出旧的晚绑定清理参数。
 
 相对 `3673b9cf7`，Coding 减少 6 行，Harness 增加 20 行，Hosting 和其他生产 Python 均保持原量，系统增加 14 行。该变化修复交接缺口，继续作为 C01 后续删减的基线。Linux 的两条实际启动路径注入相同构造前故障，修改前均遗漏清理，修改后均执行一次并确认关闭。五项既有启动和回滚用例通过，原生 Windows 待验证。仓库测试源码与 PR 门禁维持原有范围。
+
+### 旧管理态插件的精确复开与租约
+
+Harness Plugin Management 以同一条链处理 Base 和 Capability 的包发布、精确历史复开、旧启用状态迁移、选中版本复核和租约获取。Base 保留首次发布时的退休复核顺序及本地回收。Capability 将已保管的包与租约交给原分组失败回收，继续保留组内顺序和历史错误。Continuity 共享同一份迁移指纹构造。
+
+相对 `12f44bae1`，Coding、Hosting 和其他生产 Python 行数无变化，Harness 与系统分别净减 31 行。最终实现通过 13 项定向用例及 Ruff、mypy。扩大回归 75 项通过，另有两项跨进程租约握手超时，在包含原实现的对照分支复现同样错误。原生 Windows 未执行。
 
 ## Worker 历史读写入口的 Product 校验
 

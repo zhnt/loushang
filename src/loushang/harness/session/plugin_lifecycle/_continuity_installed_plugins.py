@@ -22,6 +22,7 @@ from loushang.harness.plugin_authoring.host import (
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginLease,
     _ManagedPluginLifecycle,
+    _migrate_managed_plugin_enablement,
 )
 from loushang.harness.plugin_management.continuity_adapter import (
     PluginContinuitySecurityRetirementJournal,
@@ -30,9 +31,6 @@ from loushang.harness.plugin_management.continuity_adapter import (
 from loushang.harness.plugin_management.continuity_mutation import (
     PluginContinuityDeletionAuthority,
     PluginContinuityDeletionJournal,
-)
-from loushang.harness.plugin_management.enablement_migration import (
-    plugin_enablement_legacy_input_fingerprint,
 )
 from loushang.harness.plugin_management.instance_runtime import (
     PluginInstanceRuntimeLedger,
@@ -564,18 +562,10 @@ def reconcile_enabled_continuity_instances(
             unseen
             or lifecycle.enablement_migrations.journal.snapshot(key) is None
         ):
-            lifecycle.migrate_legacy_enablement(
-                key,
-                package_revision,
+            _migrate_managed_plugin_enablement(
+                lifecycle, key, package_revision,
                 legacy_disabled=legacy_disabled,
                 manifest_enabled_default=manifest_default,
-                legacy_input_fingerprint=(
-                    plugin_enablement_legacy_input_fingerprint(
-                        key,
-                        legacy_disabled=legacy_disabled,
-                        manifest_enabled_default=manifest_default,
-                    )
-                ),
             )
             state = desired_state.snapshot().installation(key)
         if state.selection.desired_state == "absent":
