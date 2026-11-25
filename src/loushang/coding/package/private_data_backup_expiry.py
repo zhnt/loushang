@@ -10,7 +10,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management.private_data_backup import (
-    execute_posix_expiry as execute_posix_expiry,
+    execute_posix_expiry,
 )
 from loushang.harness.plugin_management.private_data_backup import (
     inspect_private_expiry_archive as inspect_private_expiry_archive,
@@ -20,10 +20,7 @@ from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from .installation_private_data import (
     coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
 )
-from .private_data_backup import _archive_codec as _archive_codec
-from .private_data_backup import _backup_parent as _backup_parent
-from .private_data_backup import _digest as _digest
-from .private_data_backup import _private_io as _private_io
+from .private_data_backup import _digest
 from .private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryPlanV1,
     require_expiry_acceptance,
@@ -31,13 +28,7 @@ from .private_data_backup_expiry_records import (
 from .private_data_backup_expiry_records import (
     _tombstone_name as _tombstone_name,
 )
-from .private_data_deletion_preview import (
-    CodingArchPrivateDataDeletionPreview,
-    CodingArchPrivateDataTargetSnapshotV1,
-)
-from .private_data_deletion_preview import (
-    _capture_target_snapshot as _capture_target_snapshot,
-)
+from .private_data_deletion_preview import CodingArchPrivateDataDeletionPreview
 from .private_data_restore import (
     CodingArchPrivateDataRestoreOwner as CodingArchPrivateDataRestoreOwner,
 )
@@ -119,38 +110,22 @@ class CodingArchPrivateDataBackupExpiryOwner:
 
         require_expiry_acceptance(plan, confirmation, label="Coding Arch")
         with CodingArchPrivateDataDeletionPreview(self.layout, self.product)._offline():
-            journal = CodingArchPrivateDataBackupExpiryJournal(self.product.state_root)
+            state_root = self.product.state_root
             return cast(
                 "CodingArchPrivateDataBackupExpiryReceiptV1",
                 execute_posix_expiry(
                     plan,
                     confirmation,
-                    journal,
-                    authority=self,
-                    io=_private_io,
-                    private_base=lambda: self.layout.private_data_base,
-                    backup_parent=lambda key: _backup_parent(self.layout, key),
-                    tombstone_name=lambda: _tombstone_name(plan, confirmation),
-                    capture=lambda key, name: _capture_target_snapshot(
-                        _backup_parent(self.layout, key) / name,
-                        private_base=self.layout.private_data_base,
+                    CodingArchPrivateDataBackupExpiryJournal(state_root),
+                    restores=_archive_restore(
+                        self.layout, state_root, self.product.desired_state.snapshot
                     ),
+                    before_pre_effect=lambda: CodingArchPrivateDataDeletionPreview(
+                        self.layout, self.product
+                    ),
+                    tombstone_name=lambda: _tombstone_name(plan, confirmation),
                 ),
             )
-
-    def _require_pre_effect_plan(
-        self, plan: CodingArchPrivateDataBackupExpiryPlanV1
-    ) -> CodingArchPrivateDataTargetSnapshotV1:
-        restore = CodingArchPrivateDataRestoreOwner(self.layout, self.product)
-        return restore._archive().require_current_expiry_archive(plan)
-
-    def _require_recovery_authority(
-        self, plan: CodingArchPrivateDataBackupExpiryPlanV1
-    ) -> None:
-        archive = _archive_restore(
-            self.layout, self.product.state_root, self.product.desired_state.snapshot
-        )
-        archive.require_expiry_recovery(plan)
 
 
 __all__ = [

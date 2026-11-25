@@ -190,11 +190,6 @@ def read_posix_private_backup_retention(
     label: str,
 ) -> PluginBackupRetentionSnapshotV1:
     """Project expiry and archive evidence under an already checked Product epoch."""
-    from loushang.harness.plugin_management.application import (
-        PluginBackupRetentionRecordV1,
-        PluginBackupRetentionSnapshotV1,
-    )
-
     try:
         events = read_expiry()
         latest = events[-1] if events else None
@@ -215,11 +210,8 @@ def read_posix_private_backup_retention(
     except (OSError, ValueError):
         status, receipt_id, receipts, trust = "unknown", None, (), "untrusted"
     epoch.assert_current()
-    return PluginBackupRetentionSnapshotV1(
-        owner_revision=revision_prefix + revision_for(status, receipt_id, receipts, trust),
-        records=(
-            PluginBackupRetentionRecordV1(key, status, expiry_receipt_id=receipt_id),
-        ),
+    return _retention_snapshot(
+        key, status, receipt_id, revision_prefix + revision_for(status, receipt_id, receipts, trust)
     )
 
 
@@ -242,10 +234,6 @@ def read_windows_private_backup_retention(
 ) -> PluginBackupRetentionSnapshotV1:
     """Read one Product's complete receipt-backed retention under its GC scope."""
     from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
-    from loushang.harness.plugin_management.application import (
-        PluginBackupRetentionRecordV1,
-        PluginBackupRetentionSnapshotV1,
-    )
     from loushang.harness.resources.packages._private_tree_windows import (
         private_windows_directory,
     )
@@ -312,11 +300,21 @@ def read_windows_private_backup_retention(
             expiry_receipt_id = None
         revision = revision_for(status, expiry_receipt_id, receipts, trust)
     owner.product.assert_private_data_read_authority_current()
+    return _retention_snapshot(key, status, expiry_receipt_id, revision_prefix + revision)
+
+
+def _retention_snapshot(
+    key: PluginInstallationKeyV1,
+    status: PluginBackupRetentionStatus,
+    expiry_receipt_id: str | None,
+    owner_revision: str,
+) -> PluginBackupRetentionSnapshotV1:
+    from loushang.harness.plugin_management.application import (
+        PluginBackupRetentionRecordV1,
+        PluginBackupRetentionSnapshotV1,
+    )
+
     return PluginBackupRetentionSnapshotV1(
-        owner_revision=revision_prefix + revision,
-        records=(
-            PluginBackupRetentionRecordV1(
-                key, status, expiry_receipt_id=expiry_receipt_id
-            ),
-        ),
+        owner_revision=owner_revision,
+        records=(PluginBackupRetentionRecordV1(key, status, expiry_receipt_id=expiry_receipt_id),),
     )

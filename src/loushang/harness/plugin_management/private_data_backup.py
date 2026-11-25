@@ -402,7 +402,6 @@ _P_contra = TypeVar("_P_contra", contravariant=True)
 _C_contra = TypeVar("_C_contra", contravariant=True)
 _A_contra = TypeVar("_A_contra", contravariant=True)
 _E = TypeVar("_E")
-_A_co = TypeVar("_A_co", covariant=True)
 
 
 class ExpiryJournal(Protocol[_P_contra, _C_contra, _A_contra, _E]):
@@ -413,33 +412,30 @@ class ExpiryJournal(Protocol[_P_contra, _C_contra, _A_contra, _E]):
     def advance(self, prior: _E, phase: Literal["renamed", "completed"]) -> _E: ...
 
 
-class _Authority(Protocol[_P_contra, _A_co]):
-    def _require_pre_effect_plan(self, plan: _P_contra) -> _A_co: ...
-    def _require_recovery_authority(self, plan: _P_contra) -> None: ...
-
-
 def execute_posix_expiry(
     plan: _PlanT,
     confirmation: _ConfirmationT,
-    journal: ExpiryJournal[_PlanT, _ConfirmationT, S, _EventT],
+    journal: ExpiryJournal[_PlanT, _ConfirmationT, _RestoreSourceT, _EventT],
     *,
-    authority: _Authority[_PlanT, S],
-    io: PrivatePosixTreeIO,
-    private_base: Callable[[], Path],
-    backup_parent: Callable[[PluginInstallationKeyV1], Path],
+    restores: PosixPrivateDataRestore[_RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT],
+    before_pre_effect: Callable[[], object],
     tombstone_name: Callable[[], str],
-    capture: Callable[[PluginInstallationKeyV1, str], PrivateBackupSource],
 ) -> object:
+    io = restores.io
     events = journal.events()
     if not events or (
         events[-1].plan != plan or events[-1].confirmation != confirmation
     ):
         raise ValueError(f"{io.label} backup expiry is not confirmed")
     current = events[-1]
-    parent_path = backup_parent(plan.installation_key)
-    parent_fd = io.open_path(private_base(), parent_path)
-    tombstone = tombstone_name()
-    try:
+    key = plan.installation_key
+    parent_path = restores.backup_parent(key)
+
+    def capture() -> _RestoreSourceT:
+        return restores.capture_target(restores.backup_parent(key) / tombstone)
+
+    with closing_descriptor(io.open_path(restores.private_base, parent_path)) as parent_fd:
+        tombstone = tombstone_name()
         if metadata_identity(os.fstat(parent_fd)) != metadata_identity(
             parent_path.lstat()
         ):
@@ -454,12 +450,13 @@ def execute_posix_expiry(
         if current.phase == "confirmed" or (
             current.phase == "started" and _entry_exists(parent_fd, plan.backup_id)
         ):
-            archive = authority._require_pre_effect_plan(plan)
+            before_pre_effect()
+            archive = restores.require_current_expiry_archive(plan)
             if current.phase == "confirmed":
                 current = journal.begin(plan, confirmation, archive)
             elif current.archive != archive:
                 raise ValueError(f"{io.label} backup expiry archive changed")
-        authority._require_recovery_authority(plan)
+        restores.require_expiry_recovery(plan)
         if current.phase == "started":
             current = _rename_or_recover(
                 journal, current, parent_fd, tombstone, io=io, capture=capture
@@ -473,15 +470,13 @@ def execute_posix_expiry(
                 current.archive,
                 plan.backup_id,
                 io=io,
-                capture=lambda: capture(plan.installation_key, tombstone),
+                capture=capture,
             )
         elif _entry_exists(parent_fd, plan.backup_id):
             raise ValueError(f"{io.label} backup expiry archive reappeared")
         completed = journal.advance(current, "completed")
         assert completed.receipt is not None
         return completed.receipt
-    finally:
-        os.close(parent_fd)
 
 
 def _rename_or_recover(
@@ -491,7 +486,7 @@ def _rename_or_recover(
     tombstone: str,
     *,
     io: PrivatePosixTreeIO,
-    capture: Callable[[PluginInstallationKeyV1, str], PrivateBackupSource],
+    capture: Callable[[], PrivateBackupSource],
 ) -> _EventT:
     plan = started.plan
     assert started.archive is not None
@@ -521,7 +516,7 @@ def _rename_or_recover(
         tombstone,
         started.archive,
         io=io,
-        capture=lambda: capture(plan.installation_key, tombstone),
+        capture=capture,
     )
     return journal.advance(started, "renamed")
 

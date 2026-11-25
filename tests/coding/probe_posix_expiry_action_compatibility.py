@@ -55,6 +55,11 @@ def observe(case, base, monkeypatch):
 
     code = importlib.import_module('loushang.coding.package.private_data_backup_expiry')
     cls = code.CodingArchPrivateDataBackupExpiryOwner
+    restored_through_harness = not hasattr(cls, "_require_pre_effect_plan")
+    archive_binding = (
+        importlib.import_module("loushang.coding.package.private_data_restore")
+        if restored_through_harness else code
+    )
     core = (
         importlib.import_module(
             "loushang.harness.plugin_management.private_data_backup"
@@ -74,7 +79,7 @@ def observe(case, base, monkeypatch):
     (archive_path / "files" / "report.txt").chmod(0o600)
     (archive_path / "manifest.json").write_bytes(b'{"frozen":"manifest"}\n')
     (archive_path / "manifest.json").chmod(0o600)
-    archive = code._capture_target_snapshot(archive_path, private_base=base)
+    archive = archive_binding._capture_target_snapshot(archive_path, private_base=base)
     key = PluginInstallationKeyV1(
         "coding", "workspace", "workspace:" + "c" * 64, "coding.arch.default"
     )
@@ -121,7 +126,7 @@ def observe(case, base, monkeypatch):
     remove_name = "remove_expiry_tombstone" if core is not code else "_remove_tombstone"
     real_remove = getattr(core, remove_name)
     real_append = Journal._append
-    io_type = type(code._private_io)
+    io_type = type(archive_binding._private_io)
     real_members = io_type.remove_members
 
     def open_fd(path, flags, mode=0o777, *, dir_fd=None):
@@ -149,7 +154,7 @@ def observe(case, base, monkeypatch):
     def pre_effect(self, p):
         trace.append("pre-effect")
         assert p == plan
-        observed = code._capture_target_snapshot(archive_path, private_base=base)
+        observed = archive_binding._capture_target_snapshot(archive_path, private_base=base)
         assert observed == archive
         return observed
 
@@ -196,15 +201,20 @@ def observe(case, base, monkeypatch):
         code.CodingArchPrivateDataDeletionPreview, "__post_init__", lambda self: None
     )
     monkeypatch.setattr(code.CodingArchPrivateDataDeletionPreview, "_offline", offline)
-    monkeypatch.setattr(cls, "_require_pre_effect_plan", pre_effect)
-    monkeypatch.setattr(cls, "_require_recovery_authority", recovery)
-    monkeypatch.setattr(code, "_backup_parent", lambda layout, k: parent)
+    if restored_through_harness:
+        monkeypatch.setattr(core.PosixPrivateDataRestore, "require_current_expiry_archive", pre_effect)
+        monkeypatch.setattr(core.PosixPrivateDataRestore, "require_expiry_recovery", recovery)
+    else:
+        monkeypatch.setattr(cls, "_require_pre_effect_plan", pre_effect)
+        monkeypatch.setattr(cls, "_require_recovery_authority", recovery)
+    monkeypatch.setattr(archive_binding, "_backup_parent", lambda layout, k: parent)
     monkeypatch.setattr(Journal, "_append", append)
     monkeypatch.setattr(core, "_rename_directory_noreplace", rename)
     monkeypatch.setattr(core, remove_name, remove)
     monkeypatch.setattr(io_type, "remove_members", members)
     owner = cls(
-        SimpleNamespace(private_data_base=base), SimpleNamespace(state_root=state)
+        SimpleNamespace(private_data_base=base),
+        SimpleNamespace(state_root=state, desired_state=SimpleNamespace(snapshot=lambda: None)),
     )
     outcomes = []
     for attempt in range(3):

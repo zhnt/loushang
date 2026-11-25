@@ -22,7 +22,6 @@ from .private_data_backup_expiry_records import (
 )
 from .private_data_windows_backup_expiry_journal import (
     CodingWindowsArchBackupExpiryJournal,
-    CodingWindowsArchBackupExpiryTransaction,
 )
 
 
@@ -57,19 +56,10 @@ class CodingWindowsArchPrivateDataBackupExpiryOwner:
         with CodingWindowsArchBackupExpiryJournal(
             self.layout, self.product
         ).transaction() as transaction:
-            return self._expire_locked(transaction, plan, confirmation)
-
-    def _expire_locked(
-        self,
-        transaction: CodingWindowsArchBackupExpiryTransaction,
-        plan: CodingArchPrivateDataBackupExpiryPlanV1,
-        confirmation: CodingArchPrivateDataBackupExpiryConfirmationV1,
-    ) -> CodingArchPrivateDataBackupExpiryReceiptV1:
-        # The concrete transaction creates only the original receipt type.
-        return cast(
-            CodingArchPrivateDataBackupExpiryReceiptV1,
-            transaction.execute_expiry(plan, confirmation),
-        )
+            return cast(
+                CodingArchPrivateDataBackupExpiryReceiptV1,
+                transaction.execute_expiry(plan, confirmation),
+            )
 
 
 __all__ = ["CodingWindowsArchPrivateDataBackupExpiryOwner"]

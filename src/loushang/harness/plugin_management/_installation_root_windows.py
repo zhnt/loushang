@@ -260,11 +260,8 @@ class _WindowsInstallationRootLineage(Generic[G]):
         package_root: Path,
     ) -> tuple[int, int] | None:
         """Read one bound Windows Installation root without creating or repairing it."""
-        package_root_identity = inspect_windows_product_private_directory_identity(
-            package_root
-        )
         generation = self.current_generation(
-            key, installation_root, state_root, package_root_identity
+            key, installation_root, state_root, package_root
         )
         if generation.intent is None and generation.receipt is None:
             try:
@@ -310,9 +307,7 @@ class _WindowsInstallationRootLineage(Generic[G]):
         The restore owner calls this while holding offline Product authority, after
         its start event and before publishing any restored directory bytes.
         """
-        package_identity = inspect_windows_product_private_directory_identity(
-            package_root
-        )
+        package_identity = inspect_windows_product_private_directory_identity(package_root)
         generation = self.current_generation(
             key, installation_root, state_root, package_identity, recover_stage=True
         )
@@ -350,11 +345,8 @@ class _WindowsInstallationRootLineage(Generic[G]):
         package_root: Path,
     ) -> tuple[int, int]:
         """Bind a separately verified restored tree to the retired generation."""
-        package_identity = inspect_windows_product_private_directory_identity(
-            package_root
-        )
         generation = self.current_generation(
-            key, installation_root, state_root, package_identity, recover_stage=True
+            key, installation_root, state_root, package_root, recover_stage=True
         )
         if (
             generation.number != generation_number
@@ -392,6 +384,25 @@ class _WindowsInstallationRootLineage(Generic[G]):
             state_root / (basename + ".json"),
         )
 
+    def require_deletion_tombstone_parent(
+        self,
+        key: PluginInstallationKeyV1,
+        root: Path,
+        identity: tuple[int, int],
+        *,
+        state_root: Path,
+        package_root: Path,
+        label: str,
+    ) -> tuple[int, int]:
+        """Prove the original generation before observing its native tombstone."""
+        parent = inspect_windows_product_private_directory_identity(root.parent)
+        generation = self.current_generation(
+            key, root, state_root, package_root, allow_pending=True
+        )
+        if generation.receipt is None or generation.identity != identity:
+            raise ValueError(f"{label} tombstone root receipt changed")
+        return parent
+
     def generation_paths(
         self, installation_root: Path, state_root: Path, number: int
     ) -> tuple[Path, Path]:
@@ -412,11 +423,15 @@ class _WindowsInstallationRootLineage(Generic[G]):
         key: PluginInstallationKeyV1,
         installation_root: Path,
         state_root: Path,
-        package_root_identity: tuple[int, int],
+        package_root_identity: tuple[int, int] | Path,
         *,
         recover_stage: bool = False,
         allow_pending: bool = False,
     ) -> G:
+        if isinstance(package_root_identity, Path):
+            package_root_identity = inspect_windows_product_private_directory_identity(
+                package_root_identity
+            )
         events = self._deletion_events(state_root)
         if (
             not allow_pending

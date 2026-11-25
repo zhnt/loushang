@@ -39,12 +39,9 @@ from loushang.harness.resources.packages._private_receipts_windows import (
 from loushang.harness.resources.packages._private_tree_windows import (
     PrivateWindowsTreeIO,
 )
-from loushang.harness.resources.packages.product_windows_epoch_guard import (
-    inspect_windows_product_private_directory_identity,
-)
 
 from .installation_private_data import (
-    _windows_arch_current_root_generation,
+    _windows_root_lineage,
     coding_arch_installation_private_data_root,
     inspect_coding_windows_arch_installation_root,
 )
@@ -203,11 +200,11 @@ def _capture_current_target(
 
     def observe_root() -> tuple[int, int] | None:
         if allow_pending:
-            return _windows_arch_current_root_generation(
+            return _windows_root_lineage.current_generation(
                 key,
                 root,
                 owner.product.state_root,
-                inspect_windows_product_private_directory_identity(owner.layout.package_root),
+                owner.layout.package_root,
                 allow_pending=True,
             ).identity
         return inspect_coding_windows_arch_installation_root(
@@ -251,16 +248,12 @@ def _require_windows_tombstone(
         raise ValueError("Windows Coding Arch tombstone requires a present target")
     key = started.plan.installation_key
     root = coding_arch_installation_private_data_root(owner.layout, key)
-    parent_identity = inspect_windows_product_private_directory_identity(root.parent)
-    generation = _windows_arch_current_root_generation(
-        key,
-        root,
-        owner.product.state_root,
-        inspect_windows_product_private_directory_identity(owner.layout.package_root),
-        allow_pending=True,
+    parent_identity = _windows_root_lineage.require_deletion_tombstone_parent(
+        key, root, target_identity[:2],
+        state_root=owner.product.state_root,
+        package_root=owner.layout.package_root,
+        label="Windows Coding Arch",
     )
-    if generation.receipt is None or generation.identity != target_identity[:2]:
-        raise ValueError("Windows Coding Arch tombstone root receipt changed")
     _native_io.require_tombstone_view(
         root,
         expected_parent=parent_identity,

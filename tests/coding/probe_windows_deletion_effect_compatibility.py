@@ -19,7 +19,6 @@ from types import SimpleNamespace
 import pytest
 
 from loushang.coding.package import private_data_windows_deletion_journal as journal
-from loushang.coding.package import private_data_windows_deletion_owner as owner
 from loushang.coding.package.private_data_deletion_journal import (
     CodingArchPrivateDataDeletionEventV1,
 )
@@ -28,7 +27,12 @@ from loushang.coding.package.private_data_deletion_preview import (
     CodingArchPrivateDataTargetSnapshotV1,
     _identity,
 )
-from loushang.harness.plugin_management import private_data_deletion as action
+from loushang.harness.plugin_management import (
+    _installation_root_windows as lineage,
+)
+from loushang.harness.plugin_management import (
+    _private_data_deletion_windows as action,
+)
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,
@@ -131,7 +135,7 @@ def observe(case, directory, monkeypatch):
         if target.root_identity is not None
         else None
     )
-    tombstone = directory / owner._tombstone_name(started)
+    tombstone = directory / journal._tombstone_name(started)
     if case in {"resume", "partial_resume"} or (
         case in PROOF_CASES and case not in {"proof_absent", "proof_root_visible"}
     ):
@@ -153,8 +157,8 @@ def observe(case, directory, monkeypatch):
     if case == "proof_foreign_member":
         (tombstone / "foreign").write_bytes(b"foreign")
 
-    def generation(observed_key, observed_root, _state, _package, *, allow_pending):
-        assert observed_key == key and observed_root == root and allow_pending
+    def generation(_self, observed_key, observed_root, _state, _package, *_args, recover_stage):
+        assert observed_key == key and observed_root == root and not recover_stage
         trace.append(["generation"])
         identity = target.root_identity[:2]
         if case == "proof_wrong_generation":
@@ -170,6 +174,19 @@ def observe(case, directory, monkeypatch):
             raise OSError("injected:" + stage)
 
     class Transaction:
+        _tree_io = journal._native_io
+        _tombstone_name = staticmethod(journal._tombstone_name)
+
+        def _capture_tree(self, *args, **kwargs):
+            return capture(*args, **kwargs)
+
+        def _domain(self):
+            return SimpleNamespace(
+                capture_current=lambda k, *, allow_pending: capture_current(
+                    None, k, allow_pending=allow_pending
+                )
+            )
+
         def current_start(self):
             trace.append(["current_start", phases[-1]])
             return renamed if phases[-1] == "renamed" else started
@@ -321,9 +338,9 @@ def observe(case, directory, monkeypatch):
                 "windows_delete_open_entry": delete,
             }
             for module in (
-                owner,
                 journal,
                 action,
+                lineage,
                 _private_tree_windows,
                 _file_consumption,
             ):
@@ -339,11 +356,11 @@ def observe(case, directory, monkeypatch):
                 "coding_arch_installation_private_data_root",
                 lambda _layout, _key: root,
             )
-            patch.setattr(journal, "_windows_arch_current_root_generation", generation)
+            lineage_type = type(journal._windows_root_lineage)
+            patch.setattr(lineage_type, "_deletion_events", lambda _self, _state: ())
+            patch.setattr(lineage_type, "_require_no_future_generations", lambda *_args: None)
+            patch.setattr(lineage_type, "_read_generation", generation)
             patch.setattr(journal, "_capture_windows_target_snapshot", capture)
-            patch.setattr(owner, "_capture_current_target", capture_current)
-            patch.setattr(owner, "_capture_windows_target_snapshot", capture)
-            patch.setattr(owner, "_remove_members", remove_members)
             patch.setattr(
                 _private_tree_windows.PrivateWindowsTreeIO,
                 "remove_members",
@@ -366,8 +383,8 @@ def observe(case, directory, monkeypatch):
                             proof_owner, started, present=case != "proof_absent"
                         )
                     else:
-                        disposition = owner._delete_started(
-                            root, started, Transaction(), object()
+                        disposition = action.WindowsPrivateDeletionTransaction._remove_started(
+                            Transaction(), root, started
                         )
                 except Exception as error:
                     assert not isinstance(
