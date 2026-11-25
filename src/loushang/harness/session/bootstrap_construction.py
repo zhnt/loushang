@@ -1255,6 +1255,28 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
         default=None, init=False, repr=False
     )
 
+    _unpublished_capability_cleanup: CleanupStep | None = field(
+        default=None, init=False, repr=False
+    )
+
+    def retain_unpublished_capability(self, abort: Callable[[], None]) -> None:
+        self._unpublished_capability_cleanup = (
+            f"{self.product_label} Capability Plugin assembly cleanup", abort
+        )
+
+    @contextmanager
+    def guard_capability_handoff(self) -> Iterator[None]:
+        """Release a bound assembly before the outer Product runtime is closed."""
+        try:
+            yield
+        except BaseException as error:
+            cleanup = self._unpublished_capability_cleanup
+            if cleanup is not None:
+                run_cleanup_steps(error, (cleanup,))
+            raise
+        finally:
+            self._unpublished_capability_cleanup = None
+
     def prepare_fenced_catalog(
         self,
         runtime: PackageProductRuntimeBindingV1,
@@ -1416,20 +1438,14 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
         *,
         bundle: ResourceBundle,
         construct: Callable[[InitialSessionResourceCatalogBootstrap], _StartupSessionT],
-        abort_unpublished: CleanupStep | None = None,
     ) -> _StartupSessionT:
         # The Catalog rolls back its inputs before the outer Plugin handoff.
-        try:
-            session = adapter.construct_session(
-                product_id=self.product_id,
-                session_id=self.session_id,
-                base_resource_bundle=bundle,
-                construct=construct,
-            )
-        except BaseException as error:
-            if abort_unpublished is not None:
-                run_cleanup_steps(error, (abort_unpublished,))
-            raise
+        session = adapter.construct_session(
+            product_id=self.product_id,
+            session_id=self.session_id,
+            base_resource_bundle=bundle,
+            construct=construct,
+        )
         self._constructed_session = session
         return session
 

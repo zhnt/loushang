@@ -116,6 +116,7 @@ from loushang.harness.session.composition_evidence import (
 )
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PreparedCompositionCleanup,
+    _PublishedCapabilityComposition,
 )
 from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntime
 
@@ -189,7 +190,7 @@ class _PreparedCapabilitySession(Protocol):
 
 _WorkspaceAssemblyCo = TypeVar("_WorkspaceAssemblyCo", covariant=True)
 _ProductBaseAssemblyCo = TypeVar("_ProductBaseAssemblyCo", covariant=True)
-_CapabilityAssemblyT = TypeVar("_CapabilityAssemblyT")
+_CapabilityAssemblyT = TypeVar("_CapabilityAssemblyT", bound=_PublishedCapabilityComposition)
 _LegacyBaseAssemblyT = TypeVar("_LegacyBaseAssemblyT")
 _ProductBaseAssemblyT = TypeVar("_ProductBaseAssemblyT")
 
@@ -231,6 +232,7 @@ def bind_workspace_plugins(
     host_boot_id: str,
     tool_modes: Mapping[str, CapabilityMountMode],
     clock: Callable[[], int],
+    retain_capability: Callable[[Callable[[], None]], None] | None = None,
 ) -> tuple[_CapabilityAssemblyT | None, _LegacyBaseAssemblyT | None, _ProductBaseAssemblyT | None]:
     """Bind one prepared Product graph, retaining the order of its owner handoffs."""
     builtin_product_session = (
@@ -255,6 +257,8 @@ def bind_workspace_plugins(
         if capability_preparation is not None
         else None
     )
+    if retain_capability is not None and capability_plugin_assembly is not None:
+        retain_capability(capability_plugin_assembly.abort_unpublished)
     base_plugin_session_assembly = (
         base_plugin_session_preparation.bind_workspace(workspace_binding)
         if base_plugin_session_preparation is not None

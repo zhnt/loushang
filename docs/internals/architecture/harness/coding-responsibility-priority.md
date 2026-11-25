@@ -24,6 +24,12 @@ Harness Session 已负责 Catalog 投影以及启动准备和失败交接。Pack
 
 原型若改变围栏初次捕获、收据读取、Plugin 验证或失败清理的先后，必须用相同入口复验异常优先级和资源归还。下一步重点核对旧路线和已围栏路线在 Catalog 投影后的已准备组件交接，优先直接调用现有资源及会话 owner 并退出一段完整实施流程。对已经共用的 75 行围栏和 25 行旧 Catalog 编排不再计入潜在收益。
 
+### 已绑定 Capability 的启动失败回收
+
+Harness Session 在 Workspace 绑定完成时接收未发布 Capability 的清理权。正常构造后移交给 Session。若 Base 绑定、Worker 准入或 Catalog 构造失败，同一个 startup guard 先尝试关闭未发布的 Capability，然后让外层 Product runtime 回收。保留原始异常和清理诊断，Catalog 自身的回滚仍在该 guard 内先执行。Coding 只登记已有的程序集，退出旧的晚绑定清理参数。
+
+相对 `3673b9cf7`，Coding 减少 6 行，Harness 增加 20 行，Hosting 和其他生产 Python 均保持原量，系统增加 14 行。该变化修复交接缺口，继续作为 C01 后续删减的基线。Linux 的两条实际启动路径注入相同构造前故障，修改前均遗漏清理，修改后均执行一次并确认关闭。五项既有启动和回滚用例通过，原生 Windows 待验证。仓库测试源码与 PR 门禁维持原有范围。
+
 ## Worker 历史读写入口的 Product 校验
 
 检查点读取、发布和修复，V2 预检、暂存、提交、轮换和退休，以及只读 GC 证明复用 Package Product 对原生 owner 类型、产品标识和 Linux 限制的检查。Coding 保持原入口、错误和记录类型。历史审阅直接绑定已加载的 owner，V2 读取器、暂存、按需检查点和注册修复继续在使用时加载。锁、回放、读写权限和实际变更由原来的执行体管理。

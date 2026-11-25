@@ -1238,6 +1238,7 @@ def _create_agent_session(
         if isinstance(error, CodingResourceCatalogAdmissionError):
             initial_catalog.record_admission_failure(error)
 
+    @initial_catalog.guard_capability_handoff()
     def _create_session(
         capability_runtime: StagedResourceCompositionCandidate,
         side_question_binding: LegacySideQuestionBinding | None,
@@ -1302,6 +1303,7 @@ def _create_agent_session(
             host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
             tool_modes=capability_tool_modes,
             clock=coding_plugin_clock,
+            retain_capability=initial_catalog.retain_unpublished_capability,
         )
         worker_ordinary_binding = None
         if worker_candidate_plugin_id is not None:
@@ -1524,14 +1526,6 @@ def _create_agent_session(
             resource_catalog_adapter,
             bundle=bundle,
             construct=construct_child_session,
-            abort_unpublished=(
-                (
-                    "Coding Capability Plugin assembly cleanup",
-                    capability_plugin_assembly.abort_unpublished,
-                )
-                if capability_plugin_assembly is not None
-                else None
-            ),
         )
 
     construction_binding = replace(
