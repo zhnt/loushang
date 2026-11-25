@@ -64,6 +64,7 @@ from loushang.appservice.discovery_ports import (
 from loushang.foundation.json import JSONValue
 from loushang.harness.conversation import ConversationHeader
 from loushang.harness.journal._owned_io import settled_io
+from loushang.harness.session._cleanup import get_session_construction_cleanup
 from loushang.harness.transcript import (
     AgentTranscriptLifecycleContext,
     AgentTranscriptLifecycleSession,
@@ -264,6 +265,20 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
         if self._manager is None:
             raise self._candidate_error()
         return self._manager
+
+    @asynccontextmanager
+    async def construct_with_writer(self) -> AsyncIterator[ManagerT]:
+        """Transfer a completed candidate and retain failed construction for retry."""
+        manager = self.manager_for_construction()
+        try:
+            yield manager
+            self.take_manager()
+        except BaseException as error:
+            cleanup = get_session_construction_cleanup(error)
+            if cleanup is not None and getattr(cleanup.candidate, "session_manager", None) is manager:
+                self._dispose = cleanup.retry_cleanup
+            await self.close()
+            raise
 
     def retain_constructed_owner(self, dispose: Callable[[], Awaitable[None]]) -> None:
         self.manager_for_construction()

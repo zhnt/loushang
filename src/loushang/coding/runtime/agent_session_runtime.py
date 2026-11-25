@@ -38,10 +38,12 @@ from loushang.coding.session.manager import (
 from loushang.foundation.json import JSONValue
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.diagnostics.service import DiagnosticsService
+from loushang.harness.package_product._application_runtime import (
+    invoke_current_admission,
+)
 from loushang.harness.runtime.session_operations import SessionOperationResult
 from loushang.harness.session import AgentProductSessionRuntime
 from loushang.harness.session._resume_continuation import (
-    require_resume_owner_check,
     resume_plan_matches_history,
 )
 from loushang.harness.session.lifecycle import (
@@ -230,7 +232,7 @@ class AgentSessionRuntime(
         if view is None or view.runtime is not self:
             raise PermissionError("Coding Embedded Resume requires its original history input scope")
         if view.require_current_view is not None:
-            require_resume_owner_check(
+            invoke_current_admission(
                 view.require_current_view,
                 invalid_return="Coding Resume view check must return None",
             )
@@ -379,7 +381,7 @@ class AgentSessionRuntime(
 
         def current_view() -> None:
             if view is not None and view.require_current_view is not None:
-                require_resume_owner_check(
+                invoke_current_admission(
                     view.require_current_view, invalid_return="Coding Resume view check must return None"
                 )
 
@@ -399,7 +401,7 @@ class AgentSessionRuntime(
         def admit_current(observed: CodingActivationAttemptV1) -> None:
             if self._embedded_resume_approval_owner is not None:
                 self.require_current_embedded_resume_subject(observed)
-            require_resume_owner_check(
+            invoke_current_admission(
                 lambda: require_current_admission(observed),
                 invalid_return="Coding Resume owner check must return None",
             )

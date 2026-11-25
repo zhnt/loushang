@@ -35,6 +35,9 @@ from loushang.harness.authorization import (
     EffectiveExecutionProfile,
     execution_profile_expansion_codes,
 )
+from loushang.harness.package_product._application_runtime import (
+    invoke_current_admission,
+)
 from loushang.harness.resources._catalog_records import fingerprint_catalog_value
 from loushang.harness.resume_effects import is_resume_digest, is_resume_identifier
 from loushang.harness.transcript._resume_continuation import (
@@ -46,6 +49,7 @@ from loushang.harness.transcript._resume_continuation import (
 from loushang.harness.transcript._resume_records import canonical_binding_bytes
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
+from ._cleanup import get_session_construction_cleanup
 from .agent_product import AgentProductSession
 
 IntentT = TypeVar("IntentT", bound=_ResumeIntentRead)
@@ -793,16 +797,6 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
                 self.agent.call_options = original_options
 
 
-def require_resume_owner_check(
-    check: Callable[[], None], *, invalid_return: str
-) -> None:
-    result = cast(Callable[[], object], check)()
-    if result is not None:
-        if inspect.iscoroutine(result):
-            result.close()
-        raise TypeError(invalid_return)
-
-
 _WriterT = TypeVar("_WriterT", bound=_ResumeContinuationTranscript[Any, Any, Any, Any, Any])
 _SessionT = TypeVar("_SessionT", bound=_ResumeContinuationSession[Any])
 _QueryT = TypeVar("_QueryT")
@@ -811,6 +805,19 @@ _BindingT = TypeVar("_BindingT")
 _ResumeCleanupSession = _ResumeContinuationSession[Any]
 _ResumeCleanupWriter = _ResumeContinuationTranscript[Any, Any, Any, Any, Any]
 _ResumeCleanupOwner = _ResumeCleanupSession | _ResumeCleanupWriter
+
+
+async def _dispose_resume_candidate(
+    owner: _ResumeCleanupOwner, original_error: BaseException
+) -> None:
+    if isinstance(owner, _ResumeContinuationSession):
+        cleanup = get_session_construction_cleanup(original_error)
+        if cleanup is not None and cleanup.owns_session(owner):
+            await cleanup.retry_cleanup()
+        else:
+            await owner.dispose()
+    else:
+        await owner.dispose_runtime_profile()
 
 
 class ResumeContinuationCleanupFailure(RuntimeError):
@@ -831,11 +838,7 @@ class ResumeContinuationCleanupFailure(RuntimeError):
         self.cleanup_error = cleanup_error
 
     async def retry_cleanup(self) -> None:
-        owner = self.original_owner
-        if isinstance(owner, _ResumeContinuationSession):
-            await owner.dispose()
-        else:
-            await owner.dispose_runtime_profile()
+        await _dispose_resume_candidate(self.original_owner, self.original_error)
 
     @classmethod
     def retain_resume_cleanup_failure(
@@ -873,16 +876,19 @@ class ResumeContinuationCleanupFailure(RuntimeError):
         cleanup_note: str | None = None,
     ) -> None:
         """Dispose the original candidate and retain its owner on failure."""
+        if session is None and manager is not None:
+            cleanup = get_session_construction_cleanup(original_error)
+            candidate = cleanup.candidate if cleanup is not None else None
+            if isinstance(candidate, _ResumeContinuationSession) and candidate._resume_transcript is manager:
+                session = candidate
+        owner = session if session is not None else manager
+        if owner is None:
+            return
         try:
-            if session is not None:
-                await session.dispose()
-            elif manager is not None:
-                await manager.dispose_runtime_profile()
+            await _dispose_resume_candidate(owner, original_error)
         except BaseException as cleanup_error:
             if cleanup_note is not None:
                 original_error.add_note(f"{cleanup_note}{cleanup_error!r}")
-            owner = session if session is not None else manager
-            assert owner is not None
             raise cls.retain_resume_cleanup_failure(
                 original_owner=owner,
                 original_error=original_error,
@@ -929,7 +935,7 @@ async def prepare_resume_continuation(
     invalid_check_return = f"{product_label} owner check must return None"
 
     def checked(check: Callable[[], None]) -> None:
-        require_resume_owner_check(check, invalid_return=invalid_check_return)
+        invoke_current_admission(check, invalid_return=invalid_check_return)
 
     def current() -> None:
         checked(lambda: require_current_admission(attempt))

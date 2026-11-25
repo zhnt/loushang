@@ -120,12 +120,13 @@ def require_synchronous_admission(
 ) -> None:
     if not callable(check) or inspect.iscoroutinefunction(check):
         raise TypeError(invalid_check)
-    _invoke_current_admission(check, invalid_return=invalid_return)
+    invoke_current_admission(check, invalid_return=invalid_return)
 
 
-def _invoke_current_admission(
+def invoke_current_admission(
     check: Callable[[], None], *, invalid_return: str
 ) -> None:
+    """Invoke an already admitted synchronous check and reject returned values."""
     result = cast(Callable[[], object], check)()
     if result is not None:
         if inspect.iscoroutine(result):
@@ -1263,7 +1264,7 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
             raise TypeError(invalid_check)
 
         def current() -> None:
-            _invoke_current_admission(
+            invoke_current_admission(
                 require_current_admission,
                 invalid_return=f"{label} Resume owner check must return None",
             )

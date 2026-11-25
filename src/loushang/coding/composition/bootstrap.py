@@ -176,6 +176,7 @@ from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
 from loushang.harness.package_product._application_runtime import (
+    invoke_current_admission,
     is_explicit_worker_plugin_id,
     select_resume_worker_candidates,
 )
@@ -239,7 +240,6 @@ from loushang.harness.session._cleanup import (
 from loushang.harness.session._cleanup import (
     guard_session_construction_handoff,
 )
-from loushang.harness.session._resume_continuation import require_resume_owner_check
 from loushang.harness.session.bootstrap_construction import (
     bind_deferred_plugin,
     require_catalog_receipt,
@@ -503,7 +503,7 @@ class _CodingResumeBootstrapAdmission:
             attempt = manager._require_resume_bootstrap_composition(self.attempt_id, composition)
             if not callable(self.current_admission) or iscoroutinefunction(self.current_admission):
                 raise TypeError("Coding Resume bootstrap admission must be synchronous")
-            require_resume_owner_check(
+            invoke_current_admission(
                 lambda: self.current_admission(attempt),
                 invalid_return="Coding Resume bootstrap admission must return None",
             )

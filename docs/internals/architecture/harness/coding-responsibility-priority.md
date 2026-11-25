@@ -1,6 +1,27 @@
 # Coding剩余职责实施优先级
 
-## 下一批大型候选：旧插件切换
+## 下一批大型候选：Session 构造与接管
+
+在本地候选 `2aaa1101b` 复核 SDK 直接构造、CLI 常规运行时、Hosted 新建及历史恢复、Embedded Resume。优先处理从取得 Product 工厂到未发布 Session 交接的完整链。现有 Harness Package Product 已持有选择锁、原生工厂和借用或转移规则。Harness Session 已持有构造、Catalog 维护及 Resume 提交，AppHost 已持有 Hosted Candidate 清理和执行发布。
+
+| 现有执行点 | 待核实物理行 | 同批核对的边界 |
+| --- | ---: | --- |
+| `composition/bootstrap.py` 的工厂选择、普通构造和 Resume 候选构造 | 429 | 一次性 SDK 工厂转移、CLI 和 Hosted 的应用内借用、未绑定工厂失败回收 |
+| `session/agent_session.py` 的所有者声明、发布、收据、选择复核与退出 | 184 | 通用所有权处理及失败顺序，Coding 继续投影具体重启原因与诊断 |
+| `hosted/session.py` 的候选接管 | 148 | 只读历史直接返回，新会话在资源和控制绑定成功后接管 |
+| `hosted/resume.py` 与 `runtime/agent_session_runtime.py` 的恢复入口 | 271 | 已选 Epoch 和当前主体复核、Writer 交接、已提交首条输入的发布与清理 |
+
+这 1,032 行包括产品决策、公开契约和已有共享调用。先统一可复用的工厂获取、未发布候选回收和转交，分别核对获取前准入与获取后复核。随后接入所有者发布及退出，去掉被替代的 Coding 执行体。保留旧管理态与已围栏态、Hosted 与 Embedded 的权限和寿命差异，保留 Coding 默认组合、工具选择、批准策略及名义类型。
+
+用现有 SDK 构造故障、Hosted 创建与历史接管、Runtime Resume、首条输入和 Worker 启动回归覆盖成功、拒绝、中途关闭以及清理失败后的重试。通过整链回归后统一提交，报告实际退出的实现及各生产目录的净变化。
+
+Session 构造完成但未交付时，CLI、Hosted 和 Resume 继续沿各自的候选入口结算。Hosted Candidate 先接住 Harness 随异常保留的 Session，再按原有合同重试清理。Resume 在取得 Writer 后遇到相同异常时，也先清理原 Session。清理失败后保留该 Session 并关闭原工厂的新建准入。两条路线均以原 Transcript 对象验证保管归属。Package Product 与 Session 共用对同步准入返回值的检查，调用前后的权限复核仍由各自入口执行。
+
+相对 `2aaa1101b`，Coding 减少 2 行，Harness 增加 11 行，Hosting 无变化，AppHost 增加 15 行，系统生产 Python 增加 24 行。Linux 上构造与失败回收回归通过 31 项，包含 Hosted 和 Resume 的定向故障探针。最终源码组合中 37 项通过，另一个 Hosted Writer 子进程已报告忙碌，但退出超过原时限。按原时限独立复验该用例通过。原生 Windows 与 macOS 未执行。
+
+下一候选是已围栏 Package 的打开与只读预览。继续检查读取、身份复核和句柄转交，保留产品来源政策。Package 私有数据文件合计 4,848 行，Harness 已承担备份、删除、恢复和到期的主要事务。其余代码优先核对 CLI 与 SDK 重复的权限获取和回收，保留 Windows 和 POSIX 原生读写差异、历史记录类型及独立批准。两处库存各自核对可删除量。
+
+## 旧插件切换
 
 在 Worker 交付候选及 C01 本地提交上核对现有入口。旧插件切换涉及 34 个 Coding 文件、5,045 行，包括 Package 的旧版审阅、接受与采用路径、首次快照、Epoch Layout 和离线 CLI。离线命令和普通 Session 都可以触发首次切换及后续重放，共用同一份持久化围栏与安装状态。已围栏的 Product 打开及只读预览另有 5 个文件、2,168 行，作为后续候选。以上行数为代码库存。
 

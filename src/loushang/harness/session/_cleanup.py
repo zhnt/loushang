@@ -47,6 +47,10 @@ class SessionConstructionCleanup:
         self._session: _ConstructedSession | None = session
         self._task: asyncio.Task[None] | None = None
 
+    @property
+    def candidate(self) -> _ConstructedSession | None:
+        return self._session
+
     def owns_session(self, session: object) -> bool:
         """Match this pending custody to an exact completed construction."""
         return self._session is not None and self._session is session

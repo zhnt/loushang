@@ -513,10 +513,7 @@ class CodingRealHostedSessionFactoryV1:
                 )
                 await binding.start_background_planning()
                 return binding
-        manager = opaque_session_binding.manager_for_construction()
-        # The claimed candidate retains cleanup until the concrete Session
-        # takes ownership, including when cleanup must be retried by AppHost.
-        async with close_unpublished_candidate(lambda: opaque_session_binding.close()):
+        async with opaque_session_binding.construct_with_writer() as manager:
             approval = InteractiveApprovalResolver(fallback=DenyApprovalResolver())
             manager._hosted_workspace = hosted_workspace
             access = HostedResourceAccess(
@@ -593,7 +590,6 @@ class CodingRealHostedSessionFactoryV1:
             )
             if self._user_choice_enabled and workspace_tools:
                 real_binding.enable_user_choice()
-            opaque_session_binding.take_manager()
             return real_binding
 
 
