@@ -456,14 +456,12 @@ class _ContinuityDefinitionApprovalOwner:
     ) -> PluginApprovalDecisionRecordV1:
         _validate_definition_subject(subject, self.plan)
         now = _read_clock(self.clock)
-        return journal.issue_execution_decision(
+        return journal.issue_current_execution_approval(
             subject,
-            disposition="approved",
             authorization=_approval_authorization(),
             revocation_epoch=_CONTINUITY_REVOCATION_EPOCH,
             issued_at_unix_ms=now,
             expires_at_unix_ms=now + _APPROVAL_TTL_MS,
-            expected_journal_revision=journal.snapshot().journal_revision,
         )
 
 

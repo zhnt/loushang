@@ -119,30 +119,26 @@ class _PluginResumeParentMethods:
         definition, activation = self._journals(
             session_id=session_id, state_root=state_root, clock=clock
         )
-        try:
-            existing_definition = definition.resume_parent_snapshot(self.definition)
-        except PluginExecutionJournalError as error:
-            if error.code != "plugin_execution_resume_parent_unknown":
-                raise
-            definition.enroll_resume_parent(
-                self.definition,
-                expected_journal_revision=definition.snapshot().journal_revision,
+        for is_definition, journal, parent in (
+            (True, definition, self.definition),
+            (False, activation, self.activation),
+        ):
+            error_type, missing_code = (
+                (PluginExecutionJournalError, "plugin_execution_resume_parent_unknown")
+                if is_definition
+                else (PluginActivationJournalError, "plugin_activation_resume_parent_unknown")
             )
-        else:
-            if existing_definition.sealed:
-                raise self._sealed_parent_error(definition=True)
-        try:
-            existing_activation = activation.resume_parent_snapshot(self.activation)
-        except PluginActivationJournalError as error:
-            if error.code != "plugin_activation_resume_parent_unknown":
-                raise
-            activation.enroll_resume_parent(
-                self.activation,
-                expected_journal_revision=activation.snapshot().journal_revision,
-            )
-        else:
-            if existing_activation.sealed:
-                raise self._sealed_parent_error(definition=False)
+            try:
+                existing = journal.resume_parent_snapshot(parent)
+            except error_type as error:
+                if error.code != missing_code:
+                    raise
+                journal.enroll_resume_parent(
+                    parent, expected_journal_revision=journal.snapshot().journal_revision
+                )
+            else:
+                if existing.sealed:
+                    raise self._sealed_parent_error(definition=is_definition)
 
     def seal(
         self, *, session_id: str, state_root: Path, clock: Callable[[], int]
@@ -152,21 +148,15 @@ class _PluginResumeParentMethods:
         definition, activation = self._journals(
             session_id=session_id, state_root=state_root, clock=clock
         )
-        definition_snapshot = definition.resume_parent_snapshot(self.definition)
-        if not definition_snapshot.sealed:
-            definition_snapshot = definition.seal_resume_parent(
-                self.definition,
-                expected_journal_revision=definition_snapshot.journal_revision,
-            )
-        activation_snapshot = activation.resume_parent_snapshot(self.activation)
-        if not activation_snapshot.sealed:
-            activation_snapshot = activation.seal_resume_parent(
-                self.activation,
-                expected_journal_revision=activation_snapshot.journal_revision,
-            )
-        return definition_snapshot, activation_snapshot
-
-
+        snapshots: list[object] = []
+        for journal, parent in ((definition, self.definition), (activation, self.activation)):
+            snapshot = journal.resume_parent_snapshot(parent)
+            if not snapshot.sealed:
+                snapshot = journal.seal_resume_parent(
+                    parent, expected_journal_revision=snapshot.journal_revision
+                )
+            snapshots.append(snapshot)
+        return snapshots[0], snapshots[1]
 
     def require_settled_revisions(
         self,

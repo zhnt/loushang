@@ -1219,6 +1219,26 @@ class PluginExecutionDecisionJournal:
             # overwrite a previous archive. The normal issuer owns new decisions.
             io_path.rename(io_path.with_suffix(".windows-duplicate-issuance.jsonl"))
 
+    def issue_current_execution_approval(
+        self,
+        subject: PluginExecutionApprovalSubject,
+        *,
+        authorization: PluginApprovalAuthorizationV1,
+        revocation_epoch: int,
+        issued_at_unix_ms: int,
+        expires_at_unix_ms: int,
+    ) -> PluginApprovalDecisionRecordV1:
+        """Record an explicitly authorized approval against the observed revision."""
+        return self.issue_execution_decision(
+            subject,
+            disposition="approved",
+            authorization=authorization,
+            revocation_epoch=revocation_epoch,
+            issued_at_unix_ms=issued_at_unix_ms,
+            expires_at_unix_ms=expires_at_unix_ms,
+            expected_journal_revision=self.snapshot().journal_revision,
+        )
+
     def issue_execution_decision(
         self,
         subject: PluginExecutionApprovalSubject,

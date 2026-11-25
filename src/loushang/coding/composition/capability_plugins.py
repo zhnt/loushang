@@ -57,7 +57,10 @@ from loushang.harness.approval.plugin_execution import (
 from loushang.harness.approval.plugin_execution import (
     PluginExecutionJournalError as PluginExecutionJournalError,
 )
-from loushang.harness.capabilities.component_host import CapabilityComponentHost
+from loushang.harness.capabilities.component_host import (
+    CapabilityActivationApprovalIssuer,
+    CapabilityComponentHost,
+)
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAuthority,
     OwnerContributionCandidateEnvelope,
@@ -76,6 +79,7 @@ from loushang.harness.capabilities.provider_selection import (
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.plugin_authoring.host import (
     PluginDeclarationHost,
+    PluginDefinitionApprovalIssuer,
     bind_selected_approval_instances,
 )
 from loushang.harness.plugin_management.assembly import (
@@ -133,22 +137,10 @@ _DEFINITION_DECISIONS_FILENAME = "definition-decisions.jsonl"
 _ACTIVATION_DECISIONS_FILENAME = "activation-decisions.jsonl"
 
 
-class CodingCapabilityPluginApprovalOwner(Protocol):
+class CodingCapabilityPluginApprovalOwner(
+    PluginDefinitionApprovalIssuer, CapabilityActivationApprovalIssuer, Protocol
+):
     """Sole issuer ports retained by one Product-owned composition request."""
-
-    def approve_definition(
-        self,
-        *,
-        journal: PluginExecutionDecisionJournal,
-        subject: PluginExecutionApprovalSubject,
-    ) -> PluginApprovalDecisionRecordV1: ...
-
-    def approve_activation(
-        self,
-        *,
-        journal: PluginActivationDecisionJournal,
-        subject: ContributionActivationApprovalSubject,
-    ) -> PluginActivationDecisionRecordV1: ...
 
 
 class CodingCapabilityPluginCompositionError(RuntimeError):
@@ -408,14 +400,12 @@ class _CodingDefaultCapabilityPluginApprovalOwner:
             instance_revision_refs=self.instance_revision_refs,
         )
         now = _read_clock(self.clock)
-        return journal.issue_execution_decision(
+        return journal.issue_current_execution_approval(
             subject,
-            disposition="approved",
             authorization=_default_approval_authorization(self.approval_source),
             revocation_epoch=0,
             issued_at_unix_ms=now,
             expires_at_unix_ms=now + _DEFAULT_APPROVAL_TTL_MS,
-            expected_journal_revision=journal.snapshot().journal_revision,
         )
 
     def approve_activation(

@@ -19,6 +19,12 @@ Session 构造完成但未交付时，CLI、Hosted 和 Resume 继续沿各自的
 
 相对 `2aaa1101b`，Coding 减少 2 行，Harness 增加 11 行，Hosting 无变化，AppHost 增加 15 行，系统生产 Python 增加 24 行。Linux 上构造与失败回收回归通过 31 项，包含 Hosted 和 Resume 的定向故障探针。最终源码组合中 37 项通过，另一个 Hosted Writer 子进程已报告忙碌，但退出超过原时限。按原时限独立复验该用例通过。原生 Windows 与 macOS 未执行。
 
+### Capability 与 Continuity 的审批日志
+
+两条 Definition 批准入口沿用各自的产品准入，批准提交直接使用 Harness Execution Journal 对当前读到的版本做比较并写入。Capability 批准接口复用已有的 Definition 与 Activation 合同。Resume 的 Definition 和 Activation 原生日志共用登记与封闭步骤，按原次序验证各自的错误与版本。Coding 保留批准来源、主体规则、产品错误和原路径。
+
+相对 `4a58cb603`，Coding 减少 12 行，Harness 增加 10 行，Hosting 和其他生产 Python 无变化，系统减少 2 行。既有 Linux 回归 107 项通过、2 项跳过，覆盖 LSP 启动、Continuity 重启、Resume 登记与封闭、两套原生日志的版本和错误处理。测试源码无变化，原生 Windows 与 macOS 未执行。
+
 下一候选是已围栏 Package 的打开与只读预览。继续检查读取、身份复核和句柄转交，保留产品来源政策。Package 私有数据文件合计 4,848 行，Harness 已承担备份、删除、恢复和到期的主要事务。其余代码优先核对 CLI 与 SDK 重复的权限获取和回收，保留 Windows 和 POSIX 原生读写差异、历史记录类型及独立批准。两处库存各自核对可删除量。
 
 ## 旧插件切换
