@@ -241,6 +241,7 @@ from loushang.harness.session._cleanup import (
     guard_session_construction_handoff,
 )
 from loushang.harness.session.bootstrap_construction import (
+    AgentProductSessionCompletion,
     bind_deferred_plugin,
     require_catalog_receipt,
 )
@@ -1252,7 +1253,7 @@ def _create_agent_session(
         package_product_lifecycle: PackageProductLifecycleOperationPort | None,
         package_product_inventory: PackageProductLifecycleInventoryPort | None,
         package_product_lifecycle_mode: PackageProductLifecycleMode,
-    ) -> AgentSession:
+    ) -> AgentProductSessionCompletion[AgentSession]:
         resource_catalog_adapter = initial_catalog.take_catalog_adapter()
         catalog_selection = initial_catalog.catalog_selection
         product_base_compilation = initial_catalog.base
@@ -1372,7 +1373,7 @@ def _create_agent_session(
                     base_tool_names,
                     worker_tool_registry,
                 )
-            session = AgentSession(
+            return AgentSession(
                 agent=agent,
                 session_manager=session_manager,
                 settings_manager=services.settings_manager,
@@ -1429,7 +1430,9 @@ def _create_agent_session(
                 ),
                 resource_catalog_refresh_lock=(services.resource_catalog_refresh_lock),
             )
+        def finish_child_session(session: AgentSession) -> None:
             if defer_lsp_for_session:
+                session._deferred_lsp_management_cleanup = deferred_lsp_management_state_cleanup
                 product_lsp_available = (
                     product_base_runtime is None
                     or product_base_runtime.capture_plugin_desired_selection_for(
@@ -1518,15 +1521,16 @@ def _create_agent_session(
                     )
                 elif deferred_lsp_management_state_cleanup is not None:
                     deferred_lsp_management_state_cleanup()
+                    session._deferred_lsp_management_cleanup = None
             if worker_turn_tool is not None:
                 worker_turn_tool.bind_session(session)
-            return session
 
-        return initial_catalog.construct_catalog_session(
+        session = initial_catalog.construct_catalog_session(
             resource_catalog_adapter,
             bundle=bundle,
             construct=construct_child_session,
         )
+        return AgentProductSessionCompletion(session, partial(finish_child_session, session))
 
     construction_binding = replace(
         _CODING_AGENT_PRODUCT_CONSTRUCTION,

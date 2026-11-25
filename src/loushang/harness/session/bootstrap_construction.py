@@ -88,6 +88,7 @@ from loushang.harness.session._cleanup import (
     CleanupStep,
     ExplicitTemporaryDirectory,
     get_session_construction_cleanup,
+    guard_session_construction_handoff,
     retain_session_construction_failure,
     run_cleanup_steps,
 )
@@ -568,6 +569,14 @@ class AgentProductConstructionRuntime(Generic[AgentT, SessionT, StandardExtensio
             raise
 
 
+@dataclass(frozen=True, slots=True)
+class AgentProductSessionCompletion(Generic[SessionT]):
+    """Defer product wiring until the constructed Session owns its runtime."""
+
+    session: SessionT
+    finish: Callable[[], None]
+
+
 @dataclass(frozen=True)
 class AgentProductConstructionBinding(Generic[AgentT, SessionT, StandardExtensionT]):
     """Compile Product policy onto the existing construction runtime."""
@@ -644,7 +653,7 @@ class AgentProductConstructionBinding(Generic[AgentT, SessionT, StandardExtensio
                 PackageProductLifecycleInventoryPort | None,
                 PackageProductLifecycleMode,
             ],
-            SessionT,
+            SessionT | AgentProductSessionCompletion[SessionT],
         ]
         | Callable[
             [
@@ -661,7 +670,7 @@ class AgentProductConstructionBinding(Generic[AgentT, SessionT, StandardExtensio
                 PackageProductLifecycleInventoryPort | None,
                 PackageProductLifecycleMode,
             ],
-            SessionT,
+            SessionT | AgentProductSessionCompletion[SessionT],
         ],
         on_default_model_unavailable: Callable[
             [ModelSelection, Exception, str],
@@ -750,22 +759,34 @@ class AgentProductConstructionBinding(Generic[AgentT, SessionT, StandardExtensio
                 or prepare_side_question is not None
             ):
                 raise AssertionError("Session side-question binding is unavailable")
-            factory = cast(Callable[..., SessionT], session_factory)
-            return bind_package_runtime(
-                factory(
-                    *factory_prefix,
-                    agent,
-                    bundle,
-                    extension_runtime,
-                    registry,
-                    active,
-                    prompt,
-                    mode,
-                    product_lifecycle,
-                    product_inventory,
-                    product_lifecycle_mode,
-                )
+            factory = cast(
+                Callable[..., SessionT | AgentProductSessionCompletion[SessionT]],
+                session_factory,
             )
+            candidate = factory(
+                *factory_prefix,
+                agent,
+                bundle,
+                extension_runtime,
+                registry,
+                active,
+                prompt,
+                mode,
+                product_lifecycle,
+                product_inventory,
+                product_lifecycle_mode,
+            )
+            if not isinstance(candidate, AgentProductSessionCompletion):
+                return bind_package_runtime(candidate)
+
+            from loushang.harness.session.agent_product import AgentProductSession
+
+            session = bind_package_runtime(candidate.session)
+            if not isinstance(session, AgentProductSession):
+                raise TypeError("Product startup completion requires an Agent Product Session")
+            with guard_session_construction_handoff(session):
+                candidate.finish()
+            return session
 
         try:
             if package_product_runtime_factory is not None:
@@ -918,6 +939,7 @@ __all__ = [
     "AgentProductConstructionRequest",
     "AgentProductConstructionResult",
     "AgentProductConstructionRuntime",
+    "AgentProductSessionCompletion",
     "AgentSessionConstructionRequest",
     "AgentSessionConstructionRuntime",
 ]

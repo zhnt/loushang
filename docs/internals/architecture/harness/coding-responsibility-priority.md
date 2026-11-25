@@ -35,6 +35,10 @@ Calculator 和 Repository 直接复用 HarnessWork 的 Python 验证命令准备
 
 在 `2be95d48b` 复核启动装配的六个核心文件，共 6,425 物理行。SDK、CLI 和 Hosted 从不同入口取得 Product 工厂，随后使用同一套 Coding 会话构造。优先把工作区绑定、Base 和 Capability 交接、Catalog 发布、未交付 Session 的回收作为一批。比较旧管理态与已围栏态，沿现有 Harness Session 构造和 Package Product 工厂接入，核对哪一整段 Coding 调度可以撤掉。Coding 继续提供 Profile、默认工具、LSP 和 Arch 开关、Worker 准入以及 SDK 名义类型。两种工厂的借用与所有权转移、Catalog 先后顺序和回收失败重试都需要从真实入口复验。
 
+旧管理态与已围栏态在 Catalog 构造成功后共用 Harness Session 的交接。Harness 先把 Product runtime 交给已构造的 Session，再在原有失败保管机制下完成产品接线。Coding 提供延迟 LSP 和 Worker 工具接线。接线失败保留原异常和可重试的 Session 回收句柄，已接收的延迟 LSP 清理权也随 Session 结算。
+
+相对 `158b49400`，Coding 增加 4 行、Harness 增加 22 行、Hosting 和其他生产 Python 无变化，系统增加 26 行。这笔增加用于闭合失败交接。Linux 上 17 项既有回归与两项临时故障探针通过。探针在修改前对旧管理态和围栏态均复现完成的 Session 被丢弃。仓库测试源码与 PR 门禁无改动，原生 Windows 与 macOS 未执行。
+
 Package 围栏打开与只读预览的复核范围包括 `package/{product_runtime,product_preview,management_binding}.py` 和 `plugin_manager/{preview,binding}.py`，共 2,247 行。Harness 已持有围栏打开、只读句柄回收和资源预览的主体。仍需保留预览两次复核、只读错误语义和写入口的工作区身份校验。Package 私有数据文件目前合计 4,594 行，Harness 已承担备份、删除、恢复和到期事务。后续按 CLI 与 SDK 是否重复获取和回收权限排序。以上行数均为文件库存，交付时按实际删除的实现和生产 Python 净变化计量。
 
 ## 旧插件切换
