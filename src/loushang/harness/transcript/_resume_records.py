@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
 from datetime import datetime
+from functools import partial
 from hashlib import sha256
 from typing import TYPE_CHECKING, Generic, Literal, NamedTuple, Protocol, TypeVar
 
@@ -14,7 +15,7 @@ from loushang.harness.transcript.codecs import (
     STANDARD_PAYLOAD_VERSION,
     create_agent_transcript_payload_registry,
 )
-from loushang.harness.transcript.kinds import AGENT_MESSAGE_KIND
+from loushang.harness.transcript.kinds import AGENT_MESSAGE_KIND, EXTENSION_DATA_KIND
 from loushang.harness.transcript.types import (
     AgentTranscriptPayload,
     AgentTranscriptRecord,
@@ -291,18 +292,25 @@ def require_legacy_resume_user_payload(
     return payload
 
 
-def require_legacy_resume_binding(
+def require_resume_binding(
     record: AgentTranscriptRecord,
     binding: _RuntimeBinding,
     *,
     payload: UserMessage,
     expected_session_id: str,
     digest: Callable[[UserMessage], str],
+    expected_parent_id: str | None = None,
+    identity_error: str = "RuntimeBinding record or Session identity differs",
+    payload_error: str = "RuntimeBinding payload digest differs from the message",
 ) -> None:
-    if binding.record_id != record.record_id or binding.session_id != expected_session_id:
-        raise ValueError("RuntimeBinding record or Session identity differs")
+    if (
+        binding.record_id != record.record_id
+        or binding.session_id != expected_session_id
+        or (expected_parent_id is not None and record.parent_id != expected_parent_id)
+    ):
+        raise ValueError(identity_error)
     if binding.payload_digest != digest(payload):
-        raise ValueError("RuntimeBinding payload digest differs from the message")
+        raise ValueError(payload_error)
 
 
 def read_legacy_runtime_binding(
@@ -311,7 +319,7 @@ def read_legacy_runtime_binding(
     inspect_binding: Callable[[Mapping[str, object]], _LegacyBindingObservation[_LegacyBindingT]],
     digest: Callable[[UserMessage], str],
     payload_error: str = "RuntimeBinding requires an agent UserMessage record",
-    missing_error: str = "RuntimeBinding known schema has no binding",
+    missing_error: str | None = "RuntimeBinding known schema has no binding",
 ) -> _LegacyBindingT | Literal["unknown_version"] | None:
     observation = inspect_binding(record.metadata)
     if observation.status == "absent":
@@ -321,8 +329,10 @@ def read_legacy_runtime_binding(
         return "unknown_version"
     binding = observation.binding
     if binding is None:
-        raise ValueError(missing_error)
-    require_legacy_resume_binding(
+        if missing_error is not None:
+            raise ValueError(missing_error)
+        return None
+    require_resume_binding(
         record, binding, payload=payload, expected_session_id=binding.session_id, digest=digest,
     )
     return binding
@@ -361,18 +371,47 @@ def project_legacy_runtime_binding(
     )
 
 
-def decode_attempt_record_fields(
+def decode_resume_attempt_record(
     record: AgentTranscriptRecord,
-    document: Mapping[str, object],
     *,
-    effect_classes: tuple[object, ...],
+    extension_type: str,
     construct: Callable[..., _IntentT],
-    identity_error: str,
+    decode_owner: Callable[[object], object] | None = None,
+    label: str = "Resume",
 ) -> _IntentT:
-    """Decode the shared intent fields after the Product checks its wire version."""
+    """Read a legacy intent or a versioned intent with exact owner evidence."""
+    version = 1 if decode_owner is None else 2
+    intent_label = "activation attempt" if version == 1 else f"{label} v2 intent"
+    payload = record.payload
+    if record.kind != EXTENSION_DATA_KIND or not isinstance(payload, ExtensionData):
+        if version == 1:
+            raise ValueError("activation attempt requires an extension data record")
+        raise ValueError(f"{intent_label} requires the exact extension record")
+    if version == 2 and (type(payload) is not ExtensionData or payload.extension_type != extension_type):
+        raise ValueError(f"{intent_label} requires the exact extension record")
+    if payload.extension_type != extension_type:
+        raise ValueError("activation attempt extension type is invalid")
+    raw = payload.data
+    fields = ACTIVATION_ATTEMPT_FIELDS if version == 1 else ACTIVATION_ATTEMPT_FIELDS | {"effectOwners"}
+    if not isinstance(raw, dict) or (version == 2 and type(raw) is not dict) or set(raw) != fields:
+        raise ValueError(f"{intent_label} fields are invalid")
+    data = require_json_mapping(raw, name="activation attempt") if version == 1 else raw
+    if type(data["version"]) is not int or data["version"] != version:
+        raise ValueError(f"{intent_label} version is invalid")
+    effects = data["effectClasses"]
+    if decode_owner is None:
+        if not isinstance(effects, list):
+            raise ValueError("activation attempt effect classes are invalid")
+        identity_error = "activation attempt record identity or parent differs"
+    else:
+        owners = data["effectOwners"]
+        if type(owners) is not list or type(effects) is not list:
+            raise ValueError(f"{intent_label} lists are invalid")
+        construct = partial(construct, effect_owners=tuple(map(decode_owner, owners)))
+        identity_error = f"{label} v2 record identity or parent differs"
     attempt = construct(
-        **{attr: document[wire] for wire, attr in _ATTEMPT_FIELDS},
-        effect_classes=effect_classes,
+        **{attr: data[wire] for wire, attr in _ATTEMPT_FIELDS},
+        effect_classes=tuple(effects),
     )
     if (
         record.record_id != attempt.attempt_id

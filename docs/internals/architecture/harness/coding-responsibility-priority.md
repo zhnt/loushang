@@ -45,7 +45,25 @@ Calculator 和 Repository 直接复用 HarnessWork 的 Python 验证命令准备
 
 相对 `2be95d48b`，Coding 减少 25 行，Harness 和 Hosting 无变化，其他生产 Python 增加 25 行，位于 HarnessWork。系统生产 Python 和测试源码的差值均为 0。Linux 上 145 项既有回归通过，覆盖 Calculator、Repository、Hosted Goal、交互命令和 Transcript 交接。原生 Windows 与 macOS 未执行。
 
-### 下一批优先收敛 Session 启动装配
+### Resume 历史记录读取
+
+V1 和 V2 Activation Attempt 共用 Harness Transcript 对扩展记录的读取、字段解码及记录身份核验。两版 Runtime Binding 共用记录和载荷证明，V2 历史投影也直接使用 V1 读取器。Coding 保留版本选择、尝试与绑定的配对、原记录类型和公开错误。原有字段、身份、父记录和失败优先级沿用。
+
+相对 `75dddcc9a`，Coding 减少 40 行，Harness 增加 39 行，Hosting 和其他生产 Python 无变化，系统减少 1 行。Linux 上 192 项既有回归通过。另对照基线执行了 33 项历史记录输入，逐项比对返回数据或异常类型及消息。测试源码无变化，原生 Windows 与 macOS 未执行。
+
+### 下一批大块候选复核
+
+按 `75dddcc9a` 的物理行数盘点，优先验证私有数据的 CLI 和 SDK 双平台操作能否成批撤下。职责复核采用本地架构方法 `0f9bd3f`。下表行数为审查范围，实际删减取决于接入现有 owner 后能撤掉的执行代码及其适配成本。
+
+| 顺序 | 审查范围 | 可验证的执行边界 |
+| --- | ---: | --- |
+| 1. 私有数据操作与保管 | 10 文件，2,361 行 | 从 CLI 与两个 SDK Client 进入备份查询、删除、恢复和过期。POSIX CLI 的写操作与 SDK 分别持有 Product 并转入相同的恢复和过期 owner。Windows 已走 SDK，但部分查询沿用专属 Candidate 保管。验证能否让 Package Product 统一入场和保管，Plugin Management 负责执行，并同步撤出被替代的 CLI 和 Client 协调体。保持只读权限、原生平台准入、显式确认和锁内重查。 |
+| 2. Session 候选构造与发布 | 1,032 行函数范围 | SDK、CLI、Hosted 和 Resume 的工厂借用或转移、未发布候选回收、发布及退出同批复核。Harness 已持有构造与 Catalog，AppHost 已持有 Hosted 候选。以实际退出的重复执行体核算，保留各入口的批准、Writer 与资源交接次序。 |
+| 3. 首次切换与重放 | 12 文件，2,306 行 | 离线命令、普通 Session 和作者验证共用 Harness Package Product 的围栏、安装、接受日志及 POSIX 重放。剩余的大段代码包括历史输入分类、CLI 支持范围和原记录类型。只有仍重复运行的准备和发布体进入候选。 |
+
+私有数据批次以三条既有操作链的真实 CLI 和 SDK 调用为验收入口。分别核对只读检查、Product 取得失败、独立确认、回放及工作区换代。已经共享的事务写入、原生文件操作和保留归档核验沿用，验收按 Coding 与系统生产 Python 的净变化计量。
+
+### Session 启动装配的前次复核
 
 在 `2be95d48b` 复核启动装配的六个核心文件，共 6,425 物理行。SDK、CLI 和 Hosted 从不同入口取得 Product 工厂，随后使用同一套 Coding 会话构造。优先把工作区绑定、Base 和 Capability 交接、Catalog 发布、未交付 Session 的回收作为一批。比较旧管理态与已围栏态，沿现有 Harness Session 构造和 Package Product 工厂接入，核对哪一整段 Coding 调度可以撤掉。Coding 继续提供 Profile、默认工具、LSP 和 Arch 开关、Worker 准入以及 SDK 名义类型。两种工厂的借用与所有权转移、Catalog 先后顺序和回收失败重试都需要从真实入口复验。
 

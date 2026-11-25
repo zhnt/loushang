@@ -19,7 +19,7 @@ from loushang.coding.resume.binding import (
     inspect_coding_runtime_binding,
     matches_intent,
 )
-from loushang.foundation.json import JSONValue, require_json_mapping
+from loushang.foundation.json import JSONValue
 from loushang.harness.resume_effects import (
     is_resume_digest,
     is_resume_identifier,
@@ -32,9 +32,6 @@ from loushang.harness.transcript.types import AgentTranscriptRecord, ExtensionDa
 
 CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE = "coding.activation-attempt/v1"
 CODING_ACTIVATION_ATTEMPT_MAX_BYTES = 4096
-
-_FIELDS = _records.ACTIVATION_ATTEMPT_FIELDS
-
 
 @dataclass(frozen=True, slots=True)
 class CodingActivationAttemptV1:
@@ -184,26 +181,9 @@ def validate_coding_activation_attempt_record(
 ) -> CodingActivationAttemptV1:
     """Decode an exact v1 selected-path fact; reject unknown or malformed intent."""
 
-    if record.kind != EXTENSION_DATA_KIND or not isinstance(record.payload, ExtensionData):
-        raise ValueError("activation attempt requires an extension data record")
-    payload = record.payload
-    if payload.extension_type != CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE:
-        raise ValueError("activation attempt extension type is invalid")
-    raw = payload.data
-    if not isinstance(raw, dict) or set(raw) != _FIELDS:
-        raise ValueError("activation attempt fields are invalid")
-    data = require_json_mapping(raw, name="activation attempt")
-    if type(data["version"]) is not int or data["version"] != 1:
-        raise ValueError("activation attempt version is invalid")
-    effects = data["effectClasses"]
-    if not isinstance(effects, list):
-        raise ValueError("activation attempt effect classes are invalid")
-    return _records.decode_attempt_record_fields(
-        record,
-        data,
-        effect_classes=tuple(effects),
+    return _records.decode_resume_attempt_record(
+        record, extension_type=CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE,
         construct=CodingActivationAttemptV1,
-        identity_error="activation attempt record identity or parent differs",
     )
 
 

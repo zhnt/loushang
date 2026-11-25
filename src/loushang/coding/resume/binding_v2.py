@@ -150,7 +150,9 @@ def _require_decoded_v2_binding(
     intent: CodingActivationAttemptV2,
 ) -> None:
     _require_intent(binding, intent)
-    if record.record_id != binding.record_id or record.parent_id != intent.attempt_id:
-        raise ValueError("RuntimeBinding v2 stored record identity or parent differs")
-    if coding_user_payload_digest(payload) != binding.payload_digest:
-        raise ValueError("RuntimeBinding v2 stored user payload differs")
+    _records.require_resume_binding(
+        record, binding, payload=payload, expected_session_id=intent.session_id,
+        expected_parent_id=intent.attempt_id, digest=coding_user_payload_digest,
+        identity_error="RuntimeBinding v2 stored record identity or parent differs",
+        payload_error="RuntimeBinding v2 stored user payload differs",
+    )

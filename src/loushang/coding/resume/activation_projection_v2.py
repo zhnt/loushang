@@ -41,6 +41,7 @@ from loushang.coding.resume.binding import (
 )
 from loushang.coding.resume.binding import (
     CodingRuntimeBindingV1,
+    coding_user_payload_digest,
     matches_intent,
 )
 from loushang.coding.resume.binding import (
@@ -77,6 +78,7 @@ from loushang.harness.runtime._owned_tasks import _finish_cooperative_scan
 from loushang.harness.transcript._resume_records import (
     SelectedAncestry,
     finish_history_scan,
+    read_legacy_runtime_binding,
     scan_activation_history,
     select_input_record,
 )
@@ -189,15 +191,12 @@ def _read_activation_path_binding(
         return binding_v2
     if reserved != {CODING_RUNTIME_BINDING_METADATA_KEY}:
         return "unknown_version"
-    observation = inspect_coding_runtime_binding(record.metadata)
-    if observation.status == "unknown_version":
-        return "unknown_version"
-    binding = observation.binding
-    if binding is None:
-        return None
-    _require_decoded_v1_binding(
-        record, binding, payload=payload, expected_session_id=binding.session_id,
+    binding = read_legacy_runtime_binding(
+        record, inspect_binding=inspect_coding_runtime_binding,
+        digest=coding_user_payload_digest, missing_error=None,
     )
+    if binding is None or isinstance(binding, str):
+        return binding
     attempt = pending.get(binding.session_id)
     if attempt is not None:
         if type(attempt) is not CodingActivationAttemptV1:
