@@ -10,6 +10,20 @@ Harness Session 已负责 Catalog 投影以及启动准备和失败交接。Pack
 
 上面的行数用于界定审查范围。实际收益按同批替换的实现和 Git 跟踪的生产 Python 净变化复核。对启动路线沿实际入口复验成功、关闭与异常回收。架构职责复核参考本地方法修订 `0f9bd3f`。
 
+### 启动路径实现与复用现状
+
+在 `3673b9cf7` 核对 `create_agent_session` 调用到普通管理态、已围栏 Product 及最终 Session 构造的路径。下表统计完整函数，包含契约和接线。临时目录回收、已发布所有者的退出和故障后的保管职责必须跟随各自的资源。
+
+| 操作 | Coding 当前函数行数 | 实际的通用实现与必须保留的差异 |
+| --- | ---: | --- |
+| 两条 Catalog 投影入口 | 46 + 68 | `SessionStartupCustody.prepare_legacy_catalog` 和 `prepare_fenced_catalog` 已共用收据获取和投影发布。旧路径必须先编译选择再协调 Enablement。围栏路径必须先核准 Store 的 Base 与配置的能力，再捕获所需内容。 |
+| 两条 Capability 准备入口 | 119 + 161 | 两条路线均调用 `_prepare_capability_plugin_plan` 及其 Harness 编译和批准 Journal。旧路线读取管理会话租约和原生包绑定。围栏路线核验安装快照、来源信任和原始捕获一致性，可处理已封存的 Resume 父记录。 |
+| Capability 选择计划种子 | 48 + 60 | 两处均使用 `ProductPluginPlanSeed.compile_capability_plan`。旧路线用旧 Plugin 绑定与租约构造证据。围栏路线必须读取已安装实例与外部数据的所有者和信任证明。 |
+| Workspace 与 Catalog 向 Session 交接 | 295 | `bind_workspace_execution`、`bind_workspace_plugins` 和 `SessionStartupCustody.construct_catalog_session` 已执行共享事务。Coding 仍负责选择默认工具、Arch 和 LSP 配置、Worker 启动准入和公开 `AgentSession` 构造。 |
+| Product workspace 选择、打开和初次引导 | 54 + 40 + 54 | Package Product 已持有现有围栏、历史回放、原生打开和初次安装生命周期。Coding 仍绑定旧设置与默认制品、Workspace 来源、原生平台许可和历史错误身份。 |
+
+原型若改变围栏初次捕获、收据读取、Plugin 验证或失败清理的先后，必须用相同入口复验异常优先级和资源归还。下一步重点核对旧路线和已围栏路线在 Catalog 投影后的已准备组件交接，优先直接调用现有资源及会话 owner 并退出一段完整实施流程。对已经共用的 75 行围栏和 25 行旧 Catalog 编排不再计入潜在收益。
+
 ## Worker 历史读写入口的 Product 校验
 
 检查点读取、发布和修复，V2 预检、暂存、提交、轮换和退休，以及只读 GC 证明复用 Package Product 对原生 owner 类型、产品标识和 Linux 限制的检查。Coding 保持原入口、错误和记录类型。历史审阅直接绑定已加载的 owner，V2 读取器、暂存、按需检查点和注册修复继续在使用时加载。锁、回放、读写权限和实际变更由原来的执行体管理。
