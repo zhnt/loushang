@@ -212,23 +212,29 @@ def _assert_workspace_identity(
         )
 
 
+def _management_workspace(
+    cwd: str | Path, settings_manager: object | None,
+) -> tuple[
+    CodingPluginLifecycleStateLayout, CodingConfiguredPluginSourceProjection,
+    tuple[int, int] | None,
+]:
+    workspace = Path(cwd).expanduser().resolve(strict=False)
+    layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
+    source = CodingConfiguredPluginSourceProjection(
+        settings_manager=settings_manager,
+        scope_id=layout.scope_id,
+        workspace_root=workspace,
+    )
+    return layout, source, _capture_workspace_identity(workspace)
+
+
 def build_coding_plugin_management_cli_binding(
     cwd: str | Path,
     settings_manager: object | None,
 ) -> PluginManagementCliBinding:
-    workspace_root = Path(cwd).expanduser().resolve(strict=False)
-    layout = resolve_coding_plugin_lifecycle_state_layout(workspace_root)
-    source = CodingConfiguredPluginSourceProjection(
-        settings_manager=settings_manager,
-        scope_id=layout.scope_id,
-        workspace_root=workspace_root,
-    )
-
+    layout, source, identity = _management_workspace(cwd, settings_manager)
     return bind_plugin_management_cli_commands(
-        _management_profile(layout),
-        _CodingManagementCommandOwner(
-            layout, source, _capture_workspace_identity(workspace_root)
-        ),
+        _management_profile(layout), _CodingManagementCommandOwner(layout, source, identity)
     )
 
 
@@ -240,23 +246,12 @@ def build_coding_plugin_management_cli_read_binding(
 ) -> PluginManagementCliBinding:
     """Bind CLI listing without startup recovery or compatibility publication."""
 
-    workspace_root = Path(cwd).expanduser().resolve(strict=False)
-    layout = resolve_coding_plugin_lifecycle_state_layout(workspace_root)
-    source = CodingConfiguredPluginSourceProjection(
-        settings_manager=settings_manager,
-        scope_id=layout.scope_id,
-        workspace_root=workspace_root,
-    )
-    captured_identity = _capture_workspace_identity(workspace_root)
+    layout, source, identity = _management_workspace(cwd, settings_manager)
     if workspace_identity is not None:
-        _assert_workspace_identity(workspace_root, workspace_identity)
-        captured_identity = workspace_identity
-
+        _assert_workspace_identity(source.workspace_root, workspace_identity)
+        identity = workspace_identity
     return bind_plugin_management_cli_read(
-        _management_profile(layout),
-        _CodingManagementReadOwner(
-            layout, source, captured_identity
-        ),
+        _management_profile(layout), _CodingManagementReadOwner(layout, source, identity)
     )
 
 
