@@ -64,7 +64,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
     _ApplicationWorkerProductRuntimeFactory,
     _SessionOwnedProductRuntimeFactory,
-    _SessionProductRuntimeRelease,
 )
 from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
 from loushang.harness.plugin_management.package_gc_binding import (
@@ -432,14 +431,6 @@ class CodingFencedProductApplicationSelection(
 
 
 @dataclass(slots=True)
-class _CodingSessionProductRuntimeRelease(_SessionProductRuntimeRelease):
-    """Keep the original lease identity visible through Session disposal."""
-
-    release: Callable[[], None]
-    selection: CodingFencedProductApplicationSelection
-
-
-@dataclass(slots=True)
 class CodingSessionOwnedProductRuntimeFactory(_SessionOwnedProductRuntimeFactory):
     """Transfer a one-Session Product owner to the runtime binding's disposal."""
 
@@ -451,10 +442,6 @@ class CodingSessionOwnedProductRuntimeFactory(_SessionOwnedProductRuntimeFactory
     selection: CodingFencedProductApplicationSelection
     _binding_issued: bool = False
     _lock: Lock = field(default_factory=Lock, repr=False)
-
-    def _dispose_binding(self, release: Callable[[], None]) -> Callable[[], None]:
-        return _CodingSessionProductRuntimeRelease(release, self.selection).dispose
-
 
 @dataclass(frozen=True, slots=True)
 class CodingApplicationWorkerProductRuntimeFactory(
@@ -506,12 +493,11 @@ def bind_coding_product_workspace_witness(
         (PosixLocalWheelProductRuntimeFactory, WindowsLocalWheelProductRuntimeFactory),
     ):
         return None
-    if factory.expected_session_id != session_id:
-        raise ValueError("Coding Product Session workspace witness changed Session")
-    factory.assert_workspace_current()
     return CodingProductWorkspaceWitnessV1(
         session_id=session_id,
-        workspace=factory.expected_cwd,
+        workspace=factory.admit_session_workspace(
+            session_id, changed="Coding Product Session workspace witness changed Session"
+        ),
         _assert_current=factory.assert_workspace_current,
     )
 
