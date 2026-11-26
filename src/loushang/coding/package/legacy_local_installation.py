@@ -179,15 +179,14 @@ def _replay_accepted_installation(
     enable: bool,
     resource_kind: Literal["skill", "prompt", "theme"] | None = None,
 ) -> _LegacyLocalInstallationResult:
-    application = open_coding_fenced_product_application_owner(
-        lifecycle,
-        workspace=workspace,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-    )
-    binding = _legacy_local_adoption_binding(lifecycle, workspace, plugin_id)
-    return binding.replay_installation(
-        application, scope_id=binding.read_scope_id(), enable=enable,
+    return _legacy_local_adoption_binding(lifecycle, workspace, plugin_id).replay_installation(
+        open_coding_fenced_product_application_owner(
+            lifecycle,
+            workspace=workspace,
+            runtime_version=runtime_version,
+            runtime_protocol_epoch=runtime_protocol_epoch,
+        ),
+        enable=enable,
         resource_kind=resource_kind,
     )
 

@@ -1607,10 +1607,15 @@ class LegacyLocalAdoptionBinding(Generic[_AcceptedT]):
         self,
         application: FencedOrdinaryProductApplication,
         *,
-        scope_id: str,
         enable: bool,
         resource_kind: _LegacyResourceKind | None,
+        scope_id: str | None = None,
     ) -> _LegacyLocalInstallationResult:
+        if scope_id is None:
+            with handoff_product_open(
+                application, cleanup_note="Legacy local Product application cleanup also failed"
+            ):
+                scope_id = self.read_scope_id()
         return self.install_policy.replay(
             application, reopen_acceptance=self.read_acceptance, scope_id=scope_id,
             plugin_id=self.plugin_id, enable=enable, resource_kind=resource_kind,
@@ -1886,16 +1891,7 @@ class _LegacyLocalInstallation:
         command_id = self._settled_install_command()
         selected = product.desired_state.snapshot().installation(key)
         revision = self._require_selected_revision(selected)
-        transitions = self._install_history(command_id, revision)
-        if selected.selection.desired_state == "installed_disabled":
-            if len(transitions) != 1 or transitions[0].committed_state != selected:
-                raise self.error_type(
-                    "Legacy local Product disablement was independently changed"
-                )
-        elif not allow_enabled or not self._matches_enablement(transitions, selected):
-            raise self.error_type(
-                "Legacy local Product enablement was independently changed"
-            )
+        self._require_install_history(command_id, revision, selected, allow_enabled=allow_enabled)
         return command_id, revision
 
     def enable(self) -> tuple[str, PluginPackageRevisionRefV1]:
@@ -1904,24 +1900,14 @@ class _LegacyLocalInstallation:
         snapshot = product.desired_state.snapshot()
         selected = snapshot.installation(key)
         revision = self._require_selected_revision(selected)
-        enable_id = self.enable_operation_id
-        transitions = self._install_history(install_command_id, revision)
-        if selected.selection.desired_state == "installed_enabled":
-            if not self._matches_enablement(transitions, selected):
-                raise self.error_type(
-                    "Legacy local Product enablement was independently changed"
-                )
-        else:
-            if len(transitions) != 1 or transitions[0].committed_state != selected:
-                raise self.error_type(
-                    "Legacy local Product disablement was independently changed"
-                )
+        self._require_install_history(install_command_id, revision, selected, allow_enabled=True)
+        if selected.selection.desired_state == "installed_disabled":
             enabled = product.management.submit(
                 PluginManagementCommandV1(
                     action="enable",
                     mutation=PluginDesiredStateMutationV1(
-                        operation_id=enable_id,
-                        idempotency_key=enable_id,
+                        operation_id=self.enable_operation_id,
+                        idempotency_key=self.enable_operation_id,
                         expected_inventory_revision=snapshot.inventory_revision,
                         installation_key=key,
                         desired_state="installed_enabled",
@@ -1951,9 +1937,14 @@ class _LegacyLocalInstallation:
             raise self.error_type("Legacy local Product enablement was superseded")
         return install_command_id, revision
 
-    def _install_history(
-        self, command_id: str, revision: PluginPackageRevisionRefV1 | None
-    ) -> tuple[PluginDesiredStateJournalTransition, ...]:
+    def _require_install_history(
+        self,
+        command_id: str,
+        revision: PluginPackageRevisionRefV1,
+        selected: PluginInstallationStateV1,
+        *,
+        allow_enabled: bool,
+    ) -> None:
         transitions = tuple(
             transition
             for transition in self.product.desired_state.transitions()
@@ -1966,7 +1957,13 @@ class _LegacyLocalInstallation:
             or event.committed_state.selection.package_revision != revision
         ):
             raise self.error_type("Legacy local Product install was superseded")
-        return transitions
+        if selected.selection.desired_state == "installed_disabled":
+            if len(transitions) != 1 or event.committed_state != selected:
+                raise self.error_type(
+                    "Legacy local Product disablement was independently changed"
+                )
+        elif not allow_enabled or not self._matches_enablement(transitions, selected):
+            raise self.error_type("Legacy local Product enablement was independently changed")
 
     def route_install(self) -> None:
         session_id = self.session_id_prefix + secrets.token_hex(16)
