@@ -136,7 +136,7 @@ def test_windows_expiry_events_require_exact_sequence_and_archive() -> None:
 
 @pytest.mark.parametrize("changed", [False, True])
 def test_windows_expiry_recaptures_archive_from_admitted_parent(
-    monkeypatch: pytest.MonkeyPatch, changed: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed: bool
 ) -> None:
     plan, _confirmation, archive = _candidate()
     cls = journal.CodingWindowsArchBackupExpiryTransaction
@@ -159,16 +159,19 @@ def test_windows_expiry_recaptures_archive_from_admitted_parent(
         calls.append("manifest")
         return manifest, source
 
-    def capture(scope, key, name, tree, receipt):
-        assert (scope, key, name, tree, receipt) == (
-            layout, plan.installation_key, plan.backup_id, source, manifest
+    def capture(parent, name, key, tree, receipt, *, snapshot_type):
+        assert (parent, key, name, tree, receipt) == (
+            tmp_path, plan.installation_key, plan.backup_id, source, manifest
         )
+        assert snapshot_type is type(archive)
         calls.append("capture")
         return observed
 
     monkeypatch.setattr(cls, "_require_current_plan", check_plan)
-    monkeypatch.setattr(cls, "_archive_io", SimpleNamespace(read_manifest=read_manifest))
-    monkeypatch.setattr(journal, "capture_windows_arch_backup_archive", capture)
+    monkeypatch.setattr(journal, "backup_parent", lambda *_: tmp_path)
+    monkeypatch.setattr(cls, "_archive_io", SimpleNamespace(
+        read_manifest=read_manifest, capture_archive=capture
+    ))
     if changed:
         with pytest.raises(ValueError, match="Windows Coding Arch backup archive changed"):
             txn._require_pre_effect_archive(plan, 19, acl)
@@ -188,7 +191,7 @@ def test_windows_expiry_confirm_and_start_are_replayable_under_product_gate(
         lambda self: None,
     )
     monkeypatch.setattr(
-        journal, "coding_arch_installation_private_data_root", lambda *_: tmp_path
+        journal, "backup_parent", lambda *_: tmp_path
     )
     manifest = SimpleNamespace(
         receipt_id=plan.backup_receipt_id, source_target_id=plan.source_target_id
@@ -196,9 +199,11 @@ def test_windows_expiry_confirm_and_start_are_replayable_under_product_gate(
     source = SimpleNamespace(target_id=plan.source_target_id)
     monkeypatch.setattr(
         journal.CodingWindowsArchBackupExpiryTransaction, "_archive_io",
-        SimpleNamespace(read_expiry_manifest=lambda *args, **kwargs: (manifest, source)),
+        SimpleNamespace(
+            read_expiry_manifest=lambda *args, **kwargs: (manifest, source),
+            capture_archive=lambda *args, **kwargs: archive,
+        ),
     )
-    monkeypatch.setattr(journal, "capture_windows_arch_backup_archive", lambda *_: archive)
     key = plan.installation_key
     deletion = SimpleNamespace(
         plan=SimpleNamespace(installation_key=key),
@@ -230,6 +235,7 @@ def test_windows_expiry_confirm_and_start_are_replayable_under_product_gate(
         _deletion_history=lambda: (deletion,),
         _backup_parent=lambda _: tmp_path,
         _plan_type=CodingArchPrivateDataRestorePlanV1,
+        _confirmation_type=journal.CodingWindowsArchPrivateDataRestoreTransaction._confirmation_type,
         completed_plan_revision_for=lambda _: 2,
         verify_confirmation=verify_confirmation,
         _completed_restore=lambda _: (

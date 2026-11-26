@@ -7,8 +7,9 @@ Journal/receipts and native Archive/Tree IO remain their original authorities.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
-from typing import ClassVar, Generic, Literal, Protocol, Self, TypeVar
+from typing import Any, ClassVar, Generic, Literal, Protocol, Self, TypeVar
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._record_sequence import read_numbered_records
@@ -38,6 +39,10 @@ from ._private_data_backup_windows import (
     WindowsPrivateArchiveIO,
     WindowsPrivateArchiveSnapshot,
 )
+from ._private_data_deletion_windows import (
+    require_finished_windows_deletion,
+    require_windows_private_data_removal,
+)
 from ._private_data_expiry import (
     ExpiryHistoryEvent,
     ExpiryJournalTransitions,
@@ -45,16 +50,17 @@ from ._private_data_expiry import (
     _ExpiryConfirmation,
     expiry_acceptance_matches,
     matches_expiry_archive,
+    plan_verified_backup_expiry,
     validate_expiry_history,
 )
-from .private_data_backup import R, S
+from ._private_data_records import WindowsPrivateArchiveSnapshotRecord, _valid_digest
+from ._private_data_restore_windows import WindowsPrivateRestoreTransaction
+from .private_data_backup import R
+from .private_data_deletion import (
+    PrivateDataDeletionTarget,
+    latest_deleted_target_receipt,
+)
 from .records import PluginInstallationKeyV1
-
-
-class _ReceiptScope(Protocol):
-    @property
-    def state_fd(self) -> int: ...
-    def _require_active(self) -> None: ...
 
 
 class _ExpiryEvent(ExpiryHistoryEvent, Protocol):
@@ -65,22 +71,23 @@ class _ExpiryEvent(ExpiryHistoryEvent, Protocol):
     def from_dict(cls, value: object) -> Self: ...
 
 
+_SourceT = TypeVar("_SourceT", bound=PrivateDataDeletionTarget)
 _PlanT = TypeVar("_PlanT", bound=ExpiryPlan)
 _ConfirmationT = TypeVar("_ConfirmationT", bound=_ExpiryConfirmation)
-_ArchiveT = TypeVar("_ArchiveT", bound=WindowsPrivateArchiveSnapshot)
+_ArchiveT = TypeVar("_ArchiveT", bound=WindowsPrivateArchiveSnapshotRecord[Any])
 _EventT = TypeVar("_EventT", bound=_ExpiryEvent)
 
 
 class WindowsPrivateExpiryTransaction(
     ExpiryJournalTransitions[_EventT],
-    Generic[_PlanT, _ConfirmationT, _ArchiveT, _EventT, S, R],
+    Generic[_PlanT, _ConfirmationT, _ArchiveT, _EventT, _SourceT, R],
 ):
     """One fixed original expiry action, no added state or runtime policy table."""
 
     __slots__ = ()
     _label: ClassVar[str]
     _tree_io: ClassVar[PrivateWindowsTreeIO]
-    _archive_io: WindowsPrivateArchiveIO[S, R]
+    _archive_io: WindowsPrivateArchiveIO[_SourceT, R]
     _completed_phrase: ClassVar[str] = "already completed"
     _plan_type: type[_PlanT]
     _confirmation_type: type[_ConfirmationT]
@@ -112,7 +119,61 @@ class WindowsPrivateExpiryTransaction(
     def _preview_plan(
         self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str
     ) -> _PlanT:
-        raise NotImplementedError
+        """Join the retained archive, latest deletion, and confirmed restore."""
+        # Validate this Installation before reading the borrowed restore scope.
+        self._backup_parent(key)
+        restore = self.restore
+        if (
+            not _valid_digest(backup_id)
+            or not isinstance(confirmation_id, str)
+            or not confirmation_id.startswith(
+                restore._confirmation_type._confirmation_prefix
+            )
+        ):
+            raise ValueError(f"{self._label} backup expiry request is invalid")
+        label = restore._label
+        desired = restore._desired_state.snapshot()
+        require_windows_private_data_removal(
+            desired, key, error=f"{label} backup expiry requires removal"
+        )
+        receipt, source = self._archive_io.read_expiry_manifest(
+            restore._backup_parent(key), backup_id, key, label=label
+        )
+        events = restore._deletion_history()
+        require_finished_windows_deletion(events, label=label)
+        deletion = latest_deleted_target_receipt(events, key, receipt.source_target_id)
+        if deletion is None:
+            raise ValueError(f"{label} backup expiry lacks deletion")
+        plan = restore._plan_type(
+            installation_key=key,
+            backup_id=backup_id,
+            deletion_receipt_id=deletion.receipt_id,
+            source_target_id=source.target_id,
+            desired_inventory_revision=desired.inventory_revision,
+            target_state="absent",
+        )
+        plan = replace(
+            plan, desired_inventory_revision=restore.completed_plan_revision_for(plan)
+        )
+        confirmation = restore.verify_confirmation(plan, confirmation_id)
+        completion, restored = restore._completed_restore(plan)
+        archive = self._capture_archive(key, backup_id, source, receipt)
+        if archive.root_identity is None:
+            raise ValueError(f"{label} backup archive disappeared")
+        if restore.verify_confirmation(plan, confirmation_id) != confirmation:
+            raise ValueError(f"{label} restore confirmation changed")
+        return plan_verified_backup_expiry(
+            self._plan_type,
+            source,
+            confirmation,
+            completion,
+            archive,
+            key=key,
+            backup_id=backup_id,
+            backup_receipt_id=receipt.receipt_id,
+            restored_target_id=restored.target_id,
+            desired_inventory_revision=desired.inventory_revision,
+        )
 
     def begin(
         self, plan: _PlanT, confirmation: _ConfirmationT, archive: _ArchiveT
@@ -160,9 +221,12 @@ class WindowsPrivateExpiryTransaction(
         return archive
 
     def _capture_archive(
-        self, key: PluginInstallationKeyV1, backup_id: str, source: S, receipt: R
+        self, key: PluginInstallationKeyV1, backup_id: str, source: _SourceT, receipt: R
     ) -> _ArchiveT:
-        raise NotImplementedError
+        return self._archive_io.capture_archive(
+            self._backup_parent(key), backup_id, key, source, receipt,
+            snapshot_type=self._archive_type,
+        )
 
     def _require_recovery_authority(self, plan: _PlanT) -> None:
         raise NotImplementedError
@@ -291,7 +355,7 @@ class WindowsPrivateExpiryTransaction(
     _event_factory: type[_EventT]
     _confirmation_factory: Callable[..., _ConfirmationT]
     _receipt_factory: Callable[..., object]
-    restore: _ReceiptScope
+    restore: WindowsPrivateRestoreTransaction[Any, Any, Any, _SourceT, Any]
     _receipt_io: ClassVar[WindowsPrivateReceiptIO]
 
     @property

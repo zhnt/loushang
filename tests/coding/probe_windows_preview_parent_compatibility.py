@@ -224,11 +224,20 @@ def observe(kind, case, patch):
         )
     else:
         bindings = code
-    patch.setattr(bindings, "coding_arch_installation_private_data_root", lambda *a: root)
-    shared_expiry = kind == "expiry" and hasattr(bindings, "preview_windows_backup_expiry")
-    if not shared_expiry:
+    expiry_type = (
+        getattr(bindings, "CodingWindowsArchBackupExpiryTransaction", None)
+        if kind == "expiry"
+        else None
+    )
+    shared_expiry = expiry_type is not None
+    expiry_owns_preview = shared_expiry and "_preview_plan" not in vars(expiry_type)
+    if expiry_owns_preview:
         patch.setattr(bindings, "backup_parent", lambda *a: parent)
-        patch.setattr(bindings, "CodingWindowsArchPrivateDataDeletionTransaction", Deletion)
+    else:
+        patch.setattr(bindings, "coding_arch_installation_private_data_root", lambda *a: root)
+        if not shared_expiry:
+            patch.setattr(bindings, "backup_parent", lambda *a: parent)
+            patch.setattr(bindings, "CodingWindowsArchPrivateDataDeletionTransaction", Deletion)
     shared_archive = not hasattr(code, "_read_archive_manifest")
     shared_restore = kind == "restore" and shared_archive
     if shared_restore:
@@ -240,10 +249,13 @@ def observe(kind, case, patch):
             type(bindings._archive_io), "verify_archive", lambda self, *args: verify(*args)
         )
     elif shared_expiry:
-        patch.setattr(restore_core, "latest_deleted_target_receipt", latest)
-        Transaction._plan_type = (
-            bindings.CodingWindowsArchPrivateDataRestoreTransaction._plan_type
-        )
+        plan_owner = importlib.import_module(expiry_type._preview_plan.__module__)
+        if not expiry_owns_preview:
+            plan_owner = restore_core
+        patch.setattr(plan_owner, "latest_deleted_target_receipt", latest)
+        restore_type = bindings.CodingWindowsArchPrivateDataRestoreTransaction
+        Transaction._plan_type = restore_type._plan_type
+        Transaction._confirmation_type = restore_type._confirmation_type
     else:
         patch.setattr(code, "latest_deleted_target_receipt", latest)
     if shared_archive:
@@ -315,7 +327,15 @@ def observe(kind, case, patch):
             "CodingWindowsArchPrivateDataRestoreJournal",
             lambda *a: NS(transaction=transaction),
         )
-        patch.setattr(bindings, "capture_windows_arch_backup_archive", archive)
+        if expiry_owns_preview:
+            def capture(_io, parent_path, name, installation, captured, record, *, snapshot_type):
+                assert (parent_path, name, installation) == (parent, backup, key)
+                assert captured is source and record is receipt
+                assert snapshot_type is bindings.CodingWindowsArchBackupArchiveSnapshotV1
+                return archive()
+            patch.setattr(type(bindings._archive_io), "capture_archive", capture)
+        else:
+            patch.setattr(bindings, "capture_windows_arch_backup_archive", archive)
     product = NS(
         state_root=base / "state",
         epoch_runtime=NS(borrow_product_state_root_descriptor=state),

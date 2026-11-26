@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic, Literal, Protocol, TypeVar
+from typing import Any, Generic, Protocol, TypeVar, cast
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
@@ -41,7 +41,10 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     prepare_windows_product_private_directory_chain,
 )
 
-from ._private_data_records import private_data_root_path_digest
+from ._private_data_records import (
+    WindowsPrivateArchiveSnapshotRecord,
+    private_data_root_path_digest,
+)
 from .private_data_backup import (
     PrivateArchiveCodec,
     R,
@@ -55,8 +58,7 @@ from .private_data_deletion import (
 )
 from .records import PluginInstallationKeyV1
 
-_MemberT = TypeVar("_MemberT", bound=PrivateTreeMember)
-_ArchiveT = TypeVar("_ArchiveT")
+_ArchiveT = TypeVar("_ArchiveT", bound=WindowsPrivateArchiveSnapshotRecord[Any])
 _BindingT = TypeVar("_BindingT")
 
 
@@ -618,10 +620,7 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
         source: S,
         receipt: R,
         *,
-        manifest_type: Callable[
-            [str, Literal["file"], MetadataIdentity, str], _MemberT
-        ],
-        snapshot_type: Callable[[str, MetadataIdentity, S, _MemberT], _ArchiveT],
+        snapshot_type: type[_ArchiveT],
     ) -> _ArchiveT:
         archive_path = parent_path / name
         parent_identity = inspect_windows_product_private_directory_identity(
@@ -695,7 +694,7 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
                         expected_manifest=lambda: self.codec.encode(
                             key, source, receipt
                         ),
-                        project=lambda identity, digest: manifest_type(
+                        project=lambda identity, digest: snapshot_type._archive_manifest_type()(
                             self.codec.manifest_name, "file", identity, digest
                         ),
                     )
@@ -712,7 +711,7 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
                         or self.io.directory_identity(parent_fd) != parent_identity
                     ):
                         raise ValueError(f"{self.io.label} archive root changed")
-                    return snapshot_type(
+                    return cast(Callable[..., _ArchiveT], snapshot_type)(
                         private_data_root_path_digest(archive_path),
                         metadata_identity(before),
                         files,

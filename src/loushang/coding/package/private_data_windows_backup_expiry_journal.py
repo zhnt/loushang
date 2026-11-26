@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from typing import ClassVar
 from typing import Literal as Literal
@@ -24,9 +23,6 @@ from loushang.harness.plugin_management._private_data_expiry import (
 from loushang.harness.plugin_management._private_data_expiry_windows import (
     WindowsPrivateExpiryTransaction,
 )
-from loushang.harness.plugin_management._private_data_restore_windows import (
-    preview_windows_backup_expiry,
-)
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
@@ -35,7 +31,6 @@ from loushang.harness.resources.packages._private_tree_windows import (
     PrivateWindowsTreeIO,
 )
 
-from .installation_private_data import coding_arch_installation_private_data_root
 from .legacy_windows_receipt import _receipt_io
 from .private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
@@ -45,15 +40,11 @@ from .private_data_backup_expiry_records import (
 )
 from .private_data_backup_records import (
     CodingArchPrivateDataBackupReceiptV1,
-    _digest,
     backup_parent,
 )
 from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_windows_archive_snapshot import (
     CodingWindowsArchBackupArchiveSnapshotV1,
-)
-from .private_data_windows_archive_snapshot import (
-    capture_windows_arch_backup_archive as capture_windows_arch_backup_archive,
 )
 from .private_data_windows_backup import _archive_io
 from .private_data_windows_backup_expiry_recovery import (
@@ -134,17 +125,6 @@ class CodingWindowsArchBackupExpiryTransaction(
     def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
         return backup_parent(self.layout, key)
 
-    def _capture_archive(
-        self,
-        key: PluginInstallationKeyV1,
-        backup_id: str,
-        source: CodingArchPrivateDataTargetSnapshotV1,
-        receipt: CodingArchPrivateDataBackupReceiptV1,
-    ) -> CodingWindowsArchBackupArchiveSnapshotV1:
-        return capture_windows_arch_backup_archive(
-            self.layout, key, backup_id, source, receipt
-        )
-
     def _require_recovery_authority(
         self, plan: CodingArchPrivateDataBackupExpiryPlanV1
     ) -> None:
@@ -171,27 +151,6 @@ class CodingWindowsArchBackupExpiryTransaction(
 
     def _require_preview_binding(self) -> None:
         CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
-
-    def _preview_plan(
-        self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str
-    ) -> CodingArchPrivateDataBackupExpiryPlanV1:
-        coding_arch_installation_private_data_root(self.layout, key)
-        if (
-            not _digest(backup_id)
-            or not isinstance(confirmation_id, str)
-            or not confirmation_id.startswith("arch-restore-confirm:")
-        ):
-            raise ValueError("Windows Coding Arch backup expiry request is invalid")
-        return preview_windows_backup_expiry(
-            self.restore,
-            key,
-            backup_id,
-            confirmation_id,
-            archive_io=self._archive_io,
-            capture_archive=partial(self._capture_archive, key, backup_id),
-            create_plan=self._plan_type,
-        )
-
 
 __all__ = [
     "CodingWindowsArchBackupExpiryEventV1",

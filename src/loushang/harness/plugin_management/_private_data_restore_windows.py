@@ -48,16 +48,15 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 
 from ._private_data_backup_windows import (
     WindowsPrivateArchiveIO,
-    WindowsPrivateArchiveSnapshot,
 )
 from ._private_data_deletion_windows import (
     require_finished_windows_deletion,
     require_windows_private_data_removal,
 )
-from ._private_data_expiry import ExpiryPlan, plan_verified_backup_expiry
+from ._private_data_expiry import ExpiryPlan
 from ._private_data_records import PrivateDataRecordWire, _valid_identity
 from .ledger import PluginDesiredStateLedger
-from .private_data_backup import PrivateDataRestorePlan, R
+from .private_data_backup import PrivateDataRestorePlan
 from .private_data_deletion import (
     PluginPrivateDataDeletionEventV1,
     PrivateDataDeletionTarget,
@@ -1006,70 +1005,6 @@ class WindowsPrivateRestoreTransaction(
             or restored.target_id != expiry.restored_target_id
         ):
             raise ValueError(f"{label} backup expiry restored bytes changed")
-
-
-_ArchiveT = TypeVar("_ArchiveT", bound=WindowsPrivateArchiveSnapshot)
-
-
-_ExpiryPlanT = TypeVar("_ExpiryPlanT", bound=ExpiryPlan)
-
-
-def preview_windows_backup_expiry(
-    restore: WindowsPrivateRestoreTransaction[
-        _PlanT, _EventT, _ConfirmationT, _SourceT, _PublicationT
-    ],
-    key: PluginInstallationKeyV1,
-    backup_id: str,
-    confirmation_id: str,
-    *,
-    archive_io: WindowsPrivateArchiveIO[_SourceT, R],
-    capture_archive: Callable[[_SourceT, R], _ArchiveT],
-    create_plan: Callable[..., _ExpiryPlanT],
-) -> _ExpiryPlanT:
-    """Join the retained archive, latest deletion, and confirmed restore."""
-    label = restore._label
-    desired = restore._desired_state.snapshot()
-    require_windows_private_data_removal(
-        desired, key, error=f"{label} backup expiry requires removal"
-    )
-    receipt, source = archive_io.read_expiry_manifest(
-        restore._backup_parent(key), backup_id, key, label=label
-    )
-    events = restore._deletion_history()
-    require_finished_windows_deletion(events, label=label)
-    deletion = latest_deleted_target_receipt(events, key, receipt.source_target_id)
-    if deletion is None:
-        raise ValueError(f"{label} backup expiry lacks deletion")
-    plan = restore._plan_type(
-        installation_key=key,
-        backup_id=backup_id,
-        deletion_receipt_id=deletion.receipt_id,
-        source_target_id=source.target_id,
-        desired_inventory_revision=desired.inventory_revision,
-        target_state="absent",
-    )
-    plan = replace(
-        plan, desired_inventory_revision=restore.completed_plan_revision_for(plan)
-    )
-    confirmation = restore.verify_confirmation(plan, confirmation_id)
-    completion, restored = restore._completed_restore(plan)
-    archive = capture_archive(source, receipt)
-    if archive.root_identity is None:
-        raise ValueError(f"{label} backup archive disappeared")
-    if restore.verify_confirmation(plan, confirmation_id) != confirmation:
-        raise ValueError(f"{label} restore confirmation changed")
-    return plan_verified_backup_expiry(
-        create_plan,
-        source,
-        confirmation,
-        completion,
-        archive,
-        key=key,
-        backup_id=backup_id,
-        backup_receipt_id=receipt.receipt_id,
-        restored_target_id=restored.target_id,
-        desired_inventory_revision=desired.inventory_revision,
-    )
 
 
 def decode_windows_restore_event(
