@@ -30,6 +30,11 @@ from loushang.harness.tools.workspace.import_graph.inspection import (
 from loushang.harness.tools.workspace.import_graph.inspection import (
     BoundaryRuleInput as _BoundaryRuleInput,
 )
+from loushang.harness.tools.workspace.import_graph.model import (
+    IMPORT_GRAPH_GRANULARITIES,
+    IMPORT_GRAPH_QUERIES,
+    IMPORT_GRAPH_SELECTIONS,
+)
 
 INSPECT_IMPORT_GRAPH_TOOL_NAME = "inspect_import_graph"
 
@@ -108,18 +113,11 @@ def create_inspect_import_graph_tool_definition(
                     "type": "string",
                     "description": "Language provider id, or auto to detect one.",
                 },
-                "granularity": {"type": "string", "enum": ["module", "subsystem"]},
-                "imports": {"type": "string", "enum": ["eager", "all"]},
+                "granularity": {"type": "string", "enum": list(IMPORT_GRAPH_GRANULARITIES)},
+                "imports": {"type": "string", "enum": list(IMPORT_GRAPH_SELECTIONS)},
                 "query": {
                     "type": "string",
-                    "enum": [
-                        "summary",
-                        "cycles",
-                        "edges",
-                        "path",
-                        "hotspots",
-                        "boundaries",
-                    ],
+                    "enum": list(IMPORT_GRAPH_QUERIES),
                 },
                 "limit": {
                     "type": "integer",

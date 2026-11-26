@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal
+from types import MappingProxyType
+from typing import Literal, get_args
 
 ImportCategory = Literal["eager", "typing", "deferred", "lazy_export"]
 ImportKind = Literal["import", "from_import", "dynamic_import"]
@@ -18,6 +19,11 @@ ImportGraphQuery = Literal[
     "boundaries",
 ]
 DiagnosticSeverity = Literal["error", "warning"]
+
+# Keep parser and schema order while retaining the validation domain.
+IMPORT_GRAPH_GRANULARITIES = MappingProxyType(dict.fromkeys(get_args(ImportGranularity)))
+IMPORT_GRAPH_SELECTIONS = MappingProxyType(dict.fromkeys(get_args(ImportSelection)))
+IMPORT_GRAPH_QUERIES = MappingProxyType(dict.fromkeys(get_args(ImportGraphQuery)))
 
 
 @dataclass(frozen=True, order=True)

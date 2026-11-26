@@ -16,6 +16,9 @@ from .analysis import (
 )
 from .cache import ImportFactCache
 from .model import (
+    IMPORT_GRAPH_GRANULARITIES,
+    IMPORT_GRAPH_QUERIES,
+    IMPORT_GRAPH_SELECTIONS,
     ArchitectureDiagnostic,
     BoundaryRule,
     ImportGranularity,
@@ -246,11 +249,11 @@ def validate_import_graph_inspection_request(
     excludes: list[str] | None,
     boundary_rules: list[BoundaryRuleInput] | None,
 ) -> None:
-    if granularity not in {"module", "subsystem"}:
+    if granularity not in IMPORT_GRAPH_GRANULARITIES:
         raise ValueError(f"unsupported import graph granularity: {granularity!r}")
-    if imports not in {"eager", "all"}:
+    if imports not in IMPORT_GRAPH_SELECTIONS:
         raise ValueError(f"unsupported import selection: {imports!r}")
-    if query not in {"summary", "cycles", "edges", "path", "hotspots", "boundaries"}:
+    if query not in IMPORT_GRAPH_QUERIES:
         raise ValueError(f"unsupported import graph query: {query!r}")
     if not isinstance(limit, int) or isinstance(limit, bool):
         raise TypeError("query limit must be an integer")

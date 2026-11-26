@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import cast
@@ -11,6 +11,9 @@ from typing import cast
 from loushang.foundation.graph import strongly_connected_components
 from loushang.harness.tools.workspace.import_graph.cache import ImportFactCache
 from loushang.harness.tools.workspace.import_graph.model import (
+    IMPORT_GRAPH_GRANULARITIES,
+    IMPORT_GRAPH_QUERIES,
+    IMPORT_GRAPH_SELECTIONS,
     ArchitectureDiagnostic,
     BoundaryRule,
     ImportCategory,
@@ -84,9 +87,9 @@ class ImportGraphAnalyzer:
         resolved_root = Path(root).expanduser().resolve()
         if not resolved_root.is_dir():
             raise ValueError(f"import graph root is not a directory: {root}")
-        if granularity not in {"module", "subsystem"}:
+        if granularity not in IMPORT_GRAPH_GRANULARITIES:
             raise ValueError(f"unsupported import graph granularity: {granularity!r}")
-        if imports not in {"eager", "all"}:
+        if imports not in IMPORT_GRAPH_SELECTIONS:
             raise ValueError(f"unsupported import selection: {imports!r}")
         provider = self._select_provider(resolved_root, language)
         scan = provider.scan(
@@ -97,9 +100,9 @@ class ImportGraphAnalyzer:
             refresh_cache=refresh_cache,
         )
         _validate_scan(scan, provider_language=provider.language)
-        return project_import_provider_scan(
+        return _project_scan(
             scan,
-            root=resolved_root,
+            root=resolved_root.resolve(),
             package_prefix=package_prefix,
             granularity=granularity,
             imports=imports,
@@ -162,9 +165,9 @@ def project_import_provider_scan(
     """Project source-backed Provider facts without reopening source files."""
 
     resolved_root = Path(root).expanduser().resolve()
-    if granularity not in {"module", "subsystem"}:
+    if granularity not in IMPORT_GRAPH_GRANULARITIES:
         raise ValueError(f"unsupported import graph granularity: {granularity!r}")
-    if imports not in {"eager", "all"}:
+    if imports not in IMPORT_GRAPH_SELECTIONS:
         raise ValueError(f"unsupported import selection: {imports!r}")
     _validate_scan(scan, provider_language=scan.language)
     return _project_scan(
@@ -187,14 +190,7 @@ def query_import_graph(
 ) -> dict[str, object]:
     """Return one bounded, JSON-compatible view of an import graph."""
 
-    if query not in {
-        "summary",
-        "cycles",
-        "edges",
-        "path",
-        "hotspots",
-        "boundaries",
-    }:
+    if query not in IMPORT_GRAPH_QUERIES:
         raise ValueError(f"unsupported import graph query: {query!r}")
     if limit < 1:
         raise ValueError("query limit must be at least 1")
@@ -532,26 +528,37 @@ def _path_payload(
     return {"found": True, "nodes": path, "edges": selected_edges}
 
 
+def has_import_boundary_violations(
+    graph: ImportGraph, rules: Iterable[BoundaryRule]
+) -> bool:
+    """Check for a match without sorting or projecting evidence."""
+    return next(_matching_boundary_imports(graph.edges, rules), None) is not None
+
+
+def _matching_boundary_imports(
+    edges: Sequence[ImportGraphEdge], rules: Iterable[BoundaryRule]
+) -> Iterator[tuple[BoundaryRule, ImportGraphEdge]]:
+    for rule in rules:
+        for edge in edges:
+            if _prefix_matches(edge.source, rule.source) and _prefix_matches(
+                edge.target, rule.target
+            ):
+                yield rule, edge
+
+
 def _boundary_violations(
     edges: Sequence[ImportGraphEdge], rules: Sequence[BoundaryRule]
 ) -> list[dict[str, object]]:
-    violations: list[dict[str, object]] = []
-    for rule in rules:
-        for edge in edges:
-            if not _prefix_matches(edge.source, rule.source):
-                continue
-            if not _prefix_matches(edge.target, rule.target):
-                continue
-            violations.append(
-                {
-                    "rule_id": rule.rule_id
-                    or f"{rule.source} must not import {rule.target}",
-                    "source": edge.source,
-                    "target": edge.target,
-                    "category": edge.category,
-                    **_evidence_payload(edge.evidence),
-                }
-            )
+    violations = [
+        {
+            "rule_id": rule.rule_id or f"{rule.source} must not import {rule.target}",
+            "source": edge.source,
+            "target": edge.target,
+            "category": edge.category,
+            **_evidence_payload(edge.evidence),
+        }
+        for rule, edge in _matching_boundary_imports(edges, rules)
+    ]
     return sorted(
         violations,
         key=lambda item: (
