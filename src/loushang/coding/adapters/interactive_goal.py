@@ -46,7 +46,7 @@ from loushang.method.runtime import (
 
 from ._goal_planning_limits import PlanningCallAllowance, PlanningCallLimit
 from ._goal_planning_shared import BatchPlanningPolicy
-from ._goal_planning_work import PlanningToolPolicy, ScopedSessionWork, publish_report
+from ._goal_planning_work import PlanningToolPolicy, publish_report
 from ._goal_proposal import Action, ProposalRejected, parse_proposal
 from ._verification_work import (
     inspect_verification,
@@ -354,13 +354,9 @@ class _Domain:
                 project_coding_runtime_event,
                 turns=prepared,
             )
-            scoped = ScopedSessionWork(
+            scoped = self._scope_session_work(
                 original,
-                session=self.session,
-                allowance=self.allowance,
-                policy=self.tool_policy,
                 phase="repair",
-                execution=self.execution,
                 step_aliases={
                     t.step_id: "inspect" if t.step_id == "inspect" else "repair"
                     for t in prepared

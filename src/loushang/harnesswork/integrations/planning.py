@@ -1,11 +1,22 @@
-"""Original planning-reply handoff over the canonical Session/Work boundaries.
-
-Domain parsers and evidence encoding are injected. This integration delegates
-execution and cancellation and owns only its original temporary subscription.
-"""
+"""Prepare Session planning batches and hand off their original reply evidence."""
 from __future__ import annotations
 
+from hashlib import sha256
+from uuid import uuid4
+
+from loushang.harness.artifacts import SessionBlobRef
 from loushang.harness.session.response_proof import ResponseBoundary
+from loushang.harnesswork.goal.batch_planning import BatchPlanningPolicy
+from loushang.harnesswork.goal.contracts import WorkCandidate
+from loushang.harnesswork.goal.records import canonical
+from loushang.harnesswork.integrations.session import (
+    SessionTurnExecutor,
+    SessionWorkTurn,
+    prepare_session_work_source,
+)
+from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
+from loushang.harnesswork.ports import WorkExecutionBinding
+from loushang.harnesswork.types import WorkRunSpec, WorkStepSpec
 
 
 class PlanningWork:
@@ -137,3 +148,116 @@ class _ScopedSessionWork:
 
     async def cancel_and_wait(self, operation, context):
         return await self.delegate.cancel_and_wait(operation, context)
+
+
+class SessionBatchPlanningPolicy(BatchPlanningPolicy):
+    """Bind Goal plans to the admitted Session through the domain's Work ports."""
+
+    transcript_source: WorkTranscriptSource | None = None
+
+    def _scope_session_work(self, executor, *, phase, step_aliases=None):
+        return self._scoped_work_type(
+            executor,
+            session=self.session,
+            allowance=self.allowance,
+            policy=self.tool_policy,
+            phase=phase,
+            execution=self.execution,
+            step_aliases=step_aliases,
+        )
+
+    def planning_report_records(self, operation_id, role):
+        records = self._evidence_codec.project_work_evidence(
+            self.log.query(operation_id=operation_id)
+        )
+        return [
+            record for record in records
+            if record.operation_id == operation_id and record.role == role
+        ]
+
+    def read_planning_blob(self, reference):
+        if isinstance(reference, SessionBlobRef):
+            return self.blobs.read_bytes(reference)
+        return self._read_planning_manifest(self.blobs, reference)
+
+    def _planning(self, basis, snapshot, evidence, routes, rejections):
+        operation_id = f"goal-op-{uuid4().hex}"
+        batches = list(self._goal_batches(basis, self.history()))
+        budget = self.allowance.model_budget() if self.allowance is not None else {}
+        remaining = self._planning_remaining(basis, batches)
+        if budget:
+            hosted = budget["hosted_budget"]
+            remaining["model_calls_remaining_including_next_call"] = hosted["model_calls_remaining_including_next_call"]
+            # The original Invocation already charged this command before
+            # preparation; this planning Work is included in both quantities.
+            remaining["work_intents_including_this_planning"] = min(
+                remaining["work_intents_including_this_planning"],
+                max(0, hosted["max_advances"] - hosted["advances_including_current_command"] + 1),
+            )
+        content = canonical(
+            {
+                "version": 1,
+                "basis": basis.identity,
+                "requirements": [
+                    {"id": r.id, "text": r.text} for r in basis.goal.requirements
+                ],
+                "inventory": snapshot,
+                "material": self.planning_material(snapshot),
+                "evidence": evidence,
+                "routes": routes,
+                "rejections": rejections,
+                "limits": self.allowance.model_limits(self.limits) if self.allowance is not None else self.limits,
+                "remaining": remaining,
+                **budget,
+            }
+        ).encode()
+        input_ref = self._write_planning_blob(
+            self.blobs, content, f"{operation_id}/planning-input.json"
+        )
+        prompt = self.make_prompt(operation_id, content)
+        turn = SessionWorkTurn(
+            prompt, plan_id=f"planning:{operation_id}", step_id="planning"
+        )
+        original = SessionTurnExecutor(
+            session=self.execution_session,
+            profile=self._work_profile,
+            project_event_facts=self._project_event_facts,
+            turns=(turn,),
+        )
+        operation = turn.to_operation(
+            profile=self._work_profile,
+            session_id=basis.header.session_id,
+            operation_id=operation_id,
+        )
+        spec = WorkRunSpec(plan_id=turn.plan_id, steps=(WorkStepSpec("planning"),))
+        operation, original = prepare_session_work_source(
+            operation,
+            spec=spec,
+            session=self.execution_session,
+            executor=original,
+            source=self.transcript_source,
+        )
+        scoped = self._scope_session_work(original, phase="planning")
+        executor = self._planning_work_type(
+            scoped,
+            session=self.session,
+            blobs=self.blobs,
+            allowance=self.allowance,
+            prompt=prompt,
+            input_ref=input_ref,
+            known_evidence=[item["id"] for item in evidence],
+            parser=self.parse_proposal,
+        )
+        self.prepared[operation_id] = WorkExecutionBinding(executor, executor)
+        return WorkCandidate(
+            basis,
+            operation,
+            spec,
+            {
+                "phase": "planning",
+                "inventory": snapshot,
+                "basis": basis.identity,
+                "input_ref": input_ref,
+                "input_sha256": sha256(content).hexdigest(),
+            },
+        )

@@ -107,9 +107,7 @@ class BatchPlanningPolicy:
                 basis, facts
             )
             batches = []
-            for batch in facts.batches:
-                if batch.goal_id != basis.goal.id:
-                    continue
+            for batch in self._goal_batches(basis, facts):
                 run = self._run(batch, facts)
                 batches.append(
                     {
@@ -225,9 +223,7 @@ class BatchPlanningPolicy:
                 return PolicyStop("planning_invalid_limit")
             if stalled >= self.limits["no_progress"]:
                 return PolicyStop("planning_no_progress_limit")
-            batches = [
-                batch for batch in work_facts.batches if batch.goal_id == basis.goal.id
-            ]
+            batches = list(self._goal_batches(basis, work_facts))
             latest = batches[-1] if batches else None
             if (
                 latest is not None

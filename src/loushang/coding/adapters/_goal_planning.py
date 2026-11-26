@@ -20,7 +20,7 @@ from . import _goal_driver as driver
 from ._goal_calculator import CalculatorPolicy
 from ._goal_planning_shared import BatchPlanningPolicy
 from ._goal_planning_shared import planning_prompt as planning_prompt
-from ._goal_planning_work import InspectionWork, ScopedSessionWork
+from ._goal_planning_work import InspectionWork
 from ._goal_proposal import (
     LIMITS,
     POLICY_ID,
@@ -176,13 +176,7 @@ class ModelPlanningPolicy(BatchPlanningPolicy, CalculatorPolicy):
             candidate = self.prepare_repair(basis, snapshot, proof)
             if isinstance(candidate, WorkCandidate):
                 original = self.prepared[candidate.operation.operation_id]
-                scoped = ScopedSessionWork(
-                    original.executor,
-                    session=self.session,
-                    allowance=self.allowance,
-                    policy=self.tool_policy,
-                    phase="repair", execution=self.execution,
-                )
+                scoped = self._scope_session_work(original.executor, phase="repair")
                 self.prepared[candidate.operation.operation_id] = WorkExecutionBinding(
                     scoped, scoped
                 )

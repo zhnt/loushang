@@ -45,7 +45,7 @@ from loushang.method.types import MethodDescriptor
 from ._goal_calculator import put, read
 from ._goal_planning_history import PlanningHistory
 from ._goal_planning_shared import BatchPlanningPolicy
-from ._goal_planning_work import PlanningToolPolicy, ScopedSessionWork, publish_report
+from ._goal_planning_work import PlanningToolPolicy, publish_report
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
 from ._goal_proposal import Action, ProposalRejected, _strings, parse_proposal
 from ._goal_repository_review import review_candidate, review_value, validate_review
@@ -878,13 +878,7 @@ class RepositoryDomain:
                     executor=original,
                     source=self.transcript_source,
                 )
-                scoped = ScopedSessionWork(
-                    original,
-                    session=self.session,
-                    allowance=self.allowance,
-                    policy=self.tool_policy,
-                    phase="repair", execution=self.execution,
-                )
+                scoped = self._scope_session_work(original, phase="repair")
             executor = RepositoryReport(self, snapshot, scoped)
         self.prepared[op_id] = WorkExecutionBinding(executor, cancellation=executor)
         return WorkCandidate(
