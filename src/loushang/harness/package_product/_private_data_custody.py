@@ -13,7 +13,10 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 from loushang.harness.workspace.paths import assert_workspace_directory_identity
 
 from ._application_runtime import private_product_state_identity
-from ._legacy_runtime import open_read_only_fenced_product
+from ._legacy_runtime import (
+    open_read_only_fenced_product,
+    windows_fenced_runtime_quiescence,
+)
 from .product_local_wheel_runtime import bind_read_only_product_desired_state
 
 if TYPE_CHECKING:
@@ -107,12 +110,9 @@ def windows_private_data_read_fence(
     product: WindowsLocalWheelProductSessionOwner, *, label: str
 ) -> Iterator[None]:
     """Observe the native Product through its existing non-repairing GC gate."""
-    registry = product.epoch_runtime.registry
-    with registry.exclusive_runtime_quiescence(
-        store_id=registry.store_id
-    ) as quiescence:
-        if quiescence.active_runtime_lease_ids:
-            raise ValueError(f"{label} private-data Product runtime is active")
+    with windows_fenced_runtime_quiescence(
+        product.epoch_runtime, active_message=f"{label} private-data Product runtime is active"
+    ):
         product.assert_private_data_read_authority_current()
         with product.gc_gate.read_guard():
             yield

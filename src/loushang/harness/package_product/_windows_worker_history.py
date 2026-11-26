@@ -15,14 +15,14 @@ from pathlib import Path
 from typing import ClassVar, Generic, Protocol, TypeVar, cast
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.package_product._legacy_runtime import (
+    windows_fenced_runtime_quiescence,
+)
 from loushang.harness.package_product._windows_worker_references import (
     _WindowsPackageReferenceMethods,
     _WindowsProductHistorySemanticFacts,
     capture_windows_product_worker_desired_history,
     windows_worker_desired_history_digest,
-)
-from loushang.harness.package_product._worker_history_access import (
-    windows_product_worker_quiescence,
 )
 from loushang.harness.package_product._worker_windows_attempt import is_windows_product
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -129,8 +129,8 @@ def _hold_windows_worker_history(
 ]:
     """Borrow existing offline and GC guards for a complete history operation."""
 
-    with windows_product_worker_quiescence(
-        product, active_message=active_message
+    with windows_fenced_runtime_quiescence(
+        product.epoch_runtime, active_message=active_message
     ) as authority:
         product.assert_root_gc_authority_current()
         with product.gc_gate.guard(require_write=True):
@@ -327,8 +327,8 @@ class WindowsProductWorkerHistorySources(
         self._require_product(product)
         snapshot_type = self.snapshot_type
         settlement_type = self.settlement_type
-        with windows_product_worker_quiescence(
-            product, active_message="Windows Worker history runtime remains active"
+        with windows_fenced_runtime_quiescence(
+            product.epoch_runtime, active_message="Windows Worker history runtime remains active"
         ) as (registry, quiescence):
             product.assert_root_gc_authority_current()
             with product.gc_gate.guard(require_write=True):
@@ -348,8 +348,8 @@ class WindowsProductWorkerHistorySources(
     ) -> _SemanticRecordT:
         """Join settled source bytes and retained semantics without publication."""
         self._require_product(product)
-        with windows_product_worker_quiescence(
-            product, active_message="Windows Worker history runtime remains active"
+        with windows_fenced_runtime_quiescence(
+            product.epoch_runtime, active_message="Windows Worker history runtime remains active"
         ) as (registry, quiescence):
             product.assert_root_gc_authority_current()
             with product.gc_gate.read_snapshot_guard() as gc_snapshot:
@@ -638,8 +638,8 @@ class WindowsProductWorkerHistoryCommands(
         _require_windows_history_product(
             product, self.product_id, "Windows Worker Package references require their Product"
         )
-        with windows_product_worker_quiescence(
-            product, active_message="Windows Worker Package runtime remains active"
+        with windows_fenced_runtime_quiescence(
+            product.epoch_runtime, active_message="Windows Worker Package runtime remains active"
         ) as (_, quiescence):
             product.assert_root_gc_authority_current()
             with product.gc_gate.read_snapshot_guard() as gc_snapshot:

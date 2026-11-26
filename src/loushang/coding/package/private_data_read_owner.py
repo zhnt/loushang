@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -187,11 +186,10 @@ class CodingArchPrivateDataReadOwner:
             label="Coding Arch",
         )
 
-    @contextmanager
-    def offline(self) -> Iterator[None]:
+    def offline(self) -> AbstractContextManager[None]:
         """Keep runtime and GC references fixed without creating lock files."""
 
-        with private_data_read_fence(
+        return private_data_read_fence(
             self.epoch_runtime,
             self.workspace,
             self.workspace_identity,
@@ -200,8 +198,7 @@ class CodingArchPrivateDataReadOwner:
             self.gc_gate,
             self.desired_state,
             label="Coding Arch",
-        ):
-            yield
+        )
 
 
 __all__ = ["CodingArchPrivateDataReadOwner"]

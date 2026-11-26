@@ -120,9 +120,9 @@ from loushang.hosting.windows_backend_material import (
     verify_windows_backend_material_expectation,
 )
 
+from ._legacy_runtime import windows_fenced_runtime_quiescence
 from ._worker_history_access import (
     WindowsProductWorkerHistoryAccess,
-    windows_product_worker_quiescence,
 )
 from ._worker_product_authority import _WindowsWorkerProductReceiptAuthority
 from .product_worker_candidate import (
@@ -1652,8 +1652,8 @@ def windows_product_worker_offline_write(
     active_message: str,
 ) -> Iterator[PackageWindowsRuntimeQuiescenceV1]:
     """Hold Package quiescence then writable GC for an admitted mutation."""
-    with windows_product_worker_quiescence(
-        product, active_error=active_error, active_message=active_message
+    with windows_fenced_runtime_quiescence(
+        product.epoch_runtime, active_error=active_error, active_message=active_message
     ) as (_, quiescence):
         with product.gc_gate.guard(require_write=True):
             product.assert_root_gc_authority_current()

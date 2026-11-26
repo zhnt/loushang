@@ -7,8 +7,7 @@ publishes archive bytes or creates a private-data root by itself.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar
@@ -142,16 +141,14 @@ class CodingWindowsArchPrivateDataRestoreJournal:
         preview = CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
         preview._require_product_state_root("restore")
 
-    @contextmanager
-    def transaction(self) -> Iterator[CodingWindowsArchPrivateDataRestoreTransaction]:
-        with windows_private_data_mutation_transaction(
+    def transaction(self) -> AbstractContextManager[CodingWindowsArchPrivateDataRestoreTransaction]:
+        return windows_private_data_mutation_transaction(
             self.product,
             lambda fd: CodingWindowsArchPrivateDataRestoreTransaction(
                 self.layout, self.product, fd
             ),
             active_message="Windows Coding Arch restore runtime is active",
-        ) as transaction:
-            yield transaction
+        )
 
 
 @dataclass(frozen=True, slots=True)

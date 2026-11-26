@@ -9,10 +9,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
-from loushang.harness.resources.packages.plugin_lifecycle.windows_lease_registry import (
-    PackageWindowsEpochRuntimeLeaseRegistry,
-    PackageWindowsRuntimeQuiescenceV1,
-)
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     has_worker_candidate_binding,
 )
@@ -50,21 +46,6 @@ def bind_posix_product_worker_activation_journal(
         scope_id=product.policy.project_scope_id,
         store_id=store_id,
     )
-
-
-@contextmanager
-def windows_product_worker_quiescence(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    active_message: str,
-    active_error: type[Exception] = ValueError,
-) -> Iterator[tuple[PackageWindowsEpochRuntimeLeaseRegistry, PackageWindowsRuntimeQuiescenceV1]]:
-    """Pin the existing offline lease view before a caller takes its GC guard."""
-    registry = product.epoch_runtime.registry
-    with registry.exclusive_runtime_quiescence(store_id=registry.store_id) as quiescence:
-        if quiescence.active_runtime_lease_ids:
-            raise active_error(active_message)
-        yield registry, quiescence
 
 
 def is_posix_worker_candidate_product(

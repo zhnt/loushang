@@ -32,6 +32,10 @@ from loushang.harness.resources.packages.plugin_lifecycle.snapshot_records impor
 from loushang.harness.resources.packages.plugin_lifecycle.windows_epoch_snapshot import (
     PackageWindowsEpochSnapshotEvidenceStore,
 )
+from loushang.harness.resources.packages.plugin_lifecycle.windows_lease_registry import (
+    PackageWindowsEpochRuntimeLeaseRegistry,
+    PackageWindowsRuntimeQuiescenceV1,
+)
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
@@ -62,6 +66,22 @@ _FencedRuntime = (
 _SnapshotStore = (
     PackagePosixEpochSnapshotEvidenceStore | PackageWindowsEpochSnapshotEvidenceStore
 )
+
+
+@contextmanager
+def windows_fenced_runtime_quiescence(
+    runtime: PackageProductWindowsFencedRuntimeOwner,
+    *,
+    active_message: str,
+    active_error: type[Exception] = ValueError,
+) -> Iterator[tuple[PackageWindowsEpochRuntimeLeaseRegistry, PackageWindowsRuntimeQuiescenceV1]]:
+    """Pin the existing offline lease view before a caller takes its GC guard."""
+    registry = runtime.registry
+    with registry.exclusive_runtime_quiescence(store_id=registry.store_id) as quiescence:
+        if quiescence.active_runtime_lease_ids:
+            raise active_error(active_message)
+        yield registry, quiescence
+
 
 
 class FencedRuntimeOpenKwargs(TypedDict):

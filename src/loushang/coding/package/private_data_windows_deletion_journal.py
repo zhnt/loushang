@@ -8,8 +8,7 @@ An unpublished or malformed next event remains visible as recovery debt.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar
@@ -78,11 +77,10 @@ class CodingWindowsArchPrivateDataDeletionJournal:
         preview = CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
         preview._require_product_state_root("deletion")
 
-    @contextmanager
-    def transaction(self) -> Iterator[CodingWindowsArchPrivateDataDeletionTransaction]:
+    def transaction(self) -> AbstractContextManager[CodingWindowsArchPrivateDataDeletionTransaction]:
         """Hold one offline Product gate from start through physical effects."""
 
-        with windows_private_data_mutation_transaction(
+        return windows_private_data_mutation_transaction(
             self.product,
             lambda fd: CodingWindowsArchPrivateDataDeletionTransaction(
                 self.product.state_root,
@@ -90,8 +88,7 @@ class CodingWindowsArchPrivateDataDeletionJournal:
                 CodingWindowsArchPrivateDataConfirmationOwner(self.layout, self.product),
             ),
             active_message="Windows Coding Arch deletion runtime is active",
-        ) as transaction:
-            yield transaction
+        )
 
 
 @dataclass(frozen=True, slots=True)

@@ -121,6 +121,14 @@ Harness Plugin Management 从同一次受锁捕获读取 Desired State 和 Migra
 
 Linux 回归 63 项通过、3 项跳过。另有 56 组捕获、发布和通知轨迹，以及 9 组正常和损坏日志解码与父提交对照一致。Ruff、mypy、依赖事实与文档检查通过。原生 Windows 和 macOS 未执行。
 
+### 私有数据读保管与 Windows Worker 租约
+
+Harness Package Product 共用 Windows 已围栏运行时的独占租约检查。私有数据观察与 Worker 的历史、恢复和清理都在原 Store 的租约范围内拒绝活动持有者，再按各自资格取得 GC 范围。Coding 的 Windows 删除、恢复 Journal 和 POSIX 只读 SDK 直接返回原生保管范围，仍提供各自的产品路径、记录和异常。现有的私有数据观察、事务写入和 Worker 恢复各自沿用原来的 GC 和状态根检查。
+
+相对 `095b7734a`，Coding 减少 9 行至 76,641，Harness 增加 1 行至 403,819，Hosting 和其他生产 Python 分别为 14,577 与 162,459，差值均为 0。系统减少 8 行至 657,496，测试源码行数差值为 0。Coding 私有数据前缀的 28 个文件现有 4,533 行，函数体跨度去重后为 1,611 行，包含产品校验与共享调用。这批只覆盖保管，距离 Coding 的 20,000 行目标还差 56,641 行。
+
+Linux 既有回归通过 246 项、跳过 2 项、按原选择器排除 1 项，覆盖 CLI 与 SDK 备份、恢复、删除重放，以及 Windows Worker 历史和恢复合同。64 组基线对照验证原 Store、锁顺序、活动租约拒绝、正常退出和异常退出。Ruff、mypy、依赖事实和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ### Catalog 启动后的 Plugin 发布与证据寿命
 
 Harness Session 在延迟激活时共用原准备根和 Plugin 交接，调用 Package Product 取得已围栏选择证据。延迟图复用所属 Session 的当前 Profile 指纹、工具注册和图生命周期。普通图由同一个 Capability assembly 保管证据，保留图失败时的原异常以及清理附注。在成功路径，Product 消费者先接好访问，随后释放启动证据。Coding 保留延迟条件、LSP 配置、工具范围及实际访问绑定。Catalog 的原子发布和回滚已有 Harness owner，沿用该事务。

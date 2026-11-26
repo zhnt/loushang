@@ -110,11 +110,11 @@ from loushang.hosting.windows_backend_material import (
     WindowsBackendMaterialExpectationV1,
 )
 
+from ._legacy_runtime import windows_fenced_runtime_quiescence
 from ._windows_worker_history import (
     ObserveWindowsWorkerBackup,
     ReadWindowsOfflineRecovery,
 )
-from ._worker_history_access import windows_product_worker_quiescence
 from ._worker_product_authority import (
     ClosedProductWorkerCrashRecoveryAuthority,
     _WindowsWorkerProductReceiptAuthority,
@@ -590,8 +590,8 @@ def read_windows_product_worker_offline_recovery(
     active_error: type[RuntimeError],
     active_code: str,
 ) -> _RecoveryFacts:
-    with windows_product_worker_quiescence(
-        product, active_error=active_error, active_message=active_code
+    with windows_fenced_runtime_quiescence(
+        product.epoch_runtime, active_error=active_error, active_message=active_code
     ) as (registry, quiescence):
         with product.gc_gate.read_snapshot_guard() as gc_snapshot:
             return read_under_guard(
@@ -743,8 +743,8 @@ def review_windows_product_worker_stage_offline(
     if not is_windows_product(product, product_id, os.name) or not is_attempt_id(attempt_id):
         raise OSError(f"Windows Worker {role} review requires a Product owner")
     with (
-        windows_product_worker_quiescence(
-            product,
+        windows_fenced_runtime_quiescence(
+            product.epoch_runtime,
             active_message=error_prefix + "_runtime_active",
             active_error=error_type,
         ) as (_, quiescence),
@@ -1752,8 +1752,8 @@ class WindowsProductWorkerCrashRecovery:
         ):
             raise ValueError("Windows Worker crash stage requires exact Product")
         with (
-            windows_product_worker_quiescence(
-                product, active_message="Windows Worker crash stage has active leases"
+            windows_fenced_runtime_quiescence(
+                product.epoch_runtime, active_message="Windows Worker crash stage has active leases"
             ) as (_, quiescence),
             product.gc_gate.read_guard(),
         ):
