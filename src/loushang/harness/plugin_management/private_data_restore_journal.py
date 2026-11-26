@@ -10,23 +10,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import ClassVar, Generic, Literal, Self, TypeVar
+from typing import ClassVar, Literal, Self, TypeVar
 
-from loushang.harness.journal import (
-    JournalLoadPolicy,
-    JournalRecordCodec,
-    journal_file_lock,
-    journal_file_read_lock,
-)
-from loushang.harness.journal._path_admission import (
-    private_journal_exists,
-    require_private_journal_parent,
-)
-from loushang.harness.journal.jsonl import (
-    _externally_locked_private_records,
-    _load_unique_records,
-)
+from loushang.harness.journal import JournalRecordCodec
 
+from ._private_data_journal import _PrivateDataJournalStorage
 from ._private_data_records import (
     PrivateDataRestoreRecordWire,
     _matches_restore_source,
@@ -263,8 +251,12 @@ def validate_restore_history(
             pending = None
 
 
-class PrivateDataRestoreJournal(Generic[_EventT]):
+class PrivateDataRestoreJournal(_PrivateDataJournalStorage[_EventT]):
     """Keep exact begin/complete retries; native effects remain with Resources."""
+
+    _record_label = "restore event"
+    _journal_label = "restore"
+    _root_label = "restore Product state"
 
     def __init__(
         self,
@@ -277,22 +269,15 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
         max_events: int,
         max_bytes: int,
     ) -> None:
-        self._path = path
+        super().__init__(path, codec=codec)
+        self._label = label
+        self._max_records = max_events
+        self._max_bytes = max_bytes
         self._event_type = event_type
         self._identity_for = identity_for
-        self._label = label
-        self._max_events = max_events
-        self._max_bytes = max_bytes
-        self._journal = _externally_locked_private_records(path, record_codec=codec)
-        self._load_policy = JournalLoadPolicy(partial_tail="raise", create_lock=False)
-
-    @property
-    def path(self) -> Path:
-        return self._path
 
     def events(self) -> tuple[_EventT, ...]:
-        self._require_private_parent()
-        with journal_file_read_lock(self._path, "shared", create_lock=False):
+        with self._read_lock():
             return self._load_unlocked()
 
     def require_started(self, restore_id: str, *, error: str) -> None:
@@ -323,8 +308,7 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
         deletion_receipt_id: str,
     ) -> _EventT:
         restore_id = self._identity_for(key, backup_id, deletion_receipt_id)
-        self._require_private_parent()
-        with journal_file_lock(self._path, "exclusive"):
+        with self._write_lock():
             events = self._load_unlocked()
             if any(
                 item.deletion_receipt_id == deletion_receipt_id
@@ -345,7 +329,7 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
             )
             if existing is not None:
                 return existing
-            if len(events) >= self._max_events:
+            if len(events) >= self._max_records:
                 raise ValueError(f"{self._label} restore journal is full")
             started = self._event_type.create(
                 revision=len(events) + 1,
@@ -360,8 +344,7 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
     def complete(self, started: _EventT) -> _EventT:
         if started.phase != "started":
             raise ValueError(f"{self._label} restore start is required")
-        self._require_private_parent()
-        with journal_file_lock(self._path, "exclusive"):
+        with self._write_lock():
             events = self._load_unlocked()
             if (
                 events
@@ -369,7 +352,7 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
                 and events[-1].restore_id == started.restore_id
             ):
                 return events[-1]
-            if not events or events[-1] != started or len(events) >= self._max_events:
+            if not events or events[-1] != started or len(events) >= self._max_records:
                 raise ValueError(f"{self._label} restore start changed")
             completed = self._event_type.create(
                 revision=len(events) + 1,
@@ -385,14 +368,9 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
         self._journal.append(event)
 
     def _load_unlocked(self) -> tuple[_EventT, ...]:
-        if not self._require_safe_journal():
-            return ()
-        events = _load_unique_records(
-            self._journal, self._load_policy,
-            duplicate_message=f"{self._label} restore event repeats a field",
+        events = self._load_bounded(
+            self._read_policy, max_bytes=self._max_bytes, max_records=lambda: self._max_records
         )
-        if len(events) > self._max_events:
-            raise ValueError(f"{self._label} restore journal is full")
         validate_restore_history(
             events,
             bind_deletion_backup=False,
@@ -402,24 +380,11 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
         )
         return events
 
-    def _require_safe_journal(self) -> bool:
-        return private_journal_exists(
-            self._path,
-            message=f"{self._label} restore journal is unsafe",
-            posix_only=False,
-            max_bytes=self._max_bytes,
-        )
-
-    def _require_private_parent(self) -> None:
-        require_private_journal_parent(
-            self._path,
-            message=f"{self._label} restore Product state is not private",
-            posix_only=False,
-        )
-
-
-class PrivateDataRestoreConfirmationJournal(Generic[_ConfirmationT]):
+class PrivateDataRestoreConfirmationJournal(_PrivateDataJournalStorage[_ConfirmationT]):
     """Record one exact verified tree result per completed restore."""
+
+    _record_label = _journal_label = "restore confirmation"
+    _root_label = "restore confirmation root"
 
     def __init__(
         self,
@@ -431,21 +396,14 @@ class PrivateDataRestoreConfirmationJournal(Generic[_ConfirmationT]):
         max_records: int,
         max_bytes: int,
     ) -> None:
-        self._path = path
-        self._record_type = record_type
+        super().__init__(path, codec=codec)
         self._label = label
         self._max_records = max_records
         self._max_bytes = max_bytes
-        self._journal = _externally_locked_private_records(path, record_codec=codec)
-        self._load_policy = JournalLoadPolicy(partial_tail="raise", create_lock=False)
-
-    @property
-    def path(self) -> Path:
-        return self._path
+        self._record_type = record_type
 
     def records(self) -> tuple[_ConfirmationT, ...]:
-        self._require_private_parent()
-        with journal_file_read_lock(self._path, "shared", create_lock=False):
+        with self._read_lock():
             return self._load_unlocked()
 
     def revision_for(self, restore_id: str) -> int:
@@ -486,8 +444,7 @@ class PrivateDataRestoreConfirmationJournal(Generic[_ConfirmationT]):
     def record(self, confirmation: _ConfirmationT) -> _ConfirmationT:
         if not isinstance(confirmation, self._record_type):
             raise TypeError(f"{self._label} restore confirmation is required")
-        self._require_private_parent()
-        with journal_file_lock(self._path, "exclusive"):
+        with self._write_lock():
             records = self._load_unlocked()
             previous = self._result_for(records, confirmation.restore_id)
             if previous is not None:
@@ -512,29 +469,12 @@ class PrivateDataRestoreConfirmationJournal(Generic[_ConfirmationT]):
         )
 
     def _load_unlocked(self) -> tuple[_ConfirmationT, ...]:
-        if not private_journal_exists(
-            self._path,
-            message=f"{self._label} restore confirmation journal is unsafe",
-            posix_only=False,
-            max_bytes=self._max_bytes,
-        ):
-            return ()
-        records = _load_unique_records(
-            self._journal, self._load_policy,
-            duplicate_message=f"{self._label} restore confirmation repeats a field",
+        records = self._load_bounded(
+            self._read_policy, max_bytes=self._max_bytes, max_records=lambda: self._max_records
         )
-        if len(records) > self._max_records:
-            raise ValueError(f"{self._label} restore confirmation journal is full")
         seen: set[str] = set()
         for revision, record in enumerate(records, 1):
             if record.revision != revision or record.restore_id in seen:
                 raise ValueError(f"{self._label} restore confirmations changed")
             seen.add(record.restore_id)
         return records
-
-    def _require_private_parent(self) -> None:
-        require_private_journal_parent(
-            self._path,
-            message=f"{self._label} restore confirmation root is not private",
-            posix_only=False,
-        )

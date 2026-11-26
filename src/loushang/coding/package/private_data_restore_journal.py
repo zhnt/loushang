@@ -5,9 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.harness.journal import (
-    FunctionalJournalRecordCodec,
-)
 from loushang.harness.journal._path_admission import private_journal_path
 from loushang.harness.plugin_management.private_data_restore_journal import (
     PrivateDataRestoreEvent,
@@ -39,9 +36,7 @@ def restore_id_for(
     )
 
 
-_CODEC = FunctionalJournalRecordCodec.with_decode_error(
-    encoder=CodingArchPrivateDataRestoreEventV1.to_dict,
-    decoder=lambda value: CodingArchPrivateDataRestoreEventV1.from_dict(value),
+_CODEC = CodingArchPrivateDataRestoreEventV1._bind_journal_codec(
     message="Coding Arch restore event is invalid",
     code="coding_arch_restore_event_invalid",
 )

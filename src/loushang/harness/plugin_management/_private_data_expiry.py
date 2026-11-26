@@ -11,16 +11,6 @@ from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Protocol, Self, Ty
 from loushang.harness.journal import (
     JournalLoadPolicy,
     JournalRecordCodec,
-    journal_file_lock,
-    journal_file_read_lock,
-)
-from loushang.harness.journal._path_admission import (
-    private_journal_exists,
-    require_private_journal_parent,
-)
-from loushang.harness.journal.jsonl import (
-    _externally_locked_private_records,
-    _load_unique_records,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
@@ -28,6 +18,7 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
     decode_nullable,
 )
 
+from ._private_data_journal import _PrivateDataJournalStorage
 from ._private_data_records import (
     PRIVATE_DATA_INSTALLATION_KEY_FIELD,
     PrivateDataRecordWire,
@@ -463,7 +454,7 @@ class ExpiryJournalTransitions(Generic[_AdvanceEventT]):
     """Exact confirmation and checkpoints over the native expiry journals."""
 
     __slots__ = ()
-    _label: ClassVar[str]
+    _label: str
     _completed_phrase: ClassVar[str] = "was already completed"
 
     @property
@@ -567,23 +558,20 @@ class ExpiryJournalTransitions(Generic[_AdvanceEventT]):
 
 class PrivateDataExpiryJournal(
     ExpiryJournalTransitions[_EventT],
+    _PrivateDataJournalStorage[_EventT],
     Generic[_PlanT, _ConfirmationT, _ArchiveT, _EventT],
 ):
     """One append-only exact attempt at a time in the Product state root."""
 
-    def __init__(self, path: Path, *, codec: JournalRecordCodec[_EventT]) -> None:
-        self._path = path
-        self._journal = _externally_locked_private_records(path, record_codec=codec)
-        self._write_policy = JournalLoadPolicy(partial_tail="repair")
-        self._read_policy = JournalLoadPolicy(partial_tail="raise", create_lock=False)
+    _record_label = _journal_label = "backup expiry"
+    _root_label = "backup expiry state root"
 
-    @property
-    def path(self) -> Path:
-        return self._path
+    def __init__(self, path: Path, *, codec: JournalRecordCodec[_EventT]) -> None:
+        super().__init__(path, codec=codec)
+        self._write_policy = JournalLoadPolicy(partial_tail="repair")
 
     def events(self) -> tuple[_EventT, ...]:
-        self._require_private_parent()
-        with journal_file_read_lock(self._path, "shared", create_lock=False):
+        with self._read_lock():
             return self._load(self._read_policy)
 
     def confirm(
@@ -596,8 +584,7 @@ class PrivateDataExpiryJournal(
         confirmation = self._confirmation_factory(
             plan, actor_id=actor_id, policy_revision=policy_revision
         )
-        self._require_private_parent()
-        with journal_file_lock(self._path, "exclusive"):
+        with self._write_lock():
             self._record_confirmation(plan, confirmation)
         return confirmation
 
@@ -607,8 +594,7 @@ class PrivateDataExpiryJournal(
         confirmation: _ConfirmationT,
         archive: _ArchiveT,
     ) -> _EventT:
-        self._require_private_parent()
-        with journal_file_lock(self._path, "exclusive"):
+        with self._write_lock():
             return self._begin_current(plan, confirmation, archive)
 
     def advance(
@@ -616,8 +602,7 @@ class PrivateDataExpiryJournal(
     ) -> _EventT:
         if phase not in {"renamed", "completed"}:
             raise ValueError(f"{self._label} backup expiry transition is invalid")
-        self._require_private_parent()
-        with journal_file_lock(self._path, "exclusive"):
+        with self._write_lock():
             return self._advance_current(prior, phase)
 
     def _append(self, event: _EventT) -> None:
@@ -626,28 +611,11 @@ class PrivateDataExpiryJournal(
         self._journal.append(event)
 
     def _load(self, policy: JournalLoadPolicy) -> tuple[_EventT, ...]:
-        if not private_journal_exists(
-            self._path,
-            message=f"{self._label} backup expiry journal is unsafe",
-            posix_only=False,
-            max_bytes=self._max_bytes,
-        ):
-            return ()
-        events = _load_unique_records(
-            self._journal, policy,
-            duplicate_message=f"{self._label} backup expiry repeats a field",
+        events = self._load_bounded(
+            policy, max_bytes=self._max_bytes, max_records=lambda: self._max_records
         )
-        if len(events) > self._max_records:
-            raise ValueError(f"{self._label} backup expiry journal is full")
         validate_expiry_history(events, label=self._label)
         return events
-
-    def _require_private_parent(self) -> None:
-        require_private_journal_parent(
-            self._path,
-            message=f"{self._label} backup expiry state root is not private",
-            posix_only=False,
-        )
 
     @property
     def _confirmation_factory(self) -> Callable[..., _ConfirmationT]:

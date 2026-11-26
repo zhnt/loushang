@@ -5,9 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.harness.journal import (
-    FunctionalJournalRecordCodec,
-)
 from loushang.harness.journal._path_admission import private_journal_path
 from loushang.harness.plugin_management.private_data_restore_journal import (
     PrivateDataRestoreConfirmation,
@@ -31,9 +28,7 @@ class CodingArchPrivateDataRestoreConfirmationV1(PrivateDataRestoreConfirmation)
     _invalid_fields = "Coding Arch restore confirmation fields are invalid"
 
 
-_CODEC = FunctionalJournalRecordCodec.with_decode_error(
-    encoder=CodingArchPrivateDataRestoreConfirmationV1.to_dict,
-    decoder=lambda value: CodingArchPrivateDataRestoreConfirmationV1.from_dict(value),
+_CODEC = CodingArchPrivateDataRestoreConfirmationV1._bind_journal_codec(
     message="Coding Arch restore confirmation is invalid",
     code="coding_arch_restore_confirmation_invalid",
 )

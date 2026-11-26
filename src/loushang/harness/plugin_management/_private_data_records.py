@@ -10,6 +10,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import ClassVar, Generic, Literal, Self, TypeVar, cast
 
+from loushang.harness.journal import FunctionalJournalRecordCodec
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
     RecordSchema,
@@ -129,6 +130,17 @@ class PrivateDataRecordWire:
     @classmethod
     def from_dict(cls, value: object) -> Self:
         return cls._wire_schema.decode(cls, cls._wire_document(value))
+
+    @classmethod
+    def _bind_journal_codec(
+        cls, *, message: str, code: str
+    ) -> FunctionalJournalRecordCodec[Self]:
+        return FunctionalJournalRecordCodec.with_decode_error(
+            encoder=cls.to_dict,
+            decoder=lambda value: cls.from_dict(value),
+            message=message,
+            code=code,
+        )
 
 
 @dataclass(frozen=True, init=False, repr=False, eq=False)

@@ -10,7 +10,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.harness.journal import FunctionalJournalRecordCodec
 from loushang.harness.journal._path_admission import private_journal_path
 from loushang.harness.plugin_management._private_data_expiry import (
     PrivateDataBackupExpiryEventWire,
@@ -47,9 +46,7 @@ class CodingArchPrivateDataBackupExpiryEventV1(PrivateDataBackupExpiryEventWire)
     _invalid_fields = "Coding Arch backup expiry event fields are invalid"
 
 
-_CODEC = FunctionalJournalRecordCodec.with_decode_error(
-    encoder=CodingArchPrivateDataBackupExpiryEventV1.to_dict,
-    decoder=lambda value: CodingArchPrivateDataBackupExpiryEventV1.from_dict(value),
+_CODEC = CodingArchPrivateDataBackupExpiryEventV1._bind_journal_codec(
     message="Coding Arch backup expiry event is invalid",
     code="coding_arch_backup_expiry_record_invalid",
 )
