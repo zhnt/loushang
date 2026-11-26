@@ -36,6 +36,7 @@ from loushang.harness.worker.history._windows_recovery import (
 )
 from loushang.harness.worker.history._windows_semantic_contracts import (
     _LaunchIntentFacts,
+    find_unique_worker_attempt,
     launch_matches_intent,
     native_attempt_history_matches,
     native_attempt_identity_matches,
@@ -64,6 +65,7 @@ from loushang.harness.worker.payload._windows_stage_retirement import (
 from ._windows_worker_recovery import (
     _PARTIAL_STAGE_DEBTS,
     ReadWindowsRecoveryInventory,
+    ReadWindowsStageUnderGuard,
     _CapturePartialReview,
     _CaptureReservedReview,
 )
@@ -108,22 +110,9 @@ class _RetirementLaunchIntent(_LaunchIntentFacts, _StageCaptureIntent, Protocol)
 
 
 _ReviewT = TypeVar("_ReviewT", bound=_WindowsCompleteStageReviewMethods)
-_ReviewCo = TypeVar(
-    "_ReviewCo", bound=_WindowsCompleteStageReviewMethods, covariant=True
-)
 _ReceiptT = TypeVar("_ReceiptT", bound=_WindowsStageRetirementReceiptMethods)
 _IntentT = TypeVar("_IntentT", bound=_RetirementLaunchIntent)
 _ReviewRecordT = TypeVar("_ReviewRecordT", bound=_IntentRecord)
-
-
-class _ReviewCompleteStage(Protocol[_ReviewCo]):
-    def __call__(
-        self,
-        product: WindowsLocalWheelProductSessionOwner,
-        *,
-        attempt_id: str,
-        lease_owner_revision: int,
-    ) -> _ReviewCo: ...
 
 
 def windows_worker_stage_exists(root: int, attempt_id: str) -> bool:
@@ -168,19 +157,33 @@ def _bound_retirement_root(
             yield quiescence, root
 
 
+_StageReviewRecord = (
+    _WindowsCompleteStageReviewMethods
+    | _WindowsPartialStageReviewMethods
+    | _WindowsReservedStageReviewMethods
+    | _WindowsCrashStageReviewMethods
+)
+
+
 def _receipt_for_review(
-    receipt_type: type[_ReceiptT],
-    review: (
-        _WindowsCompleteStageReviewMethods
-        | _WindowsPartialStageReviewMethods
-        | _WindowsReservedStageReviewMethods
-        | _WindowsCrashStageReviewMethods
-    ),
+    receipt_type: type[_ReceiptT], review: _StageReviewRecord
 ) -> _ReceiptT:
     return cast(Callable[..., _ReceiptT], receipt_type)(
         attempt_id=review.attempt_id,
         review_fingerprint=review.fingerprint,
         stage_identity=review.stage_identity[:2],
+    )
+
+
+def _retirement_receipt_matches(
+    review: _StageReviewRecord,
+    receipt: _WindowsStageRetirementReceiptMethods,
+    root_intent: _WindowsStageRetirementReceiptMethods | None,
+) -> bool:
+    return (
+        receipt == root_intent
+        and receipt.review_fingerprint == review.fingerprint
+        and receipt.stage_identity == review.stage_identity[:2]
     )
 
 
@@ -227,6 +230,24 @@ def _publish_retirement_completion(
     return receipt
 
 
+def _clean_retirement_history_matches(
+    attempt: WindowsRecoveryAttemptV1,
+    intent: _LaunchIntentFacts,
+    review: _WindowsCompleteStageReviewMethods,
+) -> bool:
+    return (
+        intent.fingerprint == review.intent_fingerprint
+        and attempt.native_phase == "settled"
+        and attempt.supervisor_phase == "stopped"
+        and attempt.supervisor_process_settled is True
+        and attempt.native_revision == review.native_revision
+        and attempt.supervisor_revision == review.supervisor_revision
+        and launch_matches_intent(attempt, intent)
+        and native_matches_intent(attempt, intent)
+        and attempt.supervisor_identity_fingerprint == intent.identity_fingerprint
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class WindowsProductWorkerCompleteStageRetirement(
     Generic[_ReviewT, _ReceiptT, _IntentT]
@@ -236,7 +257,7 @@ class WindowsProductWorkerCompleteStageRetirement(
     records: WindowsWorkerRetirementRecords[_ReviewT, _ReceiptT]
     inspect_inventory: ReadWindowsRecoveryInventory[WindowsRecoveryAttemptV1]
     read_intent: Callable[[WindowsLocalWheelProductSessionOwner, str], _IntentT | None]
-    review_stage: _ReviewCompleteStage[_ReviewT]
+    review_stage: ReadWindowsStageUnderGuard[_ReviewT]
     inspection: Callable[[], WindowsStageInspection]
     error_prefix: str
 
@@ -360,34 +381,24 @@ class WindowsProductWorkerCompleteStageRetirement(
     def require_history(
         self, product: WindowsLocalWheelProductSessionOwner, review: _ReviewT
     ) -> None:
-        attempts = self.inspect_inventory(product)
-        matches = tuple(
-            item for item in attempts if item.attempt_id == review.attempt_id
+        attempt = find_unique_worker_attempt(
+            self.inspect_inventory(product), review.attempt_id
         )
         intent = self.read_intent(product, review.attempt_id)
         if (
-            len(matches) != 1
+            attempt is None
             or intent is None
-            or intent.fingerprint != review.intent_fingerprint
-            or matches[0].native_phase != "settled"
-            or matches[0].supervisor_phase != "stopped"
-            or matches[0].supervisor_process_settled is not True
-            or matches[0].observed_debts
-            not in (
+            or attempt.observed_debts not in (
                 ("payload_retained", "launch_intent_retained"),
                 ("payload_missing", "launch_intent_retained"),
             )
-            or matches[0].native_revision != review.native_revision
-            or matches[0].supervisor_revision != review.supervisor_revision
-            or not launch_matches_intent(matches[0], intent)
-            or not native_matches_intent(matches[0], intent)
-            or matches[0].supervisor_identity_fingerprint != intent.identity_fingerprint
+            or not _clean_retirement_history_matches(attempt, intent, review)
             or has_other_windows_worker_retirement_artifact(
                 product, review.attempt_id, "worker-stage"
             )
             or (
-                matches[0].payload_directory_identity is not None
-                and matches[0].payload_directory_identity != review.stage_identity[:2]
+                attempt.payload_directory_identity is not None
+                and attempt.payload_directory_identity != review.stage_identity[:2]
             )
         ):
             raise self.records.error_type(self.error_prefix + "_history_changed")
@@ -404,22 +415,11 @@ class WindowsProductWorkerCompleteStageRetirement(
         if (
             review is None
             or completed is None
-            or root_delete_intent is None
             or intent is None
-            or completed != root_delete_intent
-            or completed.review_fingerprint != review.fingerprint
-            or completed.stage_identity != review.stage_identity[:2]
+            or not _retirement_receipt_matches(review, completed, root_delete_intent)
             or intent.stage_identity != completed.stage_identity
-            or intent.fingerprint != review.intent_fingerprint
             or attempt.observed_debts != ("payload_missing", "launch_intent_retained")
-            or attempt.native_phase != "settled"
-            or attempt.supervisor_phase != "stopped"
-            or attempt.supervisor_process_settled is not True
-            or attempt.native_revision != review.native_revision
-            or attempt.supervisor_revision != review.supervisor_revision
-            or not native_matches_intent(attempt, intent)
-            or attempt.supervisor_identity_fingerprint != intent.identity_fingerprint
-            or not launch_matches_intent(attempt, intent)
+            or not _clean_retirement_history_matches(attempt, intent, review)
             or attempt.launch_stage_identity != intent.stage_identity
             or has_other_windows_worker_retirement_artifact(
                 product, attempt.attempt_id, "worker-stage"
@@ -657,9 +657,7 @@ class _NoEffectStageRetirement(Generic[_NoEffectT, _ReceiptT], ABC):
         if (
             review is None
             or completed is None
-            or completed != root_intent
-            or completed.review_fingerprint != review.fingerprint
-            or completed.stage_identity != review.stage_identity[:2]
+            or not _retirement_receipt_matches(review, completed, root_intent)
         ):
             raise self.records.error_type(self.error_prefix + "_history_unverified")
         return review, completed
@@ -703,17 +701,16 @@ class WindowsProductWorkerPartialStageRetirement(
         *,
         stage_present: bool,
     ) -> None:
-        inventory = self.inspect_inventory(product)
-        matches = tuple(
-            (item for item in inventory if item.attempt_id == review.attempt_id)
+        attempt = find_unique_worker_attempt(
+            self.inspect_inventory(product), review.attempt_id
         )
         expected_debts = _PARTIAL_STAGE_DEBTS if stage_present else _PARTIAL_RETIRED_DEBTS
         if (
-            len(matches) != 1
-            or matches[0].observed_debts != expected_debts
+            attempt is None
+            or attempt.observed_debts != expected_debts
             or (
                 stage_present
-                and matches[0].payload_directory_identity != review.stage_identity[:2]
+                and attempt.payload_directory_identity != review.stage_identity[:2]
             )
             or self.other_artifact(product, review.attempt_id)
         ):
@@ -789,15 +786,14 @@ class WindowsProductWorkerUnlaunchedStageRetirement(
         *,
         stage_present: bool,
     ) -> None:
-        inventory = self.inspect_inventory(product)
-        matches = tuple(
-            (item for item in inventory if item.attempt_id == review.attempt_id)
+        attempt = find_unique_worker_attempt(
+            self.inspect_inventory(product), review.attempt_id
         )
         intent = self.require_intent(product, review)
         if (
-            len(matches) != 1
-            or not no_effect_history_matches(matches[0], settled=True)
-            or matches[0].observed_debts
+            attempt is None
+            or not no_effect_history_matches(attempt, settled=True)
+            or attempt.observed_debts
             != (
                 (
                     "payload_retained",
@@ -809,11 +805,11 @@ class WindowsProductWorkerUnlaunchedStageRetirement(
             )
             or (
                 stage_present
-                and matches[0].payload_directory_identity != review.stage_identity[:2]
+                and attempt.payload_directory_identity != review.stage_identity[:2]
             )
-            or (not native_matches_intent(matches[0], intent))
-            or (not launch_matches_intent(matches[0], intent))
-            or (matches[0].launch_stage_identity != intent.stage_identity)
+            or (not native_matches_intent(attempt, intent))
+            or (not launch_matches_intent(attempt, intent))
+            or (attempt.launch_stage_identity != intent.stage_identity)
             or self.other_artifact(product, review.attempt_id)
         ):
             raise self.records.error_type(self.error_prefix + "_history_changed")
@@ -1049,10 +1045,7 @@ class WindowsProductWorkerCrashStageRetirement(Generic[_CrashT, _ReceiptT, _Inte
         if (
             review is None
             or receipt is None
-            or root_intent is None
-            or (receipt != root_intent)
-            or (receipt.review_fingerprint != review.fingerprint)
-            or (receipt.stage_identity != review.stage_identity[:2])
+            or not _retirement_receipt_matches(review, receipt, root_intent)
             or (attempt.payload_directory_identity is not None)
         ):
             raise ValueError("Windows Worker crash stage retirement is unverified")

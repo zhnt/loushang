@@ -35,7 +35,6 @@ _records = WindowsWorkerRetirementRecords(
     io=_receipt_io,
     error_type=CodingWindowsWorkerPartialStageRetirementError,
     start_invalid="coding_worker_partial_retirement_start_invalid",
-    root_intent_invalid="coding_worker_partial_retirement_receipt_invalid",
     receipt_invalid="coding_worker_partial_retirement_receipt_invalid",
 )
 _start_path = _records.start_path

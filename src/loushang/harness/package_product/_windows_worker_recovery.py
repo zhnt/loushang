@@ -80,6 +80,7 @@ from loushang.harness.worker.history._windows_recovery import (
 from loushang.harness.worker.history._windows_semantic_contracts import (
     _LaunchIntentFacts,
     _RecoveryFacts,
+    find_unique_worker_attempt,
     launch_matches_intent,
     native_attempt_history_matches,
     native_attempt_identity_matches,
@@ -125,6 +126,7 @@ from ._worker_windows_attempt import (
     _ReceiptJournalFactory,
     _RuntimeReview,
     capture_windows_product_worker_cleanup,
+    captured_stage_review_fields,
     inspect_windows_product_worker_recovery_inventory,
     is_attempt_id,
     is_windows_product,
@@ -726,7 +728,17 @@ class _CaptureReservedReview(Protocol[_IntentContra, _ReservedReviewCo]):
     ) -> _ReservedReviewCo: ...
 
 
-_StageReviewT = TypeVar("_StageReviewT")
+_StageReviewT = TypeVar("_StageReviewT", covariant=True)
+
+
+class ReadWindowsStageUnderGuard(Protocol[_StageReviewT]):
+    def __call__(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        attempt_id: str,
+        lease_owner_revision: int,
+    ) -> _StageReviewT: ...
 
 
 def review_windows_product_worker_stage_offline(
@@ -737,7 +749,7 @@ def review_windows_product_worker_stage_offline(
     role: str,
     error_type: type[Exception],
     error_prefix: str,
-    review: Callable[[PackageWindowsRuntimeQuiescenceV1], _StageReviewT],
+    review: ReadWindowsStageUnderGuard[_StageReviewT],
 ) -> _StageReviewT:
     """Admit one exact stage review through the existing read-only Product gate."""
     if not is_windows_product(product, product_id, os.name) or not is_attempt_id(attempt_id):
@@ -750,7 +762,11 @@ def review_windows_product_worker_stage_offline(
         ) as (_, quiescence),
         product.gc_gate.read_guard(),
     ):
-        return review(quiescence)
+        return review(
+            product,
+            attempt_id=attempt_id,
+            lease_owner_revision=quiescence.owner_revision,
+        )
 
 
 def review_windows_product_worker_complete_stage_under_guard(
@@ -765,11 +781,9 @@ def review_windows_product_worker_complete_stage_under_guard(
     error_prefix: str,
 ) -> _FullReviewT:
     product.assert_root_gc_authority_current()
-    inventory = inspect_inventory(product)
-    matches = tuple(item for item in inventory if item.attempt_id == attempt_id)
-    if len(matches) != 1:
+    attempt = find_unique_worker_attempt(inspect_inventory(product), attempt_id)
+    if attempt is None:
         raise record_type._record_error(error_prefix + "_attempt_unavailable")
-    attempt = matches[0]
     if (
         attempt.observed_debts != ("payload_retained", "launch_intent_retained")
         or attempt.native_phase != "settled"
@@ -795,11 +809,7 @@ def review_windows_product_worker_complete_stage_under_guard(
         native_revision=attempt.native_revision,
         supervisor_revision=attempt.supervisor_revision,
         entrypoint=captured.entrypoint,
-        stage_identity=captured.stage_identity,
-        directory_identities=captured.directory_identities,
-        marker_identity=captured.marker_identity,
-        executable_identity=captured.executable_identity,
-        executable_digest=captured.executable_digest,
+        **captured_stage_review_fields(captured),
     )
     product.assert_root_gc_authority_current()
     return review
@@ -818,21 +828,25 @@ def review_windows_product_worker_partial_stage(
     capture_partial: _CapturePartialReview[_PartialReviewT],
     error_prefix: str,
 ) -> _PartialReviewT:
-    def capture(quiescence: PackageWindowsRuntimeQuiescenceV1) -> _PartialReviewT:
+    def capture(
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        attempt_id: str,
+        lease_owner_revision: int,
+    ) -> _PartialReviewT:
         product.assert_root_gc_authority_current()
-        inventory = inspect_inventory(product)
-        matches = tuple(item for item in inventory if item.attempt_id == attempt_id)
+        attempt = find_unique_worker_attempt(inspect_inventory(product), attempt_id)
         if (
-            len(matches) != 1
-            or matches[0].observed_debts != _PARTIAL_STAGE_DEBTS
+            attempt is None
+            or attempt.observed_debts != _PARTIAL_STAGE_DEBTS
             or attempt_id in inspect_retirements(product)
         ):
             raise record_type._record_error(error_prefix + "_history_unverified")
         review = capture_partial(
             product,
             attempt_id=attempt_id,
-            expected_stage=matches[0].payload_directory_identity,
-            lease_owner_revision=quiescence.owner_revision,
+            expected_stage=attempt.payload_directory_identity,
+            lease_owner_revision=lease_owner_revision,
         )
         product.assert_root_gc_authority_current()
         return review
@@ -872,22 +886,21 @@ def review_windows_product_worker_no_effect_under_guard(
     history_error: str,
 ) -> _ReservedReviewT:
     product.assert_root_gc_authority_current()
-    inventory = inspect_inventory(product)
-    matches = tuple(item for item in inventory if item.attempt_id == attempt_id)
+    attempt = find_unique_worker_attempt(inspect_inventory(product), attempt_id)
     intent = read_intent(product, attempt_id)
     if (
-        len(matches) != 1
+        attempt is None
         or intent is None
         or attempt_id in inspect_retirements(product)
     ):
         raise record_type._record_error(history_error)
     record_type._require_no_effect_candidate(
-        matches[0], intent, settled=settled, history_error=history_error
+        attempt, intent, settled=settled, history_error=history_error
     )
     review = capture_reserved(
         product,
         intent=intent,
-        native_revision=matches[0].native_revision,
+        native_revision=attempt.native_revision,
         lease_owner_revision=lease_owner_revision,
     )
     product.assert_root_gc_authority_current()
@@ -1156,11 +1169,7 @@ def review_windows_product_worker_crash_stage_under_guard(
         supervisor_revision=attempt.supervisor_revision,
         native_spec_fingerprint=cast(str, identity["specFingerprint"]),
         entrypoint=captured.entrypoint,
-        stage_identity=captured.stage_identity,
-        directory_identities=captured.directory_identities,
-        marker_identity=captured.marker_identity,
-        executable_identity=captured.executable_identity,
-        executable_digest=captured.executable_digest,
+        **captured_stage_review_fields(captured),
     )
 
 

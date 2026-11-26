@@ -289,8 +289,8 @@ class WindowsWorkerRetirementRecords(Generic[_RetirementReviewT, IntentT]):
     io: WindowsPrivateReceiptIO
     error_type: type[Exception]
     start_invalid: str
-    root_intent_invalid: str
     receipt_invalid: str
+    root_intent_invalid: str | None = None
 
     def start_path(
         self, product: WindowsLocalWheelProductSessionOwner, attempt_id: str
@@ -357,7 +357,9 @@ class WindowsWorkerRetirementRecords(Generic[_RetirementReviewT, IntentT]):
             self.receipt_type,
             attempt_id,
             self.receipt_maximum_bytes,
-            self.root_intent_invalid,
+            self.receipt_invalid
+            if self.root_intent_invalid is None
+            else self.root_intent_invalid,
         )
 
     def read_receipt(
@@ -1138,6 +1140,16 @@ class CapturedWindowsWorkerStage:
     executable_digest: str
 
 
+def captured_stage_review_fields(stage: CapturedWindowsWorkerStage) -> dict[str, object]:
+    return {
+        "stage_identity": stage.stage_identity,
+        "directory_identities": stage.directory_identities,
+        "marker_identity": stage.marker_identity,
+        "executable_identity": stage.executable_identity,
+        "executable_digest": stage.executable_digest,
+    }
+
+
 class _StageCaptureIntent(LaunchIntent, Protocol):
     @property
     def stage_identity(self) -> tuple[int, int]: ...
@@ -1543,11 +1555,7 @@ def capture_windows_product_worker_reserved_stage(
             intent_fingerprint=intent.fingerprint,
             lease_owner_revision=lease_owner_revision,
             native_revision=native_revision,
-            stage_identity=stage.stage_identity,
-            directory_identities=stage.directory_identities,
-            marker_identity=stage.marker_identity,
-            executable_identity=stage.executable_identity,
-            executable_digest=stage.executable_digest,
+            **captured_stage_review_fields(stage),
             entrypoint=stage.entrypoint,
         ),
     )

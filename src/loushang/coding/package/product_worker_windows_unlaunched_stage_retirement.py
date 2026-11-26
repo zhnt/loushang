@@ -36,7 +36,6 @@ _records = WindowsWorkerRetirementRecords(
     io=_receipt_io,
     error_type=CodingWindowsWorkerUnlaunchedRetirementError,
     start_invalid="coding_worker_unlaunched_retirement_start_invalid",
-    root_intent_invalid="coding_worker_unlaunched_retirement_receipt_invalid",
     receipt_invalid="coding_worker_unlaunched_retirement_receipt_invalid",
 )
 

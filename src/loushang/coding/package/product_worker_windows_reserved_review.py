@@ -38,9 +38,6 @@ from .product_worker_windows_stage_retirement import (
 from .product_worker_windows_stage_review import FileIdentity as FileIdentity
 from .product_worker_windows_stage_review import _inspection
 
-_RESERVED_HISTORY_ERROR = "coding_worker_reserved_history_unverified"
-_UNLAUNCHED_HISTORY_ERROR = "coding_worker_unlaunched_history_unverified"
-
 
 class CodingWindowsWorkerReservedReviewError(RuntimeError):
     def __init__(self, code: str) -> None:
@@ -84,47 +81,7 @@ def _review_no_effect(
         role=role,
         error_type=CodingWindowsWorkerReservedReviewError,
         error_prefix=f"coding_worker_{role}",
-        review=lambda quiescence: _review_no_effect_under_gc_guard(
-            product,
-            attempt_id=attempt_id,
-            lease_owner_revision=quiescence.owner_revision,
-            settled=settled,
-        ),
-    )
-
-
-def _review_reserved_under_gc_guard(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    lease_owner_revision: int,
-) -> CodingWindowsWorkerReservedNoEffectReviewV1:
-    return _review_no_effect_under_gc_guard(
-        product,
-        attempt_id=attempt_id,
-        lease_owner_revision=lease_owner_revision,
-        settled=False,
-    )
-
-
-def _review_no_effect_under_gc_guard(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    lease_owner_revision: int,
-    settled: bool,
-) -> CodingWindowsWorkerReservedNoEffectReviewV1:
-    return review_windows_product_worker_no_effect_under_guard(
-        product,
-        attempt_id=attempt_id,
-        lease_owner_revision=lease_owner_revision,
-        settled=settled,
-        record_type=CodingWindowsWorkerReservedNoEffectReviewV1,
-        inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
-        read_intent=_read_intent_under_gc_guard,
-        inspect_retirements=_inspect_retirement_attempt_ids_under_gc_guard,
-        capture_reserved=_capture_reserved_stage,
-        history_error=_UNLAUNCHED_HISTORY_ERROR if settled else _RESERVED_HISTORY_ERROR,
+        review=_review_unlaunched_under_gc_guard if settled else _review_reserved_under_gc_guard,
     )
 
 
@@ -133,6 +90,26 @@ _capture_reserved_stage = partial(
     record_type=CodingWindowsWorkerReservedNoEffectReviewV1,
     inspection=_inspection,
     error_prefix="coding_worker_reserved",
+)
+
+
+_review_no_effect_under_gc_guard = partial(
+    review_windows_product_worker_no_effect_under_guard,
+    record_type=CodingWindowsWorkerReservedNoEffectReviewV1,
+    inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
+    read_intent=_read_intent_under_gc_guard,
+    inspect_retirements=_inspect_retirement_attempt_ids_under_gc_guard,
+    capture_reserved=_capture_reserved_stage,
+)
+_review_reserved_under_gc_guard = partial(
+    _review_no_effect_under_gc_guard,
+    settled=False,
+    history_error="coding_worker_reserved_history_unverified",
+)
+_review_unlaunched_under_gc_guard = partial(
+    _review_no_effect_under_gc_guard,
+    settled=True,
+    history_error="coding_worker_unlaunched_history_unverified",
 )
 
 

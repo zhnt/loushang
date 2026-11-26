@@ -68,31 +68,7 @@ def review_coding_windows_product_worker_complete_stage(
         role="stage",
         error_type=CodingWindowsWorkerStageReviewError,
         error_prefix="coding_worker_stage_review",
-        review=lambda quiescence: _review_complete_stage_under_gc_guard(
-            product,
-            attempt_id=attempt_id,
-            lease_owner_revision=quiescence.owner_revision,
-        ),
-    )
-
-
-def _review_complete_stage_under_gc_guard(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    lease_owner_revision: int,
-) -> CodingWindowsWorkerStageReviewV1:
-    """Reuse an already-held offline Package lease and Product GC gate."""
-
-    return review_windows_product_worker_complete_stage_under_guard(
-        product,
-        attempt_id=attempt_id,
-        lease_owner_revision=lease_owner_revision,
-        record_type=CodingWindowsWorkerStageReviewV1,
-        inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
-        read_intent=_read_intent_under_gc_guard,
-        capture_stage=_capture_stage_bytes,
-        error_prefix="coding_worker_stage_review",
+        review=_review_complete_stage_under_gc_guard,
     )
 
 
@@ -113,4 +89,12 @@ def _inspection() -> WindowsStageInspection:
 
 
 _capture_stage_bytes = partial(capture_windows_product_worker_stage, inspect=_inspection)
+_review_complete_stage_under_gc_guard = partial(
+    review_windows_product_worker_complete_stage_under_guard,
+    record_type=CodingWindowsWorkerStageReviewV1,
+    inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
+    read_intent=_read_intent_under_gc_guard,
+    capture_stage=_capture_stage_bytes,
+    error_prefix="coding_worker_stage_review",
+)
 CodingWindowsWorkerStageReviewV1._bind_record_schema()

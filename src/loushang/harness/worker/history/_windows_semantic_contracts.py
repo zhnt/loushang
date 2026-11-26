@@ -115,6 +115,14 @@ _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _ATTEMPT = re.compile(r"[0-9a-f]{32}\Z")
 
 
+def find_unique_worker_attempt(
+    attempts: tuple[WindowsRecoveryAttemptV1, ...], attempt_id: str
+) -> WindowsRecoveryAttemptV1 | None:
+    """Return a matching attempt only when the inventory identifies exactly one."""
+    matches = tuple(item for item in attempts if item.attempt_id == attempt_id)
+    return matches[0] if len(matches) == 1 else None
+
+
 def native_attempts_for(
     attempts: tuple[WindowsWorkerProvisioningAttemptV1, ...], attempt_id: str
 ) -> tuple[WindowsWorkerProvisioningAttemptV1, ...]:
