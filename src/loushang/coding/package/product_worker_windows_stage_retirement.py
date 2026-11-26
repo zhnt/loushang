@@ -15,6 +15,7 @@ from loushang.harness.package_product._windows_worker_retirement import (
 from loushang.harness.package_product._worker_windows_attempt import (
     WindowsWorkerRetirementRecords,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._windows_recovery import (
     _WindowsStageRetirementReceiptMethods,
 )
@@ -29,10 +30,8 @@ from .product_worker_windows_stage_review import (
 )
 
 
-class CodingWindowsWorkerStageRetirementError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWindowsWorkerStageRetirementError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

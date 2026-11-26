@@ -21,6 +21,7 @@ from loushang.harness.journal import (
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._opt_in import (
     _DIGEST as _DIGEST,
 )
@@ -41,10 +42,8 @@ from .product_worker_policy import CodingWorkerOptInV1
 _STEM = "worker-opt-in"
 
 
-class CodingWorkerOptInJournalError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerOptInJournalError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

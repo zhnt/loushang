@@ -15,6 +15,7 @@ from loushang.harness.package_product._worker_windows_attempt import (
 )
 from loushang.harness.worker.contracts import (
     WorkerBindingError,
+    WorkerOperationError,
     WorkerRuntimeBindingV1,
 )
 from loushang.harness.worker.contracts import (
@@ -53,10 +54,8 @@ _MAX_RETAINED_ATTEMPTS = 1024
 _MARKER = "worker-payload.json"
 
 
-class CodingWindowsWorkerPayloadMaterializationError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWindowsWorkerPayloadMaterializationError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

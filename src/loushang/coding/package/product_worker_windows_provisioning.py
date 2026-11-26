@@ -96,9 +96,7 @@ def inspect_coding_windows_product_worker_provisioning_attempts(
         product,
         product_id="coding",
         unavailable="Windows Worker Product recovery inventory is unavailable",
-        inspect_attempts=lambda state_root, root: (
-            inspect_windows_worker_provisioning_attempts(state_root, directory_fd=root)
-        ),
+        inspect_attempts=inspect_windows_worker_provisioning_attempts,
     )
 
 

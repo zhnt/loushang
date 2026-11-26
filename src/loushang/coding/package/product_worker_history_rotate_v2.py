@@ -9,14 +9,13 @@ from __future__ import annotations
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_worker_history_preflight_v2 import _PRODUCT_HISTORY_CUTOVER
 
 
-class CodingWorkerV2SealError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerV2SealError(WorkerOperationError):
+    pass
 
 
 def seal_coding_product_worker_v1_history_for_v2(

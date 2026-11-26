@@ -12,16 +12,15 @@ from typing import cast
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_worker_windows_orphan_review import (
     CodingWindowsWorkerOrphanRuntimeReviewV1,
 )
 
 
-class CodingWindowsWorkerCrashCleanupReviewError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWindowsWorkerCrashCleanupReviewError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

@@ -39,6 +39,7 @@ from loushang.harness.worker.capability_query import (
     CapabilityQueryWorkerAdapter,
     CapabilityWorkerAdmissionV1,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
 
 from .product_worker_capability import CodingProductWorkerCapabilityAuthority
@@ -62,10 +63,8 @@ from .product_worker_resume import CodingWorkerResumeSettlementBinding
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 
 
-class CodingWorkerSessionCompositionError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerSessionCompositionError(WorkerOperationError):
+    pass
 
 
 _WORKER_SESSION_COMPOSITION = _WorkerSessionComposition(

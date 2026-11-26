@@ -13,6 +13,7 @@ from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_worker_history_cutover_v2 import CodingWorkerProductCutoverIndexV2
 from .product_worker_history_preflight_v2 import _PRODUCT_HISTORY_CUTOVER
@@ -20,10 +21,8 @@ from .product_worker_history_prepared_v2 import CodingWorkerPreparedProductCutov
 from .product_worker_history_read_v2 import _HISTORY_PUBLICATION
 
 
-class CodingWorkerV2OwnerCommitError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerV2OwnerCommitError(WorkerOperationError):
+    pass
 
 
 def commit_coding_worker_v2_owner_under_guard(

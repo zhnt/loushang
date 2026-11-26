@@ -16,7 +16,10 @@ from loushang.harness.package_product._worker_windows_attempt import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.worker.contracts import ManagedWorkerLaunchRequestV1
+from loushang.harness.worker.contracts import (
+    ManagedWorkerLaunchRequestV1,
+    WorkerOperationError,
+)
 from loushang.harness.worker.history._windows_launch_intent_base import (
     WindowsLaunchIntentMethods,
 )
@@ -33,10 +36,8 @@ if TYPE_CHECKING:
 _MAX_BYTES = 4096
 
 
-class CodingWindowsWorkerLaunchIntentError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWindowsWorkerLaunchIntentError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

@@ -381,6 +381,7 @@ class _PayloadAttemptFactory(Protocol[_InventoryCo]):
 def inventory_windows_payload_stages(
     state_root: Path,
     *,
+    platform: str,
     directory_fd: int,
     record_type: _PayloadAttemptFactory[StageT],
     maximum_attempts: Callable[[], int],
@@ -393,6 +394,14 @@ def inventory_windows_payload_stages(
     Caller supplies an admitted pinned root. Do not certify child ACLs,
     attributes or contents: this read confers no launch/deletion authority.
     """
+    if (
+        platform != "nt"
+        or not isinstance(state_root, Path)
+        or not state_root.is_absolute()
+        or type(directory_fd) is not int
+        or directory_fd < 0
+    ):
+        raise OSError("Windows Worker payload inventory requires a pinned root")
     with WindowsPrivateDirectoryAcl() as acl:
         acl.validate(directory_fd)
         _require_inventory_visible_root(

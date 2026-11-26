@@ -31,6 +31,7 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelPolicy,
 )
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.product_activation import (
     _POSIX_QUERY_CONTAINED_PROFILE_ID,
     _WINDOWS_LPAC_PROFILE_ID,
@@ -50,10 +51,8 @@ _NATIVE_PROFILES = {
 }
 
 
-class CodingWorkerPolicySelectionError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerPolicySelectionError(WorkerOperationError):
+    pass
 
 
 class CodingWorkerNativeClosureReadError(RuntimeError):

@@ -21,6 +21,7 @@ from loushang.harness.worker.contracts import (
     WorkerLaunchIdentityV1 as WorkerLaunchIdentityV1,
 )
 from loushang.harness.worker.contracts import (
+    WorkerOperationError,
     WorkerRuntimeBindingV1,
 )
 from loushang.harness.worker.journal import (
@@ -60,10 +61,8 @@ from .product_worker_receipt import (
 from .product_worker_supervisor_journal import CodingProductWorkerSupervisorJournal
 
 
-class CodingWorkerPayloadMaterializationError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerPayloadMaterializationError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

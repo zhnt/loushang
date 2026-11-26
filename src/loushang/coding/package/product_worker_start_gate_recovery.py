@@ -20,6 +20,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
     PackageEpochRuntimeLeaseV1,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._start_gate import (
     GatedRecoveryReviewMethods,
     OrphanGatedRecoveryReviewMethods,
@@ -44,10 +45,8 @@ GatedGroupStatus = Literal[
 _ABANDONED_FAILURE_CODE = "coding_worker_host_lost"
 
 
-class CodingWorkerGatedRecoveryError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerGatedRecoveryError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

@@ -23,8 +23,7 @@ from .legacy_disabled_review import (
     CodingLegacyDisabledOnlyReviewV1,
     review_coding_first_b_disabled_only,
 )
-
-_BUILTINS = frozenset({"coding.base", "coding.lsp.default", "coding.arch.default"})
+from .legacy_installation_inventory import _BUILTINS
 
 
 class CodingLegacyDisabledOnlyAcceptanceError(RuntimeError):

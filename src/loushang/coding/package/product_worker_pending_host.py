@@ -15,6 +15,7 @@ from loushang.harness.session._worker_provider import (
 from loushang.harness.worker._ordinary_prepare import (
     _prepare_posix_native_worker,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_worker_payload import CodingProductWorkerPendingLaunchV1
 from .product_worker_provider import CodingWorkerBaseCompositionPolicyBinding
@@ -24,10 +25,8 @@ from .product_worker_resume import (
 )
 
 
-class CodingWorkerPendingHostError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerPendingHostError(WorkerOperationError):
+    pass
 
 
 _PENDING_POLICY = PendingWorkerSessionPolicy(

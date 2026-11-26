@@ -40,7 +40,10 @@ from loushang.harness.worker.capability_query import (
     CapabilityQueryWorkerAdapter,
     CapabilityWorkerAdmissionV1,
 )
-from loushang.harness.worker.contracts import ManagedWorkerLaunchRequestV1
+from loushang.harness.worker.contracts import (
+    ManagedWorkerLaunchRequestV1,
+    WorkerOperationError,
+)
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationReceiptV1,
 )
@@ -68,10 +71,8 @@ _QUERY_CORRELATION_ID = "coding-product-worker-query"
 _QUERY_CLEANUP_NOTE = "Coding Worker query C5 cleanup also failed: "
 
 
-class CodingWorkerOperatorQueryError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerOperatorQueryError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

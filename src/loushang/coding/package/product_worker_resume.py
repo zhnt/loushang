@@ -10,6 +10,7 @@ from loushang.coding.resume.activation_attempt_v2 import (
     CodingResumeEffectOwnerV1,
 )
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationCoordinator,
     ProductWorkerActivationReceiptV1,
@@ -17,10 +18,8 @@ from loushang.harness.worker.product_activation import (
 )
 
 
-class CodingWorkerResumeParentError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerResumeParentError(WorkerOperationError):
+    pass
 
 
 def _parent_failure(code: str) -> CodingWorkerResumeParentError:

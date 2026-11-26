@@ -14,7 +14,10 @@ from loushang.harness.package_product._worker_product_authority import (
     _ProductWorkerCapabilityAuthority,
 )
 from loushang.harness.worker.capability_query import CapabilityWorkerBindingV1
-from loushang.harness.worker.contracts import ManagedWorkerLaunchRequestV1
+from loushang.harness.worker.contracts import (
+    ManagedWorkerLaunchRequestV1,
+    WorkerOperationError,
+)
 from loushang.harness.worker.facet_owner import (
     CapabilityWorkerFacetOwnerPolicy,
 )
@@ -28,10 +31,8 @@ from .product_worker_receipt import (
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 
 
-class CodingWorkerCapabilityBindingError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerCapabilityBindingError(WorkerOperationError):
+    pass
 
 
 class CodingProductWorkerCapabilityAuthority(

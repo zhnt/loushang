@@ -13,6 +13,7 @@ from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._preparation import (
     PreparationHistory,
     _PreparationIntentMethods,
@@ -22,10 +23,8 @@ from .product_worker_history_preflight_v2 import _PRODUCT_HISTORY_CUTOVER
 from .product_worker_history_prepared_v2 import CodingWorkerPreparedProductCutoverV2
 
 
-class CodingWorkerV2PreparationError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerV2PreparationError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

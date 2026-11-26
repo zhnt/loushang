@@ -27,6 +27,7 @@ from loushang.harness.journal import (
     decode_jsonl,
 )
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
+from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_activation import _validate_resume_state_transition, _validate_state
 
@@ -48,10 +49,8 @@ def _canonical_json_bytes(value: object) -> bytes:
     ).encode("utf-8")
 
 
-class WorkerActivationStateJournalError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class WorkerActivationStateJournalError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

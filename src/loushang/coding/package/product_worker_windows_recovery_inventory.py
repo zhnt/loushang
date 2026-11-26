@@ -18,6 +18,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 )
 from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 from loushang.harness.worker.activation_state_journal import _StateRecord
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._windows_recovery import (
     WindowsRecoveryAdmission,
     WindowsRecoveryAttemptV1,
@@ -119,10 +120,8 @@ class CodingWindowsWorkerAttemptGcObservationV1:
     worker_backup_references: CodingWorkerBackupReferenceObservationV1
 
 
-class CodingWindowsWorkerRecoveryAdmissionError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWindowsWorkerRecoveryAdmissionError(WorkerOperationError):
+    pass
 
 
 def _current_after_verified_retirements_under_gc_guard(

@@ -19,6 +19,7 @@ from loushang.harness.session._worker_provider import (
 from loushang.harness.worker._ordinary_prepare import (
     _prepare_windows_native_worker,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._windows_product_journals import (
     WindowsActivationStateJournal,
 )
@@ -34,10 +35,8 @@ from .product_worker_windows_payload import CodingWindowsProductWorkerPendingLau
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 
 
-class CodingWindowsWorkerPendingHostError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWindowsWorkerPendingHostError(WorkerOperationError):
+    pass
 
 
 _PENDING_POLICY = PendingWorkerSessionPolicy(

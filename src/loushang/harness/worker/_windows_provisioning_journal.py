@@ -49,7 +49,7 @@ from loushang.harness.worker._native_profile_bridge import (
     _require_opaque,
     _validate_windows_journal,
 )
-from loushang.harness.worker.contracts import WorkerBindingError
+from loushang.harness.worker.contracts import WorkerBindingError, WorkerOperationError
 
 _NAME = re.compile(r"worker-native-provisioning-([0-9a-f]{32})\.jsonl\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
@@ -77,10 +77,8 @@ _UNLOCKED = replace(DURABLE_LOCKED_JOURNAL, locking=False)
 _STRICT_LOAD = JournalLoadPolicy(partial_tail="raise", create_lock=False)
 
 
-class WindowsWorkerProvisioningStateJournalError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class WindowsWorkerProvisioningStateJournalError(WorkerOperationError):
+    pass
 
 
 def _journal_file_io(name: str) -> WindowsJournalFileIO:

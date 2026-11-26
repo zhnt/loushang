@@ -913,7 +913,13 @@ class _RuntimeReview(Protocol[RuntimeCo]):
     ) -> RuntimeCo: ...
 
 
-_InventoryT = TypeVar("_InventoryT")
+_InventoryT_co = TypeVar("_InventoryT_co", covariant=True)
+
+
+class _WindowsInventoryReader(Protocol[_InventoryT_co]):
+    def __call__(
+        self, state_root: Path, /, *, directory_fd: int
+    ) -> tuple[_InventoryT_co, ...]: ...
 _RecoveryT = TypeVar("_RecoveryT", bound=WindowsRecoveryAttemptV1)
 _ReceiptT = TypeVar("_ReceiptT", bound=_ReceiptRecordMethods)
 _ReceiptCo = TypeVar("_ReceiptCo", bound=_ReceiptRecordMethods, covariant=True)
@@ -935,15 +941,15 @@ def read_windows_product_worker_attempts(
     *,
     product_id: str,
     unavailable: str,
-    inspect_attempts: Callable[[Path, int], tuple[_InventoryT, ...]],
-) -> tuple[_InventoryT, ...]:
+    inspect_attempts: _WindowsInventoryReader[_InventoryT_co],
+) -> tuple[_InventoryT_co, ...]:
     """Admit a Product inventory and read it within the original history scope."""
     if not is_windows_product(
         product, product_id, os.name, WindowsLocalWheelProductSessionOwner
     ):
         raise OSError(unavailable)
     with WindowsProductWorkerHistoryAccess(product).decision_root() as root:
-        return inspect_attempts(product.state_root, root)
+        return inspect_attempts(product.state_root, directory_fd=root)
 
 
 def inspect_windows_product_worker_recovery_inventory(

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import TypeAlias
 
 from loushang.harness.journal._rooted_io import RootedFile as RootedFile
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._publication import HistoryPublication
 from loushang.harness.worker.history._read_v2 import (
     RetainedHistoryReader,
@@ -37,10 +38,8 @@ CodingWorkerV2Replay: TypeAlias = (
 )
 
 
-class CodingWorkerV2ReadError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerV2ReadError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

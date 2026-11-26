@@ -18,6 +18,7 @@ from loushang.harness.package_product._worker_windows_attempt import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.payload._windows_stage_io import (
     inventory_windows_payload_stages,
 )
@@ -26,10 +27,8 @@ _NAME = re.compile(r"worker-payload-([0-9a-f]{32})\Z")
 _MAX_ATTEMPTS = 1024
 
 
-class CodingWindowsWorkerPayloadInventoryError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWindowsWorkerPayloadInventoryError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,9 +45,7 @@ def inspect_coding_windows_product_worker_payload_attempts(
         product,
         product_id="coding",
         unavailable="Windows Worker payload inventory requires a Product owner",
-        inspect_attempts=lambda state_root, root: inspect_windows_worker_payload_stages(
-            state_root, directory_fd=root
-        ),
+        inspect_attempts=inspect_windows_worker_payload_stages,
     )
 
 
@@ -56,16 +53,9 @@ def inspect_windows_worker_payload_stages(
     state_root: Path, *, directory_fd: int
 ) -> tuple[CodingWindowsWorkerPayloadAttemptV1, ...]:
     """Inventory names and direct directory identities without trusting content."""
-    if (
-        os.name != "nt"
-        or not isinstance(state_root, Path)
-        or not state_root.is_absolute()
-        or type(directory_fd) is not int
-        or directory_fd < 0
-    ):
-        raise OSError("Windows Worker payload inventory requires a pinned root")
     return inventory_windows_payload_stages(
         state_root,
+        platform=os.name,
         directory_fd=directory_fd,
         record_type=CodingWindowsWorkerPayloadAttemptV1,
         maximum_attempts=lambda: _MAX_ATTEMPTS,

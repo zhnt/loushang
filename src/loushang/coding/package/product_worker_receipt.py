@@ -42,6 +42,7 @@ from loushang.harness.resources.plugins.declarations import (
     PluginLocalWorkerConfiguration,
 )
 from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntime
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._receipt_store import (
     ReceiptHistory,
 )
@@ -83,10 +84,8 @@ class CodingWorkerSessionDiscoveryReadPort(ProductSessionDiscoveryReadPort, Prot
     """Product-bound resumed Session discovery, rechecked for each witness."""
 
 
-class CodingWorkerReceiptError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerReceiptError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

@@ -14,6 +14,7 @@ from loushang.harness.package_product._linux_worker_history import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._checkpoint import _CheckpointMethods
 from loushang.harness.worker.history._checkpoint_commands import (
     CheckpointCommands,
@@ -42,10 +43,8 @@ from .product_worker_history_stream_snapshot import (
 from .product_worker_history_stream_snapshot import CodingWorkerHistoryStreamSnapshotV1
 
 
-class CodingWorkerHistoryCheckpointError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerHistoryCheckpointError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

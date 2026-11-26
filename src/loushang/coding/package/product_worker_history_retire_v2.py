@@ -6,15 +6,14 @@ from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_worker_history_preflight_v2 import _PRODUCT_HISTORY_CUTOVER
 from .product_worker_history_read_v2 import _HISTORY_PUBLICATION
 
 
-class CodingWorkerV2RetirementError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerV2RetirementError(WorkerOperationError):
+    pass
 
 
 def retire_coding_worker_v2_history_under_guard(rooted: RootedFile) -> bool:

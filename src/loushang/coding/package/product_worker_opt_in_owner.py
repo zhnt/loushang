@@ -12,6 +12,7 @@ from loushang.harness.package_product._worker_product_authority import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_worker_installed_native import (
     open_coding_product_installed_worker_release_reader,
@@ -24,10 +25,8 @@ from .product_worker_opt_in import (
 from .product_worker_policy import CodingWorkerNativeClosureV1, CodingWorkerOptInV1
 
 
-class CodingWorkerProductOptInError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerProductOptInError(WorkerOperationError):
+    pass
 
 
 class CodingWorkerProductOptInOwner(

@@ -5,6 +5,7 @@ from __future__ import annotations
 from loushang.harness.package_product._windows_worker_retirement import (
     WindowsProductWorkerUnlaunchedStageRetirement,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 
 from .legacy_windows_receipt import _receipt_io
 from .product_worker_windows_launch_intent import _read_intent_under_gc_guard
@@ -21,10 +22,8 @@ from .product_worker_windows_stage_retirement import (
 from .product_worker_windows_stage_review import _inspection
 
 
-class CodingWindowsWorkerUnlaunchedRetirementError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWindowsWorkerUnlaunchedRetirementError(WorkerOperationError):
+    pass
 
 
 _records = WindowsWorkerRetirementRecords(

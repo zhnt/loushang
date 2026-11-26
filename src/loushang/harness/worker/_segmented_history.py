@@ -17,6 +17,7 @@ from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _STREAM = re.compile(r"[a-z][a-z0-9-]{1,63}\Z")
@@ -27,10 +28,8 @@ _MAX_GENERATIONS = 65536
 _MAX_DIRECTORY_ENTRIES = 131072
 
 
-class CodingWorkerHistorySegmentError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerHistorySegmentError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

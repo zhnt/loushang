@@ -24,6 +24,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     has_worker_candidate_binding,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.gated_start import WorkerNativeProcessIdentityV1
 from loushang.harness.worker.history._start_gate import (
     _DIGEST as _DIGEST,
@@ -47,10 +48,8 @@ from .product_worker_activation_state_journal import (
 _FILE_NAME = "worker-start-gates.jsonl"
 
 
-class CodingWorkerStartGateJournalError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerStartGateJournalError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

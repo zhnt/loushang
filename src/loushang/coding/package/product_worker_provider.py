@@ -20,6 +20,7 @@ from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.package_product._worker_product_authority import (
     _ProductWorkerBaseCompositionPolicyMethods,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
 
 from .product_worker_query_consumer import (
@@ -47,10 +48,8 @@ def _native_platform_for_receipt_owner(
     raise TypeError("Coding Worker Provider receipt owner is invalid")
 
 
-class CodingWorkerProviderCandidateError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerProviderCandidateError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

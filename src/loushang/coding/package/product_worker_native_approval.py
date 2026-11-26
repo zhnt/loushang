@@ -24,6 +24,7 @@ from loushang.harness.package_product._worker_history_access import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._native_approval import (
     NATIVE_APPROVAL_JOURNAL_NAME,
     NATIVE_APPROVAL_MAX_EVENTS,
@@ -36,10 +37,8 @@ from loushang.harness.worker.history._native_approval import (
 _MAX_EVENTS = NATIVE_APPROVAL_MAX_EVENTS
 
 
-class CodingWorkerNativeApprovalError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerNativeApprovalError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

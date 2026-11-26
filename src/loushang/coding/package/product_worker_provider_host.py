@@ -16,6 +16,7 @@ from loushang.harness.session._worker_provider import (
 from loushang.harness.session._worker_provider import (
     _WorkerAttemptRelease as _SessionWorkerAttemptRelease,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.facet_proxy import CapabilityWorkerReadOnlyFacetProxy
 
 from .product_worker_capability import CodingProductWorkerCapabilityAuthority
@@ -28,10 +29,8 @@ from .product_worker_receipt import CodingWorkerProductReceiptOwner
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 
 
-class CodingWorkerProviderHostError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerProviderHostError(WorkerOperationError):
+    pass
 
 
 class _WorkerAttemptRelease(_SessionWorkerAttemptRelease):

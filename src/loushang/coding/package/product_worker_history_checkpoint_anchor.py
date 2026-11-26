@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._anchor import (
     ANCHOR_NAME,
     _AnchorMethods,
@@ -13,10 +14,8 @@ from loushang.harness.worker.history._anchor import (
 )
 
 
-class CodingWorkerCheckpointAnchorError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerCheckpointAnchorError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

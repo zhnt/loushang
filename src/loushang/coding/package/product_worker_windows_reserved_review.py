@@ -20,6 +20,7 @@ from loushang.harness.package_product._worker_windows_attempt import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsReservedStageReviewMethods,
 )
@@ -36,10 +37,8 @@ from .product_worker_windows_stage_review import FileIdentity as FileIdentity
 from .product_worker_windows_stage_review import _inspection
 
 
-class CodingWindowsWorkerReservedReviewError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWindowsWorkerReservedReviewError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

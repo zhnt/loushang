@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._preview import _PreviewMethods
 
 from .product_worker_history_checkpoint import CodingWorkerHistoryCheckpointV1
@@ -16,10 +17,8 @@ from .product_worker_history_segments import (
 )
 
 
-class CodingWorkerRetirementPreviewError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerRetirementPreviewError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)
