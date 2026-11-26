@@ -30,12 +30,12 @@ from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._application_runtime import (
     FencedOrdinaryProductApplication,
     FencedProductApplicationSelection,
+    FencedProductSourceCatalogs,
     FencedSourceCatalogRoots,
     LegacyProductWorkspace,
     OrdinaryProductSessionOwner,
     bind_fenced_product_session_owner,
     capture_fenced_posix_source,
-    fenced_source_catalog_scope,
     open_fenced_product_application,
     open_fenced_product_management_state,
     require_current_product_admission,
@@ -178,6 +178,16 @@ from .source_snapshot import _source_projection
 
 CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH = 2
 CODING_PACKAGE_PRODUCT_POLICY_REVISION = "coding-product-package-policy:1"
+
+_SOURCE_CATALOGS = FencedProductSourceCatalogs(
+    legacy=CodingLegacyLocalBindingCatalog,
+    data=CodingExternalDataWheelCatalog,
+    dependency=CodingExternalDependencyWheelCatalog,
+    posix_worker=CodingExternalWorkerWheelCatalog,
+    windows_worker=CodingWindowsExternalWorkerWheelCatalog,
+    data_trust_class="local-data-only",
+    legacy_trust_classes=LEGACY_LOCAL_DATA_TRUST_CLASSES,
+)
 
 _CODING_BUILTIN_BOOTSTRAP_POLICY = _PluginBootstrapPolicy(
     product_id="coding",
@@ -364,15 +374,7 @@ class CodingFencedProductApplicationSelection(
         if roots is None:
             return False
         policy = owner.runtime_owner.product_owner.policy
-        expected_data, observed_data = (
-            CodingExternalDataWheelCatalog.for_roots(roots).project_policy_group(
-                policy, trust_class="local-data-only"
-            )
-        )
-        expected_legacy, observed_legacy = CodingLegacyLocalBindingCatalog.for_roots(
-            roots, policy_revision=policy.policy_revision
-        ).project_policy_group(policy, trust_classes=LEGACY_LOCAL_DATA_TRUST_CLASSES)
-        return expected_data == observed_data and expected_legacy == observed_legacy
+        return _SOURCE_CATALOGS.matches_cached_policy(roots, policy)
 
     def _open_workspace_selection(
         self,
@@ -598,20 +600,13 @@ def admit_coding_external_worker_wheel(
 ) -> CodingExternalWorkerWheelBindingV1:
     """Capture one inert Worker candidate; the normal Session route stays dark."""
 
-    epoch = resolve_coding_package_epoch_layout(lifecycle)
-    epoch_runtime = open_native_fenced_product_epoch(**epoch.fenced_runtime_open_kwargs())
-    with fenced_source_catalog_scope(
-        epoch_runtime,
+    return _SOURCE_CATALOGS.capture_worker(
+        source,
+        resolve_coding_package_epoch_layout(lifecycle).fenced_runtime_open_kwargs(),
         scope_id=lifecycle.scope_id,
         no_namespace="Coding Package Product root is not fenced",
-    ) as roots:
-        if isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner):
-            return CodingWindowsExternalWorkerWheelCatalog(
-                epoch_runtime=epoch_runtime, state_root=roots.state_root, **roots.identity
-            ).capture(source, admission=admission)
-        return CodingExternalWorkerWheelCatalog.for_roots(roots).capture(
-            source, admission=admission, epoch_runtime=epoch_runtime
-        )
+        admission=admission,
+    )
 
 
 def bootstrap_coding_builtin_product_plugins(
@@ -1004,28 +999,24 @@ def _compose_coding_product_source_policy(
 ) -> tuple[PackageProductLocalWheelPolicy, PosixLocalWheelProductHostInputs]:
     """Assemble the same first-party Sources without promoting a read to a writer."""
     source_root = roots.identity["source_root"]
-    windows = isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner)
-    capabilities = None
     if read_only:
         base = inspect_posix_coding_base_product_wheel(source_root)
-        if include_capabilities:
-            capabilities = inspect_posix_coding_capability_product_wheels(source_root)
+        capability_source = inspect_posix_coding_capability_product_wheels
+    elif isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner):
+        base = prepare_windows_coding_base_product_wheel(source_root)
+        capability_source = prepare_windows_coding_capability_product_wheels
     else:
-        base = (
-            prepare_windows_coding_base_product_wheel(source_root)
-            if windows
-            else prepare_posix_coding_base_product_wheel(source_root)
-        )
+        base = prepare_posix_coding_base_product_wheel(source_root)
+        capability_source = prepare_posix_coding_capability_product_wheels
+    capabilities = (
+        capability_source(source_root) if read_only and include_capabilities else None
+    )
     host = PosixLocalWheelProductHostInputs.current_host(
         max_transport_bytes=2 * 1024 * 1024
     )
     environment_fingerprint = host.environment.fingerprint
     if not read_only and include_capabilities:
-        capabilities = (
-            prepare_windows_coding_capability_product_wheels(source_root)
-            if windows
-            else prepare_posix_coding_capability_product_wheels(source_root)
-        )
+        capabilities = capability_source(source_root)
     policy_options = dict(
         project_scope_id=roots.identity["scope_id"],
         resolution_environment_fingerprint=environment_fingerprint,
@@ -1038,38 +1029,16 @@ def _compose_coding_product_source_policy(
         if capabilities is None
         else coding_builtin_product_local_wheel_policy(base, capabilities, **policy_options)
     )
-    state_root = roots.state_root
-    policy_revision = policy.policy_revision
-
-    def read_legacy_acceptance(plugin_id: str):
-        if isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner):
-            return None
-        return reopen_coding_legacy_installed_local_acceptance(
-            lifecycle, epoch_runtime, plugin_id=plugin_id, policy_revision=policy_revision
-        )
-
-    legacy = CodingLegacyLocalBindingCatalog.for_roots(
+    policy = _SOURCE_CATALOGS.extend_policy(
+        epoch_runtime,
         roots,
-        policy_revision=policy_revision,
-        acceptance_reader=read_legacy_acceptance,
+        policy,
+        read_legacy_acceptance=partial(
+            reopen_coding_legacy_installed_local_acceptance, lifecycle
+        ),
+        include_worker_candidates=include_worker_candidates,
+        read_only=read_only,
     )
-    policy = legacy.read_extend_policy(policy) if read_only else legacy.extend_policy(policy)
-    policy = CodingExternalDataWheelCatalog.for_roots(
-        roots, read_only=read_only
-    ).extend_policy(policy)
-    if isinstance(epoch_runtime, PackageProductPosixFencedRuntimeOwner):
-        policy = CodingExternalDependencyWheelCatalog.for_roots(
-            roots, read_only=read_only
-        ).extend_policy(policy)
-    if include_worker_candidates:
-        worker_catalog = (
-            CodingWindowsExternalWorkerWheelCatalog(
-                epoch_runtime=epoch_runtime, state_root=state_root, **roots.identity
-            )
-            if isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner)
-            else CodingExternalWorkerWheelCatalog.for_roots(roots, read_only=read_only)
-        )
-        policy = worker_catalog.extend_policy(policy)
     return policy, host
 
 

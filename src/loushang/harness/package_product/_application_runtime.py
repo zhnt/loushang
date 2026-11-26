@@ -14,6 +14,7 @@ from hashlib import sha256
 from pathlib import Path
 from threading import RLock
 from typing import (
+    Any,
     Generic,
     Literal,
     NamedTuple,
@@ -36,6 +37,7 @@ from loushang.harness.plugin_management.application import (
     PluginManagementProjectionV1,
     PluginManagementQueryV1,
     PluginManagementReadModelProjector,
+    PluginManagementSourceSnapshotV1,
     PluginSourceProjectionSourcePort,
 )
 from loushang.harness.plugin_management.journal_codecs import (
@@ -83,6 +85,7 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelPolicy,
+    PackageProductLocalWorkerAdmissionV1,
 )
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
@@ -95,7 +98,17 @@ from ._legacy_runtime import (
     _LegacyEpoch,
     legacy_product_fence_exists,
     matches_epoch_layout,
+    open_native_fenced_product_epoch,
     open_read_only_fenced_product,
+)
+from ._local_source_catalog import (
+    LegacyAcceptanceT,
+    WindowsRecordT,
+    _DataWheelSourceCatalog,
+    _DependencyWheelSourceCatalog,
+    _LegacyLocalSourceCatalog,
+    _PosixWorkerSourceCatalog,
+    _WindowsWorkerSourceCatalog,
 )
 from .product_local_wheel_runtime import (
     READ_ONLY_PRODUCT_JOURNAL_POLICY,
@@ -279,6 +292,122 @@ def capture_fenced_posix_source(
     runtime = PackageProductPosixFencedRuntimeOwner.open(**roots)
     with fenced_source_catalog_scope(runtime, scope_id=scope_id, no_namespace=no_namespace) as bound:
         return catalog(bound).capture(source, epoch_runtime=runtime)
+
+
+@dataclass(frozen=True, slots=True)
+class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
+    """Use the same local Source authorities for capture, replay and cache checks."""
+
+    legacy: type[_LegacyLocalSourceCatalog[Any, Any, LegacyAcceptanceT]]
+    data: type[_DataWheelSourceCatalog]
+    dependency: type[_DependencyWheelSourceCatalog]
+    posix_worker: type[_PosixWorkerSourceCatalog[WindowsRecordT]]
+    windows_worker: type[_WindowsWorkerSourceCatalog[WindowsRecordT]]
+    data_trust_class: str
+    legacy_trust_classes: frozenset[str]
+
+    def matches_cached_policy(
+        self, roots: FencedSourceCatalogRoots, policy: PackageProductLocalWheelPolicy
+    ) -> bool:
+        expected_data, observed_data = self.data.for_roots(roots).project_policy_group(
+            policy, trust_class=self.data_trust_class
+        )
+        expected_legacy, observed_legacy = self.legacy.for_roots(
+            roots, policy_revision=policy.policy_revision
+        ).project_policy_group(policy, trust_classes=self.legacy_trust_classes)
+        return expected_data == observed_data and expected_legacy == observed_legacy
+
+    def bind_management_sources(
+        self,
+        runtime: PackageProductPosixFencedRuntimeOwner,
+        desired_state: PluginDesiredStateLedger,
+        *,
+        scope_id: str,
+        owner_revision_prefix: str,
+        read_only: bool,
+    ) -> PluginSourceProjectionSourcePort:
+        roots = fenced_source_catalog_roots(
+            runtime,
+            scope_id=scope_id,
+            no_namespace="Fenced Product Source namespace is unavailable",
+            read_only=read_only,
+            require_existing_source=True,
+        )
+        return _ManagementDataSourceProjection(
+            self.data.for_roots(roots, read_only=read_only),
+            desired_state,
+            owner_revision_prefix,
+        )
+
+    def extend_policy(
+        self,
+        runtime: _FencedRuntime,
+        roots: FencedSourceCatalogRoots,
+        base: PackageProductLocalWheelPolicy,
+        *,
+        read_legacy_acceptance: Callable[..., LegacyAcceptanceT | None],
+        include_worker_candidates: bool,
+        read_only: bool,
+    ) -> PackageProductLocalWheelPolicy:
+        """Verify controlled bytes using the same order as Product Source admission."""
+        policy_revision = base.policy_revision
+
+        def acceptance_reader(plugin_id: str) -> LegacyAcceptanceT | None:
+            if isinstance(runtime, PackageProductWindowsFencedRuntimeOwner):
+                return None
+            return read_legacy_acceptance(
+                runtime, plugin_id=plugin_id, policy_revision=policy_revision
+            )
+
+        legacy = self.legacy.for_roots(
+            roots, policy_revision=policy_revision, acceptance_reader=acceptance_reader
+        )
+        policy = legacy.read_extend_policy(base) if read_only else legacy.extend_policy(base)
+        policy = self.data.for_roots(roots, read_only=read_only).extend_policy(policy)
+        if isinstance(runtime, PackageProductPosixFencedRuntimeOwner):
+            policy = self.dependency.for_roots(roots, read_only=read_only).extend_policy(policy)
+        if include_worker_candidates:
+            if isinstance(runtime, PackageProductWindowsFencedRuntimeOwner):
+                worker = self.windows_worker(
+                    epoch_runtime=runtime, state_root=roots.state_root, **roots.identity
+                )
+                return worker.extend_policy(policy)
+            return self.posix_worker.for_roots(roots, read_only=read_only).extend_policy(policy)
+        return policy
+
+    def capture_worker(
+        self,
+        source: Path,
+        roots: FencedRuntimeOpenKwargs,
+        *,
+        scope_id: str,
+        no_namespace: str,
+        admission: PackageProductLocalWorkerAdmissionV1,
+    ) -> WindowsRecordT:
+        """Capture a Worker Source using only its native fenced Catalog."""
+        runtime = open_native_fenced_product_epoch(**roots)
+        with fenced_source_catalog_scope(
+            runtime, scope_id=scope_id, no_namespace=no_namespace
+        ) as bound:
+            if isinstance(runtime, PackageProductWindowsFencedRuntimeOwner):
+                return self.windows_worker(
+                    epoch_runtime=runtime, state_root=bound.state_root, **bound.identity
+                ).capture(source, admission=admission)
+            return self.posix_worker.for_roots(bound).capture(
+                source, admission=admission, epoch_runtime=runtime
+            )
+
+
+@dataclass(frozen=True, slots=True)
+class _ManagementDataSourceProjection:
+    catalog: _DataWheelSourceCatalog
+    desired_state: PluginDesiredStateLedger
+    owner_revision_prefix: str
+
+    def snapshot(self) -> PluginManagementSourceSnapshotV1:
+        return self.catalog.project_management_source_snapshot(
+            self.desired_state, owner_revision_prefix=self.owner_revision_prefix
+        )
 
 
 class FencedProductManagementState(NamedTuple):

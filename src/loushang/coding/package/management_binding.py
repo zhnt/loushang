@@ -11,12 +11,10 @@ from typing import Literal
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._application_runtime import (
     FencedProductManagementApplication,
-    fenced_source_catalog_roots,
 )
 from loushang.harness.plugin_management import (
     PluginBackupRetentionProjectionSourcePort,
     PluginManagementApplicationPorts,
-    PluginManagementSourceSnapshotV1,
 )
 from loushang.harness.plugin_management import (
     PluginInstallationKeyV1 as PluginInstallationKeyV1,
@@ -29,6 +27,9 @@ from loushang.harness.plugin_management import (
 )
 from loushang.harness.plugin_management import (
     PluginManagementSourceRecordV1 as PluginManagementSourceRecordV1,
+)
+from loushang.harness.plugin_management.application import (
+    PluginSourceProjectionSourcePort,
 )
 from loushang.harness.plugin_management.desired_command import (
     PluginDesiredCommandAuthorityV1 as PluginDesiredCommandAuthorityV1,
@@ -71,11 +72,9 @@ from .epoch_layout import (
     resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
 )
 from .external_data_wheel import (
-    CodingExternalDataWheelCatalog,
-)
-from .external_data_wheel import (
     CodingExternalDataWheelError as CodingExternalDataWheelError,
 )
+from .product_runtime import _SOURCE_CATALOGS
 from .product_runtime import (
     open_coding_package_product_state as open_coding_package_product_state,
 )
@@ -162,17 +161,13 @@ class _ProductCliOwner(FencedProductManagementApplication):
         desired: PluginDesiredStateLedger,
         *,
         read_only: bool,
-    ) -> _ProductSources:
-        roots = fenced_source_catalog_roots(
+    ) -> PluginSourceProjectionSourcePort:
+        return _SOURCE_CATALOGS.bind_management_sources(
             runtime,
-            scope_id=self.layout.scope_id,
-            no_namespace="Fenced Product Source namespace is unavailable",
-            read_only=read_only,
-            require_existing_source=True,
-        )
-        return _ProductSources(
-            CodingExternalDataWheelCatalog.for_roots(roots, read_only=read_only),
             desired,
+            scope_id=self.layout.scope_id,
+            owner_revision_prefix="coding-product-source:",
+            read_only=read_only,
         )
 
     def _backup_retention(
@@ -181,18 +176,6 @@ class _ProductCliOwner(FencedProductManagementApplication):
         from .private_data_backup import CodingArchPrivateDataBackupReadSource
 
         return CodingArchPrivateDataBackupReadSource(self.layout, runtime)
-
-
-@dataclass(frozen=True, slots=True)
-class _ProductSources:
-    catalog: CodingExternalDataWheelCatalog
-    desired_state: PluginDesiredStateLedger
-
-    def snapshot(self) -> PluginManagementSourceSnapshotV1:
-        return self.catalog.project_management_source_snapshot(
-            self.desired_state,
-            owner_revision_prefix="coding-product-source:",
-        )
 
 
 def build_coding_fenced_product_management_cli_ports(
