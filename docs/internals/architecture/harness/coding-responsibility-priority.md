@@ -14,6 +14,14 @@ POSIX 过期执行器直接使用既有备份恢复 owner 的目录绑定、归�
 
 相对 `8837072e7`，这段完整事务收敛使 Coding 减少 42 行，Harness 增加 8 行，Hosting 与其他生产 Python 的行数差值为 0，系统净减 34 行。13 项 Linux CLI 和真实 POSIX SDK 回归通过，47 项既有阶段、故障和 Journal 验证通过。另有 20 项 Windows 合同的 Linux 回归、4 项保留投影回归和 3 项临时墓碑顺序探针通过。两个既有兼容探针随 owner 调整，永久测试断言和 PR 门禁范围沿用。原生 Windows 待验证，私有数据其余候选仍需核实。
 
+### POSIX 私有数据的只读租约
+
+Harness Package Product 的既有私有数据保管层接管只读 Epoch 的打开、状态绑定、锁内复核与关闭。备份校验、删除预览、恢复预览、恢复确认校验和过期预览共用此租约。Coding 保留工作区的 Product scope 核验、Installation 与归档的投影、原读取类名、构造字段和 slots。观察仍只申请原只读运行时和 GC 锁，在退出时保持原工作区复核与关闭次序。
+
+相对 `7be147a19`，Coding 减少 43 行至 76,259，Harness 减少 6 行至 403,878。Hosting 和其他生产 Python 分别为 14,577 与 162,754 行，差值均为 0。系统净减 49 行至 657,468，测试源码行数持平。
+
+Linux 回归 31 项通过，覆盖原 CLI 与 SDK 事务、工作区身份换代、缺失只读锁、拒绝修复部分状态、归档校验和重放。176 组父提交对照核对了租约打开、状态捕获、锁的进入与退出、异常优先级以及 SDK 关闭次序。Ruff、mypy、包级依赖事实和文档检查通过。原生 Windows 和 macOS 待验证。
+
 ## Session 构造与接管
 
 在本地候选 `2aaa1101b` 复核 SDK 直接构造、CLI 常规运行时、Hosted 新建及历史恢复、Embedded Resume。优先处理从取得 Product 工厂到未发布 Session 交接的完整链。现有 Harness Package Product 已持有选择锁、原生工厂和借用或转移规则。Harness Session 已持有构造、Catalog 维护及 Resume 提交，AppHost 已持有 Hosted Candidate 清理和执行发布。

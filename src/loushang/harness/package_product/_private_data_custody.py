@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple, Protocol, TypeVar
+from typing import TYPE_CHECKING, ClassVar, Protocol, TypeVar
 
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -14,13 +15,17 @@ from loushang.harness.workspace.paths import assert_workspace_directory_identity
 
 from ._application_runtime import private_product_state_identity
 from ._legacy_runtime import (
+    FencedRuntimeOpenKwargs,
     open_read_only_fenced_product,
     windows_fenced_runtime_quiescence,
 )
 from .product_local_wheel_runtime import bind_read_only_product_desired_state
 
 if TYPE_CHECKING:
-    from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
+    from loushang.harness.plugin_management.ledger import (
+        PluginDesiredStateLedger,
+        PluginDesiredStateSnapshotV1,
+    )
     from loushang.harness.plugin_management.package_gc_reservation import (
         PluginPackageGcReservationJournal,
     )
@@ -130,12 +135,58 @@ def windows_private_data_read_descriptor(
     product.assert_private_data_read_authority_current()
 
 
-class PosixPrivateDataReadAuthority(NamedTuple):
-    epoch: PackageProductPosixFencedRuntimeOwner
+class PosixPrivateDataReadCustody:
+    """Own a POSIX read lease and bind all observations to its acquired identity."""
+
+    __slots__ = ()
+
+    _private_data_label: ClassVar[str]
+    workspace: Path
+    workspace_identity: tuple[int, int]
+    epoch_runtime: PackageProductPosixFencedRuntimeOwner
     state_root: Path
     state_identity: tuple[int, int]
     gc_gate: PluginPackageGcReservationJournal
     desired_state: PluginDesiredStateLedger
+
+    def close(self) -> None:
+        self.epoch_runtime.close()
+
+    def assert_current(self) -> None:
+        label = self._private_data_label
+        assert_private_read_workspace(self.workspace, self.workspace_identity, label=label)
+        self.epoch_runtime.assert_current()
+        message = f"{label} read Product state changed"
+        if private_product_state_identity(self.state_root, unsafe_message=message) != self.state_identity:
+            raise ValueError(message)
+
+    @contextmanager
+    def offline(self) -> Iterator[None]:
+        """Pin existing runtime and Desired state using observation-only locks."""
+        assert_current = partial(PosixPrivateDataReadCustody.assert_current, self)
+        assert_current()
+        registry = self.epoch_runtime.registry
+        with registry.exclusive_runtime_quiescence(
+            store_id=registry.store_id, read_only=True
+        ) as quiescence:
+            if quiescence.active_runtime_lease_ids:
+                raise ValueError(
+                    f"{self._private_data_label} private-data Product runtime is active"
+                )
+            assert_current()
+            with self.gc_gate.read_guard():
+                assert_current()
+                self.desired_state.capture_read_only()
+                try:
+                    yield
+                finally:
+                    assert_current()
+
+    def _read_desired_snapshot(self) -> PluginDesiredStateSnapshotV1:
+        return self.desired_state.capture_read_only()[0]
+
+
+_PosixReaderT = TypeVar("_PosixReaderT", bound=PosixPrivateDataReadCustody)
 
 
 def assert_private_read_workspace(
@@ -146,24 +197,16 @@ def assert_private_read_workspace(
     )
 
 
-@contextmanager
-def prepare_posix_private_data_reader(
+def open_posix_private_data_reader(
     workspace: Path,
     workspace_identity: tuple[int, int],
     *,
-    authority_root: Path,
-    control_root: Path,
-    store_id: str,
-    epochs_root_name: str,
+    roots: FencedRuntimeOpenKwargs,
+    bind_owner: Callable[..., _PosixReaderT],
     label: str,
-) -> Iterator[PosixPrivateDataReadAuthority]:
-    """Open existing state and transfer the epoch after successful construction."""
-    with open_read_only_fenced_product(
-        authority_root=authority_root,
-        control_root=control_root,
-        store_id=store_id,
-        epochs_root_name=epochs_root_name,
-    ) as epoch:
+) -> _PosixReaderT:
+    """Transfer the read epoch only after the bound owner proves it is current."""
+    with open_read_only_fenced_product(**roots) as epoch:
         assert_private_read_workspace(workspace, workspace_identity, label=label)
         state_root = epoch.control_root / "product-state"
         state_identity = private_product_state_identity(
@@ -172,63 +215,14 @@ def prepare_posix_private_data_reader(
         binding = bind_read_only_product_desired_state(state_root)
         epoch.assert_current()
         assert_private_read_workspace(workspace, workspace_identity, label=label)
-        yield PosixPrivateDataReadAuthority(
-            epoch, state_root, state_identity, binding.gc_reservations, binding.desired
+        owner = bind_owner(
+            workspace=workspace,
+            workspace_identity=workspace_identity,
+            epoch_runtime=epoch,
+            state_root=state_root,
+            state_identity=state_identity,
+            gc_gate=binding.gc_reservations,
+            desired_state=binding.desired,
         )
-
-
-def assert_private_read_current(
-    epoch: PackageProductPosixFencedRuntimeOwner,
-    workspace: Path,
-    workspace_identity: tuple[int, int],
-    state_root: Path,
-    state_identity: tuple[int, int],
-    *,
-    label: str,
-) -> None:
-    assert_private_read_workspace(workspace, workspace_identity, label=label)
-    epoch.assert_current()
-    message = f"{label} read Product state changed"
-    if private_product_state_identity(state_root, unsafe_message=message) != state_identity:
-        raise ValueError(message)
-
-
-@contextmanager
-def private_data_read_fence(
-    epoch: PackageProductPosixFencedRuntimeOwner,
-    workspace: Path,
-    workspace_identity: tuple[int, int],
-    state_root: Path,
-    state_identity: tuple[int, int],
-    gc_gate: PluginPackageGcReservationJournal,
-    desired_state: PluginDesiredStateLedger,
-    *,
-    label: str,
-) -> Iterator[None]:
-    """Pin existing runtime and Desired state using observation-only locks."""
-
-    def assert_current() -> None:
-        assert_private_read_current(
-            epoch,
-            workspace,
-            workspace_identity,
-            state_root,
-            state_identity,
-            label=label,
-        )
-
-    assert_current()
-    registry = epoch.registry
-    with registry.exclusive_runtime_quiescence(
-        store_id=registry.store_id, read_only=True
-    ) as quiescence:
-        if quiescence.active_runtime_lease_ids:
-            raise ValueError(f"{label} private-data Product runtime is active")
-        assert_current()
-        with gc_gate.read_guard():
-            assert_current()
-            desired_state.capture_read_only()
-            try:
-                yield
-            finally:
-                assert_current()
+        owner.assert_current()
+        return owner

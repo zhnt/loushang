@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import (
@@ -13,14 +13,12 @@ from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._private_data_custody import (
-    assert_private_read_current,
+    PosixPrivateDataReadCustody,
     assert_private_read_workspace,
-    prepare_posix_private_data_reader,
-    private_data_read_fence,
+    open_posix_private_data_reader,
 )
 from loushang.harness.plugin_management.ledger import (
     PluginDesiredStateLedger,
-    PluginDesiredStateSnapshotV1,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
@@ -69,8 +67,10 @@ from .private_data_restore_records import CodingArchPrivateDataRestorePlanV1
 
 
 @dataclass(frozen=True, slots=True)
-class CodingArchPrivateDataReadOwner:
-    """Hold only the existing epoch, Desired ledger, and quiescence locks."""
+class CodingArchPrivateDataReadOwner(PosixPrivateDataReadCustody):
+    """Bind Coding's archive and Installation policies to the read lease."""
+
+    _private_data_label = "Coding Arch"
 
     layout: CodingPluginLifecycleStateLayout
     workspace: Path
@@ -93,27 +93,13 @@ class CodingArchPrivateDataReadOwner:
         if layout != resolve_coding_plugin_lifecycle_state_layout(workspace):
             raise ValueError("Coding Arch read Product scope changed")
         epoch_layout = resolve_coding_package_epoch_layout(layout)
-        with prepare_posix_private_data_reader(
+        return open_posix_private_data_reader(
             workspace,
             workspace_identity,
-            **epoch_layout.fenced_runtime_open_kwargs(),
+            roots=epoch_layout.fenced_runtime_open_kwargs(),
+            bind_owner=partial(cls, layout=layout),
             label="Coding Arch",
-        ) as authority:
-            owner = cls(
-                layout=layout,
-                workspace=workspace,
-                workspace_identity=workspace_identity,
-                epoch_runtime=authority.epoch,
-                state_root=authority.state_root,
-                state_identity=authority.state_identity,
-                gc_gate=authority.gc_gate,
-                desired_state=authority.desired_state,
-            )
-            owner.assert_current()
-            return owner
-
-    def close(self) -> None:
-        self.epoch_runtime.close()
+        )
 
     def verify_backup(
         self, key: PluginInstallationKeyV1, backup_id: str
@@ -170,35 +156,8 @@ class CodingArchPrivateDataReadOwner:
                 create_plan=CodingArchPrivateDataBackupExpiryPlanV1,
             )
 
-    def _read_desired_snapshot(self) -> PluginDesiredStateSnapshotV1:
-        return self.desired_state.capture_read_only()[0]
-
     def _restore_archive(self) -> _CodingArchiveRestore:
         return _archive_restore(self.layout, self.state_root, self._read_desired_snapshot)
-
-    def assert_current(self) -> None:
-        assert_private_read_current(
-            self.epoch_runtime,
-            self.workspace,
-            self.workspace_identity,
-            self.state_root,
-            self.state_identity,
-            label="Coding Arch",
-        )
-
-    def offline(self) -> AbstractContextManager[None]:
-        """Keep runtime and GC references fixed without creating lock files."""
-
-        return private_data_read_fence(
-            self.epoch_runtime,
-            self.workspace,
-            self.workspace_identity,
-            self.state_root,
-            self.state_identity,
-            self.gc_gate,
-            self.desired_state,
-            label="Coding Arch",
-        )
 
 
 __all__ = ["CodingArchPrivateDataReadOwner"]

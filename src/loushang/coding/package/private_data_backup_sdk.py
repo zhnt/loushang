@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -254,13 +254,11 @@ class CodingArchPrivateDataBackupClientV1:
             workspace=self.workspace,
             workspace_identity=self.workspace_identity,
         )
-        try:
-            yield reader
-        finally:
+        with closing(reader):
             try:
-                self._assert_workspace_identity()
+                yield reader
             finally:
-                reader.close()
+                self._assert_workspace_identity()
 
     @contextmanager
     def _product(self) -> Iterator[PosixLocalWheelProductSessionOwner]:
