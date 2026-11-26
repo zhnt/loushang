@@ -15,9 +15,6 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner as PackageProductPosixFencedRuntimeOwner,
 )
 
-from .epoch_layout import (
-    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
-)
 from .legacy_removed_acceptance import (
     CodingLegacyRemovedAcceptanceV1,
 )
@@ -27,9 +24,6 @@ from .legacy_removed_acceptance import (
 from .legacy_review import (
     _reviewed_disabled_ids,
     shared_coding_legacy_builtin_removal_operation_id,
-)
-from .product_runtime import (
-    _CODING_BUILTIN_BOOTSTRAP_POLICY as _CODING_BUILTIN_BOOTSTRAP_POLICY,
 )
 from .product_runtime import (
     _adopt_coding_reviewed_plugins,

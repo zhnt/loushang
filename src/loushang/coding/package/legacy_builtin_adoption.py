@@ -14,9 +14,6 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner as PackageProductWindowsFencedRuntimeOwner,
 )
 
-from .epoch_layout import (
-    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
-)
 from .legacy_builtin_acceptance import (
     CodingLegacyBuiltinOnlyAcceptanceV1,
 )
@@ -24,9 +21,6 @@ from .legacy_builtin_acceptance import (
     accept_coding_first_b_builtin_only as accept_coding_first_b_builtin_only,
 )
 from .legacy_review import _reviewed_local_builtin_choices
-from .product_runtime import (
-    _CODING_BUILTIN_BOOTSTRAP_POLICY as _CODING_BUILTIN_BOOTSTRAP_POLICY,
-)
 from .product_runtime import (
     _adopt_coding_reviewed_plugins,
 )

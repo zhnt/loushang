@@ -22,15 +22,9 @@ from .legacy_installation_inventory import (
 from .legacy_installation_inventory import (
     CodingLegacyInventoryError as CodingLegacyInventoryError,
 )
-from .legacy_installation_inventory import (
-    read_coding_legacy_installation_inventory as read_coding_legacy_installation_inventory,
-)
 from .legacy_local_wheel import (
     CodingLegacyLocalWheelCandidateV1,
     _new_wheel_candidate,
-)
-from .legacy_local_wheel import (
-    reacquire_coding_legacy_local_plugin_wheel as reacquire_coding_legacy_local_plugin_wheel,
 )
 
 

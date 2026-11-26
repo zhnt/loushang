@@ -3,13 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from hashlib import sha256 as sha256
 from typing import Literal
 
 from loushang.foundation.json import _unique_json_object_hook
-from loushang.harness.journal import (
-    JournalCodecError as JournalCodecError,
-)
 from loushang.harness.journal import (
     JournalRecordCodec,
 )
@@ -21,9 +17,6 @@ from loushang.harness.package_product._legacy_local_migration import (
 )
 from loushang.harness.package_product._local_source_catalog import (
     _LegacyLocalSourceCatalog,
-)
-from loushang.harness.resources.packages.plugin_lifecycle.records import (
-    canonical_json_bytes as canonical_json_bytes,
 )
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     LEGACY_SOURCE_WHEEL_FILENAME,

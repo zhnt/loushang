@@ -1603,6 +1603,19 @@ class LegacyLocalAdoptionBinding(Generic[_AcceptedT]):
     reviewed_choices: Callable[[_AcceptedT], ReviewedPluginChoices]
     bootstrap_policy: _PluginBootstrapPolicy
 
+    def replay_installation(
+        self,
+        application: FencedOrdinaryProductApplication,
+        *,
+        scope_id: str,
+        enable: bool,
+        resource_kind: _LegacyResourceKind | None,
+    ) -> _LegacyLocalInstallationResult:
+        return self.install_policy.replay(
+            application, reopen_acceptance=self.read_acceptance, scope_id=scope_id,
+            plugin_id=self.plugin_id, enable=enable, resource_kind=resource_kind,
+        )
+
 
 def adopt_legacy_local_data(
     binding: LegacyLocalAdoptionBinding[_AcceptedT],
@@ -1667,10 +1680,7 @@ def adopt_legacy_local_data(
             if not first_acceptance:
                 require_live_source(epoch)
             bind_source(epoch)
-    replay = partial(
-        binding.install_policy.replay, reopen_acceptance=binding.read_acceptance, scope_id=scope_id,
-        plugin_id=binding.plugin_id,
-    )
+    replay = partial(binding.replay_installation, scope_id=scope_id)
     installation = replay(open_application(), enable=False, resource_kind=None)
     enablement = (
         replay(open_application(), enable=True, resource_kind=resource_kind)

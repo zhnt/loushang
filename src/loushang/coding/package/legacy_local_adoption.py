@@ -26,14 +26,12 @@ from .legacy_local_acceptance import (
     accept_coding_legacy_installed_local_review,
     reopen_coding_legacy_installed_local_acceptance,
 )
-from .legacy_local_adoption_read import (
-    _legacy_local_adoption_binding,
-    coding_legacy_local_data_adoption_settled,
-)
+from .legacy_local_adoption_read import coding_legacy_local_data_adoption_settled
 from .legacy_local_binding_owner import bind_coding_accepted_legacy_local_source
 from .legacy_local_installation import (
     CodingLegacyLocalEnablementReceiptV1,
     CodingLegacyLocalInstallReceiptV1,
+    _legacy_local_adoption_binding,
 )
 from .legacy_removed_acceptance import read_coding_first_b_removed_local_acceptance
 from .legacy_removed_adoption import adopt_coding_first_b_removed_local
