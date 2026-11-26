@@ -157,10 +157,19 @@ def test_unlaunched_retirement_replays_after_root_deletion(
         retained[path] = raw
         writes.append(path)
 
+    def read(
+        path: Path, *, maximum_bytes: int, allow_unpublished_stage: bool
+    ) -> bytes | None:
+        assert allow_unpublished_stage
+        raw = retained.get(path)
+        assert raw is None or len(raw) <= maximum_bytes
+        return raw
+
     operations = replace(
         retirement._operations,
-        records=replace(records, read_bytes=lambda path, _limit: retained.get(path)),
-        io=SimpleNamespace(write_private_receipt=publish),
+        records=replace(
+            records, io=SimpleNamespace(read_private_receipt=read, write_private_receipt=publish)
+        ),
         inspect_inventory=lambda _product: (attempt,),
         read_intent=lambda *_: intent,
         entry_product_id=None,

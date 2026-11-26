@@ -8,7 +8,6 @@ member deletion is resumed from that review and never broadens its file set.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 
 from loushang.harness.package_product._windows_worker_retirement import (
     WindowsProductWorkerCompleteStageRetirement,
@@ -25,7 +24,7 @@ from loushang.harness.worker.history._windows_recovery import (
     _WindowsStageRetirementReceiptMethods,
 )
 
-from .legacy_windows_receipt import _receipt_io, read_windows_private_receipt
+from .legacy_windows_receipt import _receipt_io
 from .product_worker_windows_launch_intent import _read_intent_under_gc_guard
 from .product_worker_windows_recovery_inventory import (
     _inspect_windows_worker_recovery_inventory_under_gc_guard,
@@ -66,17 +65,11 @@ CodingWindowsWorkerStageRetirementReceiptV1._wire_schema = RecordSchema.for_data
 )
 
 
-def _read_retirement_bytes(path: Path, maximum_bytes: int) -> bytes | None:
-    return read_windows_private_receipt(
-        path, maximum_bytes=maximum_bytes, allow_unpublished_stage=True
-    )
-
-
 _records = WindowsWorkerRetirementRecords(
     stem="worker-stage",
     review_type=CodingWindowsWorkerStageReviewV1,
     receipt_type=CodingWindowsWorkerStageRetirementReceiptV1,
-    read_bytes=_read_retirement_bytes,
+    io=_receipt_io,
     error_type=CodingWindowsWorkerStageRetirementError,
     start_invalid="coding_worker_stage_retirement_start_invalid",
     root_intent_invalid="coding_worker_stage_retirement_root_intent_invalid",
@@ -95,7 +88,6 @@ __all__ = [
 
 _operations = WindowsProductWorkerCompleteStageRetirement(
     records=_records,
-    io=_receipt_io,
     inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
     read_intent=_read_intent_under_gc_guard,
     review_stage=_review_complete_stage_under_gc_guard,

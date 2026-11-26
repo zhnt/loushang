@@ -17,7 +17,6 @@ from .product_worker_windows_recovery_inventory import (
 from .product_worker_windows_stage_retirement import (
     CodingWindowsWorkerStageRetirementReceiptV1,
     WindowsWorkerRetirementRecords,
-    _read_retirement_bytes,
     _retirement,
 )
 from .product_worker_windows_stage_review import _inspection
@@ -33,7 +32,7 @@ _records = WindowsWorkerRetirementRecords(
     stem="worker-partial-stage",
     review_type=CodingWindowsWorkerPartialStageReviewV1,
     receipt_type=CodingWindowsWorkerStageRetirementReceiptV1,
-    read_bytes=_read_retirement_bytes,
+    io=_receipt_io,
     error_type=CodingWindowsWorkerPartialStageRetirementError,
     start_invalid="coding_worker_partial_retirement_start_invalid",
     root_intent_invalid="coding_worker_partial_retirement_receipt_invalid",
@@ -54,7 +53,6 @@ __all__ = [
 
 _operations = WindowsProductWorkerPartialStageRetirement(
     records=_records,
-    io=_receipt_io,
     inspection=_inspection,
     inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
     capture_partial=_review_partial_tree,

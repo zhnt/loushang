@@ -18,7 +18,6 @@ from .product_worker_windows_reserved_review import (
 from .product_worker_windows_stage_retirement import (
     CodingWindowsWorkerStageRetirementReceiptV1,
     WindowsWorkerRetirementRecords,
-    _read_retirement_bytes,
     _retirement,
 )
 from .product_worker_windows_stage_review import _inspection
@@ -34,7 +33,7 @@ _records = WindowsWorkerRetirementRecords(
     stem="worker-unlaunched-stage",
     review_type=CodingWindowsWorkerReservedNoEffectReviewV1,
     receipt_type=CodingWindowsWorkerStageRetirementReceiptV1,
-    read_bytes=_read_retirement_bytes,
+    io=_receipt_io,
     error_type=CodingWindowsWorkerUnlaunchedRetirementError,
     start_invalid="coding_worker_unlaunched_retirement_start_invalid",
     root_intent_invalid="coding_worker_unlaunched_retirement_receipt_invalid",
@@ -55,7 +54,6 @@ __all__ = [
 
 _operations = WindowsProductWorkerUnlaunchedStageRetirement(
     records=_records,
-    io=_receipt_io,
     inspection=_inspection,
     inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
     read_intent=_read_intent_under_gc_guard,

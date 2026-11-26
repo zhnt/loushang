@@ -24,7 +24,6 @@ from .product_worker_windows_provisioning import (
 from .product_worker_windows_stage_retirement import (
     CodingWindowsWorkerStageRetirementReceiptV1,
     WindowsWorkerRetirementRecords,
-    _read_retirement_bytes,
     _remove_remaining_stage,
 )
 from .product_worker_windows_stage_review import _inspection
@@ -48,7 +47,7 @@ _records = WindowsWorkerRetirementRecords(
     stem="worker-crash-stage",
     review_type=CodingWindowsWorkerCrashStageReviewV1,
     receipt_type=CodingWindowsWorkerStageRetirementReceiptV1,
-    read_bytes=_read_retirement_bytes,
+    io=_receipt_io,
     error_type=ValueError,
     start_invalid="Windows Worker crash stage start changed",
     root_intent_invalid="Windows Worker crash stage root intent changed",
@@ -67,7 +66,6 @@ __all__ = ["retire_coding_windows_product_worker_crash_stage"]
 
 _operations = WindowsProductWorkerCrashStageRetirement(
     records=_records,
-    io=_receipt_io,
     inspection=_inspection,
     review_stage=_review_crash_stage_under_gc_guard,
     review_runtime=_review_under_gc_guard,

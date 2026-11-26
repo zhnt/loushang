@@ -16,9 +16,6 @@ from functools import partial
 from pathlib import Path
 from typing import ClassVar, Generic, Protocol, TypeVar, cast
 
-from loushang.harness.resources.packages._private_receipts_windows import (
-    WindowsPrivateReceiptIO,
-)
 from loushang.harness.resources.packages.plugin_lifecycle.windows_lease_registry import (
     PackageWindowsRuntimeQuiescenceV1,
 )
@@ -188,7 +185,6 @@ def _receipt_for_review(
 
 def _require_empty_stage_delete_intent(
     records: WindowsWorkerRetirementRecords[_ReviewRecordT, _ReceiptT],
-    io: WindowsPrivateReceiptIO,
     product: WindowsLocalWheelProductSessionOwner,
     stage: int | None,
     attempt_id: str,
@@ -207,14 +203,12 @@ def _require_empty_stage_delete_intent(
         receipt,
         path=lambda: intent_path or records.root_intent_path(product, attempt_id),
         read=read_intent or (lambda: records.read_root_intent(product, attempt_id)),
-        write=io.write_private_receipt,
         changed_message=error_prefix + "_root_intent_changed",
     )
 
 
 def _publish_retirement_completion(
     records: WindowsWorkerRetirementRecords[_ReviewRecordT, _ReceiptT],
-    io: WindowsPrivateReceiptIO,
     product: WindowsLocalWheelProductSessionOwner,
     root: int,
     start: _ReviewRecordT,
@@ -227,12 +221,7 @@ def _publish_retirement_completion(
     if windows_worker_stage_exists(root, start.attempt_id):
         raise stage_error(stage_retained)
     records.publish_receipt(
-        product,
-        start,
-        receipt,
-        write=io.write_private_receipt,
-        read=records.read_receipt,
-        changed_message=publication_changed,
+        product, start, receipt, changed_message=publication_changed,
     )
     return receipt
 
@@ -244,7 +233,6 @@ class WindowsProductWorkerCompleteStageRetirement(
     """One fixed command over actual existing owners; no stage callbacks."""
 
     records: WindowsWorkerRetirementRecords[_ReviewT, _ReceiptT]
-    io: WindowsPrivateReceiptIO
     inspect_inventory: ReadWindowsRecoveryInventory[WindowsRecoveryAttemptV1]
     read_intent: Callable[[WindowsLocalWheelProductSessionOwner, str], _IntentT | None]
     review_stage: _ReviewCompleteStage[_ReviewT]
@@ -321,14 +309,8 @@ class WindowsProductWorkerCompleteStageRetirement(
                     attempt_id=expected_review.attempt_id,
                     lease_owner_revision=quiescence.owner_revision,
                 )
-                if current != expected_review:
-                    raise self.records.error_type(
-                        self.error_prefix + "_review_stale"
-                    )
                 self.records.publish_start(
-                    self.records.start_path(product, expected_review.attempt_id),
-                    expected_review,
-                    write=self.io.write_private_receipt,
+                    product, expected_review, current, stale=self.error_prefix + "_review_stale",
                 )
                 start = self.records.read_start(product, expected_review.attempt_id)
             if start != expected_review:
@@ -365,7 +347,6 @@ class WindowsProductWorkerCompleteStageRetirement(
             self.remove_remaining(product, root, start, intent, receipt)
             return _publish_retirement_completion(
                 self.records,
-                self.io,
                 product,
                 root,
                 start,
@@ -459,7 +440,6 @@ class WindowsProductWorkerCompleteStageRetirement(
         with self.physical().complete(root, review, intent) as stage:
             _require_empty_stage_delete_intent(
                 self.records,
-                self.io,
                 product,
                 stage,
                 review.attempt_id,
@@ -560,7 +540,6 @@ class _NoEffectStageRetirement(Generic[_NoEffectT, _ReceiptT], ABC):
     """Hold the retirement transaction for stages that never started an effect."""
 
     records: WindowsWorkerRetirementRecords[_NoEffectT, _ReceiptT]
-    io: WindowsPrivateReceiptIO
     inspection: Callable[[], WindowsStageInspection]
     error_prefix: str
     entry_product_id: str | None = None
@@ -644,12 +623,8 @@ class _NoEffectStageRetirement(Generic[_NoEffectT, _ReceiptT], ABC):
                     expected_review,
                     lease_owner_revision=quiescence.owner_revision,
                 )
-                if current != expected_review:
-                    raise self.records.error_type(self.error_prefix + "_review_stale")
                 self.records.publish_start(
-                    self.records.start_path(product, attempt_id),
-                    expected_review,
-                    write=self.io.write_private_receipt,
+                    product, expected_review, current, stale=self.error_prefix + "_review_stale",
                 )
                 start = self.read_start(product, attempt_id)
             if start != expected_review:
@@ -674,7 +649,6 @@ class _NoEffectStageRetirement(Generic[_NoEffectT, _ReceiptT], ABC):
             remove()
             return _publish_retirement_completion(
                 self.records,
-                self.io,
                 product,
                 root,
                 start,
@@ -778,7 +752,7 @@ class WindowsProductWorkerPartialStageRetirement(
             self.physical(), self.records.error_type, self.error_prefix
         ).partial(root, review) as stage:
             _require_empty_stage_delete_intent(
-                self.records, self.io, product, stage, review.attempt_id, receipt, self.error_prefix
+                self.records, product, stage, review.attempt_id, receipt, self.error_prefix
             )
 
 
@@ -893,7 +867,7 @@ class WindowsProductWorkerUnlaunchedStageRetirement(
     ) -> None:
         with self.physical().complete(root, review, intent) as stage:
             _require_empty_stage_delete_intent(
-                self.records, self.io, product, stage, review.attempt_id, receipt, self.error_prefix
+                self.records, product, stage, review.attempt_id, receipt, self.error_prefix
             )
 
     def start_path(
@@ -913,7 +887,6 @@ class WindowsProductWorkerUnlaunchedStageRetirement(
 @dataclass(frozen=True, slots=True)
 class WindowsProductWorkerCrashStageRetirement(Generic[_CrashT, _ReceiptT, _IntentT]):
     records: WindowsWorkerRetirementRecords[_CrashT, _ReceiptT]
-    io: WindowsPrivateReceiptIO
     review_stage: _ReviewCrashStage[_CrashT]
     review_runtime: _RuntimeReview[_WindowsOrphanRuntimeReviewMethods]
     inspect_native: Callable[
@@ -950,12 +923,9 @@ class WindowsProductWorkerCrashStageRetirement(Generic[_CrashT, _ReceiptT, _Inte
                     attempt_id=expected_review.attempt_id,
                     quiescence=quiescence,
                 )
-                if current != expected_review:
-                    raise ValueError("Windows Worker crash stage review is stale")
                 self.records.publish_start(
-                    self.records.start_path(product, expected_review.attempt_id),
-                    expected_review,
-                    write=self.io.write_private_receipt,
+                    product, expected_review, current,
+                    stale="Windows Worker crash stage review is stale",
                 )
                 start = self.records.read_start(product, expected_review.attempt_id)
             if start != expected_review:
@@ -994,7 +964,6 @@ class WindowsProductWorkerCrashStageRetirement(Generic[_CrashT, _ReceiptT, _Inte
             )
             return _publish_retirement_completion(
                 self.records,
-                self.io,
                 product,
                 root,
                 start,
