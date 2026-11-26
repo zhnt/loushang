@@ -35,7 +35,6 @@ from loushang.harness.package_product import _legacy_runtime
 from loushang.harness.plugin_management import (
     PluginDesiredStateLedger,
     PluginEnablementCompatibilityProjectionV1,
-    PluginEnablementCompatibilityProjector,
     PluginEnablementMigrationCoordinator,
     PluginEnablementMigrationRequestV1,
     PluginEnablementMigrationSnapshotV1,
@@ -267,12 +266,6 @@ class CodingPluginLifecycleStateLayout:
     @property
     def package_gc_reservations(self) -> Path:
         return self.root / "package-gc-reservations.jsonl"
-
-
-@dataclass(frozen=True, slots=True)
-class _CodingPluginEnablementStateCapture:
-    desired_raw: str
-    migration_raw: str
 
 
 def _startup_lease_path(
@@ -675,7 +668,7 @@ def _assemble_legacy_plugin_management(
 def project_coding_plugin_enablement_compatibility(
     layout: CodingPluginLifecycleStateLayout,
     *,
-    _capture: _CodingPluginEnablementStateCapture | None = None,
+    _capture: _enablement_capture._EnablementCapture | None = None,
 ) -> tuple[PluginEnablementCompatibilityProjectionV1, frozenset[str]]:
     """Read Coding's derived downgrade view without exposing owner stores."""
 
@@ -686,26 +679,11 @@ def project_coding_plugin_enablement_compatibility(
         if _capture is not None
         else _capture_existing_plugin_enablement_state(layout)
     ) as captured:
-        if captured is None:
-            empty = PluginEnablementCompatibilityProjectionV1(
-                desired_inventory_revision=0,
-                migration_journal_revision=0,
-                disabled_plugin_ids=(),
-            )
-            return empty, frozenset()
-        desired = decode_plugin_desired_state_snapshot(
-            captured.desired_raw,
-            path=layout.desired_state,
-            gc_gate=PluginPackageGcReservationJournal(layout.package_gc_reservations),
-        )
-        return PluginEnablementCompatibilityProjector.from_snapshots(
-            desired,
-            decode_plugin_enablement_migration_snapshots(
-                captured.migration_raw, path=layout.enablement_migration
-            ),
+        return _enablement_capture.project_captured_plugin_enablement(
+            layout,
+            captured,
             product_id=CODING_PRODUCT_ID,
             installation_scope=_MEMBERSHIP_INSTALLATION_SCOPE,
-            scope_id=layout.scope_id,
         )
 
 
@@ -729,11 +707,10 @@ def package_revision_ref(
 @contextmanager
 def _capture_existing_plugin_enablement_state(
     layout: CodingPluginLifecycleStateLayout,
-) -> Iterator[_CodingPluginEnablementStateCapture | None]:
+) -> Iterator[_enablement_capture._EnablementCapture | None]:
     with _enablement_capture._capture_existing_plugin_enablement_state(
         layout,
         error_factory=_private_state_read_error,
-        capture_factory=_CodingPluginEnablementStateCapture,
     ) as captured:
         yield captured
 

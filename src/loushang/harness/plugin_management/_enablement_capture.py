@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, TypeVar
+from typing import Literal, Protocol
 
 from loushang.harness.journal import journal_file_lock_at, read_journal_file_at
 from loushang.harness.journal.jsonl import _read_private_regular_text_at
@@ -20,6 +21,14 @@ from loushang.harness.resources.packages._private_directory import (
     _supports_portable_private_state_io,
 )
 
+from .enablement_migration import (
+    PluginEnablementCompatibilityProjectionV1,
+    PluginEnablementCompatibilityProjector,
+    decode_plugin_enablement_migration_snapshots,
+)
+from .ledger import decode_plugin_desired_state_snapshot
+from .package_gc_reservation import PluginPackageGcReservationJournal
+
 
 class _EnablementCaptureLayout(Protocol):
     @property
@@ -32,9 +41,42 @@ class _EnablementCaptureLayout(Protocol):
     def desired_state(self) -> Path: ...
     @property
     def enablement_migration(self) -> Path: ...
+    @property
+    def scope_id(self) -> str: ...
+    @property
+    def package_gc_reservations(self) -> Path: ...
 
 
-CaptureT = TypeVar("CaptureT")
+@dataclass(frozen=True, slots=True)
+class _EnablementCapture:
+    desired_raw: str
+    migration_raw: str
+
+
+def project_captured_plugin_enablement(
+    layout: _EnablementCaptureLayout,
+    capture: _EnablementCapture | None,
+    *,
+    product_id: str,
+    installation_scope: Literal["process", "tenant", "workspace"],
+) -> tuple[PluginEnablementCompatibilityProjectionV1, frozenset[str]]:
+    """Replay only the committed records from one already-authorized capture."""
+    if capture is None:
+        return PluginEnablementCompatibilityProjectionV1(0, 0, ()), frozenset()
+    desired = decode_plugin_desired_state_snapshot(
+        capture.desired_raw,
+        path=layout.desired_state,
+        gc_gate=PluginPackageGcReservationJournal(layout.package_gc_reservations),
+    )
+    return PluginEnablementCompatibilityProjector.from_snapshots(
+        desired,
+        decode_plugin_enablement_migration_snapshots(
+            capture.migration_raw, path=layout.enablement_migration
+        ),
+        product_id=product_id,
+        installation_scope=installation_scope,
+        scope_id=layout.scope_id,
+    )
 
 
 def _plugin_enablement_capture_lock_names(
@@ -71,14 +113,13 @@ def _capture_existing_plugin_enablement_state(
     layout: _EnablementCaptureLayout,
     *,
     error_factory: _PrivateStateErrorFactory,
-    capture_factory: Callable[[str, str], CaptureT],
-) -> Iterator[CaptureT | None]:
+) -> Iterator[_EnablementCapture | None]:
     """Pin one private root and capture compatibility ledgers beneath it."""
 
     if not _supports_descriptor_relative_private_state_io():
         if _supports_portable_private_state_io():
             with _capture_existing_plugin_enablement_state_portable(
-                layout, error_factory=error_factory, capture_factory=capture_factory
+                layout, error_factory=error_factory
             ) as capture:
                 yield capture
             return
@@ -109,7 +150,7 @@ def _capture_existing_plugin_enablement_state(
                         create=True,
                     )
                 )
-            yield capture_factory(
+            yield _EnablementCapture(
                 _read_private_state_file(
                     descriptor,
                     layout.desired_state.name,
@@ -130,8 +171,7 @@ def _capture_existing_plugin_enablement_state_portable(
     layout: _EnablementCaptureLayout,
     *,
     error_factory: _PrivateStateErrorFactory,
-    capture_factory: Callable[[str, str], CaptureT],
-) -> Iterator[CaptureT | None]:
+) -> Iterator[_EnablementCapture | None]:
     """Capture through lock and journal children rooted at one Windows handle."""
 
     directory_chain = _capture_existing_private_directory_chain(
@@ -164,7 +204,7 @@ def _capture_existing_plugin_enablement_state_portable(
                 _assert_private_directory_chain_stable(
                     directory_chain, error_factory=error_factory
                 )
-                capture = capture_factory(
+                capture = _EnablementCapture(
                     read_journal_file_at(
                         descriptor,
                         layout.desired_state.name,

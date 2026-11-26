@@ -113,6 +113,14 @@ Hosted 前台控制承接启动请求的一次性接收、可执行文件与工�
 
 Linux 上 165 项定向回归通过，覆盖选择分页、启动和 trace、冷创建、关闭恢复、批量停止、完整请求复核及 Hosted 前台清理。Ruff、mypy、依赖事实和文档检查通过。原生 Windows、macOS 和已安装终端的独立验收未执行。
 
+### 旧版启用状态的捕获与发布
+
+Harness Plugin Management 从同一次受锁捕获读取 Desired State 和 Migration Journal，直接使用现有投影器。Harness Config 的原注册表协调读取、投影、解锁、合并发布和延迟通知。Coding 提供生命周期布局、产品范围、名义 writer 和错误转换。读取侧沿用尾部记录处理、GC 身份校验和两平台现有根句柄保管，写入侧继续拒绝已迁移的旧设置。
+
+相对 `004cad129`，Coding 减少 46 行至 76,650，Harness 增加 83 行至 403,818，Hosting 和其他生产 Python 分别为 14,577 与 162,459，差值均为 0。系统增加 37 行至 657,504，增量包括 Config 和日志捕获之间的类型合同。测试源码行数差值为 0。
+
+Linux 回归 63 项通过、3 项跳过。另有 56 组捕获、发布和通知轨迹，以及 9 组正常和损坏日志解码与父提交对照一致。Ruff、mypy、依赖事实与文档检查通过。原生 Windows 和 macOS 未执行。
+
 ### Catalog 启动后的 Plugin 发布与证据寿命
 
 Harness Session 在延迟激活时共用原准备根和 Plugin 交接，调用 Package Product 取得已围栏选择证据。延迟图复用所属 Session 的当前 Profile 指纹、工具注册和图生命周期。普通图由同一个 Capability assembly 保管证据，保留图失败时的原异常以及清理附注。在成功路径，Product 消费者先接好访问，随后释放启动证据。Coding 保留延迟条件、LSP 配置、工具范围及实际访问绑定。Catalog 的原子发布和回滚已有 Harness owner，沿用该事务。
