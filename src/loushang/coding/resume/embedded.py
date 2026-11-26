@@ -12,9 +12,6 @@ from uuid import uuid4
 from loushang.agent import ThinkingLevel
 from loushang.ai.model import Model, ModelSelection
 from loushang.coding.composition.bootstrap import BootstrapServices, NoToolsMode
-from loushang.coding.composition.capability_plugins import (
-    require_coding_resume_plugin_effect_settlement,
-)
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
 )
@@ -145,14 +142,6 @@ class EmbeddedResumeInputCoordinator:
             subject_digest=subject_digest,
             clock=self.clock_ms,
             worker_owner=worker_owner,
-            allowed_external_owner_ids=(
-                frozenset({"harness.worker-activation"})
-                if worker_owner is not None
-                else frozenset()
-            ),
-            verify_plugin_effects=lambda *args, **kwargs: (
-                require_coding_resume_plugin_effect_settlement(*args, **kwargs)
-            ),
         )
 
         def admit(observed: CodingActivationAttemptV1) -> None:

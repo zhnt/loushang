@@ -483,9 +483,6 @@ class CodingDeferredHostedSessionV1(_HostedApprovalPresentation):
         input_metadata: Mapping[str, JSONValue] | None = None,
     ) -> _ActivatedHostedResumeV1:
 
-        from loushang.coding.composition.capability_plugins import (
-            require_coding_resume_plugin_effect_settlement,
-        )
         from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
         from loushang.coding.resume.continuation import (
             prepare_coding_resume_continuation,
@@ -548,7 +545,6 @@ class CodingDeferredHostedSessionV1(_HostedApprovalPresentation):
                 epoch_fingerprint=epoch_fingerprint,
                 subject_digest=subject_digest,
                 clock=lambda: time.time_ns() // 1_000_000,
-                verify_plugin_effects=require_coding_resume_plugin_effect_settlement,
             )
 
             def admit(observed: CodingActivationAttemptV1) -> None:

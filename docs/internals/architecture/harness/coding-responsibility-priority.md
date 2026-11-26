@@ -167,6 +167,14 @@ HarnessTUI 的现有会话应用接管历史呈现、首条输入的运行界面
 
 相对 `fa46d653e`，Coding 减少 113 行至 77,292，Harness 和 Hosting 行数差值为 0，其他生产 Python 增加 272 行，全部位于 HarnessTUI。系统生产 Python 增加 159 行至 657,668。Linux 上 101 项既有定向回归通过。离线 PTY 探针在本批和 `fa46d653e` 隔离对照中均于提交首条输入前等待终端就绪超时，该路线的端到端验证仍待完成。测试源码无变化，原生 Windows 和 macOS 未执行。
 
+### Embedded 与 Hosted 首条输入的效果结算
+
+两条入口由同一个首条输入协调器按已冻结的 owner 义务选择产品插件结算或无插件效果检查，直接接入已有审批日志实现。只有 Embedded 的显式 Worker 路线可在插件检查里保留 Worker owner，实际 Worker 结算仍由原 C5 owner 负责。Hosted 继续用稳定提交身份，Embedded 继续由当前 Root 检查会话主体和审批人。
+
+相对 `8611a3c13`，Coding 与系统生产 Python 均减少 30 行，分别为 77,155 和 657,682 行。Harness、Hosting 和其他生产 Python 分别为 403,788、14,577、162,162 行，行数差值为 0。现有测试净减 3 行。
+
+Linux 上 178 项不同用例通过，1 项跳过。涵盖真实 Hosted 首条输入和稳定提交身份重放、Embedded 的无插件及显式 Worker 范围、两版连续性记录和授权。最终 Embedded 断言独立复跑 38 项通过，已计入上述用例。Ruff、mypy、包级依赖和文档静态检查通过。原生 Windows 和 macOS 未执行。
+
 ### 启动、发布与恢复的下一批核对范围
 
 将选题从单个呈现步骤扩大到 Session 的完整交接。普通启动和插件装配六文件共 6,385 行，覆盖 SDK 与 CLI 的 Product 取得、工作区绑定、Catalog 准备及完成的 Session 发布。Hosted 的应用、Catalog、普通会话与延迟恢复四文件共 2,723 行，覆盖候选 Writer 的保管、前台租约、恢复后的替换及失败结算。合计 9,108 行为审查范围。已由 Harness 或 AppHost 承担的保管和执行不计为本批收益。

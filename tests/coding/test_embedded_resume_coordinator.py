@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 import pytest
 
 from loushang.ai.types import UserMessage
-from loushang.coding.composition import bootstrap
+from loushang.coding.composition import bootstrap, capability_plugins
 from loushang.coding.composition.sets import resolve_coding_composition_set
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
@@ -16,7 +16,6 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.package.product_worker_resume import (
     prepare_coding_worker_resume_effect_owner,
 )
-from loushang.coding.resume import embedded as embedded_resume_module
 from loushang.coding.resume.activation_attempt_v2 import CodingActivationAttemptV2
 from loushang.coding.resume.activation_plan import build_session_activation_plan
 from loushang.coding.resume.embedded import (
@@ -169,12 +168,11 @@ def test_embedded_coordinator_prepares_exact_v2_input_from_current_root(
         monkeypatch.setattr(
             root, "prepare_resume_continuation", prepare_continuation
         )
-        if worker_plugin_id is not None:
-            monkeypatch.setattr(
-                embedded_resume_module,
-                "require_coding_resume_plugin_effect_settlement",
-                lambda *_args, **kwargs: plugin_settlements.append(kwargs),
-            )
+        monkeypatch.setattr(
+            capability_plugins,
+            "require_coding_resume_plugin_effect_settlement",
+            lambda *_args, **kwargs: plugin_settlements.append(kwargs),
+        )
 
         interaction = EmbeddedResumeApprovalInteraction(approval, settings)
 
@@ -231,19 +229,18 @@ def test_embedded_coordinator_prepares_exact_v2_input_from_current_root(
                 / state_id
             ).exists()
             captured["require_current_admission"](attempt)
+            captured["require_current_epoch_settlement"](
+                attempt,
+                {"setId": composition_id, "selectedRevisions": []},
+            )
             if "harness.plugin-activation" not in expected_owners:
-                captured["require_current_epoch_settlement"](
-                    attempt,
-                    {"setId": composition_id, "selectedRevisions": []},
-                )
                 assert plugin_settlements == []
-            elif worker_plugin_id is not None:
-                captured["require_current_epoch_settlement"](
-                    attempt,
-                    {"setId": composition_id, "selectedRevisions": []},
-                )
-                assert plugin_settlements[0]["allowed_external_owner_ids"] == (
+            else:
+                [settlement] = plugin_settlements
+                assert settlement["allowed_external_owner_ids"] == (
                     frozenset({"harness.worker-activation"})
+                    if worker_plugin_id is not None
+                    else frozenset()
                 )
         finally:
             presentation.close()

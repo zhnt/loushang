@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, cast
 
 from loushang.coding.composition.product_capability_plugins import (
     coding_session_plugin_state_relative_path,
@@ -25,18 +24,6 @@ if TYPE_CHECKING:
     from loushang.coding.resume.activation_plan import SessionActivationPlanV1
     from loushang.coding.resume.history import CodingResumeHistoryPreview
     from loushang.harness.session.bootstrap_utils import NoToolsMode
-
-
-class _VerifyPluginEffects(Protocol):
-    def __call__(
-        self,
-        attempt: CodingActivationAttemptV2,
-        receipt: Mapping[str, object],
-        *,
-        state_root: Path,
-        clock: Callable[[], int],
-        allowed_external_owner_ids: frozenset[str] = ...,
-    ) -> None: ...
 
 
 def require_first_input_plan(plan: SessionActivationPlanV1) -> None:
@@ -68,14 +55,17 @@ class FirstInputEffects:
         epoch_fingerprint: str,
         subject_digest: str,
         clock: Callable[[], int],
-        verify_plugin_effects: _VerifyPluginEffects,
         worker_owner: CodingResumeEffectOwnerV1 | None = None,
-        allowed_external_owner_ids: frozenset[str] | None = None,
     ) -> tuple[
         CodingActivationAttemptV2,
         Callable[[CodingActivationAttemptV1, Mapping[str, object]], None],
     ]:
         owners = self.plugin_owners + (() if worker_owner is None else (worker_owner,))
+        allowed_external_owner_ids = (
+            frozenset({"harness.worker-activation"})
+            if worker_owner is not None
+            else frozenset()
+        )
         plan = self.plan
         attempt = CodingActivationAttemptV2(
             attempt_id=attempt_id,
@@ -94,28 +84,23 @@ class FirstInputEffects:
         ) -> None:
             observed_attempt = require_first_input_attempt(observed)
             if not self.plugin_owners:
-                verify_no_effects = require_no_capability_plugin_effects
-                if allowed_external_owner_ids is not None:
-                    verify_no_effects = partial(
-                        verify_no_effects, allowed_owner_ids=allowed_external_owner_ids
-                    )
-                verify_no_effects(
+                require_no_capability_plugin_effects(
                     observed_attempt,
                     receipt,
                     expected_set_id=self.plan.composition_comparison.candidate_set_id,
+                    allowed_owner_ids=allowed_external_owner_ids,
                 )
                 return
-            plugin_check: _VerifyPluginEffects = verify_plugin_effects
-            if allowed_external_owner_ids is not None:
-                plugin_check = partial(
-                    verify_plugin_effects,
-                    allowed_external_owner_ids=allowed_external_owner_ids,
-                )
-            plugin_check(
+            from loushang.coding.composition.capability_plugins import (
+                require_coding_resume_plugin_effect_settlement,
+            )
+
+            require_coding_resume_plugin_effect_settlement(
                 observed_attempt,
                 receipt,
                 state_root=prepare_coding_product_approval_state_root(self.plugin_state_root),
                 clock=clock,
+                allowed_external_owner_ids=allowed_external_owner_ids,
             )
 
         return attempt, settle
