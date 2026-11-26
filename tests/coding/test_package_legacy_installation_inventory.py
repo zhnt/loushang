@@ -85,7 +85,7 @@ from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
 from loushang.coding.package.product_runtime import (
-    CodingFencedProductApplicationSelection,
+    _SOURCE_CATALOGS,
     admit_coding_external_data_wheel,
     open_coding_fenced_product_application_owner,
 )
@@ -1472,8 +1472,8 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
                     plugin_id=binding.plugin_id,
                     policy_revision="coding-product-package-policy:1",
                 )
-                assert not CodingFencedProductApplicationSelection._external_bindings_current(
-                    stale_product_owner, lifecycle=lifecycle
+                assert not _SOURCE_CATALOGS.matches_selected_product(
+                    stale_product_owner, scope_id=lifecycle.scope_id
                 )
             finally:
                 stale_product_owner.close()
@@ -1496,8 +1496,8 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
             )
             try:
                 assert (
-                    CodingFencedProductApplicationSelection._external_bindings_current(
-                        product_owner, lifecycle=lifecycle
+                    _SOURCE_CATALOGS.matches_selected_product(
+                        product_owner, scope_id=lifecycle.scope_id
                     )
                 )
                 assert binding.plugin_id in {

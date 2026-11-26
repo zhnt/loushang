@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json as json
 import os
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -53,12 +52,6 @@ from loushang.harness.resources.packages.product_pre_b_snapshot import (
     PackagePosixEpochCutoverResultV1,
     PackageProductPosixCutoverAttemptV1,
     PackageProductPreBSnapshotOwner,
-)
-from loushang.harness.resources.packages.product_pre_b_snapshot import (
-    PackageProductPreBSnapshotSharedMemberV1 as PackageProductPreBSnapshotSharedMemberV1,
-)
-from loushang.harness.resources.packages.product_pre_b_snapshot import (
-    read_legacy_product_projection as read_legacy_product_projection,
 )
 from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
     PackageProductWindowsCutoverAttemptV1,

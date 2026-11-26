@@ -307,9 +307,16 @@ class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
     data_trust_class: str
     legacy_trust_classes: frozenset[str]
 
-    def matches_cached_policy(
-        self, roots: FencedSourceCatalogRoots, policy: PackageProductLocalWheelPolicy
+    def matches_selected_product(
+        self,
+        owner: FencedOrdinaryProductApplication[_SessionManagerT],
+        *,
+        scope_id: str,
     ) -> bool:
+        roots = owner.selected_source_catalog_roots(scope_id)
+        if roots is None:
+            return False
+        policy = owner.runtime_owner.product_owner.policy
         expected_data, observed_data = self.data.for_roots(roots).project_policy_group(
             policy, trust_class=self.data_trust_class
         )

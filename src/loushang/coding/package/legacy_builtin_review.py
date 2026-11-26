@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from hashlib import sha256
-from pathlib import Path as Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
@@ -30,9 +29,6 @@ from .legacy_operation_evidence import CodingLegacyOperationEvidenceError
 from .legacy_snapshot_member import CodingFencedEpochRuntime
 from .legacy_source_evidence import (
     _legacy_snapshot_review,
-)
-from .legacy_source_evidence import (
-    read_coding_legacy_source_evidence as read_coding_legacy_source_evidence,
 )
 from .pre_b_snapshot import CodingPreBSnapshotPreparation
 from .source_snapshot import _PROJECTION_NAME

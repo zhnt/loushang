@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json as json
 from dataclasses import dataclass, field
 from hashlib import sha256
 from typing import TYPE_CHECKING
@@ -20,9 +19,6 @@ from loushang.harness.package_product._legacy_local_review import (
     read_live_legacy_local_review,
 )
 from loushang.harness.package_product._plugin_bootstrap import ReviewedPluginChoices
-from loushang.harness.resources.packages.plugin_lifecycle.records import (
-    canonical_json_bytes as canonical_json_bytes,
-)
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
@@ -50,20 +46,8 @@ from .legacy_installation_inventory import (
 from .legacy_installation_inventory import (
     CodingLegacyInventoryError as CodingLegacyInventoryError,
 )
-from .legacy_installation_inventory import (
-    read_coding_legacy_installation_inventory as read_coding_legacy_installation_inventory,
-)
 from .legacy_local_wheel import _new_wheel_candidate
-from .legacy_reacquisition import (
-    reacquire_coding_legacy_installed_local_source as reacquire_coding_legacy_installed_local_source,
-)
-from .legacy_snapshot_member import (
-    CodingFirstBLegacyStateObserver as CodingFirstBLegacyStateObserver,
-)
 from .legacy_snapshot_member import _snapshot_reader
-from .legacy_snapshot_member import (
-    read_coding_first_b_snapshot_member as read_coding_first_b_snapshot_member,
-)
 from .source_snapshot import _PROJECTION_NAME
 
 if TYPE_CHECKING:

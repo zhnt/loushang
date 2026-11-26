@@ -9,6 +9,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
+from loushang.harness.plugin_management.package_gc_reservation import (
+    PluginPackageGcReservationJournal,
+)
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     has_worker_candidate_binding,
 )
@@ -22,12 +25,29 @@ WORKER_OPT_IN_JOURNAL_NAME = "worker-opt-in.jsonl"
 _JournalT = TypeVar("_JournalT")
 
 
+def bind_product_worker_opt_in_journal(
+    create: Callable[..., _JournalT],
+    state_root: Path,
+    *,
+    scope_id: str,
+    gc_gate: PluginPackageGcReservationJournal,
+    store_id: str,
+) -> _JournalT:
+    """Bind the existing codec to the selected state's original Store and GC gate."""
+    return create(
+        state_root / WORKER_OPT_IN_JOURNAL_NAME,
+        scope_id=scope_id,
+        gc_gate=gc_gate,
+        store_id=store_id,
+    )
+
+
 def bind_posix_product_worker_opt_in_journal(
     create: Callable[..., _JournalT], product: PosixLocalWheelProductSessionOwner
 ) -> _JournalT:
-    """Bind the existing record codec to the selected state's original GC gate."""
-    return create(
-        product.state_root / WORKER_OPT_IN_JOURNAL_NAME,
+    return bind_product_worker_opt_in_journal(
+        create,
+        product.state_root,
         scope_id=product.policy.project_scope_id,
         gc_gate=product.gc_gate,
         store_id=product.epoch_runtime.registry.store_id,

@@ -13,19 +13,7 @@ from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssemblyError as CodingBasePluginAssemblyError,
 )
 from loushang.coding.composition.base_product import (
-    CodingBaseProductCompilation as CodingBaseProductCompilation,
-)
-from loushang.coding.composition.base_product import (
     compile_coding_base_product_selection as compile_coding_base_product_selection,
-)
-from loushang.coding.composition.base_product import (
-    extend_coding_base_product_data_resources as extend_coding_base_product_data_resources,
-)
-from loushang.coding.composition.external_data import (
-    CodingExternalDataProductCompilation as CodingExternalDataProductCompilation,
-)
-from loushang.coding.composition.external_data import (
-    compile_coding_external_data_product_selection as compile_coding_external_data_product_selection,
 )
 from loushang.coding.composition.external_data import (
     compile_coding_selected_data_resources,
@@ -56,8 +44,8 @@ from loushang.harness.environment.probe import (
 from loushang.harness.package_product._application_runtime import (
     open_fenced_product_manifest_reader,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductHostInputs as PosixLocalWheelProductHostInputs,
+from loushang.harness.package_product._worker_history_access import (
+    bind_product_worker_opt_in_journal,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     _LocalWheelSelectedManifestReader,
@@ -70,17 +58,8 @@ from loushang.harness.plugin_management.current_preview import (
     PluginCurrentCompositionPreviewV1,
     PluginCurrentResourceAdmissionV1,
 )
-from loushang.harness.plugin_management.current_preview import (
-    project_current_product_resource_facts as project_current_product_resource_facts,
-)
-from loushang.harness.plugin_management.current_preview import (
-    project_current_product_resource_selections as project_current_product_resource_selections,
-)
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
-)
-from loushang.harness.plugin_management.records import (
-    PluginInstallationKeyV1 as PluginInstallationKeyV1,
 )
 from loushang.harness.resource_catalog.bootstrap_projection import (
     ResourceCatalogBootstrapResult,
@@ -97,15 +76,6 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelPolicy,
 )
 
-from .builtin_wheel import (
-    coding_builtin_product_local_wheel_policy as coding_builtin_product_local_wheel_policy,
-)
-from .builtin_wheel import (
-    inspect_posix_coding_base_product_wheel as inspect_posix_coding_base_product_wheel,
-)
-from .builtin_wheel import (
-    inspect_posix_coding_capability_product_wheels as inspect_posix_coding_capability_product_wheels,
-)
 from .epoch_layout import (
     resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
 )
@@ -169,8 +139,9 @@ class CodingFencedProductReadOnlyPreviewOwner:
         """Read one existing Worker decision without conferring selection or use."""
 
         self.epoch_runtime.assert_current()
-        decision = CodingWorkerOptInJournal(
-            self.epoch_runtime.control_root / "product-state/worker-opt-in.jsonl",
+        decision = bind_product_worker_opt_in_journal(
+            CodingWorkerOptInJournal,
+            self.epoch_runtime.control_root / "product-state",
             scope_id=self.policy.project_scope_id,
             gc_gate=self.gc_gate,
             store_id=self.epoch_runtime.registry.store_id,

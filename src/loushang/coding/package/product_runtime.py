@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json as json
 import os as os
-import sys as sys
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass, field
@@ -52,7 +51,10 @@ from loushang.harness.package_product._plugin_bootstrap import (
     adopt_reviewed_product_plugins,
     bootstrap_fresh_product_session,
     bootstrap_product_plugins,
-    product_bootstrap_completed,
+)
+from loushang.harness.package_product._worker_history_access import (
+    WORKER_OPT_IN_JOURNAL_NAME,
+    bind_product_worker_opt_in_journal,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductHostInputs as PosixLocalWheelProductHostInputs,
@@ -76,9 +78,6 @@ from loushang.harness.plugin_management.private_data_confirmation import (
     PluginPrivateDataConfirmationJournal,
 )
 from loushang.harness.plugin_management.service import PluginManagementService
-from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
-    PackageEpochFenceJournal as PackageEpochFenceJournal,
-)
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
@@ -163,12 +162,6 @@ from .legacy_local_acceptance import (
     reopen_coding_legacy_installed_local_acceptance as reopen_coding_legacy_installed_local_acceptance,
 )
 from .legacy_snapshot_member import _snapshot_reader
-from .legacy_snapshot_member import (
-    list_coding_first_b_snapshot_domain_members as list_coding_first_b_snapshot_domain_members,
-)
-from .legacy_snapshot_member import (
-    read_coding_first_b_snapshot_member as read_coding_first_b_snapshot_member,
-)
 from .private_data_deletion_journal import CodingArchPrivateDataDeletionJournal
 from .product_backup_types import (
     ensure_coding_product_backup_types as ensure_coding_product_backup_types,
@@ -196,12 +189,6 @@ _CODING_BUILTIN_BOOTSTRAP_POLICY = _PluginBootstrapPolicy(
     error_prefix="Coding builtin Product bootstrap",
     plugin_ids=("coding.base", "coding.lsp.default", "coding.arch.default"),
 )
-
-_fresh_coding_builtin_bootstrap_completed = partial(
-    product_bootstrap_completed,
-    policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
-)
-
 
 _RESUME_EPOCH_DOMAIN = b"loushang.coding.resume-epoch/v1\0"
 
@@ -266,8 +253,9 @@ def open_coding_package_product_state(
         require_current_admission=require_current_admission,
         label="Coding Product",
     )
-    worker_opt_in = CodingWorkerOptInJournal(
-        state_root / "worker-opt-in.jsonl",
+    worker_opt_in = bind_product_worker_opt_in_journal(
+        CodingWorkerOptInJournal,
+        state_root,
         scope_id=lifecycle.scope_id,
         gc_gate=gate,
         store_id=epoch_runtime.registry.store_id,
@@ -363,18 +351,6 @@ class CodingFencedProductApplicationSelection(
                 product_scope_id=product.policy.project_scope_id,
             )
 
-    @staticmethod
-    def _external_bindings_current(
-        owner: FencedOrdinaryProductApplication[SessionManager],
-        *,
-        lifecycle: CodingPluginLifecycleStateLayout,
-    ) -> bool:
-        roots = owner.selected_source_catalog_roots(lifecycle.scope_id)
-        if roots is None:
-            return False
-        policy = owner.runtime_owner.product_owner.policy
-        return _SOURCE_CATALOGS.matches_cached_policy(roots, policy)
-
     def _open_workspace_selection(
         self,
         workspace: Path,
@@ -387,7 +363,9 @@ class CodingFencedProductApplicationSelection(
         lifecycle = resolve_coding_plugin_lifecycle_state_layout(
             workspace, historical_origin=historical_origin,
         )
-        if owner is not None and self._external_bindings_current(owner, lifecycle=lifecycle):
+        if owner is not None and _SOURCE_CATALOGS.matches_selected_product(
+            owner, scope_id=lifecycle.scope_id
+        ):
             return owner
         if owner is None:
             epoch = resolve_coding_package_epoch_layout(lifecycle)
@@ -936,7 +914,7 @@ def _open_coding_product_runtime(
         additional_state_paths=(
             (journal.path, name)
             for journal, name in (
-                (state.worker_opt_in, "worker-opt-in.jsonl"),
+                (state.worker_opt_in, WORKER_OPT_IN_JOURNAL_NAME),
                 (state.private_data_confirmation, "private-data-confirmations.jsonl"),
                 (state.private_data_deletion, "private-data-deletions.jsonl"),
             )

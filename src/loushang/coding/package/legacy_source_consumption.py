@@ -15,9 +15,6 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 
 from .legacy_configured_source import _index_configured_sources
 from .legacy_installation_inventory import _legacy_inventory_query
-from .legacy_installation_inventory import (
-    read_coding_legacy_installation_inventory as read_coding_legacy_installation_inventory,
-)
 from .legacy_local_acceptance import (
     CodingLegacyLocalAcceptanceV1,
     reopen_coding_legacy_installed_local_acceptance,
