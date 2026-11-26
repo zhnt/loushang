@@ -23,9 +23,6 @@ from loushang.harness.package_product._selected_plugin_revisions import (
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
-    InstalledProductWheelSpec,
-)
 from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
 
 from .legacy_data_trust import (
@@ -136,14 +133,6 @@ def _revision_policy() -> ProductSelectedRevisionPolicy:
 
     from . import builtin_wheel as wheel
 
-    def wheel_spec(plugin_id: str) -> InstalledProductWheelSpec:
-        if plugin_id == "coding.base":
-            return wheel._BASE_SPEC
-        try:
-            return wheel._CAPABILITY_SPECS[plugin_id]
-        except (KeyError, TypeError) as exc:
-            raise ValueError("Unknown Coding Capability Product Plugin") from exc
-
     return ProductSelectedRevisionPolicy(
         product_id="coding",
         product_label="Coding",
@@ -156,9 +145,7 @@ def _revision_policy() -> ProductSelectedRevisionPolicy:
             plugin_id
         ],
         capability_location=grants.coding_capability_plugin_source_location,
-        source_files=lambda: wheel._product_source_files,
-        wheel_recipe=lambda: wheel._PRODUCT_WHEEL_RECIPE,
-        wheel_spec=wheel_spec,
+        matches_wheel_digest=wheel._matches_installed_coding_wheel,
         distribution_resolver=lambda: coding_plugin_distribution_evidence_resolver(),
         distribution_name="loushang",
         maximum_files=lambda: _MAX_FILES,

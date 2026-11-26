@@ -36,9 +36,6 @@ from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
-    ExactProductSourceFiles,
-    InstalledProductWheelRecipe,
-    InstalledProductWheelSpec,
     resolve_installed_product_root,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
@@ -114,9 +111,7 @@ class ProductSelectedRevisionPolicy:
     definition_entrypoint: Callable[[], str]
     capability_spec: Callable[[str], CapabilityRevisionSpec]
     capability_location: Callable[[str], tuple[str, tuple[str, ...]]]
-    source_files: Callable[[], ExactProductSourceFiles]
-    wheel_recipe: Callable[[], InstalledProductWheelRecipe]
-    wheel_spec: Callable[[str], InstalledProductWheelSpec]
+    matches_wheel_digest: Callable[[str, str], bool]
     distribution_resolver: Callable[[], InstalledPythonDistributionEvidenceResolver]
     distribution_name: str
     maximum_files: Callable[[], int]
@@ -125,14 +120,6 @@ class ProductSelectedRevisionPolicy:
     external_trust_classes: frozenset[str]
     permits_external_owner: Callable[[str, str], bool]
     external_resource_owners: frozenset[str]
-
-
-def _build_expected_wheel(
-    policy: ProductSelectedRevisionPolicy, plugin_id: str
-) -> bytes:
-    return policy.source_files().build_installed_wheel(
-        policy.wheel_spec(plugin_id), recipe=policy.wheel_recipe()
-    )
 
 
 def _capability_root(policy: ProductSelectedRevisionPolicy, plugin_id: str) -> Path:
@@ -370,9 +357,8 @@ def _validate_builtin_selection(
             or (manifest.package_root_relative_path != PurePosixPath("."))
             or (trust is None)
             or (trust.source_trust_class != policy.source_trust_class)
-            or (
-                sha256(_build_expected_wheel(policy, policy.base_plugin_id)).hexdigest()
-                != selected.snapshot.root_ref.artifact_digest
+            or not policy.matches_wheel_digest(
+                plugin_id, selected.snapshot.root_ref.artifact_digest
             )
         ):
             raise ValueError(
@@ -410,9 +396,8 @@ def _validate_builtin_selection(
         or (tool is None)
         or (tool.kind != "tool_pack")
         or (tool.declaration_source.kind != "document")
-        or (
-            sha256(_build_expected_wheel(policy, plugin_id)).hexdigest()
-            != selected.snapshot.root_ref.artifact_digest
+        or not policy.matches_wheel_digest(
+            plugin_id, selected.snapshot.root_ref.artifact_digest
         )
     ):
         raise ValueError(

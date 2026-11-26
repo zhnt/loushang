@@ -19,19 +19,24 @@ from pathlib import Path
 import pytest
 
 import loushang.coding.package.legacy_local_wheel as module
+from loushang.coding.composition.bootstrap import create_agent_session, create_services
+from loushang.coding.composition.provenance import startup_composition_record
 from loushang.coding.package import builtin_wheel as wheel
 from loushang.coding.package.pre_b_snapshot import (
     cutover_and_bootstrap_coding_package_product,
+)
+from loushang.coding.package.product_revisions import (
+    open_coding_product_builtin_resolution,
 )
 from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
 )
 from loushang.coding.plugin_manager.lifecycle import (
-    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.config.agent import SettingsManager
+from loushang.harness.config.agent import ControlConfig, SettingsManager
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
 )
@@ -271,6 +276,7 @@ def test_installed_wheel(plugin_id):
 
 
 def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
     saved = json.loads(gzip.decompress(INSTALLED_EXPECTED.read_bytes()))
     retained = {
         plugin_id: b64decode(body)
@@ -278,9 +284,7 @@ def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch):
     }
     workspace = tmp_path / "workspace"
     workspace.mkdir(mode=0o700)
-    layout = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
-        tmp_path / "state", cwd=workspace
-    )
+    layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
     settings = SettingsManager(
         global_settings_path=tmp_path / "global.json",
         project_settings_path=workspace / ".loushang" / "settings.json",
@@ -338,8 +342,40 @@ def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch):
                     plugin_id, max_files=64, max_total_bytes=1024 * 1024
                 )
                 assert selected.verified_manifest().name == plugin_id
+            with closing(open_coding_product_builtin_resolution(active)) as resolution:
+                assert {
+                    package.manifest.name: package.revision_handle.content_digest
+                    for package in resolution.packages
+                    if package.manifest.name in retained
+                } == {plugin_id: sha256(body).hexdigest() for plugin_id, body in retained.items()}
         finally:
             session_binding.dispose_runtime()
+
+        async def prepare_session() -> None:
+            manager = await SessionManager.new(
+                session_dir=tmp_path / "startup", cwd=str(workspace), persist=True
+            )
+            session = create_agent_session(
+                session_manager=manager,
+                composition_set="coding-architecture",
+                package_product_runtime_factory=app.factory_for_session(manager),
+                services=create_services(
+                    settings_manager=SettingsManager(
+                        ControlConfig(
+                            capabilities={"coding.arch": "always", "coding.lsp": "always"}
+                        )
+                    )
+                ),
+            )
+            try:
+                await session.prepare_model_call_runtime()
+                startup = startup_composition_record(manager.get_entries())
+                assert startup is not None
+                assert {item["pluginId"] for item in startup["selectedRevisions"]} == set(IDS)
+            finally:
+                await session.dispose()
+
+        asyncio.run(prepare_session())
 
     body = retained["coding.arch.default"]
     path = source_root / "coding_arch_default-1-py3-none-any.whl"

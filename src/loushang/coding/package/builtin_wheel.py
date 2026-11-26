@@ -282,22 +282,26 @@ _PRODUCT_WHEEL_RECIPE = InstalledProductWheelRecipe(
 def build_coding_base_product_wheel() -> bytes:
     """Freeze only the installed Product-owned files into a repeatable Wheel."""
 
-    return _build_coding_product_wheel(_BASE_SPEC)
+    return _product_source_files.build_installed_wheel(_BASE_SPEC, recipe=_PRODUCT_WHEEL_RECIPE)
 
 
 def build_coding_capability_product_wheel(plugin_id: str) -> bytes:
     """Freeze one exact first-party executable Capability package."""
+    spec = _capability_wheel_spec(plugin_id)
+    return _product_source_files.build_installed_wheel(spec, recipe=_PRODUCT_WHEEL_RECIPE)
 
+
+def _capability_wheel_spec(plugin_id: str) -> _BuiltinWheelSpec:
     try:
-        spec = _CAPABILITY_SPECS[plugin_id]
+        return _CAPABILITY_SPECS[plugin_id]
     except (KeyError, TypeError) as exc:
         raise ValueError("Unknown Coding Capability Product Plugin") from exc
-    return _build_coding_product_wheel(spec)
 
 
-def _build_coding_product_wheel(spec: _BuiltinWheelSpec) -> bytes:
-    return _product_source_files.build_installed_wheel(
-        spec, recipe=_PRODUCT_WHEEL_RECIPE
+def _matches_installed_coding_wheel(plugin_id: str, artifact_digest: str) -> bool:
+    spec = _BASE_SPEC if plugin_id == _BASE_SPEC.plugin_id else _capability_wheel_spec(plugin_id)
+    return _product_source_files.matches_installed_wheel_digest(
+        spec, artifact_digest, recipe=_PRODUCT_WHEEL_RECIPE
     )
 
 

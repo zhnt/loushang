@@ -305,6 +305,21 @@ class ExactProductSourceFiles:
             body=self.build_installed_wheel(spec, recipe=recipe), label=label,
         )
 
+    def matches_installed_wheel_digest(
+        self,
+        spec: InstalledProductWheelSpec,
+        artifact_digest: str,
+        *,
+        recipe: InstalledProductWheelRecipe,
+    ) -> bool:
+        """Check a verified Product capture against the installed Wheel identities."""
+        if artifact_digest == sha256(self.build_installed_wheel(spec, recipe=recipe)).hexdigest():
+            return True
+        retained = self._retained_identities.get(spec.filename)
+        return retained is not None and (
+            artifact_digest == retained[1] and 0 < retained[0] <= self._maximum_bytes()
+        )
+
     def bind_installed_wheel(
         self,
         spec: InstalledProductWheelSpec,
