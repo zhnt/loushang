@@ -448,6 +448,18 @@ class _LegacyFirstSnapshot:
         self.runtime.assert_current()
         return raw
 
+    def read_required_member(
+        self, *, domain: str, member_name: str, maximum_bytes: int,
+        missing: Callable[[], Exception],
+    ) -> bytes:
+        """Distinguish an absent member only after rechecking the current fence."""
+        raw = self.read_member(
+            domain=domain, member_name=member_name, maximum_bytes=maximum_bytes
+        )
+        if raw is None:
+            raise missing()
+        return raw
+
     def assert_snapshot_current(self, snapshot_receipt_id: str) -> None:
         """Verify the original receipt and entire bundle without reopening a member."""
         _, evidence = self._open()
@@ -514,14 +526,12 @@ def read_fresh_product_source_snapshot(
             return None
     if reader.list_members(domain="source_configuration") != (source_member,):
         raise RuntimeError(f"{label} fresh Product snapshot is incomplete")
-    raw = reader.read_member(
+    return reader.read_required_member(
         domain="source_configuration",
         member_name=source_member,
         maximum_bytes=maximum_bytes,
+        missing=lambda: RuntimeError(f"{label} fresh Product snapshot is unavailable"),
     )
-    if raw is None:
-        raise RuntimeError(f"{label} fresh Product snapshot is unavailable")
-    return raw
 
 
 def require_legacy_snapshot_members(

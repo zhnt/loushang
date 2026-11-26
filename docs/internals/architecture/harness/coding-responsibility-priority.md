@@ -633,7 +633,13 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 ### Package 的 2,000 行优先目标
 
-当前 189 个 Python 文件共 20,329 行，距上限还需净减 18,329 行。按文件名复核，Worker 111 个文件共 9,341 行，旧版切换 33 个文件共 3,931 行，私有数据 30 个文件共 4,117 行，其余 15 个共 2,940 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+当前 189 个 Python 文件共 20,289 行，距上限还需净减 18,289 行。按文件名复核，Worker 111 个文件共 9,341 行，旧版切换 33 个文件共 3,922 行，私有数据 30 个文件共 4,117 行，其余 15 个共 2,909 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+
+首次围栏的禁用、内置和已移除三条接受路径共用 Harness Package Product 的采用入口。该入口从同一布局绑定接受 Epoch 和应用打开参数，先提交接受并关闭 Epoch，再打开应用重放。Coding 提供真实审阅选择、移除 ID 和 Windows 准入。旧快照的锁、Desired 和 Source 六处必需成员读取统一使用已有快照读取者，原读取上限、围栏复核和缺失错误保持。Desired 的可选观测仍允许缺失。
+
+相对 `fa9cd451d`，Package 和 Coding 各净减 40 行，Harness 增加 23 行，Hosting 和其他生产 Python 持平，系统净减 17 行。测试源码持平。44 组父提交对照覆盖实际 Coding 入口的参数、成功、关闭、双重失败和清理优先级，其中 Windows 入口使用受控原生所有者。
+
+Linux 定向回归通过 109 项，覆盖旧版接受与撤销后的重放、原生 POSIX CLI 和普通会话重试。最终版将缺失错误延后到围栏复核后构造，8 项受影响用例复验通过，另有 5 组读取与失败次序对照。27 个 Coding 导出保持原声明。Ruff、mypy、依赖事实和文档检查通过。原生 Windows 和 macOS 待验证。
 
 POSIX 分段历史、V2 文件名和 Windows Provisioning 的三个 Package 转接文件退出。九个生产调用模块直接使用现有 Harness Worker owner。原根路径和组件路径沿既有兼容路由解析到同一 Harness 模块，原导出对象、签名与存量 pickle 可继续读取。模块级 `__name__`、`__spec__` 和源码定位指向 Harness。
 

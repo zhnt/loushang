@@ -18,7 +18,6 @@ from .legacy_classification import (
 from .legacy_snapshot_member import (
     CodingFencedEpochRuntime,
     _snapshot_reader,
-    read_coding_first_b_snapshot_member,
 )
 from .source_snapshot import _source_projection
 
@@ -53,17 +52,12 @@ def read_coding_legacy_source_evidence(
 ) -> CodingLegacySourceEvidenceV1:
     """Read only the settings projection captured at the current first fence."""
 
-    raw = read_coding_first_b_snapshot_member(
-        lifecycle,
-        epoch_runtime,
+    raw = _snapshot_reader(lifecycle, epoch_runtime).read_required_member(
         domain="source_configuration",
         member_name=_source_projection.projection_name,
         maximum_bytes=_MAX_PROJECTION_BYTES,
+        missing=lambda: CodingLegacySourceEvidenceError("Coding legacy Source settings snapshot is missing"),
     )
-    if raw is None:
-        raise CodingLegacySourceEvidenceError(
-            "Coding legacy Source settings snapshot is missing"
-        )
     return parse_coding_legacy_source_evidence(
         raw,
         global_settings_path=global_settings_path,

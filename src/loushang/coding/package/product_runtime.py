@@ -12,7 +12,6 @@ from hashlib import sha256
 from importlib.metadata import version as version
 from pathlib import Path
 from threading import Lock
-from typing import TypeVar
 
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
@@ -47,7 +46,6 @@ from loushang.harness.package_product._legacy_runtime import (
     read_fresh_product_source_snapshot,
 )
 from loushang.harness.package_product._plugin_bootstrap import (
-    ReviewedPluginChoices,
     _PluginBootstrapPolicy,
     adopt_reviewed_product_plugins,
     bootstrap_fresh_product_session,
@@ -617,41 +615,12 @@ def bootstrap_coding_accepted_disabled_only_product_plugins(
     )
 
 
-_AcceptedReviewT = TypeVar("_AcceptedReviewT")
-
-
-def _adopt_coding_reviewed_plugins(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    settings_manager: SettingsManager,
-    *,
-    workspace: Path,
-    accepted_review_id: str,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    open_epoch: Callable[..., PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner],
-    accept_review: Callable[..., _AcceptedReviewT],
-    open_application: Callable[..., CodingFencedProductApplicationOwner],
-    reviewed_choices: Callable[[_AcceptedReviewT], ReviewedPluginChoices | frozenset[str]],
-    removal_label: str = "",
-    windows_candidate: bool = False,
-) -> _AcceptedReviewT:
-    epoch = resolve_coding_package_epoch_layout(lifecycle)
-    return adopt_reviewed_product_plugins(
-        open_epoch=partial(open_epoch, **epoch.fenced_runtime_open_kwargs()),
-        accept_review=lambda owner: accept_review(
-            lifecycle, owner, settings_manager=settings_manager,
-            accepted_review_id=accepted_review_id,
-        ),
-        open_application=partial(
-            open_application, lifecycle, workspace=workspace,
-            runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
-            windows_candidate=windows_candidate,
-        ),
-        reviewed_choices=reviewed_choices,
-        policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
-        removal_label=removal_label,
-        history_label="Coding builtin-only Product",
-    )
+_adopt_coding_reviewed_plugins = partial(
+    adopt_reviewed_product_plugins,
+    resolve_roots=lambda layout: resolve_coding_package_epoch_layout(layout).fenced_runtime_open_kwargs(),
+    policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
+    history_label="Coding builtin-only Product",
+)
 
 
 def require_fresh_coding_product_inputs(

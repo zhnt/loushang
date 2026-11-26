@@ -13,7 +13,7 @@ from loushang.harness.resources.plugins.dependencies import PluginDependencyClos
 
 from .legacy_snapshot_member import (
     CodingFencedEpochRuntime,
-    read_coding_first_b_snapshot_member,
+    _snapshot_reader,
 )
 
 _MAX_LOCK_BYTES = LEGACY_BINDING_CAPTURE_MAX_BYTES
@@ -40,15 +40,12 @@ def read_coding_legacy_local_binding_heads(
 ) -> tuple[CodingLegacyLocalBindingEvidenceV1, ...]:
     """Project only exact first-fence snapshot binding heads for later review."""
 
-    raw = read_coding_first_b_snapshot_member(
-        lifecycle,
-        epoch_runtime,
+    raw = _snapshot_reader(lifecycle, epoch_runtime).read_required_member(
         domain="binding_history",
         member_name="package-lock.json",
         maximum_bytes=_MAX_LOCK_BYTES,
+        missing=lambda: CodingLegacyLockError("Coding legacy Package binding lock is missing"),
     )
-    if raw is None:
-        raise CodingLegacyLockError("Coding legacy Package binding lock is missing")
     return parse_coding_legacy_local_binding_heads(raw)
 
 

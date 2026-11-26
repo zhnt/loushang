@@ -221,13 +221,12 @@ def _read_evidence(
     state = reader.observe(
         store_id=fence.store_id, legacy_root_identity=fence.request.legacy_root_identity
     )
-    raw = reader.read_member(
+    raw = reader.read_required_member(
         domain="source_configuration",
         member_name=source_member,
         maximum_bytes=2 * 1024 * 1024,
+        missing=lambda: missing_source,
     )
-    if raw is None:
-        raise missing_source
     return LegacyLocalReviewEvidence(
         LegacyLocalReviewIdentity(
             store_id=store_id,

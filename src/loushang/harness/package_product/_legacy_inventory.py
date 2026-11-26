@@ -818,15 +818,12 @@ class LegacyInventoryReader:
             )
         bindings: tuple[LegacyLocalBindingEvidence, ...] = ()
         if binding_members:
-            lock_raw = reader.read_member(
+            lock_raw = reader.read_required_member(
                 domain="binding_history",
                 member_name=_BINDING_LOCK,
                 maximum_bytes=LEGACY_BINDING_CAPTURE_MAX_BYTES,
+                missing=lambda: self.lock_error(f"{self.label} legacy Package binding lock is missing"),
             )
-            if lock_raw is None:
-                raise self.lock_error(
-                    f"{self.label} legacy Package binding lock is missing"
-                )
             bindings = self.decode_binding_heads(lock_raw)
 
         desired_members = reader.list_members(domain="desired_state")
@@ -842,13 +839,12 @@ class LegacyInventoryReader:
                 lock_members,
                 has_binding=bool(binding_members),
             )
-            desired_raw = reader.read_member(
+            desired_raw = reader.read_required_member(
                 domain="desired_state",
                 member_name=_DESIRED_JOURNAL,
                 maximum_bytes=LEGACY_DESIRED_CAPTURE_MAX_BYTES,
+                missing=lambda: self.inventory_error(f"{self.label} old Desired state is missing"),
             )
-            if desired_raw is None:
-                raise self.inventory_error(f"{self.label} old Desired state is missing")
             desired_snapshot, desired_digest, transitions = self.decode_desired(
                 desired_raw
             )

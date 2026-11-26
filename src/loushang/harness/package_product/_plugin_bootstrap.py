@@ -7,10 +7,12 @@ import secrets
 from collections.abc import Callable, Collection, Sequence
 from contextlib import closing
 from dataclasses import dataclass
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import NamedTuple, TypeVar
 
+from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_management.journal_codecs import (
     PluginDesiredStateJournalTransition,
 )
@@ -475,25 +477,41 @@ def replay_reviewed_product_plugins(
         )
 
 
-_EpochT = TypeVar("_EpochT", bound=_FencedRuntime)
 _ReceiptT = TypeVar("_ReceiptT")
+_AdoptionLayoutT = TypeVar("_AdoptionLayoutT")
 
 
 def adopt_reviewed_product_plugins(
+    lifecycle: _AdoptionLayoutT,
+    settings_manager: SettingsManager,
     *,
-    open_epoch: Callable[[], _EpochT],
-    accept_review: Callable[[_EpochT], _ReceiptT],
-    open_application: Callable[[], FencedOrdinaryProductApplication],
+    workspace: Path,
+    accepted_review_id: str,
+    runtime_version: str,
+    runtime_protocol_epoch: int,
+    resolve_roots: Callable[[_AdoptionLayoutT], FencedRuntimeOpenKwargs],
+    open_epoch: Callable[..., _FencedRuntime],
+    accept_review: Callable[..., _ReceiptT],
+    open_application: Callable[..., FencedOrdinaryProductApplication],
     reviewed_choices: Callable[[_ReceiptT], ReviewedPluginChoices | frozenset[str]],
     policy: _PluginBootstrapPolicy,
-    removal_label: str,
     history_label: str,
+    removal_label: str = "",
+    windows_candidate: bool = False,
 ) -> _ReceiptT:
     """Release the acceptance epoch before applying reviewed Product choices."""
+    roots = resolve_roots(lifecycle)
     with hold_accepted_product_adoption(
-        open_epoch=open_epoch,
-        accept_review=accept_review,
-        open_application=open_application,
+        open_epoch=partial(open_epoch, **roots),
+        accept_review=lambda owner: accept_review(
+            lifecycle, owner, settings_manager=settings_manager,
+            accepted_review_id=accepted_review_id,
+        ),
+        open_application=partial(
+            open_application, lifecycle, workspace=workspace,
+            runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
+            windows_candidate=windows_candidate,
+        ),
     ) as (receipt, application):
         product = application.runtime_owner.product_owner
         choices = reviewed_choices(receipt)
