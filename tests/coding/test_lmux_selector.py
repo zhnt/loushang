@@ -5,6 +5,7 @@ from time import monotonic
 
 import pytest
 
+from loushang.apphost.integrations import _managed_mux_command
 from loushang.apphost.managed.contracts import (
     ManagedContractError,
     ManagedHandoffPhaseV1,
@@ -34,7 +35,7 @@ def committed_observation(name="dev"):
 
 def test_sole_committed_candidate_is_only_a_selection():
     item = committed_observation()
-    assert module._single_candidate((item,)) is item
+    assert _managed_mux_command._single_recorded_mux((item,), product_id="coding") is item
 
 
 @pytest.mark.parametrize("case", ["empty", "multiple", "pending", "provisional", "aborting", "stop", "clean", "product", "full_page"])
@@ -56,8 +57,8 @@ def test_automatic_selection_rejects_ineligible_observations(monkeypatch, case):
         page = (replace(item, reservation=replace(item.reservation, service=service),
                         instance=replace(item.instance, service_id=service.service_id)),)
     elif case == "full_page":
-        monkeypatch.setattr(module, "MAX_PAGE", 1)
-    assert module._single_candidate(page) is None
+        monkeypatch.setattr(_managed_mux_command, "MAX_PAGE", 1)
+    assert _managed_mux_command._single_recorded_mux(page, product_id="coding") is None
 
 
 def select(monkeypatch, text, observations):

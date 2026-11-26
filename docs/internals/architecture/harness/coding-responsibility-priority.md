@@ -95,6 +95,14 @@ POSIX 和 Windows 回执通过同一个 Harness Transcript 读取器构造附着
 
 Linux 249 项不同的既有用例和探针通过，28 项跳过。另核对 112 组 Hosted 定位校验与 96 组读取器入参和只读发现，成功、错误身份和错误优先级与父提交一致。Ruff、mypy、依赖事实和文档检查通过。原生 Windows、macOS 及隔离的 Linux host-runtime 路线未执行。
 
+### 受管 Mux 命令准入
+
+AppHost 的现有 Managed Mux 命令生命周期从已解析参数接管命名空间打开、服务别名转为不可变 ID、只读观察、新建占位和附着复核。预留 Mux 后的新建和继续创建沿用同一个创建 owner。服务启动和 Mux 创建共用服务准入，留在同一命令实例等待执行和清理。Coding 保留命令解析、终端交互、输出合同和子进程启动配置。显式附着沿用原实例复核，首选记录和实际探测按原顺序执行。
+
+相对 `089ffaed5`，Coding 减少 182 行至 76,870，Harness 和 Hosting 分别维持 403,735 与 14,577 行，其他生产 Python 增加 198 行至 162,360，增量均在 AppHost。系统增加 16 行至 657,542，接收端增加了交互确认、终端选择和 Product 启动配置的边界。测试源码增加 3 行，既有故障注入改在实际执行 owner 上。
+
+Linux 回归 663 项通过、1 项跳过。三项失败均在隔离的父提交复现。两项已安装的终端用例在启动前被受管目录准入拒绝，本机测试根路径的 `lsspace` 祖先允许组写入。另一项报在既有 AppHost 核心对 Foundation 的导入。另有 26 组准入路径与父提交对照一致，包含只读输出、服务选择、当前性复核和失败顺序。Ruff、mypy、依赖事实和文档检查通过。原生 Windows 和 macOS 未执行。
+
 ### Catalog 启动后的 Plugin 发布与证据寿命
 
 Harness Session 在延迟激活时共用原准备根和 Plugin 交接，调用 Package Product 取得已围栏选择证据。延迟图复用所属 Session 的当前 Profile 指纹、工具注册和图生命周期。普通图由同一个 Capability assembly 保管证据，保留图失败时的原异常以及清理附注。在成功路径，Product 消费者先接好访问，随后释放启动证据。Coding 保留延迟条件、LSP 配置、工具范围及实际访问绑定。Catalog 的原子发布和回滚已有 Harness owner，沿用该事务。

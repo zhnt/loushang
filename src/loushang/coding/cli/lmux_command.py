@@ -11,14 +11,12 @@ import argparse
 import json
 import os
 import sys
-from functools import partial
-from pathlib import Path
-from secrets import token_hex
 from time import monotonic
 from typing import TYPE_CHECKING, TextIO
 
 from loushang.apphost.integrations._managed_mux_command import (
     _ManagedMuxCommandLifecycle,
+    _recorded_mux,
 )
 from loushang.apphost.managed._files import (
     ManagedStorageError,
@@ -27,12 +25,8 @@ from loushang.apphost.managed.connection import (
     ManagedConnectionLeaseV1,
 )
 from loushang.apphost.managed.contracts import (
-    _HEX64,
     ManagedContractError,
-    ManagedHandoffPhaseV1,
-    ManagedServiceKeyV1,
 )
-from loushang.apphost.managed.coordinator import ManagedServiceCoordinatorV1
 from loushang.apphost.managed.defaults import (
     ManagedDefaultsV1,
     resolve_managed_defaults,
@@ -41,17 +35,13 @@ from loushang.apphost.managed.discovery import (
     ManagedDiscoveryV1,
     ManagedMuxObservationV1,
 )
-from loushang.apphost.managed.mux_creation import ManagedMuxCreateOperationV1
 from loushang.apphost.managed.mux_probe import (
     ManagedMuxProbeSnapshotV1,
 )
-from loushang.apphost.managed.namespace_admission import ManagedNamespaceAdmissionV1
 from loushang.apphost.managed.registry import (
     MAX_PAGE,
     ManagedMuxCreationInspectionV1,
-    ManagedMuxReservationV1,
 )
-from loushang.apphost.managed.service_admission import ManagedServiceAdmissionV1
 from loushang.coding.hosted.managed.process import (
     APPLICATION_ID,
     ENDPOINT,
@@ -67,32 +57,13 @@ if TYPE_CHECKING:
         _TerminalRunner,
     )
     from loushang.apphost.managed.lifecycle import ManagedServiceStateV1
+    from loushang.apphost.managed.starter import ManagedLaunchRequestFactoryV1
     from loushang.harnesstui.mux.shell import HostedMuxShellV1
 
 
 def _emit(value: object, output: TextIO) -> None:
     # Escape workspace/control characters before any terminal output.
     print(json.dumps(value, ensure_ascii=True, sort_keys=True), file=output, flush=True)
-
-
-def _observation(value: ManagedMuxObservationV1) -> dict[str, object]:
-    return {"name": value.name, "hostRoot": value.service.host_root, "serviceId": value.service.service_id,
-            "creationOperationId": value.reservation.operation_id,
-            "recordedPhase": None if value.recorded_phase is None else value.recorded_phase.value,
-            "stopRequested": value.stop_requested, "cleanlyStopped": value.cleanly_stopped,
-            "status": "unknown", "tabs": None}
-
-
-def _single_candidate(page: tuple[ManagedMuxObservationV1, ...]) -> ManagedMuxObservationV1 | None:
-    """Choose a sole recorded candidate, never certify it as online."""
-    if len(page) != 1 or len(page) >= MAX_PAGE:
-        return None
-    item = page[0]
-    if (item.service.product_id != "coding" or item.instance is None
-            or item.recorded_phase is not ManagedHandoffPhaseV1.COMMITTED
-            or item.stop_requested or item.cleanly_stopped):
-        return None
-    return item
 
 
 class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
@@ -110,8 +81,6 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
         self.stdin, self.stdout = stdin, stdout
         super().__init__()
 
-
-
     _managed_product_id = "coding"
 
     @property
@@ -121,6 +90,12 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
     @property
     def _managed_endpoint(self) -> str:
         return ENDPOINT
+
+    @property
+    def _managed_request_factory(self) -> ManagedLaunchRequestFactoryV1:
+        return lambda invocation, descriptor: coding_managed_process_request(
+            invocation, descriptor, executable=sys.executable, environment=self.environment,
+        )
 
     def _emit_value(self, value: object) -> None:
         _emit(value, self.stdout)
@@ -164,132 +139,6 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
 
     def _execute_probe(self) -> int:
         return _execute(self._run_probe, self._probe_pending)
-
-    def prepare(self, args: argparse.Namespace) -> bool:
-        self.deadline = monotonic() + 30
-        trace_for = getattr(args, "trace_for", None)
-        if trace_for is not None:
-            if args.action != "server" or type(trace_for) is not int or not 1 <= trace_for <= 3600:
-                raise ManagedContractError()
-            self.trace_deadline_ms = int((monotonic() + trace_for) * 1000)
-        selected_service = None
-        if args.action in (None, "new", "server"):
-            selected_service = ManagedServiceKeyV1("coding", self.defaults.namespace.platform_home)
-        workspace = getattr(args, "workspace", None)
-        if args.action == "new" or (args.action in (None, "attach") and workspace is not None):
-            self.workspace = Path(workspace or Path.cwd()).expanduser().resolve(strict=True)
-            if not self.workspace.is_dir():
-                raise ManagedContractError()
-        self.namespace = ManagedNamespaceAdmissionV1(
-            self.defaults.namespace, runtime_root=str(self.defaults.platform.runtime),
-            create_if_missing=args.action in (None, "new", "server"),
-        )
-        try:
-            registry = self.namespace.open(deadline=self.deadline, wait_for_lock=True)
-        except ManagedStorageError as error:
-            if error.code == "not_found" and args.action == "status" and args.server is None and args.target is None:
-                _emit({"services": [], "observation": "recorded_only", "liveStatus": "not_probed"}, self.stdout)
-                return False
-            if error.code != "not_found" or args.action != "ls":
-                raise
-            _emit({"muxes": [], "nextAfter": None}, self.stdout)
-            return False
-        discovery = ManagedDiscoveryV1(registry, self.defaults.namespace)
-        if args.action in ("stop", "status", "logs") and args.server is not None and _HEX64.fullmatch(args.server) is None:
-            alias = registry.resolve_service_alias(args.server, deadline=self.deadline, wait_for_lock=True)
-            if alias is None:
-                raise ManagedStorageError("not_found")
-            # Resolve exactly once; all later confirmation and effects use this
-            # immutable service identity, never a mutable display selector.
-            args.server = alias.service.service_id
-        if args.action == "server":
-            assert selected_service is not None
-            self._prepare_server(selected_service, args.name)
-            return True
-        if args.action in ("status", "logs"):
-            self._read_status(
-                discovery, service_id=args.server, target=args.target,
-                log_limit=args.limit if args.action == "logs" else None,
-            )
-            return False
-        if args.action == "ls":
-            page = discovery.list_muxes(deadline=self.deadline, after=args.after, wait_for_lock=True)
-            _emit({"muxes": [_observation(item) for item in page],
-                   "nextAfter": page[-1].name if len(page) == MAX_PAGE else None}, self.stdout)
-            return False
-        if args.action == "stop":
-            if getattr(args, "all", False):
-                return self._prepare_stop_all(args, discovery)
-            return self._prepare_stop(
-                discovery, service_id=args.server,
-                confirm=None if args.yes else partial(
-                    self._confirm_yes, "Stop this service and all its muxes? Type yes: "
-                ),
-            )
-        if args.action in ("close", "close-status"):
-            return self._prepare_close(
-                discovery, service_id=args.server, target=getattr(args, "target", None),
-                operation_id=args.operation, read_only=args.action == "close-status",
-                continue_close=getattr(args, "continue_close", False),
-                confirm=self._confirm_close if args.action == "close" and not args.yes else None,
-            )
-        if args.action in ("create", "create-status"):
-            return self._prepare_creation_recovery(
-                service_id=args.server, operation_id=args.operation,
-                continue_create=getattr(args, "continue_create", False),
-                confirm=None if getattr(args, "yes", False) else partial(
-                    self._confirm_yes,
-                    "Start/reuse this original service and resend this same idempotent creation once? Type yes: ",
-                    ignore_case=True,
-                ),
-            )
-        if args.action == "new":
-            assert selected_service is not None
-            self._new(args.name, selected_service)
-            return True
-        target = getattr(args, "target", None)
-        selected = None
-        if target is None:
-            page = discovery.list_muxes(deadline=self.deadline, wait_for_lock=True)
-            if not page:
-                if args.action is None:
-                    assert selected_service is not None
-                    self._new("main", selected_service)
-                    return True
-                raise ManagedStorageError("not_found")
-            selected = _single_candidate(page)
-            if selected is None:
-                snapshot = self._probe_snapshot()
-                unique = snapshot.unique_present
-                selected = unique.observation if unique is not None else self._select_probe(snapshot)
-            if selected is None:
-                return False
-            if self.probe_result is not None:
-                self.probed_mux_id = next((row.mux_space_id for row in self.probe_result.results
-                    if row.observation == selected), None)
-            target = selected.name
-        observed = discovery.resolve(target, deadline=self.deadline, wait_for_lock=True)
-        if observed is None:
-            raise ManagedStorageError("not_found")
-        if selected is not None and (observed.reservation != selected.reservation or observed.instance != selected.instance):
-            raise ManagedStorageError("conflict")
-        self._prepare_attachment(observed, start=args.action == "start")
-        return True
-
-    def _connection_type(self) -> type[ManagedConnectionLeaseV1]:
-        return ManagedConnectionLeaseV1
-
-    def _prepare_starter(self, service: ManagedServiceKeyV1) -> None:
-        assert self.journal is not None
-        self.starter = ManagedServiceCoordinatorV1(
-            self.journal, self.defaults.namespace, service,
-            runtime_root=str(self.defaults.platform.runtime), endpoint=ENDPOINT,
-            temporary_override=self.defaults.temporary_override,
-            trace_deadline_ms=self.trace_deadline_ms,
-            request_factory=lambda invocation, descriptor: coding_managed_process_request(
-                invocation, descriptor, executable=sys.executable, environment=self.environment,
-            ),
-        )
 
     def _close_output(self, status: str, *, reconciled: bool = False, historical: bool = False) -> None:
         assert self.close_inspection is not None and self.close_reservation is not None
@@ -344,7 +193,7 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
         while True:
             page = snapshot.results[offset:offset + MAX_PAGE]
             for index, row in enumerate(page, 1):
-                _emit({"choice": index, **_observation(row.observation), "status": row.status,
+                _emit({"choice": index, **_recorded_mux(row.observation), "status": row.status,
                        "control": "not_requested"}, self.stdout)
             next_hint = "; n next page" if offset + MAX_PAGE < len(snapshot.results) else ""
             print("Choose a number (Enter cancels)" + next_hint + "; r first page; f refresh: ",
@@ -396,37 +245,6 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
                "nextCommand": ["lmux", "create-status", "--server", reservation.service.service_id,
                                "--operation", reservation.operation_id],
                **continuation}, self.stdout)
-
-    def _new(self, name: str, service: ManagedServiceKeyV1) -> None:
-        assert self.namespace is not None
-        self.workspace = self.workspace or Path.cwd()
-        registry = self.namespace.registry
-        reservation = self.creation_reservation = ManagedMuxReservationV1(name, service, token_hex(16))
-        # Printed before the first fallible commit: this is only a planned
-        # intent, not a creation receipt, serving claim, or proof of reservation.
-        self._creation_output("planned_creation")
-        # Reserve the exact intent before service creation; retries rejoin it.
-        registry.reserve_mux(reservation, deadline=self.deadline, wait_for_lock=True)
-        self._prepare_creation_owner(reservation)
-
-    def _prepare_creation_owner(self, reservation: ManagedMuxReservationV1) -> None:
-        assert self.namespace is not None
-        registry, service = self.namespace.registry, reservation.service
-        self.service = ManagedServiceAdmissionV1(self.namespace, service)
-        self.journal = self.service.open(deadline=self.deadline, wait_for_lock=True)
-        self.creation = ManagedMuxCreateOperationV1(
-            registry, self.journal, self.defaults.namespace, reservation,
-            runtime_root=str(self.defaults.platform.runtime), endpoint=ENDPOINT, application_id=APPLICATION_ID,
-            temporary_override=self.defaults.temporary_override,
-            request_factory=lambda invocation, descriptor: coding_managed_process_request(
-                invocation, descriptor, executable=sys.executable, environment=self.environment,
-            ),
-        )
-        self.target = reservation.name
-
-    async def run(self) -> None:
-        await super().run()
-
 
 
 def execute(args: argparse.Namespace, *, stdin: TextIO, stdout: TextIO, stderr: TextIO) -> int:
