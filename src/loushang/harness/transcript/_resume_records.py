@@ -518,3 +518,34 @@ def select_input_record(
         return duplicate
     record = candidates[0]
     return record if digest(record) == expected_digest else "conflict"
+
+
+def find_legacy_bound_input(
+    records: Iterable[AgentTranscriptRecord],
+    *,
+    current_session_id: str,
+    input_id: str,
+    expected_digest: str,
+    digest: Callable[[AgentTranscriptRecord], str],
+    inspect_binding: Callable[[Mapping[str, object]], _LegacyBindingObservation[_LegacyBindingT]],
+    payload_digest: Callable[[UserMessage], str],
+) -> tuple[int, AgentTranscriptRecord] | Literal["unknown", "conflict"]:
+    """Find a verified V1 input and its position in the selected path."""
+    matches: list[AgentTranscriptRecord] = []
+    first_index = 0
+    try:
+        for index, record in enumerate(records):
+            binding = inspect_binding(record.metadata).binding
+            if binding is None or binding.session_id != current_session_id or binding.input_id != input_id:
+                continue
+            require_resume_binding(
+                record, binding, payload=require_legacy_resume_user_payload(record),
+                expected_session_id=current_session_id, digest=payload_digest,
+            )
+            if not matches:
+                first_index = index
+            matches.append(record)
+    except ValueError:
+        return "unknown"
+    selected = select_input_record(matches, expected_digest=expected_digest, digest=digest)
+    return selected if isinstance(selected, str) else (first_index, selected)

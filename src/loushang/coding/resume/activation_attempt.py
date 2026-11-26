@@ -139,22 +139,31 @@ def project_coding_activation_attempt_path(
 
 def _read_legacy_attempt_binding(
     record: AgentTranscriptRecord, pending: Mapping[str, CodingActivationAttemptV1],
+    *, versioned_history: bool = False,
 ) -> CodingRuntimeBindingV1 | Literal["unknown_version"] | None:
     binding = _records.read_legacy_runtime_binding(
         record,
         inspect_binding=inspect_coding_runtime_binding,
         digest=coding_user_payload_digest,
-        payload_error="activation Binding requires a user message",
-        missing_error="activation Binding known schema is missing",
+        payload_error=(
+            "RuntimeBinding requires an agent UserMessage record"
+            if versioned_history else "activation Binding requires a user message"
+        ),
+        missing_error=None if versioned_history else "activation Binding known schema is missing",
     )
     if binding is None or isinstance(binding, str):
         return binding
     attempt = pending.get(binding.session_id)
-    if attempt is not None and (
-        record.parent_id != attempt.attempt_id
-        or not matches_intent(binding, attempt, check_session=False)
-    ):
-        raise ValueError("activation Binding does not match intent")
+    if attempt is not None:
+        if versioned_history and type(attempt) is not CodingActivationAttemptV1:
+            raise ValueError("Coding Binding v1 cannot close a v2 intent")
+        if record.parent_id != attempt.attempt_id or not matches_intent(
+            binding, attempt, check_session=False
+        ):
+            raise ValueError(
+                "Coding Binding v1 does not match its intent"
+                if versioned_history else "activation Binding does not match intent"
+            )
     return binding
 
 

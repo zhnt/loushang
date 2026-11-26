@@ -17,6 +17,7 @@ from loushang.coding.resume.activation_attempt import (
 )
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
+    _read_legacy_attempt_binding,
 )
 from loushang.coding.resume.activation_attempt import (
     _encoded as _encoded,
@@ -42,16 +43,7 @@ from loushang.coding.resume.binding import (
 from loushang.coding.resume.binding import (
     CodingRuntimeBindingV1,
     coding_user_payload_digest,
-    matches_intent,
-)
-from loushang.coding.resume.binding import (
-    _require_decoded_v1_binding as _require_decoded_v1_binding,
-)
-from loushang.coding.resume.binding import (
-    _require_v1_user_payload as _require_v1_user_payload,
-)
-from loushang.coding.resume.binding import (
-    inspect_coding_runtime_binding as inspect_coding_runtime_binding,
+    inspect_coding_runtime_binding,
 )
 from loushang.coding.resume.binding import (
     validate_coding_runtime_binding_record as validate_coding_runtime_binding_record,
@@ -77,10 +69,9 @@ from loushang.coding.resume.binding_v2 import (
 from loushang.harness.runtime._owned_tasks import _finish_cooperative_scan
 from loushang.harness.transcript._resume_records import (
     SelectedAncestry,
+    find_legacy_bound_input,
     finish_history_scan,
-    read_legacy_runtime_binding,
     scan_activation_history,
-    select_input_record,
 )
 from loushang.harness.transcript.kinds import AGENT_MESSAGE_KIND as AGENT_MESSAGE_KIND
 from loushang.harness.transcript.types import AgentTranscriptRecord
@@ -191,21 +182,7 @@ def _read_activation_path_binding(
         return binding_v2
     if reserved != {CODING_RUNTIME_BINDING_METADATA_KEY}:
         return "unknown_version"
-    binding = read_legacy_runtime_binding(
-        record, inspect_binding=inspect_coding_runtime_binding,
-        digest=coding_user_payload_digest, missing_error=None,
-    )
-    if binding is None or isinstance(binding, str):
-        return binding
-    attempt = pending.get(binding.session_id)
-    if attempt is not None:
-        if type(attempt) is not CodingActivationAttemptV1:
-            raise ValueError("Coding Binding v1 cannot close a v2 intent")
-        if record.parent_id != attempt.attempt_id or not matches_intent(
-            binding, attempt, check_session=False
-        ):
-            raise ValueError("Coding Binding v1 does not match its intent")
-    return binding
+    return _read_legacy_attempt_binding(record, pending, versioned_history=True)
 
 
 def find_input_records(
@@ -225,29 +202,12 @@ def find_input_records(
 
 
 def find_legacy_model_input(
-    records: Iterable[AgentTranscriptRecord],
-    *,
-    current_session_id: str,
-    input_id: str,
-    expected_digest: str,
-    digest: Callable[[AgentTranscriptRecord], str],
+    records: Iterable[AgentTranscriptRecord], *, current_session_id: str, input_id: str,
+    expected_digest: str, digest: Callable[[AgentTranscriptRecord], str],
 ) -> tuple[int, AgentTranscriptRecord] | Literal["unknown", "conflict"]:
     """Find the exact V1-bound input and its position for model observation."""
-    matches: list[AgentTranscriptRecord] = []
-    first_index = 0
-    try:
-        for index, record in enumerate(records):
-            binding = inspect_coding_runtime_binding(record.metadata).binding
-            if binding is None or binding.session_id != current_session_id or binding.input_id != input_id:
-                continue
-            _require_decoded_v1_binding(
-                record, binding, payload=_require_v1_user_payload(record),
-                expected_session_id=current_session_id,
-            )
-            if not matches:
-                first_index = index
-            matches.append(record)
-    except ValueError:
-        return "unknown"
-    selected = select_input_record(matches, expected_digest=expected_digest, digest=digest)
-    return selected if isinstance(selected, str) else (first_index, selected)
+    return find_legacy_bound_input(
+        records, current_session_id=current_session_id, input_id=input_id,
+        expected_digest=expected_digest, digest=digest,
+        inspect_binding=inspect_coding_runtime_binding, payload_digest=coding_user_payload_digest,
+    )
