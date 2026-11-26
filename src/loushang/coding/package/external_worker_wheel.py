@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from hashlib import sha256 as sha256
 
 from loushang.harness.journal import (
     JournalCodecError,
@@ -19,9 +18,6 @@ from loushang.harness.package_product._local_source_catalog import (
     _PosixWorkerSourceCatalog,
     _WindowsWorkerSourceCatalog,
     _WorkerWheelBindingMethods,
-)
-from loushang.harness.resources.packages.plugin_lifecycle.records import (
-    canonical_json_bytes as canonical_json_bytes,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWorkerAdmissionV1,
@@ -61,29 +57,30 @@ class CodingExternalWorkerWheelBindingV1(_WorkerWheelBindingMethods):
     _max_wheel_filename = _MAX_WHEEL_FILENAME
 
 
-CodingExternalWorkerWheelBindingV1._binding_schema = (
-    CodingExternalWorkerWheelBindingV1._worker_schema()
-)
+class _CodingWorkerWheelSource:
+    """One inert Worker Wheel binding policy for both native catalogs."""
 
+    _wheel_name = _WHEEL_NAME
+    _max_wheel_filename = _MAX_WHEEL_FILENAME
+    _create_binding = staticmethod(CodingExternalWorkerWheelBindingV1.create)
+    _product_id = "coding"
+    _error_factory = CodingExternalWorkerWheelError
 
-_CODEC = CodingExternalWorkerWheelBindingV1._record_codec()
+    def _max_source_bytes(self) -> int:
+        return _MAX_WHEEL_BYTES
 
 
 class CodingExternalWorkerWheelCatalog(
+    _CodingWorkerWheelSource,
     _PosixWorkerSourceCatalog[CodingExternalWorkerWheelBindingV1]
 ):
     """Pin explicit Linux Worker candidates under a fenced Product Source."""
 
     _label = "External Worker"
     _path_label = "External Worker Wheel"
-    _error_factory = CodingExternalWorkerWheelError
-    _codec = _CODEC
-    _create_binding = staticmethod(CodingExternalWorkerWheelBindingV1.create)
-    _product_id = "coding"
+    _codec = CodingExternalWorkerWheelBindingV1._bind_worker_record_codec()
     _product_journal_name = "external-worker-wheel-bindings.jsonl"
     _source_label = "External Worker Wheel"
-    _wheel_name = _WHEEL_NAME
-    _max_wheel_filename = _MAX_WHEEL_FILENAME
     _read_errors = (
         JournalFileError,
         JournalCodecError,
@@ -93,11 +90,9 @@ class CodingExternalWorkerWheelCatalog(
         ValueError,
     )
 
-    def _max_source_bytes(self) -> int:
-        return _MAX_WHEEL_BYTES
-
 
 class CodingWindowsExternalWorkerWheelCatalog(
+    _CodingWorkerWheelSource,
     _WindowsWorkerSourceCatalog[CodingExternalWorkerWheelBindingV1]
 ):
     """Pin inert Worker candidates in immutable Windows Product receipts.
@@ -109,19 +104,11 @@ class CodingWindowsExternalWorkerWheelCatalog(
 
     _label = "Windows Worker"
     _source_label = "Windows Worker Wheel"
-    _wheel_name = _WHEEL_NAME
-    _max_wheel_filename = _MAX_WHEEL_FILENAME
-    _product_id = "coding"
-    _error_factory = CodingExternalWorkerWheelError
     _record_type = CodingExternalWorkerWheelBindingV1
-    _create_binding = staticmethod(CodingExternalWorkerWheelBindingV1.create)
     _receipt_io = _worker_receipt_io
     _source_files = _worker_source_files
     _receipt_write_maximum = 4 * 1024 * 1024
     _publication_label = "external Worker"
-
-    def _max_source_bytes(self) -> int:
-        return _MAX_WHEEL_BYTES
 
     def _max_record_bytes(self) -> int:
         return _MAX_WINDOWS_RECORD_BYTES

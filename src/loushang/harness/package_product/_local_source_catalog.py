@@ -266,6 +266,12 @@ class _WheelSourceBindingMethods:
     def _record_codec(cls) -> FunctionalJournalRecordCodec[Self]:
         return FunctionalJournalRecordCodec(encoder=cls.to_dict, decoder=cls.from_dict)
 
+    @classmethod
+    def _bind_record_codec(cls, *overrides: RecordField) -> FunctionalJournalRecordCodec[Self]:
+        """Bind the nominal Wire record and its Journal codec together."""
+        cls._binding_schema = RecordSchema.for_dataclass(cls, lambda value: value, *overrides)
+        return cls._record_codec()
+
     def _require_binding_identity(self) -> None:
         if self.record_id != wheel_source_binding_digest(self.to_dict()):
             raise ValueError(f"{self._binding_label} binding identity changed")
@@ -417,10 +423,8 @@ class _WorkerWheelBindingMethods(_WheelSourceBindingMethods):
         )
 
     @classmethod
-    def _worker_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
-            cls,
-            lambda value: value,
+    def _bind_worker_record_codec(cls) -> FunctionalJournalRecordCodec[Self]:
+        return cls._bind_record_codec(
             RecordField(
                 "admission",
                 decoder=PackageProductLocalWorkerAdmissionV1._from_record_payload,
@@ -470,6 +474,7 @@ class _SourceCatalogReadScopes(Generic[CatalogRecordT]):
     path: Path
     _label: str
     _error_factory: Callable[[str], Exception]
+    _codec: JournalRecordCodec[CatalogRecordT]
     _read_only = False
     _read_errors: tuple[type[BaseException], ...] = (
         JournalFileError,
@@ -509,7 +514,6 @@ class _PosixSourceCatalog(_SourceCatalogReadScopes[RecordT]):
     _label: str
     _path_label: str
     _error_factory: Callable[[str], Exception]
-    _codec: JournalRecordCodec[RecordT]
     _product_journal_name: str
     _catalog_regular_single_link = False
 
@@ -1767,7 +1771,7 @@ class _LegacyLocalSourceCatalog(
             append_jsonl_record(
                 self.path,
                 proposed,
-                record_codec=self._record_codec(),
+                record_codec=self._codec,
                 format_profile=SORTED_UNICODE_JSONL_FORMAT,
                 durability=self._unlocked_durability,
             )
@@ -1826,7 +1830,7 @@ class _LegacyLocalSourceCatalog(
         try:
             loaded: JsonlSnapshot[None, LegacyRecordT] = load_jsonl(
                 self.path,
-                record_codec=self._record_codec(),
+                record_codec=self._codec,
                 format_profile=SORTED_UNICODE_JSONL_FORMAT,
                 durability=self._unlocked_durability,
                 load_policy=load_policy or self._load_policy,
@@ -1856,9 +1860,6 @@ class _LegacyLocalSourceCatalog(
             raise self._error_factory(
                 "Legacy Product binding catalog is corrupt"
             ) from exc
-
-    def _record_codec(self) -> JournalRecordCodec[LegacyRecordT]:
-        raise NotImplementedError
 
     def _verify_artifact(self, root: Path, filename: str, expected_digest: str) -> None:
         verify_private_controlled_source(

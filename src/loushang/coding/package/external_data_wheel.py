@@ -4,17 +4,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from hashlib import sha256 as sha256
 
 from loushang.harness.package_product._local_source_catalog import (
     _DataWheelBindingMethods,
     _DataWheelSourceCatalog,
-)
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    RecordSchema,
-)
-from loushang.harness.resources.packages.plugin_lifecycle.records import (
-    canonical_json_bytes as canonical_json_bytes,
 )
 
 _WHEEL_NAME = re.compile(
@@ -22,7 +15,6 @@ _WHEEL_NAME = re.compile(
 )
 _MAX_WHEEL_BYTES = 2 * 1024 * 1024
 _MAX_WHEEL_FILENAME = 180
-_CHUNK_SIZE = 64 * 1024
 
 
 class CodingExternalDataWheelError(RuntimeError):
@@ -49,14 +41,6 @@ class CodingExternalDataWheelBindingV1(_DataWheelBindingMethods):
     _data_trust_class = "local-data-only"
 
 
-CodingExternalDataWheelBindingV1._binding_schema = RecordSchema.for_dataclass(
-    CodingExternalDataWheelBindingV1, lambda value: value
-)
-
-
-_CODEC = CodingExternalDataWheelBindingV1._record_codec()
-
-
 class CodingExternalDataWheelCatalog(
     _DataWheelSourceCatalog[CodingExternalDataWheelBindingV1]
 ):
@@ -65,7 +49,7 @@ class CodingExternalDataWheelCatalog(
     _label = "External data Wheel"
     _path_label = "External data Wheel"
     _error_factory = CodingExternalDataWheelError
-    _codec = _CODEC
+    _codec = CodingExternalDataWheelBindingV1._bind_record_codec()
     _create_binding = staticmethod(CodingExternalDataWheelBindingV1.create)
     _read_only_capture_error = "Read-only Source catalog cannot capture"
     _product_id = "coding"

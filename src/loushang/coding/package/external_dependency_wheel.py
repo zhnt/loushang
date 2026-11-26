@@ -8,21 +8,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import partial
-from hashlib import sha256 as sha256
-
-from packaging.utils import InvalidWheelFilename as InvalidWheelFilename
-from packaging.utils import parse_wheel_filename as parse_wheel_filename
 
 from loushang.harness.package_product._local_source_catalog import (
     _DependencyWheelBindingMethods,
     _DependencyWheelSourceCatalog,
     verify_dependency_wheel_source,
-)
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    RecordSchema,
-)
-from loushang.harness.resources.packages.plugin_lifecycle.records import (
-    canonical_json_bytes as canonical_json_bytes,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
     PackageInspectionBudgetV1,
@@ -73,14 +63,6 @@ class CodingExternalDependencyWheelBindingV1(_DependencyWheelBindingMethods):
     _max_wheel_filename = _MAX_WHEEL_FILENAME
 
 
-CodingExternalDependencyWheelBindingV1._binding_schema = RecordSchema.for_dataclass(
-    CodingExternalDependencyWheelBindingV1, lambda value: value
-)
-
-
-_CODEC = CodingExternalDependencyWheelBindingV1._record_codec()
-
-
 class CodingExternalDependencyWheelCatalog(
     _DependencyWheelSourceCatalog[CodingExternalDependencyWheelBindingV1]
 ):
@@ -89,7 +71,7 @@ class CodingExternalDependencyWheelCatalog(
     _label = "Dependency Wheel"
     _path_label = "Dependency Wheel"
     _error_factory = CodingExternalDependencyWheelError
-    _codec = _CODEC
+    _codec = CodingExternalDependencyWheelBindingV1._bind_record_codec()
     _create_binding = staticmethod(CodingExternalDependencyWheelBindingV1.create)
 
     _source_label = "Dependency Wheel"

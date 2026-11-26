@@ -6,9 +6,6 @@ from dataclasses import dataclass
 from typing import Literal
 
 from loushang.foundation.json import _unique_json_object_hook
-from loushang.harness.journal import (
-    JournalRecordCodec,
-)
 from loushang.harness.package_product._legacy_inventory import (
     legacy_review_scalar_schema,
 )
@@ -64,11 +61,9 @@ class CodingLegacyLocalBindingV1(LegacyLocalBindingRecord):
     _invalid_code = "coding_legacy_binding_invalid"
 
 
-_BINDING_SCHEMA = legacy_review_scalar_schema(
+CodingLegacyLocalBindingV1._binding_schema = legacy_review_scalar_schema(
     CodingLegacyLocalBindingV1, "resource_kind"
 )
-CodingLegacyLocalBindingV1._binding_schema = _BINDING_SCHEMA
-_CODEC = CodingLegacyLocalBindingV1._record_codec()
 
 
 class CodingLegacyLocalBindingCatalog(
@@ -83,6 +78,7 @@ class CodingLegacyLocalBindingCatalog(
     _label = "Legacy Product"
     _product_id = "coding"
     _product_journal_name = _BINDINGS_JOURNAL
+    _codec = CodingLegacyLocalBindingV1._record_codec()
     _error_factory = staticmethod(CodingLegacyBindingError)
     _candidate_type = CodingLegacyLocalWheelCandidateV1
     _new_binding = staticmethod(CodingLegacyLocalBindingV1.create)
@@ -94,10 +90,6 @@ class CodingLegacyLocalBindingCatalog(
             lambda: "Legacy Product binding has duplicate JSON keys"
         )
     )
-
-    def _record_codec(self) -> JournalRecordCodec[CodingLegacyLocalBindingV1]:
-        return _CODEC
-
 
 __all__ = [
     "CodingLegacyBindingError",
