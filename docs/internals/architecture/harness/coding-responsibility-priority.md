@@ -173,6 +173,16 @@ HarnessTUI 的现有会话应用接管历史呈现、首条输入的运行界面
 
 先从 Hosted 普通与延迟恢复两个入口核对 Writer 或历史候选在何时交给可写 Session，使用现有 AppHost 候选保管和 Harness Session 构造交接核对实际退出的 Coding 协调体。再同 SDK 与 CLI 的普通启动对齐交接点。统一实现须覆盖失败、取消和重试，保持 Profile、Workspace 准入、历史证明和两种 Writer 权限的原边界。候选按实际删除的执行体以及全部适配后的 Coding 和系统净变化排序。
 
+### Hosted 工作区路径与模型投影
+
+AppHost Workspace Registry 现在冻结会话已批准的目录身份，在实时使用时复核路径、目录标识和最初选中的默认路径。目录换代、成员移除或默认项变更后，旧会话仍只使用原来获准且身份保持的路径。Coding 保有工作区匹配、旧来源、私有目录和 Session anchor 的选择。Workspace 模型视图走 AppHost 现有 Session 模型投影，Coding 继续加载产品配置并选择已准入的工作目录。
+
+同时复核了 Hosted 可写候选的交接。AppHost 已持有 Writer、捕获构造失败的待回收句柄和完成后的绑定；延迟恢复已共用其历史源关闭、订阅和发布。将普通会话中剩余的构造接线及首次设置持久化整体再封装，试改 Coding 减少 8 行，系统增加 33 行，已撤回。待后续找到能共用真实执行步骤的入口再推进。
+
+相对 `524d3a496`，Coding 减少 49 行至 77,243，Harness 和 Hosting 的行数差值为 0，其他生产 Python 增加 79 行，全部位于 AppHost。系统生产 Python 增加 30 行至 657,698，测试源码行数差值为 0。
+
+Linux 上 73 项既有定向回归通过，1 项跳过。受管模型选择用例在组合运行中进入模型执行等待后超时，独立重跑通过。与父提交的 90 组工作区目录返回和复核轨迹、192 组模型投影与错误对照一致。依赖事实、Ruff、mypy 和文档检查通过。原生 Windows、macOS 未执行。
+
 ### 距离 20,000 行的库存
 
 本地候选 Coding 为 77,800 行。Package、Hosted、Composition、Adapters 和 CLI 合计 53,371 行。即使假设这五个目录全部迁出，其他目录合计也有 24,429 行。按实际职责推进须继续区分这些大目录中的 Coding 产品逻辑与通用执行，同时检查 Session、Resume、Plugin Manager 的运行时、共享存储与交接。LSP 的代码领域语义留在 Coding，其共享基础设施单独核算。

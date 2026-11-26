@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar, cast
 from uuid import uuid4
 
 from loushang.ai.model import model_selection_ref, normalize_model_selection
+from loushang.ai.model.reasoning import available_thinking_levels
 from loushang.ai.model.selection import is_usable_model_selection
 from loushang.ai.types import AssistantMessage, ImagePart
 from loushang.apphost._ownership import _method_descriptor
@@ -846,6 +847,37 @@ def project_session_models(
     if active_choice is not None:
         visible[-1] = active_choice
     return SessionModelsV1(current, tuple(visible), thinking)
+
+
+def project_workspace_models(
+    default: Model | None,
+    choices: Sequence[Model],
+    default_level: str | None,
+    *,
+    model_id: str | None,
+) -> SessionModelsV1:
+    """Project the workspace catalog, optionally including one model's settings."""
+    default_selection = normalize_model_selection(default)
+    active = default if model_id is None else next(
+        (
+            model for model in choices
+            if (selection := normalize_model_selection(model)) is not None
+            and model_selection_ref(selection) == model_id
+        ),
+        None,
+    )
+    selection = normalize_model_selection(active)
+    current = (
+        model_selection_ref(selection)
+        if selection is not None and is_usable_model_selection(selection) else None
+    )
+    if model_id is not None and current != model_id:
+        raise AppServiceError(AppErrorCodeV1.NOT_FOUND)
+    levels = available_thinking_levels(active) if model_id is not None and active is not None else ()
+    level = default_level if selection == default_selection and default_level in levels else None
+    return project_session_models(
+        current, choices, SessionThinkingV1(level, levels) if levels else None
+    )
 
 
 def _thinking_settings(control: object) -> SessionThinkingV1 | None:

@@ -7,30 +7,22 @@ import os
 import sys
 from pathlib import Path
 
-from loushang.ai.model import (
-    Model,
-    ModelSelection,
-    model_selection_ref,
-    normalize_model_selection,
-)
-from loushang.ai.model.reasoning import available_thinking_levels
-from loushang.ai.model.selection import is_usable_model_selection
+from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     CanonicalTranscriptScope,
     _WorkspaceTranscriptCatalogMethods,
 )
-from loushang.apphost.integrations.session_control import project_session_models
+from loushang.apphost.integrations.session_control import project_workspace_models
 from loushang.apphost.workspace_registry import (
     HostWorkspaceRegistryPort,
     Workspace,
-    WorkspacePath,
+    capture_workspace_runtime_paths,
 )
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
     SessionModelsV1,
     SessionScopeV1,
-    SessionThinkingV1,
 )
 from loushang.appservice.managed_mux import TEMPORARY_MUX, project_mux_name
 from loushang.coding.hosted.catalog import (
@@ -121,42 +113,18 @@ class CodingWorkspaceCatalog(
                      or scope.cwd in item.legacy_origins), None)
         if item is None:
             raise CodingHostedCatalogError()
-        observed = {
-            link.id: (link.path, identity)
-            for link in item.paths
-            if (identity := self.registry.path_identity(link)) is not None
-        }
-        default = observed.get(item.default_path_id or "")
-        project_cwd = default[0] if default is not None else None
+        paths = capture_workspace_runtime_paths(self.registry, item)
         legacy_plugin_origin = (
             scope.cwd if item.default and scope.cwd in item.legacy_origins
             else item.legacy_origins[0] if not item.default and item.legacy_origins else None
         )
         anchor_id = scope.fingerprint[:32] if item.default and legacy_plugin_origin is not None else item.id
         anchor = self.registry.session_context(anchor_id)
-        cwd = project_cwd if project_cwd is not None else anchor
         private_roots = tuple(path for path in (self._root, self._state, anchor.parent.parent)
                               if path.is_dir())
-
-        def still_admitted(link: WorkspacePath) -> bool:
-            return link.id in observed and observed[link.id] == (
-                link.path, self.registry.path_identity(link)
-            )
-
-        def current_roots() -> tuple[Path, ...]:
-            current = self.registry.execution_workspace(item.id)
-            return tuple(link.path for link in current.paths if still_admitted(link)) if current is not None else ()
-
-        def current_default() -> Path | None:
-            current = self.registry.execution_workspace(item.id)
-            link = current.default_path if current is not None else None
-            if link is not None and link.id == item.default_path_id and still_admitted(link):
-                return link.path
-            return None
-
         return CodingHostedWorkspace(
-            cwd, anchor, legacy_plugin_origin, project_cwd,
-            tuple(path for path, _ in observed.values()), private_roots, current_roots, current_default,
+            paths.project_cwd or anchor, anchor, legacy_plugin_origin, paths.project_cwd,
+            paths.roots, private_roots, paths.current_roots, paths.current_default,
         )
 
     async def workspace_models(self, path: str | None, model_id: str | None = None, *, workspace_id: str | None = None) -> SessionModelsV1:
@@ -169,24 +137,7 @@ class CodingWorkspaceCatalog(
                 # Use only the currently admitted default, with no Home or process-cwd fallback.
                 workspace = link.path
         active, choices, default_level = await settled_io(preview_workspace_models, workspace, self._model)
-        default_selection = normalize_model_selection(active)
-        if model_id is not None:
-            active = next((
-                model for model in choices
-                if (selection := normalize_model_selection(model)) is not None
-                and model_selection_ref(selection) == model_id
-            ), None)
-        selection = normalize_model_selection(active)
-        current = None
-        if selection is not None and is_usable_model_selection(selection):
-            current = model_selection_ref(selection)
-        if model_id is not None and current != model_id:
-            raise AppServiceError(AppErrorCodeV1.NOT_FOUND)
-        # A model-specific preview opts in to reasoning. Older draft clients
-        # reuse the initial catalog across selections and expect no settings.
-        levels = available_thinking_levels(active) if model_id is not None and active is not None else ()
-        level = default_level if selection == default_selection and default_level in levels else None
-        return project_session_models(current, choices, SessionThinkingV1(level, levels) if levels else None)
+        return project_workspace_models(active, choices, default_level, model_id=model_id)
 
     async def _inspect_workspace(
         self, path: Path, catalog: CodingHostedSessionCatalogV1,
