@@ -2,7 +2,7 @@
 
 Explicit local probe, excluded from default discovery. Actual source/revision/
 ZIP IO with controlled fault ports; cancellation is a port raise, not Task.cancel.
-Fixed artifact lengths/digests are retained, not full original Wheel archives.
+Canonical artifacts use frozen fingerprints, and the retained variants use bytes.
 """
 
 import asyncio
@@ -11,7 +11,8 @@ import json
 import os
 import shutil
 import zipfile
-from contextlib import contextmanager
+from base64 import b64decode
+from contextlib import closing, contextmanager
 from hashlib import sha256
 from pathlib import Path
 
@@ -19,6 +20,21 @@ import pytest
 
 import loushang.coding.package.legacy_local_wheel as module
 from loushang.coding.package import builtin_wheel as wheel
+from loushang.coding.package.pre_b_snapshot import (
+    cutover_and_bootstrap_coding_package_product,
+)
+from loushang.coding.package.product_runtime import (
+    CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+    open_coding_fenced_product_application_owner,
+)
+from loushang.coding.plugin_manager.lifecycle import (
+    resolve_ephemeral_coding_plugin_lifecycle_state_layout,
+)
+from loushang.coding.session.manager import SessionManager
+from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product.product_runtime import (
+    PackageProductRuntimeRequestV1,
+)
 from loushang.harness.resources.plugins.manifest import PluginManifestParser
 from loushang.harness.resources.plugins.revisions import PluginRevisionStore
 from tests.coding.test_package_legacy_local_wheel import _evidence, _source
@@ -252,3 +268,83 @@ def test_installed_wheel(plugin_id):
     observed = {"bytes": len(body), "sha256": sha256(body).hexdigest()}
     expected = json.loads(gzip.decompress(INSTALLED_EXPECTED.read_bytes()))
     assert observed == expected[plugin_id]
+
+
+def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch):
+    saved = json.loads(gzip.decompress(INSTALLED_EXPECTED.read_bytes()))
+    retained = {
+        plugin_id: b64decode(body)
+        for plugin_id, body in saved["retained_provider_wheels"].items()
+    }
+    workspace = tmp_path / "workspace"
+    workspace.mkdir(mode=0o700)
+    layout = resolve_ephemeral_coding_plugin_lifecycle_state_layout(
+        tmp_path / "state", cwd=workspace
+    )
+    settings = SettingsManager(
+        global_settings_path=tmp_path / "global.json",
+        project_settings_path=workspace / ".loushang" / "settings.json",
+    )
+    runtime = {
+        "workspace": workspace,
+        "runtime_version": "2.0.0",
+        "runtime_protocol_epoch": CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+    }
+    canonical = wheel._product_source_files.build_installed_wheel
+
+    def build_retained(spec, *, recipe):
+        if spec.plugin_id in retained:
+            return retained[spec.plugin_id]
+        return canonical(spec, recipe=recipe)
+
+    with monkeypatch.context() as seed:
+        seed.setattr(wheel._product_source_files, "build_installed_wheel", build_retained)
+        cutover_and_bootstrap_coding_package_product(
+            layout, settings, namespace_id="8" * 64, **runtime
+        )
+        with closing(open_coding_fenced_product_application_owner(layout, **runtime)) as app:
+            product = app.runtime_owner.product_owner
+            source_root = product.policy.source_root
+            before = product.desired_state.snapshot()
+
+    for artifact in wheel.inspect_posix_coding_capability_product_wheels(source_root):
+        assert artifact.path.read_bytes() == retained[artifact.plugin_id]
+        assert artifact.byte_count == len(retained[artifact.plugin_id])
+        assert artifact.artifact_digest == sha256(retained[artifact.plugin_id]).hexdigest()
+    with closing(open_coding_fenced_product_application_owner(layout, **runtime)) as app:
+        product = app.runtime_owner.product_owner
+        assert product.desired_state.snapshot() == before
+        assert {
+            binding.plugin_id: binding.artifact_digest
+            for binding in product.policy.bindings
+            if binding.plugin_id in retained
+        } == {plugin_id: sha256(body).hexdigest() for plugin_id, body in retained.items()}
+        manager = asyncio.run(
+            SessionManager.new(
+                session_dir=tmp_path / "sessions", cwd=str(workspace), persist=False
+            )
+        )
+        session_binding = app.factory_for_session(manager).create(
+            PackageProductRuntimeRequestV1(
+                product_id="coding",
+                session_id=manager.get_header().conversation_id,
+                cwd=str(workspace),
+            )
+        )
+        try:
+            active = session_binding.activate()
+            for plugin_id in retained:
+                selected = active.capture_selected_plugin_manifest_for(
+                    plugin_id, max_files=64, max_total_bytes=1024 * 1024
+                )
+                assert selected.verified_manifest().name == plugin_id
+        finally:
+            session_binding.dispose_runtime()
+
+    body = retained["coding.arch.default"]
+    path = source_root / "coding_arch_default-1-py3-none-any.whl"
+    tampered = bytes([body[0] ^ 1]) + body[1:]
+    path.write_bytes(tampered)
+    with pytest.raises(ValueError, match="Coding Capability Product Wheel changed on disk"):
+        open_coding_fenced_product_application_owner(layout, **runtime)
+    assert path.read_bytes() == tampered

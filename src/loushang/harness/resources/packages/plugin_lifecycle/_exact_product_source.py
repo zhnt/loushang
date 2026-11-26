@@ -13,7 +13,7 @@ import os
 import stat
 import zipfile
 from base64 import urlsafe_b64encode
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -87,9 +87,16 @@ def resolve_installed_product_root(module_file: str, parts: tuple[str, ...]) -> 
 class ExactProductSourceFiles:
     """Fixed Product text and a live budget; each call owns its native scope."""
 
-    def __init__(self, product: str, maximum_bytes: Callable[[], int]) -> None:
+    def __init__(
+        self,
+        product: str,
+        maximum_bytes: Callable[[], int],
+        *,
+        retained_identities: Mapping[str, tuple[int, str]] | None = None,
+    ) -> None:
         self._product = product
         self._maximum_bytes = maximum_bytes
+        self._retained_identities = dict(retained_identities or ())
 
     def inspect_windows(
         self, source_root: Path, *, filename: str, body: bytes, label: str
@@ -108,7 +115,7 @@ class ExactProductSourceFiles:
                 )
                 try:
                     acl.validate(member)
-                    self._verify_member(member, body, label, posix=False)
+                    body = self._verify_member(member, filename, body, label, posix=False)
                 finally:
                     os.close(member)
             source.assert_visible()
@@ -189,7 +196,7 @@ class ExactProductSourceFiles:
                 os.fsync(directory)
             else:
                 try:
-                    self._verify_member(member, body, label, posix=True)
+                    body = self._verify_member(member, filename, body, label, posix=True)
                 finally:
                     os.close(member)
         finally:
@@ -255,9 +262,12 @@ class ExactProductSourceFiles:
         return descriptor
 
     def _verify_member(
-        self, descriptor: int, body: bytes, label: str, *, posix: bool
-    ) -> None:
+        self, descriptor: int, filename: str, body: bytes, label: str, *, posix: bool
+    ) -> bytes:
+        """Return the observed bytes only if they match an exact Product identity."""
         member = os.fstat(descriptor)
+        retained = self._retained_identities.get(filename)
+        length = member.st_size
         if (
             not stat.S_ISREG(member.st_mode)
             or member.st_nlink != 1
@@ -265,10 +275,20 @@ class ExactProductSourceFiles:
                 posix
                 and (member.st_uid != os.getuid() or stat.S_IMODE(member.st_mode) & 0o077)
             )
-            or member.st_size != len(body)
-            or os.read(descriptor, len(body) + 1) != body
+            or (
+                length != len(body)
+                and (retained is None or length != retained[0] or length > self._maximum_bytes())
+            )
         ):
             raise ValueError(f"{self._product} {label} Product Wheel changed on disk")
+        observed = os.read(descriptor, length + 1)
+        if observed != body and (
+            retained is None
+            or len(observed) != length
+            or (length, sha256(observed).hexdigest()) != retained
+        ):
+            raise ValueError(f"{self._product} {label} Product Wheel changed on disk")
+        return observed
 
     def access_installed_wheel(
         self,

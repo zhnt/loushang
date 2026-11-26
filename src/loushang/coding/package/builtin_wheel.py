@@ -243,7 +243,21 @@ def inspect_windows_coding_capability_product_wheels(
     )
 
 
-_product_source_files = ExactProductSourceFiles("Coding", lambda: _MAX_WHEEL_BYTES)
+# Exact v1 variants published by the provider declaration refactor in a06aec91e.
+# Fresh publication uses the original v1 files. Reopen retains the digest already
+# selected by the workspace's Product.
+_product_source_files = ExactProductSourceFiles(
+    "Coding",
+    lambda: _MAX_WHEEL_BYTES,
+    retained_identities={
+        _CAPABILITY_SPECS["coding.arch.default"].filename: (
+            5524, "539a12e96cb39388c6e30aa3fe0d8cc5c451973cb84f4a58a266a88a55706c87"
+        ),
+        _CAPABILITY_SPECS["coding.lsp.default"].filename: (
+            5536, "30563a8c46adac6a6ede97108ccf79009d1bbbc0a75200bd044951187b1a11e5"
+        ),
+    },
+)
 _inspect_windows_product_wheel = _product_source_files.inspect_windows
 _publish_windows_product_wheel = _product_source_files.publish_windows
 _inspect_posix_product_wheel = _product_source_files.inspect_posix
