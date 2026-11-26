@@ -295,6 +295,14 @@ Harness Session 的既有计划槽持有后台计划的基线计算、预算和 
 
 Linux 定向回归 105 项通过，含 21 组计划槽轨迹，覆盖请求合并、预算拒绝、过期、取消及重试。独立父提交对照核验四类配置调用，参数顺序、错误、字段、slots 和 pickle 字节一致。两项依赖检查、Ruff、mypy、生成依赖事实与文档检查通过。原生 Windows 与 macOS 待验证。
 
+### 能力插件批准后的 Catalog 与 Provider 装配
+
+Harness Session 的既有装配器接管旧管理态与围栏态的批准后流程。它补齐 Catalog owner，投影 Store owner，从已批准候选中按产品声明绑定首选 Provider，并编译组合。围栏态先核对 Provider 策略，旧管理态先补齐 Catalog owner。Coding 保留批准决策、LSP 与 Arch 配置、Provider 声明、Store 证据投影及原产品错误类型。
+
+相对 `4c6c5b366`，Coding 减少 54 行至 73,729，Harness 增加 64 行至 406,555，系统生产 Python 增加 10 行至 657,783。Hosting 和其他生产 Python 分别为 14,577 与 162,922 行，行数差值为 0。测试源码行数差值为 0。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 定向回归 118 项和独立依赖检查 2 项通过。52 组父提交对照覆盖旧管理态、有无 Base 的围栏态和 Resume，核对选择、编译及多个步骤同时失败时的错误优先级。Ruff、mypy、生成依赖事实与文档检查通过。原生 Windows 与 macOS 待验证。
+
 ### 下一批大块候选复核
 
 按 `75dddcc9a` 的物理行数盘点，优先验证私有数据的 CLI 和 SDK 双平台操作能否成批撤下。职责复核采用本地架构方法 `0f9bd3f`。下表行数为审查范围，实际删减取决于接入现有 owner 后能撤掉的执行代码及其适配成本。

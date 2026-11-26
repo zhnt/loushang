@@ -2126,6 +2126,70 @@ def _bind_authority(
     )
 
 
+def prepare_selected_agent_capabilities(
+    seed: ProductPluginPlanSeed,
+    selection: PluginSelection,
+    *,
+    catalog_policy: CatalogContributionOwnerPolicy,
+    reject_catalog: Callable[[Sequence[str]], Exception],
+    product_label: str,
+    provider_authorities: Callable[[], Mapping[str, CapabilityProviderOwnerAuthority]],
+    provider_definitions: Callable[[frozenset[str]], Iterable[CapabilityDefinition]],
+    evaluated_at: Callable[[], int],
+    project_store_owners: Callable[
+        [PluginSelection], tuple[OwnerContributionCandidateEnvelope, ...] | None
+    ] | None = None,
+) -> tuple[
+    ProductPluginCompositionPreparation, Mapping[str, CapabilityProviderOwnerAuthority]
+]:
+    """Join an approved selection to Catalog owners and declared primary Providers."""
+    # Fenced selections validate Provider policy before attaching Catalog owners.
+    authorities = provider_authorities() if project_store_owners is not None else None
+    selected_seed = _complete_catalog_plugin_selection_seed(
+        seed, selection=selection, owner_policy=catalog_policy,
+        reject=reject_catalog, product_label=product_label,
+    )
+    if authorities is None:
+        authorities = provider_authorities()
+    owner_candidates = (
+        project_store_owners(selection) if project_store_owners is not None else None
+    )
+    selected_authorities = authorities
+
+    def select_primary(
+        admissions: tuple[CapabilityProviderAdmissionRecord, ...],
+    ) -> tuple[ProductCapabilityProviderChoice, ...]:
+        return tuple(
+            ProductCapabilityProviderChoice(
+                capability_id=item.capability_id,
+                provider_id=item.provider.provider_id,
+                candidate_fingerprint=item.candidate_fingerprint,
+            )
+            for item in admissions
+            if item.capability_id in selected_authorities
+            and item.provider.provider_id
+            == selected_authorities[item.capability_id].policy.allowed_provider_ids[0]
+        )
+
+    request = ProductPluginCompositionAssemblyRequest.for_agent_session(
+        selected_seed,
+        provider_definitions=tuple(
+            definition
+            for definition in provider_definitions(
+                frozenset(selected_seed.selection.plan.selected_plugin_ids)
+            )
+            if definition.capability_id in selected_authorities
+        ),
+        provider_owner_bindings=tuple(
+            ProductCapabilityProviderOwnerBinding(authority=authority)
+            for _, authority in sorted(selected_authorities.items())
+        ),
+        select_capability_providers=select_primary,
+        owner_candidates=owner_candidates,
+    )
+    return prepare_product_plugin_composition(request, evaluated_at=evaluated_at()), authorities
+
+
 def prepare_product_plugin_composition(
     request: ProductPluginCompositionAssemblyRequest,
     *,

@@ -26,7 +26,8 @@ from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginSessionLease,
 )
 from loushang.coding.resources.catalog import (
-    complete_coding_package_plugin_selection_seed as complete_coding_package_plugin_selection_seed,
+    _CATALOG_OWNER_POLICY,
+    CodingResourceCatalogAdmissionError,
 )
 from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.coding.resume.activation_attempt import (
@@ -66,15 +67,11 @@ from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionCandidateEnvelope,
 )
 from loushang.harness.capabilities.provider_admission import (
-    CapabilityProviderAdmissionRecord,
     CapabilityProviderOwnerAuthority,
     CapabilityProviderOwnerPolicy,
 )
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
-)
-from loushang.harness.capabilities.provider_selection import (
-    ProductCapabilityProviderChoice,
 )
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.plugin_authoring.host import (
@@ -104,16 +101,11 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PublishedCapabilityComposition,
 )
 from loushang.harness.session.product_composition_assembly import (
-    ProductCapabilityProviderOwnerBinding,
     ProductPluginCompositionAssembly,
-    ProductPluginCompositionAssemblyRequest,
     ProductPluginCompositionPreparation,
     ProductPluginPlanSeed,
-    ProductPluginSelectionSeed,
     _PreparedCapabilityComposition,
-)
-from loushang.harness.session.product_composition_assembly import (
-    prepare_product_plugin_composition as prepare_product_plugin_composition,
+    prepare_selected_agent_capabilities,
 )
 
 _BASE_PLUGIN_ID = "coding.base"
@@ -884,26 +876,19 @@ def _prepare_capability_plugin_plan(
         clock=clock,
         resume_parents=resume_parents,
     )
-    # Fenced composition validates Provider policy before Catalog owners.
-    provider_authorities = (
-        _provider_owner_authorities(plugin_ids)
-        if project_store_owners is not None
-        else None
-    )
-    selected_seed = complete_coding_package_plugin_selection_seed(
-        seed, selection=selection
-    )
-    if provider_authorities is None:
-        provider_authorities = _provider_owner_authorities(plugin_ids)
-    product = prepare_product_plugin_composition(
-        _assembly_request(
-            selected_seed,
-            provider_authorities=provider_authorities,
-            owner_candidates=(
-                project_store_owners(selection) if project_store_owners is not None else None
-            ),
+    product, provider_authorities = prepare_selected_agent_capabilities(
+        seed,
+        selection,
+        catalog_policy=_CATALOG_OWNER_POLICY,
+        reject_catalog=CodingResourceCatalogAdmissionError,
+        product_label="Coding",
+        provider_authorities=lambda: _provider_owner_authorities(plugin_ids),
+        provider_definitions=lambda selected_ids: (
+            spec.capability
+            for spec in ordered_coding_capability_plugin_specs(selected_ids & _PLUGIN_IDS)
         ),
-        evaluated_at=_read_clock(clock),
+        evaluated_at=lambda: _read_clock(clock),
+        project_store_owners=project_store_owners,
     )
     return CodingCapabilityPluginCompositionPreparation(
         request=request,
@@ -1055,45 +1040,6 @@ def _prepare_selection_plan_seed(
         allowed_authority_ceiling=("filesystem", "process"),
         tool_authority=tool_authority,
         base=coding_product_plan_seed,
-    )
-
-
-def _assembly_request(
-    selection_seed: ProductPluginSelectionSeed,
-    *,
-    provider_authorities: Mapping[str, CapabilityProviderOwnerAuthority],
-    owner_candidates: tuple[OwnerContributionCandidateEnvelope, ...] | None = None,
-) -> ProductPluginCompositionAssemblyRequest:
-    def select(
-        admissions: tuple[CapabilityProviderAdmissionRecord, ...],
-    ) -> tuple[ProductCapabilityProviderChoice, ...]:
-        return tuple(
-            ProductCapabilityProviderChoice(
-                capability_id=item.capability_id,
-                provider_id=item.provider.provider_id,
-                candidate_fingerprint=item.candidate_fingerprint,
-            )
-            for item in admissions
-            if item.capability_id in provider_authorities
-            and item.provider.provider_id
-            == provider_authorities[item.capability_id].policy.allowed_provider_ids[0]
-        )
-
-    return ProductPluginCompositionAssemblyRequest.for_agent_session(
-        selection_seed,
-        provider_definitions=tuple(
-            spec.capability
-            for spec in ordered_coding_capability_plugin_specs(
-                set(selection_seed.selection.plan.selected_plugin_ids) & _PLUGIN_IDS
-            )
-            if spec.capability.capability_id in provider_authorities
-        ),
-        provider_owner_bindings=tuple(
-            ProductCapabilityProviderOwnerBinding(authority=authority)
-            for _capability_id, authority in sorted(provider_authorities.items())
-        ),
-        select_capability_providers=select,
-        owner_candidates=owner_candidates,
     )
 
 
