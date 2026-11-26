@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Coroutine, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar, cast
@@ -84,6 +84,10 @@ HistoryPreviewT = TypeVar("HistoryPreviewT", bound=_SessionHistoryPreview)
 
 
 PlanningT = TypeVar("PlanningT")
+_PlanningHistoryT = TypeVar("_PlanningHistoryT")
+_PlanningCompositionT = TypeVar("_PlanningCompositionT")
+_PlanningInputT = TypeVar("_PlanningInputT")
+_PlanningResultT = TypeVar("_PlanningResultT")
 _ResumeAttemptT = TypeVar("_ResumeAttemptT")
 _ContinuationT = TypeVar("_ContinuationT")
 
@@ -99,10 +103,56 @@ class _OwnedResumePreparation(Protocol[SessionT]):
     def continuation(self) -> _PublishedResumeInput: ...
 
 
-class _SessionPlanningSlot(Generic[PlanningT]):
+class _SessionPlanningConfiguration(Generic[_PlanningHistoryT, _PlanningCompositionT]):
+    """Apply one source and budget to either planning priority."""
+
+    __slots__ = ()
+    current_composition: _PlanningCompositionT
+    workspace_root: Path
+    resource_loader: ResourceLoader
+    subject_digest: Callable[[], str]
+    policy_digest: Callable[[], str]
+    max_work_units: int
+    time_budget_seconds: float
+
+    def plan(
+        self, operation: Callable[..., _PlanningResultT], history: _PlanningHistoryT,
+    ) -> _PlanningResultT:
+        return operation(
+            history, self.current_composition,
+            workspace_root=self.workspace_root,
+            resource_loader=self.resource_loader,
+            subject_digest=self.subject_digest(),
+            policy_digest=self.policy_digest(),
+            max_work_units=self.max_work_units,
+            time_budget_seconds=self.time_budget_seconds,
+        )
+
+
+class _SessionPlanningSlot(
+    Generic[PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT]
+):
     """Own one Session waiter reference and a completed data-only result."""
 
     _error_prefix: ClassVar[str]
+    _stale_plan: ClassVar[type[Exception]]
+
+    @property
+    def _baseline_plan(self) -> Callable[..., _ResumePlanRead]:
+        raise NotImplementedError
+
+    @property
+    def _resource_plan(self) -> Callable[..., Coroutine[Any, Any, PlanningT]]:
+        raise NotImplementedError
+
+    def _domain_plan_inputs(self, *, policy_digest: str, subject_digest: str) -> tuple[object, ...]:
+        raise NotImplementedError
+
+    def _require_current_plan(
+        self, plan: PlanningT, history: _PlanningHistoryT,
+        owner_inputs: Sequence[_PlanningInputT],
+    ) -> None:
+        raise NotImplementedError
 
     def __init__(self) -> None:
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -119,20 +169,30 @@ class _SessionPlanningSlot(Generic[PlanningT]):
         elif self._loop is not loop:
             raise RuntimeError(f"{self._error_prefix}_loop_changed")
 
-    async def _start_validated_planning(
+    async def start(
         self,
-        build_baseline: Callable[[], _ResumePlanRead],
-        resource_loader: ResourceLoader,
+        history: _PlanningHistoryT,
+        current_composition: _PlanningCompositionT,
         *,
+        workspace_root: Path,
+        resource_loader: ResourceLoader,
+        subject_digest: str,
+        policy_digest: str,
         max_work_units: int,
         time_budget_seconds: float,
-        work_factory: Callable[[], Coroutine[Any, Any, PlanningT]],
     ) -> None:
-        """Validate the request before replacing or coalescing queued work."""
+        """Start bounded background work through the original Resource owner."""
         self._on_loop()
         if self._closed:
             raise RuntimeError(f"{self._error_prefix}_closed")
-        baseline = build_baseline()
+        baseline = self._baseline_plan(
+            history,
+            current_composition,
+            workspace_root=workspace_root,
+            owner_inputs=self._domain_plan_inputs(
+                policy_digest=policy_digest, subject_digest=subject_digest
+            ),
+        )
         if type(max_work_units) is not int or max_work_units < 1:
             raise ValueError("invalid Resume planning work budget")
         if (
@@ -146,12 +206,22 @@ class _SessionPlanningSlot(Generic[PlanningT]):
             raise TypeError("Resume planning requires the original ResourceLoader")
         await self._start_work(
             (baseline.plan_id, ref(resource_loader), max_work_units, time_budget_seconds),
-            work_factory,
+            lambda: self._resource_plan(
+                history,
+                current_composition,
+                workspace_root=workspace_root,
+                resource_loader=resource_loader,
+                subject_digest=subject_digest,
+                policy_digest=policy_digest,
+                max_work_units=max_work_units,
+                time_budget_seconds=time_budget_seconds,
+                priority="background",
+            ),
         )
 
-    def _current_validated_plan(
-        self, require_current: Callable[[PlanningT], None], *,
-        stale_error: type[Exception],
+    def current(
+        self, history: _PlanningHistoryT, *,
+        current_owner_inputs: Sequence[_PlanningInputT],
     ) -> PlanningT | None:
         """Discard stale cache entries after their original owner rechecks."""
         self._on_loop()
@@ -161,8 +231,8 @@ class _SessionPlanningSlot(Generic[PlanningT]):
         if plan is None:
             return None
         try:
-            require_current(plan)
-        except stale_error:
+            self._require_current_plan(plan, history, current_owner_inputs)
+        except self._stale_plan:
             self._plan = None
             self._key = None
             return None
