@@ -27,8 +27,8 @@ import pytest
 
 import loushang.coding.package.legacy_windows_receipt as windows_receipt_module
 import loushang.coding.package.private_data_windows_backup as windows_backup_module
-import loushang.coding.package.private_data_windows_restore_journal as windows_restore_journal_module
 import loushang.coding.package.product_backup_types as backup_types_module
+import loushang.harness.plugin_management._installation_root_windows as windows_root_lineage
 import loushang.harness.plugin_management._private_data_backup_windows as windows_archive_action
 import loushang.harness.plugin_management._private_data_expiry_windows as windows_expiry_action
 import loushang.harness.resources.packages._private_tree_windows as windows_deletion_module
@@ -1720,8 +1720,8 @@ def test_windows_arch_private_data_deletion_recovers_after_rename(
     finally:
         unrelated_owner.close()
     with patch.object(
-        windows_restore_journal_module,
-        "_publish_windows_arch_restored_root_receipt",
+        windows_root_lineage._WindowsInstallationRootLineage,
+        "publish_restored_receipt",
         side_effect=OSError("injected Windows restore receipt interruption"),
     ):
         with pytest.raises(OSError, match="restore receipt interruption"):

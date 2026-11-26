@@ -37,8 +37,8 @@ from loushang.harness.resources.packages._private_receipts_windows import (
 )
 
 from .installation_private_data import (
-    _prepare_windows_arch_restore_generation_intent,
-    _publish_windows_arch_restored_root_receipt,
+    _require_windows_state_root,
+    _windows_root_lineage,
     coding_arch_installation_private_data_root,
     inspect_coding_windows_arch_installation_root,
 )
@@ -177,6 +177,7 @@ class CodingWindowsArchPrivateDataRestoreTransaction(
     _confirmation_max_bytes: ClassVar[int] = _CONFIRM_MAX_BYTES
     _writer_max_bytes: ClassVar[int] = _MAX_RECEIPT_BYTES
     _receipt_io: ClassVar[WindowsPrivateReceiptIO] = _receipt_io
+    _root_lineage = _windows_root_lineage
 
     @property
     def _state_root(self) -> Path:
@@ -192,27 +193,13 @@ class CodingWindowsArchPrivateDataRestoreTransaction(
     ) -> CodingArchPrivateDataTargetSnapshotV1:
         return _capture_windows_target_snapshot(root, expected_root=expected_root)
 
-    def _prepare_root_generation(self, plan: CodingArchPrivateDataRestorePlanV1) -> int:
-        return _prepare_windows_arch_restore_generation_intent(
-            self.layout,
-            plan.installation_key,
-            state_root=self.product.state_root,
-            deletion_receipt_id=plan.deletion_receipt_id,
+    def _root_generation_paths(
+        self, key: PluginInstallationKeyV1, *, state_root: Path
+    ) -> tuple[Path, Path]:
+        root = _require_windows_state_root(
+            self.layout, key, state_root, changed="Coding Arch restore Product state root changed"
         )
-
-    def _publish_root_generation(
-        self,
-        plan: CodingArchPrivateDataRestorePlanV1,
-        publication: CodingWindowsArchRestorePublicationV1,
-    ) -> None:
-        _publish_windows_arch_restored_root_receipt(
-            self.layout,
-            plan.installation_key,
-            state_root=self.product.state_root,
-            generation_number=publication.generation_number,
-            deletion_receipt_id=plan.deletion_receipt_id,
-            expected_identity=publication.stage_identity[:2],
-        )
+        return root, self.layout.package_root
 
 __all__ = [
     "CodingWindowsArchPrivateDataRestoreJournal",

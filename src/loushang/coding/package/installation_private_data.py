@@ -206,54 +206,6 @@ def inspect_coding_windows_arch_installation_root(
     )
 
 
-def _prepare_windows_arch_restore_generation_intent(
-    layout: CodingPluginLifecycleStateLayout,
-    key: PluginInstallationKeyV1,
-    *,
-    state_root: Path,
-    deletion_receipt_id: str,
-) -> int:
-    """Claim only the successor root retired by an exact deletion receipt.
-
-    The restore owner calls this while holding offline Product authority, after
-    its start event and before publishing any restored directory bytes.
-    """
-    root = _require_windows_state_root(
-        layout, key, state_root, changed="Coding Arch restore Product state root changed"
-    )
-    return _windows_root_lineage.prepare_restore_intent(
-        key,
-        root,
-        state_root=state_root,
-        package_root=layout.package_root,
-        deletion_receipt_id=deletion_receipt_id,
-    )
-
-
-def _publish_windows_arch_restored_root_receipt(
-    layout: CodingPluginLifecycleStateLayout,
-    key: PluginInstallationKeyV1,
-    *,
-    state_root: Path,
-    generation_number: int,
-    deletion_receipt_id: str,
-    expected_identity: tuple[int, int],
-) -> tuple[int, int]:
-    """Bind a separately verified restored tree to the retired generation."""
-    root = _require_windows_state_root(
-        layout, key, state_root, changed="Coding Arch restore Product state root changed"
-    )
-    return _windows_root_lineage.publish_restored_receipt(
-        key,
-        root,
-        state_root=state_root,
-        package_root=layout.package_root,
-        generation_number=generation_number,
-        deletion_receipt_id=deletion_receipt_id,
-        expected_identity=expected_identity,
-    )
-
-
 __all__ = [
     "coding_arch_installation_private_data_root",
     "coding_arch_session_private_data_root",

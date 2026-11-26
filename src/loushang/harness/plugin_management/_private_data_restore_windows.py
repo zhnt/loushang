@@ -46,6 +46,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     inspect_windows_product_private_directory_identity,
 )
 
+from ._installation_root_windows import _WindowsInstallationRootLineage
 from ._private_data_backup_windows import (
     WindowsPrivateArchiveIO,
 )
@@ -252,6 +253,7 @@ class WindowsPrivateRestoreTransaction(
     _confirmation_max_bytes: ClassVar[int]
     _writer_max_bytes: ClassVar[int]
     _receipt_io: ClassVar[WindowsPrivateReceiptIO]
+    _root_lineage: ClassVar[_WindowsInstallationRootLineage]
 
     @property
     def _state_root(self) -> Path:
@@ -907,13 +909,37 @@ class WindowsPrivateRestoreTransaction(
             ),
         )
 
-    def _prepare_root_generation(self, plan: _PlanT) -> int:
+    def _root_generation_paths(
+        self, key: PluginInstallationKeyV1, *, state_root: Path
+    ) -> tuple[Path, Path]:
+        """Resolve the approved Installation and Package roots for this state root."""
         raise NotImplementedError
+
+    def _prepare_root_generation(self, plan: _PlanT) -> int:
+        key = plan.installation_key
+        state_root = self._state_root
+        deletion_receipt_id = plan.deletion_receipt_id
+        root, package_root = self._root_generation_paths(key, state_root=state_root)
+        return self._root_lineage.prepare_restore_intent(
+            key, root, state_root=state_root, package_root=package_root,
+            deletion_receipt_id=deletion_receipt_id,
+        )
 
     def _publish_root_generation(
         self, plan: _PlanT, publication: _PublicationT
-    ) -> None:
-        raise NotImplementedError
+    ) -> tuple[int, int]:
+        key = plan.installation_key
+        state_root = self._state_root
+        generation_number = publication.generation_number
+        deletion_receipt_id = plan.deletion_receipt_id
+        expected_identity = publication.stage_identity[:2]
+        root, package_root = self._root_generation_paths(key, state_root=state_root)
+        return self._root_lineage.publish_restored_receipt(
+            key, root, state_root=state_root, package_root=package_root,
+            generation_number=generation_number,
+            deletion_receipt_id=deletion_receipt_id,
+            expected_identity=expected_identity,
+        )
 
     def _copy_archive_to_stage(
         self, plan: _PlanT, source: _SourceT, stage_fd: int

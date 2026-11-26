@@ -17,6 +17,7 @@ import pytest
 from loushang.coding.package import installation_private_data as code
 from loushang.coding.package import legacy_windows_receipt as receipts
 from loushang.coding.package import private_data_windows_deletion_journal as deletion
+from loushang.coding.package import private_data_windows_restore_journal as restore
 from loushang.coding.package.private_data_deletion_journal import (
     CodingArchPrivateDataDeletionEventV1 as Event,
 )
@@ -670,23 +671,17 @@ def observe(name, base, patch):
                 if case in ("state-changed", "publish-state-changed")
                 else state
             )
-            if case.startswith("publish"):
-                return code._publish_windows_arch_restored_root_receipt(
-                    layout,
-                    key,
-                    state_root=selected_state,
-                    generation_number=3 if case == "publish-generation" else 2,
-                    deletion_receipt_id=selected_predecessor,
-                    expected_identity=(88, 89)
-                    if case == "publish-stored-identity"
-                    else root_id,
-                )
-            return code._prepare_windows_arch_restore_generation_intent(
-                layout,
-                key,
-                state_root=selected_state,
-                deletion_receipt_id=selected_predecessor,
+            transaction = restore.CodingWindowsArchPrivateDataRestoreTransaction(
+                layout, NS(state_root=selected_state), 0
             )
+            plan = NS(installation_key=key, deletion_receipt_id=selected_predecessor)
+            if case.startswith("publish"):
+                publication = NS(
+                    generation_number=3 if case == "publish-generation" else 2,
+                    stage_identity=(88, 89) if case == "publish-stored-identity" else root_id,
+                )
+                return transaction._publish_root_generation(plan, publication)
+            return transaction._prepare_root_generation(plan)
         if case.startswith("name-"):
             prefix = f"arch-private-root-{root.name}.generation-"
             suffix = {

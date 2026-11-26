@@ -320,12 +320,20 @@ def _observe(case, base, monkeypatch):
             )
         if hasattr(module, "windows_flush_directory"):
             monkeypatch.setattr(module, "windows_flush_directory", flush)
-    monkeypatch.setattr(
-        binding_owner, "_prepare_windows_arch_restore_generation_intent", intent
-    )
-    monkeypatch.setattr(
-        binding_owner, "_publish_windows_arch_restored_root_receipt", publish_root
-    )
+    if hasattr(cls, "_root_lineage"):
+        root_lineage = type(cls._root_lineage)
+        monkeypatch.setattr(
+            cls, "_root_generation_paths", lambda *_args, **_kwargs: (root, root.parent)
+        )
+        monkeypatch.setattr(root_lineage, "prepare_restore_intent", intent)
+        monkeypatch.setattr(root_lineage, "publish_restored_receipt", publish_root)
+    else:
+        monkeypatch.setattr(
+            binding_owner, "_prepare_windows_arch_restore_generation_intent", intent
+        )
+        monkeypatch.setattr(
+            binding_owner, "_publish_windows_arch_restored_root_receipt", publish_root
+        )
     for method, value in (
         ("_require_plan_current", current),
         ("begin", begin),
