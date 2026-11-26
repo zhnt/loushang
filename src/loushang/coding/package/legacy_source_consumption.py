@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_local_migration import (
     _SourceConsumptionProtocol,
-    project_frozen_legacy_sources,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -67,41 +68,21 @@ def _consumption_protocol(
     acceptance: CodingLegacyLocalAcceptanceV1,
     settings: SettingsManager,
 ) -> _SourceConsumptionProtocol:
-    global_path, project_path = _SourceConsumptionProtocol._settings_paths(
-        settings, CodingLegacySourceConsumptionError
-    )
-    evidence = read_coding_legacy_source_evidence(
-        lifecycle,
-        epoch_runtime,
-        global_settings_path=global_path,
-        project_settings_path=project_path,
-    )
-    frozen = project_frozen_legacy_sources(
-        acceptance,
-        evidence.projection_bytes,
-        projection_digest=evidence.projection_digest,
-        read_inventory=lambda: _legacy_inventory_query(lifecycle, epoch_runtime)(),
-        index_configured_sources=_index_configured_sources,
-        error_type=CodingLegacySourceConsumptionError,
-    )
-    return _SourceConsumptionProtocol(
+    return _SourceConsumptionProtocol.from_snapshot(
         epoch_runtime,
         acceptance,
         settings,
-        frozen,
-        lambda plugin_id: reopen_coding_legacy_installed_local_acceptance(
-            lifecycle,
-            epoch_runtime,
-            plugin_id=plugin_id,
-            policy_revision=acceptance.review.policy_revision,
+        read_source=partial(read_coding_legacy_source_evidence, lifecycle, epoch_runtime),
+        read_inventory=lambda: _legacy_inventory_query(lifecycle, epoch_runtime)(),
+        index_configured_sources=_index_configured_sources,
+        reopen_acceptance=partial(
+            reopen_coding_legacy_installed_local_acceptance, lifecycle, epoch_runtime
         ),
-        _source_projection,
-        _CONSUMPTION_BLOCKING_SOURCE_KEYS,
-        CodingLegacySourceConsumptionError,
-        _MAX_RECEIPT_BYTES,
+        projection=_source_projection,
+        other_source_keys=_CONSUMPTION_BLOCKING_SOURCE_KEYS,
+        error_type=CodingLegacySourceConsumptionError,
+        max_receipt_bytes=_MAX_RECEIPT_BYTES,
     )
-
-
 
 __all__ = [
     "CodingLegacySourceConsumptionError",

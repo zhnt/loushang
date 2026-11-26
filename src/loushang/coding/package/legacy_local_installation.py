@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Literal, Self, cast
+from typing import Literal, Self
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_local_migration import (
@@ -93,17 +93,15 @@ def install_coding_accepted_legacy_local_plugin(
 ) -> CodingLegacyLocalInstallReceiptV1:
     """Run one accepted data-only Wheel through the real B Package Product."""
 
-    return cast(
-        CodingLegacyLocalInstallReceiptV1,
-        _replay_accepted_installation(
-            lifecycle,
-            workspace=workspace,
-            plugin_id=plugin_id,
-            runtime_version=runtime_version,
-            runtime_protocol_epoch=runtime_protocol_epoch,
-            enable=False,
-        ),
+    result = _replay_accepted_installation(
+        lifecycle,
+        workspace=workspace,
+        plugin_id=plugin_id,
+        runtime_version=runtime_version,
+        runtime_protocol_epoch=runtime_protocol_epoch,
+        enable=False,
     )
+    return CodingLegacyLocalInstallReceiptV1._from_replay(result, plugin_id)
 
 
 def enable_coding_accepted_legacy_local_skill(
@@ -137,18 +135,16 @@ def enable_coding_accepted_legacy_local_data_plugin(
 ) -> CodingLegacyLocalEnablementReceiptV1:
     """Enable one accepted, installed data Resource of the selected type."""
 
-    return cast(
-        CodingLegacyLocalEnablementReceiptV1,
-        _replay_accepted_installation(
-            lifecycle,
-            workspace=workspace,
-            plugin_id=plugin_id,
-            runtime_version=runtime_version,
-            runtime_protocol_epoch=runtime_protocol_epoch,
-            enable=True,
-            resource_kind=resource_kind,
-        ),
+    result = _replay_accepted_installation(
+        lifecycle,
+        workspace=workspace,
+        plugin_id=plugin_id,
+        runtime_version=runtime_version,
+        runtime_protocol_epoch=runtime_protocol_epoch,
+        enable=True,
+        resource_kind=resource_kind,
     )
+    return CodingLegacyLocalEnablementReceiptV1._from_replay(result, plugin_id)
 
 
 def _replay_accepted_installation(
@@ -160,14 +156,14 @@ def _replay_accepted_installation(
     runtime_protocol_epoch: int,
     enable: bool,
     resource_kind: Literal["skill", "prompt", "theme"] | None = None,
-) -> CodingLegacyLocalInstallReceiptV1 | CodingLegacyLocalEnablementReceiptV1:
+) -> _LegacyLocalInstallationResult:
     application = open_coding_fenced_product_application_owner(
         lifecycle,
         workspace=workspace,
         runtime_version=runtime_version,
         runtime_protocol_epoch=runtime_protocol_epoch,
     )
-    result = _INSTALL_POLICY.replay(
+    return _INSTALL_POLICY.replay(
         application,
         reopen_acceptance=partial(
             reopen_coding_legacy_installed_local_acceptance,
@@ -180,9 +176,6 @@ def _replay_accepted_installation(
         enable=enable,
         resource_kind=resource_kind,
     )
-    if enable:
-        return CodingLegacyLocalEnablementReceiptV1._from_replay(result, plugin_id)
-    return CodingLegacyLocalInstallReceiptV1._from_replay(result, plugin_id)
 
 
 __all__ = [

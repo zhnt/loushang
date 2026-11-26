@@ -7,9 +7,6 @@ from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.package_product._plugin_bootstrap import (
-    ReviewedPluginChoices,
-)
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner as PackageProductPosixFencedRuntimeOwner,
 )
@@ -26,7 +23,7 @@ from .legacy_builtin_acceptance import (
 from .legacy_builtin_acceptance import (
     accept_coding_first_b_builtin_only as accept_coding_first_b_builtin_only,
 )
-from .legacy_review import _reviewed_disabled_ids
+from .legacy_review import _reviewed_local_builtin_choices
 from .product_runtime import (
     _CODING_BUILTIN_BOOTSTRAP_POLICY as _CODING_BUILTIN_BOOTSTRAP_POLICY,
 )
@@ -70,11 +67,7 @@ def adopt_coding_first_b_builtin_only(
         open_application=open_coding_fenced_product_application_owner,
         accept_review=accept_coding_first_b_builtin_only,
         removal_label=_REMOVAL_LABEL,
-        reviewed_choices=lambda receipt: ReviewedPluginChoices(
-            disabled_ids=_reviewed_disabled_ids(receipt.review),
-            removed_ids=receipt.review.removed_builtin_ids,
-            operation_id_for=receipt.review.removed_builtin_operation_id,
-        ),
+        reviewed_choices=lambda receipt: _reviewed_local_builtin_choices(receipt.review),
     )
 
 

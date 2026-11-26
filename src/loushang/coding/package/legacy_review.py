@@ -238,7 +238,7 @@ def _reviewed_disabled_ids(
 
 
 def _reviewed_local_builtin_choices(
-    review: CodingLegacyLocalAdoptionReviewV1,
+    review: CodingLegacyLocalAdoptionReviewV1 | CodingLegacyBuiltinOnlyReviewV1,
 ) -> ReviewedPluginChoices:
     return ReviewedPluginChoices(
         disabled_ids=_reviewed_disabled_ids(review),

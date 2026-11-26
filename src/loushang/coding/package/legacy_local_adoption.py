@@ -13,7 +13,6 @@ from loushang.harness.config.agent import SettingsManager as SettingsManager
 from loushang.harness.package_product._legacy_local_migration import (
     adopt_legacy_local_data,
     replay_posix_legacy_product_cutover,
-    require_legacy_local_resource_kind,
 )
 from loushang.harness.package_product._legacy_runtime import FencedRuntimeOpenKwargs
 from loushang.harness.resources.packages.product_epoch_guard import (
@@ -142,19 +141,7 @@ def adopt_coding_legacy_local_data_review(
 ) -> CodingLegacyLocalDataAdoptionV1:
     """Finish one type-selected, reviewed local data Resource adoption."""
 
-    require_legacy_local_resource_kind(resource_kind)
     open_settings = partial(open_coding_workspace_settings, workspace)
-    epoch = resolve_coding_package_epoch_layout(lifecycle)
-    replay_coding_posix_legacy_product_cutover(
-        lifecycle,
-        open_settings,
-        roots=epoch.fenced_runtime_open_kwargs(),
-        workspace=workspace,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        before_local_adoption=True,
-    )
-    epoch = resolve_coding_package_epoch_layout(lifecycle)
     open_application = partial(
         open_coding_fenced_product_application_owner,
         lifecycle,
@@ -164,9 +151,11 @@ def adopt_coding_legacy_local_data_review(
     )
 
     acceptance, installation, enablement = adopt_legacy_local_data(
-        open_epoch=partial(
-            PackageProductPosixFencedRuntimeOwner.open,
-            **epoch.fenced_runtime_open_kwargs(),
+        resolve_roots=lambda: resolve_coding_package_epoch_layout(lifecycle).fenced_runtime_open_kwargs(),
+        replay_prior_choices=partial(
+            replay_coding_posix_legacy_product_cutover, lifecycle, open_settings,
+            workspace=workspace, runtime_version=runtime_version,
+            runtime_protocol_epoch=runtime_protocol_epoch, before_local_adoption=True,
         ),
         open_application=open_application,
         open_settings=open_settings,
@@ -208,7 +197,7 @@ def adopt_coding_legacy_local_data_review(
         trust_classes=LEGACY_LOCAL_DATA_TRUST_CLASSES,
         product_label="Coding",
         install_policy=_INSTALL_POLICY,
-        scope_id=lifecycle.scope_id,
+        read_scope_id=lambda: lifecycle.scope_id,
         reviewed_choices=lambda accepted: _reviewed_local_builtin_choices(
             accepted.review
         ),

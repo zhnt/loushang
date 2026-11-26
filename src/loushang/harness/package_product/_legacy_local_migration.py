@@ -90,6 +90,7 @@ from loushang.harness.resources.packages.product_legacy_source_wheel import (
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelBindingV1,
+    PackageProductLocalWheelPolicy,
 )
 from loushang.harness.resources.packages.product_pre_b_snapshot import (
     hold_legacy_product_projection_root,
@@ -108,6 +109,7 @@ from ._legacy_inventory import (
     LEGACY_REVIEW_ID,
     LegacyInventoryEvidence,
     _BindingHead,
+    _LegacyReviewSource,
     legacy_record_digest,
 )
 from ._legacy_runtime import (
@@ -126,6 +128,7 @@ from ._plugin_bootstrap import (
     replay_reviewed_product_plugins,
     route_project_package,
 )
+from .product_local_wheel_runtime import _LocalWheelSelectedManifestReader
 from .product_runtime import hold_local_wheel_product_runtime
 
 RecordT = TypeVar("RecordT")
@@ -1145,6 +1148,50 @@ class _SourceConsumptionProtocol:
     error_type: type[Exception]
     max_receipt_bytes: int
 
+    @classmethod
+    def from_snapshot(
+        cls,
+        epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        acceptance: _AcceptedSource,
+        settings: _SourceConsumptionSettings,
+        *,
+        read_source: Callable[..., _LegacyReviewSource],
+        read_inventory: Callable[[], LegacyInventoryEvidence],
+        index_configured_sources: Callable[
+            [object, tuple[str, ...]], Mapping[str, _LegacySourceScope]
+        ],
+        reopen_acceptance: Callable[..., _AcceptedSource | None],
+        projection: _LegacySourceProjection,
+        other_source_keys: frozenset[str],
+        error_type: type[Exception],
+        max_receipt_bytes: int,
+    ) -> Self:
+        global_path, project_path = cls._settings_paths(settings, error_type)
+        evidence = read_source(
+            global_settings_path=global_path, project_settings_path=project_path
+        )
+        frozen = project_frozen_legacy_sources(
+            acceptance,
+            evidence.projection_bytes,
+            projection_digest=evidence.projection_digest,
+            read_inventory=read_inventory,
+            index_configured_sources=index_configured_sources,
+            error_type=error_type,
+        )
+        return cls(
+            epoch_runtime,
+            acceptance,
+            settings,
+            frozen,
+            lambda plugin_id: reopen_acceptance(
+                plugin_id=plugin_id, policy_revision=acceptance.review.policy_revision
+            ),
+            projection,
+            other_source_keys,
+            error_type,
+            max_receipt_bytes,
+        )
+
     def consume(self) -> None:
         epoch_runtime, acceptance = self.epoch_runtime, self.acceptance
         frozen = self.frozen
@@ -1508,7 +1555,8 @@ def replay_posix_legacy_product_cutover(
 
 def adopt_legacy_local_data(
     *,
-    open_epoch: Callable[[], PackageProductPosixFencedRuntimeOwner],
+    resolve_roots: Callable[[], FencedRuntimeOpenKwargs],
+    replay_prior_choices: Callable[..., None],
     open_application: Callable[[], FencedOrdinaryProductApplication],
     open_settings: Callable[[], SettingsManager],
     read_acceptance: Callable[[PackageProductPosixFencedRuntimeOwner], _AcceptedT | None],
@@ -1525,12 +1573,16 @@ def adopt_legacy_local_data(
     trust_classes: Collection[str],
     product_label: str,
     install_policy: _LegacyLocalInstallPolicy,
-    scope_id: str,
+    read_scope_id: Callable[[], str],
     reviewed_choices: Callable[[_AcceptedT], ReviewedPluginChoices],
     bootstrap_policy: _PluginBootstrapPolicy,
     removal_label: str,
 ) -> tuple[_AcceptedT, _LegacyLocalInstallationResult, _LegacyLocalInstallationResult | None]:
     """Complete the replayable Source, installation and builtin adoption chain."""
+    require_legacy_local_resource_kind(resource_kind)
+    replay_prior_choices(roots=resolve_roots())
+    open_epoch = partial(PackageProductPosixFencedRuntimeOwner.open, **resolve_roots())
+    scope_id = read_scope_id()
 
     def accept_and_consume(
         epoch: PackageProductPosixFencedRuntimeOwner,
@@ -2325,7 +2377,66 @@ class _LegacySourceProjection:
         ).encode("utf-8")
 
 
+class _LegacyAdoptionPreview(Protocol):
+    @property
+    def epoch_runtime(self) -> PackageProductPosixFencedRuntimeOwner: ...
+
+    @property
+    def selected_manifests(self) -> _LocalWheelSelectedManifestReader: ...
+
+    @property
+    def policy(self) -> PackageProductLocalWheelPolicy: ...
+
+
 def read_settled_legacy_local_adoption(
+    *,
+    resolve_roots: Callable[[], FencedRuntimeOpenKwargs],
+    require_frozen_source: Callable[[PackageProductPosixFencedRuntimeOwner], None],
+    read_acceptance: Callable[[PackageProductPosixFencedRuntimeOwner], _AcceptedT | None],
+    source_consumed: Callable[
+        [PackageProductPosixFencedRuntimeOwner, _AcceptedT, SettingsManager], bool
+    ],
+    open_settings: Callable[[], SettingsManager],
+    open_preview: Callable[[], AbstractContextManager[_LegacyAdoptionPreview]],
+    resource_kind: _LegacyResourceKind,
+    read_scope_id: Callable[[], str],
+    plugin_id: str,
+    install_policy: _LegacyLocalInstallPolicy,
+    reviewed_choices: Callable[[_AcceptedT], ReviewedPluginChoices],
+    bootstrap_policy: _PluginBootstrapPolicy,
+    handoff_error: str,
+) -> bool:
+    """Close the frozen receipt reader before joining Product handoffs and history."""
+    require_legacy_local_resource_kind(resource_kind)
+    with closing(
+        PackageProductPosixFencedRuntimeOwner.open(**resolve_roots(), read_only=True)
+    ) as runtime:
+        require_frozen_source(runtime)
+        accepted = read_acceptance(runtime)
+        consumed = (
+            accepted is not None
+            and accepted.resource_kind == resource_kind
+            and source_consumed(runtime, accepted, open_settings())
+        )
+    if accepted is None or not consumed:
+        return False
+    with open_preview() as preview:
+        return _verify_settled_legacy_local_installation(
+            accepted,
+            desired=preview.selected_manifests.root_reader.desired_state,
+            epoch_runtime=preview.epoch_runtime,
+            bindings=preview.policy.bindings,
+            scope_id=read_scope_id(),
+            plugin_id=plugin_id,
+            source_trust_class=install_policy.source_trust(resource_kind),
+            install_policy=install_policy,
+            choices=reviewed_choices(accepted),
+            bootstrap_policy=bootstrap_policy,
+            handoff_error=handoff_error,
+        )
+
+
+def _verify_settled_legacy_local_installation(
     accepted: _AcceptedSource,
     *,
     desired: PluginDesiredStateLedger,
