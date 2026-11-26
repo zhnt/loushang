@@ -9,10 +9,11 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import ClassVar, Generic, Literal, Protocol, TypeVar
+from typing import ClassVar, Generic, Literal, Protocol, Self, TypeVar
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._record_sequence import scan_numbered_revisions
+from loushang.harness.journal.codec import decode_json_record
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
@@ -60,6 +61,8 @@ class _ExpiryEvent(ExpiryHistoryEvent, Protocol):
     @property
     def archive(self) -> WindowsPrivateArchiveSnapshot | None: ...
     def to_dict(self) -> dict[str, object]: ...
+    @classmethod
+    def from_dict(cls, value: object) -> Self: ...
 
 
 _PlanT = TypeVar("_PlanT", bound=ExpiryPlan)
@@ -272,7 +275,12 @@ class WindowsPrivateExpiryTransaction(
         raise NotImplementedError
 
     def _decode_event(self, raw: bytes) -> _EventT:
-        raise NotImplementedError
+        return decode_json_record(
+            raw,
+            self._event_factory.from_dict,
+            label=f"{self._label} backup expiry event",
+            duplicate_message=f"{self._label} backup expiry repeats a field",
+        )
 
     def events(self) -> tuple[_EventT, ...]:
         events, staged = self._scan()

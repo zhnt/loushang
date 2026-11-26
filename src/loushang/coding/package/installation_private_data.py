@@ -17,6 +17,7 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
 from loushang.harness.plugin_management._installation_root_windows import (
+    WindowsInstallationRootGeneration,
     _DeletionRecords,
     _WindowsInstallationRootLineage,
 )
@@ -37,14 +38,8 @@ _WINDOWS_ROOT_RECEIPT_MAX_BYTES = 4096
 
 
 @dataclass(frozen=True, slots=True)
-class _WindowsArchRootGeneration:
-    number: int
-    predecessor_receipt_id: str | None
-    intent_path: Path
-    receipt_path: Path
-    intent: bytes | None
-    receipt: bytes | None
-    identity: tuple[int, int] | None
+class _WindowsArchRootGeneration(WindowsInstallationRootGeneration):
+    """Original nominal value for a retained Windows Installation generation."""
 
 
 def coding_arch_workspace_installation_key(scope_id: str) -> PluginInstallationKeyV1:

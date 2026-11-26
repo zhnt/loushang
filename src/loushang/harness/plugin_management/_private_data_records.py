@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import stat
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
+from pathlib import Path
 from typing import ClassVar, Generic, Literal, Self, TypeVar, cast
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
@@ -61,6 +63,9 @@ PRIVATE_DATA_INSTALLATION_KEY_FIELD = RecordField(
 def private_data_identity_digest(domain: bytes, facts: Mapping[str, object]) -> str:
     return sha256(domain + canonical_json_bytes(facts)).hexdigest()
 
+
+def private_data_root_path_digest(root: Path) -> str:
+    return sha256(os.fsencode(str(root))).hexdigest()
 
 def _matches_restore_source(
     key: object, backup_id: object, deletion_receipt_id: object, *, plugin_id: str
@@ -287,6 +292,15 @@ class PrivateDataTargetSnapshotV1(Generic[M]):
     root_path_digest: str
     root_identity: tuple[int, int, int, int, int] | None
     members: tuple[M, ...]
+
+    @classmethod
+    def for_observed_root(
+        cls,
+        root: Path,
+        identity: tuple[int, int, int, int, int] | None,
+        members: tuple[M, ...],
+    ) -> Self:
+        return cls(private_data_root_path_digest(root), identity, members)
 
     def __post_init__(self) -> None:
         if not self.fingerprint_domain or self.max_entries < 1:

@@ -178,11 +178,7 @@ class CodingArchPrivateDataBackupClientV1:
     ) -> CodingArchPrivateDataBackupExpiryConfirmationV1:
         """Record a separate local-operator acceptance of one current plan."""
 
-        if (
-            not isinstance(plan, CodingArchPrivateDataBackupExpiryPlanV1)
-            or plan.installation_key != self.installation_key
-        ):
-            raise ValueError("Coding Arch backup expiry plan is foreign")
+        self._require_expiry_plan(plan)
         with self._product() as product:
             return CodingArchPrivateDataBackupExpiryOwner(self.layout, product).confirm(
                 plan,
@@ -197,15 +193,18 @@ class CodingArchPrivateDataBackupClientV1:
     ) -> CodingArchPrivateDataBackupExpiryReceiptV1:
         """Expire only one independently confirmed archive with durable replay."""
 
+        self._require_expiry_plan(plan)
+        with self._product() as product:
+            return CodingArchPrivateDataBackupExpiryOwner(self.layout, product).expire(
+                plan, confirmation
+            )
+
+    def _require_expiry_plan(self, plan: CodingArchPrivateDataBackupExpiryPlanV1) -> None:
         if (
             not isinstance(plan, CodingArchPrivateDataBackupExpiryPlanV1)
             or plan.installation_key != self.installation_key
         ):
             raise ValueError("Coding Arch backup expiry plan is foreign")
-        with self._product() as product:
-            return CodingArchPrivateDataBackupExpiryOwner(self.layout, product).expire(
-                plan, confirmation
-            )
 
     def status(self) -> PluginBackupRetentionRecordV1:
         """Read the backup owner's typed status without changing retention."""

@@ -6,12 +6,11 @@ recapture the target under the same Product fence before a confirmed mutation.
 
 from __future__ import annotations
 
-import os
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from hashlib import sha256
 from pathlib import Path
-from typing import ClassVar, Literal
+from typing import ClassVar
+from typing import Literal as Literal
 
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
@@ -55,10 +54,6 @@ _identity = metadata_identity
 @dataclass(frozen=True, slots=True)
 class CodingArchPrivateDataMemberV1(PrivateDataMemberV1):
     label: ClassVar[str] = "Coding Arch"
-    relative_path: str
-    kind: Literal["directory", "file"]
-    identity: tuple[int, int, int, int, int]
-    content_sha256: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,8 +65,6 @@ class CodingArchPrivateDataTargetSnapshotV1(
     fingerprint_domain: ClassVar[bytes] = (
         b"loushang.coding-arch-private-data-preview/v1\0"
     )
-    root_path_digest: str
-    root_identity: tuple[int, int, int, int, int] | None
     members: tuple[CodingArchPrivateDataMemberV1, ...]
 
     @classmethod
@@ -133,8 +126,8 @@ def _capture_target_snapshot(
         max_file_bytes=_MAX_FILE_BYTES,
         max_total_bytes=_MAX_TOTAL_BYTES,
     )
-    return CodingArchPrivateDataTargetSnapshotV1(
-        sha256(os.fsencode(str(root))).hexdigest(),
+    return CodingArchPrivateDataTargetSnapshotV1.for_observed_root(
+        root,
         identity,
         tuple(
             CodingArchPrivateDataMemberV1(

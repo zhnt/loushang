@@ -7,11 +7,9 @@ custody adds no deletion permission, root registry or restore transaction.
 from __future__ import annotations
 
 import json
-import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from hashlib import sha256
 from pathlib import Path
 from typing import Generic, Protocol, TypeVar
 
@@ -32,6 +30,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     prepare_windows_product_private_directory_chain,
 )
 
+from ._private_data_records import private_data_root_path_digest
 from .private_data_deletion import (
     PluginPrivateDataDeletionEventV1,
     PrivateDataDeletionTarget,
@@ -41,31 +40,16 @@ from .records import PluginInstallationKeyV1
 _WINDOWS_GENERATION_SUFFIX = re.compile(r"([0-9]{8})\.(?:intent\.)?json(?:\.stage)?\Z")
 
 
-class _Generation(Protocol):
-    def __init__(
-        self,
-        number: int,
-        predecessor_receipt_id: str | None,
-        intent_path: Path,
-        receipt_path: Path,
-        intent: bytes | None,
-        receipt: bytes | None,
-        identity: tuple[int, int] | None,
-    ) -> None: ...
-    @property
-    def number(self) -> int: ...
-    @property
-    def predecessor_receipt_id(self) -> str | None: ...
-    @property
-    def intent_path(self) -> Path: ...
-    @property
-    def receipt_path(self) -> Path: ...
-    @property
-    def intent(self) -> bytes | None: ...
-    @property
-    def receipt(self) -> bytes | None: ...
-    @property
-    def identity(self) -> tuple[int, int] | None: ...
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class WindowsInstallationRootGeneration:
+    __slots__ = ()
+    number: int
+    predecessor_receipt_id: str | None
+    intent_path: Path
+    receipt_path: Path
+    intent: bytes | None
+    receipt: bytes | None
+    identity: tuple[int, int] | None
 
 
 class _RootDeletionTarget(PrivateDataDeletionTarget, Protocol):
@@ -81,7 +65,7 @@ class _DeletionRecords(Protocol):
     def _close(self) -> None: ...
 
 
-G = TypeVar("G", bound=_Generation)
+G = TypeVar("G", bound=WindowsInstallationRootGeneration)
 _TargetT = TypeVar("_TargetT", bound=_RootDeletionTarget)
 _CaptureResultT = TypeVar("_CaptureResultT", bound=_RootDeletionTarget, covariant=True)
 
@@ -145,7 +129,7 @@ def require_unchanged_windows_target(
     changed: str,
 ) -> None:
     """Recheck a staged start without consulting its own unpublished journal."""
-    if target.root_path_digest != sha256(os.fsencode(str(root))).hexdigest():
+    if target.root_path_digest != private_data_root_path_digest(root):
         raise ValueError(changed)
     if target.root_identity is None:
         try:
@@ -168,7 +152,7 @@ class _WindowsInstallationRootLineage(Generic[G]):
     receipt_io: Callable[[], WindowsPrivateReceiptIO]
     receipt_error_type: type[RuntimeError]
     deletion_type: Callable[[], type[_DeletionRecords]]
-    generation_type: type[G]
+    generation_type: Callable[..., G]
 
     def bind(
         self,
@@ -450,7 +434,7 @@ class _WindowsInstallationRootLineage(Generic[G]):
             )
         )
         predecessor: str | None = None
-        path_digest = sha256(os.fsencode(str(installation_root))).hexdigest()
+        path_digest = private_data_root_path_digest(installation_root)
         for number, event in enumerate(completed, start=1):
             target_identity = event.target.root_identity
             generation = self._read_generation(

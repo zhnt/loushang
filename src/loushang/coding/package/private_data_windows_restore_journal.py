@@ -19,6 +19,9 @@ from loushang.harness.package_product._private_data_custody import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.plugin_management._private_data_backup_windows import (
+    WindowsPrivateArchiveIO,
+)
 from loushang.harness.plugin_management._private_data_deletion_windows import (
     read_windows_deletion_history,
 )
@@ -42,7 +45,10 @@ from .installation_private_data import (
     inspect_coding_windows_arch_installation_root,
 )
 from .legacy_windows_receipt import _MAX_RECEIPT_BYTES, _receipt_io
-from .private_data_backup_records import backup_parent
+from .private_data_backup_records import (
+    CodingArchPrivateDataBackupReceiptV1,
+    backup_parent,
+)
 from .private_data_deletion_journal import CodingArchPrivateDataDeletionEventV1
 from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_restore_confirmation import (
@@ -137,25 +143,11 @@ class CodingWindowsArchPrivateDataRestoreTransaction(
     def _state_root(self) -> Path:
         return self.product.state_root
 
-    @property
-    def _plan_type(self) -> type[CodingArchPrivateDataRestorePlanV1]:
-        return CodingArchPrivateDataRestorePlanV1
-
-    @property
-    def _event_type(self) -> type[CodingArchPrivateDataRestoreEventV1]:
-        return CodingArchPrivateDataRestoreEventV1
-
-    @property
-    def _confirmation_type(self) -> type[CodingArchPrivateDataRestoreConfirmationV1]:
-        return CodingArchPrivateDataRestoreConfirmationV1
-
-    @property
-    def _source_type(self) -> type[CodingArchPrivateDataTargetSnapshotV1]:
-        return CodingArchPrivateDataTargetSnapshotV1
-
-    @property
-    def _publication_type(self) -> type[CodingWindowsArchRestorePublicationV1]:
-        return CodingWindowsArchRestorePublicationV1
+    _plan_type = CodingArchPrivateDataRestorePlanV1
+    _event_type = CodingArchPrivateDataRestoreEventV1
+    _confirmation_type = CodingArchPrivateDataRestoreConfirmationV1
+    _source_type = CodingArchPrivateDataTargetSnapshotV1
+    _publication_type = CodingWindowsArchRestorePublicationV1
 
     def _root_for(self, key: PluginInstallationKeyV1) -> Path:
         return coding_arch_installation_private_data_root(self.layout, key)
@@ -186,16 +178,13 @@ class CodingWindowsArchPrivateDataRestoreTransaction(
     def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
         return backup_parent(self.layout, key)
 
-    def _verify_plan_archive(
-        self, plan: CodingArchPrivateDataRestorePlanV1
-    ) -> CodingArchPrivateDataTargetSnapshotV1:
-        return _archive_io.read_restore_source(
-            self._backup_parent(plan.installation_key),
-            plan.backup_id,
-            plan.installation_key,
-            label=self._label,
-            source_matches=lambda source: source.target_id == plan.source_target_id,
-        )
+    @property
+    def _restore_archive_io(
+        self,
+    ) -> WindowsPrivateArchiveIO[
+        CodingArchPrivateDataTargetSnapshotV1, CodingArchPrivateDataBackupReceiptV1
+    ]:
+        return _archive_io
 
     def _prepare_root_generation(self, plan: CodingArchPrivateDataRestorePlanV1) -> int:
         return _prepare_windows_arch_restore_generation_intent(
@@ -218,21 +207,6 @@ class CodingWindowsArchPrivateDataRestoreTransaction(
             deletion_receipt_id=plan.deletion_receipt_id,
             expected_identity=publication.stage_identity[:2],
         )
-
-    def _copy_archive_to_stage(
-        self,
-        plan: CodingArchPrivateDataRestorePlanV1,
-        source: CodingArchPrivateDataTargetSnapshotV1,
-        stage_fd: int,
-    ) -> None:
-        _archive_io.copy_restore_source(
-            self._backup_parent(plan.installation_key),
-            plan.backup_id,
-            source,
-            stage_fd,
-            label=self._label,
-        )
-
 
 __all__ = [
     "CodingWindowsArchPrivateDataRestoreJournal",

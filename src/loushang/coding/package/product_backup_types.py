@@ -11,20 +11,16 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 
-from loushang.harness.package_product._backup_topology import read_backup_topology
+from loushang.harness.package_product._backup_topology import ProductBackupTopology
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
-)
-from loushang.harness.resources.packages.plugin_lifecycle.records import (
-    canonical_json_bytes,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -45,17 +41,19 @@ _MAX_INVENTORY = 131072
 _OWNER_REVISION = re.compile(r"coding-product-backup-types:[0-9a-f]{64}\Z")
 
 
-def _topology_bytes(scope_id: str) -> bytes:
-    if type(scope_id) is not str or not scope_id or len(scope_id) > 128:
-        raise ValueError("Coding backup topology scope is invalid")
-    return canonical_json_bytes(
-        {
-            "productId": "coding",
-            "scopeId": scope_id,
-            "supportedKinds": list(_SUPPORTED_BACKUP_KINDS),
-            "version": 1,
-        }
-    )
+_TOPOLOGY = ProductBackupTopology(
+    product_id="coding",
+    product_label="Coding",
+    supported_kinds=lambda: _SUPPORTED_BACKUP_KINDS,
+    file_name=_FILE_NAME,
+    maximum_bytes=_MAX_BYTES,
+    maximum_inventory=_MAX_INVENTORY,
+    revision_prefix="coding-product-backup-types:",
+    revision_domain=b"loushang.coding-product-backup-types/v1\0",
+    windows_receipts=_windows_receipt_io,
+)
+_topology_bytes = _TOPOLOGY.wire_bytes
+_read_topology = _TOPOLOGY.read
 
 
 def ensure_coding_product_backup_types(
@@ -71,46 +69,13 @@ def ensure_coding_product_backup_types(
 ) -> None:
     """Publish the closed backup owner set before any Worker history exists."""
 
-    if not isinstance(gc_gate, PluginPackageGcReservationJournal):
-        raise TypeError("Coding backup topology requires the Product GC gate")
-    from .product_runtime import _require_current_coding_product_admission
-
-    _require_current_coding_product_admission(require_current_admission)
-    with gc_gate.guard(before_load=before_load, require_write=True):
-        _require_current_coding_product_admission(require_current_admission)
-        _read_topology(
-            state_root=state_root,
-            scope_id=scope_id,
-            epoch_runtime=epoch_runtime,
-            create_if_new=before_load is None,
-        )
-
-
-def _read_topology(
-    *,
-    state_root: Path,
-    scope_id: str,
-    epoch_runtime: (
-        PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
-    ),
-    create_if_new: bool,
-) -> str:
-    raw = read_backup_topology(
+    _TOPOLOGY.ensure(
         state_root=state_root,
+        scope_id=scope_id,
         epoch_runtime=epoch_runtime,
-        expected=_topology_bytes(scope_id),
-        create_if_new=create_if_new,
-        file_name=_FILE_NAME,
-        maximum_bytes=_MAX_BYTES,
-        maximum_inventory=_MAX_INVENTORY,
-        blocking_history_prefix="worker-",
-        label="Coding backup topology",
-        absent_message="Coding backup topology is absent after Worker history",
-        windows_receipts=_windows_receipt_io,
-    )
-    return (
-        "coding-product-backup-types:"
-        + sha256(b"loushang.coding-product-backup-types/v1\0" + raw).hexdigest()
+        gc_gate=gc_gate,
+        before_load=before_load,
+        require_current_admission=require_current_admission,
     )
 
 
@@ -140,14 +105,7 @@ def require_coding_arch_backup_writer(
 ) -> None:
     """Bind every current Coding backup writer to the closed Arch kind."""
 
-    _require_coding_product(product)
-    with product.gc_gate.read_guard():
-        _read_topology(
-            state_root=product.state_root,
-            scope_id=product.policy.project_scope_id,
-            epoch_runtime=product.epoch_runtime,
-            create_if_new=False,
-        )
+    _TOPOLOGY.require_writer(product)
     if _ARCH_BACKUP_KIND not in _SUPPORTED_BACKUP_KINDS:
         raise ValueError("Coding Arch backup kind is not admitted")
 
@@ -164,16 +122,7 @@ def observe_coding_worker_backup_references_under_gc_guard(
     workspace copies or any future Worker backup kind.
     """
 
-    _require_coding_product(product)
-    if type(attempt_id) is not str or _ATTEMPT.fullmatch(attempt_id) is None:
-        raise ValueError("Coding Worker backup attempt is invalid")
-    product.assert_root_gc_authority_current()
-    owner_revision = _read_topology(
-        state_root=product.state_root,
-        scope_id=product.policy.project_scope_id,
-        epoch_runtime=product.epoch_runtime,
-        create_if_new=False,
-    )
+    owner_revision = _TOPOLOGY.read_for_worker(product, attempt_id=attempt_id)
     if _WORKER_BACKUP_KIND in _SUPPORTED_BACKUP_KINDS:
         raise ValueError("Coding Worker backup references need an owner inventory")
     return CodingWorkerBackupReferenceObservationV1(
@@ -182,19 +131,6 @@ def observe_coding_worker_backup_references_under_gc_guard(
         worker_backup_supported=False,
         references=(),
     )
-
-
-def _require_coding_product(
-    product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
-) -> None:
-    if (
-        not isinstance(
-            product,
-            (PosixLocalWheelProductSessionOwner, WindowsLocalWheelProductSessionOwner),
-        )
-        or product.policy.product_id != "coding"
-    ):
-        raise ValueError("Coding backup requires a Product owner")
 
 
 __all__ = [

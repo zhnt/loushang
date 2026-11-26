@@ -9,12 +9,10 @@ verification still need admission before this observation can authorize deletion
 
 from __future__ import annotations
 
-import os
 import re
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from hashlib import sha256
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
@@ -146,11 +144,7 @@ def _read_bound_target(
 def _absent_windows_target_snapshot(
     root: Path,
 ) -> CodingArchPrivateDataTargetSnapshotV1:
-    return CodingArchPrivateDataTargetSnapshotV1(
-        root_path_digest=sha256(os.fsencode(str(root))).hexdigest(),
-        root_identity=None,
-        members=(),
-    )
+    return CodingArchPrivateDataTargetSnapshotV1.for_observed_root(root, None, ())
 
 
 def _capture_windows_target_snapshot(
@@ -170,11 +164,7 @@ def _capture_windows_target_snapshot(
         ),
         make_member=CodingArchPrivateDataMemberV1,
         project_snapshot=lambda identity, members: (
-            CodingArchPrivateDataTargetSnapshotV1(
-                root_path_digest=sha256(os.fsencode(str(root))).hexdigest(),
-                root_identity=identity,
-                members=members,
-            )
+            CodingArchPrivateDataTargetSnapshotV1.for_observed_root(root, identity, members)
         ),
     )
 

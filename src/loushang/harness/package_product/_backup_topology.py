@@ -8,15 +8,15 @@ borrows the Product's read/GC authority without adding a store or manager.
 from __future__ import annotations
 
 import os
+import re
 import stat
 from collections.abc import Callable
+from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
 if TYPE_CHECKING:
-    from loushang.harness.package_product.product_local_wheel_runtime import (
-        WindowsLocalWheelProductSessionOwner,
-    )
     from loushang.harness.plugin_management._private_data_expiry import ExpiryPlan
     from loushang.harness.plugin_management.application import (
         PluginBackupRetentionSnapshotV1,
@@ -29,9 +29,15 @@ if TYPE_CHECKING:
     )
 
 from loushang.harness.journal._rooted_io import RootedFileIO
+from loushang.harness.plugin_management.package_gc_reservation import (
+    PluginPackageGcReservationJournal,
+)
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
+)
+from loushang.harness.resources.packages.plugin_lifecycle.records import (
+    canonical_json_bytes,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -41,85 +47,182 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     inspect_windows_product_private_directory_identity,
 )
 
+from ._application_runtime import (
+    _ProductSessionOwner,
+    require_current_product_admission,
+)
+from ._legacy_runtime import _FencedRuntime
+from .product_local_wheel_runtime import WindowsLocalWheelProductSessionOwner
 
-def read_backup_topology(
-    *,
-    state_root: Path,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner
-    | PackageProductWindowsFencedRuntimeOwner,
-    expected: bytes,
-    create_if_new: bool,
-    file_name: str,
-    maximum_bytes: int,
-    maximum_inventory: int,
-    blocking_history_prefix: str,
-    label: str,
-    absent_message: str,
-    windows_receipts: WindowsPrivateReceiptIO,
-) -> bytes:
-    """Read, or durably publish and reread, one exact topology under its epoch."""
-    epoch_runtime.assert_current()
-    path = state_root / file_name
-    if isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner):
-        from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine import (
-            windows_listdir_at,
+_ATTEMPT_ID = re.compile(r"[0-9a-f]{32}\Z")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ProductBackupTopology:
+    """Publish and observe the Product's closed set of retained backup kinds."""
+
+    product_id: str
+    product_label: str
+    supported_kinds: Callable[[], tuple[str, ...]]
+    file_name: str
+    maximum_bytes: int
+    maximum_inventory: int
+    revision_prefix: str
+    revision_domain: bytes
+    windows_receipts: WindowsPrivateReceiptIO
+
+    def wire_bytes(self, scope_id: str) -> bytes:
+        if type(scope_id) is not str or not scope_id or len(scope_id) > 128:
+            raise ValueError(f"{self.product_label} backup topology scope is invalid")
+        return canonical_json_bytes(
+            {
+                "productId": self.product_id,
+                "scopeId": scope_id,
+                "supportedKinds": list(self.supported_kinds()),
+                "version": 1,
+            }
         )
 
-        with epoch_runtime.borrow_product_state_root_descriptor() as root:
-            raw = windows_receipts.read_private_receipt(
-                path,
-                maximum_bytes=maximum_bytes,
-                allow_unpublished_stage=create_if_new,
+    def read(
+        self,
+        *,
+        state_root: Path,
+        scope_id: str,
+        epoch_runtime: _FencedRuntime,
+        create_if_new: bool,
+    ) -> str:
+        """Bind revision evidence to the exact native topology bytes."""
+        expected = self.wire_bytes(scope_id)
+        label = f"{self.product_label} backup topology"
+        epoch_runtime.assert_current()
+        path = state_root / self.file_name
+        if isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner):
+            from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine import (
+                windows_listdir_at,
             )
-            if raw is None:
-                if not create_if_new or any(
-                    name.casefold().startswith(blocking_history_prefix)
-                    for name in windows_listdir_at(root)
+
+            with epoch_runtime.borrow_product_state_root_descriptor() as root:
+                raw = self.windows_receipts.read_private_receipt(
+                    path,
+                    maximum_bytes=self.maximum_bytes,
+                    allow_unpublished_stage=create_if_new,
+                )
+                if raw is None:
+                    if not create_if_new or any(
+                        name.casefold().startswith("worker-")
+                        for name in windows_listdir_at(root)
+                    ):
+                        raise ValueError(f"{label} is absent after Worker history")
+                    self.windows_receipts.write_private_receipt(
+                        path, expected, maximum_bytes=self.maximum_bytes
+                    )
+                    raw = self.windows_receipts.read_private_receipt(
+                        path, maximum_bytes=self.maximum_bytes
+                    )
+        elif isinstance(epoch_runtime, PackageProductPosixFencedRuntimeOwner):
+            metadata = state_root.lstat()
+            flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+            with closing_descriptor(os.open(state_root, flags)) as root_fd:
+                opened = os.fstat(root_fd)
+                if (
+                    not stat.S_ISDIR(opened.st_mode)
+                    or (opened.st_dev, opened.st_ino)
+                    != (metadata.st_dev, metadata.st_ino)
+                    or opened.st_uid != os.geteuid()
+                    or stat.S_IMODE(opened.st_mode) & 0o077
                 ):
-                    raise ValueError(absent_message)
-                windows_receipts.write_private_receipt(
-                    path, expected, maximum_bytes=maximum_bytes
-                )
-                raw = windows_receipts.read_private_receipt(
-                    path, maximum_bytes=maximum_bytes
-                )
-    elif isinstance(epoch_runtime, PackageProductPosixFencedRuntimeOwner):
-        metadata = state_root.lstat()
-        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
-        with closing_descriptor(os.open(state_root, flags)) as root_fd:
-            opened = os.fstat(root_fd)
-            if (
-                not stat.S_ISDIR(opened.st_mode)
-                or (opened.st_dev, opened.st_ino) != (metadata.st_dev, metadata.st_ino)
-                or opened.st_uid != os.geteuid()
-                or stat.S_IMODE(opened.st_mode) & 0o077
-            ):
-                raise ValueError(f"{label} state root changed")
-            with RootedFileIO(state_root, root_fd) as io:
-                with io.bind(path, durable=True) as rooted:
-                    try:
-                        raw = rooted.read_bytes(max_bytes=maximum_bytes)
-                    except FileNotFoundError:
-                        names, complete = rooted.scan_sibling_names(
-                            limit=maximum_inventory
-                        )
-                        if (
-                            not create_if_new
-                            or not complete
-                            or any(
-                                name.startswith(blocking_history_prefix)
-                                for name in names
+                    raise ValueError(f"{label} state root changed")
+                with RootedFileIO(state_root, root_fd) as io:
+                    with io.bind(path, durable=True) as rooted:
+                        try:
+                            raw = rooted.read_bytes(max_bytes=self.maximum_bytes)
+                        except FileNotFoundError:
+                            names, complete = rooted.scan_sibling_names(
+                                limit=self.maximum_inventory
                             )
-                        ):
-                            raise ValueError(absent_message) from None
-                        rooted.create_new(expected)
-                        raw = rooted.read_bytes(max_bytes=maximum_bytes)
-    else:
-        raise TypeError(f"{label} requires a Product epoch")
-    epoch_runtime.assert_current()
-    if raw != expected:
-        raise ValueError(f"{label} changed")
-    return raw
+                            if (
+                                not create_if_new
+                                or not complete
+                                or any(name.startswith("worker-") for name in names)
+                            ):
+                                raise ValueError(
+                                    f"{label} is absent after Worker history"
+                                ) from None
+                            rooted.create_new(expected)
+                            raw = rooted.read_bytes(max_bytes=self.maximum_bytes)
+        else:
+            raise TypeError(f"{label} requires a Product epoch")
+        epoch_runtime.assert_current()
+        if raw != expected:
+            raise ValueError(f"{label} changed")
+        return self.revision_prefix + sha256(self.revision_domain + raw).hexdigest()
+
+    def ensure(
+        self,
+        *,
+        state_root: Path,
+        scope_id: str,
+        epoch_runtime: _FencedRuntime,
+        gc_gate: PluginPackageGcReservationJournal,
+        before_load: Callable[[], None] | None = None,
+        require_current_admission: Callable[[], None] | None = None,
+    ) -> None:
+        if not isinstance(gc_gate, PluginPackageGcReservationJournal):
+            raise TypeError(
+                f"{self.product_label} backup topology requires the Product GC gate"
+            )
+        label = f"{self.product_label} Product"
+        require_current_product_admission(require_current_admission, label=label)
+        with gc_gate.guard(before_load=before_load, require_write=True):
+            require_current_product_admission(require_current_admission, label=label)
+            self.read(
+                state_root=state_root,
+                scope_id=scope_id,
+                epoch_runtime=epoch_runtime,
+                create_if_new=before_load is None,
+            )
+
+    def require_writer(
+        self,
+        product: _ProductSessionOwner,
+    ) -> None:
+        self._require_product(product)
+        with product.gc_gate.read_guard():
+            self._read_product(product)
+
+    def read_for_worker(
+        self,
+        product: _ProductSessionOwner,
+        *,
+        attempt_id: str,
+    ) -> str:
+        """Observe under the caller's existing Worker history guard."""
+        self._require_product(product)
+        if type(attempt_id) is not str or _ATTEMPT_ID.fullmatch(attempt_id) is None:
+            raise ValueError(f"{self.product_label} Worker backup attempt is invalid")
+        product.assert_root_gc_authority_current()
+        return self._read_product(product)
+
+    def _read_product(
+        self,
+        product: _ProductSessionOwner,
+    ) -> str:
+        return self.read(
+            state_root=product.state_root,
+            scope_id=product.policy.project_scope_id,
+            epoch_runtime=product.epoch_runtime,
+            create_if_new=False,
+        )
+
+    def _require_product(
+        self,
+        product: _ProductSessionOwner,
+    ) -> None:
+        if (
+            not isinstance(product, _ProductSessionOwner)
+            or product.policy.product_id != self.product_id
+        ):
+            raise ValueError(f"{self.product_label} backup requires a Product owner")
 
 
 class _BackupProductOwner(Protocol):

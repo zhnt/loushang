@@ -16,7 +16,6 @@ from typing import Literal as Literal
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
-from loushang.harness.journal.codec import decode_json_record
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -175,14 +174,6 @@ class CodingWindowsArchBackupExpiryTransaction(
     @property
     def _state_root(self) -> Path:
         return self.product.state_root
-
-    def _decode_event(self, raw: bytes) -> CodingWindowsArchBackupExpiryEventV1:
-        return decode_json_record(
-            raw,
-            CodingWindowsArchBackupExpiryEventV1.from_dict,
-            label="Windows Coding Arch backup expiry event",
-            duplicate_message="Windows Coding Arch backup expiry repeats a field",
-        )
 
     def _require_current_plan(
         self, plan: CodingArchPrivateDataBackupExpiryPlanV1

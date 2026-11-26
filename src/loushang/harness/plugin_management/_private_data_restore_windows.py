@@ -13,7 +13,7 @@ from contextlib import AbstractContextManager
 from dataclasses import Field, dataclass, replace
 from pathlib import Path
 from re import Pattern
-from typing import ClassVar, Generic, Literal, Protocol, Self, TypeVar
+from typing import Any, ClassVar, Generic, Literal, Protocol, Self, TypeVar
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._record_sequence import scan_numbered_revisions
@@ -287,6 +287,16 @@ class WindowsPrivateRestoreTransaction(
         return self._verify_plan_archive(plan)
 
     def _verify_plan_archive(self, plan: _PlanT) -> _SourceT:
+        return self._restore_archive_io.read_restore_source(
+            self._backup_parent(plan.installation_key),
+            plan.backup_id,
+            plan.installation_key,
+            label=self._label,
+            source_matches=lambda source: source.target_id == plan.source_target_id,
+        )
+
+    @property
+    def _restore_archive_io(self) -> WindowsPrivateArchiveIO[_SourceT, Any]:
         raise NotImplementedError
 
     def _close(self) -> None:
@@ -910,7 +920,13 @@ class WindowsPrivateRestoreTransaction(
     def _copy_archive_to_stage(
         self, plan: _PlanT, source: _SourceT, stage_fd: int
     ) -> None:
-        raise NotImplementedError
+        self._restore_archive_io.copy_restore_source(
+            self._backup_parent(plan.installation_key),
+            plan.backup_id,
+            source,
+            stage_fd,
+            label=self._label,
+        )
 
     def require_expiry_recovery(self, expiry: ExpiryPlan) -> None:
         """Verify the published restore after an expiry no longer has its archive."""

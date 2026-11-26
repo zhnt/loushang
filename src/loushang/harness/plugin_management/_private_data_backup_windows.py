@@ -11,7 +11,6 @@ import os
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from hashlib import sha256
 from pathlib import Path
 from typing import Generic, Literal, Protocol, TypeVar
 
@@ -41,6 +40,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     inspect_windows_product_private_directory_identity,
 )
 
+from ._private_data_records import private_data_root_path_digest
 from .private_data_backup import (
     PrivateArchiveCodec,
     R,
@@ -724,7 +724,7 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
                     ):
                         raise ValueError(f"{self.io.label} archive root changed")
                     return snapshot_type(
-                        sha256(os.fsencode(str(archive_path))).hexdigest(),
+                        private_data_root_path_digest(archive_path),
                         metadata_identity(before),
                         files,
                         manifest,
