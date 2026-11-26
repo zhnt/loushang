@@ -35,7 +35,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 )
 
 from ._private_data_backup_windows import (
-    WindowsArchiveExpiryIO,
+    WindowsPrivateArchiveIO,
     WindowsPrivateArchiveSnapshot,
 )
 from ._private_data_expiry import (
@@ -47,6 +47,7 @@ from ._private_data_expiry import (
     matches_expiry_archive,
     validate_expiry_history,
 )
+from .private_data_backup import R, S
 from .records import PluginInstallationKeyV1
 
 
@@ -72,14 +73,14 @@ _EventT = TypeVar("_EventT", bound=_ExpiryEvent)
 
 class WindowsPrivateExpiryTransaction(
     ExpiryJournalTransitions[_EventT],
-    Generic[_PlanT, _ConfirmationT, _ArchiveT, _EventT],
+    Generic[_PlanT, _ConfirmationT, _ArchiveT, _EventT, S, R],
 ):
     """One fixed original expiry action, no added state or runtime policy table."""
 
     __slots__ = ()
     _label: ClassVar[str]
     _tree_io: ClassVar[PrivateWindowsTreeIO]
-    _archive_io: ClassVar[WindowsArchiveExpiryIO]
+    _archive_io: WindowsPrivateArchiveIO[S, R]
     _completed_phrase: ClassVar[str] = "already completed"
     _plan_type: type[_PlanT]
     _confirmation_type: type[_ConfirmationT]
@@ -98,6 +99,19 @@ class WindowsPrivateExpiryTransaction(
         return confirmation
 
     def _require_current_plan(self, plan: _PlanT) -> None:
+        self._require_preview_binding()
+        current = self._preview_plan(
+            plan.installation_key, plan.backup_id, plan.confirmation_id
+        )
+        if current != plan:
+            raise ValueError(f"{self._label} backup expiry plan changed")
+
+    def _require_preview_binding(self) -> None:
+        raise NotImplementedError
+
+    def _preview_plan(
+        self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str
+    ) -> _PlanT:
         raise NotImplementedError
 
     def begin(
@@ -135,6 +149,18 @@ class WindowsPrivateExpiryTransaction(
 
     def _require_pre_effect_archive(
         self, plan: _PlanT, parent_fd: int, acl: WindowsPrivateDirectoryAcl
+    ) -> _ArchiveT:
+        self._require_current_plan(plan)
+        receipt, source = self._archive_io.read_manifest(parent_fd, plan.backup_id, acl)
+        archive = self._capture_archive(
+            plan.installation_key, plan.backup_id, source, receipt
+        )
+        if archive.target_id != plan.archive_target_id:
+            raise ValueError(f"{self._label} backup archive changed")
+        return archive
+
+    def _capture_archive(
+        self, key: PluginInstallationKeyV1, backup_id: str, source: S, receipt: R
     ) -> _ArchiveT:
         raise NotImplementedError
 

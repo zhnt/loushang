@@ -116,16 +116,13 @@ def observe(case, monkeypatch):
         if case == "confirm_write_after":
             raise OSError("publication interrupted after")
 
-    monkeypatch.setattr(
-        journal.CodingWindowsArchPrivateDataBackupExpiryPreview,
-        "__post_init__",
-        lambda self: None,
-    )
-    monkeypatch.setattr(
-        journal.CodingWindowsArchPrivateDataBackupExpiryPreview,
-        "_preview_locked",
-        preview,
-    )
+    if hasattr(cls, "_preview_plan"):
+        monkeypatch.setattr(cls, "_require_preview_binding", lambda self: None)
+        monkeypatch.setattr(cls, "_preview_plan", preview)
+    else:
+        preview_type = journal.CodingWindowsArchPrivateDataBackupExpiryPreview
+        monkeypatch.setattr(preview_type, "__post_init__", lambda self: None)
+        monkeypatch.setattr(preview_type, "_preview_locked", preview)
     profile = getattr(cls, "_receipt_io", None)
     if profile is None:
         monkeypatch.setattr(journal, "windows_listdir_at", names)

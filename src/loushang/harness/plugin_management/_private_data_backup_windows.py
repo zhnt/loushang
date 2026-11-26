@@ -70,25 +70,6 @@ class WindowsPrivateArchiveSnapshot(Protocol):
     def manifest(self) -> PrivateTreeMember: ...
 
 
-class WindowsArchiveExpiryIO(Protocol):
-    def require_expiry_tombstone_subset(
-        self,
-        parent_fd: int,
-        tombstone_path: Path,
-        tombstone: str,
-        archive: WindowsPrivateArchiveSnapshot,
-        acl: WindowsPrivateDirectoryAcl,
-    ) -> PrivateTreeSnapshot | None: ...
-    def remove_expired_archive(
-        self,
-        parent_fd: int,
-        tombstone_path: Path,
-        tombstone: str,
-        archive: WindowsPrivateArchiveSnapshot,
-        acl: WindowsPrivateDirectoryAcl,
-    ) -> None: ...
-
-
 @dataclass(frozen=True)
 class WindowsPrivateArchiveIO(Generic[S, R]):
     io: PrivateWindowsTreeIO

@@ -214,15 +214,18 @@ def observe(kind, case, patch):
     shared_restore_evidence = kind == "restore" and hasattr(
         code, "_CodingWindowsRestoreEvidence"
     )
-    bindings = (
-        importlib.import_module(
+    if shared_restore_evidence:
+        bindings = importlib.import_module(
             "loushang.coding.package.private_data_windows_restore_journal"
         )
-        if shared_restore_evidence
-        else code
-    )
+    elif kind == "expiry" and hasattr(code, "CodingWindowsArchBackupExpiryTransaction"):
+        bindings = importlib.import_module(
+            "loushang.coding.package.private_data_windows_backup_expiry_journal"
+        )
+    else:
+        bindings = code
     patch.setattr(bindings, "coding_arch_installation_private_data_root", lambda *a: root)
-    shared_expiry = kind == "expiry" and hasattr(code, "preview_windows_backup_expiry")
+    shared_expiry = kind == "expiry" and hasattr(bindings, "preview_windows_backup_expiry")
     if not shared_expiry:
         patch.setattr(bindings, "backup_parent", lambda *a: parent)
         patch.setattr(bindings, "CodingWindowsArchPrivateDataDeletionTransaction", Deletion)
@@ -239,7 +242,7 @@ def observe(kind, case, patch):
     elif shared_expiry:
         patch.setattr(restore_core, "latest_deleted_target_receipt", latest)
         Transaction._plan_type = (
-            code.CodingWindowsArchPrivateDataRestoreTransaction._plan_type
+            bindings.CodingWindowsArchPrivateDataRestoreTransaction._plan_type
         )
     else:
         patch.setattr(code, "latest_deleted_target_receipt", latest)
@@ -312,7 +315,7 @@ def observe(kind, case, patch):
             "CodingWindowsArchPrivateDataRestoreJournal",
             lambda *a: NS(transaction=transaction),
         )
-        patch.setattr(code, "capture_windows_arch_backup_archive", archive)
+        patch.setattr(bindings, "capture_windows_arch_backup_archive", archive)
     product = NS(
         state_root=base / "state",
         epoch_runtime=NS(borrow_product_state_root_descriptor=state),
