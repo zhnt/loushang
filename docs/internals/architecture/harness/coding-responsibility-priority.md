@@ -245,6 +245,14 @@ Linux 历史审阅、准备、GC 检查和恢复直接使用 Harness 持有的�
 
 Linux 上 262 项既有用例通过，涵盖已安装原生 CLI、发布修复、准备与 GC 关联、固定历史和批准记录。Windows 平台关闭和错误优先级由既有测试在 Linux 验证，1 项原生 Windows 用例跳过。
 
+### Worker 制品发布命令
+
+Linux 原生命令与 Windows 候选命令在 Harness Worker CLI 共用状态读取、撤销、制品审阅、批准和安装的调用顺序。Linux 安装前仍比对当下批准，修复继续走原生保管。Windows 保留显式审阅 ID、批准 owner 独立复核及原生安装回执的批准代次。Windows 候选选择由既有 Operator 复用安装制品读和选择投影。Coding 提供两平台实际 Product owner 与命令配置。
+
+相对 `df3db0d32`，Coding 减少 49 行至 77,194，Harness 增加 101 行至 403,817，Hosting 和其他生产 Python 行数差值为 0，系统生产 Python 增加 52 行至 657,750。测试源码行数差值为 0。对照父提交的 1,248 组正常及故障注入轨迹一致，覆盖读取或审核失败、旧审批、撤销、安装及回执错误。
+
+Linux 上 44 项既有用例通过，43 项按平台跳过，23 项按既有选择器排除。Ruff、mypy、依赖事实和文档检查通过。原生 Windows、macOS 和 Linux host-runtime 发布路线未执行。
+
 ## 能力 Provider 与工作区授权去重
 
 Arch 与 LSP 共用 Harness 对 Provider 配置字段、Facet 接口和运行时所有权的校验及释放。两个内置插件分别从各自的 Provider 定义生成声明。工作区路径由 Harness Workspace 核验。LSP 共用查询与提纲的服务选择、协议能力检查和文档打开。Coding 保留分析语义、协议请求与结果、Provider 错误及产品配置类型。

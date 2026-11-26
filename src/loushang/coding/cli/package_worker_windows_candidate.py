@@ -48,9 +48,7 @@ from loushang.harness.cli.worker_candidate import (
     add_native_worker_review_commands,
     add_worker_candidate_commands,
     add_worker_candidate_opt_in_commands,
-    inspect_native_worker_release,
-    native_worker_approval_document,
-    worker_candidate_selection_document,
+    execute_windows_worker_release_action,
 )
 from loushang.harness.cli.worker_recovery import (
     add_windows_worker_recovery_commands,
@@ -61,7 +59,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 )
 from loushang.harness.package_product.product_worker_candidate import (
     NativeWorkerReleaseInput,
-    _observe_installed_worker_candidate,
 )
 
 _RELEASE_INPUT = NativeWorkerReleaseInput(
@@ -179,7 +176,7 @@ def _execute(
     product: WindowsLocalWheelProductSessionOwner, args: argparse.Namespace
 ) -> dict[str, object]:
     if args.action == "candidate-selection":
-        return _read_candidate_selection(product, args.plugin_id)
+        return _CANDIDATE_OPERATOR.read_candidate_selection(product, args.plugin_id)
     candidate_result = _CANDIDATE_OPERATOR.execute_candidate_action(
         product,
         args,
@@ -190,63 +187,17 @@ def _execute(
     recovery_result = _RECOVERY_OPERATOR(product, args)
     if recovery_result is not None:
         return recovery_result
-    if args.action == "release-status":
-        return native_worker_approval_document(CodingWindowsWorkerNativeApprovalOwner(product).current())
-    if args.action == "release-revoke":
-        decision = CodingWindowsWorkerNativeApprovalOwner(product).revoke(
-            operation_id=args.operation_id,
-            expected_generation=args.expected_generation,
-        )
-        return native_worker_approval_document(decision)
-    if args.action in {"release-review", "release-approve", "release-install"}:
-        wheel, release_review = inspect_native_worker_release(
-            _RELEASE_INPUT,
-            args,
-            lambda body: review_coding_windows_worker_backend_release(
-                product, loushang_wheel=body
-            ),
-            require_review_id=args.action != "release-review",
-            changed_message="Windows Worker backend review changed",
-        )
-        if args.action == "release-review":
-            return {"nativeReleaseReview": release_review.to_dict()}
-        if args.action == "release-approve":
-            decision = CodingWindowsWorkerNativeApprovalOwner(product).approve(
-                loushang_wheel=wheel,
-                review_id=args.review_id,
-                operation_id=args.operation_id,
-                expected_generation=args.expected_generation,
-            )
-            return native_worker_approval_document(decision)
-        native_installed = install_coding_windows_worker_backend_release(
-            product, loushang_wheel=wheel, review_id=args.review_id
-        )
-        return {
-            "nativeClosure": native_installed.native_closure().to_dict(),
-            "approvalGeneration": native_installed.approval_generation,
-        }
-    raise ValueError("Windows Worker candidate action is unsupported")
-
-
-def _read_candidate_selection(
-    product: WindowsLocalWheelProductSessionOwner, plugin_id: str
-) -> dict[str, object]:
-    """Verify selected Product bytes without issuing a Worker-use receipt."""
-
-    candidate, artifact_digest = _observe_installed_worker_candidate(
-        product,
-        plugin_id,
-        product_id="coding",
-        native_platform="windows-amd64",
-        label="Windows Worker",
-    )
-    return {
-        "candidateSelection": worker_candidate_selection_document(
-            candidate,
-            artifact_digest=artifact_digest,
+    return execute_windows_worker_release_action(
+        args,
+        _RELEASE_INPUT,
+        approval_owner=lambda: CodingWindowsWorkerNativeApprovalOwner(product),
+        inspect_release=lambda body: review_coding_windows_worker_backend_release(
+            product, loushang_wheel=body
         ),
-        "productUse": "not_checked",
-    }
+        install_release=lambda body, review_id: install_coding_windows_worker_backend_release(
+            product, loushang_wheel=body, review_id=review_id
+        ),
+    )
 
 
 if __name__ == "__main__":
