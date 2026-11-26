@@ -19,8 +19,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 
-from .private_data_deletion import _require_sha256
-from .records import PluginInstallationKeyV1
+from .records import PluginInstallationKeyV1, _require_digest
 
 M = TypeVar("M", bound="PrivateDataMemberV1")
 
@@ -464,7 +463,7 @@ def _valid_digest(value: object) -> bool:
     if not isinstance(value, str):
         return False
     try:
-        _require_sha256(value, name="private-data digest")
+        _require_digest(value, name="private-data digest")
     except ValueError:
         return False
     return True

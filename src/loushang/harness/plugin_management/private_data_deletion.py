@@ -36,6 +36,9 @@ from loushang.harness.resources.packages.plugin_lifecycle.posix_materialization 
     _rename_directory_noreplace,
 )
 
+from ._private_data_records import PrivateDataRecordWire
+from .records import _require_digest as _require_sha256
+
 PRIVATE_DATA_DELETION_VERSION = 1
 PrivateDataDeletionDisposition = Literal["deleted", "already_absent"]
 _RecordT = TypeVar("_RecordT")
@@ -63,15 +66,6 @@ _INSTALLATION_KEY = RecordField(
 def _require_text(value: str, *, name: str) -> None:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{name} must be nonempty")
-
-
-def _require_sha256(value: str, *, name: str) -> None:
-    if (
-        not isinstance(value, str)
-        or len(value) != 64
-        or any(char not in "0123456789abcdef" for char in value)
-    ):
-        raise ValueError(f"{name} must be a lowercase SHA-256 digest")
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,7 +250,7 @@ _TargetT_co = TypeVar("_TargetT_co", bound=PrivateDataDeletionTarget, covariant=
 
 
 @dataclass(frozen=True, slots=True)
-class PluginPrivateDataDeletionEventV1(Generic[_TargetT_co]):
+class PluginPrivateDataDeletionEventV1(PrivateDataRecordWire, Generic[_TargetT_co]):
     """Deletion fact; Product subclasses bind target type and the original schema."""
 
     revision: int

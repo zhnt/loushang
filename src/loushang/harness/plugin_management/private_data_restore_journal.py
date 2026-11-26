@@ -254,9 +254,10 @@ def validate_restore_history(
 class PrivateDataRestoreJournal(_PrivateDataJournalStorage[_EventT]):
     """Keep exact begin/complete retries; native effects remain with Resources."""
 
-    _record_label = "restore event"
     _journal_label = "restore"
-    _root_label = "restore Product state"
+    _duplicate_message = "{label} restore event repeats a field"
+    _unsafe_journal = "{label} restore journal is unsafe"
+    _unsafe_parent = "{label} restore Product state is not private"
 
     def __init__(
         self,
@@ -383,8 +384,10 @@ class PrivateDataRestoreJournal(_PrivateDataJournalStorage[_EventT]):
 class PrivateDataRestoreConfirmationJournal(_PrivateDataJournalStorage[_ConfirmationT]):
     """Record one exact verified tree result per completed restore."""
 
-    _record_label = _journal_label = "restore confirmation"
-    _root_label = "restore confirmation root"
+    _journal_label = "restore confirmation"
+    _duplicate_message = "{label} restore confirmation repeats a field"
+    _unsafe_journal = "{label} restore confirmation journal is unsafe"
+    _unsafe_parent = "{label} restore confirmation root is not private"
 
     def __init__(
         self,

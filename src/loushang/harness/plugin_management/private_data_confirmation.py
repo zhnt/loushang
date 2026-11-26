@@ -7,25 +7,14 @@ does not delete data or authorize Package remove/GC to do so.
 from __future__ import annotations
 
 from contextlib import AbstractContextManager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
 from loushang.harness.journal import (
-    DURABLE_LOCKED_JOURNAL,
-    SORTED_UNICODE_JSONL_FORMAT,
     FunctionalJournalRecordCodec,
     JournalCodecError,
     JournalLoadPolicy,
-    JsonlSnapshot,
-    append_jsonl_record,
-    journal_file_lock,
-    journal_file_read_lock,
-    load_jsonl,
-)
-from loushang.harness.journal._path_admission import (
-    private_journal_exists,
-    require_private_journal_parent,
 )
 from loushang.harness.journal.codec import decode_json_record
 from loushang.harness.plugin_management.private_data_deletion import (
@@ -38,6 +27,8 @@ from loushang.harness.resources.packages._private_receipts_windows import (
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+
+from ._private_data_journal import _PrivateDataJournalStorage
 
 PRIVATE_DATA_CONFIRMATION_RECORD_VERSION = 1
 
@@ -121,23 +112,23 @@ _CODEC = FunctionalJournalRecordCodec(
 )
 
 
-class PluginPrivateDataConfirmationJournal:
+class PluginPrivateDataConfirmationJournal(
+    _PrivateDataJournalStorage[PluginPrivateDataConfirmationRecordV1]
+):
     """Replayable confirmation authority, injected into the deletion boundary."""
+
+    _label = "Private-data confirmation"
+    _duplicate_message = "{label} has a duplicate JSON key"
+    _unsafe_journal = "{label} journal is unsafe"
+    _unsafe_parent = "{label} parent is not private"
+    _posix_only = True
 
     def __init__(self, path: str | Path) -> None:
         candidate = Path(path)
         if not candidate.is_absolute() or ".." in candidate.parts:
             raise ValueError("Private-data confirmation journal path must be absolute")
-        self._path = candidate
-        self._unlocked_durability = replace(DURABLE_LOCKED_JOURNAL, locking=False)
+        super().__init__(candidate, codec=_CODEC)
         self._write_load_policy = JournalLoadPolicy(partial_tail="repair")
-        self._read_load_policy = JournalLoadPolicy(
-            partial_tail="raise", create_lock=False
-        )
-
-    @property
-    def path(self) -> Path:
-        return self._path
 
     def record_confirmation(
         self,
@@ -153,8 +144,7 @@ class PluginPrivateDataConfirmationJournal:
             raise TypeError("Exact private-data plan and confirmation are required")
         if confirmation.plan_fingerprint != plan.fingerprint:
             raise ValueError("Private-data confirmation plan changed")
-        self._require_private_parent()
-        with journal_file_lock(self._path, "exclusive"):
+        with self._write_lock():
             records = self._load_unlocked()
             prior = next(
                 (
@@ -178,13 +168,7 @@ class PluginPrivateDataConfirmationJournal:
                 if prior != proposed:
                     raise ValueError("Private-data confirmation identity was reused")
                 return prior
-            append_jsonl_record(
-                self._path,
-                proposed,
-                record_codec=_CODEC,
-                format_profile=SORTED_UNICODE_JSONL_FORMAT,
-                durability=self._unlocked_durability,
-            )
+            self._journal.append(proposed)
             return proposed
 
     def is_confirmed(
@@ -196,10 +180,8 @@ class PluginPrivateDataConfirmationJournal:
             confirmation, PluginPrivateDataDeletionConfirmationV1
         ):
             raise TypeError("Exact private-data plan and confirmation are required")
-        self._require_private_parent()
-        self._require_safe_existing_journal()
-        with journal_file_read_lock(self._path, "shared", create_lock=False):
-            records = self._load_unlocked(load_policy=self._read_load_policy)
+        with self._read_lock(check_existing=True):
+            records = self._load_unlocked(load_policy=self._read_policy)
         return any(
             record.plan == plan and record.confirmation == confirmation
             for record in records
@@ -208,19 +190,9 @@ class PluginPrivateDataConfirmationJournal:
     def _load_unlocked(
         self, *, load_policy: JournalLoadPolicy | None = None
     ) -> tuple[PluginPrivateDataConfirmationRecordV1, ...]:
-        if not self._require_safe_existing_journal():
+        records = self._load_existing(load_policy or self._write_load_policy)
+        if records is None:
             return ()
-        loaded: JsonlSnapshot[None, PluginPrivateDataConfirmationRecordV1] = load_jsonl(
-            self._path,
-            record_codec=_CODEC,
-            format_profile=SORTED_UNICODE_JSONL_FORMAT,
-            durability=self._unlocked_durability,
-            load_policy=replace(
-                load_policy or self._write_load_policy, collect_duplicate_keys=True
-            ),
-        )
-        records = loaded.records
-        loaded.require_unique_keys("Private-data confirmation has a duplicate JSON key")
         seen_ids: set[str] = set()
         for revision, record in enumerate(records, start=1):
             confirmation_id = record.confirmation.confirmation_id
@@ -228,21 +200,6 @@ class PluginPrivateDataConfirmationJournal:
                 raise ValueError("Private-data confirmation journal is inconsistent")
             seen_ids.add(confirmation_id)
         return records
-
-    def _require_safe_existing_journal(self) -> bool:
-        return private_journal_exists(
-            self._path,
-            message="Private-data confirmation journal is unsafe",
-            posix_only=True,
-        )
-
-    def _require_private_parent(self) -> None:
-        require_private_journal_parent(
-            self._path,
-            message="Private-data confirmation parent is not private",
-            posix_only=True,
-        )
-
 
 __all__ = [
     "PRIVATE_DATA_CONFIRMATION_RECORD_VERSION",

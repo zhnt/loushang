@@ -10,9 +10,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.harness.journal import (
-    FunctionalJournalRecordCodec,
-)
 from loushang.harness.journal._path_admission import private_journal_path
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
@@ -58,9 +55,7 @@ def _receipt_id(
 
 
 
-_CODEC = FunctionalJournalRecordCodec.with_decode_error(
-    encoder=CodingArchPrivateDataDeletionEventV1.to_dict,
-    decoder=lambda value: CodingArchPrivateDataDeletionEventV1.from_dict(value),
+_CODEC = CodingArchPrivateDataDeletionEventV1._bind_journal_codec(
     message="Coding Arch private-data deletion event is invalid",
     code="coding_arch_private_data_deletion_record_invalid",
 )

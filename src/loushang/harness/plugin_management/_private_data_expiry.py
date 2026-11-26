@@ -563,8 +563,10 @@ class PrivateDataExpiryJournal(
 ):
     """One append-only exact attempt at a time in the Product state root."""
 
-    _record_label = _journal_label = "backup expiry"
-    _root_label = "backup expiry state root"
+    _journal_label = "backup expiry"
+    _duplicate_message = "{label} backup expiry repeats a field"
+    _unsafe_journal = "{label} backup expiry journal is unsafe"
+    _unsafe_parent = "{label} backup expiry state root is not private"
 
     def __init__(self, path: Path, *, codec: JournalRecordCodec[_EventT]) -> None:
         super().__init__(path, codec=codec)
