@@ -25,6 +25,7 @@ from loushang.coding.arch.model import (
 )
 from loushang.coding.arch.providers.base import ImportGraphProvider
 from loushang.coding.arch.providers.python import PythonImportGraphProvider
+from loushang.foundation.graph import strongly_connected_components
 
 IMPORT_GRAPH_SCHEMA_VERSION = 1
 
@@ -426,53 +427,13 @@ def _cycles(
 ) -> tuple[tuple[str, ...], ...]:
     node_names = tuple(node.id for node in nodes)
     adjacency = _adjacency(node_names, edges)
-    reverse: dict[str, list[str]] = {node: [] for node in node_names}
-    for source, targets in adjacency.items():
-        for target in targets:
-            reverse[target].append(source)
-    for sources in reverse.values():
-        sources.sort()
-
-    visited: set[str] = set()
-    finish_order: list[str] = []
-    for start in node_names:
-        if start in visited:
-            continue
-        visited.add(start)
-        stack: list[tuple[str, int]] = [(start, 0)]
-        while stack:
-            node, offset = stack[-1]
-            targets = adjacency[node]
-            if offset < len(targets):
-                candidate = targets[offset]
-                stack[-1] = (node, offset + 1)
-                if candidate not in visited:
-                    visited.add(candidate)
-                    stack.append((candidate, 0))
-                continue
-            finish_order.append(node)
-            stack.pop()
-
-    components: list[tuple[str, ...]] = []
-    visited.clear()
-    for start in reversed(finish_order):
-        if start in visited:
-            continue
-        component: list[str] = []
-        pending = [start]
-        visited.add(start)
-        while pending:
-            node = pending.pop()
-            component.append(node)
-            for candidate in reversed(reverse[node]):
-                if candidate in visited:
-                    continue
-                visited.add(candidate)
-                pending.append(candidate)
-        normalized = tuple(sorted(component))
-        if len(normalized) > 1 or start in adjacency[start]:
-            components.append(normalized)
-    return tuple(sorted(components))
+    components = strongly_connected_components(node_names, adjacency)
+    cycles = (
+        tuple(sorted(component))
+        for component in components
+        if len(component) > 1 or component[0] in adjacency[component[0]]
+    )
+    return tuple(sorted(cycles))
 
 
 def _adjacency(

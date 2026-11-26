@@ -161,6 +161,14 @@ Calculator、Repository 和交互任务共用 HarnessWork 的计划准备与回�
 
 Linux 主回归 342 项通过，7 项按原选择器排除，覆盖冻结候选和输入字节、Calculator、Repository、交互任务、Hosted 预算、Transcript 绑定和取消。另有 61 项计划作用域故障、Session 与 Transcript 契约检查通过。Ruff、mypy、包级依赖事实和文档检查通过。Coding 内部导入仍为 112 条，Harness 和 HarnessWork 指向 Coding 的静态导入均为 0。原生 Windows 和 macOS 待验证。
 
+### 导入图与扩展路由的循环遍历
+
+Coding Arch 和 Harness Extension Routing 共用 Foundation 的迭代强连通分量遍历。Arch 保留边类别、循环和证据的输出规则。扩展路由保留注册顺序、冲突诊断和派发优先级，循环诊断与派发复用同一份分组排序。职责复核采用本地方法 `0f9bd3f`。
+
+相对 `591a49600`，Coding 减少 39 行至 76,302，Harness 减少 58 行至 403,880，Hosting 持平于 14,577 行。其他生产 Python 增加 58 行至 162,754，全部位于 Foundation。系统净减 39 行至 657,513，测试源码无变化。
+
+Linux 组合回归 252 项通过，涵盖 Arch CLI、缓存、工具、长依赖链与扩展路由。最终路由另独立复验 23 项通过，已计入前述覆盖范围。与父提交对照，3,326 组图的分组完全一致，3,072 组完整路由的派发顺序和诊断一致。组合中的 AI/Agent 导入白名单失败在父提交可复现，来源为既有的委派工具模型导入。原生 Windows 和 macOS 未执行。
+
 ### Catalog 启动后的 Plugin 发布与证据寿命
 
 Harness Session 在延迟激活时共用原准备根和 Plugin 交接，调用 Package Product 取得已围栏选择证据。延迟图复用所属 Session 的当前 Profile 指纹、工具注册和图生命周期。普通图由同一个 Capability assembly 保管证据，保留图失败时的原异常以及清理附注。在成功路径，Product 消费者先接好访问，随后释放启动证据。Coding 保留延迟条件、LSP 配置、工具范围及实际访问绑定。Catalog 的原子发布和回滚已有 Harness owner，沿用该事务。
