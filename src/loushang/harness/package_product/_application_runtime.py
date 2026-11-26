@@ -74,6 +74,10 @@ from loushang.harness.resources.packages.plugin_lifecycle.retention_handoff impo
     PackageRetentionHandoffJournal,
     PackageRetentionHandoffReceiptV1,
 )
+from loushang.harness.resources.packages.product_contract import (
+    PACKAGE_REPAIR_ACTIONS_V1,
+    PackageRepairActionV1,
+)
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
@@ -83,6 +87,7 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
 )
+from loushang.harness.workspace.paths import assert_workspace_directory_identity
 
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
@@ -105,12 +110,18 @@ from .product_local_wheel_runtime import (
     bind_read_only_local_wheel_manifests,
     bind_read_only_product_desired_state,
 )
-from .product_runtime import PackageProductRuntimeFactoryPort, guard_unbound_factory
+from .product_runtime import (
+    PackageProductRuntimeFactoryPort,
+    _perform_package_repair,
+    guard_unbound_factory,
+)
 
 _GC_RESERVATIONS_NAME = "gc-reservations.jsonl"
 _GC_BINDINGS_NAME = "gc-bindings.jsonl"
 _DESIRED_NAME = "desired-state.jsonl"
 _MANAGEMENT_NAME = "management-operations.jsonl"
+_REPAIR_ACTIONS = frozenset(PACKAGE_REPAIR_ACTIONS_V1)
+_RepairResultT = TypeVar("_RepairResultT")
 _ProductSessionOwner = (
     PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner
 )
@@ -1022,6 +1033,44 @@ class FencedOrdinaryProductApplication(Generic[_SessionManagerT]):
                 namespace_id=switch.namespace_id,
                 scope_id=scope_id,
             ),
+        )
+
+
+async def run_fenced_package_repair(
+    action: PackageRepairActionV1,
+    operation_id: str,
+    *,
+    workspace: Path,
+    workspace_identity: tuple[int, int],
+    open_application: Callable[[], FencedOrdinaryProductApplication[_SessionManagerT]],
+    product_id: str,
+    max_bytes: int,
+    result_factory: Callable[..., _RepairResultT],
+    error_type: type[RuntimeError],
+) -> _RepairResultT:
+    """Admit one exact operation and keep its fenced application through settlement."""
+    if action not in _REPAIR_ACTIONS:
+        raise error_type("package_repair_unsupported_action")
+    if (
+        not isinstance(operation_id, str)
+        or not operation_id
+        or operation_id != operation_id.strip()
+    ):
+        raise error_type("package_repair_invalid_operation_id")
+
+    def require_workspace() -> None:
+        assert_workspace_directory_identity(
+            workspace, workspace_identity,
+            changed=lambda: error_type("package_repair_workspace_changed"),
+        )
+
+    require_workspace()
+    with closing(open_application()) as owner:
+        require_workspace()
+        return await _perform_package_repair(
+            owner.runtime_owner.product_owner, action, operation_id,
+            product_id=product_id, workspace=workspace, max_bytes=max_bytes,
+            result_factory=result_factory,
         )
 
 

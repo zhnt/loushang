@@ -70,6 +70,59 @@ PACKAGE_REPAIR_ACTIONS_V1: tuple[PackageRepairActionV1, ...] = get_args(
 )
 PACKAGE_REPAIR_INSPECTIONS_V1 = frozenset({"inspect-staging", "inspect-published"})
 
+
+class PackageRepairResultPort(Protocol):
+    @property
+    def operation_id(self) -> str: ...
+
+    @property
+    def phase(self) -> str: ...
+
+    @property
+    def disposition(self) -> str | None: ...
+
+    @property
+    def decision_id(self) -> str | None: ...
+
+    @property
+    def failure_code(self) -> str | None: ...
+
+    @property
+    def checkpoint_id(self) -> str | None: ...
+
+    @property
+    def missing_node_ids(self) -> tuple[str, ...]: ...
+
+    @property
+    def staged_node_count(self) -> int | None: ...
+
+
+def package_repair_result_document(
+    result: PackageRepairResultPort,
+    *,
+    operation_id: str,
+    inspection: bool,
+    exact_handoff: bool = False,
+) -> dict[str, object]:
+    """Project the checkpoint or settlement fields of an admitted result."""
+
+    if inspection:
+        return {
+            "operationId": operation_id,
+            "phase": result.phase,
+            "checkpointId": result.checkpoint_id,
+            "missingNodeIds": list(result.missing_node_ids),
+            "stagedNodeCount": result.staged_node_count,
+        }
+    return {
+        "operationId": operation_id,
+        "decisionId": None if exact_handoff else result.decision_id,
+        "phase": result.phase,
+        "disposition": result.disposition,
+        "failureCode": result.failure_code,
+    }
+
+
 T = TypeVar("T")
 
 _SHA256_REF = re.compile(r"sha256:[0-9a-f]{64}\Z")

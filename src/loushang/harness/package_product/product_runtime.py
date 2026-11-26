@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Lock
-from typing import TYPE_CHECKING, Protocol, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypeVar, cast
 from uuid import uuid4
 
 from loushang.harness.package_product.product_rebind_preflight import (
@@ -26,6 +26,7 @@ from loushang.harness.resources.packages.product_activation import (
     PackageProductExactHandoffRecoveryV1,
 )
 from loushang.harness.resources.packages.product_contract import (
+    PACKAGE_REPAIR_INSPECTIONS_V1,
     PackageProductLifecycleInventoryPort,
     PackageProductLifecycleMode,
     PackageProductLifecycleOperationPort,
@@ -1553,38 +1554,22 @@ async def _perform_package_repair(
                     else "package_handoff_aborted"
                 ),
             )
-        if action == "inspect-staging":
-            observed = await runtime.inspect_staging_rebind_claim(
-                operation_id, max_bytes=max_bytes
+        if action in {"inspect-staging", "inspect-published", "repair-staging", "repair-published"}:
+            staged = action in {"inspect-staging", "repair-staging"}
+            inspect_claim = (
+                runtime.inspect_staging_rebind_claim if staged else runtime.inspect_published_set_rebind_claim
             )
-            checkpoint = observed.checkpoint
-            return result_factory(
-                operation_id=operation_id,
-                phase=checkpoint.status.phase,
-                checkpoint_id=checkpoint.checkpoint_id,
-                missing_node_ids=checkpoint.missing_node_ids,
-                staged_node_count=len(checkpoint.receipts),
-            )
-        if action == "inspect-published":
-            observed_published = await runtime.inspect_published_set_rebind_claim(
-                operation_id, max_bytes=max_bytes
-            )
-            published_checkpoint = observed_published.checkpoint
-            return result_factory(
-                operation_id=operation_id,
-                phase=published_checkpoint.status.phase,
-                checkpoint_id=published_checkpoint.checkpoint_id,
-                missing_node_ids=(),
-                staged_node_count=len(published_checkpoint.receipts),
-            )
-        if action in {"repair-staging", "repair-published"}:
-            if action == "repair-staging":
-                await runtime.inspect_staging_rebind_claim(
-                    operation_id, max_bytes=max_bytes
-                )
-            else:
-                await runtime.inspect_published_set_rebind_claim(
-                    operation_id, max_bytes=max_bytes
+            observation = await inspect_claim(operation_id, max_bytes=max_bytes)
+            if action in PACKAGE_REPAIR_INSPECTIONS_V1:
+                checkpoint = observation.checkpoint
+                return result_factory(
+                    operation_id=operation_id,
+                    phase=checkpoint.status.phase,
+                    checkpoint_id=checkpoint.checkpoint_id,
+                    missing_node_ids=(
+                        cast("PackageStagingCheckpointV1", checkpoint).missing_node_ids if staged else ()
+                    ),
+                    staged_node_count=len(checkpoint.receipts),
                 )
             staged_selection = runtime.prepare_staging_adoption(
                 operation_id, max_bytes=max_bytes

@@ -15,17 +15,22 @@ from functools import partial
 from importlib.metadata import PackageNotFoundError
 from operator import attrgetter
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol, TextIO, TypeVar
+from typing import TYPE_CHECKING, Literal, Protocol, TextIO, TypeVar, cast
 from uuid import uuid4
 
 from loushang.foundation.json import _unique_json_object_hook
+from loushang.harness.host.types import HostActionResult
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,
 )
 from loushang.harness.resources.packages.product_contract import (
+    PACKAGE_REPAIR_ACTIONS_V1,
+    PACKAGE_REPAIR_INSPECTIONS_V1,
     PackageProductLifecycleAction,
     PackageProductLifecycleRecordV1,
+    PackageRepairActionV1,
+    PackageRepairResultPort,
     canonicalize_package_product_scope,
 )
 from loushang.harness.workspace.paths import require_workspace_directory
@@ -234,6 +239,101 @@ def write_package_operator_result(
     output = sys.stdout if stream is None else stream
     output.write(encoded + "\n")
     return 0
+
+
+class _PackageRepairOperatorResult(PackageRepairResultPort, Protocol):
+    @property
+    def committed(self) -> bool: ...
+
+    def to_dict(self) -> dict[str, object]: ...
+
+
+def run_package_repair_operator(
+    argv: Sequence[str] | None,
+    *,
+    product_label: str,
+    perform: Callable[[str, PackageRepairActionV1, str], _PackageRepairOperatorResult],
+) -> int:
+    """Parse explicit repair actions and report the exact operation result."""
+    parser = ArgumentParser(prog="loushang-package-repair")
+    parser.add_argument("--workspace", default=".", help=f"fenced {product_label} workspace")
+    actions = parser.add_subparsers(dest="action", required=True)
+    help_text = {
+        "repair-handoff": "recover one committed Package handoff without general activation",
+        "inspect-staging": "activate Product and inspect staging without selecting repair",
+        "inspect-published": "inspect a complete published set without selecting repair",
+        "repair-staging": "select and execute one staged recovery in this runtime",
+        "repair-published": "select and commit one complete published set in this runtime",
+        "repair-pinned": "select and execute a pinned attempt before staging",
+        "repair-retryable": "select and execute one failed retryable attempt",
+        "repair-unstarted": "recover an abandoned claim before Package effects",
+        "repair-acquired": "recover an abandoned acquisition or inspection",
+        "repair-resolving": "recover an abandoned closure resolution",
+        "repair-verified": "recover an abandoned verified closure",
+    }
+    for name in PACKAGE_REPAIR_ACTIONS_V1:
+        action = actions.add_parser(name, help=help_text[name])
+        action.add_argument("operation_id", help="exact Package operation ID")
+    args = parser.parse_args(argv)
+    try:
+        result = perform(args.workspace, args.action, args.operation_id)
+    except (OSError, RuntimeError, ValueError, PackageNotFoundError) as error:
+        reason = package_operator_error_code(error, fallback="package_repair_unavailable")
+        sys.stderr.write(f"{product_label} Package repair refused: {reason}\n")
+        return 1
+    write_package_operator_result(result.to_dict())
+    return 0 if args.action in PACKAGE_REPAIR_INSPECTIONS_V1 or result.committed else 1
+
+
+def execute_package_repair_terminal_command(
+    text: str,
+    *,
+    perform: Callable[[PackageRepairActionV1, str], _PackageRepairOperatorResult],
+    result_type: type[_PackageRepairOperatorResult],
+) -> HostActionResult:
+    """Execute one explicit terminal repair without exposing Product details."""
+    from loushang.harness.cli.plugin_management import valid_plugin_terminal_identifier
+
+    tokens = text.split()
+    if (
+        len(tokens) != 4
+        or tokens[0:2] != ["/plugins", "repair-package"]
+        or tokens[2] not in PACKAGE_REPAIR_ACTIONS_V1
+        or not valid_plugin_terminal_identifier(tokens[3])
+    ):
+        return HostActionResult(error_message="Usage: /plugins repair-package ACTION OPERATION_ID")
+    action, operation_id = tokens[2:]
+    try:
+        result = perform(cast(PackageRepairActionV1, action), operation_id)
+        if not isinstance(result, result_type) or result.operation_id != operation_id:
+            raise ValueError("Package repair result changed identity")
+        if action in PACKAGE_REPAIR_INSPECTIONS_V1:
+            if result.staged_node_count is None:
+                raise ValueError("Package checkpoint inspection is invalid")
+            label = "staging" if action == "inspect-staging" else "published set"
+            return HostActionResult(
+                status_message=(
+                    f"Package {label} {operation_id}: {result.phase}; "
+                    f"{result.staged_node_count} staged, "
+                    f"{len(result.missing_node_ids)} missing."
+                )
+            )
+        if result.committed:
+            return HostActionResult(
+                status_message=(
+                    f"Package repair committed: {operation_id}; "
+                    "new Session required to observe changes."
+                )
+            )
+        code = result.failure_code
+        if not isinstance(code, str) or _OPERATOR_ERROR_CODE.fullmatch(code) is None:
+            code = "package_repair_not_committed"
+        return HostActionResult(
+            error_message=f"Package repair refused: {code}; operation {operation_id}"
+        )
+    except Exception as error:
+        code = package_operator_error_code(error, fallback="package_repair_unavailable")
+        return HostActionResult(error_message=f"Package repair refused: {code}")
 
 
 @dataclass(frozen=True, slots=True)
