@@ -2,24 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable as Callable
 from dataclasses import dataclass
+from typing import cast
 
 from loushang.coding.package.worker_preparation_inputs import (
+    bind_pending_provider,
     bind_pending_session_inputs,
-    prepare_pending_provider,
-)
-from loushang.harness.capabilities.provider_admission import (
-    CapabilityProviderOwnerAuthority as CapabilityProviderOwnerAuthority,
-)
-from loushang.harness.capabilities.provider_selection import (
-    ResolvedCapabilityProviderSet as ResolvedCapabilityProviderSet,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
-)
-from loushang.harness.resume_effects import (
-    ResumeEffectParentContextV1 as ResumeEffectParentContextV1,
 )
 from loushang.harness.session._worker_provider import (
     PendingWorkerSessionPolicy,
@@ -28,21 +19,11 @@ from loushang.harness.session._worker_provider import (
 from loushang.harness.worker._ordinary_prepare import (
     _prepare_windows_native_worker,
 )
-from loushang.harness.worker.capability_query import (
-    CapabilityWorkerAdmissionV1 as CapabilityWorkerAdmissionV1,
-)
-from loushang.harness.worker.capability_query import (
-    CapabilityWorkerBindingV1 as CapabilityWorkerBindingV1,
-)
 from loushang.harness.worker.history._windows_product_journals import (
     WindowsActivationStateJournal,
 )
-from loushang.harness.worker.product_activation import (
-    ProductWorkerActivationReceiptV1 as ProductWorkerActivationReceiptV1,
-)
 
 from .product_worker_provider import CodingWorkerBaseCompositionPolicyBinding
-from .product_worker_provider_host import CodingPreparedWorkerProvider
 from .product_worker_resume import (
     CodingWorkerResumeSettlementBinding,
 )
@@ -91,18 +72,15 @@ class CodingWindowsProductWorkerPendingHost(
     base_policy_binding: CodingWorkerBaseCompositionPolicyBinding
     resume_settlement: CodingWorkerResumeSettlementBinding | None = None
 
-    async def prepare(self, graph_generation: int) -> CodingPreparedWorkerProvider:
-        """Own the native attempt from payload creation through graph disposal."""
-
-        return await prepare_pending_provider(
-            self,
-            graph_generation,
-            policy=_PENDING_POLICY,
-            native_prepare=_prepare_windows_native_worker,
-            require_recovered=lambda: _require_windows_host_c5_recovered(
-                self.receipt_owner.product_owner
-            ),
-        )
+    prepare = bind_pending_provider(
+        policy=_PENDING_POLICY,
+        native_prepare=_prepare_windows_native_worker,
+        require_recovered=lambda owner: _require_windows_host_c5_recovered(
+            cast(WindowsLocalWheelProductSessionOwner, owner.product_owner)
+        ),
+    )
+    prepare.__module__ = __name__
+    prepare.__qualname__ = f"{__qualname__}.prepare"
 
 
 _PENDING_INPUTS = bind_pending_session_inputs(

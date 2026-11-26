@@ -262,8 +262,24 @@ async def _scenario(tmp_path: Path, case: str) -> None:
 
     receipt_owner = object()
     pending_launch = SimpleNamespace(identity=request.identity)
+    prepare = Prepared._bind_pending_prepare(
+        native_prepare=native,
+        bind_authority=bind_authority,
+        capability_id=definition.capability_id,
+        facet_id="hover",
+        parent_failure=RuntimeError,
+        require_recovered=lambda _owner: preflight.append("recovery"),
+        policy=PendingWorkerSessionPolicy(
+            invalid_generation="invalid test generation",
+            error_type=RuntimeError,
+            error_prefix="handoff",
+            task_name_prefix="test-handoff-release-",
+            correlation_id="test-handoff",
+            cleanup_note="cleanup failed: ",
+        ),
+    )
     task = asyncio.create_task(
-        Prepared._prepare_pending(
+        prepare(
             SimpleNamespace(
                 receipt_owner=receipt_owner,
                 receipt=receipt,
@@ -280,20 +296,6 @@ async def _scenario(tmp_path: Path, case: str) -> None:
                 resume_settlement=resume_settlement,
             ),
             1,
-            native_prepare=native,
-            bind_authority=bind_authority,
-            capability_id=definition.capability_id,
-            facet_id="hover",
-            parent_failure=RuntimeError,
-            require_recovered=lambda: preflight.append("recovery"),
-            policy=PendingWorkerSessionPolicy(
-                invalid_generation="invalid test generation",
-                error_type=RuntimeError,
-                error_prefix="handoff",
-                task_name_prefix="test-handoff-release-",
-                correlation_id="test-handoff",
-                cleanup_note="cleanup failed: ",
-            ),
         )
     )
     try:

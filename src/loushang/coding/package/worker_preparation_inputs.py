@@ -112,8 +112,8 @@ CodingWindowsWorkerProductReceiptOwner._worker_provisioning_factory = staticmeth
 )
 
 
-prepare_pending_provider = partial(
-    CodingPreparedWorkerProvider._prepare_pending,
+bind_pending_provider = partial(
+    CodingPreparedWorkerProvider._bind_pending_prepare,
     bind_authority=_bind_query_authority,
     capability_id=CODING_WORKER_QUERY_CAPABILITY_ID,
     facet_id=CODING_WORKER_QUERY_FACET_ID,

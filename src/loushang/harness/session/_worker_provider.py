@@ -429,10 +429,8 @@ class _PreparedWorkerProviderMethods(
         )
 
     @classmethod
-    async def _prepare_pending(
+    def _bind_pending_prepare(
         cls,
-        host: _PendingProviderInputs[_ReceiptOwnerT, _BasePolicyT],
-        graph_generation: int,
         *,
         policy: PendingWorkerSessionPolicy,
         native_prepare: Callable[..., Coroutine[None, None, _NativeWorkerAttempt]],
@@ -440,51 +438,61 @@ class _PreparedWorkerProviderMethods(
         capability_id: str,
         facet_id: str,
         parent_failure: Callable[[str], RuntimeError],
-        require_recovered: Callable[[], None] | None = None,
-    ) -> Self:
-        """Check the admitted host before letting graph preparation start native effects."""
-        if type(graph_generation) is not int or graph_generation < 1:
-            raise TypeError(policy.invalid_generation)
-        if require_recovered is not None or host.base_policy_binding is not None:
-            host.base_policy_binding.assert_current()
-        if require_recovered is not None:
-            require_recovered()
-        return await cls._prepare_native(
-            prepare_native=partial(
-                native_prepare,
-                launch_source=host.receipt_owner,
-                activation=host.receipt_owner,
-                pending_launch=host.pending_launch,
-                receipt=host.receipt,
-                resume_parent_context=host.resume_parent_context,
-                resume_settlement=host.resume_settlement,
-                failure=policy.failure,
-                parent_failure=parent_failure,
-                failure_code_prefix=policy.error_prefix,
-                task_name_prefix=policy.task_name_prefix,
+        require_recovered: Callable[[_ReceiptOwnerT], None] | None = None,
+    ) -> Callable[
+        [_PendingProviderInputs[_ReceiptOwnerT, _BasePolicyT], int],
+        Coroutine[None, None, Self],
+    ]:
+        """Bind platform preparation to one deferred Session graph callback."""
+
+        async def prepare(
+            self: _PendingProviderInputs[_ReceiptOwnerT, _BasePolicyT], graph_generation: int
+        ) -> Self:
+            if type(graph_generation) is not int or graph_generation < 1:
+                raise TypeError(policy.invalid_generation)
+            if require_recovered is not None or self.base_policy_binding is not None:
+                self.base_policy_binding.assert_current()
+            if require_recovered is not None:
+                require_recovered(self.receipt_owner)
+            return await cls._prepare_native(
+                prepare_native=partial(
+                    native_prepare,
+                    launch_source=self.receipt_owner,
+                    activation=self.receipt_owner,
+                    pending_launch=self.pending_launch,
+                    receipt=self.receipt,
+                    resume_parent_context=self.resume_parent_context,
+                    resume_settlement=self.resume_settlement,
+                    failure=policy.failure,
+                    parent_failure=parent_failure,
+                    failure_code_prefix=policy.error_prefix,
+                    task_name_prefix=policy.task_name_prefix,
+                    cleanup_note=policy.cleanup_note,
+                    correlation_id=policy.correlation_id,
+                ),
+                bind_authority=partial(
+                    bind_authority,
+                    receipt_owner=self.receipt_owner,
+                    receipt=self.receipt,
+                    binding=self.binding,
+                    provider_owner=self.provider_owner,
+                ),
+                capability_id=capability_id,
+                facet_id=facet_id,
+                receipt_owner=self.receipt_owner,
+                receipt=self.receipt,
+                resolved_providers=self.resolved_providers,
+                expected_admission=self.expected_admission,
+                graph_generation=graph_generation,
+                clock=self.clock,
+                base_policy_binding=self.base_policy_binding,
+                renewing_provider_owner=self.provider_owner,
+                pending_failure=policy.failure,
                 cleanup_note=policy.cleanup_note,
-                correlation_id=policy.correlation_id,
-            ),
-            bind_authority=partial(
-                bind_authority,
-                receipt_owner=host.receipt_owner,
-                receipt=host.receipt,
-                binding=host.binding,
-                provider_owner=host.provider_owner,
-            ),
-            capability_id=capability_id,
-            facet_id=facet_id,
-            receipt_owner=host.receipt_owner,
-            receipt=host.receipt,
-            resolved_providers=host.resolved_providers,
-            expected_admission=host.expected_admission,
-            graph_generation=graph_generation,
-            clock=host.clock,
-            base_policy_binding=host.base_policy_binding,
-            renewing_provider_owner=host.provider_owner,
-            pending_failure=policy.failure,
-            cleanup_note=policy.cleanup_note,
-        )
+            )
+
+        prepare.__annotations__ = {"graph_generation": int, "return": cls}
+        return prepare
 
     @classmethod
     async def _prepare_native(
