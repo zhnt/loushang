@@ -69,6 +69,7 @@ from loushang.harness.workspace.paths import (
     capture_workspace_directory_identity,
 )
 
+from .epoch_layout import CodingPackageEpochLayoutV1
 from .epoch_layout import (
     coding_fenced_product_exists as coding_fenced_product_exists,
 )
@@ -153,11 +154,8 @@ class _ProductCliOwner(FencedProductManagementApplication):
     layout: CodingPluginLifecycleStateLayout
     workspace_guard: Callable[[], None] | None = None
 
-    def _open_epoch(self, *, read_only: bool) -> PackageProductPosixFencedRuntimeOwner:
-        epoch = resolve_coding_package_epoch_layout(self.layout)
-        return PackageProductPosixFencedRuntimeOwner.open(
-            **epoch.fenced_runtime_open_kwargs(), read_only=read_only
-        )
+    def _resolve_epoch(self) -> CodingPackageEpochLayoutV1:
+        return resolve_coding_package_epoch_layout(self.layout)
 
     def _open_write_state(
         self, runtime: PackageProductPosixFencedRuntimeOwner

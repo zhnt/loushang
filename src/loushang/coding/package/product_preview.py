@@ -253,8 +253,7 @@ class CodingFencedProductReadOnlyPreviewOwner:
             raise TypeError("Coding Plugin lifecycle layout is required")
         epoch = resolve_coding_package_epoch_layout(layout)
         with open_fenced_product_manifest_reader(
-            epoch.fenced_runtime_open_kwargs(),
-            epoch=epoch,
+            epoch,
             scope_id=layout.scope_id,
             identity_prefix="coding-product",
             product_label="Coding",

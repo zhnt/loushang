@@ -224,7 +224,7 @@ def open_coding_package_product_state(
     epoch = resolve_coding_package_epoch_layout(lifecycle)
     if not matches_epoch_layout(epoch_runtime, epoch):
         raise ValueError("Coding Package Product workspace authority changed")
-    state_root, gate, desired, management, bindings = open_fenced_product_management_state(
+    management_state = open_fenced_product_management_state(
         epoch_runtime,
         validate_topology=partial(
             ensure_coding_product_backup_types,
@@ -239,22 +239,18 @@ def open_coding_package_product_state(
     )
     worker_opt_in = bind_product_worker_opt_in_journal(
         CodingWorkerOptInJournal,
-        state_root,
+        management_state.state_root,
         scope_id=lifecycle.scope_id,
-        gc_gate=gate,
+        gc_gate=management_state.gc_gate,
         store_id=epoch_runtime.registry.store_id,
     )
     private_data_confirmation = PluginPrivateDataConfirmationJournal(
-        state_root / "private-data-confirmations.jsonl"
+        management_state.state_root / "private-data-confirmations.jsonl"
     )
-    private_data_deletion = CodingArchPrivateDataDeletionJournal(state_root)
+    private_data_deletion = CodingArchPrivateDataDeletionJournal(management_state.state_root)
     epoch_runtime.assert_current()
     return CodingPackageProductStateOwners(
-        state_root=state_root,
-        gc_gate=gate,
-        desired_state=desired,
-        management=management,
-        gc_bindings=bindings,
+        *management_state,
         worker_opt_in=worker_opt_in,
         private_data_confirmation=private_data_confirmation,
         private_data_deletion=private_data_deletion,

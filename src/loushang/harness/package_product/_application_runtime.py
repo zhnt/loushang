@@ -98,8 +98,8 @@ from loushang.harness.workspace.paths import assert_workspace_directory_identity
 
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
+    LegacyProductEpochLayout,
     _FencedRuntime,
-    _LegacyEpoch,
     legacy_product_fence_exists,
     matches_epoch_layout,
     native_product_session_blocked,
@@ -564,9 +564,12 @@ class FencedProductManagementApplication(ABC):
     workspace_guard: Callable[[], None] | None
 
     @abstractmethod
-    def _open_epoch(
-        self, *, read_only: bool
-    ) -> PackageProductPosixFencedRuntimeOwner: ...
+    def _resolve_epoch(self) -> LegacyProductEpochLayout: ...
+
+    def _open_epoch(self, *, read_only: bool) -> PackageProductPosixFencedRuntimeOwner:
+        return PackageProductPosixFencedRuntimeOwner.open(
+            **self._resolve_epoch().fenced_runtime_open_kwargs(), read_only=read_only
+        )
 
     @abstractmethod
     def _open_write_state(
@@ -901,15 +904,10 @@ class _SessionOwnerFields(TypedDict):
     runtime_protocol_epoch: int
 
 
-class _SessionEpochLayout(_LegacyEpoch, Protocol):
-    def epoch_root(self, namespace_id: str) -> Path: ...
-
-
 @contextmanager
 def open_fenced_product_manifest_reader(
-    roots: FencedRuntimeOpenKwargs,
+    epoch: LegacyProductEpochLayout,
     *,
-    epoch: _SessionEpochLayout,
     scope_id: str,
     identity_prefix: str,
     product_label: str,
@@ -925,7 +923,7 @@ def open_fenced_product_manifest_reader(
     PluginPackageGcReservationJournal,
 ]]:
     """Transfer an admitted read-only epoch with its exact selected manifests."""
-    with open_read_only_fenced_product(**roots) as runtime:
+    with open_read_only_fenced_product(**epoch.fenced_runtime_open_kwargs()) as runtime:
         if workspace_guard is not None:
             workspace_guard()
         source_roots = fenced_source_catalog_roots(
@@ -953,7 +951,7 @@ def bind_fenced_product_session_owner(
     state_root: Path,
     scope_id: str,
     workspace_scope: Callable[[Path], str],
-    resolve_epoch: Callable[[], _SessionEpochLayout],
+    resolve_epoch: Callable[[], LegacyProductEpochLayout],
     additional_state_paths: Iterable[tuple[Path, str]],
     compose_sources: Callable[
         [FencedSourceCatalogRoots],
