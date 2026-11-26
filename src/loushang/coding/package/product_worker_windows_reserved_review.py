@@ -35,7 +35,8 @@ from .product_worker_windows_recovery_inventory import (
 from .product_worker_windows_stage_retirement import (
     _inspect_retirement_attempt_ids_under_gc_guard,
 )
-from .product_worker_windows_stage_review import FileIdentity, _inspection
+from .product_worker_windows_stage_review import FileIdentity as FileIdentity
+from .product_worker_windows_stage_review import _inspection
 
 _RESERVED_HISTORY_ERROR = "coding_worker_reserved_history_unverified"
 _UNLAUNCHED_HISTORY_ERROR = "coding_worker_unlaunched_history_unverified"
@@ -52,20 +53,8 @@ class CodingWindowsWorkerReservedNoEffectReviewV1(_WindowsReservedStageReviewMet
     _fingerprint_domain = b"loushang.coding-windows-worker-reserved-review/v1\x00"
     _attempt_type = CodingWindowsWorkerRecoveryAttemptV1
     _intent_type = CodingWindowsWorkerLaunchIntentV1
-    _record_kind = "reserved"
     _record_error = CodingWindowsWorkerReservedReviewError
     _record_error_code = "coding_worker_reserved_review_invalid"
-
-    attempt_id: str
-    intent_fingerprint: str
-    lease_owner_revision: int
-    native_revision: int
-    stage_identity: FileIdentity
-    directory_identities: tuple[tuple[str, FileIdentity], ...]
-    marker_identity: FileIdentity
-    executable_identity: FileIdentity
-    executable_digest: str
-    entrypoint: str
 
 
 def review_coding_windows_product_worker_reserved_no_effect(

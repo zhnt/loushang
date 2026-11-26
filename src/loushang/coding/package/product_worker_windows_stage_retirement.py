@@ -15,11 +15,6 @@ from loushang.harness.package_product._windows_worker_retirement import (
 from loushang.harness.package_product._worker_windows_attempt import (
     WindowsWorkerRetirementRecords,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    RecordField,
-    RecordSchema,
-)
-from loushang.harness.worker.history._base_codec import _unchanged
 from loushang.harness.worker.history._windows_recovery import (
     _WindowsStageRetirementReceiptMethods,
 )
@@ -46,23 +41,11 @@ class CodingWindowsWorkerStageRetirementError(RuntimeError):
 class CodingWindowsWorkerStageRetirementReceiptV1(
     _WindowsStageRetirementReceiptMethods
 ):
-    _wire_label = "Worker stage retirement receipt"
-    _wire_lists = ("stageIdentity",)
     _wire_error_type = CodingWindowsWorkerStageRetirementError
     _wire_error_code = "coding_worker_stage_retirement_receipt_invalid"
-    _wire_invalid_encoding = "bytes changed"
-
-    attempt_id: str
-    review_fingerprint: str
-    stage_identity: tuple[int, int]
-    receipt_version: int = 1
 
 
-CodingWindowsWorkerStageRetirementReceiptV1._wire_schema = RecordSchema.for_dataclass(
-    CodingWindowsWorkerStageRetirementReceiptV1,
-    _unchanged,
-    RecordField("stage_identity", decoder=tuple),
-)
+CodingWindowsWorkerStageRetirementReceiptV1._bind_record_schema()
 
 
 _records = WindowsWorkerRetirementRecords(

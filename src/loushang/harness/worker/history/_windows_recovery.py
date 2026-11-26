@@ -8,6 +8,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Generic, Protocol, Self, TypeVar, cast
 
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    RecordField,
+    RecordSchema,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
     PackageEpochRuntimeLeaseV1,
 )
@@ -26,7 +30,7 @@ from .._windows_provisioning_journal import WindowsWorkerProvisioningAttemptV1
 from ..journal import WorkerAttemptPhase, WorkerAttemptRecordV1
 from ..product_activation import ProductWorkerActivationReceiptV1
 from ._activation import _RetainedAttemptFields
-from ._base_codec import _BaseWireMethods
+from ._base_codec import _BaseWireMethods, _unchanged
 from ._opt_in import _OptInDecisionMethods
 from ._receipts import _ReceiptRecordMethods
 
@@ -825,12 +829,22 @@ def require_windows_worker_repair_record(
 WINDOWS_STAGE_RETIREMENT_RECEIPT_MAX_BYTES = 1024
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsStageRetirementReceiptMethods(_BaseWireMethods):
     __slots__ = ()
+    _wire_label = "Worker stage retirement receipt"
+    _wire_lists = ("stageIdentity",)
+    _wire_invalid_encoding = "bytes changed"
     attempt_id: str
     review_fingerprint: str
     stage_identity: tuple[int, int]
-    receipt_version: int
+    receipt_version: int = 1
+
+    @classmethod
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
+            cls, _unchanged, RecordField("stage_identity", decoder=tuple)
+        )
 
     @classmethod
     def _wire_maximum(cls) -> int:

@@ -285,6 +285,11 @@ class NativeModel:
         )
         patch.setattr(
             type(full._receipt_io),
+            "read_private_receipt",
+            lambda _io, *args, **kwargs: self.receipt_read(*args, **kwargs),
+        )
+        patch.setattr(
+            type(full._receipt_io),
             "write_private_receipt",
             lambda _io, *args, **kwargs: self.receipt_write(*args, **kwargs),
         )

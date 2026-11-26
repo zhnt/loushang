@@ -26,30 +26,13 @@ from .product_worker_windows_orphan_review import _review_under_gc_guard
 from .product_worker_windows_provisioning import (
     inspect_coding_windows_product_worker_provisioning_attempts,
 )
-from .product_worker_windows_stage_review import FileIdentity, _capture_stage_bytes
+from .product_worker_windows_stage_review import FileIdentity as FileIdentity
+from .product_worker_windows_stage_review import _capture_stage_bytes
 
 
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerCrashStageReviewV1(_WindowsCrashStageReviewMethods):
     _fingerprint_domain = b"loushang.coding-windows-worker-crash-stage-review/v1\x00"
-    _record_kind = "crash"
-    _record_error = ValueError
-    _record_error_code = "Windows Worker crash stage review bytes are invalid"
-
-    attempt_id: str
-    intent_fingerprint: str
-    lease_owner_revision: int
-    repaired_lease_id: str
-    lease_repair_revision: int
-    native_revision: int
-    supervisor_revision: int | None
-    native_spec_fingerprint: str
-    entrypoint: str
-    stage_identity: FileIdentity
-    directory_identities: tuple[tuple[str, FileIdentity], ...]
-    marker_identity: FileIdentity
-    executable_identity: FileIdentity
-    executable_digest: str
 
 
 def review_coding_windows_product_worker_crash_stage(

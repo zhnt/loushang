@@ -816,7 +816,6 @@ def review_windows_product_worker_partial_stage(
         [WindowsLocalWheelProductSessionOwner], frozenset[str]
     ],
     capture_partial: _CapturePartialReview[_PartialReviewT],
-    partial_debts: tuple[str, ...],
     error_prefix: str,
 ) -> _PartialReviewT:
     def capture(quiescence: PackageWindowsRuntimeQuiescenceV1) -> _PartialReviewT:
@@ -825,7 +824,7 @@ def review_windows_product_worker_partial_stage(
         matches = tuple(item for item in inventory if item.attempt_id == attempt_id)
         if (
             len(matches) != 1
-            or matches[0].observed_debts != partial_debts
+            or matches[0].observed_debts != _PARTIAL_STAGE_DEBTS
             or attempt_id in inspect_retirements(product)
         ):
             raise record_type._record_error(error_prefix + "_history_unverified")
@@ -847,6 +846,14 @@ def review_windows_product_worker_partial_stage(
         error_prefix=error_prefix,
         review=capture,
     )
+
+
+_PARTIAL_STAGE_DEBTS = (
+    "payload_retained",
+    "launch_intent_missing",
+    "native_history_missing",
+    "supervisor_history_missing",
+)
 
 
 def review_windows_product_worker_no_effect_under_guard(

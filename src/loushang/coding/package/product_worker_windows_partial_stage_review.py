@@ -29,14 +29,8 @@ from .product_worker_windows_recovery_inventory import (
 from .product_worker_windows_stage_retirement import (
     _inspect_retirement_attempt_ids_under_gc_guard,
 )
-from .product_worker_windows_stage_review import FileIdentity, _inspection
-
-_PARTIAL_DEBTS = (
-    "payload_retained",
-    "launch_intent_missing",
-    "native_history_missing",
-    "supervisor_history_missing",
-)
+from .product_worker_windows_stage_review import FileIdentity as FileIdentity
+from .product_worker_windows_stage_review import _inspection
 
 
 class CodingWindowsWorkerPartialStageReviewError(RuntimeError):
@@ -48,17 +42,8 @@ class CodingWindowsWorkerPartialStageReviewError(RuntimeError):
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerPartialStageReviewV1(_WindowsPartialStageReviewMethods):
     _fingerprint_domain = b"loushang.coding-windows-worker-partial-stage-review/v1\x00"
-    _record_kind = "partial"
     _record_error = CodingWindowsWorkerPartialStageReviewError
     _record_error_code = "coding_worker_partial_stage_review_invalid"
-
-    attempt_id: str
-    lease_owner_revision: int
-    stage_identity: FileIdentity
-    directory_identities: tuple[tuple[str, FileIdentity], ...]
-    entrypoint: str | None
-    executable_identity: FileIdentity | None
-    executable_digest: str | None
 
 
 def review_coding_windows_product_worker_partial_stage(
@@ -74,7 +59,6 @@ def review_coding_windows_product_worker_partial_stage(
         inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
         inspect_retirements=_inspect_retirement_attempt_ids_under_gc_guard,
         capture_partial=_review_partial_tree,
-        partial_debts=_PARTIAL_DEBTS,
         error_prefix="coding_worker_partial_stage",
     )
 

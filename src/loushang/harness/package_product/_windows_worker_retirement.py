@@ -62,6 +62,7 @@ from loushang.harness.worker.payload._windows_stage_retirement import (
 )
 
 from ._windows_worker_recovery import (
+    _PARTIAL_STAGE_DEBTS,
     ReadWindowsRecoveryInventory,
     _CapturePartialReview,
     _CaptureReservedReview,
@@ -510,18 +511,7 @@ class _ReviewCrashStage(Protocol[_CrashCo]):
     ) -> _CrashCo: ...
 
 
-_PARTIAL_RETIRED_DEBTS = (
-    "payload_missing",
-    "launch_intent_missing",
-    "native_history_missing",
-    "supervisor_history_missing",
-)
-_PARTIAL_DEBTS = (
-    "payload_retained",
-    "launch_intent_missing",
-    "native_history_missing",
-    "supervisor_history_missing",
-)
+_PARTIAL_RETIRED_DEBTS = ("payload_missing", *_PARTIAL_STAGE_DEBTS[1:])
 _UNLAUNCHED_RETIRED_DEBTS = (
     "payload_missing",
     "launch_intent_retained",
@@ -717,7 +707,7 @@ class WindowsProductWorkerPartialStageRetirement(
         matches = tuple(
             (item for item in inventory if item.attempt_id == review.attempt_id)
         )
-        expected_debts = _PARTIAL_DEBTS if stage_present else _PARTIAL_RETIRED_DEBTS
+        expected_debts = _PARTIAL_STAGE_DEBTS if stage_present else _PARTIAL_RETIRED_DEBTS
         if (
             len(matches) != 1
             or matches[0].observed_debts != expected_debts

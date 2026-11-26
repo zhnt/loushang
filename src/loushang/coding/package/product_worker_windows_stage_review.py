@@ -27,6 +27,9 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.worker.history._windows_stage_review_wire import (
+    FileIdentity as FileIdentity,
+)
+from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsCompleteStageReviewMethods,
 )
 from loushang.harness.worker.payload._windows_stage_io import WindowsStageInspection
@@ -39,8 +42,6 @@ from .product_worker_windows_recovery_inventory import (
     _inspect_windows_worker_recovery_inventory_under_gc_guard,
 )
 
-FileIdentity = tuple[int, int, int, int, int]
-
 
 class CodingWindowsWorkerStageReviewError(RuntimeError):
     def __init__(self, code: str) -> None:
@@ -51,21 +52,8 @@ class CodingWindowsWorkerStageReviewError(RuntimeError):
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerStageReviewV1(_WindowsCompleteStageReviewMethods):
     _fingerprint_domain = b"loushang.coding-windows-worker-stage-review/v1\x00"
-    _record_kind = "full"
     _record_error = CodingWindowsWorkerStageReviewError
     _record_error_code = "coding_worker_stage_review_record_invalid"
-
-    attempt_id: str
-    intent_fingerprint: str
-    lease_owner_revision: int
-    native_revision: int
-    supervisor_revision: int
-    entrypoint: str
-    stage_identity: FileIdentity
-    directory_identities: tuple[tuple[str, FileIdentity], ...]
-    marker_identity: FileIdentity
-    executable_identity: FileIdentity
-    executable_digest: str
 
 
 def review_coding_windows_product_worker_complete_stage(
