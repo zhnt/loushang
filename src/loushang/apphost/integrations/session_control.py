@@ -87,6 +87,7 @@ from loushang.foundation._owned_tasks import (
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.events import RuntimeEvent
+from loushang.harness.runtime._owned_tasks import _get_close_task
 from loushang.harness.session import (
     SessionControlPort,
     SessionOperationRuntime,
@@ -103,7 +104,7 @@ from loushang.harness.session.model_selection import (
 if TYPE_CHECKING:
     from loushang.agent import AbortSignal
     from loushang.agent.types import AgentEvent
-    from loushang.ai.model import Model
+    from loushang.ai.model import Model, ModelSelection
     from loushang.apphost.integrations._session_commands import HostedSessionCommands
     from loushang.appservice.execution_guard import ExecutionWorkV1
     from loushang.harness.session._resume_continuation import (
@@ -1108,11 +1109,57 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
         self._invalid_activation = invalid_activation
         self._resume_handoff_failed = False
         self._resume_handoff_cleanup: SessionConstructionCleanup | None = None
+        self.transition_lock = asyncio.Lock()
+        self._session_close_task: asyncio.Task[None] | None = None
         self.resume_binding: _HostedBindingT | None = None
 
     @property
-    def resume_handoff_failed(self) -> bool:
-        return self._resume_handoff_failed
+    def closing(self) -> bool:
+        return self._session_close_task is not None
+
+    @property
+    def execution_available(self) -> bool:
+        return not self.closing and not self._resume_handoff_failed
+
+    async def change_resume_setting(
+        self,
+        value: ModelSelection | str,
+        change_detached: Callable[[ModelSelection | str], Awaitable[None]],
+    ) -> None:
+        """Serialize display-side changes with activation and Session closing."""
+        async with self.transition_lock:
+            if not self.execution_available:
+                raise self._invalid_activation()
+            binding = self.resume_binding
+            if binding is None:
+                await change_detached(value)
+            elif isinstance(value, str):
+                setter = getattr(binding.control, "set_thinking_level", None)
+                if not callable(setter):
+                    raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+                await setter(value)
+            else:
+                await apply_session_model_selection(binding.control, value)
+
+    async def close_session(
+        self,
+        close_detached: Callable[[], Awaitable[None]],
+        after_close: Callable[[], Awaitable[None]],
+    ) -> None:
+        async def close_owned() -> None:
+            async with self.transition_lock:
+                self.close()
+                await self.settle_resume_handoff()
+                if self.resume_binding is None:
+                    await close_detached()
+                else:
+                    await self.resume_binding.close()
+                await after_close()
+
+        self._session_close_task = _get_close_task(
+            self._session_close_task, close_owned, retry_cancelled=False
+        )
+        await asyncio.shield(self._session_close_task)
 
     async def complete_resume_handoff(
         self,

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import time
 from collections.abc import Awaitable, Callable, Mapping
@@ -85,12 +84,8 @@ from loushang.harness.config.agent import SettingsManager
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.policy import PolicyEvaluator, PolicyEvaluatorChain
-from loushang.harness.runtime._owned_tasks import _get_close_task
 from loushang.harness.session import SessionControlPort
-from loushang.harness.session.model_selection import (
-    apply_session_model_selection,
-    iter_available_model_details,
-)
+from loushang.harness.session.model_selection import iter_available_model_details
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace import workspace_tool_runtime_settings
 from loushang.harness.transcript._resume_continuation import (
@@ -199,8 +194,6 @@ class CodingDeferredHostedSessionV1(_HostedApprovalPresentation):
         )
         self._control = _DeferredHostedControlV1(self)
         self._planning: ResumePlanningSlot | None = None
-        self._activation_lock = asyncio.Lock()
-        self._close_task: asyncio.Task[None] | None = None
         self._interactions: dict[str, str] = {}
         self._latest_input_query: CodingResumeInputLookupQueryV1 | None = None
 
@@ -214,7 +207,7 @@ class CodingDeferredHostedSessionV1(_HostedApprovalPresentation):
 
     @property
     def execution_available(self) -> bool:
-        return self._close_task is None and not self._control.resume_handoff_failed
+        return self._control.execution_available
 
     @property
     def supports_interactive_goal_recovery(self) -> bool:
@@ -226,7 +219,7 @@ class CodingDeferredHostedSessionV1(_HostedApprovalPresentation):
         try:
             history = source.history
             source.require_current_source()
-            if (not self.supports_interactive_goal_recovery or self._activation_lock.locked()
+            if (not self.supports_interactive_goal_recovery or self._control.transition_lock.locked()
                     or self.identity != record.identity
                     or history.header_preview.header != record.header
                     or record.header.conversation_id != self.identity.session_id
@@ -234,7 +227,7 @@ class CodingDeferredHostedSessionV1(_HostedApprovalPresentation):
                     or record.path.parent != record.scope.session_dir):
                 return unavailable_recovery("source_changed")
             result = await settled_io(read_interactive_goal_recovery, record.scope.session_dir, self.identity.session_id)
-            if (not self.supports_interactive_goal_recovery or self._activation_lock.locked()
+            if (not self.supports_interactive_goal_recovery or self._control.transition_lock.locked()
                     or source.history is not history):
                 return unavailable_recovery("source_changed")
             source.require_current_source()
@@ -254,52 +247,40 @@ class CodingDeferredHostedSessionV1(_HostedApprovalPresentation):
         )
 
     async def set_model(self, selection: ModelSelection) -> None:
-        await self._update_model_settings(selection)
+        await self._control.change_resume_setting(selection, self._set_detached_model_settings)
 
     async def set_thinking_level(self, level: str) -> None:
-        await self._update_model_settings(level)
+        await self._control.change_resume_setting(level, self._set_detached_model_settings)
 
-    async def _update_model_settings(self, value: ModelSelection | str) -> None:
-        async with self._activation_lock:
-            if not self.execution_available:
+    async def _set_detached_model_settings(self, value: ModelSelection | str) -> None:
+        scope, control, digest = ScopedAppServicePortV1.current_resume_subject()
+
+        def require_current() -> None:
+            if self._control.closing:
                 raise CodingHostedCatalogError()
-            if self._active is not None:
-                if isinstance(value, str):
-                    setter = getattr(self._active.control, "set_thinking_level", None)
-                    if not callable(setter):
-                        raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-                    await setter(value)
-                else:
-                    await apply_session_model_selection(self._active.control, value)
-                return
-            scope, control, digest = ScopedAppServicePortV1.current_resume_subject()
-
-            def require_current() -> None:
-                if self._close_task is not None:
-                    raise CodingHostedCatalogError()
-                scope.require_current_resume_subject(
-                    control, digest, expected_session_id=self.identity.session_id,
-                )
-                self._source.require_current_source()
-
-            async def open_writer() -> SessionManager:
-                plan = await self._current_plan()
-                require_current()
-                return await self._source.manager_type._load_resume_writer(
-                    self._source.record.path, plan=plan, current_owner_inputs=plan.owner_inputs,
-                    _factory=self._source.writer_factory,
-                )
-
-            require_current()
-            await update_detached_resume_selection(
-                value,
-                context=self._source.history_binding.context,
-                current_model=lambda: self.current_model,
-                build_model=self._services.model_registry.build_model,
-                open_writer=open_writer,
-                require_current=require_current,
-                refresh_history=self._source.refresh_after_model_change,
+            scope.require_current_resume_subject(
+                control, digest, expected_session_id=self.identity.session_id,
             )
+            self._source.require_current_source()
+
+        async def open_writer() -> SessionManager:
+            plan = await self._current_plan()
+            require_current()
+            return await self._source.manager_type._load_resume_writer(
+                self._source.record.path, plan=plan, current_owner_inputs=plan.owner_inputs,
+                _factory=self._source.writer_factory,
+            )
+
+        require_current()
+        await update_detached_resume_selection(
+            value,
+            context=self._source.history_binding.context,
+            current_model=lambda: self.current_model,
+            build_model=self._services.model_registry.build_model,
+            open_writer=open_writer,
+            require_current=require_current,
+            refresh_history=self._source.refresh_after_model_change,
+        )
 
     def _plan_subject_digest(self) -> str:
         return hashlib.sha256(
@@ -399,7 +380,7 @@ class CodingDeferredHostedSessionV1(_HostedApprovalPresentation):
         return (self._active or self._source.history_binding).project_title()
 
     def project_snapshot(self) -> CodingHostedSnapshotProjectionV1:
-        if self._close_task is not None:
+        if self._control.closing:
             raise CodingHostedCatalogError()
         active = self._active
         return (
@@ -492,7 +473,7 @@ class CodingDeferredHostedSessionV1(_HostedApprovalPresentation):
             require_first_input_attempt,
         )
 
-        async with self._activation_lock:
+        async with self._control.transition_lock:
             if not self.execution_available:
                 raise CodingHostedCatalogError()
             if self._active is not None:
@@ -550,7 +531,7 @@ class CodingDeferredHostedSessionV1(_HostedApprovalPresentation):
             def admit(observed: CodingActivationAttemptV1) -> None:
                 require_first_input_attempt(observed)
                 require_subject()
-                if self._close_task is not None:
+                if self._control.closing:
                     raise CodingHostedCatalogError()
 
             effective_policy = PolicyEvaluatorChain(
@@ -612,24 +593,16 @@ class CodingDeferredHostedSessionV1(_HostedApprovalPresentation):
         self._latest_input_query = query
 
     async def close(self) -> None:
-        self._close_task = _get_close_task(
-            self._close_task, self._close_once, retry_cancelled=False
-        )
-        await asyncio.shield(self._close_task)
+        await self._control.close_session(self._close_detached, self._finish_close)
 
-    async def _close_once(self) -> None:
-        async with self._activation_lock:
-            self._control.close()
-            await self._control.settle_resume_handoff()
-            active = self._active
-            if active is not None:
-                await active.close()
-            else:
-                self._approval.end_session()
-                await self._source.close()
-            if self._planning is not None:
-                await self._planning.close()
-            self._interactions.clear()
+    async def _close_detached(self) -> None:
+        self._approval.end_session()
+        await self._source.close()
+
+    async def _finish_close(self) -> None:
+        if self._planning is not None:
+            await self._planning.close()
+        self._interactions.clear()
 
 
 @dataclass(frozen=True, slots=True)
