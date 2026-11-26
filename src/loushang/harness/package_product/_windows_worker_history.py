@@ -24,7 +24,10 @@ from loushang.harness.package_product._windows_worker_references import (
     capture_windows_product_worker_desired_history,
     windows_worker_desired_history_digest,
 )
-from loushang.harness.package_product._worker_windows_attempt import is_windows_product
+from loushang.harness.package_product._worker_windows_attempt import (
+    is_windows_product,
+    read_windows_product_worker_persisted_bases,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -90,23 +93,8 @@ class CapturePreparedWindowsSemantic(Protocol[_SemanticT_co]):
     ) -> Callable[[], _SemanticT_co]: ...
 
 
-_CheckpointT_co = TypeVar(
-    "_CheckpointT_co", bound=_WindowsHistoryCheckpointMethods, covariant=True
-)
 _PreparationT = TypeVar("_PreparationT", bound=_WindowsHistoryPreparationMethods)
 _CheckpointT = TypeVar("_CheckpointT", bound=_WindowsHistoryCheckpointMethods)
-
-
-class ReviewWindowsCheckpoint(Protocol[_CheckpointT_co]):
-    def __call__(
-        self,
-        product: WindowsLocalWheelProductSessionOwner,
-        *,
-        quiescence: PackageWindowsRuntimeQuiescenceV1,
-        gc_snapshot: PluginPackageGcReservationSnapshotV1,
-        allow_checkpoint_stage: bool,
-        allow_base_stage: bool = False,
-    ) -> _CheckpointT_co: ...
 
 
 def _read_pending_history_publication(
@@ -487,65 +475,6 @@ class ReadWindowsPersistedBases(Protocol[_PersistedT_co, _CutoverT_co]):
     ) -> tuple[_PersistedT_co, _CutoverT_co | None]: ...
 
 
-def capture_windows_product_worker_persisted_history(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    read_under_guard: ReadWindowsPersistedBases[_PersistedT, _CutoverT],
-    require_cutover: bool,
-    product_id: str,
-    platform: str,
-) -> tuple[_PersistedT, _CutoverT | None]:
-    if not is_windows_product(product, product_id, platform):
-        raise ValueError("Windows Worker persisted bases require their Product")
-    with _hold_windows_worker_history(
-        product, active_message="Windows Worker persisted bases runtime remains active"
-    ):
-        with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-            result = read_under_guard(
-                product, root, require_cutover=require_cutover
-            )
-        product.assert_root_gc_authority_current()
-        return result
-
-
-def review_windows_product_worker_history_cutover_candidate(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    product_id: str,
-    record_type: type[_CutoverT],
-    read_persisted: ReadWindowsPersistedBases[
-        _WindowsPersistedBasesMethods, _WindowsHistoryCutoverMethods
-    ],
-    review_checkpoint: ReviewWindowsCheckpoint[_WindowsHistoryCheckpointMethods],
-) -> _CutoverT:
-    """Reprove both old sources and retained bases; no marker writer is borrowed."""
-    _require_windows_history_product(
-        product, product_id, "Windows Worker cutover review requires its Product"
-    )
-    with _hold_windows_worker_history(
-        product, active_message="Windows Worker cutover runtime remains active"
-    ) as (_, quiescence):
-        gc_snapshot = product.gc_gate.snapshot()
-        with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-            persisted, marker = read_persisted(product, root, require_cutover=False)
-        if marker is not None:
-            raise ValueError("Windows Worker cutover marker is already present")
-        current = review_checkpoint(
-            product,
-            quiescence=quiescence,
-            gc_snapshot=gc_snapshot,
-            allow_checkpoint_stage=False,
-        )
-        if current != persisted.checkpoint:
-            raise ValueError("Windows Worker cutover source changed")
-        with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-            reread, marker = read_persisted(product, root, require_cutover=False)
-        if marker is not None or reread != persisted:
-            raise ValueError("Windows Worker cutover bases changed")
-        product.assert_root_gc_authority_current()
-        return record_type.from_persisted_bases(persisted)
-
-
 @dataclass(frozen=True, slots=True)
 class WindowsProductWorkerHistoryCommands(
     Generic[_ProductSemanticT, _PreparationT, _ReferenceT, _CheckpointT]
@@ -560,6 +489,83 @@ class WindowsProductWorkerHistoryCommands(
     observe_backup: ObserveWindowsWorkerBackup
     approval_journal: Callable[..., _NativeApprovalHistory]
     io: WindowsPrivateReceiptIO
+
+    def read_persisted_under_guard(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        root: int,
+        *,
+        require_cutover: bool,
+        make_result: Callable[[_CheckpointT, tuple[bytes, ...]], _PersistedT],
+        cutover_codec: Callable[[], Callable[[bytes, _PersistedT], _CutoverT]],
+    ) -> tuple[_PersistedT, _CutoverT | None]:
+        return read_windows_product_worker_persisted_bases(
+            product,
+            root,
+            require_cutover=require_cutover,
+            product_id=self.product_id,
+            platform=os.name,
+            io=self.io,
+            decode_checkpoint=self.checkpoint_type.from_bytes,
+            make_result=make_result,
+            cutover_codec=cutover_codec,
+        )
+
+    def capture_persisted(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        read_under_guard: ReadWindowsPersistedBases[_PersistedT, _CutoverT],
+        require_cutover: bool,
+    ) -> tuple[_PersistedT, _CutoverT | None]:
+        """Read persisted history under the original quiescence and GC guards."""
+
+        if not is_windows_product(product, self.product_id, os.name):
+            raise ValueError("Windows Worker persisted bases require their Product")
+        with _hold_windows_worker_history(
+            product, active_message="Windows Worker persisted bases runtime remains active"
+        ):
+            with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
+                result = read_under_guard(product, root, require_cutover=require_cutover)
+            product.assert_root_gc_authority_current()
+            return result
+
+    def review_cutover_candidate(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        record_type: type[_CutoverT],
+        read_persisted: ReadWindowsPersistedBases[
+            _WindowsPersistedBasesMethods, _WindowsHistoryCutoverMethods
+        ],
+    ) -> _CutoverT:
+        """Reprove old sources and persisted bases without publishing a marker."""
+
+        _require_windows_history_product(
+            product, self.product_id, "Windows Worker cutover review requires its Product"
+        )
+        with _hold_windows_worker_history(
+            product, active_message="Windows Worker cutover runtime remains active"
+        ) as (_, quiescence):
+            gc_snapshot = product.gc_gate.snapshot()
+            with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
+                persisted, marker = read_persisted(product, root, require_cutover=False)
+            if marker is not None:
+                raise ValueError("Windows Worker cutover marker is already present")
+            current = self.checkpoint_under_guard(
+                product,
+                quiescence=quiescence,
+                gc_snapshot=gc_snapshot,
+                allow_checkpoint_stage=False,
+            )
+            if current != persisted.checkpoint:
+                raise ValueError("Windows Worker cutover source changed")
+            with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
+                reread, marker = read_persisted(product, root, require_cutover=False)
+            if marker is not None or reread != persisted:
+                raise ValueError("Windows Worker cutover bases changed")
+            product.assert_root_gc_authority_current()
+            return record_type.from_persisted_bases(persisted)
 
     def prepare(self, product: WindowsLocalWheelProductSessionOwner) -> _PreparationT:
         """Complete the original preparation transaction under unchanged guards."""

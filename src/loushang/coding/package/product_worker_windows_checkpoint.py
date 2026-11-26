@@ -89,7 +89,6 @@ _HISTORY_COMMANDS = WindowsProductWorkerHistoryCommands(
     approval_journal=CodingWindowsWorkerNativeApprovalJournal,
     io=_receipt_io,
 )
-_current_checkpoint_under_guard = _HISTORY_COMMANDS.checkpoint_under_guard
 
 
 def read_coding_windows_worker_history_checkpoint(

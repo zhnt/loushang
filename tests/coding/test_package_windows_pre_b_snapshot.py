@@ -4265,7 +4265,7 @@ def _assert_windows_worker_retired_history_allows_gc(
         try:
             with (
                 patch(
-                    "loushang.coding.package_product_worker_windows_history_cutover_preflight._current_checkpoint_under_guard",
+                    "loushang.harness.package_product._windows_worker_history.WindowsProductWorkerHistoryCommands.checkpoint_under_guard",
                     side_effect=tamper_base_after_source_review,
                 ),
                 pytest.raises(ValueError, match="base"),

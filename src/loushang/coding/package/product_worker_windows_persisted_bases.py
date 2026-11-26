@@ -6,17 +6,11 @@ owner can consider switching readers. This reader grants no cutover or deletion.
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
-from loushang.harness.package_product._windows_worker_history import (
-    capture_windows_product_worker_persisted_history,
-)
-from loushang.harness.package_product._worker_windows_attempt import (
-    read_windows_product_worker_persisted_bases,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -24,9 +18,9 @@ from loushang.harness.worker.history._windows_persisted import (
     _WindowsPersistedBasesMethods,
 )
 
-from .legacy_windows_receipt import _receipt_io
 from .product_worker_windows_c5_base import CodingWindowsWorkerC5SemanticBaseV1
 from .product_worker_windows_checkpoint import (
+    _HISTORY_COMMANDS,
     CodingWindowsWorkerHistoryCheckpointV1,
 )
 from .product_worker_windows_history_join import (
@@ -66,49 +60,6 @@ class CodingWindowsWorkerPersistedBasesV1(_WindowsPersistedBasesMethods):
     native_provisioning: CodingWindowsWorkerNativeProvisioningSemanticBaseV1
 
 
-def _read_coding_windows_worker_persisted_bases(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    require_cutover: bool,
-) -> tuple[
-    CodingWindowsWorkerPersistedBasesV1,
-    CodingWindowsWorkerHistoryCutoverRecordV1 | None,
-]:
-    """Read one Product snapshot under quiescence, its GC gate, and pinned root."""
-
-    return capture_windows_product_worker_persisted_history(
-        product,
-        read_under_guard=_read_coding_windows_worker_persisted_bases_under_gc_guard,
-        require_cutover=require_cutover,
-        product_id="coding",
-        platform=os.name,
-    )
-
-
-def _read_coding_windows_worker_persisted_bases_under_gc_guard(
-    product: WindowsLocalWheelProductSessionOwner,
-    root: int,
-    *,
-    require_cutover: bool,
-) -> tuple[
-    CodingWindowsWorkerPersistedBasesV1,
-    CodingWindowsWorkerHistoryCutoverRecordV1 | None,
-]:
-    """Read a pinned root while its caller holds the Product GC gate."""
-
-    return read_windows_product_worker_persisted_bases(
-        product,
-        root,
-        require_cutover=require_cutover,
-        product_id="coding",
-        platform=os.name,
-        io=_receipt_io,
-        decode_checkpoint=CodingWindowsWorkerHistoryCheckpointV1.from_bytes,
-        make_result=CodingWindowsWorkerPersistedBasesV1._from_retained_bytes,
-        cutover_codec=_persisted_cutover_codec,
-    )
-
-
 def _persisted_cutover_codec() -> Callable[
     [bytes, CodingWindowsWorkerPersistedBasesV1],
     CodingWindowsWorkerHistoryCutoverRecordV1,
@@ -118,6 +69,17 @@ def _persisted_cutover_codec() -> Callable[
     )
 
     return CodingWindowsWorkerHistoryCutoverRecordV1._decode_for_persisted_bases
+
+
+_read_coding_windows_worker_persisted_bases_under_gc_guard = partial(
+    _HISTORY_COMMANDS.read_persisted_under_guard,
+    make_result=CodingWindowsWorkerPersistedBasesV1._from_retained_bytes,
+    cutover_codec=lambda: _persisted_cutover_codec(),
+)
+_read_coding_windows_worker_persisted_bases = partial(
+    _HISTORY_COMMANDS.capture_persisted,
+    read_under_guard=_read_coding_windows_worker_persisted_bases_under_gc_guard,
+)
 
 
 def read_coding_windows_worker_persisted_bases(
