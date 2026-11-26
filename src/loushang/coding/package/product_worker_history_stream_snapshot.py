@@ -12,6 +12,7 @@ from loushang.harness.package_product._worker_history_access import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker._segmented_history import CodingWorkerSegmentedHistoryV1
 from loushang.harness.worker.history._read_v2 import RetainedHistoryReader
 from loushang.harness.worker.history._snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS as CODING_WORKER_HISTORY_STREAM_STEMS,
@@ -23,8 +24,6 @@ from loushang.harness.worker.history._snapshot import (
     _stream_fingerprint as _stream_fingerprint,
 )
 from loushang.harness.worker.history._snapshot_io import SnapshotHistory
-
-from .product_worker_history_segments import CodingWorkerSegmentedHistoryV1
 
 
 @dataclass(frozen=True, slots=True)

@@ -633,7 +633,13 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 ### Package 的 2,000 行优先目标
 
-当前 192 个 Python 文件共 20,389 行，距上限还需净减 18,389 行。按文件名复核，Worker 114 个文件共 9,398 行，旧版切换 33 个文件共 3,931 行，私有数据 30 个文件共 4,117 行，其余 15 个共 2,943 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+当前 189 个 Python 文件共 20,329 行，距上限还需净减 18,329 行。按文件名复核，Worker 111 个文件共 9,341 行，旧版切换 33 个文件共 3,931 行，私有数据 30 个文件共 4,117 行，其余 15 个共 2,940 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+
+POSIX 分段历史、V2 文件名和 Windows Provisioning 的三个 Package 转接文件退出。九个生产调用模块直接使用现有 Harness Worker owner。原根路径和组件路径沿既有兼容路由解析到同一 Harness 模块，原导出对象、签名与存量 pickle 可继续读取。模块级 `__name__`、`__spec__` 和源码定位指向 Harness。
+
+相对 `522ba5344`，Package 净减 60 行，Coding 与系统生产 Python 各净减 54 行，Harness、Hosting 和其他生产代码行数持平。C50/C54 的既有断言继续检查实际调用方和限定导入集，清单同步记录本次直连与此前 Worker 错误构造共用后留下的实际依赖。
+
+Linux 验证累计 1,348 项通过，其中早期验证发现的一项 C50 清单失败在对齐原 AppHost 和 Windows 孤儿审阅依赖后复验通过。另有 4 项跳过、1 项按标记排除。18 组独立进程覆盖三种模块各自的根路径、组件路径与 Harness 导入顺序，核对共享对象、模块规格和旧 pickle 名称。Ruff、mypy、依赖事实及文档检查通过。原生 Windows 和 macOS 待验证。
 
 本批将 Coding 和 Harness 的 46 个仅携带错误码的 Worker 异常构造统一到 Harness Worker。原具体异常类型、`RuntimeError` 捕获、错误码、参数及历史 pickle 一致，具体类型继承共享的异常构造。Windows 载荷与 Provisioning 库存读者直接接入既有 Product GC 保管，两处转发退出，载荷库存的原生根准入归 Harness Worker。旧版来源保留字与 disabled-only 接受共用旧安装库存的固定成员集。
 

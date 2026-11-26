@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.worker._segmented_history import CodingWorkerSealedSegmentV1
 from loushang.harness.worker.history._cutover import (
     _IndexMethods,
     _StreamCutoverMethods,
@@ -18,7 +19,6 @@ from .product_worker_activation_base_v2 import CodingWorkerActivationSemanticBas
 from .product_worker_history_retirement_preview import (
     CodingWorkerStreamRetirementPreviewV2,
 )
-from .product_worker_history_segments import CodingWorkerSealedSegmentV1
 from .product_worker_no_effect_archive_v2 import CodingWorkerNoEffectArchiveV2
 from .product_worker_opt_in_base_v2 import CodingWorkerOptInSemanticBaseV2
 from .product_worker_receipt_base_v2 import CodingWorkerReceiptSemanticBaseV2

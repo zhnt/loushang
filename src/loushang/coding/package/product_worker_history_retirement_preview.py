@@ -7,14 +7,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerSegmentedHistoryV1 as CodingWorkerSegmentedHistoryV1,
+)
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._preview import _PreviewMethods
 
 from .product_worker_history_checkpoint import CodingWorkerHistoryCheckpointV1
 from .product_worker_history_checkpoint_anchor import CodingWorkerCheckpointAnchorV1
-from .product_worker_history_segments import (
-    CodingWorkerSegmentedHistoryV1 as CodingWorkerSegmentedHistoryV1,
-)
 
 
 class CodingWorkerRetirementPreviewError(WorkerOperationError):

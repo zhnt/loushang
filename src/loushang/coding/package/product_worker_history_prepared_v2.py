@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerSegmentedHistoryV1 as CodingWorkerSegmentedHistoryV1,
+)
 from loushang.harness.worker.history._prepared import (
     _PreparedMethods,
     require_retained_reference_closure,
@@ -18,9 +21,6 @@ from .product_worker_activation_history import CodingProductWorkerRetainedAttemp
 from .product_worker_history_cutover_v2 import (
     CodingWorkerProductCutoverIndexV2,
     CodingWorkerStreamCutoverV2,
-)
-from .product_worker_history_segments import (
-    CodingWorkerSegmentedHistoryV1 as CodingWorkerSegmentedHistoryV1,
 )
 from .product_worker_no_effect_archive_v2 import CodingWorkerNoEffectArchiveV2
 from .product_worker_opt_in_base_v2 import CodingWorkerOptInSemanticBaseV2

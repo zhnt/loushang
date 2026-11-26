@@ -17,6 +17,9 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
+from loushang.harness.worker._windows_provisioning_journal import (
+    WindowsWorkerProvisioningAttemptV1,
+)
 from loushang.harness.worker.activation_state_journal import _StateRecord
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._windows_recovery import (
@@ -47,9 +50,6 @@ from .product_worker_windows_payload_inventory import (
 )
 from .product_worker_windows_provisioning import (
     inspect_coding_windows_product_worker_provisioning_attempts,
-)
-from .product_worker_windows_provisioning_journal import (
-    WindowsWorkerProvisioningAttemptV1,
 )
 from .product_worker_windows_receipt_journal import CodingWindowsWorkerReceiptJournal
 from .product_worker_windows_supervisor_journal import (

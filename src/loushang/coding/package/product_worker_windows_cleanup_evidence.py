@@ -13,15 +13,15 @@ from hashlib import sha256
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerCleanupEvidence,
 )
+from loushang.harness.worker._windows_provisioning_journal import (
+    WindowsWorkerProvisioningAttemptV1,
+)
 
 from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
 from .product_worker_windows_orphan_review import (
     CodingWindowsWorkerOrphanRuntimeReviewV1,
     _review_under_gc_guard,
     review_coding_windows_product_worker_orphan_runtime,
-)
-from .product_worker_windows_provisioning_journal import (
-    WindowsWorkerProvisioningAttemptV1,
 )
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY

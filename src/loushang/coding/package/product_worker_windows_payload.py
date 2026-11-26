@@ -13,6 +13,9 @@ from functools import partial
 from loushang.harness.package_product._worker_windows_attempt import (
     WindowsProductWorkerPayload,
 )
+from loushang.harness.worker._windows_provisioning_journal import (
+    WindowsWorkerProvisioningStateJournalError,
+)
 from loushang.harness.worker.contracts import (
     WorkerBindingError,
     WorkerOperationError,
@@ -34,9 +37,6 @@ from .product_worker_windows_installed_backend import (
 from .product_worker_windows_payload_inventory import (
     CodingWindowsWorkerPayloadInventoryError,
     inspect_windows_worker_payload_stages,
-)
-from .product_worker_windows_provisioning_journal import (
-    WindowsWorkerProvisioningStateJournalError,
 )
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from .product_worker_windows_recovery_inventory import (

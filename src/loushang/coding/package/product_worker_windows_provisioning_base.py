@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.worker._windows_provisioning_journal import _Record as _Record
 from loushang.harness.worker.history._windows_provisioning_base import (
     _WindowsProvisioningBaseMethods,
     _WindowsProvisioningRetainedMethods,
@@ -19,7 +20,6 @@ from .product_worker_windows_history_preparation import (
 from .product_worker_windows_history_sources import (
     CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
 )
-from .product_worker_windows_provisioning_journal import _Record as _Record
 
 
 @dataclass(frozen=True, slots=True)

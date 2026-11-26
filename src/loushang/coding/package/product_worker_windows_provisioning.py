@@ -24,6 +24,11 @@ from loushang.harness.package_product.product_runtime import (
 from loushang.harness.worker._native_profile_bridge import (
     _WindowsLpacProductWorkerProfilePlan,
 )
+from loushang.harness.worker._windows_provisioning_journal import (
+    WindowsWorkerProvisioningAttemptV1,
+    WindowsWorkerProvisioningStateJournal,
+    inspect_windows_worker_provisioning_attempts,
+)
 from loushang.harness.worker.contracts import (
     ManagedWorkerLaunchRequestV1,
 )
@@ -35,11 +40,6 @@ from loushang.harness.worker.product_activation import (
 
 from .product_worker_policy import coding_worker_session_scope_id
 from .product_worker_windows_launch_intent import _read_intent_under_gc_guard
-from .product_worker_windows_provisioning_journal import (
-    WindowsWorkerProvisioningAttemptV1,
-    WindowsWorkerProvisioningStateJournal,
-    inspect_windows_worker_provisioning_attempts,
-)
 
 
 class CodingWindowsProductWorkerProvisioningStateStore(
