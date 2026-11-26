@@ -42,7 +42,6 @@ from loushang.harness.worker.gated_start import worker_native_group_status_after
 from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
 from loushang.harness.worker.history._checkpoint import _CheckpointMethods
 from loushang.harness.worker.history._checkpoint_commands import (
-    CheckpointCommandAccess,
     CheckpointCommands,
     _BackupRevision,
 )
@@ -59,7 +58,6 @@ from loushang.harness.worker.history._opt_in_store import OptInJournal
 from loushang.harness.worker.history._preparation import _PreparationIntentMethods
 from loushang.harness.worker.history._prepared import _PreparedMethods
 from loushang.harness.worker.history._publication import HistoryPublication
-from loushang.harness.worker.history._read_v2 import RetainedHistoryReader
 from loushang.harness.worker.history._receipt_store import ReceiptHistory
 from loushang.harness.worker.history._retention import (
     AttemptReference,
@@ -118,9 +116,7 @@ class HistoryProofBindings(Generic[ReviewT]):
     opt_in_type: Callable[[], Callable[..., OptInJournal]]
     admitted_opt_in: Callable[[PosixLocalWheelProductSessionOwner], CurrentOptIn]
     activation_type: Callable[[], Callable[..., SegmentedActivationJournal]]
-    snapshots: Callable[[], SnapshotHistory]
-    access: Callable[[PosixLocalWheelProductSessionOwner], CheckpointCommandAccess]
-    reader: Callable[[], RetainedHistoryReader]
+    snapshots: SnapshotHistory
     checkpoints: Callable[[], CheckpointCommands]
     registered: Callable[[], RepairJournal]
     payload: Callable[[], PayloadStorage]
@@ -140,6 +136,14 @@ class HistoryProofBindings(Generic[ReviewT]):
     ) -> SegmentedActivationJournal:
         return bind_posix_product_worker_activation_journal(
             self.activation_type(), product, store_id=store_id
+        )
+
+    def require_stream_access(
+        self, product: PosixLocalWheelProductSessionOwner
+    ) -> PosixProductWorkerHistoryAccess:
+        return PosixProductWorkerHistoryAccess.require(
+            product, product_id=self.product_id,
+            unavailable=f"{self.product_label} Worker history streams require their Product",
         )
 
 
@@ -284,7 +288,7 @@ def review_history_under_guard(
                 with file_io.bind(
                     product.state_root / PRODUCT_OWNER_INDEX_NAME, durable=False
                 ) as rooted:
-                    archive = bindings.reader().preparation.read_bound_archive(rooted)
+                    archive = bindings.snapshots.reader().preparation.read_bound_archive(rooted)
     archived_proofs = (
         {} if archive is None else {item.attempt_id: item for item in archive.proofs}
     )
@@ -572,12 +576,12 @@ def review_history_under_guard(
                     product.state_root / PRODUCT_OWNER_INDEX_NAME, durable=False
                 ) as rooted:
                     gate_history_revision = (
-                        bindings.reader()
+                        bindings.snapshots.reader()
                         .read(rooted, stem="worker-start-gates")
                         .last_revision
                     )
                     supervisor_history_revision = (
-                        bindings.reader()
+                        bindings.snapshots.reader()
                         .read(rooted, stem="worker-supervisor")
                         .last_revision
                     )
@@ -679,10 +683,11 @@ def require_committed_v2_history(
         with file_io.bind(
             state_root / PRODUCT_OWNER_INDEX_NAME, durable=False
         ) as rooted:
+            reader = bindings.snapshots.reader()
             for stem in CODING_WORKER_HISTORY_STREAM_STEMS:
-                bindings.reader().read(rooted, stem=stem)
+                reader.read(rooted, stem=stem)
 
-            prepared = bindings.reader().preparation.read(rooted)
+            prepared = reader.preparation.read(rooted)
             if prepared is None:
                 raise ValueError("Linux Worker GC V2 preparation is absent")
             return prepared.no_effect_archive
@@ -897,21 +902,14 @@ def require_settled_history(
 def _capture_history_snapshots(
     bindings: HistoryProofBindings[ReviewT], product: PosixLocalWheelProductSessionOwner
 ) -> tuple[_SnapshotMethods, ...]:
-    if (
-        type(product) is not PosixLocalWheelProductSessionOwner
-        or product.policy.product_id != bindings.product_id
-    ):
-        raise ValueError(
-            f"{bindings.product_label} Worker history streams require their Product"
-        )
-    return bindings.snapshots().capture(bindings.access(product))
+    return bindings.snapshots.capture(bindings.require_stream_access(product))
 
 
 def _read_checkpoints(
     bindings: HistoryProofBindings[ReviewT], product: PosixLocalWheelProductSessionOwner
 ) -> tuple[_CheckpointMethods, ...]:
     return read_product_worker_history_checkpoints(
-        product, commands=bindings.checkpoints, access=bindings.access,
+        product, commands=bindings.checkpoints,
         product_id=bindings.product_id, product_label=bindings.product_label,
     )
 
@@ -982,14 +980,7 @@ def prepare_history_cutover_under_guard(
             raise error_type("coding_worker_v2_product_closure_unproven")
         if review.no_effect_closure:
             no_effect_reviews.append(review)
-    if (
-        type(product) is not PosixLocalWheelProductSessionOwner
-        or product.policy.product_id != bindings.product_id
-    ):
-        raise ValueError(
-            f"{bindings.product_label} Worker history streams require their Product"
-        )
-    histories = bindings.snapshots().read_histories(bindings.access(product))
+    histories = bindings.snapshots.read_histories(bindings.require_stream_access(product))
     no_effect_archive = None
     if no_effect_reviews:
         opt_in_projection = bindings.open_opt_in_journal(product).retention_projection_under_gc_guard()
@@ -1157,7 +1148,7 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
             with _bound_product_history_write(
                 product, PREPARATION_INTENT_NAME
             ) as rooted:
-                return bindings.reader().preparation.stage(rooted, prepared=prepared)
+                return bindings.snapshots.reader().preparation.stage(rooted, prepared=prepared)
 
     def rollback(self, product: PosixLocalWheelProductSessionOwner) -> bool:
         self._require_product(product, "rollback requires its Product")
@@ -1166,7 +1157,7 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
             with _bound_product_history_write(
                 product, PREPARATION_INTENT_NAME
             ) as rooted:
-                return bindings.reader().preparation.rollback(rooted)
+                return bindings.snapshots.reader().preparation.rollback(rooted)
 
     def commit(
         self,
@@ -1185,7 +1176,7 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
             with _bound_product_history_write(
                 product, PREPARATION_INTENT_NAME
             ) as rooted:
-                prepared = bindings.reader().preparation.read(rooted)
+                prepared = bindings.snapshots.reader().preparation.read(rooted)
                 if prepared is None:
                     raise error_type("coding_worker_v2_preparation_absent")
                 cutoffs = tuple(
@@ -1240,7 +1231,7 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
                 and snapshot.segment_digests == (sha256(b"").hexdigest(),)
             )
             return HistoryPublication.seal_v1(
-                bindings.access(product),
+                PosixProductWorkerHistoryAccess(product),
                 empty_supervisor_checkpointed=empty,
                 error_type=error_type,
             )
@@ -1252,13 +1243,15 @@ def read_product_worker_history_checkpoints(
     commands: Callable[[], CheckpointCommands[_CheckpointT, _AnchorT]],
     product_id: str,
     product_label: str,
-    access: Callable[[PosixLocalWheelProductSessionOwner], CheckpointCommandAccess] = PosixProductWorkerHistoryAccess,
 ) -> tuple[_CheckpointT, ...]:
     """Replay checkpoints using the original read authority and live limits."""
-    if not is_exact_posix_worker_history_product(product, product_id=product_id):
-        raise ValueError(f"{product_label} Worker checkpoint requires its Product")
-    with commands().bound(access(product)) as rooted:
-        return commands().read(rooted, access=access(product))
+    access = PosixProductWorkerHistoryAccess.require(
+        product, product_id=product_id,
+        unavailable=f"{product_label} Worker checkpoint requires its Product",
+    )
+    checkpoint = commands()
+    with checkpoint.bound(access) as rooted:
+        return checkpoint.read(rooted, access=access)
 
 
 def write_product_worker_history_checkpoint(
@@ -1296,12 +1289,13 @@ def write_product_worker_history_checkpoint(
             and (review.receipt_record is None or review.worker_backup_references is None)
         ):
             raise closure_error()
-        with bindings.checkpoints().bound(bindings.access(product)) as rooted:
-            commands = bindings.checkpoints()
+        commands = bindings.checkpoints()
+        access = PosixProductWorkerHistoryAccess(product)
+        with commands.bound(access) as rooted:
             action = commands.repair if repair else commands.publish
             return action(
                 rooted,
-                access=bindings.access(product),
+                access=access,
                 captured_store=registry,
                 attempt_id=attempt_id,
                 review=review,
@@ -1320,7 +1314,7 @@ def rollback_product_worker_history_checkpoint_tail(
         raise ValueError(f"{product_label} Worker checkpoint rollback requires its Product")
     bindings = bindings_for_product()
     with _product_history_write_guard(product) as (registry, _):
-        with bindings.checkpoints().bound(bindings.access(product)) as rooted:
-            return bindings.checkpoints().rollback(
-                rooted, access=bindings.access(product), captured_store=registry
-            )
+        commands = bindings.checkpoints()
+        access = PosixProductWorkerHistoryAccess(product)
+        with commands.bound(access) as rooted:
+            return commands.rollback(rooted, access=access, captured_store=registry)

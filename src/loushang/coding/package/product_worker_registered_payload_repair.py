@@ -60,6 +60,13 @@ class CodingWorkerRegisteredPayloadRepairError(ValueError):
 class CodingWorkerRegisteredPayloadRepairIntentV1(RegisteredPayloadRepairIntentMethods):
     _plan_type = CodingWorkerPayloadDebtPlanV1
     plan: CodingWorkerPayloadDebtPlanV1
+    gate_record_digest: str
+    receipt_record_digest: str
+    policy_fingerprint: str
+    lease_id: str
+    host_identity: str
+    boot_identity: str
+    owner_generation: int
 
 
 def _names(attempt_id: str) -> tuple[str, str]:

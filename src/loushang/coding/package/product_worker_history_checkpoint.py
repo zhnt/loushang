@@ -38,9 +38,12 @@ from loushang.harness.worker.history._checkpoint_history import (
 from .product_worker_history_checkpoint_anchor import CodingWorkerCheckpointAnchorV1
 from .product_worker_history_retention import _history_proof_bindings
 from .product_worker_history_stream_snapshot import (
+    _SNAPSHOT_HISTORY,
+    CodingWorkerHistoryStreamSnapshotV1,
+)
+from .product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS as CODING_WORKER_HISTORY_STREAM_STEMS,
 )
-from .product_worker_history_stream_snapshot import CodingWorkerHistoryStreamSnapshotV1
 
 
 class CodingWorkerHistoryCheckpointError(WorkerOperationError):
@@ -70,7 +73,7 @@ def read_coding_product_worker_history_checkpoints_under_gc_guard(
 ) -> tuple[CodingWorkerHistoryCheckpointV1, ...]:
     """Strictly replay Product checkpoints; this grants no pruning authority."""
     return read_product_worker_history_checkpoints(
-        product, commands=lambda: _checkpoint_commands(), product_id="coding", product_label="Coding"
+        product, commands=_checkpoint_commands, product_id="coding", product_label="Coding"
     )
 
 
@@ -148,11 +151,9 @@ __all__ = [
 def _checkpoint_commands() -> CheckpointCommands[
     CodingWorkerHistoryCheckpointV1, CodingWorkerCheckpointAnchorV1
 ]:
-    from .product_worker_history_stream_snapshot import _snapshot_source
-
     return CheckpointCommands(
         _CHECKPOINT_HISTORY,
-        _snapshot_source(),
+        _SNAPSHOT_HISTORY,
         _MAX_RECORD_BYTES,
         _MAX_SEGMENT_BYTES,
         _MAX_ACTIVE_RECORDS,

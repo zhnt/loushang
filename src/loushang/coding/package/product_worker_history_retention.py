@@ -14,9 +14,6 @@ from loushang.harness.package_product._linux_worker_history import (
     HistoryProofBindings,
     review_history,
 )
-from loushang.harness.package_product._worker_history_access import (
-    PosixProductWorkerHistoryAccess,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -139,10 +136,7 @@ def _history_proof_bindings() -> HistoryProofBindings[
     """Bind actual existing owners and pure Product data without reading history."""
     from . import product_worker_payload, product_worker_start_gate_recovery
     from .product_worker_history_checkpoint import _checkpoint_commands
-    from .product_worker_history_stream_snapshot import (
-        _retained_snapshot_reader,
-        _snapshot_source,
-    )
+    from .product_worker_history_stream_snapshot import _SNAPSHOT_HISTORY
     from .product_worker_installed_native import _product_native_release_custody
     from .product_worker_receipt import CodingWorkerProductReceiptOwner
     from .product_worker_registered_payload_repair import _repair_journal
@@ -156,9 +150,7 @@ def _history_proof_bindings() -> HistoryProofBindings[
         opt_in_type=lambda: CodingWorkerOptInJournal,
         admitted_opt_in=CodingWorkerProductOptInOwner,
         activation_type=lambda: CodingProductWorkerActivationStateJournal,
-        snapshots=_snapshot_source,
-        access=PosixProductWorkerHistoryAccess,
-        reader=_retained_snapshot_reader,
+        snapshots=_SNAPSHOT_HISTORY,
         checkpoints=_checkpoint_commands,
         registered=_repair_journal,
         payload=lambda: product_worker_payload._STORAGE,

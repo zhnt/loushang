@@ -107,6 +107,14 @@ def require_current_worker_activation_product(
 class PosixProductWorkerHistoryAccess:
     _product: PosixLocalWheelProductSessionOwner
 
+    @classmethod
+    def require(
+        cls, product: PosixLocalWheelProductSessionOwner, *, product_id: str, unavailable: str
+    ) -> PosixProductWorkerHistoryAccess:
+        if not is_exact_posix_worker_history_product(product, product_id=product_id):
+            raise ValueError(unavailable)
+        return cls(product)
+
     @property
     def scope_id(self) -> str:
         return self._product.policy.project_scope_id

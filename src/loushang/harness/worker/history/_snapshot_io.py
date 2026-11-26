@@ -21,7 +21,6 @@ from ._read_v2 import (
     _MAX_MANIFEST_BYTES,
     _MAX_SEGMENT_BYTES,
     RetainedHistoryReader,
-    _RetainedHistoryFields,
 )
 from ._snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
@@ -39,14 +38,10 @@ class HistorySnapshotAccess(Protocol):
     def pin_state_read(self) -> AbstractContextManager[int]: ...
 
 
-class RetainedSnapshotReader(Protocol):
-    def read(self, rooted: RootedFile, *, stem: str) -> _RetainedHistoryFields: ...
-
-
 @dataclass(frozen=True, slots=True)
 class SnapshotHistory:
     snapshot_type: type[_SnapshotMethods]
-    reader: Callable[[], RetainedSnapshotReader]
+    reader: Callable[[], RetainedHistoryReader]
     max_segment_bytes: int = _MAX_SEGMENT_BYTES
     max_manifest_bytes: int = _MAX_MANIFEST_BYTES
 
