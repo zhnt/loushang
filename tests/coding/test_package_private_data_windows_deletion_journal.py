@@ -138,6 +138,39 @@ def test_windows_deletion_transaction_cannot_escape_offline_gate() -> None:
         transaction.events()
 
 
+def test_windows_deletion_rechecks_absence_during_pending_replay(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    started, _completed = _events(present=False)
+    key = started.plan.installation_key
+    root = tmp_path / "installation"
+    state_root = tmp_path / "product-state"
+    package_root = tmp_path / "packages"
+    confirmation_owner = SimpleNamespace(
+        layout=SimpleNamespace(package_root=package_root),
+        product=SimpleNamespace(state_root=state_root),
+    )
+    transaction = CodingWindowsArchPrivateDataDeletionTransaction(
+        tmp_path / "transaction-state", -1, confirmation_owner
+    )
+    monkeypatch.setattr(
+        journal_module, "coding_arch_installation_private_data_root",
+        lambda _layout, _key: root,
+    )
+    replies = iter((None, (1, 2)))
+
+    def observe(_lineage, observed_key, observed_root, state, package, *, allow_pending):
+        assert (observed_key, observed_root, state, package) == (
+            key, root, state_root, package_root
+        )
+        assert allow_pending is True
+        return SimpleNamespace(identity=next(replies))
+
+    monkeypatch.setattr(type(transaction._root_lineage), "current_generation", observe)
+    with pytest.raises(ValueError, match="Windows Coding Arch absent target changed"):
+        transaction._capture_current(key, allow_pending=True)
+
+
 def test_windows_present_deletion_completes_after_rename(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -164,9 +197,9 @@ def test_windows_present_deletion_completes_after_rename(
         lambda _layout, _key: tmp_path / "absent-root",
     )
     monkeypatch.setattr(
-        journal_module,
-        "_require_windows_tombstone",
-        lambda _owner, _started, *, present: None,
+        transaction.__class__,
+        "_require_tombstone",
+        lambda _self, _started, *, present, domain=None: None,
     )
     assert completed.receipt is not None
     assert transaction.record_completion(started, completed.receipt) == completed

@@ -40,6 +40,13 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     inspect_windows_product_private_directory_identity,
 )
 
+from ._installation_root_windows import (
+    WindowsInstallationRootGeneration,
+    _RootDeletionTarget,
+    _WindowsInstallationRootLineage,
+    read_windows_private_target,
+    require_unchanged_windows_target,
+)
 from .private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionEventV1,
@@ -57,14 +64,9 @@ if TYPE_CHECKING:
     from .journal_codecs import PluginDesiredStateJournalTransition
     from .ledger import PluginDesiredStateSnapshotV1
 
-_TargetT = TypeVar("_TargetT", bound=PrivateDataDeletionTarget)
+_TargetT = TypeVar("_TargetT", bound=_RootDeletionTarget)
 _EventT = TypeVar(
     "_EventT", bound=PluginPrivateDataDeletionEventV1[PrivateDataDeletionTarget]
-)
-_DomainEventT = TypeVar(
-    "_DomainEventT",
-    bound=PluginPrivateDataDeletionEventV1[PrivateDataDeletionTarget],
-    contravariant=True,
 )
 
 
@@ -97,16 +99,14 @@ def require_windows_private_data_removal(
         raise ValueError(error)
 
 
-class WindowsDeletionDomain(Protocol[_TargetT, _DomainEventT]):
+class WindowsDeletionDomain(Protocol):
+    @property
+    def state_root(self) -> Path: ...
+    @property
+    def package_root(self) -> Path: ...
     def require_removed(self, key: PluginInstallationKeyV1) -> None: ...
     def root_for(self, key: PluginInstallationKeyV1) -> Path: ...
-    def capture_current(
-        self, key: PluginInstallationKeyV1, *, allow_pending: bool = False
-    ) -> _TargetT: ...
-    def require_staged_unchanged(
-        self, key: PluginInstallationKeyV1, target: _TargetT
-    ) -> None: ...
-    def require_tombstone(self, event: _DomainEventT, *, present: bool) -> None: ...
+    def inspect_bound_root(self, key: PluginInstallationKeyV1) -> tuple[int, int] | None: ...
 
 
 class WindowsPrivateDeletionTransaction(Generic[_TargetT, _EventT]):
@@ -122,6 +122,7 @@ class WindowsPrivateDeletionTransaction(Generic[_TargetT, _EventT]):
     _receipt_io: ClassVar[WindowsPrivateReceiptIO]
     _tree_io: ClassVar[PrivateWindowsTreeIO]
     _tombstone_name: Callable[[_EventT], str]
+    _root_lineage: ClassVar[_WindowsInstallationRootLineage[WindowsInstallationRootGeneration]]
 
     @property
     def _event_type(self) -> type[_EventT]:
@@ -136,7 +137,10 @@ class WindowsPrivateDeletionTransaction(Generic[_TargetT, _EventT]):
     ) -> _TargetT:
         raise NotImplementedError
 
-    def _domain(self) -> WindowsDeletionDomain[_TargetT, _EventT]:
+    def _absent_target(self, root: Path) -> _TargetT:
+        raise NotImplementedError
+
+    def _domain(self) -> WindowsDeletionDomain:
         raise NotImplementedError
 
     def _require_confirmation(
@@ -192,7 +196,7 @@ class WindowsPrivateDeletionTransaction(Generic[_TargetT, _EventT]):
             return replay
         pending = self.current_start()
         if pending is None:
-            target = self._domain().capture_current(plan.installation_key)
+            target = self._capture_current(plan.installation_key)
             if target.target_id != plan.target_id:
                 raise ValueError(f"{self._label} deletion plan is stale")
             started = self.record_start(plan, confirmation, target)
@@ -220,7 +224,7 @@ class WindowsPrivateDeletionTransaction(Generic[_TargetT, _EventT]):
         io = self._tree_io
         key = started.plan.installation_key
         if target.root_identity is None:
-            if self._domain().capture_current(key, allow_pending=True) != target:
+            if self._capture_current(key, allow_pending=True) != target:
                 raise ValueError(f"{io.label} absent target changed")
             return "already_absent"
 
@@ -244,7 +248,7 @@ class WindowsPrivateDeletionTransaction(Generic[_TargetT, _EventT]):
                 if root_present:
                     if self.current_start() != started:
                         raise ValueError(f"{io.label} deletion root reappeared")
-                    if self._domain().capture_current(key, allow_pending=True) != target:
+                    if self._capture_current(key, allow_pending=True) != target:
                         raise ValueError(f"{io.label} target changed before rename")
                     with closing_descriptor(
                         open_windows_deletion_entry_at(parent_fd, root.name, directory=True)
@@ -332,10 +336,15 @@ class WindowsPrivateDeletionTransaction(Generic[_TargetT, _EventT]):
         ):
             raise ValueError(f"{self._label} confirmation was consumed")
         if staged is None:
-            if domain.capture_current(plan.installation_key) != target:
+            if self._capture_current(plan.installation_key, domain=domain) != target:
                 raise ValueError(f"{self._label} deletion target changed")
         else:
-            domain.require_staged_unchanged(plan.installation_key, target)
+            require_unchanged_windows_target(
+                domain.root_for(plan.installation_key),
+                target,
+                capture=self._capture_tree,
+                changed=f"{self._label} deletion target changed",
+            )
         event = self._event_type(
             revision=len(events) + 1,
             phase="started",
@@ -365,8 +374,7 @@ class WindowsPrivateDeletionTransaction(Generic[_TargetT, _EventT]):
         if pending.target.root_identity is None:
             raise ValueError(f"Absent {self._label} target cannot be renamed")
         self._require_confirmation(pending.plan, pending.confirmation)
-        domain = self._domain()
-        domain.require_tombstone(started, present=True)
+        self._require_tombstone(started, present=True)
         event = self._event_type(
             revision=len(events) + 1,
             phase="renamed",
@@ -429,14 +437,14 @@ class WindowsPrivateDeletionTransaction(Generic[_TargetT, _EventT]):
             raise ValueError(f"{self._label} deletion root remains present")
         if (
             pending.target.root_identity is None
-            and domain.capture_current(
-                pending.plan.installation_key, allow_pending=True
+            and self._capture_current(
+                pending.plan.installation_key, allow_pending=True, domain=domain
             )
             != pending.target
         ):
             raise ValueError(f"{self._label} absent target changed")
         if pending.target.root_identity is not None:
-            domain.require_tombstone(pending, present=False)
+            self._require_tombstone(pending, present=False, domain=domain)
         event = self._event_type(
             revision=len(events) + 1,
             phase="completed",
@@ -446,6 +454,62 @@ class WindowsPrivateDeletionTransaction(Generic[_TargetT, _EventT]):
             receipt=receipt,
         )
         return self._append(events, staged, event)
+
+    def _capture_current(
+        self,
+        key: PluginInstallationKeyV1,
+        *,
+        allow_pending: bool = False,
+        domain: WindowsDeletionDomain | None = None,
+    ) -> _TargetT:
+        bound = self._domain() if domain is None else domain
+        root = bound.root_for(key)
+
+        def observe_root() -> tuple[int, int] | None:
+            if allow_pending:
+                return self._root_lineage.current_generation(
+                    key, root, bound.state_root, bound.package_root, allow_pending=True
+                ).identity
+            return bound.inspect_bound_root(key)
+
+        return read_windows_private_target(
+            root,
+            observe_root=observe_root,
+            capture=self._capture_tree,
+            absent=self._absent_target,
+            recheck_absent=allow_pending,
+            changed=f"{self._label} deletion root changed",
+            absent_changed=f"{self._label} absent target changed",
+        )
+
+    def _require_tombstone(
+        self,
+        event: _EventT,
+        *,
+        present: bool,
+        domain: WindowsDeletionDomain | None = None,
+    ) -> None:
+        identity = event.target.root_identity
+        if identity is None:
+            raise ValueError(f"{self._label} tombstone requires a present target")
+        domain = self._domain() if domain is None else domain
+        key = event.plan.installation_key
+        root = domain.root_for(key)
+        parent = self._root_lineage.require_deletion_tombstone_parent(
+            key, root, identity[:2],
+            state_root=domain.state_root,
+            package_root=domain.package_root,
+            label=self._label,
+        )
+        self._tree_io.require_tombstone_view(
+            root,
+            expected_parent=parent,
+            root_identity=identity,
+            original=event.target,
+            present=present,
+            make_tombstone_name=lambda: self._tombstone_name(event),
+            capture=lambda path: self._capture_tree(path, expected_root=identity[:2]),
+        )
 
     def _append(
         self,
@@ -536,28 +600,6 @@ def decode_windows_deletion_event(
     if raw != canonical_json_bytes(event.to_dict()) + b"\n":
         raise ValueError(f"{label} deletion event is noncanonical")
     return event
-
-
-_HistoryEventT_co = TypeVar("_HistoryEventT_co", covariant=True)
-_HistoryEventT = TypeVar("_HistoryEventT")
-
-
-class _DeletionHistoryView(Protocol[_HistoryEventT_co]):
-    def events(self) -> tuple[_HistoryEventT_co, ...]: ...
-    def _close(self) -> None: ...
-
-
-def read_windows_deletion_history(
-    construct: Callable[[Path, int], _DeletionHistoryView[_HistoryEventT]],
-    state_root: Path,
-    state_fd: int,
-) -> tuple[_HistoryEventT, ...]:
-    """Read and close a history view inside the caller's borrowed descriptor."""
-    transaction = construct(state_root, state_fd)
-    try:
-        return transaction.events()
-    finally:
-        transaction._close()
 
 
 def require_finished_windows_deletion(

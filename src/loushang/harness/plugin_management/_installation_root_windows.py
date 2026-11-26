@@ -30,11 +30,11 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     prepare_windows_product_private_directory_chain,
 )
 
-from ._private_data_deletion_windows import read_windows_deletion_history
 from ._private_data_records import private_data_root_path_digest
 from .private_data_deletion import (
     PluginPrivateDataDeletionEventV1,
     PrivateDataDeletionTarget,
+    read_windows_deletion_history,
 )
 from .records import PluginInstallationKeyV1
 
@@ -66,7 +66,7 @@ class _DeletionRecords(Protocol):
     def _close(self) -> None: ...
 
 
-G = TypeVar("G", bound=WindowsInstallationRootGeneration)
+G = TypeVar("G", bound=WindowsInstallationRootGeneration, covariant=True)
 _TargetT = TypeVar("_TargetT", bound=_RootDeletionTarget)
 _CaptureResultT = TypeVar("_CaptureResultT", bound=_RootDeletionTarget, covariant=True)
 

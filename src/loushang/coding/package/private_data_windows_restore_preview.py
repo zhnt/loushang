@@ -14,11 +14,11 @@ from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.plugin_management._private_data_deletion_windows import (
-    read_windows_deletion_history,
-)
 from loushang.harness.plugin_management._private_data_restore_windows import (
     preview_windows_restore,
+)
+from loushang.harness.plugin_management.private_data_deletion import (
+    read_windows_deletion_history,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.product_windows_epoch_guard import (

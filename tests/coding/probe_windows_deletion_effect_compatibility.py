@@ -180,12 +180,8 @@ def observe(case, directory, monkeypatch):
         def _capture_tree(self, *args, **kwargs):
             return capture(*args, **kwargs)
 
-        def _domain(self):
-            return SimpleNamespace(
-                capture_current=lambda k, *, allow_pending: capture_current(
-                    None, k, allow_pending=allow_pending
-                )
-            )
+        def _capture_current(self, key, *, allow_pending):
+            return capture_current(None, key, allow_pending=allow_pending)
 
         def current_start(self):
             trace.append(["current_start", phases[-1]])
@@ -379,8 +375,11 @@ def observe(case, directory, monkeypatch):
                             layout=SimpleNamespace(package_root=directory),
                             product=SimpleNamespace(state_root=directory / "state"),
                         )
-                        disposition = journal._require_windows_tombstone(
-                            proof_owner, started, present=case != "proof_absent"
+                        transaction = journal.CodingWindowsArchPrivateDataDeletionTransaction(
+                            directory / "state", -1, proof_owner
+                        )
+                        disposition = transaction._require_tombstone(
+                            started, present=case != "proof_absent"
                         )
                     else:
                         disposition = action.WindowsPrivateDeletionTransaction._remove_started(

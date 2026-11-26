@@ -636,6 +636,28 @@ def remove_started_private_tree(
         return "deleted", renamed
 
 
+_HistoryEventT_co = TypeVar("_HistoryEventT_co", covariant=True)
+_HistoryEventT = TypeVar("_HistoryEventT")
+
+
+class _DeletionHistoryView(Protocol[_HistoryEventT_co]):
+    def events(self) -> tuple[_HistoryEventT_co, ...]: ...
+    def _close(self) -> None: ...
+
+
+def read_windows_deletion_history(
+    construct: Callable[[Path, int], _DeletionHistoryView[_HistoryEventT]],
+    state_root: Path,
+    state_fd: int,
+) -> tuple[_HistoryEventT, ...]:
+    """Read and close a history view inside the caller's borrowed descriptor."""
+    transaction = construct(state_root, state_fd)
+    try:
+        return transaction.events()
+    finally:
+        transaction._close()
+
+
 __all__ = [
     "PRIVATE_DATA_DELETION_VERSION",
     "PluginPrivateDataDeletionConfirmationV1",

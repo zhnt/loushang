@@ -19,10 +19,6 @@ from loushang.harness.package_product._private_data_custody import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.plugin_management._installation_root_windows import (
-    read_windows_private_target,
-    require_unchanged_windows_target,
-)
 from loushang.harness.plugin_management._private_data_deletion_windows import (
     WindowsPrivateDeletionTransaction,
     require_windows_private_data_removal,
@@ -108,6 +104,8 @@ class CodingWindowsArchPrivateDataDeletionTransaction(
     _receipt_io: ClassVar[WindowsPrivateReceiptIO] = _receipt_io
     _tree_io: ClassVar[PrivateWindowsTreeIO] = _native_io
     _tombstone_name = staticmethod(_tombstone_name)
+    _absent_target = staticmethod(_absent_windows_target_snapshot)
+    _root_lineage = _windows_root_lineage
     _event_type: ClassVar[type[CodingArchPrivateDataDeletionEventV1]] = (
         CodingArchPrivateDataDeletionEventV1
     )
@@ -156,22 +154,18 @@ class _CodingWindowsDeletionDomain:
     def root_for(self, key: PluginInstallationKeyV1) -> Path:
         return coding_arch_installation_private_data_root(self.owner.layout, key)
 
-    def capture_current(
-        self, key: PluginInstallationKeyV1, *, allow_pending: bool = False
-    ) -> CodingArchPrivateDataTargetSnapshotV1:
-        return _capture_current_target(self.owner, key, allow_pending=allow_pending)
+    @property
+    def state_root(self) -> Path:
+        return self.owner.product.state_root
 
-    def require_staged_unchanged(
-        self,
-        key: PluginInstallationKeyV1,
-        target: CodingArchPrivateDataTargetSnapshotV1,
-    ) -> None:
-        _require_staged_start_target_unchanged(self.owner, key, target)
+    @property
+    def package_root(self) -> Path:
+        return self.owner.layout.package_root
 
-    def require_tombstone(
-        self, event: CodingArchPrivateDataDeletionEventV1, *, present: bool
-    ) -> None:
-        _require_windows_tombstone(self.owner, event, present=present)
+    def inspect_bound_root(self, key: PluginInstallationKeyV1) -> tuple[int, int] | None:
+        return inspect_coding_windows_arch_installation_root(
+            self.owner.layout, key, state_root=self.state_root
+        )
 
 
 def windows_arch_deletion_receipt_id(
@@ -181,83 +175,6 @@ def windows_arch_deletion_receipt_id(
     if confirmation.plan_fingerprint != plan.fingerprint:
         raise ValueError("Windows Coding Arch deletion receipt is foreign")
     return _receipt_id(plan, confirmation)
-
-
-def _capture_current_target(
-    owner: CodingWindowsArchPrivateDataConfirmationOwner,
-    key: PluginInstallationKeyV1,
-    *,
-    allow_pending: bool = False,
-) -> CodingArchPrivateDataTargetSnapshotV1:
-    root = coding_arch_installation_private_data_root(owner.layout, key)
-
-    def observe_root() -> tuple[int, int] | None:
-        if allow_pending:
-            return _windows_root_lineage.current_generation(
-                key,
-                root,
-                owner.product.state_root,
-                owner.layout.package_root,
-                allow_pending=True,
-            ).identity
-        return inspect_coding_windows_arch_installation_root(
-            owner.layout, key, state_root=owner.product.state_root
-        )
-
-    return read_windows_private_target(
-        root,
-        observe_root=observe_root,
-        capture=_capture_windows_target_snapshot,
-        absent=_absent_windows_target_snapshot,
-        recheck_absent=allow_pending,
-        changed="Windows Coding Arch deletion root changed",
-        absent_changed="Windows Coding Arch absent target changed",
-    )
-
-
-def _require_staged_start_target_unchanged(
-    owner: CodingWindowsArchPrivateDataConfirmationOwner,
-    key: PluginInstallationKeyV1,
-    target: CodingArchPrivateDataTargetSnapshotV1,
-) -> None:
-    """Recapture a staged start without reading its own unpublished journal."""
-
-    require_unchanged_windows_target(
-        coding_arch_installation_private_data_root(owner.layout, key),
-        target,
-        capture=_capture_windows_target_snapshot,
-        changed="Windows Coding Arch deletion target changed",
-    )
-
-
-def _require_windows_tombstone(
-    owner: CodingWindowsArchPrivateDataConfirmationOwner,
-    started: CodingArchPrivateDataDeletionEventV1,
-    *,
-    present: bool,
-) -> None:
-    target_identity = started.target.root_identity
-    if target_identity is None:
-        raise ValueError("Windows Coding Arch tombstone requires a present target")
-    key = started.plan.installation_key
-    root = coding_arch_installation_private_data_root(owner.layout, key)
-    parent_identity = _windows_root_lineage.require_deletion_tombstone_parent(
-        key, root, target_identity[:2],
-        state_root=owner.product.state_root,
-        package_root=owner.layout.package_root,
-        label="Windows Coding Arch",
-    )
-    _native_io.require_tombstone_view(
-        root,
-        expected_parent=parent_identity,
-        root_identity=target_identity,
-        original=started.target,
-        present=present,
-        make_tombstone_name=lambda: _tombstone_name(started),
-        capture=lambda path: _capture_windows_target_snapshot(
-            path, expected_root=target_identity[:2]
-        ),
-    )
 
 
 __all__ = [
