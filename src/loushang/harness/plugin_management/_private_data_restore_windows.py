@@ -45,10 +45,12 @@ from ._private_data_backup_windows import (
     WindowsPrivateArchiveIO,
     WindowsPrivateArchiveSnapshot,
 )
-from ._private_data_deletion_windows import require_finished_windows_deletion
+from ._private_data_deletion_windows import (
+    require_finished_windows_deletion,
+    require_windows_private_data_removal,
+)
 from ._private_data_expiry import ExpiryPlan, plan_verified_backup_expiry
-from .journal_codecs import PluginDesiredStateJournalTransition
-from .ledger import PluginDesiredStateLedger, PluginDesiredStateSnapshotV1
+from .ledger import PluginDesiredStateLedger
 from .private_data_backup import PrivateDataRestorePlan, R
 from .private_data_deletion import (
     PluginPrivateDataDeletionEventV1,
@@ -61,35 +63,6 @@ from .private_data_restore_journal import (
     validate_restore_history,
 )
 from .records import PluginInstallationKeyV1
-
-
-def require_windows_restore_product_state(
-    desired: PluginDesiredStateSnapshotV1,
-    key: PluginInstallationKeyV1,
-    *,
-    error: str,
-    expected_revision: int | None = None,
-    transitions: tuple[PluginDesiredStateJournalTransition, ...] = (),
-    exact_revision: bool = False,
-) -> None:
-    state = desired.installation(key)
-    if (
-        state.latest_instance_revision_ref is None
-        or state.selection.desired_state != "absent"
-        or (
-            expected_revision is not None
-            and (
-                desired.inventory_revision < expected_revision
-                or (exact_revision and desired.inventory_revision != expected_revision)
-                or any(
-                    item.inventory_revision > expected_revision
-                    and item.mutation.installation_key == key
-                    for item in transitions
-                )
-            )
-        )
-    ):
-        raise ValueError(error)
 
 
 class _RestorePlan(PrivateDataRestorePlan, Protocol):
@@ -196,7 +169,7 @@ def preview_windows_restore(
     """Join read-only restore facts while the caller holds the Product read fence."""
     with WindowsPrivateDirectoryAcl() as acl:
         desired = desired_state.snapshot()
-        require_windows_restore_product_state(
+        require_windows_private_data_removal(
             desired, key, error=f"{label} restore requires Product removal"
         )
         with borrow_state() as fd:
@@ -289,7 +262,7 @@ class WindowsPrivateRestoreTransaction(
     def _require_plan_current(self, plan: _PlanT) -> _SourceT:
         desired, transitions = self._desired_state.capture()
         key = plan.installation_key
-        require_windows_restore_product_state(
+        require_windows_private_data_removal(
             desired,
             key,
             expected_revision=plan.desired_inventory_revision,
@@ -933,7 +906,7 @@ class WindowsPrivateRestoreTransaction(
         key = expiry.installation_key
         root, label = self._root_for(key), self._label
         self._require_active()
-        require_windows_restore_product_state(
+        require_windows_private_data_removal(
             self._desired_state.snapshot(),
             key,
             expected_revision=expiry.desired_inventory_revision,
@@ -1030,7 +1003,7 @@ def preview_windows_backup_expiry(
     """Join the retained archive, latest deletion, and confirmed restore."""
     label = restore._label
     desired = restore._desired_state.snapshot()
-    require_windows_restore_product_state(
+    require_windows_private_data_removal(
         desired, key, error=f"{label} backup expiry requires removal"
     )
     receipt, source = archive_io.read_expiry_manifest(

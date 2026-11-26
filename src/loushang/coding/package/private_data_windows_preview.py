@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from hashlib import sha256
@@ -110,13 +111,8 @@ class CodingWindowsArchPrivateDataReadPreview:
             / "product-state"
         )
         with self._offline():
-            return read_windows_private_target(
-                root,
-                observe_root=lambda: inspect_coding_windows_arch_installation_root(
-                    self.layout, key, state_root=state_root
-                ),
-                capture=_capture_windows_target_snapshot,
-                absent=_absent_windows_target_snapshot,
+            return _read_bound_target(
+                self.layout, key, root, state_root=lambda: state_root,
                 changed="Windows Coding Arch private-data root changed",
             )
 
@@ -124,6 +120,27 @@ class CodingWindowsArchPrivateDataReadPreview:
         return windows_private_data_read_fence(
             self.product, label="Windows Coding Arch"
         )
+
+
+def _read_bound_target(
+    layout: CodingPluginLifecycleStateLayout,
+    key: PluginInstallationKeyV1,
+    root: Path,
+    *,
+    state_root: Callable[[], Path],
+    changed: str,
+    expected_target_id: str | None = None,
+) -> CodingArchPrivateDataTargetSnapshotV1:
+    return read_windows_private_target(
+        root,
+        observe_root=lambda: inspect_coding_windows_arch_installation_root(
+            layout, key, state_root=state_root(),
+        ),
+        capture=_capture_windows_target_snapshot,
+        absent=_absent_windows_target_snapshot,
+        changed=changed,
+        expected_target_id=expected_target_id,
+    )
 
 
 def _absent_windows_target_snapshot(

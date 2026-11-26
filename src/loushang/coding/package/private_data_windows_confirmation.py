@@ -6,6 +6,8 @@ deletion receipt and grants no filesystem deletion authority by itself.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -17,14 +19,8 @@ from loushang.harness.package_product._private_data_custody import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.plugin_management._installation_root_windows import (
-    read_windows_private_target,
-)
 from loushang.harness.plugin_management.private_data_confirmation import (
-    PluginPrivateDataConfirmationRecordV1,
-    accept_windows_private_confirmation,
-    decode_windows_private_confirmation,
-    verify_windows_private_confirmation,
+    WindowsPrivateDataConfirmationCustody,
 )
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
@@ -35,22 +31,15 @@ from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from .installation_private_data import (
     coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
 )
-from .installation_private_data import (
-    inspect_coding_windows_arch_installation_root as inspect_coding_windows_arch_installation_root,
-)
 from .legacy_windows_receipt import (
     _MAX_RECEIPT_BYTES as _MAX_RECEIPT_BYTES,
 )
 from .legacy_windows_receipt import (
     _receipt_io as _receipt_io,
 )
-from .legacy_windows_receipt import (
-    read_windows_private_receipt as read_windows_private_receipt,
-)
 from .private_data_windows_preview import (
     CodingWindowsArchPrivateDataReadPreview,
-    _absent_windows_target_snapshot,
-    _capture_windows_target_snapshot,
+    _read_bound_target,
 )
 
 _OWNER_ID = "coding.arch.private-data:windows-v1"
@@ -58,9 +47,13 @@ _MAX_CONFIRMATION_BYTES = 16 * 1024
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWindowsArchPrivateDataConfirmationOwner:
+class CodingWindowsArchPrivateDataConfirmationOwner(WindowsPrivateDataConfirmationCustody):
     layout: CodingPluginLifecycleStateLayout
     product: WindowsLocalWheelProductSessionOwner
+    _confirmation_label = "Windows Coding Arch"
+    _confirmation_max_bytes = _MAX_CONFIRMATION_BYTES
+    _write_max_bytes = _MAX_RECEIPT_BYTES
+    _confirmation_io = _receipt_io
 
     def __post_init__(self) -> None:
         preview = CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
@@ -74,17 +67,8 @@ class CodingWindowsArchPrivateDataConfirmationOwner:
         target = preview.snapshot_for(key)
         return PluginPrivateDataDeletionPlanV1(key, _OWNER_ID, target.target_id)
 
-    def record_confirmation(
-        self,
-        plan: PluginPrivateDataDeletionPlanV1,
-        confirmation: PluginPrivateDataDeletionConfirmationV1,
-        *,
-        actor_id: str,
-        policy_revision: str,
-    ) -> PluginPrivateDataConfirmationRecordV1:
-        """Accept one unchanged preview under the offline Product fence."""
-
-        self._require_plan(plan, confirmation)
+    @contextmanager
+    def _hold_current_target(self, plan: PluginPrivateDataDeletionPlanV1) -> Iterator[None]:
         preview = CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
         with preview._offline():
             key = plan.installation_key
@@ -92,46 +76,17 @@ class CodingWindowsArchPrivateDataConfirmationOwner:
             if state.latest_instance_revision_ref is None:
                 raise ValueError("Windows Coding Arch Installation has no Product history")
             root = coding_arch_installation_private_data_root(self.layout, key)
-            read_windows_private_target(
-                root,
-                observe_root=lambda: inspect_coding_windows_arch_installation_root(
-                    self.layout, key, state_root=self.product.state_root
-                ),
-                capture=_capture_windows_target_snapshot,
-                absent=_absent_windows_target_snapshot,
+            _read_bound_target(
+                self.layout, key, root, state_root=lambda: self.product.state_root,
                 expected_target_id=plan.target_id,
                 changed="Windows Coding Arch confirmation plan is stale",
             )
-            return accept_windows_private_confirmation(
-                plan,
-                confirmation,
-                actor_id=actor_id,
-                policy_revision=policy_revision,
-                resolve_path=lambda: self._record_path(confirmation),
-                borrow_state=lambda: (
-                    self.product.epoch_runtime.borrow_product_state_root_descriptor()
-                ),
-                io=_receipt_io,
-                maximum_bytes=_MAX_CONFIRMATION_BYTES,
-                write_maximum_bytes=_MAX_RECEIPT_BYTES,
-                label="Windows Coding Arch",
-            )
+            yield
 
-    def is_confirmed(
-        self,
-        plan: PluginPrivateDataDeletionPlanV1,
-        confirmation: PluginPrivateDataDeletionConfirmationV1,
-    ) -> bool:
-        """Read one exact private receipt through the current Product root."""
-
-        self._require_plan(plan, confirmation)
-        with windows_private_data_read_descriptor(self.product):
-            raw = read_windows_private_receipt(
-                self._record_path(confirmation), maximum_bytes=_MAX_CONFIRMATION_BYTES
-            )
-            return verify_windows_private_confirmation(
-                raw, plan, confirmation, decode=self._decode
-            )
+    def _confirmation_descriptor(self, *, read_only: bool) -> AbstractContextManager[object]:
+        if read_only:
+            return windows_private_data_read_descriptor(self.product)
+        return self.product.epoch_runtime.borrow_product_state_root_descriptor()
 
     def _record_path(
         self, confirmation: PluginPrivateDataDeletionConfirmationV1
@@ -167,10 +122,6 @@ class CodingWindowsArchPrivateDataConfirmationOwner:
         ):
             raise ValueError("Windows Coding Arch confirmation plan is invalid")
         self._require_key(plan.installation_key)
-
-    @staticmethod
-    def _decode(raw: bytes) -> PluginPrivateDataConfirmationRecordV1:
-        return decode_windows_private_confirmation(raw, label="Windows Coding Arch")
 
 
 __all__ = ["CodingWindowsArchPrivateDataConfirmationOwner"]

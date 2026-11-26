@@ -26,6 +26,7 @@ from loushang.harness.plugin_management._installation_root_windows import (
 )
 from loushang.harness.plugin_management._private_data_deletion_windows import (
     WindowsPrivateDeletionTransaction,
+    require_windows_private_data_removal,
 )
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
@@ -150,12 +151,10 @@ class _CodingWindowsDeletionDomain:
     owner: CodingWindowsArchPrivateDataConfirmationOwner
 
     def require_removed(self, key: PluginInstallationKeyV1) -> None:
-        state = self.owner.product.desired_state.snapshot().installation(key)
-        if (
-            state.latest_instance_revision_ref is None
-            or state.selection.desired_state != "absent"
-        ):
-            raise ValueError("Windows Coding Arch deletion requires Product removal")
+        require_windows_private_data_removal(
+            self.owner.product.desired_state.snapshot(), key,
+            error="Windows Coding Arch deletion requires Product removal",
+        )
 
     def root_for(self, key: PluginInstallationKeyV1) -> Path:
         return coding_arch_installation_private_data_root(self.owner.layout, key)

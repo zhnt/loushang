@@ -18,6 +18,7 @@ from unittest.mock import patch
 import pytest
 
 from loushang.coding.package import private_data_windows_confirmation as module
+from loushang.coding.package import private_data_windows_preview as preview_module
 from loushang.coding.package.legacy_windows_receipt import write_windows_private_receipt
 from loushang.coding.package.private_data_deletion_preview import (
     CodingArchPrivateDataTargetSnapshotV1,
@@ -220,10 +221,11 @@ def observe(case):
         for name, value in {
             "CodingWindowsArchPrivateDataReadPreview": preview,
             "coding_arch_installation_private_data_root": selected_root,
-            "inspect_coding_windows_arch_installation_root": generation,
-            "read_windows_private_receipt": read,
         }.items():
             stack.enter_context(patch.object(module, name, value))
+        stack.enter_context(patch.object(
+            preview_module, "inspect_coding_windows_arch_installation_root", generation
+        ))
         if hasattr(module, "write_windows_private_receipt"):
             stack.enter_context(
                 patch.object(module, "write_windows_private_receipt", write)

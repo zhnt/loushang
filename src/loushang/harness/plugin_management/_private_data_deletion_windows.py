@@ -10,7 +10,7 @@ import os
 import re
 from collections.abc import Callable
 from pathlib import Path
-from typing import ClassVar, Generic, Protocol, TypeVar
+from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._record_sequence import scan_numbered_revisions
@@ -54,6 +54,10 @@ from .private_data_deletion import (
 )
 from .records import PluginInstallationKeyV1
 
+if TYPE_CHECKING:
+    from .journal_codecs import PluginDesiredStateJournalTransition
+    from .ledger import PluginDesiredStateSnapshotV1
+
 _TargetT = TypeVar("_TargetT", bound=PrivateDataDeletionTarget)
 _EventT = TypeVar(
     "_EventT", bound=PluginPrivateDataDeletionEventV1[PrivateDataDeletionTarget]
@@ -63,6 +67,35 @@ _DomainEventT = TypeVar(
     bound=PluginPrivateDataDeletionEventV1[PrivateDataDeletionTarget],
     contravariant=True,
 )
+
+
+def require_windows_private_data_removal(
+    desired: PluginDesiredStateSnapshotV1,
+    key: PluginInstallationKeyV1,
+    *,
+    error: str,
+    expected_revision: int | None = None,
+    transitions: tuple[PluginDesiredStateJournalTransition, ...] = (),
+    exact_revision: bool = False,
+) -> None:
+    state = desired.installation(key)
+    if (
+        state.latest_instance_revision_ref is None
+        or state.selection.desired_state != "absent"
+        or (
+            expected_revision is not None
+            and (
+                desired.inventory_revision < expected_revision
+                or (exact_revision and desired.inventory_revision != expected_revision)
+                or any(
+                    item.inventory_revision > expected_revision
+                    and item.mutation.installation_key == key
+                    for item in transitions
+                )
+            )
+        )
+    ):
+        raise ValueError(error)
 
 
 class WindowsDeletionDomain(Protocol[_TargetT, _DomainEventT]):
