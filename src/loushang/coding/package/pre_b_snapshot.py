@@ -237,36 +237,6 @@ def hold_coding_pre_b_snapshot_owner(
         raise ValueError("Coding pre-B Source settings paths are required")
     epoch = resolve_coding_package_epoch_layout(lifecycle)
 
-    def observe(source_root: Path) -> tuple[
-        tuple[tuple[Path, dict[str, tuple[str, ...]]], ...],
-        tuple[PackageProductPreBSnapshotSharedMemberV1, ...],
-        CodingLegacyWorkspaceClassificationV1,
-    ]:
-        package = resolve_coding_package_pre_b_store_members(lifecycle)
-        state = resolve_coding_lifecycle_pre_b_members(lifecycle)
-        source_projection = json.loads(
-            read_legacy_product_projection(source_root, name=_PROJECTION_NAME)
-        )
-        classification = classify_coding_legacy_workspace(
-            source_projection, lifecycle=state, package=package,
-        )
-        shared_members = (
-            (
-                PackageProductPreBSnapshotSharedMemberV1(
-                    source_root=package.source_root,
-                    member_name="package-lock.json",
-                    domains=("binding_history", "lock_history"),
-                ),
-            )
-            if package.binding_history
-            else ()
-        )
-        return (
-            ((package.source_root, package.domain_members()), (state.source_root, state.domain_members())),
-            shared_members,
-            classification,
-        )
-
     with hold_legacy_pre_b_snapshot_owner(
         epoch,
         hold_coding_pre_b_source_configuration(
@@ -279,7 +249,11 @@ def hold_coding_pre_b_snapshot_owner(
         projection_name=_PROJECTION_NAME,
         projection_label="Coding Source projection",
         pointer_prefix="coding-pre-b-legacy-pointer-",
-        observe=observe,
+        observe_store=partial(resolve_coding_package_pre_b_store_members, lifecycle),
+        observe_lifecycle=partial(resolve_coding_lifecycle_pre_b_members, lifecycle),
+        classify=lambda projection, state, store: classify_coding_legacy_workspace(
+            projection, lifecycle=state, package=store
+        ),
     ) as (owner, source_root, classification):
         yield CodingPreBSnapshotPreparation(
             owner=owner,
