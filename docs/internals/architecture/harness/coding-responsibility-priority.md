@@ -227,6 +227,18 @@ Calculator 和 Repository 直接复用 HarnessWork 的 Python 验证命令准备
 
 相对 `2be95d48b`，Coding 减少 25 行，Harness 和 Hosting 无变化，其他生产 Python 增加 25 行，位于 HarnessWork。系统生产 Python 和测试源码的差值均为 0。Linux 上 145 项既有回归通过，覆盖 Calculator、Repository、Hosted Goal、交互命令和 Transcript 交接。原生 Windows 与 macOS 未执行。
 
+### Goal 会话准入与命令交接
+
+HarnessWork 的现有 Session Goal 保管层统一处理独立打开与附着失败后的回收，沿用 Coding 的原失败类型并保留待清理 owner。附着初始化和交互式建 Goal 共用 Session 候选租约。交互式建 Goal 在原刷新、租约复核及调用方复核后才写入原日志。
+
+已接管的 Goal 由同一个 owner 推进 Work、释放未提交的准备项并读取当前评估。前台输入与 Work 预约使用同一份 Coding 阶段规则，仍只允许原运行中的 repair Work 接收附加输入。Coding 保留规划与验收政策、报告、直接写入的产品准入和公开类型。职责复核采用本地架构方法 `0f9bd3f`。
+
+相对 `8643b069e`，Coding 减少 88 行至 73,977，Harness 和 Hosting 分别为 406,282 与 14,577 行，行数差值为 0。其他生产 Python 增加 116 行至 162,870，全部在 HarnessWork。系统生产 Python 增加 28 行至 657,706，测试源码行数差值为 0。
+
+Linux 首轮 36 项回归通过。输入阶段共用后复验其中 14 项，另有 3 项 Repository 幂等、委派和冷读回归及 1 项依赖边界检查通过。116 组父提交对照核验创建租约、失败清理、推进、评估和输入准入的结果及次序。Ruff、mypy、生成依赖事实和文档检查通过。原生 Windows 与 macOS 待验证。
+
+同一基线上试过把离线首次围栏和重放交给新的编排入口。CLI 减少 19 行，系统增加 26 行，新增主要为产品操作接线。原型已撤回，Package Product 现有快照与重放 owner 继续承担执行。
+
 ### Resume 历史记录读取
 
 V1 和 V2 Activation Attempt 共用 Harness Transcript 对扩展记录的读取、字段解码及记录身份核验。两版 Runtime Binding 共用记录和载荷证明，V2 历史投影也直接使用 V1 读取器。Coding 保留版本选择、尝试与绑定的配对、原记录类型和公开错误。原有字段、身份、父记录和失败优先级沿用。

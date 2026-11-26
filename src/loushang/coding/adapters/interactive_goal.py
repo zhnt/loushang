@@ -476,20 +476,14 @@ class InteractiveGoal(CodingGoal):
     async def create_task(
         self, task: GoalTask, *, check_current: Callable[[], None] | None = None,
     ) -> str:
-        async def create():
-            admission = self._session.runtime.execution_admission
-            reservation = admission.reserve_candidate()
-            try:
-                await self._policy.refresh()
-                admission.validate_reservation(reservation, require_operation=False)
-                if check_current is not None:
-                    check_current()
-                return self._create_task(task)
-            finally:
-                reservation.release()
+        def publish() -> str:
+            if check_current is not None:
+                check_current()
+            return self._create_task(task)
 
-        assert self._scope is not None
-        return await self._scope.invoke(create)
+        return await self._admit_goal_candidate(
+            lambda: self._policy.refresh(), publish=publish
+        )
 
     def _create_task(self, task: GoalTask):
         if self._closing or self._closed or self.controller.fenced:

@@ -8,10 +8,11 @@ owns concrete Goal dependency progress and unpublished-close retry.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Protocol
+from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar
 
 from loushang.harness.session.execution_admission import (
     ExecutionReservation,
@@ -24,7 +25,7 @@ from loushang.harness.session.execution_scope import (
     SessionExecutionScope,
 )
 from loushang.harnesswork.event_log import JsonlEventLogBackend
-from loushang.harnesswork.goal import GoalError, GoalHeader
+from loushang.harnesswork.goal import GoalError, GoalHeader, GoalState
 from loushang.harnesswork.goal.contracts import (
     GoalAcceptancePolicy,
     GoalAssessment,
@@ -318,9 +319,14 @@ class _GoalScopeSession(Protocol):
 
     def attach_execution_scope(self, scope: SessionExecutionScope) -> None: ...
 
+    def clear_queue(self) -> dict[str, list[str]]: ...
+
+
+_GoalResultT = TypeVar("_GoalResultT")
+
 
 class _SessionGoalLifetime:
-    """Fixed Goal dependency retirement on the original Product facade instance.
+    """Keep Goal admission, Work commands and retirement with the Session.
 
     SessionExecutionScope retains invocation/outer-close Tasks and stages; this
     base retains the concrete Goal dependency progress for failed construction,
@@ -329,10 +335,12 @@ class _SessionGoalLifetime:
     """
 
     _goal_close_task_name: ClassVar[str]
+    _goal_queued_input_phase: ClassVar[str]
     _session: _GoalScopeSession
     _sdk: object | None
     _work: WorkRuntime
     _session_work: SessionWorkRuntime | None
+    _policy: GoalAcceptancePolicy
 
     def __init__(self) -> None:
         self._store: JsonlGoalRecordStore | None = None
@@ -356,6 +364,20 @@ class _SessionGoalLifetime:
     async def _dispose_goal_runtime(self) -> None:
         raise NotImplementedError
 
+    @asynccontextmanager
+    async def _guard_goal_construction(
+        self, error_type: Callable[[Self, BaseException], BaseException]
+    ) -> AsyncIterator[None]:
+        """Keep the failed owner reachable if unpublished cleanup also fails."""
+        try:
+            yield
+        except BaseException as error:
+            try:
+                await self.close()
+            except BaseException:
+                raise error_type(self, error) from error
+            raise
+
     def _attach_scope(self) -> None:
         if self._scope is not None:
             return
@@ -373,20 +395,26 @@ class _SessionGoalLifetime:
         self._session.attach_execution_scope(scope)
         self._scope = scope
 
-    async def _initialize_attached_goal(self, initialize: Callable[[], Awaitable[None]]) -> None:
-        """Keep the borrowed Session current until its Goal assembly is ready."""
+    async def _admit_goal_candidate(
+        self,
+        prepare: Callable[[], Awaitable[None]],
+        *,
+        publish: Callable[[], _GoalResultT],
+    ) -> _GoalResultT:
+        """Run preparation and publish only while the borrowed Session is current."""
         assert self._scope is not None
 
-        async def bind() -> None:
+        async def bind() -> _GoalResultT:
             admission = self._session.runtime.execution_admission
             reservation = admission.reserve_candidate()
             try:
-                await initialize()
+                await prepare()
                 admission.validate_reservation(reservation, require_operation=False)
+                return publish()
             finally:
                 reservation.release()
 
-        await self._scope.invoke(bind)
+        return await self._scope.invoke(bind)
 
     def _prepare_goal_work(
         self, path: Path, *, profile: SessionWorkProfile, ordinary_session: bool,
@@ -424,7 +452,6 @@ class _SessionGoalLifetime:
         self, header: GoalHeader, *, next_work: NextWorkPolicy,
         acceptance: GoalAcceptancePolicy,
         binding: Callable[[WorkCandidate, ExecutionReservation], WorkExecutionBinding],
-        allow_queued_input: Callable[[WorkCandidate], bool],
     ) -> None:
         assert self._scope is not None and self._session_work is not None and self._store is not None
         runtime = self._session.runtime
@@ -433,7 +460,9 @@ class _SessionGoalLifetime:
             work=self._session_work, next_work=next_work, acceptance=acceptance,
             binding=binding,
             release_configuration=runtime.execution_configuration.release_execution,
-            allow_queued_input=allow_queued_input,
+            allow_queued_input=lambda candidate: (
+                candidate.source.get("phase") == self._goal_queued_input_phase
+            ),
             recording_policy=WorkRecordingPolicy(require_persistence=True),
         )
         self._coordinator = coordinator
@@ -441,6 +470,93 @@ class _SessionGoalLifetime:
             coordinator=coordinator, header=header, store=self._store, work=self._work,
             next_work=coordinator, acceptance=coordinator,
         )
+
+    @property
+    def controller(self) -> GoalController:
+        if self._core is None:
+            raise GoalError("Goal not open")
+        return self._core
+
+    def _open_for_commands(self) -> None:
+        raise NotImplementedError
+
+    def _current_execution(self):
+        if self._coordinator is None:
+            raise GoalError("Goal Session binding is not initialized")
+        return self._coordinator.current_execution()
+
+    async def advance(self, goal_id: str, *, command_id: str, revision: int, epoch: int):
+        self._open_for_commands()
+        assert self._coordinator is not None
+        try:
+            return await self.controller.advance(
+                goal_id, command_id=command_id, revision=revision, epoch=epoch
+            )
+        finally:
+            # Discard unsubmitted preparations. Work owns accepted bindings.
+            for operation_id in tuple(self._prepared):
+                if self._work.get_run_for_operation(operation_id) is None:
+                    self._prepared.pop(operation_id, None)
+
+    async def _observe_goal(
+        self,
+        goal_id: str,
+        *,
+        closing: Callable[[GoalState], _GoalResultT],
+        project: Callable[[GoalState, GoalAssessment, GoalFacts], _GoalResultT],
+    ) -> _GoalResultT:
+        core = self.controller
+        state = core.query(goal_id)
+        if self._closing or self._closed or core.fenced:
+            return closing(state)
+
+        async def assess() -> _GoalResultT:
+            facts = core.facts()
+            assessment = await self._policy.assess(
+                GoalBasis(core.header, state, core.history.sequence), facts
+            )
+            return project(state, assessment, facts)
+
+        return await self._observations.invoke(assess)
+
+    def steer(self, goal_id: str, text: str, *, images=None) -> None:
+        self._input(goal_id, "steer", text, images)
+
+    def follow_up(self, goal_id: str, text: str, *, images=None) -> None:
+        self._input(goal_id, "follow_up", text, images)
+
+    def _require_direct_goal_input(self) -> None:
+        self._open_for_commands()
+        if self._delegation is not None:
+            raise GoalError("direct input unsupported for delegated Goal")
+
+    def clear_queue(self):
+        self._require_direct_goal_input()
+        return self._session.clear_queue()
+
+    def _input(self, goal_id: str, method: str, text: str, images) -> None:
+        self._require_direct_goal_input()
+        core = self.controller
+        state = core.query(goal_id)
+        batch = next(
+            (
+                item for item in reversed(core.history.batches)
+                if item.goal_id == goal_id and not item.not_submitted
+            ),
+            None,
+        )
+        run = self._work.get_run_for_operation(batch.operation_id) if batch else None
+        if (
+            state.status != "active"
+            or batch is None
+            or batch.source.get("phase") != self._goal_queued_input_phase
+            or run is None
+            or run.status != "running"
+        ):
+            raise GoalError(
+                f"execution input unavailable outside running {self._goal_queued_input_phase}"
+            )
+        getattr(self._session, method)(text, images=images)
 
     def _begin_close(self) -> None:
         self._closing = True
