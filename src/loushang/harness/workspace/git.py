@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import subprocess
-from collections.abc import Callable
+import tempfile
+import time
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -25,6 +29,14 @@ class GitPaths:
 
 
 CommandRunner = Callable[..., CommandResult]
+
+
+def iter_git_numstat(output: str) -> Iterator[tuple[str, str, str] | None]:
+    """Parse NUL-delimited, no-rename rows and expose malformed records."""
+    for row in output.split("\0"):
+        if row:
+            fields = row.split("\t", 2)
+            yield (fields[0], fields[1], fields[2]) if len(fields) == 3 else None
 
 
 def get_git_branch(
@@ -292,13 +304,116 @@ def observe_git_inventory(root: Path) -> dict[str, str]:
     return result
 
 
+def read_workspace_preview_text(path: Path, limit: int = 64 * 1024) -> str:
+    """Read a bounded regular text file for read-only workspace inspection."""
+    try:
+        if path.is_symlink() or not path.is_file():
+            return ""
+        with path.open("rb") as file:
+            data = file.read(limit + 1)
+        return data.decode("utf-8") if len(data) <= limit and b"\0" not in data else ""
+    except (OSError, UnicodeError):
+        return ""
+
+
+def _git(root: Path, deadline: float, *args: str) -> str | None:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return None
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    try:
+        with tempfile.TemporaryFile() as output:
+            subprocess.run(
+                ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", str(root), *args],
+                stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.DEVNULL,
+                timeout=min(3, remaining), check=True, env=env,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            output.seek(0)
+            data = output.read(256 * 1024 + 1)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return data.decode("utf-8", errors="replace") if len(data) <= 256 * 1024 else None
+
+
+def inspect_git_workspace(root: Path) -> dict[str, Any]:
+    """Read bounded staged, unstaged and untracked changes in an admitted workspace."""
+    report: dict[str, Any] = {"git": None, "changes": [], "limited": False}
+    deadline = time.monotonic() + 5
+
+    def git_branch_runner(_command: str, args: tuple[str, ...], *, cwd: Path) -> CommandResult:
+        result = _git(cwd, deadline, *args)
+        return CommandResult(result is not None, result or "")
+
+    try:
+        location = find_git_paths(root)
+        if location is None:
+            return report
+        branch = get_git_branch(root, runner=git_branch_runner)
+    except (OSError, UnicodeError, RuntimeError):
+        report["limited"] = True
+        return report
+    report["git"] = {
+        "root": str(location.repo_dir)[:4096],
+        "branch": (branch or "")[:512] if branch != "detached" else "",
+        "commit": (_git(root, deadline, "rev-parse", "--verify", "HEAD") or "").strip()[:64],
+        "worktree": location.repo_dir.name[:256] if location.head_path.parent != location.common_git_dir else "",
+    }
+    for kind, args in (("staged", ("--cached",)), ("unstaged", ())):
+        stats = _git(root, deadline, "diff", *args, "--no-ext-diff", "--no-textconv", "--no-renames", "--relative", "--numstat", "-z", "--", ".")
+        if stats is None:
+            report["limited"] = True
+            continue
+        for row in iter_git_numstat(stats):
+            if row is None:
+                report["limited"] = True
+                continue
+            added, removed, path = row
+            _add_change(report, path, kind, added, removed)
+        diff = _git(root, deadline, "diff", *args, "--no-ext-diff", "--no-textconv",
+                    "--no-renames", "--relative", "--no-color", "--", ".")
+        if diff is None:
+            report["limited"] = True
+        elif diff:
+            report[kind + "Diff"] = diff.encode()[:4500].decode(errors="ignore")
+            report["limited"] |= len(diff.encode()) > 4500
+    untracked = _git(root, deadline, "ls-files", "--others", "--exclude-standard", "-z", "--", ".")
+    if untracked is None:
+        report["limited"] = True
+    for path in (untracked or "").split("\0"):
+        if not path:
+            continue
+        if len(report["changes"]) >= 60:
+            report["limited"] = True
+            break
+        candidate = root / path
+        try:
+            text = read_workspace_preview_text(candidate) if candidate.resolve().is_relative_to(root) else ""
+        except (OSError, RuntimeError):
+            text = ""
+        _add_change(report, path, "untracked", str(len(text.splitlines())) if text else "-", "0")
+    return report
+
+
+def _add_change(report: dict[str, Any], path: str, kind: str, added: str, removed: str) -> None:
+    if len(report["changes"]) >= 60 or len(json.dumps(path, ensure_ascii=False).encode()) > 320:
+        report["limited"] = True
+        return
+    report["changes"].append({"path": path, "kind": kind,
+                              "added": int(added) if added.isdecimal() else None,
+                              "removed": int(removed) if removed.isdecimal() else None})
+
+
 __all__ = [
     "CommandResult",
     "GitPaths",
     "find_git_paths",
     "get_git_branch",
     "git_workspace_access_roots",
+    "inspect_git_workspace",
     "list_git_worktree_paths",
     "observe_git_inventory",
     "observe_workspace_inventory",
+    "read_workspace_preview_text",
 ]

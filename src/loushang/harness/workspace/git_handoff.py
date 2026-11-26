@@ -21,7 +21,7 @@ from uuid import uuid4
 from loushang.harness.journal import journal_file_lock
 
 from .exec import ExecLaunchError, ExecRequest, ExecResult, ExecService
-from .git import GitPaths, find_git_paths, list_git_worktree_paths
+from .git import GitPaths, find_git_paths, iter_git_numstat, list_git_worktree_paths
 
 GitWorkspaceStatus = Literal[
     "allocating",
@@ -1143,13 +1143,10 @@ def _validate_touched_paths(
 
 def _parse_numstat_paths(output: str) -> tuple[str, ...]:
     paths: list[str] = []
-    for row in output.split("\0"):
-        if not row:
-            continue
-        fields = row.split("\t", 2)
-        if len(fields) != 3 or not fields[2]:
+    for row in iter_git_numstat(output):
+        if row is None or not row[2]:
             raise GitWorkspaceError("artifact patch path summary is invalid")
-        paths.append(fields[2])
+        paths.append(row[2])
     return tuple(paths)
 
 

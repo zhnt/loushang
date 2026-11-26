@@ -3,50 +3,19 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import subprocess
-import tempfile
-import time
 import tomllib
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
 from loushang.ai.types import ToolResultMessage
-from loushang.harness.workspace.git import CommandResult, find_git_paths, get_git_branch
-
-
-def _text(path: Path, limit: int = 64 * 1024) -> str:
-    try:
-        if path.is_symlink() or not path.is_file():
-            return ""
-        with path.open("rb") as file:
-            data = file.read(limit + 1)
-        return data.decode("utf-8") if len(data) <= limit and b"\0" not in data else ""
-    except (OSError, UnicodeError):
-        return ""
-
-
-def _git(root: Path, deadline: float, *args: str) -> str | None:
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
-        return None
-    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    try:
-        with tempfile.TemporaryFile() as output:
-            subprocess.run(
-                ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", str(root), *args],
-                stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.DEVNULL,
-                timeout=min(3, remaining), check=True, env=env,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
-            output.seek(0)
-            data = output.read(256 * 1024 + 1)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return data.decode("utf-8", errors="replace") if len(data) <= 256 * 1024 else None
+from loushang.harness.workspace.git import (
+    inspect_git_workspace,
+)
+from loushang.harness.workspace.git import (
+    read_workspace_preview_text as _text,
+)
 
 
 def _toolchains(root: Path) -> list[dict[str, str]]:
@@ -87,73 +56,7 @@ def _toolchains(root: Path) -> list[dict[str, str]]:
 
 
 def inspect_workspace(root: Path) -> dict[str, Any]:
-    report: dict[str, Any] = {"toolchains": _toolchains(root), "git": None, "changes": [], "limited": False}
-    deadline = time.monotonic() + 5
-
-    def git_branch_runner(_command: str, args: tuple[str, ...], *, cwd: Path) -> CommandResult:
-        result = _git(cwd, deadline, *args)
-        return CommandResult(result is not None, result or "")
-
-    try:
-        location = find_git_paths(root)
-        if location is None:
-            return report
-        branch = get_git_branch(root, runner=git_branch_runner)
-    except (OSError, UnicodeError, RuntimeError):
-        report["limited"] = True
-        return report
-    report["git"] = {
-        "root": str(location.repo_dir)[:4096],
-        "branch": (branch or "")[:512] if branch != "detached" else "",
-        "commit": (_git(root, deadline, "rev-parse", "--verify", "HEAD") or "").strip()[:64],
-        "worktree": location.repo_dir.name[:256] if location.head_path.parent != location.common_git_dir else "",
-    }
-    for kind, args in (("staged", ("--cached",)), ("unstaged", ())):
-        stats = _git(root, deadline, "diff", *args, "--no-ext-diff", "--no-textconv", "--no-renames", "--relative", "--numstat", "-z", "--", ".")
-        if stats is None:
-            report["limited"] = True
-            continue
-        for row in stats.split("\0"):
-            if not row:
-                continue
-            fields = row.split("\t", 2)
-            if len(fields) != 3:
-                report["limited"] = True
-                continue
-            added, removed, path = fields
-            _add_change(report, path, kind, added, removed)
-        diff = _git(root, deadline, "diff", *args, "--no-ext-diff", "--no-textconv",
-                    "--no-renames", "--relative", "--no-color", "--", ".")
-        if diff is None:
-            report["limited"] = True
-        elif diff:
-            report[kind + "Diff"] = diff.encode()[:4500].decode(errors="ignore")
-            report["limited"] |= len(diff.encode()) > 4500
-    untracked = _git(root, deadline, "ls-files", "--others", "--exclude-standard", "-z", "--", ".")
-    if untracked is None:
-        report["limited"] = True
-    for path in (untracked or "").split("\0"):
-        if not path:
-            continue
-        if len(report["changes"]) >= 60:
-            report["limited"] = True
-            break
-        candidate = root / path
-        try:
-            text = _text(candidate) if candidate.resolve().is_relative_to(root) else ""
-        except (OSError, RuntimeError):
-            text = ""
-        _add_change(report, path, "untracked", str(len(text.splitlines())) if text else "-", "0")
-    return report
-
-
-def _add_change(report: dict[str, Any], path: str, kind: str, added: str, removed: str) -> None:
-    if len(report["changes"]) >= 60 or len(json.dumps(path, ensure_ascii=False).encode()) > 320:
-        report["limited"] = True
-        return
-    report["changes"].append({"path": path, "kind": kind,
-                              "added": int(added) if added.isdecimal() else None,
-                              "removed": int(removed) if removed.isdecimal() else None})
+    return {"toolchains": _toolchains(root), **inspect_git_workspace(root)}
 
 
 def inspect_session_changes(root: Path, messages: Iterable[object]) -> dict[str, object]:
