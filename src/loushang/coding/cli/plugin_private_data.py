@@ -24,6 +24,9 @@ from loushang.coding.package.private_data_backup_expiry import (
 from loushang.coding.package.private_data_backup_expiry_journal import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
 )
+from loushang.coding.package.private_data_backup_expiry_records import (
+    require_expiry_plan_installation,
+)
 from loushang.coding.package.private_data_backup_sdk import (
     open_coding_arch_private_data_backup_client,
 )
@@ -57,7 +60,7 @@ from loushang.harness.cli.package_lifecycle import (
     run_private_data_restore_confirmation,
 )
 from loushang.harness.package_product._private_data_custody import (
-    hold_private_data_product,
+    hold_posix_private_data_product,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -67,9 +70,6 @@ from loushang.harness.plugin_management.private_data_confirmation import (
 )
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionCoordinator,
-)
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
 )
 
 _POLICY_REVISION = "coding-arch-private-data-cli:1"
@@ -128,9 +128,8 @@ def _run_posix_product_action(
     layout: CodingPluginLifecycleStateLayout,
     args: argparse.Namespace,
 ) -> dict[str, object]:
-    application = _open_installed_product(layout, workspace=workspace)
-    with hold_private_data_product(
-        application, PosixLocalWheelProductSessionOwner, PackageProductPosixFencedRuntimeOwner,
+    with hold_posix_private_data_product(
+        _open_installed_product(layout, workspace=workspace),
         error="Coding private-data Product owner is unsupported",
     ) as product:
         if args.action == "restore":
@@ -149,8 +148,7 @@ def _run_posix_product_action(
         if args.action in {"backup-expiry-confirm", "backup-expire"}:
             key = coding_arch_workspace_installation_key(layout.scope_id)
             expiry_plan = _read_expiry_plan(Path(args.plan_file))
-            if expiry_plan.installation_key != key:
-                raise ValueError("Coding Arch backup expiry plan is foreign")
+            require_expiry_plan_installation(expiry_plan, key)
             expiry_owner = CodingArchPrivateDataBackupExpiryOwner(layout, product)
             return _run_expiry_command(
                 args, expiry_plan, confirm=expiry_owner.confirm, expire=expiry_owner.expire,

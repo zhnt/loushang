@@ -34,6 +34,9 @@ from loushang.coding.package.private_data_backup_expiry_journal import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
     CodingArchPrivateDataBackupExpiryReceiptV1,
 )
+from loushang.coding.package.private_data_backup_expiry_records import (
+    require_expiry_plan_installation,
+)
 from loushang.coding.package.private_data_read_owner import (
     CodingArchPrivateDataReadOwner,
 )
@@ -45,18 +48,14 @@ from loushang.coding.package.private_data_restore import (
 from loushang.coding.package.private_data_restore_confirmation import (
     CodingArchPrivateDataRestoreConfirmationV1,
 )
-from loushang.coding.package.product_runtime import (
-    CodingFencedProductApplicationOwner,
-    _open_installed_product,
-)
+from loushang.coding.package.product_runtime import _open_installed_product
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
     matches_coding_workspace_layout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.package_product._application_runtime import handoff_product_open
 from loushang.harness.package_product._private_data_custody import (
-    hold_private_data_product,
+    hold_posix_private_data_product,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -178,7 +177,7 @@ class CodingArchPrivateDataBackupClientV1:
     ) -> CodingArchPrivateDataBackupExpiryConfirmationV1:
         """Record a separate local-operator acceptance of one current plan."""
 
-        self._require_expiry_plan(plan)
+        require_expiry_plan_installation(plan, self.installation_key)
         with self._product() as product:
             return CodingArchPrivateDataBackupExpiryOwner(self.layout, product).confirm(
                 plan,
@@ -193,18 +192,11 @@ class CodingArchPrivateDataBackupClientV1:
     ) -> CodingArchPrivateDataBackupExpiryReceiptV1:
         """Expire only one independently confirmed archive with durable replay."""
 
-        self._require_expiry_plan(plan)
+        require_expiry_plan_installation(plan, self.installation_key)
         with self._product() as product:
             return CodingArchPrivateDataBackupExpiryOwner(self.layout, product).expire(
                 plan, confirmation
             )
-
-    def _require_expiry_plan(self, plan: CodingArchPrivateDataBackupExpiryPlanV1) -> None:
-        if (
-            not isinstance(plan, CodingArchPrivateDataBackupExpiryPlanV1)
-            or plan.installation_key != self.installation_key
-        ):
-            raise ValueError("Coding Arch backup expiry plan is foreign")
 
     def status(self) -> PluginBackupRetentionRecordV1:
         """Read the backup owner's typed status without changing retention."""
@@ -223,16 +215,6 @@ class CodingArchPrivateDataBackupClientV1:
                 raise ValueError("Coding Arch backup status changed Installation")
             self._assert_workspace_identity()
             return record
-
-    def _open_application(self) -> CodingFencedProductApplicationOwner:
-        self._assert_workspace_identity()
-        _require_backup_product_route(self.layout)
-        application = _open_installed_product(self.layout, workspace=self.workspace)
-        with handoff_product_open(
-            application, cleanup_note="Coding Arch backup Product cleanup also failed"
-        ):
-            self._assert_workspace_identity()
-        return application
 
     def _assert_workspace_identity(self) -> None:
         assert_workspace_directory_identity(
@@ -261,11 +243,13 @@ class CodingArchPrivateDataBackupClientV1:
 
     @contextmanager
     def _product(self) -> Iterator[PosixLocalWheelProductSessionOwner]:
-        with hold_private_data_product(
-            self._open_application(),
-            PosixLocalWheelProductSessionOwner,
-            PackageProductPosixFencedRuntimeOwner,
+        self._assert_workspace_identity()
+        _require_backup_product_route(self.layout)
+        with hold_posix_private_data_product(
+            _open_installed_product(self.layout, workspace=self.workspace),
             error="Coding Arch backup Product owner is unsupported",
+            check_opened=self._assert_workspace_identity,
+            cleanup_note="Coding Arch backup Product cleanup also failed",
         ) as product:
             yield product
 

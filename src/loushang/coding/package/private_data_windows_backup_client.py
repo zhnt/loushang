@@ -52,6 +52,7 @@ from .private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
     CodingArchPrivateDataBackupExpiryPlanV1,
     CodingArchPrivateDataBackupExpiryReceiptV1,
+    require_expiry_plan_installation,
 )
 from .private_data_backup_records import CodingArchPrivateDataBackupReceiptV1
 from .private_data_restore_confirmation import (
@@ -220,7 +221,7 @@ class CodingWindowsArchBackupCandidateClientV1:
     ) -> CodingArchPrivateDataBackupExpiryConfirmationV1:
         """Record separate operator acceptance of the exact current archive."""
 
-        self._require_expiry_plan(plan)
+        require_expiry_plan_installation(plan, self.installation_key, label="Windows Coding Arch")
         with self._owner(CodingWindowsArchPrivateDataBackupExpiryOwner) as owner:
             return owner.confirm(plan, actor_id=actor_id, policy_revision=policy_revision)
 
@@ -231,18 +232,9 @@ class CodingWindowsArchBackupCandidateClientV1:
     ) -> CodingArchPrivateDataBackupExpiryReceiptV1:
         """Resume or complete one independently confirmed archive expiry."""
 
-        self._require_expiry_plan(plan)
+        require_expiry_plan_installation(plan, self.installation_key, label="Windows Coding Arch")
         with self._owner(CodingWindowsArchPrivateDataBackupExpiryOwner) as owner:
             return owner.expire(plan, confirmation)
-
-    def _require_expiry_plan(
-        self, plan: CodingArchPrivateDataBackupExpiryPlanV1
-    ) -> None:
-        if (
-            not isinstance(plan, CodingArchPrivateDataBackupExpiryPlanV1)
-            or plan.installation_key != self.installation_key
-        ):
-            raise ValueError("Windows Coding Arch backup expiry plan is foreign")
 
     def _require_deletion_command(
         self,

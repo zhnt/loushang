@@ -14,6 +14,7 @@ from loushang.harness.plugin_management._private_data_expiry import (
 from loushang.harness.plugin_management._private_data_records import (
     PRIVATE_DATA_INSTALLATION_KEY_FIELD,
 )
+from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .private_data_backup_records import _PLUGIN_ID, _RECEIPT_PREFIX
 
@@ -48,6 +49,16 @@ class CodingArchPrivateDataBackupExpiryReceiptV1(PrivateDataBackupExpiryReceiptW
     _receipt_prefix = "arch-backup-expiry:"
     _receipt_domain = b"loushang.coding-arch-backup-expiry-receipt/v1\0"
     _invalid_fields = "Coding Arch backup expiry receipt fields are invalid"
+
+
+def require_expiry_plan_installation(
+    plan: object, key: PluginInstallationKeyV1, *, label: str = "Coding Arch"
+) -> None:
+    if (
+        not isinstance(plan, CodingArchPrivateDataBackupExpiryPlanV1)
+        or plan.installation_key != key
+    ):
+        raise ValueError(f"{label} backup expiry plan is foreign")
 
 
 def require_expiry_acceptance(

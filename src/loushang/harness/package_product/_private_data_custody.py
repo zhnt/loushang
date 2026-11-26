@@ -13,13 +13,16 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 )
 from loushang.harness.workspace.paths import assert_workspace_directory_identity
 
-from ._application_runtime import private_product_state_identity
+from ._application_runtime import handoff_product_open, private_product_state_identity
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
     open_read_only_fenced_product,
     windows_fenced_runtime_quiescence,
 )
-from .product_local_wheel_runtime import bind_read_only_product_desired_state
+from .product_local_wheel_runtime import (
+    PosixLocalWheelProductSessionOwner,
+    bind_read_only_product_desired_state,
+)
 
 if TYPE_CHECKING:
     from loushang.harness.plugin_management.ledger import (
@@ -32,10 +35,7 @@ if TYPE_CHECKING:
 
     from ._application_runtime import FencedOrdinaryProductApplication
     from ._legacy_runtime import _FencedRuntime
-    from .product_local_wheel_runtime import (
-        PosixLocalWheelProductSessionOwner,
-        WindowsLocalWheelProductSessionOwner,
-    )
+    from .product_local_wheel_runtime import WindowsLocalWheelProductSessionOwner
 
 
 NativeProductT = TypeVar(
@@ -51,8 +51,13 @@ def hold_private_data_product(
     epoch_type: type[_FencedRuntime],
     *,
     error: str,
+    check_opened: Callable[[], None] | None = None,
+    cleanup_note: str = "Private-data Product cleanup also failed",
 ) -> Iterator[NativeProductT]:
-    """Close the Product application after the operation or failed binding."""
+    """Recheck admission before transferring the Product to the operation."""
+    if check_opened is not None:
+        with handoff_product_open(application, cleanup_note=cleanup_note):
+            check_opened()
     with closing(application):
         product = application.runtime_owner.product_owner
         if not isinstance(product, product_type) or not isinstance(
@@ -60,6 +65,13 @@ def hold_private_data_product(
         ):
             raise ValueError(error)
         yield product
+
+
+hold_posix_private_data_product = partial(
+    hold_private_data_product,
+    product_type=PosixLocalWheelProductSessionOwner,
+    epoch_type=PackageProductPosixFencedRuntimeOwner,
+)
 
 
 @contextmanager

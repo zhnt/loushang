@@ -633,7 +633,13 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 ### Package 的 2,000 行优先目标
 
-当前 188 个 Python 文件共 19,737 行，距上限还需净减 17,737 行。按原清单分组，Worker 110 个文件共 8,985 行，旧版切换 33 个文件共 3,902 行，私有数据 30 个文件共 4,015 行，其余 15 个共 2,835 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+当前 188 个 Python 文件共 19,724 行，距上限还需净减 17,724 行。按原清单分组，Worker 110 个文件共 8,985 行，旧版切换 33 个文件共 3,902 行，私有数据 30 个文件共 4,002 行，其余 15 个共 2,835 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+
+POSIX 私有数据 CLI 与 SDK 共享已有 Harness Product 保管组件的原生类型绑定和关闭。SDK 的打开后工作区复核由同一组件负责失败交接，保留原始异常和关闭失败说明。CLI 仍在打开后解析命令输入。POSIX 与 Windows SDK 及 POSIX CLI 共用 Arch 到期计划的 Installation 校验，各入口沿原来的时机拒绝不匹配的计划。
+
+相对 `19da64420`，Package 净减 13 行，Coding 整体净减 15 行，Harness 净增 12 行，Hosting 和其他生产 Python 持平，系统净减 3 行至 656,582 行。测试源码行数持平。
+
+Linux 定向回归通过 49 项，包含 CLI 提交、SDK 工作区置换、只读拒绝和旧记录冻结样本。18 组 Product 交接观察保持校验顺序、首个错误、关闭次数及失败说明。Windows CLI 在 Linux 上覆盖入口路由，原生 Windows 与 macOS 待验证。
 
 普通 Session 经实际回执 owner 使用现有 Harness 载荷保管的规划、物化和请求绑定。两平台退出四次导入期的载荷方法装配和 Session 重复传入的规划函数。Windows 准备以同一载荷 owner 发布意图，直接创建既有 Provisioning 状态对象。意图和 Provisioning 复用同一回执身份校验，各自保留阶段、凭据及失败检查。
 
