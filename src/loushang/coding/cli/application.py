@@ -558,53 +558,32 @@ async def run_cli(
             stdout=stdout or sys.stdout,
             stderr=resolved_stderr,
         )
-    apphost_argv = extract_apphost_argv(raw_argv)
-    if apphost_argv is not None:
-        return await apphost_runner(
-            apphost_argv,
+    no_options: dict[str, object] = {}
+    service_options = {"services": services, "build_services": build_default_services}
+    root_commands = (
+        (extract_apphost_argv, apphost_runner, False, no_options),
+        (extract_machine_resource_argv, machine_resource_runner, False, no_options),
+        (extract_workspace_argv, workspace_runner, True, no_options),
+        (extract_lsp_argv, lsp_runner, True, service_options),
+        (
+            extract_multiagent_argv,
+            multiagent_runner,
+            True,
+            {**service_options, "build_tool_registry": build_builtin_tool_registry},
+        ),
+    )
+    for extract, runner, use_stdin, options in root_commands:
+        command_argv = extract(raw_argv)
+        if command_argv is None:
+            continue
+        input_stream = {"stdin": stdin or sys.stdin} if use_stdin else {}
+        return await runner(
+            command_argv,
+            **input_stream,
             stdout=stdout or sys.stdout,
             stderr=resolved_stderr,
             cwd=cwd,
-        )
-    machine_resource_argv = extract_machine_resource_argv(raw_argv)
-    if machine_resource_argv is not None:
-        return await machine_resource_runner(
-            machine_resource_argv,
-            stdout=stdout or sys.stdout,
-            stderr=resolved_stderr,
-            cwd=cwd,
-        )
-    workspace_argv = extract_workspace_argv(raw_argv)
-    if workspace_argv is not None:
-        return await workspace_runner(
-            workspace_argv,
-            stdin=stdin or sys.stdin,
-            stdout=stdout or sys.stdout,
-            stderr=resolved_stderr,
-            cwd=cwd,
-        )
-    lsp_argv = extract_lsp_argv(raw_argv)
-    if lsp_argv is not None:
-        return await lsp_runner(
-            lsp_argv,
-            stdin=stdin or sys.stdin,
-            stdout=stdout or sys.stdout,
-            stderr=resolved_stderr,
-            cwd=cwd,
-            services=services,
-            build_services=build_default_services,
-        )
-    multiagent_argv = extract_multiagent_argv(raw_argv)
-    if multiagent_argv is not None:
-        return await multiagent_runner(
-            multiagent_argv,
-            stdin=stdin or sys.stdin,
-            stdout=stdout or sys.stdout,
-            stderr=resolved_stderr,
-            cwd=cwd,
-            services=services,
-            build_services=build_default_services,
-            build_tool_registry=build_builtin_tool_registry,
+            **options,
         )
     host_lifecycle = ProductHostLifecycle.resolve(
         stdin=stdin,
