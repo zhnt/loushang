@@ -36,7 +36,7 @@ from loushang.harness.package_product._application_runtime import (
     bind_fenced_product_session_owner,
     capture_fenced_posix_source,
     fenced_source_catalog_scope,
-    handoff_product_open,
+    open_fenced_product_application,
     open_fenced_product_management_state,
     require_current_product_admission,
 )
@@ -521,27 +521,21 @@ def open_coding_fenced_product_application_owner(
     if os.name == "nt" and not windows_candidate:
         raise RuntimeError("Coding Windows Product Session route is not yet admitted")
     epoch = resolve_coding_package_epoch_layout(lifecycle)
-    _require_current_coding_product_admission(require_current_admission)
-    epoch_runtime = open_native_fenced_product_epoch(**epoch.fenced_runtime_open_kwargs())
-    with handoff_product_open(
-        epoch_runtime, cleanup_note="Coding Product epoch cleanup also failed"
-    ):
-        state = open_coding_package_product_state(
-            lifecycle,
-            epoch_runtime,
+    return open_fenced_product_application(
+        open_epoch=lambda: open_native_fenced_product_epoch(**epoch.fenced_runtime_open_kwargs()),
+        open_state=partial(
+            open_coding_package_product_state, lifecycle,
             require_current_admission=require_current_admission,
-        )
-        _require_current_coding_product_admission(require_current_admission)
-        runtime_owner = open_coding_builtin_product_runtime_owner(
-            lifecycle,
-            epoch_runtime,
-            state,
-            workspace=workspace,
-            runtime_version=runtime_version,
-            runtime_protocol_epoch=runtime_protocol_epoch,
-            worker_candidates=worker_candidates,
-        )
-        return CodingFencedProductApplicationOwner(epoch_runtime, runtime_owner)
+        ),
+        bind_runtime=partial(
+            open_coding_builtin_product_runtime_owner, lifecycle,
+            workspace=workspace, runtime_version=runtime_version,
+            runtime_protocol_epoch=runtime_protocol_epoch, worker_candidates=worker_candidates,
+        ),
+        bind_application=CodingFencedProductApplicationOwner,
+        check_admission=partial(_require_current_coding_product_admission, require_current_admission),
+        product_label="Coding",
+    )
 
 
 def _open_installed_product(

@@ -161,6 +161,14 @@ Harness Resources 的现有制品 owner 负责以固定清单构建 Wheel、执�
 
 Linux 的既有回归 110 项通过、3 项跳过、15 项按原选择器排除，涵盖实际内置 Wheel、只读检查、外部来源、首次启动、旧版采用和重放。90 组基线对照的 Wheel 字节摘要、绑定、错误优先级及 POSIX 文件操作和清理顺序一致。Ruff、mypy、依赖事实及文档检查通过。原生 Windows 与 macOS 未执行。
 
+### 已围栏 Product 的应用交接
+
+Harness Package Product 负责从当前准入、原生 Epoch 打开、产品状态绑定与二次准入，到应用所有权交接。状态或应用绑定失败时，沿用原保管范围释放 Epoch，并在关闭也失败时保留原异常和清理说明。SDK、普通 Session 和 CLI 继续调用同一入口。Coding 提供显式 Windows 和 Worker 准入、布局、状态与运行时绑定。两平台的 Worker 来源目录和捕获参数有各自的原生约束，目录合并原型的增量超过复用收益，现有来源实现保持原样。
+
+相对 `c74a3c7da`，Coding 减少 6 行至 76,253，Harness 增加 22 行至 403,900。Hosting 和其他生产 Python 分别为 14,577 与 162,754 行，行数持平。系统增加 16 行至 657,484，新增行数包含通用交接的类型合同。测试源码行数差值为 0。
+
+Linux 上 55 项既有回归通过，覆盖 Runtime Resume、SDK 修复、旧产品策略重开和首次快照。75 组父提交对照保持准入、打开、绑定、关闭及故障次序。Ruff、mypy、包级依赖事实与文档检查通过。原生 Windows 与 macOS 待验证。
+
 ### Goal 计划候选与 Session 证据
 
 Calculator、Repository 和交互任务共用 HarnessWork 的计划准备与回读。现有计划集成冻结当前依据、工作区库存、预算和已有证据，再绑定原 Session、Transcript 交接和待执行 Work。三个产品入口共用同一个执行作用域构造，实际执行、取消和回复捕获继续由既有 Work owner 完成。Coding 保留要求和动作语义、提示词、工具准入、公开兼容类型及历史制品格式。

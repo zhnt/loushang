@@ -1048,6 +1048,8 @@ _ApplicationT = TypeVar("_ApplicationT", bound=_FencedProductApplication)
 _FencedRuntimeT = TypeVar("_FencedRuntimeT", bound=_FencedRuntime)
 _ReceiptT = TypeVar("_ReceiptT")
 _SettingsT = TypeVar("_SettingsT")
+_ApplicationStateT = TypeVar("_ApplicationStateT")
+_ApplicationRuntimeT = TypeVar("_ApplicationRuntimeT")
 
 
 class _Closeable(Protocol):
@@ -1065,6 +1067,26 @@ def handoff_product_open(owner: _Closeable, *, cleanup_note: str) -> Iterator[No
         except BaseException:
             error.add_note(cleanup_note)
         raise
+
+
+def open_fenced_product_application(
+    *,
+    open_epoch: Callable[[], _FencedRuntime],
+    open_state: Callable[[_FencedRuntime], _ApplicationStateT],
+    bind_runtime: Callable[[_FencedRuntime, _ApplicationStateT], _ApplicationRuntimeT],
+    bind_application: Callable[[_FencedRuntime, _ApplicationRuntimeT], _ApplicationT],
+    check_admission: Callable[[], None],
+    product_label: str,
+) -> _ApplicationT:
+    """Admit an epoch and publish its application only after runtime binding."""
+    check_admission()
+    epoch = open_epoch()
+    with handoff_product_open(
+        epoch, cleanup_note=f"{product_label} Product epoch cleanup also failed"
+    ):
+        state = open_state(epoch)
+        check_admission()
+        return bind_application(epoch, bind_runtime(epoch, state))
 
 
 @contextmanager
