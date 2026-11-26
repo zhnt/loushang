@@ -48,6 +48,7 @@ from loushang.harness.package_product._selected_plugin_revisions import (
     ProductBaseSelectionEvidence,
     ProductCatalogSelection,
     capture_catalog_base_selection,
+    capture_enabled_plugin_recheck,
     capture_selected_manifests,
     observe_requested_plugins,
 )
@@ -1257,6 +1258,8 @@ class _CatalogDataCompilation(Protocol):
 
 
 _CatalogDataT = TypeVar("_CatalogDataT", bound=_CatalogDataCompilation)
+_ConfigurationT = TypeVar("_ConfigurationT")
+_BoundPluginT = TypeVar("_BoundPluginT")
 
 
 @dataclass(slots=True, kw_only=True)
@@ -1477,6 +1480,46 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
             raise RuntimeError(f"{self.product_label} workspace Session is not yet bound")
         await session.emit_product_tool_audit_event(event)
 
+    def bind_deferred_plugin(
+        self,
+        *,
+        state_prefix: Callable[[], str | None],
+        persistent_root: Callable[[], Path],
+        configure: Callable[[], _ConfigurationT],
+        runtime: PackageProductRuntimeBindingV1 | None,
+        plugin_id: str,
+        max_files: int,
+        max_total_bytes: int,
+        prepare: Callable[[_ConfigurationT, Path, _Cleanup | None], _PreparationT],
+        bind: Callable[[_PreparationT], _BoundPluginT],
+    ) -> tuple[_BoundPluginT, _Cleanup | None]:
+        """Bind a deferred Plugin and carry forward its fenced selection proof."""
+        custody: PreparationRootCustody[_PreparationT] = PreparationRootCustody()
+        state_root = custody.prepare_roots(
+            state_prefix=state_prefix(), private_prefix=None, persistent_root=persistent_root
+        )
+        try:
+            configuration = configure()
+            require_current = (
+                capture_enabled_plugin_recheck(
+                    runtime,
+                    plugin_id,
+                    max_files=max_files,
+                    max_total_bytes=max_total_bytes,
+                    admission_failure=self.admission_failure,
+                )
+                if runtime is not None
+                else None
+            )
+            custody.preparation = prepare(configuration, state_root, custody.state_cleanup)
+            # Managed preparation already received cleanup for its failure custodian.
+            if runtime is not None and custody.state_root is not None:
+                custody.preparation.state_cleanup = custody.state_cleanup
+            return bind(custody.preparation), require_current
+        except BaseException:
+            custody.cleanup_preparation_sequentially()
+            raise
+
     @contextmanager
     def guard_startup(
         self,
@@ -1519,39 +1562,3 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
                 ((label, cleanup) for label, cleanup in (before, *steps, after) if cleanup is not None),
             )
             raise
-
-
-_ConfigurationT = TypeVar("_ConfigurationT")
-_BoundPluginT = TypeVar("_BoundPluginT")
-
-
-def bind_deferred_plugin(
-    *,
-    state_prefix: Callable[[], str | None],
-    persistent_root: Callable[[], Path],
-    configure: Callable[[], _ConfigurationT],
-    capture_fenced_selection: Callable[[], _Cleanup] | None,
-    prepare: Callable[[_ConfigurationT, Path, _Cleanup | None], _PreparationT],
-    bind: Callable[[_PreparationT], _BoundPluginT],
-) -> tuple[_BoundPluginT, _Cleanup | None]:
-    """Transfer preparation and root custody to a bound deferred plugin."""
-
-    custody: PreparationRootCustody[_PreparationT] = PreparationRootCustody()
-    state_root = custody.prepare_roots(
-        state_prefix=state_prefix(),
-        private_prefix=None,
-        persistent_root=persistent_root,
-    )
-    try:
-        configuration = configure()
-        require_current = (
-            capture_fenced_selection() if capture_fenced_selection is not None else None
-        )
-        custody.preparation = prepare(configuration, state_root, custody.state_cleanup)
-        # Managed preparation receives cleanup up front for its failure custodian.
-        if capture_fenced_selection is not None and custody.state_root is not None:
-            custody.preparation.state_cleanup = custody.state_cleanup
-        return bind(custody.preparation), require_current
-    except BaseException:
-        custody.cleanup_preparation_sequentially()
-        raise

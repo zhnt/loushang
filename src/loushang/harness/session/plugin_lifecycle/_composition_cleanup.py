@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from functools import partial
-from typing import TYPE_CHECKING, ClassVar, Protocol, Self
+from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar
 
 from loushang.harness.session._cleanup import run_cleanup_steps
 
@@ -299,6 +299,9 @@ class _PublishedCompositionCleanup(_CompositionCleanup):
         self._clean_private_state()
 
 
+_GraphResultT = TypeVar("_GraphResultT")
+
+
 class _PublishedCapabilityComposition(_PublishedCompositionCleanup):
     """Drive the same management leases for initial and on-demand publication."""
 
@@ -307,6 +310,23 @@ class _PublishedCapabilityComposition(_PublishedCompositionCleanup):
     component_host: CapabilityComponentHost
     session_inputs: SessionCapabilityCompositionInputs
     tool_owners: Mapping[str, _ReservedToolPackOwner]
+
+    async def prepare_graph_with_evidence(
+        self,
+        prepare_graph: Callable[[], Awaitable[_GraphResultT]],
+        publish_access: Callable[[], None],
+    ) -> _GraphResultT:
+        """Keep evidence until the graph and its Product consumers receive it."""
+        try:
+            result = await prepare_graph()
+        except BaseException as error:
+            run_cleanup_steps(
+                error, ((f"{self._cleanup_label} Plugin evidence cleanup", self.close),)
+            )
+            raise
+        publish_access()
+        self.close()
+        return result
 
     def claim_runtime(self, runtime_claim_id: str) -> None:
         for lease in self.management_leases.values():

@@ -138,7 +138,6 @@ from loushang.harness.runtime.registration import (
 from loushang.harness.sandbox import SandboxExecutionRuntime, SandboxStatus
 from loushang.harness.session import AgentProductSession as AgentProductSession
 from loushang.harness.session import CommandExecutionResult
-from loushang.harness.session._cleanup import run_cleanup_steps
 from loushang.harness.session._resume_continuation import (
     _ResumeContinuationSession,
 )
@@ -851,21 +850,18 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         self,
     ) -> SessionModelCallCapabilityConsumer:
         assembly = self._coding_capability_plugin_assembly
-        try:
-            consumer = await super()._ensure_session_graph_prepared()
-        except BaseException as error:
-            run_cleanup_steps(
-                error,
-                (
-                    (("Coding Capability Plugin evidence cleanup", assembly.close),)
-                    if assembly is not None
-                    else ()
-                ),
-            )
-            raise
+        prepare = super()._ensure_session_graph_prepared
+        if assembly is None:
+            return await prepare()
+        return await assembly.prepare_graph_with_evidence(
+            prepare, partial(self._capture_lsp_access, assembly)
+        )
+
+    def _capture_lsp_access(
+        self, assembly: CodingCapabilityPluginCompositionAssembly
+    ) -> None:
         if (
-            assembly is not None
-            and assembly.tool_owner_for("coding.lsp.default") is not None
+            assembly.tool_owner_for("coding.lsp.default") is not None
             and self._coding_lsp_plugin_capture is None
         ):
             capture = self._capability_graph_runtime.capture(
@@ -874,9 +870,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             access = CodingLspSessionCapabilityConsumer(capture).access
             self._lsp_access = access
             self._coding_lsp_plugin_capture = capture
-        if assembly is not None:
-            assembly.close()
-        return consumer
 
     def get_sandbox_status(self) -> SandboxStatus:
         if self._sandbox_runtime is None:

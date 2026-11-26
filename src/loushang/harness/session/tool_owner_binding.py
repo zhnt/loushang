@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from functools import partial
-from typing import ClassVar, Generic, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, Self, TypeVar, cast
 
 from loushang.harness.capabilities.component_host import (
     CapabilityComponentAdmissionStart,
@@ -16,6 +16,10 @@ from loushang.harness.capabilities.contracts import (
 )
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAdmissionRecord,
+)
+from loushang.harness.capabilities.deferred_slot import (
+    DeferredCapabilityDeclaration,
+    DeferredCapabilitySlot,
 )
 from loushang.harness.capabilities.graph_binding import RuntimeCapabilityGraphBinder
 from loushang.harness.capabilities.graph_planning import (
@@ -81,6 +85,9 @@ from .capability_composition_inputs import (
 )
 from .command_controller import SessionCommandGenerationRegistry
 from .plugin_lifecycle._composition_cleanup import _PublishedCapabilityComposition
+
+if TYPE_CHECKING:
+    from .agent_product import AgentProductSession
 
 
 class SessionToolRegistrationPort(Protocol):
@@ -532,6 +539,31 @@ class _DeferredSessionCapabilityGeneration(
     _owner_start: SessionCapabilityOwnerAdmissionStart | None = field(
         default=None, init=False, repr=False
     )
+
+    @classmethod
+    def defer(
+        cls,
+        session: AgentProductSession,
+        *,
+        session_id: str,
+        workspace_binding: CapabilityBundleProviderBinding,
+        tool_names: tuple[str, ...],
+        assemble: Callable[[], tuple[_DeferredAssemblyT, Callable[[], None] | None]],
+    ) -> DeferredCapabilitySlot[Self]:
+        return DeferredCapabilitySlot(
+            DeferredCapabilityDeclaration(
+                capability_id=cls._capability.capability_id,
+                facet_ids=cls._capability.facets,
+                tool_names=tool_names,
+            ),
+            lambda: cls(
+                session_id=session_id,
+                profile_fingerprint=session._capability_graph_runtime.profile_fingerprint,
+                workspace_binding=workspace_binding,
+                registration=session._composition.tool_controller,
+                assembly_factory=partial(_run_owned_sync, assemble),
+            ),
+        )
 
     async def prepare(self) -> None:
         if self.assembly is not None or self.graph is not None:

@@ -89,7 +89,6 @@ from loushang.coding.control.settings_store import open_coding_workspace_setting
 from loushang.coding.diagnostics.profile import coding_runtime_identity
 from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
 from loushang.coding.lsp._provider_api import (
-    CODING_LSP_CAPABILITY_DEFINITION,
     CodingLspPluginConfigV1,
 )
 from loushang.coding.lsp.discovery import (
@@ -165,10 +164,6 @@ from loushang.harness.bootstrap import (
 from loushang.harness.capabilities import (
     StagedResourceCompositionCandidate,
 )
-from loushang.harness.capabilities.deferred_slot import (
-    DeferredCapabilityDeclaration,
-    DeferredCapabilitySlot,
-)
 from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.diagnostics.types import StartupCheckResult
@@ -180,9 +175,6 @@ from loushang.harness.package_product._application_runtime import (
     invoke_current_admission,
     is_explicit_worker_plugin_id,
     select_resume_worker_candidates,
-)
-from loushang.harness.package_product._selected_plugin_revisions import (
-    capture_enabled_plugin_recheck,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
@@ -209,7 +201,6 @@ from loushang.harness.resources.packages.product_contract import (
 from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
-from loushang.harness.runtime._owned_tasks import _run_owned_sync
 from loushang.harness.session import (
     AgentProductConstructionBinding,
     AgentSessionServices,
@@ -243,7 +234,6 @@ from loushang.harness.session._cleanup import (
 )
 from loushang.harness.session.bootstrap_construction import (
     AgentProductSessionCompletion,
-    bind_deferred_plugin,
     require_catalog_receipt,
 )
 from loushang.harness.session.extension_profiles import (
@@ -1453,7 +1443,7 @@ def _create_agent_session(
                         )
 
                     build_deferred_lsp_assembly = partial(
-                        bind_deferred_plugin,
+                        initial_catalog.bind_deferred_plugin,
                         configure=build_deferred_lsp_config,
                         state_prefix=lambda: (
                             None
@@ -1466,18 +1456,10 @@ def _create_agent_session(
                             )
                             / "deferred-lsp"
                         ),
-                        capture_fenced_selection=(
-                            partial(
-                                capture_enabled_plugin_recheck,
-                                product_base_runtime,
-                                "coding.lsp.default",
-                                max_files=_CATALOG_MANIFEST_MAX_FILES,
-                                max_total_bytes=_CATALOG_MANIFEST_MAX_BYTES,
-                                admission_failure=CodingResourceCatalogAdmissionError,
-                            )
-                            if product_base_runtime is not None
-                            else None
-                        ),
+                        runtime=product_base_runtime,
+                        plugin_id="coding.lsp.default",
+                        max_files=_CATALOG_MANIFEST_MAX_FILES,
+                        max_total_bytes=_CATALOG_MANIFEST_MAX_BYTES,
                         prepare=partial(
                             prepare_deferred_capability,
                             session_manager=session_manager,
@@ -1496,27 +1478,13 @@ def _create_agent_session(
                         ),
                     )
 
-                    def create_deferred_lsp_generation() -> CodingDeferredLspGeneration:
-                        return CodingDeferredLspGeneration(
-                            session_id=session_id,
-                            profile_fingerprint=(
-                                session._capability_graph_runtime.profile_fingerprint
-                            ),
-                            workspace_binding=workspace_binding,
-                            registration=session._composition.tool_controller,
-                            assembly_factory=partial(
-                                _run_owned_sync, build_deferred_lsp_assembly
-                            ),
-                        )
-
                     session.install_deferred_lsp_slot(
-                        DeferredCapabilitySlot(
-                            DeferredCapabilityDeclaration(
-                                capability_id=CODING_LSP_CAPABILITY,
-                                facet_ids=CODING_LSP_CAPABILITY_DEFINITION.facets,
-                                tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
-                            ),
-                            create_deferred_lsp_generation,
+                        CodingDeferredLspGeneration.defer(
+                            session,
+                            session_id=session_id,
+                            workspace_binding=workspace_binding,
+                            tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
+                            assemble=build_deferred_lsp_assembly,
                         ),
                         management_cleanup=deferred_lsp_management_state_cleanup,
                     )

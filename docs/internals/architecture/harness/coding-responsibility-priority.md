@@ -67,6 +67,14 @@ CLI 的只读委托由 Harness 的 Agent Delegate 工具完成工作区校验、
 
 最终版本在 Linux 通过 52 项既有定向回归，覆盖 SDK、真实 CLI、Hosted 新建和恢复、授权以及委托子进程取消。72 组委托合同与 16 组工厂保管轨迹和基线一致。Ruff、mypy、依赖事实和文档检查通过。原生 Windows 与 macOS 未执行。
 
+### Catalog 启动后的 Plugin 发布与证据寿命
+
+Harness Session 在延迟激活时共用原准备根和 Plugin 交接，调用 Package Product 取得已围栏选择证据。延迟图复用所属 Session 的当前 Profile 指纹、工具注册和图生命周期。普通图由同一个 Capability assembly 保管证据，保留图失败时的原异常以及清理附注。在成功路径，Product 消费者先接好访问，随后释放启动证据。Coding 保留延迟条件、LSP 配置、工具范围及实际访问绑定。Catalog 的原子发布和回滚已有 Harness owner，沿用该事务。
+
+相对 `149a81db0`，Coding 净减 39 行至 77,410，Harness 增加 59 行至 403,764，Hosting 与其他生产 Python 的行数差值为 0，系统生产 Python 增加 20 行至 657,562。增加的代码包括共用的延迟图入口和证据交接。测试源码行数差值为 0。迁移前后 32 组延迟保管及 24 组普通图的对照结果一致。
+
+Linux 上 18 项定向回归通过，包括普通 Catalog 提交失败、注册回滚、围栏撤销和历史重开。最终的延迟工厂另有 3 项通过，覆盖激活、历史重开和关闭重试，已包含在上述回归用例中。Ruff、mypy、依赖事实和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ### Capability 与 Continuity 的审批日志
 
 两条 Definition 批准入口沿用各自的产品准入，批准提交直接使用 Harness Execution Journal 对当前读到的版本做比较并写入。Capability 批准接口复用已有的 Definition 与 Activation 合同。Resume 的 Definition 和 Activation 原生日志共用登记与封闭步骤，按原次序验证各自的错误与版本。Coding 保留批准来源、主体规则、产品错误和原路径。
