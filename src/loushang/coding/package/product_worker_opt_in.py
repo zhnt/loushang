@@ -28,7 +28,6 @@ from loushang.harness.worker.history._opt_in import (
     _MAX_EVENTS,
     _MAX_SEGMENT_BYTES,
     _OptInDecisionMethods,
-    decode_opt_in_history,
     fold_opt_in_events,
     opt_in_line,
 )
@@ -72,21 +71,8 @@ _CODEC = FunctionalJournalRecordCodec.with_decode_error(
 )
 
 
-def _decode_coding_worker_opt_in_history(
-    raw: bytes,
-    *,
-    path: Path,
-    scope_id: str,
-) -> tuple[CodingWorkerOptInDecisionV1, ...]:
-    return decode_opt_in_history(
-        raw,
-        path=path,
-        scope_id=scope_id,
-        record_codec=_CODEC,
-        error_type=CodingWorkerOptInJournalError,
-        max_events=_MAX_EVENTS,
-        max_segment_bytes=_MAX_SEGMENT_BYTES,
-    )
+def _opt_in_decode_limits() -> tuple[int, int]:
+    return _MAX_EVENTS, _MAX_SEGMENT_BYTES
 
 
 _fold_opt_in_events = partial(

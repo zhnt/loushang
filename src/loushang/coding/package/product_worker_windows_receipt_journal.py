@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from loushang.harness.journal import JournalLoadPolicy
 from loushang.harness.worker.history._windows_record_journals import (
     WindowsReceiptRecords,
 )
 
 from .product_worker_receipt import (
+    _CODEC,
     CodingWorkerReceiptError,
     CodingWorkerReceiptRecordV1,
-    _decode_coding_worker_receipt_history,
+    _receipt_decode_limits,
 )
 
 
@@ -22,14 +22,9 @@ class CodingWindowsWorkerReceiptJournal(
     _failure = staticmethod(
         lambda code: CodingWorkerReceiptError("coding_worker_receipt_" + code)
     )
-    _decoder = staticmethod(
-        lambda raw, *, path, scope_id: _decode_coding_worker_receipt_history(
-            raw,
-            path=path,
-            scope_id=scope_id,
-            load_policy=JournalLoadPolicy(partial_tail="raise", create_lock=False),
-        )
-    )
+    _decode_limits = staticmethod(_receipt_decode_limits)
+    _decode_error = CodingWorkerReceiptError
+    _record_codec = _CODEC
     _record_type = CodingWorkerReceiptRecordV1
 
 

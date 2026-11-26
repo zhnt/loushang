@@ -14,6 +14,9 @@ from loushang.harness.package_product._linux_worker_history import (
     HistoryProofBindings,
     review_history,
 )
+from loushang.harness.package_product._worker_history_access import (
+    PosixProductWorkerHistoryAccess,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -134,62 +137,37 @@ def _history_proof_bindings() -> HistoryProofBindings[
     CodingWorkerHistoryRetentionReviewV1
 ]:
     """Bind actual existing owners and pure Product data without reading history."""
-    from . import (
-        product_worker_history_stream_snapshot,
-        product_worker_installed_native,
-        product_worker_payload,
-        product_worker_receipt,
-        product_worker_start_gate_recovery,
-        worker_history_access,
+    from . import product_worker_payload, product_worker_start_gate_recovery
+    from .product_worker_history_checkpoint import _checkpoint_commands
+    from .product_worker_history_stream_snapshot import (
+        _retained_snapshot_reader,
+        _snapshot_source,
     )
-
-    def reader():
-        from .product_worker_history_read_v2 import _HISTORY_READER
-
-        return _HISTORY_READER
-
-    def preparation():
-        from .product_worker_history_stage_v2 import _PREPARATION_HISTORY
-
-        return _PREPARATION_HISTORY
-
-    def checkpoints():
-        from .product_worker_history_checkpoint import _checkpoint_commands
-
-        return _checkpoint_commands()
-
-    def registered():
-        from .product_worker_registered_payload_repair import _repair_journal
-
-        return _repair_journal()
+    from .product_worker_installed_native import _product_native_release_custody
+    from .product_worker_receipt import CodingWorkerProductReceiptOwner
+    from .product_worker_registered_payload_repair import _repair_journal
 
     return HistoryProofBindings(
         product_id="coding",
         product_label="Coding",
-        gates=lambda product: CodingWorkerStartGateJournal(product),
-        supervisor=lambda product: open_coding_product_worker_supervisor_journal(
-            product
-        ),
-        receipts=lambda product: product_worker_receipt._receipt_history_for_product(product),
+        gates=CodingWorkerStartGateJournal,
+        supervisor=open_coding_product_worker_supervisor_journal,
+        receipts=CodingWorkerProductReceiptOwner._history_for_product,
         opt_in_type=lambda: CodingWorkerOptInJournal,
-        admitted_opt_in=lambda product: CodingWorkerProductOptInOwner(product),
+        admitted_opt_in=CodingWorkerProductOptInOwner,
         activation_type=lambda: CodingProductWorkerActivationStateJournal,
-        snapshots=lambda: product_worker_history_stream_snapshot._snapshot_source(),
-        access=lambda product: worker_history_access._CodingHistoryAccess(product),
-        reader=reader,
-        preparation=preparation,
-        checkpoints=checkpoints,
-        registered=registered,
+        snapshots=_snapshot_source,
+        access=PosixProductWorkerHistoryAccess,
+        reader=_retained_snapshot_reader,
+        preparation=lambda: _retained_snapshot_reader().preparation,
+        checkpoints=_checkpoint_commands,
+        registered=_repair_journal,
         payload=lambda: product_worker_payload._STORAGE,
-        native_custody=lambda: product_worker_installed_native._product_native_release_custody(),
+        native_custody=_product_native_release_custody,
         native_error=lambda: product_worker_start_gate_recovery.CodingWorkerNativeReleaseError,
         gated_error=lambda: product_worker_start_gate_recovery.CodingWorkerGatedRecoveryError,
         gated_review=lambda: product_worker_start_gate_recovery.CodingWorkerGatedRecoveryReviewV1,
         review=lambda: CodingWorkerHistoryRetentionReviewV1,
         reference=lambda: CodingWorkerAttemptReferenceV1,
-        backup_attestation=lambda product, *, attempt_id: (
-            observe_coding_worker_backup_references_under_gc_guard(
-                product, attempt_id=attempt_id
-            )
-        ),
+        backup_attestation=observe_coding_worker_backup_references_under_gc_guard,
     )

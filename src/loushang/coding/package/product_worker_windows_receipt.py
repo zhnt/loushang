@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
 from loushang.harness.package_product._windows_worker_backend_release import (
     _WindowsBackendInstalledMethods,
 )
@@ -83,8 +81,6 @@ def read_coding_windows_product_worker_receipt_record(
 ) -> CodingWorkerReceiptRecordV1 | None:
     """Read an exact persisted Product receipt without a Session runtime."""
 
-    if os.name != "nt" or type(product) is not WindowsLocalWheelProductSessionOwner:
-        raise ValueError("Windows Worker receipt lookup is invalid")
     return CodingWindowsWorkerProductReceiptOwner._read_retained_receipt(
         product, receipt_fingerprint=receipt_fingerprint
     )

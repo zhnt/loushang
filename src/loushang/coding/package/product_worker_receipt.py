@@ -17,7 +17,6 @@ from loushang.harness.journal import (
 )
 from loushang.harness.journal import (
     FunctionalJournalRecordCodec,
-    JournalLoadPolicy,
     JournalRecordCodec,
 )
 from loushang.harness.package_product._worker_product_authority import (
@@ -50,8 +49,6 @@ from loushang.harness.worker.history._receipts import (
     _MAX_RECEIPT_SEGMENT_BYTES,
     _MAX_RECEIPTS,
     _ReceiptRecordMethods,
-    decode_receipt_history,
-    is_receipt_fingerprint,
     parse_receipt_segment,
     receipt_line,
 )
@@ -193,15 +190,9 @@ class CodingWorkerProductReceiptOwner(
     )
 
     _opt_in: CodingWorkerOptInJournal
-    _receipt_history_initialize = _CodingReceiptHistory.__init__
-    _receipt_history_access = staticmethod(_CodingHistoryAccess)
+    _receipt_history_type = _CodingReceiptHistory
 
     __init__ = _PosixWorkerProductReceiptAuthority._initialize_receipt_owner
-
-    def _history_for_product(
-        self, product: PosixLocalWheelProductSessionOwner
-    ) -> ReceiptHistory[CodingWorkerReceiptRecordV1]:
-        return _receipt_history_for_product(product)
 
 
 def read_coding_product_worker_receipt_record(
@@ -209,12 +200,8 @@ def read_coding_product_worker_receipt_record(
 ) -> CodingWorkerReceiptRecordV1 | None:
     """Read one exact historical Product receipt without a Session runtime."""
 
-    if not isinstance(product, PosixLocalWheelProductSessionOwner):
-        raise TypeError("Coding Worker Product owner is required")
-    if not is_receipt_fingerprint(receipt_fingerprint):
-        raise ValueError("Coding Worker receipt fingerprint is invalid")
-    return _receipt_history_for_product(product).find_retained_record(
-        receipt_fingerprint
+    return CodingWorkerProductReceiptOwner._read_retained_receipt(
+        product, receipt_fingerprint=receipt_fingerprint
     )
 
 
@@ -225,7 +212,7 @@ def read_coding_product_worker_receipt_records(
 ) -> tuple[CodingWorkerReceiptRecordV1, ...]:
     """Read complete V1 history or explicitly retained V2 receipts."""
 
-    return _receipt_history_for_product(product).read_records(
+    return CodingWorkerProductReceiptOwner._history_for_product(product).read_records(
         retained_only=retained_only
     )
 
@@ -233,25 +220,8 @@ def read_coding_product_worker_receipt_records(
 _linux_receipt_line = receipt_line
 
 
-def _decode_coding_worker_receipt_history(
-    raw: bytes,
-    *,
-    path: Path,
-    scope_id: str,
-    load_policy: JournalLoadPolicy,
-    first_revision: int = 1,
-) -> tuple[CodingWorkerReceiptRecordV1, ...]:
-    return decode_receipt_history(
-        raw,
-        path=path,
-        scope_id=scope_id,
-        load_policy=load_policy,
-        first_revision=first_revision,
-        record_codec=_CODEC,
-        error_type=CodingWorkerReceiptError,
-        max_receipts=_MAX_RECEIPTS,
-        max_segment_bytes=_MAX_RECEIPT_SEGMENT_BYTES,
-    )
+def _receipt_decode_limits() -> tuple[int, int]:
+    return _MAX_RECEIPTS, _MAX_RECEIPT_SEGMENT_BYTES
 
 
 def _parse_receipt_segment(
@@ -314,13 +284,3 @@ __all__ = [
     "read_coding_product_worker_receipt_record",
     "read_coding_product_worker_receipt_records",
 ]
-
-
-def _receipt_history_for_product(
-    product: PosixLocalWheelProductSessionOwner,
-) -> _CodingReceiptHistory:
-    """Admit the original Product and construct its existing history owner."""
-    if not isinstance(product, PosixLocalWheelProductSessionOwner):
-        raise TypeError("Coding Worker Product owner is required")
-    path = product.state_root / "worker-activation-receipts.jsonl"
-    return _CodingReceiptHistory(path, access=_CodingHistoryAccess(product))

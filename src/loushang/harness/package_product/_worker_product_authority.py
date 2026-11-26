@@ -105,7 +105,6 @@ from loushang.harness.worker.history._receipts import (
     is_receipt_fingerprint,
     latest_receipt_record,
 )
-from loushang.harness.worker.history._rooted_supervisor import WorkerHistoryAccess
 from loushang.harness.worker.history._windows_record_journals import (
     WindowsOptInRecords,
     WindowsReceiptRecords,
@@ -126,6 +125,7 @@ from loushang.hosting.windows_backend_material import (
 from ._windows_worker_backend_release import _WindowsBackendInstalledMethods
 from ._worker_history_access import (
     WORKER_OPT_IN_JOURNAL_NAME,
+    PosixProductWorkerHistoryAccess,
     WindowsProductWorkerHistoryAccess,
     bind_posix_product_worker_opt_in_journal,
 )
@@ -1023,10 +1023,7 @@ class _PosixWorkerProductReceiptAuthority(
     _native_error: ClassVar[type[Exception]]
     _native_profile_id: ClassVar[str]
 
-    _receipt_history_initialize: Callable[..., None]
-    _receipt_history_access: Callable[
-        [PosixLocalWheelProductSessionOwner], WorkerHistoryAccess
-    ]
+    _receipt_history_type: type[ReceiptHistory[R]]
 
     def _initialize_receipt_owner(
         self,
@@ -1071,9 +1068,11 @@ class _PosixWorkerProductReceiptAuthority(
         self._opt_in = opt_in_journal
         self._native_closure_reader = native_closure_reader
         self._session_discovery_reader = session_discovery_reader
-        self._receipt_history_initialize(
+        initialize: Callable[..., None] = self._receipt_history_type.__init__
+        initialize(
+            self,
             product_owner.state_root / "worker-activation-receipts.jsonl",
-            access=self._receipt_history_access(product_owner),
+            access=PosixProductWorkerHistoryAccess(product_owner),
         )
 
     @staticmethod
@@ -1144,10 +1143,27 @@ class _PosixWorkerProductReceiptAuthority(
             opt_in=None,
         )
 
+    @classmethod
     def _history_for_product(
-        self, product: PosixLocalWheelProductSessionOwner
+        cls, product: PosixLocalWheelProductSessionOwner
     ) -> ReceiptHistory[R]:
-        raise NotImplementedError
+        if not isinstance(product, PosixLocalWheelProductSessionOwner):
+            raise TypeError(f"{cls._receipt_factory_label} Product owner is required")
+        create: Callable[..., ReceiptHistory[R]] = cls._receipt_history_type
+        return create(
+            product.state_root / "worker-activation-receipts.jsonl",
+            access=PosixProductWorkerHistoryAccess(product),
+        )
+
+    @classmethod
+    def _read_retained_receipt(
+        cls, product: PosixLocalWheelProductSessionOwner, *, receipt_fingerprint: str
+    ) -> R | None:
+        if not isinstance(product, PosixLocalWheelProductSessionOwner):
+            raise TypeError(f"{cls._receipt_factory_label} Product owner is required")
+        if not is_receipt_fingerprint(receipt_fingerprint):
+            raise ValueError(f"{cls._receipt_factory_label} receipt fingerprint is invalid")
+        return cls._history_for_product(product).find_retained_record(receipt_fingerprint)
 
     @property
     def path(self) -> Path:
@@ -1431,7 +1447,11 @@ class _WindowsWorkerProductReceiptAuthority(
         *,
         receipt_fingerprint: str,
     ) -> R | None:
-        if not is_receipt_fingerprint(receipt_fingerprint):
+        if (
+            os.name != "nt"
+            or type(product) is not WindowsLocalWheelProductSessionOwner
+            or not is_receipt_fingerprint(receipt_fingerprint)
+        ):
             raise ValueError(f"{cls._receipt_factory_label} receipt lookup is invalid")
         with product.gc_gate.guard():
             product.assert_root_gc_authority_current()
