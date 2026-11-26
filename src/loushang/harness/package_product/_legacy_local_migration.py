@@ -2122,7 +2122,7 @@ class _LegacySourceProjection:
         projection: object,
         *,
         disabled_setting: str,
-        configured_source_keys: frozenset[str],
+        configured_source_keys: Collection[str],
     ) -> tuple[tuple[tuple[_LegacySourceScope, str], ...], tuple[str, ...]]:
         """Check the frozen settings wire and report its scoped source choices."""
         if not isinstance(projection, dict) or set(projection) != {
@@ -2205,7 +2205,7 @@ class _LegacySourceProjection:
         max_sources: int,
         builtin_ids: frozenset[str],
         disabled_setting: str,
-        configured_source_keys: frozenset[str],
+        configured_source_keys: Collection[str],
     ) -> dict[str, _LegacySourceScope]:
         """Match each approved configured Source against the frozen installed set."""
         if (

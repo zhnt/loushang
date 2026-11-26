@@ -18,9 +18,10 @@ from pathlib import Path
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal import journal_file_lock
 from loushang.harness.resources.packages.plugin_lifecycle._snapshot_evidence import (
+    _build_snapshot_evidence,
     _EpochSnapshotEvidenceStore,
     _SnapshotReadIO,
-    _TreeInspection,
+    _SnapshotSourceSelection,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
     PackageEpochCutoverSnapshotReceiptV1,
@@ -49,7 +50,6 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_snapshot_io im
     _copy_tree,
     _directory_identity,
     _entry_exists,
-    _expected_state_manifest,
     _flush_tree,
     _inspect_tree,
     _native_identity,
@@ -188,52 +188,14 @@ class PackageWindowsEpochSnapshotOwner(PackageWindowsEpochSnapshotEvidenceStore)
             if self._domain_roots["store_bytes"].name != legacy_root_pointer_name:
                 raise ValueError("Package snapshot legacy root name does not match")
         self._legacy_root_pointer_name = legacy_root_pointer_name
-        if domain_members is not None and set(domain_members) != set(
-            PACKAGE_PRE_B_SNAPSHOT_DOMAINS
-        ):
-            raise ValueError("Package snapshot member mapping requires every domain")
-        self._domain_members: dict[str, tuple[str, ...] | None] = {}
-        for domain in PACKAGE_PRE_B_SNAPSHOT_DOMAINS:
-            members = None if domain_members is None else domain_members[domain]
-            if members is not None:
-                if (
-                    type(members) is not tuple
-                    or any(type(name) is not str for name in members)
-                    or members != tuple(sorted(set(members)))
-                ):
-                    raise ValueError("Package snapshot domain members are invalid")
-                for name in members:
-                    _validate_entry_name(name)
-            self._domain_members[domain] = members
-        if type(shared_members) is not tuple:
-            raise TypeError("Package snapshot shared members must be a tuple")
-        self._shared_members = shared_members
-        self._shared_aliases: dict[tuple[Path, str], tuple[str, ...]] = {}
-        for alias in shared_members:
-            if not isinstance(alias, PackageWindowsSnapshotSharedMemberV1):
-                raise TypeError("Package snapshot shared member is invalid")
-            key = alias.source_root, alias.member_name
-            if key in self._shared_aliases or any(
-                self._domain_roots[domain] != alias.source_root
-                or self._domain_members[domain] is None
-                or alias.member_name not in (self._domain_members[domain] or ())
-                for domain in alias.domains
-            ):
-                raise ValueError("Package snapshot shared member mapping is invalid")
-            self._shared_aliases[key] = alias.domains
-        if any(
-            _paths_overlap(self._snapshot_root, source)
-            for source in self._domain_roots.values()
-        ):
-            raise ValueError("Package snapshot authority overlaps source state")
-        domains = tuple(PACKAGE_PRE_B_SNAPSHOT_DOMAINS)
-        if any(
-            _paths_overlap(self._domain_roots[left], self._domain_roots[right])
-            and not self._shared_selected_source(left, right)
-            for index, left in enumerate(domains)
-            for right in domains[index + 1 :]
-        ):
-            raise ValueError("Package snapshot domain roots overlap")
+        self._source_selection = _SnapshotSourceSelection(
+            self._domain_roots,
+            domain_members,
+            shared_members,
+            shared_member_type=PackageWindowsSnapshotSharedMemberV1,
+            validate_name=_validate_entry_name,
+        )
+        self._source_selection.require_disjoint(self._snapshot_root, _paths_overlap)
         snapshot = _open_private_root(
             self._snapshot_root, expected_identities=self._snapshot_identities
         )
@@ -246,7 +208,7 @@ class PackageWindowsEpochSnapshotOwner(PackageWindowsEpochSnapshotEvidenceStore)
                     opened.callback(source.close)
                     if _pinned_roots_overlap(source, snapshot) or any(
                         _pinned_roots_overlap(source, prior)
-                        and not self._shared_selected_source(domain, prior_domain)
+                        and not self._source_selection.share_root(domain, prior_domain)
                         for prior_domain, prior in sources
                     ):
                         raise ValueError("Package snapshot domain roots overlap")
@@ -255,62 +217,6 @@ class PackageWindowsEpochSnapshotOwner(PackageWindowsEpochSnapshotEvidenceStore)
             self._domain_identities = identities
         finally:
             snapshot.close()
-
-    def _shared_selected_source(self, left: str, right: str) -> bool:
-        return (
-            self._domain_roots[left] == self._domain_roots[right]
-            and self._domain_members[left] is not None
-            and self._domain_members[right] is not None
-        )
-
-    def _selected_names(self, domain: str) -> frozenset[str] | None:
-        members = self._domain_members[domain]
-        return None if members is None else frozenset(members)
-
-    def _require_member_coverage(
-        self, sources: Mapping[str, _PinnedWindowsRoot]
-    ) -> None:
-        grouped: dict[Path, list[str]] = {}
-        for domain, path in self._domain_roots.items():
-            grouped.setdefault(path, []).append(domain)
-        for _path, domains in grouped.items():
-            if len(domains) == 1 and self._domain_members[domains[0]] is None:
-                continue
-            by_name: dict[str, list[str]] = {}
-            for domain in domains:
-                for name in self._domain_members[domain] or ():
-                    by_name.setdefault(name, []).append(domain)
-            duplicates = {
-                (self._domain_roots[domains[0]], name): tuple(sorted(owners))
-                for name, owners in by_name.items()
-                if len(owners) > 1
-            }
-            expected_aliases = {
-                key: owners
-                for key, owners in self._shared_aliases.items()
-                if key[0] == self._domain_roots[domains[0]]
-            }
-            observed = set(windows_listdir_at(sources[domains[0]].descriptor))
-            if duplicates != expected_aliases or set(by_name) != observed:
-                raise ValueError(
-                    "Package snapshot source member coverage is incomplete"
-                )
-
-    def _require_shared_member_inspections(
-        self, inspections: Mapping[str, _TreeInspection]
-    ) -> None:
-        for alias in self._shared_members:
-            observed = [
-                tuple(
-                    entry
-                    for entry in inspections[domain].entries
-                    if entry.logical_path == alias.member_name
-                    or entry.logical_path.startswith(alias.member_name + "/")
-                )
-                for domain in alias.domains
-            ]
-            if not observed[0] or any(value != observed[0] for value in observed[1:]):
-                raise OSError("Package snapshot shared member changed")
 
     def capture(
         self,
@@ -364,7 +270,7 @@ class PackageWindowsEpochSnapshotOwner(PackageWindowsEpochSnapshotEvidenceStore)
                 sources[domain] = _open_private_root(
                     path, expected_identities=self._domain_identities[domain]
                 )
-            self._require_member_coverage(sources)
+            self._source_selection.require_coverage(sources, windows_listdir_at)
             if (
                 _directory_identity(sources["store_bytes"].descriptor)
                 != legacy_root_identity
@@ -376,7 +282,7 @@ class PackageWindowsEpochSnapshotOwner(PackageWindowsEpochSnapshotEvidenceStore)
                     maximum_entries=self._maximum_entries,
                     maximum_bytes=self._maximum_bytes,
                     maximum_depth=self._maximum_depth - 1,
-                    top_level_names=self._selected_names(domain),
+                    top_level_names=self._source_selection.selected_names(domain),
                     skip_top_level_names=(
                         _FENCE_TRANSIENT_NAMES
                         if domain == "fence_record"
@@ -385,7 +291,7 @@ class PackageWindowsEpochSnapshotOwner(PackageWindowsEpochSnapshotEvidenceStore)
                 )
                 for domain, source in sources.items()
             }
-            self._require_shared_member_inspections(inspections)
+            self._source_selection.require_matching_aliases(inspections)
             pointer_contents = None
             if self._legacy_root_pointer_name is not None:
                 if inspections["legacy_root_pointer"].entries:
@@ -474,7 +380,7 @@ class PackageWindowsEpochSnapshotOwner(PackageWindowsEpochSnapshotEvidenceStore)
                         maximum_depth=self._maximum_depth,
                     )
                     _require_domains(payload_fd)
-                    self._require_member_coverage(sources)
+                    self._source_selection.require_coverage(sources, windows_listdir_at)
                     for domain, source in sources.items():
                         source.assert_visible()
                         after = _inspect_tree(
@@ -482,7 +388,7 @@ class PackageWindowsEpochSnapshotOwner(PackageWindowsEpochSnapshotEvidenceStore)
                             maximum_entries=self._maximum_entries,
                             maximum_bytes=self._maximum_bytes,
                             maximum_depth=self._maximum_depth - 1,
-                            top_level_names=self._selected_names(domain),
+                            top_level_names=self._source_selection.selected_names(domain),
                             skip_top_level_names=(
                                 _FENCE_TRANSIENT_NAMES
                                 if domain == "fence_record"
@@ -491,46 +397,15 @@ class PackageWindowsEpochSnapshotOwner(PackageWindowsEpochSnapshotEvidenceStore)
                         )
                         if after.entries != inspections[domain].entries:
                             raise OSError("Package snapshot source changed during copy")
-                    snapshot_id = sha256(
-                        canonical_json_bytes(
-                            {
-                                "domain": "loushang.package-windows-epoch-snapshot/v1",
-                                "storeId": self._store_id,
-                                "legacyRootIdentity": legacy_root_identity,
-                                "quiescenceReceiptId": quiescence_receipt_id,
-                                "treeDigest": copied.tree_digest,
-                            }
-                        )
-                    ).hexdigest()
-                    receipt = PackageEpochCutoverSnapshotReceiptV1.create(
+                    evidence, manifest_bytes = _build_snapshot_evidence(
+                        copied,
+                        identity_domain="loushang.package-windows-epoch-snapshot/v1",
+                        manifest_version=PACKAGE_WINDOWS_OFFLINE_RESTORE_STATE_MANIFEST_VERSION,
                         store_id=self._store_id,
                         legacy_root_identity=legacy_root_identity,
                         quiescence_receipt_id=quiescence_receipt_id,
-                        snapshot_id=snapshot_id,
-                        snapshot_revision=1,
-                        entry_count=copied.entry_count,
-                        byte_count=copied.byte_count,
                     )
-                    manifest = {
-                        "byteCount": receipt.byte_count,
-                        "coveredDomains": list(PACKAGE_PRE_B_SNAPSHOT_DOMAINS),
-                        "entryCount": receipt.entry_count,
-                        "legacyRootIdentity": receipt.legacy_root_identity,
-                        "manifestVersion": PACKAGE_WINDOWS_OFFLINE_RESTORE_STATE_MANIFEST_VERSION,
-                        "snapshotId": receipt.snapshot_id,
-                        "snapshotReceiptId": receipt.receipt_id,
-                        "snapshotRevision": receipt.snapshot_revision,
-                        "storeId": receipt.store_id,
-                        "treeDigest": copied.tree_digest,
-                    }
-                    manifest_bytes = canonical_json_bytes(manifest)
-                    evidence = PackageOfflineRestoreSnapshotEvidenceV1.create(
-                        receipt,
-                        snapshot_tree_digest=copied.tree_digest,
-                        state_manifest_digest=sha256(manifest_bytes).hexdigest(),
-                    )
-                    if manifest != _expected_state_manifest(evidence):
-                        raise AssertionError("Package snapshot manifest schema changed")
+                    receipt = evidence.snapshot
                     _write_new_file(
                         stage_fd,
                         _STATE_MANIFEST_NAME,

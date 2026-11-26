@@ -12,9 +12,7 @@ CodingLegacyWorkspaceKindV1 = Literal[
     "fresh", "disabled_only", "configured_source", "legacy_state"
 ]
 CodingSourceScopeV1 = Literal["global", "project"]
-_SOURCE_KEYS = frozenset(
-    {"package_roots", "package_sources", "packages", "plugin_sources"}
-)
+_CONFIGURED_SOURCE_KEYS = ("plugin_sources", "package_roots", "package_sources", "packages")
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,7 +93,7 @@ def classify_coding_legacy_source_configuration(
     disabled, sources = _source_projection.classify(
         source_projection,
         disabled_setting=_LEGACY_DISABLE_SETTING,
-        configured_source_keys=_SOURCE_KEYS,
+        configured_source_keys=_CONFIGURED_SOURCE_KEYS,
     )
     return CodingLegacySourceConfigurationV1(
         disabled_plugins=tuple(

@@ -273,21 +273,25 @@ class PackageOperatorRecordInput:
 
 def run_package_operator_command(
     workspace: str,
-    execute: Callable[[Path], dict[str, object]],
+    execute: Callable[[Path], dict[str, object] | int],
     *,
     not_directory: str,
     refused: str,
-    failure_reason: Callable[[Exception], object] | str,
+    failure_reason: Callable[[Exception], object] | str | None = None,
     compact: bool = False,
 ) -> int:
-    """Resolve and execute one admitted command with its Product's output contract."""
+    """Run an admitted command and publish any result it has not emitted yet."""
     try:
         resolved = package_operator_workspace(workspace, not_directory=not_directory)
         document = execute(resolved)
     except (OSError, RuntimeError, ValueError, PackageNotFoundError) as error:
-        reason = failure_reason(error) if callable(failure_reason) else failure_reason
+        reason: object = error if failure_reason is None else failure_reason
+        if callable(failure_reason):
+            reason = failure_reason(error)
         sys.stderr.write(f"{refused}: {reason}\n")
         return 1
+    if isinstance(document, int):
+        return document
     return write_package_operator_result(document, compact=compact)
 
 

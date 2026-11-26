@@ -26,6 +26,7 @@ from loushang.harness.resources.packages.plugin_lifecycle._snapshot_evidence imp
     _EntryKind,
     _NativeIdentity,
     _SnapshotBundleReader,
+    _state_manifest,
     _TreeEntry,
     _TreeInspection,
 )
@@ -33,7 +34,6 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.snapshot_records import (
-    PACKAGE_PRE_B_SNAPSHOT_DOMAINS,
     PackageOfflineRestoreError,
     PackageOfflineRestoreSnapshotEvidenceV1,
 )
@@ -216,7 +216,11 @@ class _PinnedWindowsRoot:
 def _check_snapshot_state_manifest(
     manifest_bytes: bytes, snapshot: PackageOfflineRestoreSnapshotEvidenceV1
 ) -> None:
-    expected = _expected_state_manifest(snapshot)
+    expected = _state_manifest(
+        snapshot.snapshot,
+        snapshot.snapshot_tree_digest,
+        version=PACKAGE_WINDOWS_OFFLINE_RESTORE_STATE_MANIFEST_VERSION,
+    )
     if (
         sha256(manifest_bytes).hexdigest() != snapshot.state_manifest_digest
         or manifest_bytes != canonical_json_bytes(expected)
@@ -462,24 +466,6 @@ def _remove_directory_contents(directory_fd: int) -> None:
             windows_unlink_at(directory_fd, name)
         else:
             raise OSError("Owned staging namespace contains an unsafe entry")
-
-
-def _expected_state_manifest(
-    snapshot: PackageOfflineRestoreSnapshotEvidenceV1,
-) -> dict[str, object]:
-    receipt = snapshot.snapshot
-    return {
-        "byteCount": receipt.byte_count,
-        "coveredDomains": list(PACKAGE_PRE_B_SNAPSHOT_DOMAINS),
-        "entryCount": receipt.entry_count,
-        "legacyRootIdentity": receipt.legacy_root_identity,
-        "manifestVersion": PACKAGE_WINDOWS_OFFLINE_RESTORE_STATE_MANIFEST_VERSION,
-        "snapshotId": receipt.snapshot_id,
-        "snapshotReceiptId": receipt.receipt_id,
-        "snapshotRevision": receipt.snapshot_revision,
-        "storeId": receipt.store_id,
-        "treeDigest": snapshot.snapshot_tree_digest,
-    }
 
 
 def _read_regular_file(

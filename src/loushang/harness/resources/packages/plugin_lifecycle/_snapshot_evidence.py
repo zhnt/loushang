@@ -1,16 +1,18 @@
-"""Authenticate immutable pre-B snapshots through their native read owners."""
+"""Build and authenticate immutable pre-B snapshots through native owners."""
 
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
+from pathlib import Path
 from typing import Generic, Literal, Protocol, TypeVar
 
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
 
+from .posix_epoch_cutover import PackageEpochCutoverSnapshotReceiptV1
 from .records import canonical_json_bytes
 from .snapshot_records import (
     PACKAGE_PRE_B_SNAPSHOT_DOMAINS,
@@ -60,12 +62,196 @@ class _TreeInspection:
     byte_count: int
 
 
+def _state_manifest(
+    receipt: PackageEpochCutoverSnapshotReceiptV1, tree_digest: str, *, version: int
+) -> dict[str, object]:
+    return {
+        "byteCount": receipt.byte_count,
+        "coveredDomains": list(PACKAGE_PRE_B_SNAPSHOT_DOMAINS),
+        "entryCount": receipt.entry_count,
+        "legacyRootIdentity": receipt.legacy_root_identity,
+        "manifestVersion": version,
+        "snapshotId": receipt.snapshot_id,
+        "snapshotReceiptId": receipt.receipt_id,
+        "snapshotRevision": receipt.snapshot_revision,
+        "storeId": receipt.store_id,
+        "treeDigest": tree_digest,
+    }
+
+
+def _build_snapshot_evidence(
+    copied: _TreeInspection,
+    *,
+    identity_domain: str,
+    manifest_version: int,
+    store_id: str,
+    legacy_root_identity: str,
+    quiescence_receipt_id: str,
+) -> tuple[PackageOfflineRestoreSnapshotEvidenceV1, bytes]:
+    snapshot_id = sha256(
+        canonical_json_bytes(
+            {
+                "domain": identity_domain,
+                "storeId": store_id,
+                "legacyRootIdentity": legacy_root_identity,
+                "quiescenceReceiptId": quiescence_receipt_id,
+                "treeDigest": copied.tree_digest,
+            }
+        )
+    ).hexdigest()
+    receipt = PackageEpochCutoverSnapshotReceiptV1.create(
+        store_id=store_id,
+        legacy_root_identity=legacy_root_identity,
+        quiescence_receipt_id=quiescence_receipt_id,
+        snapshot_id=snapshot_id,
+        snapshot_revision=1,
+        entry_count=copied.entry_count,
+        byte_count=copied.byte_count,
+    )
+    manifest_bytes = canonical_json_bytes(
+        _state_manifest(receipt, copied.tree_digest, version=manifest_version)
+    )
+    evidence = PackageOfflineRestoreSnapshotEvidenceV1.create(
+        receipt,
+        snapshot_tree_digest=copied.tree_digest,
+        state_manifest_digest=sha256(manifest_bytes).hexdigest(),
+    )
+    return evidence, manifest_bytes
+
+
 class _SnapshotRoot(Protocol):
     @property
     def descriptor(self) -> int: ...
 
     def assert_visible(self) -> None: ...
     def close(self) -> None: ...
+
+
+class _SharedSnapshotMember(Protocol):
+    @property
+    def source_root(self) -> Path: ...
+
+    @property
+    def member_name(self) -> str: ...
+
+    @property
+    def domains(self) -> tuple[str, ...]: ...
+
+
+class _SnapshotSourceSelection:
+    """Prove complete source membership across explicitly shared domains."""
+
+    def __init__(
+        self,
+        roots: Mapping[str, Path],
+        members: Mapping[str, tuple[str, ...] | None] | None,
+        shared_members: tuple[_SharedSnapshotMember, ...],
+        *,
+        shared_member_type: type[_SharedSnapshotMember],
+        validate_name: Callable[[str], None],
+        translate_member_errors: bool = False,
+    ) -> None:
+        if members is not None and set(members) != set(PACKAGE_PRE_B_SNAPSHOT_DOMAINS):
+            raise ValueError("Package snapshot member mapping requires every domain")
+        self.roots = roots
+        self.members: dict[str, tuple[str, ...] | None] = {}
+        for domain in PACKAGE_PRE_B_SNAPSHOT_DOMAINS:
+            selection = None if members is None else members[domain]
+            if selection is not None:
+                if (
+                    type(selection) is not tuple
+                    or any(type(name) is not str for name in selection)
+                    or selection != tuple(sorted(set(selection)))
+                ):
+                    raise ValueError("Package snapshot domain members are invalid")
+                try:
+                    for name in selection:
+                        validate_name(name)
+                except (OSError, UnicodeError) as exc:
+                    if not translate_member_errors:
+                        raise
+                    raise ValueError("Package snapshot domain members are invalid") from exc
+            self.members[domain] = selection
+        if type(shared_members) is not tuple:
+            raise TypeError("Package snapshot shared members must be a tuple")
+        self.aliases: dict[tuple[Path, str], tuple[str, ...]] = {}
+        for alias in shared_members:
+            if not isinstance(alias, shared_member_type):
+                raise TypeError("Package snapshot shared member is invalid")
+            key = alias.source_root, alias.member_name
+            if key in self.aliases or any(
+                roots[domain] != alias.source_root
+                or alias.member_name not in (self.members[domain] or ())
+                for domain in alias.domains
+            ):
+                raise ValueError("Package snapshot shared member mapping is invalid")
+            self.aliases[key] = alias.domains
+
+    def share_root(self, left: str, right: str) -> bool:
+        return (
+            self.roots[left] == self.roots[right]
+            and self.members[left] is not None
+            and self.members[right] is not None
+        )
+
+    def require_disjoint(
+        self, authority_root: Path, overlaps: Callable[[Path, Path], bool]
+    ) -> None:
+        if any(overlaps(authority_root, source) for source in self.roots.values()):
+            raise ValueError("Package snapshot authority overlaps source state")
+        domains = PACKAGE_PRE_B_SNAPSHOT_DOMAINS
+        if any(
+            overlaps(self.roots[left], self.roots[right])
+            and not self.share_root(left, right)
+            for index, left in enumerate(domains)
+            for right in domains[index + 1 :]
+        ):
+            raise ValueError("Package snapshot domain roots overlap")
+
+    def selected_names(self, domain: str) -> frozenset[str] | None:
+        members = self.members[domain]
+        return None if members is None else frozenset(members)
+
+    def require_coverage(
+        self,
+        sources: Mapping[str, _SnapshotRoot],
+        list_directory: Callable[[int], Iterable[str]],
+    ) -> None:
+        grouped: dict[Path, list[str]] = {}
+        for domain, path in self.roots.items():
+            grouped.setdefault(path, []).append(domain)
+        for path, domains in grouped.items():
+            if len(domains) == 1 and self.members[domains[0]] is None:
+                continue
+            by_name: dict[str, list[str]] = {}
+            for domain in domains:
+                for name in self.members[domain] or ():
+                    by_name.setdefault(name, []).append(domain)
+            duplicates = {
+                (path, name): tuple(sorted(owners))
+                for name, owners in by_name.items()
+                if len(owners) > 1
+            }
+            expected = {
+                key: owners for key, owners in self.aliases.items() if key[0] == path
+            }
+            observed = set(list_directory(sources[domains[0]].descriptor))
+            if duplicates != expected or set(by_name) != observed:
+                raise ValueError("Package snapshot source member coverage is incomplete")
+
+    def require_matching_aliases(self, inspections: Mapping[str, _TreeInspection]) -> None:
+        for (_, name), domains in self.aliases.items():
+            observed = [
+                tuple(
+                    entry
+                    for entry in inspections[domain].entries
+                    if entry.logical_path == name
+                    or entry.logical_path.startswith(name + "/")
+                )
+                for domain in domains
+            ]
+            if not observed[0] or any(value != observed[0] for value in observed[1:]):
+                raise OSError("Package snapshot shared member changed")
 
 
 class _SnapshotBundle(Protocol):

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from .legacy_classification import _SOURCE_KEYS
+from .legacy_classification import _CONFIGURED_SOURCE_KEYS
 from .legacy_installation_inventory import _BUILTINS
 from .source_snapshot import _LEGACY_DISABLE_SETTING, _source_projection
 
@@ -62,7 +62,7 @@ def _index_configured_sources(
         max_sources=_LEGACY_EVIDENCE_MAX_SOURCES,
         builtin_ids=_BUILTINS,
         disabled_setting=_LEGACY_DISABLE_SETTING,
-        configured_source_keys=_SOURCE_KEYS,
+        configured_source_keys=_CONFIGURED_SOURCE_KEYS,
     )
 
 

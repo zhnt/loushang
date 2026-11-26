@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import argparse
 import os
-import sys
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from functools import partial
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import version
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
 from loushang.coding.control.settings_store import open_coding_workspace_settings
@@ -26,6 +26,7 @@ from loushang.coding.package.legacy_builtin_review import (
     admit_coding_builtin_only_snapshot,
     review_coding_first_b_builtin_only,
 )
+from loushang.coding.package.legacy_classification import _CONFIGURED_SOURCE_KEYS
 from loushang.coding.package.legacy_disabled_review import (
     review_coding_first_b_disabled_only,
 )
@@ -64,12 +65,13 @@ from loushang.coding.package.product_runtime import (
     is_coding_fresh_first_b_snapshot,
     require_fresh_coding_product_inputs_without_writes,
 )
+from loushang.coding.package.source_snapshot import _LEGACY_DISABLE_SETTING
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.cli.package_lifecycle import (
-    package_operator_workspace,
+    run_package_operator_command,
     write_package_operator_result,
 )
 from loushang.harness.config.agent import SettingsManager
@@ -197,10 +199,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "tuple[str, str | None, str | list[str] | None]",
         args.cutover_action or ("fresh", None, None),
     )
-    try:
-        workspace = package_operator_workspace(
-            args.workspace, not_directory="Coding workspace must be a directory"
-        )
+
+    def execute(workspace: Path) -> dict[str, object] | int:
         lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
         epoch = resolve_coding_package_epoch_layout(lifecycle)
         if action == "backup":
@@ -371,15 +371,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = cutover.attempt.result
         if result.disposition != "fenced":
             raise RuntimeError("Coding Product fence was not committed")
-    except (OSError, RuntimeError, ValueError, PackageNotFoundError) as error:
-        sys.stderr.write(f"Coding Package Product cutover refused: {error}\n")
-        return 1
-    return write_package_operator_result(
-        {
+        return {
             "disposition": "fenced",
             "namespaceId": namespace_id,
             "storeId": epoch.store_id,
-        },
+        }
+
+    return run_package_operator_command(
+        args.workspace,
+        execute,
+        not_directory="Coding workspace must be a directory",
+        refused="Coding Package Product cutover refused",
     )
 
 
@@ -427,18 +429,9 @@ def _require_disabled_only_preflight(
             settings.get_global_settings(),
             settings.get_project_settings(),
         )
-        if not any(patch.get("disabled_plugins") for patch in patches):
+        if not any(patch.get(_LEGACY_DISABLE_SETTING) for patch in patches):
             raise RuntimeError("Coding workspace has no legacy disabled Plugins")
-        if any(
-            patch.get(key)
-            for patch in patches
-            for key in (
-                "plugin_sources",
-                "package_roots",
-                "package_sources",
-                "packages",
-            )
-        ):
+        if any(patch.get(key) for patch in patches for key in _CONFIGURED_SOURCE_KEYS):
             raise RuntimeError("Coding configured Sources need a separate migration")
         if settings.get_session_settings():
             raise RuntimeError("Coding session settings cannot enter offline cutover")
