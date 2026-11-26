@@ -16,27 +16,14 @@ from loushang.harness.package_product._worker_windows_attempt import is_windows_
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.worker.history._windows_recovery import (
-    require_windows_worker_c5_gc_history,
-)
 from loushang.harness.worker.history._windows_sources import (
     WindowsHistoryNames as WindowsHistoryNames,
-)
-from loushang.harness.worker.history._windows_sources import (
-    windows_worker_history_names,
 )
 
 from .product_worker_windows_recovery_inventory import (
     _HISTORY_INVENTORY,
     _current_after_verified_retirements_under_gc_guard,
 )
-
-
-def _require_known_windows_worker_state_names(names: tuple[str, ...]) -> None:
-    _history_names().require_known(names)
-
-
-_require_c5_gc_history = require_windows_worker_c5_gc_history
 
 
 class CodingWindowsWorkerGcHistoryAuthority:
@@ -77,6 +64,3 @@ class CodingWindowsWorkerGcHistoryAuthority:
 
 
 __all__ = ["CodingWindowsWorkerGcHistoryAuthority"]
-
-
-_history_names = windows_worker_history_names

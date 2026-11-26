@@ -136,7 +136,6 @@ NAMES = frozenset(
         "product_worker_turn_tool",
         "product_worker_windows_activation_state_journal",
         "product_worker_windows_backend_release",
-        "product_worker_windows_base_files",
         "product_worker_windows_c5_base",
         "product_worker_windows_checkpoint",
         "product_worker_windows_cleanup_evidence",

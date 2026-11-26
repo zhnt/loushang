@@ -1021,7 +1021,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_windows_launch_intent.py",
         CODING_ROOT / "package/product_worker_windows_payload.py",
         CODING_ROOT / "package/product_worker_windows_history_sources.py",
-        CODING_ROOT / "package/product_worker_windows_base_files.py",
         CODING_ROOT / "package/product_worker_windows_gc_history.py",
         CODING_ROOT / "package/product_worker_windows_history_join.py",
         CODING_ROOT / "package/product_worker_windows_opt_in_base.py",

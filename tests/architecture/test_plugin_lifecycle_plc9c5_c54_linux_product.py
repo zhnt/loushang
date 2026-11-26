@@ -18,9 +18,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._windows_stage_review_wire",
         "loushang.harness.worker.contracts",
     },
-    CODING_ROOT / "package/product_worker_windows_base_files.py": {
-        "loushang.harness.worker.history._windows_sources",
-    },
     CODING_ROOT / "package/product_worker_windows_payload_inventory.py": {
         "loushang.harness.worker.payload._windows_stage_io",
         "loushang.harness.worker.contracts",
@@ -33,7 +30,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     },
     CODING_ROOT / "package/product_worker_windows_gc_history.py": {
         "loushang.harness.worker.history._windows_sources",
-        "loushang.harness.worker.history._windows_recovery"
     },
     CODING_ROOT / "package/product_worker_windows_opt_in_base.py": {
         "loushang.harness.worker.history._windows_opt_in_base",
@@ -296,6 +292,7 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         'loushang.harness.worker.history._windows_sources',
     },
     CODING_ROOT / 'package/product_worker_windows_history_cutover_record.py': {
+        'loushang.harness.worker.history._windows_base_names',
         'loushang.harness.worker.history._windows_persisted',
     },
     CODING_ROOT / 'package/product_worker_windows_history_preparation.py': {

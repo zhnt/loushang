@@ -9,14 +9,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.worker.history._windows_base_names import (
+    WINDOWS_WORKER_BASE_FILES as WINDOWS_WORKER_BASE_FILES,
+)
+from loushang.harness.worker.history._windows_base_names import (
+    WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
+)
 from loushang.harness.worker.history._windows_persisted import (
     _WindowsHistoryCutoverMethods,
 )
 
-from .product_worker_windows_base_files import (
-    WINDOWS_WORKER_BASE_FILES as WINDOWS_WORKER_BASE_FILES,
-)
-from .product_worker_windows_base_files import WINDOWS_WORKER_HISTORY_CUTOVER_NAME
 from .product_worker_windows_persisted_bases import CodingWindowsWorkerPersistedBasesV1
 
 

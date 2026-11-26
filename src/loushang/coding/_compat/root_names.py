@@ -114,6 +114,8 @@ ALIASES = {
     'loushang.coding.package_product_worker_history_segments': 'loushang.harness.worker._segmented_history',
     'loushang.coding.package.product_worker_history_v2_names': 'loushang.harness.worker.history._v2_names',
     'loushang.coding.package_product_worker_history_v2_names': 'loushang.harness.worker.history._v2_names',
+    'loushang.coding.package.product_worker_windows_base_files': 'loushang.harness.worker.history._windows_base_names',
+    'loushang.coding.package_product_worker_windows_base_files': 'loushang.harness.worker.history._windows_base_names',
     'loushang.coding.package.product_worker_windows_provisioning_journal': 'loushang.harness.worker._windows_provisioning_journal',
     'loushang.coding.package_product_worker_windows_provisioning_journal': 'loushang.harness.worker._windows_provisioning_journal',
 }

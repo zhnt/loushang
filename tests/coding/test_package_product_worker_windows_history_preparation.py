@@ -11,6 +11,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from loushang.coding.package.product_worker_windows_provisioning_journal import (
+    WindowsWorkerProvisioningAttemptV1,
+    _Record,
+)
 
 from loushang.coding.package import (
     product_worker_windows_history_preparation as preparation,
@@ -22,16 +26,14 @@ from loushang.coding.package.product_worker_windows_history_sources import (
     CodingWindowsWorkerHistorySemanticReadV1,
     CodingWindowsWorkerHistorySourceFileV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
-    _coding_windows_worker_desired_history_digest,
-)
-from loushang.coding.package.product_worker_windows_provisioning_journal import (
-    WindowsWorkerProvisioningAttemptV1,
-    _Record,
 )
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerOfflineRecoverySnapshotV1,
 )
 from loushang.harness.package_product import _windows_worker_history as history_owner
+from loushang.harness.package_product._windows_worker_references import (
+    windows_worker_desired_history_digest as _coding_windows_worker_desired_history_digest,
+)
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.worker.activation_state_journal import _StateRecord
 from loushang.harness.worker.product_activation import _initial_state

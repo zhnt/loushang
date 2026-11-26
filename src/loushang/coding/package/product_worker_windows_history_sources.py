@@ -12,9 +12,6 @@ from loushang.harness.package_product._windows_worker_history import (
     WindowsProductWorkerHistorySources,
     _WindowsHistorySemanticReadMethods,
 )
-from loushang.harness.package_product._windows_worker_references import (
-    windows_worker_desired_history_digest,
-)
 from loushang.harness.plugin_management.journal_codecs import (
     PluginDesiredStateJournalTransition,
 )
@@ -33,8 +30,6 @@ from .product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerOfflineRecoverySnapshotV1,
     _inspect_coding_windows_product_worker_offline_recovery_under_gc_guard,
 )
-
-_coding_windows_worker_desired_history_digest = windows_worker_desired_history_digest
 
 _MAX_FILES = 8192
 _MAX_FILE_BYTES = 64 * 1024 * 1024
