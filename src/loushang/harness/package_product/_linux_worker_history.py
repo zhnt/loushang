@@ -56,10 +56,7 @@ from loushang.harness.worker.history._no_effect import (
 from loushang.harness.worker.history._opt_in import CurrentOptIn as CurrentOptIn
 from loushang.harness.worker.history._opt_in import _OptInDecisionMethods
 from loushang.harness.worker.history._opt_in_store import OptInJournal
-from loushang.harness.worker.history._preparation import (
-    PreparationHistory,
-    _PreparationIntentMethods,
-)
+from loushang.harness.worker.history._preparation import _PreparationIntentMethods
 from loushang.harness.worker.history._prepared import _PreparedMethods
 from loushang.harness.worker.history._publication import HistoryPublication
 from loushang.harness.worker.history._read_v2 import RetainedHistoryReader
@@ -124,7 +121,6 @@ class HistoryProofBindings(Generic[ReviewT]):
     snapshots: Callable[[], SnapshotHistory]
     access: Callable[[PosixLocalWheelProductSessionOwner], CheckpointCommandAccess]
     reader: Callable[[], RetainedHistoryReader]
-    preparation: Callable[[], PreparationHistory]
     checkpoints: Callable[[], CheckpointCommands]
     registered: Callable[[], RepairJournal]
     payload: Callable[[], PayloadStorage]
@@ -288,7 +284,7 @@ def review_history_under_guard(
                 with file_io.bind(
                     product.state_root / PRODUCT_OWNER_INDEX_NAME, durable=False
                 ) as rooted:
-                    archive = bindings.preparation().read_bound_archive(rooted)
+                    archive = bindings.reader().preparation.read_bound_archive(rooted)
     archived_proofs = (
         {} if archive is None else {item.attempt_id: item for item in archive.proofs}
     )
@@ -686,7 +682,7 @@ def require_committed_v2_history(
             for stem in CODING_WORKER_HISTORY_STREAM_STEMS:
                 bindings.reader().read(rooted, stem=stem)
 
-            prepared = _read_preparation(bindings, rooted)
+            prepared = bindings.reader().preparation.read(rooted)
             if prepared is None:
                 raise ValueError("Linux Worker GC V2 preparation is absent")
             return prepared.no_effect_archive
@@ -920,12 +916,6 @@ def _read_checkpoints(
     )
 
 
-def _read_preparation(
-    bindings: HistoryProofBindings[ReviewT], rooted: RootedFile
-) -> _PreparedMethods | None:
-    return bindings.preparation().read(rooted)
-
-
 _PreparedT = TypeVar("_PreparedT", bound=_PreparedMethods)
 
 
@@ -1039,7 +1029,7 @@ def prepare_history_cutover_under_guard(
                 proofs.append(
                     cast(
                         Callable[..., _NoEffectProofMethods],
-                        prepared_type._archive_type._proof_type,
+                        prepared_type._index_type._archive_type._proof_type,
                     )(
                         gate=gate,
                         receipt=receipt,
@@ -1051,14 +1041,15 @@ def prepare_history_cutover_under_guard(
                     )
                 )
         no_effect_archive = cast(
-            Callable[..., _NoEffectArchiveMethods], prepared_type._archive_type
+            Callable[..., _NoEffectArchiveMethods], prepared_type._index_type._archive_type
         )(
             scope_id=checkpoint.scope_id,
             store_id=checkpoint.store_id,
             checkpoint_digest=checkpoint.record_digest,
             proofs=tuple(sorted(proofs, key=lambda item: item.attempt_id)),
         )
-    anchor = prepared_type._anchor_type.create(
+    preview_type = prepared_type._index_type._stream_type._preview_type
+    anchor = preview_type._anchor_type.create(
         scope_id=checkpoint.scope_id,
         store_id=checkpoint.store_id,
         latest_revision=checkpoint.journal_revision,
@@ -1166,7 +1157,7 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
             with _bound_product_history_write(
                 product, PREPARATION_INTENT_NAME
             ) as rooted:
-                return bindings.preparation().stage(rooted, prepared=prepared)
+                return bindings.reader().preparation.stage(rooted, prepared=prepared)
 
     def rollback(self, product: PosixLocalWheelProductSessionOwner) -> bool:
         self._require_product(product, "rollback requires its Product")
@@ -1175,7 +1166,7 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
             with _bound_product_history_write(
                 product, PREPARATION_INTENT_NAME
             ) as rooted:
-                return bindings.preparation().rollback(rooted)
+                return bindings.reader().preparation.rollback(rooted)
 
     def commit(
         self,
@@ -1194,7 +1185,7 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
             with _bound_product_history_write(
                 product, PREPARATION_INTENT_NAME
             ) as rooted:
-                prepared = _read_preparation(bindings, rooted)
+                prepared = bindings.reader().preparation.read(rooted)
                 if prepared is None:
                     raise error_type("coding_worker_v2_preparation_absent")
                 cutoffs = tuple(

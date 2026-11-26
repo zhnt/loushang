@@ -15,13 +15,10 @@ from loushang.harness.worker.history._cutover import (
 )
 
 from .product_worker_activation_base_v2 import CodingWorkerActivationSemanticBaseV2
-from .product_worker_history_checkpoint import CodingWorkerHistoryCheckpointV1
-from .product_worker_history_checkpoint_anchor import CodingWorkerCheckpointAnchorV1
 from .product_worker_history_retirement_preview import (
     CodingWorkerStreamRetirementPreviewV2,
 )
 from .product_worker_history_segments import CodingWorkerSealedSegmentV1
-from .product_worker_history_stream_snapshot import CodingWorkerHistoryStreamSnapshotV1
 from .product_worker_no_effect_archive_v2 import CodingWorkerNoEffectArchiveV2
 from .product_worker_opt_in_base_v2 import CodingWorkerOptInSemanticBaseV2
 from .product_worker_receipt_base_v2 import CodingWorkerReceiptSemanticBaseV2
@@ -46,8 +43,6 @@ class CodingWorkerStreamCutoverV2(_StreamCutoverMethods):
     semantic_base_digest: str
     version: int = 2
     _activation_type = CodingWorkerActivationSemanticBaseV2
-    _checkpoint_type = CodingWorkerHistoryCheckpointV1
-    _snapshot_type = CodingWorkerHistoryStreamSnapshotV1
     _opt_in_type = CodingWorkerOptInSemanticBaseV2
     _receipt_type = CodingWorkerReceiptSemanticBaseV2
     _gate_type = CodingWorkerStartGateSemanticBaseV2
@@ -65,8 +60,6 @@ class CodingWorkerProductCutoverIndexV2(_IndexMethods):
     record_digest: str
     no_effect_archive_digest: str | None = None
     version: int = 2
-    _anchor_type = CodingWorkerCheckpointAnchorV1
-    _checkpoint_type = CodingWorkerHistoryCheckpointV1
     _archive_type = CodingWorkerNoEffectArchiveV2
     _stream_type = CodingWorkerStreamCutoverV2
 

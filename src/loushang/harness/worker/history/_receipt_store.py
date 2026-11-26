@@ -378,7 +378,7 @@ class ReceiptHistory(Generic[_RecordT]):
                 stem="worker-activation-receipts",
                 scope_id=scope_id,
                 store_id=store_id,
-                replay_type=self._history_reader.preparation.prepared_type._receipt_type._replay_type,
+                replay_type=self._history_reader.preparation.stream_type._receipt_type._replay_type,
                 failure=failure,
             )
             return history, replay

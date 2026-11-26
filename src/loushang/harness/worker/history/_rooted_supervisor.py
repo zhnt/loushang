@@ -268,7 +268,7 @@ class RootedSupervisorJournal(WorkerSupervisorJournal):
                 stem=_STEM,
                 scope_id=self._access.scope_id,
                 store_id=self._access.store_id,
-                replay_type=self._history_reader.preparation.prepared_type._supervisor_type._replay_type,
+                replay_type=self._history_reader.preparation.stream_type._supervisor_type._replay_type,
                 failure=lambda reason: self._error(
                     "Worker Supervisor V2 " + reason.replace("_", " "),
                     code="worker_supervisor_journal_corrupt",

@@ -391,7 +391,7 @@ class StartGateHistory(Generic[_RecordT]):
                 stem="worker-start-gates",
                 scope_id=self._access.scope_id,
                 store_id=self._access.store_id,
-                replay_type=self._history_reader.preparation.prepared_type._gate_type._replay_type,
+                replay_type=self._history_reader.preparation.stream_type._gate_type._replay_type,
                 failure=failure,
             )
             return history, replay

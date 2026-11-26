@@ -240,7 +240,7 @@ class HistoryPublication:
             receipt_replay = verified[1].replay
             if not isinstance(
                 receipt_replay,
-                self.reader.preparation.prepared_type._receipt_type._replay_type,
+                self.reader.preparation.stream_type._receipt_type._replay_type,
             ):
                 raise error_type("coding_worker_v2_receipt_replay_changed")
             require_retained_reference_closure(

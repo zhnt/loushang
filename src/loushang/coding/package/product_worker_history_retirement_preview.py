@@ -14,7 +14,6 @@ from .product_worker_history_checkpoint_anchor import CodingWorkerCheckpointAnch
 from .product_worker_history_segments import (
     CodingWorkerSegmentedHistoryV1 as CodingWorkerSegmentedHistoryV1,
 )
-from .product_worker_history_stream_snapshot import CodingWorkerHistoryStreamSnapshotV1
 
 
 class CodingWorkerRetirementPreviewError(RuntimeError):
@@ -37,7 +36,6 @@ class CodingWorkerStreamRetirementPreviewV2(_PreviewMethods):
     deletion_authorized: bool = False
     _anchor_type = CodingWorkerCheckpointAnchorV1
     _checkpoint_type = CodingWorkerHistoryCheckpointV1
-    _snapshot_type = CodingWorkerHistoryStreamSnapshotV1
     _error_type = CodingWorkerRetirementPreviewError
 
 

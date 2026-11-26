@@ -353,12 +353,12 @@ class RetainedHistoryReader(Generic[_HistoryT]):
         replay_revision = (
             cast(_ReceiptReplayFields, replay).last_issue_sequence
             if isinstance(
-                replay, self.preparation.prepared_type._receipt_type._replay_type
+                replay, self.preparation.stream_type._receipt_type._replay_type
             )
             else (
                 cast(_ActivationReplayFields, replay).last_record.journal_revision
                 if isinstance(
-                    replay, self.preparation.prepared_type._activation_type._replay_type
+                    replay, self.preparation.stream_type._activation_type._replay_type
                 )
                 else cast(
                     _OptInReplayFields

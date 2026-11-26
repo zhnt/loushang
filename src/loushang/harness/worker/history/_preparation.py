@@ -19,8 +19,10 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 )
 
 from ._base_codec import _BaseWireMethods, _unchanged
+from ._cutover import _StreamCutoverMethods
 from ._no_effect import _NoEffectArchiveMethods
-from ._prepared import _PreparedMethods, _SemanticBaseV2
+from ._prepared import _PreparedMethods, _SemanticBaseV2, _TypedBasesV2
+from ._snapshot import CODING_WORKER_HISTORY_STREAM_STEMS
 from ._v2_names import (
     NO_EFFECT_ARCHIVE_NAME,
     PREPARATION_ARTIFACT_NAMES,
@@ -181,6 +183,10 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
     prepared_type: type[_PreparedT]
     intent_type: type[_IntentT]
     error_type: type[RuntimeError]
+
+    @property
+    def stream_type(self) -> type[_StreamCutoverMethods]:
+        return self.prepared_type._index_type._stream_type
 
     def _require_no_owner(self, rooted: RootedFile, *, max_index_bytes: int) -> None:
         if (
@@ -381,34 +387,21 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
         index = self.prepared_type._index_type.from_bytes(
             artifacts[PREPARED_INDEX_NAME]
         )
-        bases = (
-            self.prepared_type._opt_in_type.from_bytes(
-                artifacts[semantic_base_name("worker-opt-in")]
-            ),
-            self.prepared_type._receipt_type.from_bytes(
-                artifacts[semantic_base_name("worker-activation-receipts")]
-            ),
-            self.prepared_type._activation_type.from_bytes(
-                artifacts[semantic_base_name("worker-activation-state")]
-            ),
-            self.prepared_type._gate_type.from_bytes(
-                artifacts[semantic_base_name("worker-start-gates")]
-            ),
-            self.prepared_type._supervisor_type.from_bytes(
-                artifacts[semantic_base_name("worker-supervisor")]
+        stream_type = self.stream_type
+        bases = cast(
+            _TypedBasesV2,
+            tuple(
+                base_type.from_bytes(artifacts[semantic_base_name(stem)])
+                for stem, base_type in zip(
+                    CODING_WORKER_HISTORY_STREAM_STEMS,
+                    stream_type._semantic_base_types(),
+                    strict=True,
+                )
             ),
         )
         streams = tuple(
-            self.prepared_type._stream_type.from_bytes(
-                artifacts[stream_cutover_name(stem)]
-            )
-            for stem in (
-                "worker-opt-in",
-                "worker-activation-receipts",
-                "worker-activation-state",
-                "worker-start-gates",
-                "worker-supervisor",
-            )
+            stream_type.from_bytes(artifacts[stream_cutover_name(stem)])
+            for stem in CODING_WORKER_HISTORY_STREAM_STEMS
         )
         prepared = cast(Callable[..., _PreparedT], self.prepared_type)(
             index=index,
@@ -417,7 +410,7 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
             no_effect_archive=(
                 None
                 if NO_EFFECT_ARCHIVE_NAME not in artifacts
-                else self.prepared_type._archive_type.from_bytes(
+                else self.prepared_type._index_type._archive_type.from_bytes(
                     artifacts[NO_EFFECT_ARCHIVE_NAME]
                 )
             ),

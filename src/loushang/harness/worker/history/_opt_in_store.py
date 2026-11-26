@@ -164,14 +164,14 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
                     raise self._error_type("coding_worker_opt_in_v2_preparation_absent")
                 base = prepared.semantic_bases[0]
                 if not isinstance(
-                    base, self._history_reader.preparation.prepared_type._opt_in_type
+                    base, self._history_reader.preparation.stream_type._opt_in_type
                 ):
                     raise self._error_type("coding_worker_opt_in_v2_base_changed")
                 archive = prepared.no_effect_archive
                 references = {
-                    item.decision_digest: item
-                    for item in (*base.latest_decisions, *events)
+                    item.decision_digest: item for item in base.latest_decisions
                 }
+                references.update((item.decision_digest, item) for item in events)
                 if archive is not None:
                     references.update(
                         (item.historical_allow.decision_digest, item.historical_allow)
@@ -444,7 +444,7 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
                 stem=_STEM,
                 scope_id=self._scope_id,
                 store_id=self._store_id,
-                replay_type=self._history_reader.preparation.prepared_type._opt_in_type._replay_type,
+                replay_type=self._history_reader.preparation.stream_type._opt_in_type._replay_type,
                 failure=failure,
             )
             events = tuple(
@@ -511,7 +511,7 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
     def _decision_type(self) -> type[_DecisionT]:
         return cast(
             type[_DecisionT],
-            self._history_reader.preparation.prepared_type._opt_in_type._decision_type,
+            self._history_reader.preparation.stream_type._opt_in_type._decision_type,
         )
 
     @property

@@ -293,7 +293,7 @@ class SegmentedActivationJournal(WorkerActivationStateJournal):
                 stem=_STEM,
                 scope_id=self._checkpoint_scope_id,
                 store_id=self._checkpoint_store_id,
-                replay_type=self._history_reader.preparation.prepared_type._activation_type._replay_type,
+                replay_type=self._history_reader.preparation.stream_type._activation_type._replay_type,
                 failure=lambda reason: WorkerActivationStateJournalError(
                     f"worker_activation_state_v2_{reason}"
                 ),

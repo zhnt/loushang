@@ -16,7 +16,7 @@ from .._segmented_history import (
 )
 from ._anchor import _AnchorMethods
 from ._checkpoint import _CheckpointMethods
-from ._snapshot import CODING_WORKER_HISTORY_STREAM_STEMS, _SnapshotMethods
+from ._snapshot import CODING_WORKER_HISTORY_STREAM_STEMS
 
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -37,7 +37,6 @@ class _PreviewMethods:
 
     _anchor_type: ClassVar[type[_AnchorMethods]]
     _checkpoint_type: ClassVar[type[_CheckpointMethods]]
-    _snapshot_type: ClassVar[type[_SnapshotMethods]]
     _error_type: ClassVar[type[RuntimeError]]
 
     def __post_init__(self) -> None:
@@ -123,7 +122,7 @@ class _PreviewMethods:
         )
         if len(matching) != 1:
             raise cls._error_type("coding_worker_retirement_source_unproven")
-        snapshot = cls._snapshot_type.capture(
+        snapshot = cls._checkpoint_type._snapshot_type.capture(
             stem=stem,
             active_generation=history.active_generation,
             last_sealed_revision=history.last_sealed_revision,

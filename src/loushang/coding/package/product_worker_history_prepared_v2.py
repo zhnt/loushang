@@ -15,14 +15,9 @@ from loushang.harness.worker.history._prepared import (
 
 from .product_worker_activation_base_v2 import CodingWorkerActivationSemanticBaseV2
 from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
-from .product_worker_history_checkpoint import CodingWorkerHistoryCheckpointV1
-from .product_worker_history_checkpoint_anchor import CodingWorkerCheckpointAnchorV1
 from .product_worker_history_cutover_v2 import (
     CodingWorkerProductCutoverIndexV2,
     CodingWorkerStreamCutoverV2,
-)
-from .product_worker_history_retirement_preview import (
-    CodingWorkerStreamRetirementPreviewV2,
 )
 from .product_worker_history_segments import (
     CodingWorkerSegmentedHistoryV1 as CodingWorkerSegmentedHistoryV1,
@@ -55,17 +50,7 @@ class CodingWorkerPreparedProductCutoverV2(_PreparedMethods):
     semantic_bases: CodingWorkerTypedBasesV2
     no_effect_archive: CodingWorkerNoEffectArchiveV2 | None = None
     _retained_type = CodingProductWorkerRetainedAttemptV1
-    _activation_type = CodingWorkerActivationSemanticBaseV2
-    _anchor_type = CodingWorkerCheckpointAnchorV1
-    _checkpoint_type = CodingWorkerHistoryCheckpointV1
-    _archive_type = CodingWorkerNoEffectArchiveV2
-    _opt_in_type = CodingWorkerOptInSemanticBaseV2
     _index_type = CodingWorkerProductCutoverIndexV2
-    _receipt_type = CodingWorkerReceiptSemanticBaseV2
-    _gate_type = CodingWorkerStartGateSemanticBaseV2
-    _stream_type = CodingWorkerStreamCutoverV2
-    _preview_type = CodingWorkerStreamRetirementPreviewV2
-    _supervisor_type = CodingWorkerSupervisorSemanticBaseV2
 
 
 require_coding_worker_no_effect_archive_sources = (

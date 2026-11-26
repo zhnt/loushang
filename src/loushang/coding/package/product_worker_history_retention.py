@@ -159,7 +159,6 @@ def _history_proof_bindings() -> HistoryProofBindings[
         snapshots=_snapshot_source,
         access=PosixProductWorkerHistoryAccess,
         reader=_retained_snapshot_reader,
-        preparation=lambda: _retained_snapshot_reader().preparation,
         checkpoints=_checkpoint_commands,
         registered=_repair_journal,
         payload=lambda: product_worker_payload._STORAGE,
