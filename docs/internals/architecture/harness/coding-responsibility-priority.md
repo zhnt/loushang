@@ -169,6 +169,14 @@ Harness Package Product 负责从当前准入、原生 Epoch 打开、产品状�
 
 Linux 上 55 项既有回归通过，覆盖 Runtime Resume、SDK 修复、旧产品策略重开和首次快照。75 组父提交对照保持准入、打开、绑定、关闭及故障次序。Ruff、mypy、包级依赖事实与文档检查通过。原生 Windows 与 macOS 待验证。
 
+### 通用导入图扫描、查询与缓存
+
+仓库级依赖事实生成器、导入图 benchmark、Coding CLI 及受授权的 Arch 工具共用 Harness Workspace Tools 的导入图引擎。该实现涵盖原生与授权 Workspace 两条源扫描、标准化事实、图投影与查询、版本化事实缓存和原子发布。沿用 Workspace Operations、Foundation 图算法和 Journal 缓存发布。Coding 保有 Capability 配置、授权、工具和 CLI 入口、原缓存路径及兼容导入。原磁盘缓存格式与版本沿用，原类型路径的 pickle 可读，新 pickle 使用 Harness 的实现模块路径。
+
+相对 `137849c50`，Coding 减少 1,884 行至 74,369，Arch 由 3,340 行减至 1,456 行。Harness 增加 2,013 行至 405,913。Hosting 和其他生产 Python 分别为 14,577 与 162,754 行，行数持平。系统增加 129 行至 657,613，主要是六个旧导入模块的兼容声明。缓存发布探针切换到实际 owner，测试源码行数持平。
+
+Linux 扩大回归中 698 项通过，含 65 项 Arch 用例，42 项跳过，7 项按原选择器排除。34 项缓存发布探针调整源码路径后单独复验通过。其余 17 项架构断言在精确父提交的同一位置失败。六个实现模块的语法树保持一致，35 个兼容导出和 31 个旧 pickle 全局引用均指向相同对象。五类原 CLI 查询结果与 Harness 直接调用一致，Ruff、mypy、包级依赖事实与文档检查通过。原生 Windows 与 macOS 待验证。
+
 ### Goal 计划候选与 Session 证据
 
 Calculator、Repository 和交互任务共用 HarnessWork 的计划准备与回读。现有计划集成冻结当前依据、工作区库存、预算和已有证据，再绑定原 Session、Transcript 交接和待执行 Work。三个产品入口共用同一个执行作用域构造，实际执行、取消和回复捕获继续由既有 Work owner 完成。Coding 保留要求和动作语义、提示词、工具准入、公开兼容类型及历史制品格式。

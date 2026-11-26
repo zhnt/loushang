@@ -9,16 +9,16 @@ from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
 
-from loushang.coding.arch.cache import (
-    ImportFactCache,
-    default_import_fact_cache_path,
-)
-from loushang.coding.arch.import_graph import (
+from loushang.coding.arch.cache import default_import_fact_cache_path
+from loushang.harness.tools.workspace.import_graph.analysis import (
     ImportGraphAnalyzer,
     query_import_graph,
 )
-from loushang.coding.arch.model import BoundaryRule
-from loushang.coding.arch.providers.python import PYTHON_IMPORT_PROVIDER_VERSION
+from loushang.harness.tools.workspace.import_graph.cache import ImportFactCache
+from loushang.harness.tools.workspace.import_graph.model import BoundaryRule
+from loushang.harness.tools.workspace.import_graph.providers.python import (
+    PYTHON_IMPORT_PROVIDER_VERSION,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:

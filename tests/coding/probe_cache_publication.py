@@ -11,8 +11,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.arch.cache as arch
 import loushang.harness.journal._cache_publication as publication
+import loushang.harness.tools.workspace.import_graph.cache as arch
 import loushang.harness.transcript.model_input_v2_index_file as transcript
 
 pytestmark = pytest.mark.skipif(
@@ -235,7 +235,7 @@ def observe(root, patch, owner, case):
 def test_original_publication_observation(tmp_path, monkeypatch, row):
     source = Path(__file__).resolve().parents[2] / "src"
     for module, relative in (
-        (arch, "loushang/coding/arch/cache.py"),
+        (arch, "loushang/harness/tools/workspace/import_graph/cache.py"),
         (transcript, "loushang/harness/transcript/model_input_v2_index_file.py"),
         (publication, "loushang/harness/journal/_cache_publication.py"),
     ):

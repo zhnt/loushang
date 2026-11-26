@@ -1,8 +1,8 @@
-"""Built-in language providers for Coding architecture analysis."""
+"""Compatibility imports for the workspace import graph."""
 
-from loushang.coding.arch.providers.base import ImportGraphProvider
-from loushang.coding.arch.providers.python import (
+from loushang.harness.tools.workspace.import_graph.providers import (
     PYTHON_IMPORT_PROVIDER_VERSION,
+    ImportGraphProvider,
     PythonImportGraphProvider,
 )
 

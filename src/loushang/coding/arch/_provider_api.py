@@ -10,19 +10,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Never, cast
 
-from loushang.coding.arch.cache import ImportFactCache
-from loushang.coding.arch.import_graph import project_import_provider_scan
-from loushang.coding.arch.model import (
-    ArchitectureDiagnostic,
-    ImportGranularity,
-    ImportGraph,
-    ImportSelection,
-)
-from loushang.coding.arch.providers.python import (
-    WorkspacePythonReadPort,
-    WorkspacePythonSearchPort,
-    scan_python_workspace,
-)
 from loushang.coding.arch.tool import (
     BoundaryRuleInput,
     project_import_graph_inspection_result,
@@ -58,6 +45,21 @@ from loushang.harness.capabilities.workspace_contracts import (
 )
 from loushang.harness.plugin_authoring.capability_provider import (
     PLUGIN_PROVIDER_SELECTION_RULE,
+)
+from loushang.harness.tools.workspace.import_graph.analysis import (
+    project_import_provider_scan,
+)
+from loushang.harness.tools.workspace.import_graph.cache import ImportFactCache
+from loushang.harness.tools.workspace.import_graph.model import (
+    ArchitectureDiagnostic,
+    ImportGranularity,
+    ImportGraph,
+    ImportSelection,
+)
+from loushang.harness.tools.workspace.import_graph.providers.python import (
+    WorkspacePythonReadPort,
+    WorkspacePythonSearchPort,
+    scan_python_workspace,
 )
 from loushang.harness.workspace.paths import resolve_path_inside_workspace
 

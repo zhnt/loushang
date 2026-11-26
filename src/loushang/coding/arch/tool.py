@@ -8,23 +8,23 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import NotRequired, Protocol, TypedDict, cast
 
-from loushang.coding.arch.import_graph import (
-    ImportGraphAnalyzer,
-    query_import_graph,
-)
-from loushang.coding.arch.model import (
-    BoundaryRule,
-    ImportGranularity,
-    ImportGraph,
-    ImportGraphQuery,
-    ImportSelection,
-)
 from loushang.harness.tools.authoring import (
     FilesystemActionAdapter,
     ToolContext,
     authorized_tool,
 )
 from loushang.harness.tools.core import ToolDefinition, tool
+from loushang.harness.tools.workspace.import_graph.analysis import (
+    ImportGraphAnalyzer,
+    query_import_graph,
+)
+from loushang.harness.tools.workspace.import_graph.model import (
+    BoundaryRule,
+    ImportGranularity,
+    ImportGraph,
+    ImportGraphQuery,
+    ImportSelection,
+)
 from loushang.harness.tools.workspace.runtime import raise_if_tool_aborted
 from loushang.harness.workspace.paths import resolve_path_inside_workspace
 

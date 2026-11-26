@@ -8,10 +8,10 @@
 - Authority: generated — Current package/import fact
 - Design status: not-applicable
 - Implementation status: not-applicable
-- Sources: `loushang.coding.arch`, `src/loushang/**/*.py`, `pyproject.toml`
+- Sources: `loushang.harness.tools.workspace.import_graph`, `src/loushang/**/*.py`, `pyproject.toml`
 
 This document records physical Python packages and source-observed import
-dependency edges classified by `coding.arch`.
+dependency edges classified by the Harness workspace import graph.
 It is not the semantic runtime sequence and
 does not make an observed dependency architecturally desirable. Intended
 and forbidden direction remains governed by architecture tests and accepted
