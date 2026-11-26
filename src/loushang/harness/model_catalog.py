@@ -25,6 +25,7 @@ from loushang.ai.model.registry import (
 from loushang.ai.model.selection import (
     ModelSelection,
     model_selection_ref,
+    normalize_model_selection,
     parse_model_selection_reference,
 )
 from loushang.foundation.observability import get_log
@@ -48,6 +49,12 @@ def canonical_model_reference(
     selection = parse_model_selection_reference(value, provider=provider, registry=registry)
     assert selection is not None
     return model_selection_ref(selection)
+
+
+def model_reference_from_selection(value: object | None) -> str | None:
+    """Project an existing selection to a complete model reference."""
+    selection = normalize_model_selection(value)
+    return model_selection_ref(selection) if selection is not None else None
 
 
 @dataclass(frozen=True)

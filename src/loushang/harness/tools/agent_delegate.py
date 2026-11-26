@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from loushang.agent.types import AgentToolResult, TextPart
-from loushang.ai.model import model_selection_ref, normalize_model_selection
 from loushang.ai.types import ToolCall
 from loushang.harness.effects import ProcessEffect
+from loushang.harness.model_catalog import model_reference_from_selection
 from loushang.harness.multiagent import AgentTypeRegistry, AgentTypeSpec
 from loushang.harness.policy import (
     build_tool_policy_subject,
@@ -228,10 +228,7 @@ class _CliAgentInvocationAdapter(ABC):
         spec = self._resolve_agent_type(request.agent_type)
         cwd = self._resolve_cwd(request.cwd, default_cwd=default_cwd)
         allowed_tools = self._resolve_allowed_tools(spec)
-        resolved_model = spec.default_model
-        if not resolved_model:
-            selection = normalize_model_selection(model)
-            resolved_model = model_selection_ref(selection) if selection is not None else None
+        resolved_model = spec.default_model or model_reference_from_selection(model)
         command = self._invocation_command(
             self._resolve_executable(), spec, cwd, allowed_tools, resolved_model
         )

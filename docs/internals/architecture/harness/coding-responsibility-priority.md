@@ -169,6 +169,12 @@ Coding Arch 和 Harness Extension Routing 共用 Foundation 的迭代强连通�
 
 Linux 组合回归 252 项通过，涵盖 Arch CLI、缓存、工具、长依赖链与扩展路由。最终路由另独立复验 23 项通过，已计入前述覆盖范围。与父提交对照，3,326 组图的分组完全一致，3,072 组完整路由的派发顺序和诊断一致。组合中的 AI/Agent 导入白名单失败在父提交可复现，来源为既有的委派工具模型导入。原生 Windows 和 macOS 未执行。
 
+### 委派工具的模型引用边界
+
+父提交复现的 AI/Agent 白名单违规来自 `149a81db0`。委派工具通过现有 Harness 模型目录转换选中模型引用，并在同一阶段给角色默认模型优先权。既有模型规范化、CLI 参数和进程授权由原 owner 处理。
+
+相对 `97297f73e`，Harness 增加 4 行至 403,884，系统生产 Python 增加 4 行至 657,517。Coding 仍为 76,302 行，Hosting 与其他生产 Python 持平，测试源码无变化。Linux 上完整导入边界、Coding 委派、CLI 冷启动、Harness 委派和模型目录回归 221 项通过。原白名单与 PR 门禁沿用。
+
 ### Catalog 启动后的 Plugin 发布与证据寿命
 
 Harness Session 在延迟激活时共用原准备根和 Plugin 交接，调用 Package Product 取得已围栏选择证据。延迟图复用所属 Session 的当前 Profile 指纹、工具注册和图生命周期。普通图由同一个 Capability assembly 保管证据，保留图失败时的原异常以及清理附注。在成功路径，Product 消费者先接好访问，随后释放启动证据。Coding 保留延迟条件、LSP 配置、工具范围及实际访问绑定。Catalog 的原子发布和回滚已有 Harness owner，沿用该事务。
