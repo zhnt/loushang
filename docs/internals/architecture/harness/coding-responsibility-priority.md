@@ -129,6 +129,14 @@ Harness Package Product 共用 Windows 已围栏运行时的独占租约检查�
 
 Linux 既有回归通过 246 项、跳过 2 项、按原选择器排除 1 项，覆盖 CLI 与 SDK 备份、恢复、删除重放，以及 Windows Worker 历史和恢复合同。64 组基线对照验证原 Store、锁顺序、活动租约拒绝、正常退出和异常退出。Ruff、mypy、依赖事实和文档检查通过。原生 Windows 与 macOS 未执行。
 
+### Hosted 历史与租约视图
+
+AppHost Session 投影持有只读历史视图，从既有 Transcript 生成消息窗口、标题、上下文和恢复提示。实时会话与历史视图共用显式标题的规则。受租约的展示继续由 AppHost 转发原投影、事件和交互。Coding 保留历史来源的名义类型、Product 身份校验、自动标题政策，以及历史待答提示的既有记录标签。
+
+相对 `a863e8589`，Coding 减少 101 行至 76,540，Harness 与 Hosting 分别为 403,819 与 14,577 行，差值均为 0。其他生产 Python 增加 123 行至 162,582，增量位于 AppHost。系统增加 22 行至 657,518，增量包含用于不同 Product 投影类型的接口与构造。测试源码无变化。距离 Coding 的 20,000 行目标还差 56,540 行。
+
+Linux 既有回归通过 140 项、跳过 2 项，覆盖只读历史、已拥有 Writer 的恢复、Hosted 首条输入、用户选择和原控制服务。67 组历史视图对照和 64 组直接及租约标题对照与父提交一致。Ruff、mypy、依赖事实及文档检查通过。原生 Windows 和 macOS 未执行。
+
 ### Catalog 启动后的 Plugin 发布与证据寿命
 
 Harness Session 在延迟激活时共用原准备根和 Plugin 交接，调用 Package Product 取得已围栏选择证据。延迟图复用所属 Session 的当前 Profile 指纹、工具注册和图生命周期。普通图由同一个 Capability assembly 保管证据，保留图失败时的原异常以及清理附注。在成功路径，Product 消费者先接好访问，随后释放启动证据。Coding 保留延迟条件、LSP 配置、工具范围及实际访问绑定。Catalog 的原子发布和回滚已有 Harness owner，沿用该事务。

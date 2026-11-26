@@ -244,6 +244,14 @@ class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
     def project_snapshot(self) -> SnapshotT:
         return self._binding.project_snapshot()
 
+    def project_explicit_title(self) -> str | None:
+        getter = getattr(self._binding, "project_explicit_title", None)
+        return getter() if callable(getter) else None
+
+    def project_title(self) -> str:
+        getter = getattr(self._binding, "project_title", None)
+        return getter() if callable(getter) else self._binding.project_snapshot().title
+
     def project_event(self, event: RuntimeEvent[object]) -> EventT | None:
         return self._binding.project_event(event)
 

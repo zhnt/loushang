@@ -6,8 +6,7 @@ import asyncio
 import inspect
 import sys
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from dataclasses import dataclass, replace
-from functools import cached_property
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -21,10 +20,12 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
 )
 from loushang.apphost.integrations._session_projection import (
     _hosted_committed_transcript_window,
+    _hosted_explicit_title,
     _hosted_session_title,
     _hosted_transcript_window,
     _HostedApprovalPresentation,
     _HostedConversationProjection,
+    _HostedHistoryDisplay,
     _HostedSessionTitle,
 )
 from loushang.apphost.integrations.resource_access import HostedResourceAccess
@@ -37,8 +38,6 @@ from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
     SessionIdentityV1,
-    TranscriptRecordKindV1,
-    TranscriptRecordV1,
 )
 from loushang.appserver.resume_model import (
     ResumeInputLookupQueryV1,
@@ -109,14 +108,7 @@ from loushang.harness.session import SessionControlPort
 from loushang.harness.session.model_resolution import resolve_default_model
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace import workspace_tool_runtime_settings
-from loushang.harness.transcript.session_catalog import (
-    build_agent_transcript_session_context,
-    load_agent_transcript_session_metadata,
-)
-from loushang.harness.transcript.types import (
-    AgentTranscriptContext,
-    AgentTranscriptRecord,
-)
+from loushang.harness.transcript.types import AgentTranscriptRecord
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 _TITLE_PROMPT = """Write a short session title for the first user message below.
@@ -133,13 +125,17 @@ if TYPE_CHECKING:
     from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
 
 
-class CodingHostedHistoryBindingV1:
+class CodingHostedHistoryBindingV1(
+    _HostedHistoryDisplay[CodingResumeHistoryPreview, CodingHostedSnapshotProjectionV1]
+):
     """Detached historical display with no Writer or execution control.
 
     The catalog admits identity and the source revision before constructing this
     binding. AppService still owns caller read authorization. A display snapshot
     cannot be promoted into a current runtime or used as activation evidence.
     """
+
+    _history_closed_message = "coding_hosted_session_closed"
 
     def __init__(
         self, identity: SessionIdentityV1, history: CodingResumeHistoryPreview,
@@ -151,65 +147,12 @@ class CodingHostedHistoryBindingV1:
             or identity.session_id != history.header_preview.header.conversation_id
         ):
             raise CodingHostedCatalogError()
-        self.identity = identity
-        self._history = history
-        self._closed = False
-        records, omitted = _hosted_committed_transcript_window(
-            reversed(history.selected_records), flag_clipped_rows=False,
-        )
-        title = load_agent_transcript_session_metadata(
-            history.header_preview.header, history.records
-        ).name
-        self._explicit_title = _hosted_session_title(title, ()) if title and title.strip() else None
-        self._projection = CodingHostedSnapshotProjectionV1(
-            title=_hosted_session_title(title, (entry.payload for entry in history.records)),
-            revision=0, running=False, records=records, truncated=omitted,
-            user_choice=pending_choice_from_transcript(history.selected_records, identity.session_id),
+        super().__init__(
+            identity, history,
+            snapshot_type=CodingHostedSnapshotProjectionV1,
+            read_pending_choice=pending_choice_from_transcript,
         )
 
-    @property
-    def control(self) -> None:
-        return None
-
-    @cached_property
-    def context(self) -> AgentTranscriptContext:
-        history = self.resume_history
-        return build_agent_transcript_session_context(history.records, history.selected_leaf_id)
-
-    @property
-    def resume_history(self) -> CodingResumeHistoryPreview:
-        if self._closed:
-            raise RuntimeError("coding_hosted_session_closed")
-        return self._history
-
-    def project_explicit_title(self) -> str | None:
-        return self._explicit_title
-
-    def project_title(self) -> str:
-        return self._projection.title
-
-    def project_snapshot(self, *, resume_on_submit: bool = False) -> CodingHostedSnapshotProjectionV1:
-        if self._closed:
-            raise RuntimeError("coding_hosted_session_closed")
-        notice = (
-            "Sending a message resumes the session runtime."
-            if resume_on_submit else "Historical session is read-only."
-        )
-        return replace(
-            self._projection,
-            records=(*self._projection.records, TranscriptRecordV1(TranscriptRecordKindV1.STATUS, notice)),
-        )
-
-    def project_event(
-        self, event: RuntimeEvent[object],
-    ) -> CodingHostedEventProjectionV1 | None:
-        return None
-
-    async def respond_interaction(self, interaction_id: str, outcome: str) -> bool:
-        return False
-
-    async def close(self) -> None:
-        self._closed = True
 
 
 class CodingRealHostedSessionV1(_HostedApprovalPresentation):
@@ -299,8 +242,7 @@ class CodingRealHostedSessionV1(_HostedApprovalPresentation):
         return await manager.lookup_resume_input(query)
 
     def project_explicit_title(self) -> str | None:
-        name = self._session.session_name
-        return _hosted_session_title(name, ()) if name and name.strip() else None
+        return _hosted_explicit_title(self._session.session_name)
 
     def project_title(self) -> str:
         return _hosted_session_title(self._session.session_name, _title_messages(self._session))

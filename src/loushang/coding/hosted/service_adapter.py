@@ -15,7 +15,10 @@ from loushang.apphost import SessionDiscoveryScope, SessionIdentityEnvelopeV1
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     session_identity_matches_open,
 )
-from loushang.apphost.integrations.session_control import _SessionServiceAdapter
+from loushang.apphost.integrations.session_control import (
+    _HostedBinding,
+    _SessionServiceAdapter,
+)
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
@@ -35,11 +38,7 @@ from loushang.appservice.resume_ports import (
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.foundation.reasoning import ThinkingLevel
 from loushang.harness.config.agent import SettingsManager
-from loushang.harness.events import RuntimeEvent
 from loushang.harness.journal._owned_io import settled_io
-from loushang.harness.session import (
-    SessionControlPort,
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,31 +88,11 @@ class CodingHostedEventProjectionV1:
         )
 
 
-class CodingHostedSessionBindingV1(Protocol):
+class CodingHostedSessionBindingV1(
+    _HostedBinding[CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1],
+    Protocol,
+):
     """Owned Product binding returned by canonical create/resume composition."""
-
-    @property
-    def identity(self) -> SessionIdentityV1: ...
-
-    @property
-    def control(self) -> SessionControlPort | None: ...
-
-    def project_snapshot(self) -> CodingHostedSnapshotProjectionV1: ...
-
-    def project_title(self) -> str: ...
-
-    def project_event(
-        self,
-        event: RuntimeEvent[object],
-    ) -> CodingHostedEventProjectionV1 | None: ...
-
-    async def respond_interaction(
-        self,
-        interaction_id: str,
-        outcome: str,
-    ) -> bool: ...
-
-    async def close(self) -> None: ...
 
 
 CodingHostedOpen = Callable[
@@ -140,14 +119,7 @@ class CodingHostedSessionV1(
     def display_title(self) -> str | None:
         from loushang.coding.hosted.session import _uses_automatic_title
 
-        binding = cast(CodingHostedSessionBindingV1, self._binding)
-        explicit_title = getattr(binding, "project_explicit_title", None)
-        if callable(explicit_title) and (title := explicit_title()):
-            return title
-        if not _uses_automatic_title(self.identity):
-            return None
-        title = binding.project_title()
-        return None if title == "New Session" else title
+        return self._display_title(_uses_automatic_title)
 
     async def _select_model(self, model_id: str, thinking_level: str | None) -> SessionModelsV1:
         result = await super()._select_model(model_id, thinking_level)

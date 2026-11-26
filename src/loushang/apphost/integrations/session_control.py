@@ -27,7 +27,13 @@ from loushang.apphost.contracts import (
     SessionIdentityProjectionV1,
 )
 from loushang.apphost.integrations._session_projection import (
+    _EventProjection as _EventProjection,
+)
+from loushang.apphost.integrations._session_projection import (
     _HostedApprovalPresentation as _HostedApprovalPresentation,
+)
+from loushang.apphost.integrations._session_projection import (
+    _SnapshotProjection as _SnapshotProjection,
 )
 from loushang.apphost.integrations.resource_access import (
     SUBMISSION_DIGEST,
@@ -58,8 +64,6 @@ from loushang.appserver.protocol import (
     SessionSnapshotV1,
     SessionSubmissionModeV1,
     SessionThinkingV1,
-    TranscriptRecordV1,
-    UserChoicePromptV1,
 )
 from loushang.appservice import HostedSessionEventListenerV1
 from loushang.appservice.execution_contract import (
@@ -106,32 +110,6 @@ if TYPE_CHECKING:
     from loushang.harness.session.agent_product import AgentProductSession
 
 
-class _SnapshotProjection(Protocol):
-    @property
-    def title(self) -> str: ...
-    @property
-    def revision(self) -> int: ...
-    @property
-    def running(self) -> bool: ...
-    @property
-    def records(self) -> tuple[TranscriptRecordV1, ...]: ...
-    @property
-    def user_choice(self) -> UserChoicePromptV1 | None: ...
-    @property
-    def truncated(self) -> bool: ...
-
-
-class _EventProjection(Protocol):
-    @property
-    def kind(self) -> SessionEventKindV1: ...
-    @property
-    def text(self) -> str | None: ...
-    @property
-    def interaction_id(self) -> str | None: ...
-    @property
-    def truncated(self) -> bool: ...
-
-
 SnapshotT = TypeVar("SnapshotT", bound=_SnapshotProjection)
 EventT = TypeVar("EventT", bound=_EventProjection)
 SnapshotCo = TypeVar("SnapshotCo", bound=_SnapshotProjection, covariant=True)
@@ -144,6 +122,7 @@ class _HostedBinding(Protocol[SnapshotCo, EventCo]):
     @property
     def control(self) -> SessionControlPort | None: ...
     def project_snapshot(self) -> SnapshotCo: ...
+    def project_title(self) -> str: ...
     def project_event(self, event: RuntimeEvent[object]) -> EventCo | None: ...
     async def respond_interaction(self, interaction_id: str, outcome: str) -> bool: ...
     async def close(self) -> None: ...
@@ -219,6 +198,17 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
                 f"{self._product_label} hosted event subscription is unavailable"
             )
         self._unsubscribe = unsubscribe
+
+    def _display_title(
+        self, automatic_title: Callable[[SessionIdentityV1], bool],
+    ) -> str | None:
+        explicit_title = getattr(self._binding, "project_explicit_title", None)
+        if callable(explicit_title) and (title := explicit_title()):
+            return title
+        if not automatic_title(self.identity):
+            return None
+        title = self._binding.project_title()
+        return None if title == "New Session" else title
 
     async def snapshot(self) -> SessionSnapshotV1:
         self._require_open()

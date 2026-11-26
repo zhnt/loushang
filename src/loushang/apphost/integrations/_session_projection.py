@@ -7,8 +7,9 @@ import json
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from contextlib import suppress
 from dataclasses import replace
+from functools import cached_property
 from secrets import token_hex
-from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar, cast
 from unicodedata import category
 
 from loushang.agent import Agent
@@ -21,13 +22,23 @@ from loushang.apphost.integrations.resource_access import (
 )
 from loushang.appserver.protocol import (
     SessionEventKindV1,
+    SessionIdentityV1,
     TranscriptRecordKindV1,
     TranscriptRecordV1,
+    UserChoicePromptV1,
 )
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.events.runtime_projection import project_session_runtime_event
 from loushang.harness.transcript import assistant_message_text
-from loushang.harness.transcript.types import AgentTranscriptRecord
+from loushang.harness.transcript._resume_continuation import WriterHistoryT
+from loushang.harness.transcript.session_catalog import (
+    build_agent_transcript_session_context,
+    load_agent_transcript_session_metadata,
+)
+from loushang.harness.transcript.types import (
+    AgentTranscriptContext,
+    AgentTranscriptRecord,
+)
 
 if TYPE_CHECKING:
     from loushang.harness.session.agent_product import AgentProductSession
@@ -99,6 +110,115 @@ class _HostedConversationProjection(Generic[EventT]):
         return _HostedApprovalPresentation._project_approval_event(payload, self._event)
 
 
+
+class _SnapshotProjection(Protocol):
+    @property
+    def title(self) -> str: ...
+    @property
+    def revision(self) -> int: ...
+    @property
+    def running(self) -> bool: ...
+    @property
+    def records(self) -> tuple[TranscriptRecordV1, ...]: ...
+    @property
+    def user_choice(self) -> UserChoicePromptV1 | None: ...
+    @property
+    def truncated(self) -> bool: ...
+
+
+class _EventProjection(Protocol):
+    @property
+    def kind(self) -> SessionEventKindV1: ...
+    @property
+    def text(self) -> str | None: ...
+    @property
+    def interaction_id(self) -> str | None: ...
+    @property
+    def truncated(self) -> bool: ...
+
+
+_SnapshotT = TypeVar("_SnapshotT", bound=_SnapshotProjection)
+
+
+class _HostedHistoryDisplay(Generic[WriterHistoryT, _SnapshotT]):
+    """Project and hold the detached view for one admitted canonical history."""
+
+    _history_closed_message: str
+
+    def __init__(
+        self,
+        identity: SessionIdentityV1,
+        history: WriterHistoryT,
+        *,
+        snapshot_type: Callable[..., _SnapshotT],
+        read_pending_choice: Callable[
+            [tuple[AgentTranscriptRecord, ...], str], UserChoicePromptV1 | None
+        ],
+    ) -> None:
+        self.identity = identity
+        self._history = history
+        self._closed = False
+        records, omitted = _hosted_committed_transcript_window(
+            reversed(history.selected_records), flag_clipped_rows=False,
+        )
+        title = load_agent_transcript_session_metadata(
+            history.header_preview.header, history.records
+        ).name
+        self._explicit_title = _hosted_explicit_title(title)
+        self._projection = snapshot_type(
+            title=_hosted_session_title(title, (entry.payload for entry in history.records)),
+            revision=0,
+            running=False,
+            records=records,
+            truncated=omitted,
+            user_choice=read_pending_choice(history.selected_records, identity.session_id),
+        )
+
+    @property
+    def control(self) -> None:
+        return None
+
+    @cached_property
+    def context(self) -> AgentTranscriptContext:
+        history = self.resume_history
+        return build_agent_transcript_session_context(history.records, history.selected_leaf_id)
+
+    def _require_history_open(self) -> None:
+        if self._closed:
+            raise RuntimeError(self._history_closed_message)
+
+    @property
+    def resume_history(self) -> WriterHistoryT:
+        self._require_history_open()
+        return self._history
+
+    def project_explicit_title(self) -> str | None:
+        return self._explicit_title
+
+    def project_title(self) -> str:
+        return self._projection.title
+
+    def project_snapshot(self, *, resume_on_submit: bool = False) -> _SnapshotT:
+        self._require_history_open()
+        notice = (
+            "Sending a message resumes the session runtime."
+            if resume_on_submit else "Historical session is read-only."
+        )
+        return cast(_SnapshotT, replace(
+            cast(Any, self._projection),
+            records=(*self._projection.records, TranscriptRecordV1(TranscriptRecordKindV1.STATUS, notice)),
+        ))
+
+    def project_event(self, event: RuntimeEvent[object]) -> None:
+        return None
+
+    async def respond_interaction(self, interaction_id: str, outcome: str) -> bool:
+        return False
+
+    async def close(self) -> None:
+        self._closed = True
+
+
 def _hosted_transcript_window(
     newest_first: Iterable[object], *, flag_clipped_rows: bool = True,
 ) -> tuple[tuple[TranscriptRecordV1, ...], bool]:
@@ -147,6 +267,11 @@ def _first_user_prompt(messages: Iterable[object]) -> str | None:
         if isinstance(message, UserMessage) and (text := _message_text(message).strip()):
             return text
     return None
+
+
+
+def _hosted_explicit_title(name: str | None) -> str | None:
+    return _hosted_session_title(name, ()) if name and name.strip() else None
 
 
 def _hosted_session_title(name: str | None, messages: Iterable[object]) -> str:
