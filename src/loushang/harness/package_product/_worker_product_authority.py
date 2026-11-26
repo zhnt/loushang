@@ -617,8 +617,28 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
             raise self._receipt_error(self._error_prefix + "session_discovery_invalid")
         return session_discovery
 
-    def _derive(self, opt_in: object) -> ProductWorkerActivationPolicyV1 | None:
+    def _read_derivation_facts(
+        self,
+    ) -> tuple[ProductWorkerNativeClosureFacts, SessionDiscoveryMetadata | None]:
         raise NotImplementedError
+
+    def _derive(self, opt_in: object) -> ProductWorkerActivationPolicyV1 | None:
+        if not isinstance(opt_in, self._opt_in_type):
+            return None
+        session_id = self._runtime.session_id
+        runtime_id = self._runtime.product_runtime_id
+        assert session_id is not None and runtime_id is not None
+        native_closure, session_discovery = self._read_derivation_facts()
+        return self._derive_domain_policy(
+            runtime=self._runtime,
+            product_policy=self._product.policy,
+            selected=self._selected,
+            session_id=session_id,
+            product_runtime_id=runtime_id,
+            opt_in=opt_in,
+            native_closure=native_closure,
+            session_discovery=session_discovery,
+        )
 
     def _current_receipt_issuance(
         self,
@@ -748,6 +768,17 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         if selected != self._selected:
             raise self._receipt_error(self._error_prefix + "selected_payload_stale")
         return selected
+
+    def _read_selected_payload_facts(
+        self,
+        receipt: ProductWorkerActivationReceiptV1,
+        selected: PackageProductSelectedPluginManifestV1,
+    ) -> tuple[WorkerPackageCandidateV1, PluginLocalWorkerConfiguration, bytes | None]:
+        return _read_product_selected_worker_payload_facts(
+            selected,
+            contribution_id=receipt.policy.contribution_id,
+            native_platform=self._provider_native_platform,
+        )
 
     @staticmethod
     def _selected_worker_payload_is_stale(
@@ -1215,13 +1246,7 @@ class _PosixWorkerProductReceiptAuthority(
         with self._product.gc_gate.guard():
             material = self.current_native_launch_material(receipt)
             selected = self.current_selected_manifest(receipt)
-            candidate, configuration, body = (
-                _read_product_selected_worker_payload_facts(
-                    selected,
-                    contribution_id=receipt.policy.contribution_id,
-                    native_platform="linux-x86_64",
-                )
-            )
+            candidate, configuration, body = self._read_selected_payload_facts(receipt, selected)
             if (
                 body is None
                 or material.closure.native_platform != "linux-x86_64"
@@ -1247,13 +1272,7 @@ class _PosixWorkerProductReceiptAuthority(
                 reader, receipt
             )
             selected = self._capture_selected_manifest_under_gc_guard(receipt)
-            candidate, configuration, body = (
-                _read_product_selected_worker_payload_facts(
-                    selected,
-                    contribution_id=receipt.policy.contribution_id,
-                    native_platform="linux-x86_64",
-                )
-            )
+            candidate, configuration, body = self._read_selected_payload_facts(receipt, selected)
             decision = self._opt_in.current(receipt.policy.plugin_id)
             if (
                 body is None
@@ -1279,26 +1298,13 @@ class _PosixWorkerProductReceiptAuthority(
                 decision.opt_in.owner_id,
             )
 
-    def _derive(self, opt_in: object) -> ProductWorkerActivationPolicyV1 | None:
-        if not isinstance(opt_in, self._opt_in_type):
-            return None
-        session_id = self._runtime.session_id
-        runtime_id = self._runtime.product_runtime_id
-        assert session_id is not None and runtime_id is not None
+    def _read_derivation_facts(
+        self,
+    ) -> tuple[ProductWorkerNativeClosureFacts, SessionDiscoveryMetadata | None]:
         native_closure = self._native_closure_reader.current_closure()
         if not isinstance(native_closure, self._native_closure_type):
             raise self._receipt_error(self._error_prefix + "native_closure_invalid")
-        session_discovery = self._read_derivation_discovery()
-        return self._derive_domain_policy(
-            runtime=self._runtime,
-            product_policy=self._product.policy,
-            selected=self._selected,
-            session_id=session_id,
-            product_runtime_id=runtime_id,
-            opt_in=opt_in,
-            native_closure=native_closure,
-            session_discovery=session_discovery,
-        )
+        return native_closure, self._read_derivation_discovery()
 
 
 class _WindowsWorkerProductReceiptAuthority(
@@ -1573,11 +1579,7 @@ class _WindowsWorkerProductReceiptAuthority(
         receipt: ProductWorkerActivationReceiptV1,
         selected: PackageProductSelectedPluginManifestV1,
     ) -> PayloadT:
-        candidate, configuration, body = _read_product_selected_worker_payload_facts(
-            selected,
-            contribution_id=receipt.policy.contribution_id,
-            native_platform="windows-amd64",
-        )
+        candidate, configuration, body = self._read_selected_payload_facts(receipt, selected)
         if (
             body is None
             or _ProductWorkerReceiptAuthority._selected_worker_payload_is_stale(
@@ -1684,23 +1686,11 @@ class _WindowsWorkerProductReceiptAuthority(
                 raise self._receipt_error(self._error_prefix + "native_plan_stale")
             return plan
 
-    def _derive(self, opt_in: object) -> ProductWorkerActivationPolicyV1 | None:
-        if not isinstance(opt_in, self._opt_in_type):
-            return None
-        session_id = self._runtime.session_id
-        runtime_id = self._runtime.product_runtime_id
-        assert session_id is not None and runtime_id is not None
+    def _read_derivation_facts(
+        self,
+    ) -> tuple[ProductWorkerNativeClosureFacts, SessionDiscoveryMetadata | None]:
         session_discovery = self._read_derivation_discovery()
-        return self._derive_domain_policy(
-            runtime=self._runtime,
-            product_policy=self._product.policy,
-            selected=self._selected,
-            session_id=session_id,
-            product_runtime_id=runtime_id,
-            opt_in=opt_in,
-            native_closure=self._native.current_closure(),
-            session_discovery=session_discovery,
-        )
+        return self._native.current_closure(), session_discovery
 
     @staticmethod
     def _latest(

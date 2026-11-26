@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Protocol
 
 from loushang.coding.package.worker_history_access import _CodingHistoryAccess
 from loushang.coding.session.manager import SessionManager
@@ -27,7 +27,6 @@ from loushang.harness.package_product._worker_product_authority import (
     _ProductWorkerReceiptAuthority,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
-    PackageProductSelectedPluginManifestV1,
     PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.product_runtime import (
@@ -35,21 +34,15 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
 from loushang.harness.package_product.product_worker_candidate import (
-    ProductWorkerNativeClosureFacts,
-    ProductWorkerOptInFacts,
     ProductWorkerSelectedPayloadFacts,
 )
 from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
-from loushang.harness.resources.packages.product_local_wheel_policy import (
-    PackageProductLocalWheelPolicy,
-)
 from loushang.harness.resources.plugins.declarations import (
     PluginLocalWorkerConfiguration,
 )
 from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntime
-from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
 from loushang.harness.worker.history._receipt_store import (
     ReceiptHistory,
 )
@@ -63,7 +56,6 @@ from loushang.harness.worker.history._receipts import (
     receipt_line,
 )
 from loushang.harness.worker.product_activation import (
-    ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
 )
 
@@ -75,12 +67,12 @@ from .product_worker_installed_native import (
 )
 from .product_worker_opt_in import CodingWorkerOptInJournal
 from .product_worker_policy import (
+    _DERIVE_SELECTED_WORKER_POLICY,
     CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
     CodingWorkerNativeClosureReadError,
     CodingWorkerNativeClosureV1,
     CodingWorkerOptInV1,
     CodingWorkerPolicySelectionError,
-    derive_coding_selected_worker_policy,
 )
 
 
@@ -170,34 +162,13 @@ class _CodingWorkerReceiptAuthority(
     _native_closure_type = CodingWorkerNativeClosureV1
     _native_profile_id = CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID
 
+    _derive_domain_policy = staticmethod(_DERIVE_SELECTED_WORKER_POLICY)
+
     def _make_payload(
         self, *, configuration: PluginLocalWorkerConfiguration, body: bytes, digest: str
     ) -> CodingWorkerSelectedPayloadV1:
         return CodingWorkerSelectedPayloadV1(
             configuration=configuration, body=body, digest=digest
-        )
-
-    def _derive_domain_policy(
-        self,
-        *,
-        runtime: PackageProductRuntimeBindingV1,
-        product_policy: PackageProductLocalWheelPolicy,
-        selected: PackageProductSelectedPluginManifestV1,
-        session_id: str,
-        product_runtime_id: str,
-        opt_in: ProductWorkerOptInFacts,
-        native_closure: ProductWorkerNativeClosureFacts,
-        session_discovery: SessionDiscoveryMetadata | None,
-    ) -> ProductWorkerActivationPolicyV1 | None:
-        return derive_coding_selected_worker_policy(
-            runtime=runtime,
-            product_policy=product_policy,
-            selected=selected,
-            session_id=session_id,
-            product_runtime_id=product_runtime_id,
-            opt_in=cast(CodingWorkerOptInV1, opt_in),
-            native_closure=cast(CodingWorkerNativeClosureV1, native_closure),
-            session_discovery=session_discovery,
         )
 
 

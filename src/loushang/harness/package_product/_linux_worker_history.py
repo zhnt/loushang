@@ -23,6 +23,7 @@ from loushang.harness.package_product._worker_history_access import (
     PosixProductWorkerHistoryAccess,
     bind_posix_product_worker_activation_journal,
     bind_posix_product_worker_opt_in_journal,
+    is_exact_posix_worker_history_product,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -913,15 +914,10 @@ def _capture_history_snapshots(
 def _read_checkpoints(
     bindings: HistoryProofBindings[ReviewT], product: PosixLocalWheelProductSessionOwner
 ) -> tuple[_CheckpointMethods, ...]:
-    if (
-        type(product) is not PosixLocalWheelProductSessionOwner
-        or product.policy.product_id != bindings.product_id
-    ):
-        raise ValueError(
-            f"{bindings.product_label} Worker checkpoint requires its Product"
-        )
-    with bindings.checkpoints().bound(bindings.access(product)) as rooted:
-        return bindings.checkpoints().read(rooted, access=bindings.access(product))
+    return read_product_worker_history_checkpoints(
+        product, commands=bindings.checkpoints, access=bindings.access,
+        product_id=bindings.product_id, product_label=bindings.product_label,
+    )
 
 
 def _read_preparation(
@@ -1229,61 +1225,40 @@ def seal_product_history_v1(
         )
 
 
-@contextmanager
-def bound_product_worker_history_checkpoint(
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    commands: Callable[[], CheckpointCommands[_CheckpointT, _AnchorT]],
-) -> Iterator[RootedFile]:
-    """Borrow the original command binding without capturing its live limits."""
-    with commands().bound(PosixProductWorkerHistoryAccess(product)) as rooted:
-        yield rooted
-
-
 def read_product_worker_history_checkpoints(
     product: PosixLocalWheelProductSessionOwner,
     *,
     commands: Callable[[], CheckpointCommands[_CheckpointT, _AnchorT]],
+    product_id: str,
+    product_label: str,
+    access: Callable[[PosixLocalWheelProductSessionOwner], CheckpointCommandAccess] = PosixProductWorkerHistoryAccess,
 ) -> tuple[_CheckpointT, ...]:
-    """Own the full bound read, preserving two original command constructions."""
-    with bound_product_worker_history_checkpoint(product, commands=commands) as rooted:
-        return commands().read(rooted, access=PosixProductWorkerHistoryAccess(product))
+    """Replay checkpoints using the original read authority and live limits."""
+    if not is_exact_posix_worker_history_product(product, product_id=product_id):
+        raise ValueError(f"{product_label} Worker checkpoint requires its Product")
+    with commands().bound(access(product)) as rooted:
+        return commands().read(rooted, access=access(product))
 
 
-def publish_product_worker_history_checkpoint(
-    bindings: HistoryProofBindings[ReviewT],
+def write_product_worker_history_checkpoint(
+    bindings_for_product: Callable[[], HistoryProofBindings[ReviewT]],
     product: PosixLocalWheelProductSessionOwner,
     *,
     attempt_id: str,
-    closure_error: Callable[[], RuntimeError],
-) -> _CheckpointMethods:
-    """Publish a closed Product snapshot under runtime and GC writer custody."""
-    return _write_product_worker_history_checkpoint(
-        bindings, product, attempt_id=attempt_id, closure_error=closure_error, repair=False
-    )
-
-
-def repair_product_worker_history_checkpoint_append(
-    bindings: HistoryProofBindings[ReviewT],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    closure_error: Callable[[], RuntimeError],
-) -> _CheckpointMethods:
-    """Commit one complete interrupted append only if its Product inputs still match."""
-    return _write_product_worker_history_checkpoint(
-        bindings, product, attempt_id=attempt_id, closure_error=closure_error, repair=True
-    )
-
-
-def _write_product_worker_history_checkpoint(
-    bindings: HistoryProofBindings[ReviewT],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
+    product_id: str,
+    product_label: str,
     closure_error: Callable[[], RuntimeError],
     repair: bool,
 ) -> _CheckpointMethods:
+    """Publish or finish an exact interrupted append under the original fence."""
+    if (
+        not is_exact_posix_worker_history_product(product, product_id=product_id)
+        or type(attempt_id) is not str
+        or _PUBLIC_ATTEMPT.fullmatch(attempt_id) is None
+    ):
+        action_label = "checkpoint repair" if repair else "checkpoint"
+        raise ValueError(f"{product_label} Worker {action_label} requires one exact attempt")
+    bindings = bindings_for_product()
     with _product_history_write_guard(product) as (registry, quiet):
         review = cast(
             RetentionReviewMethods,
@@ -1313,9 +1288,16 @@ def _write_product_worker_history_checkpoint(
 
 
 def rollback_product_worker_history_checkpoint_tail(
-    bindings: HistoryProofBindings[ReviewT], product: PosixLocalWheelProductSessionOwner
+    bindings_for_product: Callable[[], HistoryProofBindings[ReviewT]],
+    product: PosixLocalWheelProductSessionOwner,
+    *,
+    product_id: str,
+    product_label: str,
 ) -> tuple[_CheckpointMethods, ...]:
     """Discard only bytes after the last committed checkpoint head."""
+    if not is_exact_posix_worker_history_product(product, product_id=product_id):
+        raise ValueError(f"{product_label} Worker checkpoint rollback requires its Product")
+    bindings = bindings_for_product()
     with _product_history_write_guard(product) as (registry, _):
         with bindings.checkpoints().bound(bindings.access(product)) as rooted:
             return bindings.checkpoints().rollback(

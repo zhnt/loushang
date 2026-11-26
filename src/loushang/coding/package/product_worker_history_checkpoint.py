@@ -2,19 +2,14 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import cast
 
 from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.package_product._linux_worker_history import (
-    publish_product_worker_history_checkpoint,
     read_product_worker_history_checkpoints,
-    repair_product_worker_history_checkpoint_append,
     rollback_product_worker_history_checkpoint_tail,
-)
-from loushang.harness.package_product._worker_history_access import (
-    is_exact_posix_worker_history_product,
+    write_product_worker_history_checkpoint,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -46,8 +41,6 @@ from .product_worker_history_stream_snapshot import (
 )
 from .product_worker_history_stream_snapshot import CodingWorkerHistoryStreamSnapshotV1
 
-_ATTEMPT = re.compile(r"[0-9a-f]{32}\Z")
-
 
 class CodingWorkerHistoryCheckpointError(RuntimeError):
     def __init__(self, code: str) -> None:
@@ -77,10 +70,8 @@ def read_coding_product_worker_history_checkpoints_under_gc_guard(
     product: PosixLocalWheelProductSessionOwner,
 ) -> tuple[CodingWorkerHistoryCheckpointV1, ...]:
     """Strictly replay Product checkpoints; this grants no pruning authority."""
-    if not is_exact_posix_worker_history_product(product, product_id="coding"):
-        raise ValueError("Coding Worker checkpoint requires its Product")
     return read_product_worker_history_checkpoints(
-        product, commands=lambda: _checkpoint_commands()
+        product, commands=lambda: _checkpoint_commands(), product_id="coding", product_label="Coding"
     )
 
 
@@ -116,27 +107,18 @@ def repair_coding_product_worker_history_checkpoint_append(
 def _write_checkpoint(
     product: PosixLocalWheelProductSessionOwner, *, attempt_id: str, repair: bool
 ) -> CodingWorkerHistoryCheckpointV1:
-    if (
-        not is_exact_posix_worker_history_product(product, product_id="coding")
-        or type(attempt_id) is not str
-        or (_ATTEMPT.fullmatch(attempt_id) is None)
-    ):
-        action_label = "checkpoint repair" if repair else "checkpoint"
-        raise ValueError(f"Coding Worker {action_label} requires one exact attempt")
-    write = (
-        repair_product_worker_history_checkpoint_append
-        if repair
-        else publish_product_worker_history_checkpoint
-    )
     return cast(
-        "CodingWorkerHistoryCheckpointV1",
-        write(
-            _history_proof_bindings(),
+        CodingWorkerHistoryCheckpointV1,
+        write_product_worker_history_checkpoint(
+            _history_proof_bindings,
             product,
             attempt_id=attempt_id,
+            product_id="coding",
+            product_label="Coding",
             closure_error=lambda: CodingWorkerHistoryCheckpointError(
                 "coding_worker_checkpoint_closure_unproven"
             ),
+            repair=repair,
         ),
     )
 
@@ -145,12 +127,10 @@ def rollback_coding_product_worker_history_checkpoint_tail(
     product: PosixLocalWheelProductSessionOwner,
 ) -> tuple[CodingWorkerHistoryCheckpointV1, ...]:
     """Discard only bytes after the last committed checkpoint head."""
-    if not is_exact_posix_worker_history_product(product, product_id="coding"):
-        raise ValueError("Coding Worker checkpoint rollback requires its Product")
     return cast(
         "tuple[CodingWorkerHistoryCheckpointV1, ...]",
         rollback_product_worker_history_checkpoint_tail(
-            _history_proof_bindings(), product
+            _history_proof_bindings, product, product_id="coding", product_label="Coding"
         ),
     )
 
