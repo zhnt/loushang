@@ -211,11 +211,21 @@ def observe(kind, case, patch):
             target_id="present:archive",
         )
 
-    patch.setattr(code, "coding_arch_installation_private_data_root", lambda *a: root)
+    shared_restore_evidence = kind == "restore" and hasattr(
+        code, "_CodingWindowsRestoreEvidence"
+    )
+    bindings = (
+        importlib.import_module(
+            "loushang.coding.package.private_data_windows_restore_journal"
+        )
+        if shared_restore_evidence
+        else code
+    )
+    patch.setattr(bindings, "coding_arch_installation_private_data_root", lambda *a: root)
     shared_expiry = kind == "expiry" and hasattr(code, "preview_windows_backup_expiry")
     if not shared_expiry:
-        patch.setattr(code, "backup_parent", lambda *a: parent)
-        patch.setattr(code, "CodingWindowsArchPrivateDataDeletionTransaction", Deletion)
+        patch.setattr(bindings, "backup_parent", lambda *a: parent)
+        patch.setattr(bindings, "CodingWindowsArchPrivateDataDeletionTransaction", Deletion)
     shared_archive = not hasattr(code, "_read_archive_manifest")
     shared_restore = kind == "restore" and shared_archive
     if shared_restore:
@@ -224,7 +234,7 @@ def observe(kind, case, patch):
         )
         patch.setattr(history, "latest_deleted_target_receipt", latest)
         patch.setattr(
-            type(code._archive_io), "verify_archive", lambda self, *args: verify(*args)
+            type(bindings._archive_io), "verify_archive", lambda self, *args: verify(*args)
         )
     elif shared_expiry:
         patch.setattr(restore_core, "latest_deleted_target_receipt", latest)
@@ -235,7 +245,7 @@ def observe(kind, case, patch):
         patch.setattr(code, "latest_deleted_target_receipt", latest)
     if shared_archive:
         patch.setattr(
-            type(code._archive_io), "read_manifest", lambda self, *args: manifest(*args)
+            type(bindings._archive_io), "read_manifest", lambda self, *args: manifest(*args)
         )
     else:
         patch.setattr(code, "_read_archive_manifest", manifest)
@@ -258,7 +268,7 @@ def observe(kind, case, patch):
     )
     if kind == "restore":
         cls = code.CodingWindowsArchPrivateDataRestorePreview
-        if hasattr(code, "preview_windows_restore"):
+        if shared_restore_evidence or hasattr(code, "preview_windows_restore"):
             patch.setattr(restore_core, "WindowsPrivateDirectoryAcl", ACL)
         patch.setattr(
             code,
@@ -268,13 +278,33 @@ def observe(kind, case, patch):
         if not shared_restore:
             patch.setattr(code, "_verify_archive", verify)
         patch.setattr(
-            code,
+            bindings,
             "inspect_coding_windows_arch_installation_root",
             lambda *a, **k: (1, 2) if case == "root_present" else None,
         )
-        patch.setattr(
-            code, "_require_no_restore_stage", lambda *a: trace.append("target_stage")
-        )
+        if shared_restore_evidence:
+            def inspect_restore_parent(path):
+                assert path == root.parent and not opened
+                return 1, 2
+
+            def require_absent(self, target, parent_identity, acl, *, stage_prefix, **errors):
+                assert target == root and parent_identity == (1, 2)
+                assert stage_prefix == ".arch-restore-"
+                assert isinstance(acl, ACL)
+                trace.append("target_stage")
+
+            patch.setattr(
+                restore_core, "inspect_windows_product_private_directory_identity",
+                inspect_restore_parent,
+            )
+            patch.setattr(
+                native.PrivateWindowsTreeIO, "require_restore_target_absent",
+                require_absent,
+            )
+        else:
+            patch.setattr(
+                code, "_require_no_restore_stage", lambda *a: trace.append("target_stage")
+            )
     else:
         cls = code.CodingWindowsArchPrivateDataBackupExpiryPreview
         patch.setattr(

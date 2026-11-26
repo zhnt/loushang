@@ -161,46 +161,81 @@ _SourceT = TypeVar("_SourceT", bound=PrivateDataDeletionTarget)
 _PublicationT = TypeVar("_PublicationT", bound=WindowsRestorePublication)
 
 
-def preview_windows_restore(
-    key: PluginInstallationKeyV1,
-    backup_id: str,
-    *,
-    desired_state: PluginDesiredStateLedger,
-    borrow_state: Callable[[], AbstractContextManager[int]],
-    read_deletions: Callable[
-        [int], tuple[PluginPrivateDataDeletionEventV1[_SourceT], ...]
-    ],
-    archive_io: WindowsPrivateArchiveIO[_SourceT, R],
-    backup_parent: Callable[[], Path],
-    require_absent_target: Callable[[WindowsPrivateDirectoryAcl], None],
-    plan_type: type[_PlanT],
-    label: str,
-) -> _PlanT:
-    """Join read-only restore facts while the caller holds the Product read fence."""
-    with WindowsPrivateDirectoryAcl() as acl:
-        desired = desired_state.snapshot()
-        require_windows_private_data_removal(
-            desired, key, error=f"{label} restore requires Product removal"
-        )
-        with borrow_state() as fd:
-            acl.validate(fd)
-            events = read_deletions(fd)
-        require_finished_windows_deletion(events, label=label)
-        source, deletion = archive_io.read_deleted_restore_source(
-            backup_parent(), backup_id, key, acl, events, label=label
-        )
-        require_absent_target(acl)
-        return plan_type(
-            installation_key=key,
-            backup_id=backup_id,
-            deletion_receipt_id=deletion.receipt_id,
-            source_target_id=source.target_id,
-            desired_inventory_revision=desired.inventory_revision,
-            target_state="absent",
-        )
+class WindowsPrivateRestoreEvidence(Generic[_PlanT, _SourceT]):
+    """Read the original restore facts under the caller's existing Product fence."""
+
+    __slots__ = ()
+    _label: ClassVar[str]
+    _restore_stage_prefix: ClassVar[str]
+    _tree_io: ClassVar[PrivateWindowsTreeIO]
+
+    @property
+    def _plan_type(self) -> type[_PlanT]:
+        raise NotImplementedError
+
+    @property
+    def _desired_state(self) -> PluginDesiredStateLedger:
+        raise NotImplementedError
+
+    @property
+    def _restore_archive_io(self) -> WindowsPrivateArchiveIO[_SourceT, Any]:
+        raise NotImplementedError
+
+    def _root_for(self, key: PluginInstallationKeyV1) -> Path:
+        raise NotImplementedError
+
+    def _inspect_bound_root(self, key: PluginInstallationKeyV1) -> tuple[int, int] | None:
+        raise NotImplementedError
+
+    def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
+        raise NotImplementedError
+
+    def _read_deletions(self, fd: int) -> tuple[PluginPrivateDataDeletionEventV1[_SourceT], ...]:
+        raise NotImplementedError
+
+    def _preview_restore(
+        self,
+        root: Path,
+        key: PluginInstallationKeyV1,
+        backup_id: str,
+        *,
+        borrow_state: Callable[[], AbstractContextManager[int]],
+    ) -> _PlanT:
+        label = self._label
+        with WindowsPrivateDirectoryAcl() as acl:
+            desired = self._desired_state.snapshot()
+            require_windows_private_data_removal(
+                desired, key, error=f"{label} restore requires Product removal"
+            )
+            with borrow_state() as fd:
+                acl.validate(fd)
+                events = self._read_deletions(fd)
+            require_finished_windows_deletion(events, label=label)
+            source, deletion = self._restore_archive_io.read_deleted_restore_source(
+                self._backup_parent(key), backup_id, key, acl, events, label=label
+            )
+            if self._inspect_bound_root(key) is not None:
+                raise ValueError(f"{label} restore target is present")
+            self._tree_io.require_restore_target_absent(
+                root,
+                inspect_windows_product_private_directory_identity(root.parent),
+                acl,
+                stage_prefix=self._restore_stage_prefix,
+                parent_changed=f"{label} restore parent changed",
+                state_debt=f"{label} restore target has state debt",
+            )
+            return self._plan_type(
+                installation_key=key,
+                backup_id=backup_id,
+                deletion_receipt_id=deletion.receipt_id,
+                source_target_id=source.target_id,
+                desired_inventory_revision=desired.inventory_revision,
+                target_state="absent",
+            )
 
 
 class WindowsPrivateRestoreTransaction(
+    WindowsPrivateRestoreEvidence[_PlanT, _SourceT],
     Generic[_PlanT, _EventT, _ConfirmationT, _SourceT, _PublicationT]
 ):
     """Concrete two-phase restore; original Product scope owns the borrowed FD."""
@@ -208,11 +243,9 @@ class WindowsPrivateRestoreTransaction(
     __slots__ = ()
     state_fd: int
     _active: bool
-    _label: ClassVar[str]
     _event_prefix: ClassVar[str]
     _publication_prefix: ClassVar[str]
     _confirmation_prefix: ClassVar[str]
-    _restore_stage_prefix: ClassVar[str]
     _restore_stage_suffix: ClassVar[str]
     _max_events: ClassVar[int]
     _max_event_bytes: ClassVar[int]
@@ -220,14 +253,9 @@ class WindowsPrivateRestoreTransaction(
     _confirmation_max_bytes: ClassVar[int]
     _writer_max_bytes: ClassVar[int]
     _receipt_io: ClassVar[WindowsPrivateReceiptIO]
-    _tree_io: ClassVar[PrivateWindowsTreeIO]
 
     @property
     def _state_root(self) -> Path:
-        raise NotImplementedError
-
-    @property
-    def _plan_type(self) -> type[_PlanT]:
         raise NotImplementedError
 
     @property
@@ -246,26 +274,11 @@ class WindowsPrivateRestoreTransaction(
     def _publication_type(self) -> type[_PublicationT]:
         raise NotImplementedError
 
-    def _root_for(self, key: PluginInstallationKeyV1) -> Path:
-        raise NotImplementedError
-
-    def _inspect_bound_root(
-        self, key: PluginInstallationKeyV1
-    ) -> tuple[int, int] | None:
-        raise NotImplementedError
-
     def _capture_root(self, root: Path, *, expected_root: tuple[int, int]) -> _SourceT:
         raise NotImplementedError
 
-    @property
-    def _desired_state(self) -> PluginDesiredStateLedger:
-        raise NotImplementedError
-
     def _deletion_history(self) -> tuple[PluginPrivateDataDeletionEventV1[_SourceT], ...]:
-        raise NotImplementedError
-
-    def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
-        raise NotImplementedError
+        return self._read_deletions(self.state_fd)
 
     def _require_plan_current(self, plan: _PlanT) -> _SourceT:
         desired, transitions = self._desired_state.capture()
@@ -292,10 +305,6 @@ class WindowsPrivateRestoreTransaction(
             label=self._label,
             source_matches=lambda source: source.target_id == plan.source_target_id,
         )
-
-    @property
-    def _restore_archive_io(self) -> WindowsPrivateArchiveIO[_SourceT, Any]:
-        raise NotImplementedError
 
     def _close(self) -> None:
         object.__setattr__(self, "_active", False)
