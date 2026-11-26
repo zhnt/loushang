@@ -38,6 +38,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine imp
 )
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     inspect_windows_product_private_directory_identity,
+    prepare_windows_product_private_directory_chain,
 )
 
 from ._private_data_records import private_data_root_path_digest
@@ -306,14 +307,21 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
     def retain(
         self,
         source_root: Path,
-        source: S,
-        receipt: R,
         key: PluginInstallationKeyV1,
-        parent_path: Path,
         *,
-        expected_source_root: tuple[int, int],
-        source_binding_is_current: Callable[[], bool],
+        observe_source: Callable[[], tuple[int, int] | None],
+        parent_for: Callable[[], Path],
+        package_root: Path,
     ) -> R:
+        expected_source_root = observe_source()
+        if expected_source_root is None:
+            raise ValueError(f"{self.io.backup_label} private-data source is absent")
+        source = self.capture(source_root, expected_source_root)
+        receipt = self.codec.receipt_for(key, source)
+        parent_path = parent_for()
+        prepare_windows_product_private_directory_chain(
+            package_root, *parent_path.relative_to(package_root).parts
+        )
         parent_identity = inspect_windows_product_private_directory_identity(
             parent_path
         )
@@ -390,7 +398,7 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
                     os.close(stage_fd)
                 if (
                     self.capture(source_root, expected_source_root) != source
-                    or not source_binding_is_current()
+                    or observe_source() != expected_source_root
                 ):
                     raise ValueError(f"{self.io.backup_label} backup source changed")
                 try:

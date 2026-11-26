@@ -74,6 +74,9 @@ R = TypeVar("R", bound=PrivateBackupReceipt)
 
 class PrivateArchiveCodec(Protocol[S, R]):
     @property
+    def receipt_for(self) -> Callable[[PluginInstallationKeyV1, S], R]: ...
+
+    @property
     def max_manifest_bytes(self) -> int: ...
 
     @property
@@ -113,6 +116,7 @@ class PrivateArchiveManifestCodec(Generic[_ManifestSourceT, _ManifestReceiptT]):
     source_type: type[_ManifestSourceT]
     receipt_type: type[_ManifestReceiptT]
     backup_id_for: Callable[[PluginInstallationKeyV1, _ManifestSourceT], str]
+    receipt_for: Callable[[PluginInstallationKeyV1, _ManifestSourceT], _ManifestReceiptT]
     label: str
     windows: bool
 
@@ -337,18 +341,21 @@ def inspect_private_expiry_archive(
 
 def retain_private_archive(
     source_root: Path,
-    source: S,
-    receipt: R,
     key: PluginInstallationKeyV1,
     *,
     private_base: Path,
-    backup_parent: Path,
+    parent_for: Callable[[], Path],
     io: PrivatePosixTreeIO,
     codec: PrivateArchiveCodec[S, R],
-    recapture: Callable[[], S],
+    capture_source: Callable[[Path], S],
     prepare: PrivateTreePreparePort,
 ) -> R:
     """Caller owns its original maintenance admission and Product selection."""
+    source = capture_source(source_root)
+    if source.root_identity is None:
+        raise ValueError(f"{io.label} private-data source is absent")
+    receipt = codec.receipt_for(key, source)
+    backup_parent = parent_for()
     prepare(backup_parent, private_base=private_base, label="backup")
     with closing_descriptor(io.open_path(private_base, backup_parent)) as parent_fd:
         if metadata_identity(os.fstat(parent_fd)) != metadata_identity(
@@ -375,7 +382,7 @@ def retain_private_archive(
                     files_fd,
                     private_base=private_base,
                 )
-                if recapture() != source:
+                if capture_source(source_root) != source:
                     raise ValueError(f"{io.label} backup source changed")
                 io.verify_tree(files_fd, source.members)
             io.write_file(

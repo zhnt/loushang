@@ -104,6 +104,7 @@ def backup_manifest_codec(
         CodingArchPrivateDataTargetSnapshotV1,
         CodingArchPrivateDataBackupReceiptV1,
         backup_id,
+        receipt_for=make_backup_receipt,
         label="Coding Arch",
         windows=windows,
     )

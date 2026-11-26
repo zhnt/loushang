@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import (
@@ -19,6 +20,7 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.harness.package_product._backup_topology import (
     read_posix_private_backup_retention,
+    require_private_backup_installation_history,
 )
 from loushang.harness.package_product._legacy_runtime import matches_epoch_layout
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -58,7 +60,6 @@ from .installation_private_data import (
 from .private_data_backup_records import (
     CodingArchPrivateDataBackupReceiptV1,
     backup_manifest_codec,
-    make_backup_receipt,
 )
 from .private_data_backup_records import (
     _backup_retention_revision as _backup_retention_revision,
@@ -94,27 +95,16 @@ class CodingArchPrivateDataBackupOwner:
         source_root = coding_arch_installation_private_data_root(self.layout, key)
         preview = CodingArchPrivateDataDeletionPreview(self.layout, self.product)
         with preview._offline():
-            state = self.product.desired_state.snapshot().installation(key)
-            if state.latest_instance_revision_ref is None:
-                raise ValueError(
-                    "Coding Arch backup Installation has no Product history"
-                )
-            source = _capture_target_snapshot(
-                source_root, private_base=self.layout.private_data_base
-            )
-            if source.root_identity is None:
-                raise ValueError("Coding Arch private-data source is absent")
+            require_private_backup_installation_history(self.product, key, label="Coding Arch")
             return retain_private_archive(
                 source_root,
-                source,
-                make_backup_receipt(key, source),
                 key,
                 private_base=self.layout.private_data_base,
-                backup_parent=_backup_parent(self.layout, key),
+                parent_for=partial(_backup_parent, self.layout, key),
                 io=_private_io,
                 codec=_archive_codec,
-                recapture=lambda: _capture_target_snapshot(
-                    source_root, private_base=self.layout.private_data_base
+                capture_source=partial(
+                    _capture_target_snapshot, private_base=self.layout.private_data_base
                 ),
                 prepare=_prepare_private_tree,
             )

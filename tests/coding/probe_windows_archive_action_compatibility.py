@@ -421,7 +421,7 @@ def observe(case):
         stack.enter_context(patch.object(coding, "backup_parent", lambda *_: parent))
         stack.enter_context(
             patch.object(
-                coding,
+                action,
                 "prepare_windows_product_private_directory_chain",
                 lambda *_: trace.append("prepare"),
             )

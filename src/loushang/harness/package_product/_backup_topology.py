@@ -225,9 +225,11 @@ class ProductBackupTopology:
             raise ValueError(f"{self.product_label} backup requires a Product owner")
 
 
-class _BackupProductOwner(Protocol):
-    @property
-    def product(self) -> WindowsLocalWheelProductSessionOwner: ...
+def require_private_backup_installation_history(
+    product: _ProductSessionOwner, key: PluginInstallationKeyV1, *, label: str
+) -> None:
+    if product.desired_state.snapshot().installation(key).latest_instance_revision_ref is None:
+        raise ValueError(f"{label} backup Installation has no Product history")
 
 
 class _RestoreReadScope(Protocol):
@@ -319,7 +321,7 @@ def read_posix_private_backup_retention(
 
 
 def read_windows_private_backup_retention(
-    owner: _BackupProductOwner,
+    product: WindowsLocalWheelProductSessionOwner,
     key: PluginInstallationKeyV1,
     *,
     tree_io: PrivateWindowsTreeIO,
@@ -345,16 +347,16 @@ def read_windows_private_backup_retention(
     expiry_receipt_id: str | None = None
     trust = "verified"
     receipts: tuple[R, ...] = ()
-    owner.product.assert_private_data_read_authority_current()
-    with owner.product.gc_gate.read_guard():
+    product.assert_private_data_read_authority_current()
+    with product.gc_gate.read_guard():
         try:
-            state = owner.product.desired_state.snapshot().installation(key)
+            state = product.desired_state.snapshot().installation(key)
             state_identity = inspect_windows_product_private_directory_identity(
-                owner.product.state_root
+                product.state_root
             )
             with WindowsPrivateDirectoryAcl() as state_acl:
                 with private_windows_directory(
-                    owner.product.state_root, acl=state_acl
+                    product.state_root, acl=state_acl
                 ) as fd:
                     if tree_io.directory_identity(fd) != state_identity:
                         raise ValueError(f"{label} expiry state changed")
@@ -365,7 +367,7 @@ def read_windows_private_backup_retention(
                         restore._close()
             if (
                 inspect_windows_product_private_directory_identity(
-                    owner.product.state_root
+                    product.state_root
                 )
                 != state_identity
             ):
@@ -402,7 +404,7 @@ def read_windows_private_backup_retention(
             status = "unknown"
             expiry_receipt_id = None
         revision = revision_for(status, expiry_receipt_id, receipts, trust)
-    owner.product.assert_private_data_read_authority_current()
+    product.assert_private_data_read_authority_current()
     return _retention_snapshot(key, status, expiry_receipt_id, revision_prefix + revision)
 
 

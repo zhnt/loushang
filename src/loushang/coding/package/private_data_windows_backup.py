@@ -7,11 +7,13 @@ or ordinary Session routing authority. An incomplete stage stays as debt.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.package_product._backup_topology import (
     read_windows_private_backup_retention,
+    require_private_backup_installation_history,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -23,9 +25,6 @@ from loushang.harness.plugin_management.application import (
     PluginBackupRetentionSnapshotV1,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages.product_windows_epoch_guard import (
-    prepare_windows_product_private_directory_chain,
-)
 
 from .epoch_layout import resolve_coding_package_epoch_layout
 from .installation_private_data import (
@@ -39,7 +38,6 @@ from .private_data_backup_records import (
     _digest,
     backup_manifest_codec,
     backup_parent,
-    make_backup_receipt,
 )
 from .private_data_windows_preview import (
     CodingWindowsArchPrivateDataReadPreview,
@@ -76,32 +74,16 @@ class CodingWindowsArchPrivateDataBackupOwner:
             / "product-state"
         )
         with preview._offline():
-            state = self.product.desired_state.snapshot().installation(key)
-            if state.latest_instance_revision_ref is None:
-                raise ValueError("Coding Arch backup Installation has no Product history")
-            expected_root = inspect_coding_windows_arch_installation_root(
-                self.layout, key, state_root=state_root
-            )
-            if expected_root is None:
-                raise ValueError("Coding Arch private-data source is absent")
-            source = _archive_io.capture(source_root, expected_root)
-            receipt = make_backup_receipt(key, source)
-            parent_path = backup_parent(self.layout, key)
-            prepare_windows_product_private_directory_chain(
-                self.layout.package_root, "installation-backups", parent_path.name
-            )
+            require_private_backup_installation_history(self.product, key, label="Coding Arch")
             return _archive_io.retain(
                 source_root,
-                source,
-                receipt,
                 key,
-                parent_path,
-                expected_source_root=expected_root,
-                source_binding_is_current=lambda: (
-                    inspect_coding_windows_arch_installation_root(
-                        self.layout, key, state_root=state_root
-                    ) == expected_root
+                observe_source=partial(
+                    inspect_coding_windows_arch_installation_root,
+                    self.layout, key, state_root=state_root,
                 ),
+                parent_for=partial(backup_parent, self.layout, key),
+                package_root=self.layout.package_root,
             )
 
     def verify(
@@ -114,9 +96,7 @@ class CodingWindowsArchPrivateDataBackupOwner:
         ):
             raise ValueError("Coding Arch backup ID is invalid")
         with preview._offline(), WindowsPrivateDirectoryAcl() as acl:
-            state = self.product.desired_state.snapshot().installation(key)
-            if state.latest_instance_revision_ref is None:
-                raise ValueError("Coding Arch backup Installation has no Product history")
+            require_private_backup_installation_history(self.product, key, label="Coding Arch")
             return _archive_io.verify_retained(
                 backup_parent(self.layout, key), backup_id_value, key, acl
             )
@@ -134,7 +114,7 @@ class CodingWindowsArchPrivateDataBackupOwner:
 
         key = coding_arch_workspace_installation_key(self.layout.scope_id)
         return read_windows_private_backup_retention(
-            self,
+            self.product,
             key,
             tree_io=_native_io,
             restore_factory=lambda fd: CodingWindowsArchPrivateDataRestoreTransaction(

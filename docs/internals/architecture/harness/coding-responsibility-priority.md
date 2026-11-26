@@ -22,6 +22,14 @@ Harness Package Product 的既有私有数据保管层接管只读 Epoch 的打�
 
 Linux 回归 31 项通过，覆盖原 CLI 与 SDK 事务、工作区身份换代、缺失只读锁、拒绝修复部分状态、归档校验和重放。176 组父提交对照核对了租约打开、状态捕获、锁的进入与退出、异常优先级以及 SDK 关闭次序。Ruff、mypy、包级依赖事实和文档检查通过。原生 Windows 和 macOS 待验证。
 
+### 双平台的备份来源与发布
+
+CLI 和 SDK 沿原 Product 权限进入备份。Harness Package Product 共用安装历史的准入检查，Plugin Management 的原生归档执行器负责首次来源捕获、回执构造和发布。再次捕获复用同一来源绑定。POSIX 保留复制后校验，Windows 保留原生根身份和安装世代复核。Windows 保留状态读取直接接受 Product 所有者。
+
+相对 `81ed5f3e6`，Package 与 Coding 各净减 29 行，Harness 增加 17 行，系统净减 12 行。Hosting、其他生产 Python 和测试源码行数持平。
+
+最终组合通过 150 项归档、保留状态、回放与 Windows CLI 合同测试，以及 15 项真实 POSIX 备份、SDK 工作区换代、部分 Epoch 拒绝和依赖检查。Windows 冻结的原生调用顺序、失败及归档字节在 Linux 合同测试中一致。Ruff、mypy、包级依赖事实和文档检查通过。原生 Windows 与 macOS 待验证。
+
 ## Session 构造与接管
 
 在本地候选 `2aaa1101b` 复核 SDK 直接构造、CLI 常规运行时、Hosted 新建及历史恢复、Embedded Resume。优先处理从取得 Product 工厂到未发布 Session 交接的完整链。现有 Harness Package Product 已持有选择锁、原生工厂和借用或转移规则。Harness Session 已持有构造、Catalog 维护及 Resume 提交，AppHost 已持有 Hosted Candidate 清理和执行发布。
@@ -621,7 +629,7 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 ### Package 的 2,000 行优先目标
 
-当前 192 个 Python 文件共 20,506 行，距上限还需净减 18,506 行。按文件名复核，Worker 114 个文件共 9,439 行，旧版切换 33 个文件共 3,932 行，私有数据 30 个文件共 4,192 行，其余 15 个共 2,943 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+当前 192 个 Python 文件共 20,477 行，距上限还需净减 18,477 行。按文件名复核，Worker 114 个文件共 9,439 行，旧版切换 33 个文件共 3,932 行，私有数据 30 个文件共 4,163 行，其余 15 个共 2,943 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
 
 在 `567b042f9` 的 AST 盘点有 5,189 行函数体、4,626 行函数体外导入、827 行导出清单和 920 行类字段声明。各模块累计显式导出 574 项，其中 285 项对应本模块定义的类，213 项对应本模块定义的函数。即使全部函数体都能退出，也还有 15,761 行。2,000 行目标还需要按实际入口收敛整组接线和契约。继续为历史导入、外部接口、持久化和名义类型定位各自的兼容证据，复用已生效的 Harness 类型与执行入口。
 
