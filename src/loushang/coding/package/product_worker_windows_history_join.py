@@ -18,7 +18,7 @@ from .product_worker_windows_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )
 from .product_worker_windows_history_sources import (
-    CodingWindowsWorkerHistorySemanticReadV1,
+    CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
 )
 from .product_worker_windows_launch_intent_base import (
     CodingWindowsWorkerLaunchIntentSemanticBaseV1,
@@ -53,14 +53,6 @@ class CodingWindowsWorkerHistorySemanticJoinV1(_WindowsHistoryJoinMethods):
     c5: CodingWindowsWorkerC5SemanticBaseV1
     launch_intent: CodingWindowsWorkerLaunchIntentSemanticBaseV1
     native_provisioning: CodingWindowsWorkerNativeProvisioningSemanticBaseV1
-
-    @classmethod
-    def from_semantic_read(
-        cls,
-        prepared: CodingWindowsWorkerHistoryPreparationV1,
-        semantic: CodingWindowsWorkerHistorySemanticReadV1,
-    ) -> CodingWindowsWorkerHistorySemanticJoinV1:
-        return cls._from_prepared_history(prepared, semantic)
 
 
 __all__ = ["CodingWindowsWorkerHistorySemanticJoinV1"]

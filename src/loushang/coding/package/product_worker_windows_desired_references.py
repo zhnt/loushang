@@ -17,7 +17,7 @@ from .product_worker_windows_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )
 from .product_worker_windows_history_sources import (
-    CodingWindowsWorkerHistorySemanticReadV1,
+    CodingWindowsWorkerHistorySemanticReadV1 as CodingWindowsWorkerHistorySemanticReadV1,
 )
 from .product_worker_windows_receipt_base import (
     CodingWindowsWorkerReceiptSemanticBaseV1,
@@ -43,14 +43,6 @@ class CodingWindowsWorkerDesiredReferenceReviewV1(_WindowsDesiredReferenceMethod
     current_package_revisions: tuple[tuple[str, str], ...]
     retained_receipt_revisions: tuple[tuple[str, str, str], ...]
     review_digest: str
-
-    @classmethod
-    def from_semantic_read(
-        cls,
-        prepared: CodingWindowsWorkerHistoryPreparationV1,
-        semantic: CodingWindowsWorkerHistorySemanticReadV1,
-    ) -> CodingWindowsWorkerDesiredReferenceReviewV1:
-        return cls._from_prepared_history(prepared, semantic)
 
 
 __all__ = ["CodingWindowsWorkerDesiredReferenceReviewV1"]

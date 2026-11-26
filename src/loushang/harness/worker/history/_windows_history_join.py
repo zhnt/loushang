@@ -17,7 +17,10 @@ from loushang.harness.worker.history._windows_launch_intent_base import (
 from loushang.harness.worker.history._windows_opt_in_base import (
     _WindowsOptInBaseMethods,
 )
-from loushang.harness.worker.history._windows_prepared import _WindowsPreparationBinding
+from loushang.harness.worker.history._windows_prepared import (
+    _WindowsPreparationBinding,
+    _WindowsPreparedSourceMethods,
+)
 from loushang.harness.worker.history._windows_provisioning_base import (
     _WindowsProvisioningBaseMethods,
 )
@@ -32,13 +35,43 @@ from loushang.harness.worker.history._windows_semantic_contracts import (
     _WindowsHistorySemanticFacts,
     _WindowsPreparationFacts,
 )
+from loushang.harness.worker.history._windows_sources import WINDOWS_WORKER_BASE_FILES
 from loushang.harness.worker.history._windows_supervisor_base import (
     _WindowsSupervisorBaseMethods,
 )
 
 
+class _WindowsHistoryBaseFields:
+    __slots__ = ()
+
+    opt_in: _WindowsOptInBaseMethods
+    receipt: _WindowsReceiptBaseMethods
+    supervisor: _WindowsSupervisorBaseMethods
+    c5: _WindowsC5BaseMethods
+    launch_intent: _WindowsLaunchIntentBaseMethods
+    native_provisioning: _WindowsProvisioningBaseMethods
+
+    def _base_records(self) -> tuple[_WindowsPreparedSourceMethods, ...]:
+        return (
+            self.opt_in,
+            self.receipt,
+            self.supervisor,
+            self.c5,
+            self.launch_intent,
+            self.native_provisioning,
+        )
+
+    def _base_digests(self) -> tuple[tuple[str, str], ...]:
+        return tuple(
+            (key, base.record_digest)
+            for (key, _), base in zip(
+                WINDOWS_WORKER_BASE_FILES, self._base_records(), strict=True
+            )
+        )
+
+
 @dataclass(frozen=True, init=False, repr=False, eq=False)
-class _WindowsHistoryJoinMethods(_WindowsPreparationBinding):
+class _WindowsHistoryJoinMethods(_WindowsPreparationBinding, _WindowsHistoryBaseFields):
     __slots__ = ()
     scope_id: str
     store_id: str
@@ -60,18 +93,18 @@ class _WindowsHistoryJoinMethods(_WindowsPreparationBinding):
     _launch_intent_type: ClassVar[type[_WindowsLaunchIntentBaseMethods]]
     _provisioning_type: ClassVar[type[_WindowsProvisioningBaseMethods]]
 
-    def __post_init__(self) -> None:
-        bases = (
-            (self.opt_in, self._opt_in_type),
-            (self.receipt, self._receipt_type),
-            (self.supervisor, self._supervisor_type),
-            (self.c5, self._c5_type),
-            (self.launch_intent, self._launch_intent_type),
-            (
-                self.native_provisioning,
-                self._provisioning_type,
-            ),
+    @classmethod
+    def _base_types(cls) -> tuple[type[_WindowsPreparedSourceMethods], ...]:
+        return (
+            cls._opt_in_type,
+            cls._receipt_type,
+            cls._supervisor_type,
+            cls._c5_type,
+            cls._launch_intent_type,
+            cls._provisioning_type,
         )
+
+    def __post_init__(self) -> None:
         if (
             type(self.scope_id) is not str
             or not self.scope_id
@@ -86,7 +119,9 @@ class _WindowsHistoryJoinMethods(_WindowsPreparationBinding):
                 or base.scope_id != self.scope_id
                 or base.store_id != self.store_id
                 or base.source_snapshot_digest != self.source_snapshot_digest
-                for base, expected in bases
+                for base, expected in zip(
+                    self._base_records(), self._base_types(), strict=True
+                )
             )
             or type(self.observed_attempt_ids) is not tuple
             or any(
@@ -281,7 +316,7 @@ class _WindowsHistoryJoinMethods(_WindowsPreparationBinding):
         )
 
     @classmethod
-    def _from_prepared_history(
+    def from_semantic_read(
         cls,
         prepared: _WindowsPreparationFacts,
         semantic: _WindowsHistorySemanticFacts,

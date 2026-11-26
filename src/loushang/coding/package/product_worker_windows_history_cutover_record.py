@@ -31,17 +31,6 @@ class CodingWindowsWorkerHistoryCutoverRecordV1(_WindowsHistoryCutoverMethods):
     record_digest: str
     cutover_version: int = 1
 
-    @classmethod
-    def from_persisted_bases(
-        cls, persisted: CodingWindowsWorkerPersistedBasesV1
-    ) -> CodingWindowsWorkerHistoryCutoverRecordV1:
-        return cls._from_persisted_bases(persisted)
-
-    def require_persisted_bases(
-        self, persisted: CodingWindowsWorkerPersistedBasesV1
-    ) -> None:
-        if self != self.from_persisted_bases(persisted):
-            raise ValueError("Windows Worker history cutover bases changed")
 
 
 CodingWindowsWorkerHistoryCutoverRecordV1._bind_record_schema()

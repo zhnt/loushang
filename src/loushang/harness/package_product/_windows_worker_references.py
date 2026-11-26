@@ -246,7 +246,7 @@ class _WindowsDesiredReferenceMethods:
         )
 
     @classmethod
-    def _from_prepared_history(
+    def from_semantic_read(
         cls,
         prepared: _WindowsPreparationFacts,
         semantic: _WindowsProductHistorySemanticFacts,
@@ -456,8 +456,8 @@ class _WindowsPackageReferenceMethods:
     ) -> Self:
         prepared.require_semantic_read(semantic)
         cls._require_reference_inputs(semantic, quiescence, backup_topology)
-        desired = cls._desired_type._from_prepared_history(prepared, semantic)
-        joined = cls._join_type._from_prepared_history(prepared, semantic)
+        desired = cls._desired_type.from_semantic_read(prepared, semantic)
+        joined = cls._join_type.from_semantic_read(prepared, semantic)
         return cls._from_closed_references(
             prepared,
             semantic,

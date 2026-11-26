@@ -394,14 +394,7 @@ class _WindowsHistoryCheckpointMethods(_BaseWireMethods):
             )
         ):
             raise ValueError("Windows Worker native approval history changed")
-        bases = (
-            ("optIn", joined.opt_in.record_digest),
-            ("receipt", joined.receipt.record_digest),
-            ("supervisor", joined.supervisor.record_digest),
-            ("c5", joined.c5.record_digest),
-            ("launchIntent", joined.launch_intent.record_digest),
-            ("nativeProvisioning", joined.native_provisioning.record_digest),
-        )
+        bases = joined._base_digests()
         unsigned = {
             "attemptIds": list(joined.observed_attempt_ids),
             "backupTopologyRevision": package_review.backup_topology_revision,
@@ -456,7 +449,7 @@ class _WindowsHistoryCheckpointMethods(_BaseWireMethods):
         native_approvals: tuple[_NativeDecision, ...],
     ) -> Self:
         prepared.require_semantic_read(semantic)
-        joined = cls._join_type._from_prepared_history(prepared, semantic)
+        joined = cls._join_type.from_semantic_read(prepared, semantic)
         return cls._from_guarded_bases(
             prepared, semantic, package_review, native_approvals, joined
         )

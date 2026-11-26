@@ -472,22 +472,31 @@ class _NativeApprovalHistory(Protocol):
     ) -> tuple[_NativeDecision, ...]: ...
 
 
-class ReadWindowsPersistedBases(Protocol[_PersistedT_co]):
+_CutoverT_co = TypeVar(
+    "_CutoverT_co", bound=_WindowsHistoryCutoverMethods, covariant=True
+)
+
+
+class ReadWindowsPersistedBases(Protocol[_PersistedT_co, _CutoverT_co]):
     def __call__(
         self,
         product: WindowsLocalWheelProductSessionOwner,
         root: int,
         *,
         require_cutover: bool,
-    ) -> tuple[_PersistedT_co, _WindowsHistoryCutoverMethods | None]: ...
+    ) -> tuple[_PersistedT_co, _CutoverT_co | None]: ...
 
 
 def capture_windows_product_worker_persisted_history(
     product: WindowsLocalWheelProductSessionOwner,
     *,
-    read_under_guard: ReadWindowsPersistedBases[_PersistedT],
+    read_under_guard: ReadWindowsPersistedBases[_PersistedT, _CutoverT],
     require_cutover: bool,
-) -> tuple[_PersistedT, _WindowsHistoryCutoverMethods | None]:
+    product_id: str,
+    platform: str,
+) -> tuple[_PersistedT, _CutoverT | None]:
+    if not is_windows_product(product, product_id, platform):
+        raise ValueError("Windows Worker persisted bases require their Product")
     with _hold_windows_worker_history(
         product, active_message="Windows Worker persisted bases runtime remains active"
     ):
@@ -504,7 +513,9 @@ def review_windows_product_worker_history_cutover_candidate(
     *,
     product_id: str,
     record_type: type[_CutoverT],
-    read_persisted: ReadWindowsPersistedBases[_WindowsPersistedBasesMethods],
+    read_persisted: ReadWindowsPersistedBases[
+        _WindowsPersistedBasesMethods, _WindowsHistoryCutoverMethods
+    ],
     review_checkpoint: ReviewWindowsCheckpoint[_WindowsHistoryCheckpointMethods],
 ) -> _CutoverT:
     """Reprove both old sources and retained bases; no marker writer is borrowed."""
@@ -532,13 +543,7 @@ def review_windows_product_worker_history_cutover_candidate(
         if marker is not None or reread != persisted:
             raise ValueError("Windows Worker cutover bases changed")
         product.assert_root_gc_authority_current()
-        return record_type._from_persisted_bases(persisted)
-
-
-class _WindowsSemanticBase(Protocol):
-    @property
-    def record_digest(self) -> str: ...
-    def to_bytes(self) -> bytes: ...
+        return record_type.from_persisted_bases(persisted)
 
 
 @dataclass(frozen=True, slots=True)
@@ -796,24 +801,13 @@ class WindowsProductWorkerHistoryCommands(
                 or review.review_digest != checkpoint.package_reference_digest
             ):
                 raise ValueError("Windows Worker bases checkpoint changed")
-            joined = self.checkpoint_type._join_type._from_prepared_history(prepared, semantic)
-            bases: tuple[_WindowsSemanticBase, ...] = (
-                joined.opt_in,
-                joined.receipt,
-                joined.supervisor,
-                joined.c5,
-                joined.launch_intent,
-                joined.native_provisioning,
-            )
-            if checkpoint.base_digests != tuple(
-                (key, base.record_digest)
-                for (key, _), base in zip(WINDOWS_WORKER_BASE_FILES, bases, strict=True)
-            ):
+            joined = self.checkpoint_type._join_type.from_semantic_read(prepared, semantic)
+            if checkpoint.base_digests != joined._base_digests():
                 raise ValueError("Windows Worker bases checkpoint changed")
             expected = tuple(
                 (product.state_root / name, base.to_bytes())
                 for (_, name), base in zip(
-                    WINDOWS_WORKER_BASE_FILES, bases, strict=True
+                    WINDOWS_WORKER_BASE_FILES, joined._base_records(), strict=True
                 )
             )
             retained_bases: list[bytes | None] = []

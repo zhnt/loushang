@@ -9,13 +9,12 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from loushang.harness.package_product._windows_worker_history import (
     capture_windows_product_worker_persisted_history,
 )
 from loushang.harness.package_product._worker_windows_attempt import (
-    is_windows_product,
     read_windows_product_worker_persisted_bases,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -30,7 +29,6 @@ from .product_worker_windows_c5_base import CodingWindowsWorkerC5SemanticBaseV1
 from .product_worker_windows_checkpoint import (
     CodingWindowsWorkerHistoryCheckpointV1,
 )
-from .product_worker_windows_gc_history import _history_names
 from .product_worker_windows_history_join import (
     CodingWindowsWorkerHistorySemanticJoinV1,
 )
@@ -78,14 +76,13 @@ def _read_coding_windows_worker_persisted_bases(
 ]:
     """Read one Product snapshot under quiescence, its GC gate, and pinned root."""
 
-    if not is_windows_product(product, "coding", os.name):
-        raise ValueError("Windows Worker persisted bases require their Product")
-    result, marker = capture_windows_product_worker_persisted_history(
+    return capture_windows_product_worker_persisted_history(
         product,
         read_under_guard=_read_coding_windows_worker_persisted_bases_under_gc_guard,
         require_cutover=require_cutover,
+        product_id="coding",
+        platform=os.name,
     )
-    return result, cast("CodingWindowsWorkerHistoryCutoverRecordV1 | None", marker)
 
 
 def _read_coding_windows_worker_persisted_bases_under_gc_guard(
@@ -99,18 +96,13 @@ def _read_coding_windows_worker_persisted_bases_under_gc_guard(
 ]:
     """Read a pinned root while its caller holds the Product GC gate."""
 
-    if (
-        not is_windows_product(product, "coding", os.name)
-        or type(root) is not int
-        or root < 0
-    ):
-        raise ValueError("Windows Worker persisted bases require their Product")
     return read_windows_product_worker_persisted_bases(
         product,
         root,
         require_cutover=require_cutover,
+        product_id="coding",
+        platform=os.name,
         io=_receipt_io,
-        history_names=_history_names(),
         decode_checkpoint=CodingWindowsWorkerHistoryCheckpointV1.from_bytes,
         make_result=CodingWindowsWorkerPersistedBasesV1._from_retained_bytes,
         cutover_codec=_persisted_cutover_codec,
@@ -125,14 +117,7 @@ def _persisted_cutover_codec() -> Callable[
         CodingWindowsWorkerHistoryCutoverRecordV1,
     )
 
-    def decode(
-        raw: bytes, bases: CodingWindowsWorkerPersistedBasesV1
-    ) -> CodingWindowsWorkerHistoryCutoverRecordV1:
-        cutover = CodingWindowsWorkerHistoryCutoverRecordV1.from_bytes(raw)
-        cutover.require_persisted_bases(bases)
-        return cutover
-
-    return decode
+    return CodingWindowsWorkerHistoryCutoverRecordV1._decode_for_persisted_bases
 
 
 def read_coding_windows_worker_persisted_bases(

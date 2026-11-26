@@ -46,6 +46,7 @@ class _WindowsPreparedSourceMethods(
 ):
     __slots__ = ()
     _preparation_label: ClassVar[str]
+    record_digest: str
     _wire_max_bytes = WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES
 
     @classmethod

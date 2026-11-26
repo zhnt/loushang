@@ -87,7 +87,7 @@ from loushang.harness.worker.history._windows_sources import (
     WINDOWS_WORKER_LAUNCH_INTENT_NAME,
     WINDOWS_WORKER_LAUNCH_INTENT_PREFIX,
     WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES,
-    WindowsHistoryNames,
+    windows_worker_history_names,
     windows_worker_launch_intent_name,
 )
 from loushang.harness.worker.history._windows_stage_review_wire import (
@@ -140,8 +140,9 @@ def read_windows_product_worker_persisted_bases(
     root: int,
     *,
     require_cutover: bool,
+    product_id: str,
+    platform: str,
     io: WindowsPrivateReceiptIO,
-    history_names: WindowsHistoryNames,
     decode_checkpoint: Callable[[bytes], _PersistedCheckpointT],
     make_result: Callable[[_PersistedCheckpointT, tuple[bytes, ...]], _PersistedBasesT],
     cutover_codec: Callable[
@@ -150,6 +151,12 @@ def read_windows_product_worker_persisted_bases(
 ) -> tuple[_PersistedBasesT, _PersistedCutoverT | None]:
     """Read and recheck fixed persisted history under the caller's GC gate."""
 
+    if (
+        not is_windows_product(product, product_id, platform)
+        or type(root) is not int
+        or root < 0
+    ):
+        raise ValueError("Windows Worker persisted bases require their Product")
     product.assert_root_gc_authority_current()
     with WindowsPrivateDirectoryAcl() as acl:
         acl.validate(root)
@@ -166,7 +173,7 @@ def read_windows_product_worker_persisted_bases(
             )
         else:
             known_names = names
-        history_names.require_known(known_names)
+        windows_worker_history_names().require_known(known_names)
         if any(name.casefold().endswith(".stage") for name in names):
             raise ValueError("Windows Worker persisted stage remains")
         checkpoint_raw = io._read_file(
@@ -178,20 +185,19 @@ def read_windows_product_worker_persisted_bases(
         if checkpoint_raw is None:
             raise ValueError("Windows Worker persisted checkpoint is absent")
         checkpoint = decode_checkpoint(checkpoint_raw)
-        raw_bases = tuple(
-            io._read_file(
-                root, acl, name, maximum_bytes=WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES
+
+        def read_bases() -> tuple[bytes | None, ...]:
+            return tuple(
+                io._read_file(
+                    root, acl, name, maximum_bytes=WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES
+                )
+                for _, name in WINDOWS_WORKER_BASE_FILES
             )
-            for _, name in WINDOWS_WORKER_BASE_FILES
-        )
+
+        raw_bases = read_bases()
         if any(raw is None for raw in raw_bases):
             raise ValueError("Windows Worker persisted base is absent")
-        opt_in, receipt, supervisor, c5, launch_intent, native = (
-            raw for raw in raw_bases if raw is not None
-        )
-        result = make_result(
-            checkpoint, (opt_in, receipt, supervisor, c5, launch_intent, native)
-        )
+        result = make_result(checkpoint, cast("tuple[bytes, ...]", raw_bases))
         cutover = None
         cutover_raw = None
         if require_cutover:
@@ -214,16 +220,7 @@ def read_windows_product_worker_persisted_bases(
                 maximum_bytes=WINDOWS_WORKER_HISTORY_CHECKPOINT_MAX_BYTES,
             )
             != checkpoint_raw
-            or tuple(
-                io._read_file(
-                    root,
-                    acl,
-                    name,
-                    maximum_bytes=WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES,
-                )
-                for _, name in WINDOWS_WORKER_BASE_FILES
-            )
-            != raw_bases
+            or read_bases() != raw_bases
             or (
                 require_cutover
                 and io._read_file(
