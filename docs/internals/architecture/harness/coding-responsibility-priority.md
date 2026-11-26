@@ -337,6 +337,16 @@ Harness Import Graph 接管直接工具与 Workspace Provider 的查询执行，
 
 Linux 的 Arch 回归 65 项通过，涵盖 CLI、工具授权、虚拟 Workspace、取消和缓存。17 项父提交对照覆盖结果裁剪、错误顺序、工具 schema、公开类型与绑定方法的 pickle 往返，以及混用和释放后的 Facet。另有 2 项 Harness 依赖边界通过。Ruff、mypy、生成依赖事实与文档检查通过。原生 Windows 与 macOS 待验证。
 
+### 双平台 Worker CLI 分派与 Product 保管
+
+Linux 和 Windows 的原生命令由 Harness Worker CLI 操作器创建根解析器，并在已打开的 Product 上统一完成类型准入、命令分派和关闭。Linux 的只读状态与两平台的惰性制品捕获保留独立入口，Coding 提供产品命令、原错误与当前部署的 Product 工厂。
+
+相对 `a7683a0f6`，Coding 减少 14 行至 73,283，Harness 增加 12 行至 406,958，系统生产 Python 减少 2 行至 657,787。Hosting 和其他生产 Python 分别为 14,577 与 162,969 行，差值为 0。测试源码持平，职责复核采用本地架构方法 `0f9bd3f`。
+
+Wheel 目录和制品校验已由 Package Product 与 Resources 持有。备份拓扑的原生保管共用现有读取器，将其外层再封装的原型增加了系统代码，最终保留现有启动与授权接线。
+
+Linux 受管回归 105 项通过，覆盖真实子进程的空暂存修复、只读状态和候选更新。24 项父提交对照以及 2 项 Harness 依赖检查通过。Ruff、mypy、生成依赖事实和文档检查通过。原生 Windows 用例跳过，Linux host-runtime 路线按选择器排除，原生 macOS 未执行。
+
 ### 下一批大块候选复核
 
 按 `75dddcc9a` 的物理行数盘点，优先验证私有数据的 CLI 和 SDK 双平台操作能否成批撤下。职责复核采用本地架构方法 `0f9bd3f`。下表行数为审查范围，实际删减取决于接入现有 owner 后能撤掉的执行代码及其适配成本。

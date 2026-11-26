@@ -87,12 +87,9 @@ _CANDIDATE_OPERATOR = NativeWorkerCandidateOperator(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="loushang-worker-windows-candidate")
-    parser.add_argument("--workspace", required=True, help="fenced Coding workspace")
-    parser.add_argument(
-        "--windows-candidate", action="store_true", help=argparse.SUPPRESS
+    parser, actions = _CANDIDATE_OPERATOR.command_parser(
+        program="loushang-worker-windows-candidate", workspace_help="fenced Coding workspace"
     )
-    actions = parser.add_subparsers(dest="action", required=True)
     add_windows_worker_recovery_commands(actions)
     selection = actions.add_parser(
         "candidate-selection", help="read one exact selected Worker candidate"
@@ -147,17 +144,11 @@ def _run_product_action(
     workspace: Path,
     args: argparse.Namespace,
 ) -> dict[str, object]:
-    owner = _open_installed_product(
-        lifecycle,
-        workspace=workspace,
-        windows_candidate=True,
-        worker_candidates=True,
-    )
-    with _CANDIDATE_OPERATOR.hold_installed_product(
-        owner, WindowsLocalWheelProductSessionOwner,
+    return _CANDIDATE_OPERATOR.execute_installed_product(
+        _open_installed_product(lifecycle, workspace=workspace, windows_candidate=True, worker_candidates=True),
+        WindowsLocalWheelProductSessionOwner, args, _execute,
         unavailable="Windows Worker candidate Product is unavailable",
-    ) as product:
-        return _execute(product, args)
+    )
 
 
 _RECOVERY_OPERATOR = partial(

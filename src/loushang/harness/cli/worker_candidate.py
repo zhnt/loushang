@@ -5,9 +5,9 @@ from __future__ import annotations
 import os
 import platform
 import sys
-from argparse import ArgumentParser, Namespace, _SubParsersAction
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import closing, contextmanager
+from argparse import SUPPRESS, ArgumentParser, Namespace, _SubParsersAction
+from collections.abc import Callable, Mapping
+from contextlib import closing
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -318,6 +318,17 @@ class NativeWorkerCandidateOperator:
     ordinary_session_routing: str | None = None
     compact: bool = False
 
+    def command_parser(
+        self, *, program: str, workspace_help: str
+    ) -> tuple[ArgumentParser, _SubParsersAction[ArgumentParser]]:
+        parser = ArgumentParser(prog=program)
+        if self.native_platform == "windows-amd64":
+            parser.add_argument("--workspace", required=True, help=workspace_help)
+            parser.add_argument("--windows-candidate", action="store_true", help=SUPPRESS)
+        else:
+            parser.add_argument("--workspace", default=".", help=workspace_help)
+        return parser, parser.add_subparsers(dest="action", required=True)
+
     def run(
         self,
         args: Namespace,
@@ -365,15 +376,16 @@ class NativeWorkerCandidateOperator:
             compact=self.compact,
         )
 
-    @contextmanager
-    def hold_installed_product(
+    def execute_installed_product(
         self,
         application: FencedOrdinaryProductApplication,
         product_type: type[_ProductT],
+        args: Namespace,
+        execute: Callable[[_ProductT, Namespace], dict[str, object]],
         *,
         unavailable: str,
-    ) -> Iterator[_ProductT]:
-        """Hold the native Product owner only for the requested operator action."""
+    ) -> dict[str, object]:
+        """Dispatch under the native Product lease and settle the owner on exit."""
         with closing(application):
             product = application.runtime_owner.product_owner
             matches_type = (
@@ -383,7 +395,7 @@ class NativeWorkerCandidateOperator:
             )
             if not matches_type:
                 raise ValueError(unavailable)
-            yield cast(_ProductT, product)
+            return execute(cast(_ProductT, product), args)
 
     def execute_candidate_action(
         self,

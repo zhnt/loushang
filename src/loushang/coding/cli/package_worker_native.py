@@ -82,9 +82,9 @@ _CANDIDATE_OPERATOR = NativeWorkerCandidateOperator(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="loushang-worker-native")
-    parser.add_argument("--workspace", default=".", help="fenced Coding workspace")
-    actions = parser.add_subparsers(dest="action", required=True)
+    parser, actions = _CANDIDATE_OPERATOR.command_parser(
+        program="loushang-worker-native", workspace_help="fenced Coding workspace"
+    )
     add_worker_candidate_commands(
         actions,
         help_text={
@@ -145,16 +145,11 @@ def _run_product_action(
             lifecycle, worker_candidates=True
         ) as read_owner:
             return _read_candidate_status_document(read_owner, args.plugin_id)
-    application = _open_installed_product(
-        lifecycle,
-        workspace=workspace,
-        worker_candidates=True,
-    )
-    with _CANDIDATE_OPERATOR.hold_installed_product(
-        application, PosixLocalWheelProductSessionOwner,
+    return _CANDIDATE_OPERATOR.execute_installed_product(
+        _open_installed_product(lifecycle, workspace=workspace, worker_candidates=True),
+        PosixLocalWheelProductSessionOwner, args, _execute,
         unavailable="Coding Worker native Product owner is unsupported",
-    ) as product:
-        return _execute(product, args)
+    )
 
 
 def _read_candidate_status_document(
