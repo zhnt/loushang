@@ -137,6 +137,14 @@ AppHost Session 投影持有只读历史视图，从既有 Transcript 生成消�
 
 Linux 既有回归通过 140 项、跳过 2 项，覆盖只读历史、已拥有 Writer 的恢复、Hosted 首条输入、用户选择和原控制服务。67 组历史视图对照和 64 组直接及租约标题对照与父提交一致。Ruff、mypy、依赖事实及文档检查通过。原生 Windows 和 macOS 未执行。
 
+### Embedded Resume 交付和首条输入
+
+Harness Session 的现有运行时统一负责已准备 Resume 的交付、取消和首条输入准入。交付仍使用原生命周期操作，首次执行继续核对原 Root、交付后的 Session 和所属事件循环，然后将原提交的输入交给现有 Session 执行。Hosted 与 Embedded 复用同一已发布输入接口。Coding 保留产品准备、公开收据类型和恢复错误。
+
+相对 `35769758c`，Coding 减少 45 行至 76,495，Harness 增加 63 行至 403,882，Hosting 维持 14,577 行，其他生产 Python 减少 6 行至 162,576，变化位于 AppHost。系统增加 12 行至 657,530，增量来自已交付操作的类型合同。测试源码无变化。距离 Coding 的 20,000 行目标还差 56,495 行。
+
+Linux 常规回归 190 项通过，80 组独立基线对照核对原 Root、交付、取消、事件循环、调用顺序和错误优先级。两组历史兼容探针在候选与隔离父提交中均为 62 项通过、同一组 23 项失败。失败集中于普通 Hosted 探针的旧方法参数与既有构造故障记录。Ruff、mypy、依赖事实和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ### Catalog 启动后的 Plugin 发布与证据寿命
 
 Harness Session 在延迟激活时共用原准备根和 Plugin 交接，调用 Package Product 取得已围栏选择证据。延迟图复用所属 Session 的当前 Profile 指纹、工具注册和图生命周期。普通图由同一个 Capability assembly 保管证据，保留图失败时的原异常以及清理附注。在成功路径，Product 消费者先接好访问，随后释放启动证据。Coding 保留延迟条件、LSP 配置、工具范围及实际访问绑定。Catalog 的原子发布和回滚已有 Harness owner，沿用该事务。

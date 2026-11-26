@@ -353,6 +353,15 @@ class _ResumeTranscript(Protocol[IntentCo]):
     def _publish_resume_runtime(self, attempt_id: str, record_id: str) -> None: ...
 
 
+class _PublishedResumeInput(Protocol):
+    @property
+    def session(self) -> _ResumeContinuationSession[Any]: ...
+    @property
+    def attempt_id(self) -> str: ...
+    @property
+    def input_record_id(self) -> str: ...
+
+
 class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     """Same Session, locks and owners; explicitly selected by a Product binding.
 

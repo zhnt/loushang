@@ -460,58 +460,13 @@ class AgentSessionRuntime(
             ),
         )
 
-    async def _consume_resume_preparation(
-        self,
-        prepared: CodingRuntimePreparedResume,
-    ) -> SessionOperationResult[AgentSession, str | None]:
-        if self._resume_history_closed:
-            raise RuntimeError('coding_resume_root_closed')
-        operation = prepared._operation
-        if prepared._root is not self:
-            raise RuntimeError('coding_resume_preparation_not_owned')
-        return await self.lifecycle.consume_retained_preparation(
-            operation,
-            error_prefix='coding_resume',
-        )
-
-    async def _abort_resume_preparation(
-        self, prepared: CodingRuntimePreparedResume
-    ) -> None:
-        if prepared._root is not self:
-            raise RuntimeError('coding_resume_preparation_not_owned')
-        await self.lifecycle.abort_retained_preparation(prepared._operation)
-
-    async def _run_resume_first_input(
-        self, prepared: CodingRuntimePreparedResume
-    ) -> None:
+    @staticmethod
+    def _resume_delivery_error(reason_code: str) -> RuntimeError:
         from loushang.coding.resume.activation_attempt import (
             CodingResumeRecoveryRequired,
         )
 
-        if self._resume_history_closed:
-            raise CodingResumeRecoveryRequired(
-                'model.root_closed'
-            )
-        if (
-            prepared._root is not self
-            or not prepared.consumed
-            or self.current_session is not prepared.continuation.session
-        ):
-            raise CodingResumeRecoveryRequired(
-                'model.root_not_delivered'
-            )
-        if (
-            self.lifecycle._retained_preparation_loop
-            is not asyncio.get_running_loop()
-        ):
-            raise RuntimeError('coding_resume_activation_loop_changed')
-        continuation = prepared.continuation
-        # Original Host claim, Model Input transport admission, fixed input
-        # identity and once-only dispatch remain owned by the native Session.
-        await continuation.session._run_published_resume_input(
-            attempt_id=continuation.attempt_id,
-            input_record_id=continuation.input_record_id,
-        )
+        return CodingResumeRecoveryRequired(reason_code)
 
     async def start_resume_planning(
         self, history: CodingResumeHistoryPreview, current_composition: CodingCompositionSetPlan,

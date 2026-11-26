@@ -106,7 +106,10 @@ if TYPE_CHECKING:
     from loushang.ai.model import Model
     from loushang.apphost.integrations._session_commands import HostedSessionCommands
     from loushang.appservice.execution_guard import ExecutionWorkV1
-    from loushang.harness.session._resume_continuation import _ResumeContinuationSession
+    from loushang.harness.session._resume_continuation import (
+        _PublishedResumeInput,
+        _ResumeContinuationSession,
+    )
     from loushang.harness.session.agent_product import AgentProductSession
 
 
@@ -1040,15 +1043,6 @@ class _HostedPromptExecutionWork(_HostedAgentExecutionWork):
         if self._start_title is not None and self._agent_succeeded():
             start_title, self._start_title = self._start_title, None
             start_title()
-
-
-class _PublishedResumeInput(Protocol):
-    @property
-    def session(self) -> _ResumeContinuationSession[Any]: ...
-    @property
-    def attempt_id(self) -> str: ...
-    @property
-    def input_record_id(self) -> str: ...
 
 
 class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):

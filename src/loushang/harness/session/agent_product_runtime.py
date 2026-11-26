@@ -21,6 +21,7 @@ from loushang.harness.extensions.context import (
 )
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.runtime import FileCopy, VerifiedFileCopy, copy_file_exclusive
+from loushang.harness.runtime.session_operations import SessionOperationResult
 from loushang.harness.session.composition import SessionExtensionCompositionPort
 from loushang.harness.session.diagnostics import (
     SessionDiagnosticScope,
@@ -61,6 +62,7 @@ if TYPE_CHECKING:
     from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
     from loushang.harness.session._resume_continuation import (
         ResumeContinuationCleanupFailure,
+        _PublishedResumeInput,
         _ResumeCleanupSession,
     )
     from loushang.harness.transcript._resume_continuation import _ResumePlanRead
@@ -84,6 +86,17 @@ HistoryPreviewT = TypeVar("HistoryPreviewT", bound=_SessionHistoryPreview)
 PlanningT = TypeVar("PlanningT")
 _ResumeAttemptT = TypeVar("_ResumeAttemptT")
 _ContinuationT = TypeVar("_ContinuationT")
+
+
+class _OwnedResumePreparation(Protocol[SessionT]):
+    @property
+    def _root(self) -> object: ...
+    @property
+    def _operation(self) -> PreparedSessionLifecycleOperation[SessionT, str]: ...
+    @property
+    def consumed(self) -> bool: ...
+    @property
+    def continuation(self) -> _PublishedResumeInput: ...
 
 
 class _SessionPlanningSlot(Generic[PlanningT]):
@@ -692,6 +705,47 @@ class AgentProductSessionRuntime(
             result_factory=lambda prepared: deliver(
                 prepared, cast("tuple[SessionT, _ContinuationT]", prepared_value)[1]
             ),
+        )
+
+    @staticmethod
+    def _resume_delivery_error(reason_code: str) -> RuntimeError:
+        return RuntimeError(reason_code)
+
+    async def _consume_resume_preparation(
+        self, prepared: _OwnedResumePreparation[SessionT],
+    ) -> SessionOperationResult[SessionT, str | None]:
+        prefix = self._resume_shutdown_error_prefix
+        if self._resume_history_closed:
+            raise RuntimeError(f"{prefix}_root_closed")
+        operation = prepared._operation
+        if prepared._root is not self:
+            raise RuntimeError(f"{prefix}_preparation_not_owned")
+        return await self.lifecycle.consume_retained_preparation(operation, error_prefix=prefix)
+
+    async def _abort_resume_preparation(
+        self, prepared: _OwnedResumePreparation[SessionT],
+    ) -> None:
+        if prepared._root is not self:
+            raise RuntimeError(f"{self._resume_shutdown_error_prefix}_preparation_not_owned")
+        await self.lifecycle.abort_retained_preparation(prepared._operation)
+
+    async def _run_resume_first_input(
+        self, prepared: _OwnedResumePreparation[SessionT],
+    ) -> None:
+        """Run the already published input after delivery by its original slot."""
+        if self._resume_history_closed:
+            raise self._resume_delivery_error("model.root_closed")
+        if (
+            prepared._root is not self
+            or not prepared.consumed
+            or self.current_session is not prepared.continuation.session
+        ):
+            raise self._resume_delivery_error("model.root_not_delivered")
+        if self.lifecycle._retained_preparation_loop is not asyncio.get_running_loop():
+            raise RuntimeError(f"{self._resume_shutdown_error_prefix}_activation_loop_changed")
+        continuation = prepared.continuation
+        await continuation.session._run_published_resume_input(
+            attempt_id=continuation.attempt_id, input_record_id=continuation.input_record_id,
         )
 
     async def _drain_resume_activations(self) -> None:
