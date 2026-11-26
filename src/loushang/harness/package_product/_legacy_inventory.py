@@ -763,6 +763,39 @@ class LegacyInventoryReader:
             label=f"{self.label} legacy",
         )
 
+    def _check_management_history(
+        self,
+        read: Callable[..., bytes | None],
+        desired: PluginDesiredStateSnapshotV1,
+        transitions: tuple[PluginDesiredStateJournalTransition, ...],
+        *,
+        instance_members: tuple[str, ...],
+        builtin_admission_error: type[ValueError] | None = None,
+    ) -> None:
+        label = f"{self.label} old"
+        operations_missing = (
+            f"{label} management operation journal is missing"
+            if builtin_admission_error is None
+            else f"{label} management operations are missing"
+        )
+        read_settled_management_history(
+            read,
+            paths=self.management_paths,
+            instance_members=instance_members,
+            desired_snapshot=desired,
+            desired_transitions=transitions,
+            error_type=builtin_admission_error or self.inventory_error,
+            missing_messages=(
+                operations_missing,
+                f"{label} retirement journals are missing",
+                f"{label} Instance runtime evidence is missing",
+            ),
+            operation_error=self.operation_error,
+            operation_label=label,
+            instance_error=builtin_admission_error or self.instance_error,
+            lock_changed_message=f"{label} management lock changed",
+        )
+
     def read_builtin_admission(
         self,
         owner: PackageProductPreBSnapshotOwner | PackageProductWindowsPreBSnapshotOwner,
@@ -791,22 +824,9 @@ class LegacyInventoryReader:
             raise review_error(f"{self.label} old Desired State is missing")
         desired, digest, transitions = self.decode_desired(raw)
         if has_operations:
-            read_settled_management_history(
-                read,
-                paths=self.management_paths,
-                instance_members=(),
-                desired_snapshot=desired,
-                desired_transitions=transitions,
-                error_type=review_error,
-                missing_messages=(
-                    f"{self.label} old management operations are missing",
-                    f"{self.label} old retirement journals are missing",
-                    f"{self.label} old Instance runtime evidence is missing",
-                ),
-                operation_error=self.operation_error,
-                operation_label=f"{self.label} old",
-                instance_error=review_error,
-                lock_changed_message=f"{self.label} old management lock changed",
+            self._check_management_history(
+                read, desired, transitions, instance_members=(),
+                builtin_admission_error=review_error,
             )
         self.classify((), desired).require_builtin_only(
             desired_digest=digest,
@@ -868,22 +888,9 @@ class LegacyInventoryReader:
                     message=f"{self.label} old Package lock changed",
                 )
             if has_operations:
-                read_settled_management_history(
-                    reader.read_member,
-                    paths=self.management_paths,
+                self._check_management_history(
+                    reader.read_member, desired_snapshot, transitions,
                     instance_members=instance_members,
-                    desired_snapshot=desired_snapshot,
-                    desired_transitions=transitions,
-                    error_type=self.inventory_error,
-                    missing_messages=(
-                        f"{self.label} old management operation journal is missing",
-                        f"{self.label} old retirement journals are missing",
-                        f"{self.label} old Instance runtime evidence is missing",
-                    ),
-                    operation_error=self.operation_error,
-                    operation_label=f"{self.label} old",
-                    instance_error=self.instance_error,
-                    lock_changed_message=f"{self.label} old management lock changed",
                 )
         inventory = self.classify(bindings, desired_snapshot)
         reader.runtime.assert_current()

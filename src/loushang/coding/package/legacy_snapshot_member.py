@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, TypeAlias
+from typing import Literal, TypeAlias, get_args
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_runtime import (
@@ -29,9 +29,10 @@ CodingLegacyEvidenceDomain = Literal[
     "lock_history",
     "source_configuration",
 ]
-CodingLegacyInventoryDomain = (
-    CodingLegacyEvidenceDomain | Literal["enablement_state", "store_bytes"]
-)
+_LegacyInventoryOnlyDomain = Literal["enablement_state", "store_bytes"]
+CodingLegacyInventoryDomain = CodingLegacyEvidenceDomain | _LegacyInventoryOnlyDomain
+_EVIDENCE_DOMAINS = get_args(CodingLegacyEvidenceDomain)
+_INVENTORY_DOMAINS = (*_EVIDENCE_DOMAINS, *get_args(_LegacyInventoryOnlyDomain))
 CodingFencedEpochRuntime: TypeAlias = (
     PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
 )
@@ -66,13 +67,7 @@ def read_coding_first_b_snapshot_member(
 ) -> bytes | None:
     """Read an exact Coding member without reopening mutable pre-B roots."""
 
-    if domain not in (
-        "binding_history",
-        "desired_state",
-        "instance_state",
-        "lock_history",
-        "source_configuration",
-    ):
+    if domain not in _EVIDENCE_DOMAINS:
         raise ValueError("Coding legacy evidence domain is unsupported")
     return _snapshot_reader(lifecycle, epoch_runtime).read_member(
         domain=domain, member_name=member_name, maximum_bytes=maximum_bytes
@@ -87,15 +82,7 @@ def list_coding_first_b_snapshot_domain_members(
 ) -> tuple[str, ...]:
     """Enumerate one authenticated pre-B domain under the same first fence."""
 
-    if domain not in (
-        "binding_history",
-        "desired_state",
-        "enablement_state",
-        "instance_state",
-        "lock_history",
-        "source_configuration",
-        "store_bytes",
-    ):
+    if domain not in _INVENTORY_DOMAINS:
         raise ValueError("Coding legacy evidence domain is unsupported")
     return _snapshot_reader(lifecycle, epoch_runtime).list_members(domain=domain)
 

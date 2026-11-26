@@ -38,6 +38,7 @@ from ._legacy_runtime import (
     _FencedRuntime,
     inspect_fresh_product_epoch,
     native_product_session_blocked,
+    open_native_fenced_product_epoch,
 )
 from .product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -469,7 +470,6 @@ def adopt_reviewed_product_plugins(
     runtime_version: str,
     runtime_protocol_epoch: int,
     resolve_roots: Callable[[_AdoptionLayoutT], FencedRuntimeOpenKwargs],
-    open_epoch: Callable[..., _FencedRuntime],
     accept_review: Callable[..., _ReceiptT],
     open_application: Callable[..., FencedOrdinaryProductApplication],
     reviewed_choices: Callable[[_ReceiptT], ReviewedPluginChoices | frozenset[str]],
@@ -481,7 +481,7 @@ def adopt_reviewed_product_plugins(
     """Release the acceptance epoch before applying reviewed Product choices."""
     roots = resolve_roots(lifecycle)
     with hold_accepted_product_adoption(
-        open_epoch=partial(open_epoch, **roots),
+        open_epoch=partial(open_native_fenced_product_epoch, windows=windows_candidate, **roots),
         accept_review=lambda owner: accept_review(
             lifecycle, owner, settings_manager=settings_manager,
             accepted_review_id=accepted_review_id,

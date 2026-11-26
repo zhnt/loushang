@@ -11,9 +11,6 @@ from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._plugin_bootstrap import (
     ReviewedPluginChoices,
 )
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner as PackageProductPosixFencedRuntimeOwner,
-)
 
 from .legacy_removed_acceptance import (
     CodingLegacyRemovedAcceptanceV1,
@@ -46,7 +43,6 @@ def adopt_coding_first_b_removed_local(
     return _adopt_coding_reviewed_plugins(
         lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
         runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
-        open_epoch=PackageProductPosixFencedRuntimeOwner.open,
         open_application=open_coding_fenced_product_application_owner,
         accept_review=accept_coding_first_b_removed_local,
         removal_label=_REMOVAL_LABEL, reviewed_choices=_removed_choices,
