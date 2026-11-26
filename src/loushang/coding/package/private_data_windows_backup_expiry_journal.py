@@ -51,7 +51,7 @@ from .private_data_windows_backup_expiry_recovery import (
     require_windows_arch_backup_expiry_recovery_authority,
 )
 from .private_data_windows_preview import (
-    CodingWindowsArchPrivateDataReadPreview,
+    _bind_arch_private_data_product,
     _native_io,
 )
 from .private_data_windows_restore_journal import (
@@ -90,16 +90,21 @@ class CodingWindowsArchBackupExpiryJournal:
     product: WindowsLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
+        _bind_arch_private_data_product(self.layout, self.product)
 
     @contextmanager
     def transaction(self) -> Iterator[CodingWindowsArchBackupExpiryTransaction]:
-        with CodingWindowsArchPrivateDataRestoreJournal(
-            self.layout, self.product
-        ).transaction() as restore:
-            yield CodingWindowsArchBackupExpiryTransaction(
-                self.layout, self.product, restore
-            )
+        with _windows_arch_expiry_transaction(self.layout, self.product) as transaction:
+            yield transaction
+
+
+@contextmanager
+def _windows_arch_expiry_transaction(
+    layout: CodingPluginLifecycleStateLayout,
+    product: WindowsLocalWheelProductSessionOwner,
+) -> Iterator[CodingWindowsArchBackupExpiryTransaction]:
+    with CodingWindowsArchPrivateDataRestoreJournal(layout, product).transaction() as restore:
+        yield CodingWindowsArchBackupExpiryTransaction(layout, product, restore)
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,7 +155,7 @@ class CodingWindowsArchBackupExpiryTransaction(
         return self.product.state_root
 
     def _require_preview_binding(self) -> None:
-        CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
+        _bind_arch_private_data_product(self.layout, self.product)
 
 __all__ = [
     "CodingWindowsArchBackupExpiryEventV1",

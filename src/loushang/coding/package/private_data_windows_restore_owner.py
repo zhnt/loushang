@@ -21,7 +21,7 @@ from .private_data_restore_records import (
     CodingArchPrivateDataRestorePlanV1,
     CodingArchPrivateDataRestoreResultV1,
 )
-from .private_data_windows_preview import CodingWindowsArchPrivateDataReadPreview
+from .private_data_windows_preview import _bind_arch_private_data_product
 from .private_data_windows_restore_journal import (
     CodingWindowsArchPrivateDataRestoreJournal,
 )
@@ -33,7 +33,7 @@ class CodingWindowsArchPrivateDataRestoreOwner:
     product: WindowsLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
+        _bind_arch_private_data_product(self.layout, self.product)
 
     def restore(
         self, plan: CodingArchPrivateDataRestorePlanV1

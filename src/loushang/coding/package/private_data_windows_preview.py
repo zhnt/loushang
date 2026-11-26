@@ -69,6 +69,29 @@ _native_io = PrivateWindowsTreeIO(
 )
 
 
+def _bind_arch_private_data_product(
+    layout: CodingPluginLifecycleStateLayout,
+    product: WindowsLocalWheelProductSessionOwner,
+    *,
+    require_state_for: str | None = None,
+) -> None:
+    unbound = "Windows Coding Arch private-data Product owner is not bound"
+    if not isinstance(layout, CodingPluginLifecycleStateLayout) or not isinstance(
+        product, WindowsLocalWheelProductSessionOwner
+    ):
+        raise ValueError(unbound)
+    epoch = resolve_coding_package_epoch_layout(layout)
+    if (
+        product.policy.product_id != "coding"
+        or product.policy.project_scope_id != layout.scope_id
+        or not matches_epoch_layout(product.epoch_runtime, epoch)
+        or product.epoch_runtime.selected_store_root().parent != epoch.epochs_root
+    ):
+        raise ValueError(unbound)
+    if require_state_for is not None and product.state_root != epoch.control_root / "product-state":
+        raise ValueError(f"Windows Coding Arch {require_state_for} Product state changed")
+
+
 @dataclass(frozen=True, slots=True)
 class CodingWindowsArchPrivateDataReadPreview:
     """Observe one exact Installation without creating or deleting its data."""
@@ -77,28 +100,7 @@ class CodingWindowsArchPrivateDataReadPreview:
     product: WindowsLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        if not isinstance(
-            self.layout, CodingPluginLifecycleStateLayout
-        ) or not isinstance(self.product, WindowsLocalWheelProductSessionOwner):
-            raise ValueError(
-                "Windows Coding Arch private-data Product owner is not bound"
-            )
-        epoch = resolve_coding_package_epoch_layout(self.layout)
-        if (
-            self.product.policy.product_id != "coding"
-            or self.product.policy.project_scope_id != self.layout.scope_id
-            or not matches_epoch_layout(self.product.epoch_runtime, epoch)
-            or self.product.epoch_runtime.selected_store_root().parent
-            != epoch.epochs_root
-        ):
-            raise ValueError(
-                "Windows Coding Arch private-data Product owner is not bound"
-            )
-
-    def _require_product_state_root(self, operation: str) -> None:
-        epoch = resolve_coding_package_epoch_layout(self.layout)
-        if self.product.state_root != epoch.control_root / "product-state":
-            raise ValueError(f"Windows Coding Arch {operation} Product state changed")
+        _bind_arch_private_data_product(self.layout, self.product)
 
     def snapshot_for(
         self, key: PluginInstallationKeyV1

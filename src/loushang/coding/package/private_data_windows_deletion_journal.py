@@ -48,11 +48,12 @@ from .private_data_deletion_journal import (
 from .private_data_deletion_journal import _tombstone_name as _tombstone_name
 from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_windows_confirmation import (
+    _OWNER_ID,
     CodingWindowsArchPrivateDataConfirmationOwner,
 )
 from .private_data_windows_preview import (
-    CodingWindowsArchPrivateDataReadPreview,
     _absent_windows_target_snapshot,
+    _bind_arch_private_data_product,
     _capture_windows_target_snapshot,
     _native_io,
 )
@@ -60,7 +61,6 @@ from .private_data_windows_preview import (
 _EVENT_PREFIX = "arch-private-deletion-"
 _MAX_EVENT_BYTES = 4 * 1024 * 1024
 _MAX_EVENTS = 4096
-_OWNER_ID = "coding.arch.private-data:windows-v1"
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,8 +69,7 @@ class CodingWindowsArchPrivateDataDeletionJournal:
     product: WindowsLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        preview = CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
-        preview._require_product_state_root("deletion")
+        _bind_arch_private_data_product(self.layout, self.product, require_state_for="deletion")
 
     def transaction(self) -> AbstractContextManager[CodingWindowsArchPrivateDataDeletionTransaction]:
         """Hold one offline Product gate from start through physical effects."""

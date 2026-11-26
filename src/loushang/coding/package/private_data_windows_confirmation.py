@@ -39,6 +39,7 @@ from .legacy_windows_receipt import (
 )
 from .private_data_windows_preview import (
     CodingWindowsArchPrivateDataReadPreview,
+    _bind_arch_private_data_product,
     _read_bound_target,
 )
 
@@ -56,8 +57,7 @@ class CodingWindowsArchPrivateDataConfirmationOwner(WindowsPrivateDataConfirmati
     _confirmation_io = _receipt_io
 
     def __post_init__(self) -> None:
-        preview = CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
-        preview._require_product_state_root("confirmation")
+        _bind_arch_private_data_product(self.layout, self.product, require_state_for="confirmation")
 
     def plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
         """Observe the exact current target without creating acceptance."""

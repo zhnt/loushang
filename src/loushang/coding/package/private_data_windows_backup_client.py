@@ -69,6 +69,7 @@ from .private_data_windows_backup_expiry_preview import (
     CodingWindowsArchPrivateDataBackupExpiryPreview,
 )
 from .private_data_windows_confirmation import (
+    _OWNER_ID,
     CodingWindowsArchPrivateDataConfirmationOwner,
 )
 from .private_data_windows_deletion_owner import (
@@ -83,7 +84,6 @@ from .product_runtime import (
     open_coding_fenced_product_application_owner,
 )
 
-_DELETION_OWNER_ID = "coding.arch.private-data:windows-v1"
 _OwnerT = TypeVar("_OwnerT")
 
 
@@ -252,7 +252,7 @@ class CodingWindowsArchBackupCandidateClientV1:
         if (
             not isinstance(plan, PluginPrivateDataDeletionPlanV1)
             or plan.installation_key != self.installation_key
-            or plan.owner_id != _DELETION_OWNER_ID
+            or plan.owner_id != _OWNER_ID
             or not isinstance(confirmation, PluginPrivateDataDeletionConfirmationV1)
             or confirmation.plan_fingerprint != plan.fingerprint
         ):

@@ -12,12 +12,9 @@ from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .private_data_backup_expiry_records import CodingArchPrivateDataBackupExpiryPlanV1
 from .private_data_windows_backup_expiry_journal import (
-    CodingWindowsArchBackupExpiryTransaction,
+    _windows_arch_expiry_transaction,
 )
-from .private_data_windows_preview import CodingWindowsArchPrivateDataReadPreview
-from .private_data_windows_restore_journal import (
-    CodingWindowsArchPrivateDataRestoreJournal,
-)
+from .private_data_windows_preview import _bind_arch_private_data_product
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,7 +23,7 @@ class CodingWindowsArchPrivateDataBackupExpiryPreview:
     product: WindowsLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
+        _bind_arch_private_data_product(self.layout, self.product)
 
     def preview(
         self,
@@ -36,12 +33,8 @@ class CodingWindowsArchPrivateDataBackupExpiryPreview:
     ) -> CodingArchPrivateDataBackupExpiryPlanV1:
         """Bind exact Product, restore, archive, and independent confirmation."""
 
-        with CodingWindowsArchPrivateDataRestoreJournal(
-            self.layout, self.product
-        ).transaction() as restore:
-            return CodingWindowsArchBackupExpiryTransaction(
-                self.layout, self.product, restore
-            )._preview_plan(key, backup_id, confirmation_id)
+        with _windows_arch_expiry_transaction(self.layout, self.product) as transaction:
+            return transaction._preview_plan(key, backup_id, confirmation_id)
 
 
 __all__ = ["CodingWindowsArchPrivateDataBackupExpiryPreview"]

@@ -282,7 +282,11 @@ def _observe(case, base, monkeypatch):
 
     monkeypatch.setattr(os, "close", close)
     monkeypatch.setattr(
-        owner_module, "CodingWindowsArchPrivateDataReadPreview", lambda *_: None
+        owner_module,
+        "_bind_arch_private_data_product"
+        if hasattr(owner_module, "_bind_arch_private_data_product")
+        else "CodingWindowsArchPrivateDataReadPreview",
+        lambda *_: None,
     )
     monkeypatch.setattr(
         owner_module.CodingWindowsArchPrivateDataRestoreJournal,

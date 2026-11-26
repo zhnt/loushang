@@ -59,7 +59,7 @@ from .private_data_windows_deletion_journal import (
     CodingWindowsArchPrivateDataDeletionTransaction as CodingWindowsArchPrivateDataDeletionTransaction,
 )
 from .private_data_windows_preview import (
-    CodingWindowsArchPrivateDataReadPreview,
+    _bind_arch_private_data_product,
     _capture_windows_target_snapshot,
     _native_io,
 )
@@ -92,8 +92,7 @@ class CodingWindowsArchPrivateDataRestoreJournal:
     product: WindowsLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        preview = CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
-        preview._require_product_state_root("restore")
+        _bind_arch_private_data_product(self.layout, self.product, require_state_for="restore")
 
     def transaction(self) -> AbstractContextManager[CodingWindowsArchPrivateDataRestoreTransaction]:
         return windows_private_data_mutation_transaction(

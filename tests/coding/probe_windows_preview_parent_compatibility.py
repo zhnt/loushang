@@ -214,10 +214,13 @@ def observe(kind, case, patch):
     shared_restore_evidence = kind == "restore" and hasattr(
         code, "_CodingWindowsRestoreEvidence"
     )
+    expiry_scope = getattr(code, "_windows_arch_expiry_transaction", None)
     if shared_restore_evidence:
         bindings = importlib.import_module(
             "loushang.coding.package.private_data_windows_restore_journal"
         )
+    elif expiry_scope is not None:
+        bindings = importlib.import_module(expiry_scope.__module__)
     elif kind == "expiry" and hasattr(code, "CodingWindowsArchBackupExpiryTransaction"):
         bindings = importlib.import_module(
             "loushang.coding.package.private_data_windows_backup_expiry_journal"
@@ -323,7 +326,7 @@ def observe(kind, case, patch):
     else:
         cls = code.CodingWindowsArchPrivateDataBackupExpiryPreview
         patch.setattr(
-            code,
+            code if expiry_scope is None else bindings,
             "CodingWindowsArchPrivateDataRestoreJournal",
             lambda *a: NS(transaction=transaction),
         )
