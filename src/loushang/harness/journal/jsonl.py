@@ -8,7 +8,7 @@ import re
 import stat
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO, Generic, Literal, TypeVar, cast
 
@@ -25,6 +25,7 @@ from loushang.harness.journal.codec import (
 from loushang.harness.journal.types import (
     DEFAULT_JSONL_FORMAT,
     DURABLE_LOCKED_JOURNAL,
+    SORTED_UNICODE_JSONL_FORMAT,
     JournalDiagnostic,
     JournalDurabilityProfile,
     JournalFormatProfile,
@@ -814,6 +815,26 @@ class JsonlJournal(Generic[H, R]):
             file_io=self.file_io,
             bound_file=self.bound_file,
         )
+
+
+def _externally_locked_private_records(
+    path: Path, *, record_codec: JournalRecordCodec[R]
+) -> JsonlJournal[None, R]:
+    """Use the private record format while the caller owns locking."""
+    return JsonlJournal(
+        path,
+        record_codec=record_codec,
+        format_profile=SORTED_UNICODE_JSONL_FORMAT,
+        durability=replace(DURABLE_LOCKED_JOURNAL, locking=False),
+    )
+
+
+def _load_unique_records(
+    journal: JsonlJournal[H, R], policy: JournalLoadPolicy, *, duplicate_message: str
+) -> tuple[R, ...]:
+    snapshot = journal.load(load_policy=replace(policy, collect_duplicate_keys=True))
+    snapshot.require_unique_keys(duplicate_message)
+    return snapshot.records
 
 
 def _lock_context(

@@ -8,23 +8,22 @@ history validator and keeps its native publication/transaction admission.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 from typing import Generic, Literal, Protocol, Self, TypeVar
 
 from loushang.harness.journal import (
-    DURABLE_LOCKED_JOURNAL,
-    SORTED_UNICODE_JSONL_FORMAT,
     JournalLoadPolicy,
     JournalRecordCodec,
-    JsonlJournal,
-    JsonlSnapshot,
     journal_file_lock,
     journal_file_read_lock,
 )
 from loushang.harness.journal._path_admission import (
     private_journal_exists,
     require_private_journal_parent,
+)
+from loushang.harness.journal.jsonl import (
+    _externally_locked_private_records,
+    _load_unique_records,
 )
 
 from .records import PluginInstallationKeyV1
@@ -161,12 +160,7 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
         self._label = label
         self._max_events = max_events
         self._max_bytes = max_bytes
-        self._journal: JsonlJournal[None, _EventT] = JsonlJournal(
-            path,
-            record_codec=codec,
-            format_profile=SORTED_UNICODE_JSONL_FORMAT,
-            durability=replace(DURABLE_LOCKED_JOURNAL, locking=False),
-        )
+        self._journal = _externally_locked_private_records(path, record_codec=codec)
         self._load_policy = JournalLoadPolicy(partial_tail="raise", create_lock=False)
 
     @property
@@ -270,11 +264,10 @@ class PrivateDataRestoreJournal(Generic[_EventT]):
     def _load_unlocked(self) -> tuple[_EventT, ...]:
         if not self._require_safe_journal():
             return ()
-        loaded: JsonlSnapshot[None, _EventT] = self._journal.load(
-            load_policy=replace(self._load_policy, collect_duplicate_keys=True)
+        events = _load_unique_records(
+            self._journal, self._load_policy,
+            duplicate_message=f"{self._label} restore event repeats a field",
         )
-        loaded.require_unique_keys(f"{self._label} restore event repeats a field")
-        events: tuple[_EventT, ...] = loaded.records
         if len(events) > self._max_events:
             raise ValueError(f"{self._label} restore journal is full")
         validate_restore_history(
@@ -320,12 +313,7 @@ class PrivateDataRestoreConfirmationJournal(Generic[_ConfirmationT]):
         self._label = label
         self._max_records = max_records
         self._max_bytes = max_bytes
-        self._journal: JsonlJournal[None, _ConfirmationT] = JsonlJournal(
-            path,
-            record_codec=codec,
-            format_profile=SORTED_UNICODE_JSONL_FORMAT,
-            durability=replace(DURABLE_LOCKED_JOURNAL, locking=False),
-        )
+        self._journal = _externally_locked_private_records(path, record_codec=codec)
         self._load_policy = JournalLoadPolicy(partial_tail="raise", create_lock=False)
 
     @property
@@ -408,13 +396,10 @@ class PrivateDataRestoreConfirmationJournal(Generic[_ConfirmationT]):
             max_bytes=self._max_bytes,
         ):
             return ()
-        loaded: JsonlSnapshot[None, _ConfirmationT] = self._journal.load(
-            load_policy=replace(self._load_policy, collect_duplicate_keys=True)
+        records = _load_unique_records(
+            self._journal, self._load_policy,
+            duplicate_message=f"{self._label} restore confirmation repeats a field",
         )
-        loaded.require_unique_keys(
-            f"{self._label} restore confirmation repeats a field"
-        )
-        records = loaded.records
         if len(records) > self._max_records:
             raise ValueError(f"{self._label} restore confirmation journal is full")
         seen: set[str] = set()

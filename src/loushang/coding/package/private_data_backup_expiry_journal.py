@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Literal
 
 from loushang.harness.journal import FunctionalJournalRecordCodec
+from loushang.harness.journal._path_admission import private_journal_path
 from loushang.harness.plugin_management._private_data_expiry import (
     PrivateDataExpiryJournal,
     expiry_event_schema,
@@ -78,13 +79,10 @@ class CodingArchPrivateDataBackupExpiryJournal(
     """Bind original Arch identity, limits and records to the shared Journal."""
 
     def __init__(self, state_root: Path) -> None:
-        if (
-            not isinstance(state_root, Path)
-            or not state_root.is_absolute()
-            or ".." in state_root.parts
-        ):
-            raise ValueError("Coding Arch backup expiry state root is invalid")
-        super().__init__(state_root / _JOURNAL_NAME, codec=_CODEC)
+        path = private_journal_path(
+            state_root, _JOURNAL_NAME, invalid_root="Coding Arch backup expiry state root is invalid"
+        )
+        super().__init__(path, codec=_CODEC)
 
     _label = "Coding Arch"
 

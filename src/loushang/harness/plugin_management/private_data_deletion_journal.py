@@ -8,23 +8,22 @@ after the caller has admitted and fenced the exact plan.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 from typing import Generic, TypeVar
 
 from loushang.harness.journal import (
-    DURABLE_LOCKED_JOURNAL,
-    SORTED_UNICODE_JSONL_FORMAT,
     JournalLoadPolicy,
     JournalRecordCodec,
-    JsonlJournal,
-    JsonlSnapshot,
     journal_file_lock,
     journal_file_read_lock,
 )
 from loushang.harness.journal._path_admission import (
     private_journal_exists,
     require_private_journal_parent,
+)
+from loushang.harness.journal.jsonl import (
+    _externally_locked_private_records,
+    _load_unique_records,
 )
 
 from .private_data_deletion import (
@@ -60,12 +59,7 @@ class PrivateDataDeletionJournal(Generic[_TargetT, _EventT]):
         self._path = path
         self._event_type = event_type
         self._label = label
-        self._journal: JsonlJournal[None, _EventT] = JsonlJournal(
-            self._path,
-            record_codec=codec,
-            format_profile=SORTED_UNICODE_JSONL_FORMAT,
-            durability=replace(DURABLE_LOCKED_JOURNAL, locking=False),
-        )
+        self._journal = _externally_locked_private_records(self._path, record_codec=codec)
         self._write_policy = JournalLoadPolicy(partial_tail="repair")
         self._read_policy = JournalLoadPolicy(partial_tail="raise", create_lock=False)
 
@@ -243,20 +237,18 @@ class PrivateDataDeletionJournal(Generic[_TargetT, _EventT]):
     def _load_unlocked(self, policy: JournalLoadPolicy) -> tuple[_EventT, ...]:
         if not self._require_safe_journal():
             return ()
-        loaded: JsonlSnapshot[None, _EventT] = self._journal.load(
-            load_policy=replace(policy, collect_duplicate_keys=True)
-        )
-        loaded.require_unique_keys(
-            "Private-data deletion record has a duplicate JSON key"
+        events = _load_unique_records(
+            self._journal, policy,
+            duplicate_message="Private-data deletion record has a duplicate JSON key",
         )
         _validate_deletion_sequence(
-            loaded.records,
+            events,
             revision_error="Private-data deletion revisions are inconsistent",
             start_error="Private-data deletion starts are inconsistent",
             rename_error="Private-data deletion rename has no exact start",
             completion_error="Private-data deletion completion has no exact start",
         )
-        return loaded.records
+        return events
 
     def _require_safe_journal(self) -> bool:
         return private_journal_exists(

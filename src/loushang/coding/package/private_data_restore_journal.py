@@ -9,6 +9,7 @@ from typing import Literal
 from loushang.harness.journal import (
     FunctionalJournalRecordCodec,
 )
+from loushang.harness.journal._path_admission import private_journal_path
 from loushang.harness.plugin_management._private_data_records import (
     PrivateDataRestoreRecordWire,
     private_data_identity_digest,
@@ -120,14 +121,11 @@ class CodingArchPrivateDataRestoreJournal(
     PrivateDataRestoreJournal[CodingArchPrivateDataRestoreEventV1]
 ):
     def __init__(self, state_root: Path) -> None:
-        if (
-            not isinstance(state_root, Path)
-            or not state_root.is_absolute()
-            or ".." in state_root.parts
-        ):
-            raise ValueError("Coding Arch restore state root is invalid")
+        path = private_journal_path(
+            state_root, _JOURNAL_NAME, invalid_root="Coding Arch restore state root is invalid"
+        )
         super().__init__(
-            state_root / _JOURNAL_NAME,
+            path,
             event_type=CodingArchPrivateDataRestoreEventV1,
             identity_for=restore_id_for,
             codec=_CODEC,

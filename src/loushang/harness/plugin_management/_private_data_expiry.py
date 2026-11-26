@@ -3,24 +3,23 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Protocol, Self, TypeVar
 
 from loushang.harness.journal import (
-    DURABLE_LOCKED_JOURNAL,
-    SORTED_UNICODE_JSONL_FORMAT,
     JournalLoadPolicy,
     JournalRecordCodec,
-    JsonlJournal,
-    JsonlSnapshot,
     journal_file_lock,
     journal_file_read_lock,
 )
 from loushang.harness.journal._path_admission import (
     private_journal_exists,
     require_private_journal_parent,
+)
+from loushang.harness.journal.jsonl import (
+    _externally_locked_private_records,
+    _load_unique_records,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
@@ -403,12 +402,7 @@ class PrivateDataExpiryJournal(
 
     def __init__(self, path: Path, *, codec: JournalRecordCodec[_EventT]) -> None:
         self._path = path
-        self._journal: JsonlJournal[None, _EventT] = JsonlJournal(
-            path,
-            record_codec=codec,
-            format_profile=SORTED_UNICODE_JSONL_FORMAT,
-            durability=replace(DURABLE_LOCKED_JOURNAL, locking=False),
-        )
+        self._journal = _externally_locked_private_records(path, record_codec=codec)
         self._write_policy = JournalLoadPolicy(partial_tail="repair")
         self._read_policy = JournalLoadPolicy(partial_tail="raise", create_lock=False)
 
@@ -468,11 +462,10 @@ class PrivateDataExpiryJournal(
             max_bytes=self._max_bytes,
         ):
             return ()
-        loaded: JsonlSnapshot[None, _EventT] = self._journal.load(
-            load_policy=replace(policy, collect_duplicate_keys=True)
+        events = _load_unique_records(
+            self._journal, policy,
+            duplicate_message=f"{self._label} backup expiry repeats a field",
         )
-        loaded.require_unique_keys(f"{self._label} backup expiry repeats a field")
-        events = loaded.records
         if len(events) > self._max_records:
             raise ValueError(f"{self._label} backup expiry journal is full")
         validate_expiry_history(events, label=self._label)

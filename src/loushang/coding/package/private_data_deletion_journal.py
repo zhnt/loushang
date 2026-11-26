@@ -13,6 +13,7 @@ from pathlib import Path
 from loushang.harness.journal import (
     FunctionalJournalRecordCodec,
 )
+from loushang.harness.journal._path_admission import private_journal_path
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionEventV1,
@@ -71,14 +72,11 @@ class CodingArchPrivateDataDeletionJournal(
     ]
 ):
     def __init__(self, state_root: Path) -> None:
-        if (
-            not isinstance(state_root, Path)
-            or not state_root.is_absolute()
-            or ".." in state_root.parts
-        ):
-            raise ValueError("Coding Arch deletion Product state root is invalid")
+        path = private_journal_path(
+            state_root, _JOURNAL_NAME, invalid_root="Coding Arch deletion Product state root is invalid"
+        )
         super().__init__(
-            state_root / _JOURNAL_NAME,
+            path,
             event_type=CodingArchPrivateDataDeletionEventV1,
             codec=_CODEC,
             label="Coding Arch deletion",
