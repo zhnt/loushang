@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TypeVar
 
 from loushang.harness.journal._io_loops import write_all
 from loushang.harness.resources.packages._file_consumption import hash_exact_size
@@ -26,6 +27,7 @@ from ._records import (
     PayloadPlan,
     PayloadReview,
     PayloadValueTypes,
+    RegisteredPayloadRepairIntentMethods,
     complete_fields,
     empty_fields,
     plan_fields,
@@ -47,12 +49,22 @@ _COMPLETE_REPAIR_PREFIX = "worker-complete-repair-"
 _MAX_COMPLETE_REPAIR_BYTES = 2048
 _UNMARKED_REPAIR_PREFIX = "worker-unmarked-repair-"
 _MAX_UNMARKED_REPAIR_BYTES = 32768
+REGISTERED_REPAIR_PREFIX = "worker-registered-repair-"
+
+_RegisteredIntentT = TypeVar("_RegisteredIntentT", bound=RegisteredPayloadRepairIntentMethods)
 
 
 def repair_names(attempt_id: str, prefix: str) -> tuple[str, str]:
     if not isinstance(attempt_id, str) or _ATTEMPT.fullmatch(attempt_id) is None:
         raise ValueError("Coding Worker attempt identity is invalid")
     name = f"{prefix}{attempt_id}.json"
+    return name, f".{name}.stage"
+
+
+def registered_payload_repair_names(attempt_id: str) -> tuple[str, str]:
+    if type(attempt_id) is not str or _ATTEMPT.fullmatch(attempt_id) is None:
+        raise ValueError("Registered Worker attempt identity is invalid")
+    name = f"{REGISTERED_REPAIR_PREFIX}{attempt_id}.json"
     return name, f".{name}.stage"
 
 
@@ -83,6 +95,28 @@ class PayloadStorage:
     def open_root(self, path: Callable[[], Path]) -> _PayloadRootScope:
         """Keep the caller's two path reads and original raw exception behavior."""
         return _PayloadRootScope(self, path)
+
+    def registered(
+        self,
+        intent_type: type[_RegisteredIntentT],
+        *,
+        product_id: str,
+        error_type: type[ValueError],
+    ) -> RepairJournal[_RegisteredIntentT]:
+        """Bind the registered repair codec to the same private payload custody."""
+        return RepairJournal(
+            names=registered_payload_repair_names,
+            decode=intent_type.from_repair_record,
+            encode=intent_type.to_dict,
+            maximum_bytes=4096,
+            error_type=error_type,
+            raw_error_type=self.error_type,
+            error_code=f"{product_id}_worker_registered_payload_repair_unverified",
+            stale_code=f"{product_id}_worker_registered_payload_repair_stale",
+            publication_changed="Registered Worker payload publication changed",
+            write_message="Registered Worker repair write made no progress",
+            single_link_staging_error="Registered Worker payload staging is unexpected",
+        )
 
     @property
     def empty(self) -> RepairJournal[EmptyPayloadPlan]:

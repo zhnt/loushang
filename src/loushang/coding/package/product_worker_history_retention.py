@@ -139,10 +139,14 @@ def _history_proof_bindings() -> HistoryProofBindings[
     from .product_worker_history_stream_snapshot import _SNAPSHOT_HISTORY
     from .product_worker_installed_native import _product_native_release_custody
     from .product_worker_receipt import CodingWorkerProductReceiptOwner
-    from .product_worker_registered_payload_repair import _repair_journal
+    from .product_worker_registered_payload_repair import (
+        CodingWorkerRegisteredPayloadRepairError,
+        CodingWorkerRegisteredPayloadRepairIntentV1,
+    )
 
+    product_id = "coding"
     return HistoryProofBindings(
-        product_id="coding",
+        product_id=product_id,
         product_label="Coding",
         gates=CodingWorkerStartGateJournal,
         supervisor=open_coding_product_worker_supervisor_journal,
@@ -152,7 +156,11 @@ def _history_proof_bindings() -> HistoryProofBindings[
         activation_type=lambda: CodingProductWorkerActivationStateJournal,
         snapshots=_SNAPSHOT_HISTORY,
         checkpoints=_checkpoint_commands,
-        registered=_repair_journal,
+        registered=product_worker_payload._STORAGE.registered(
+            CodingWorkerRegisteredPayloadRepairIntentV1,
+            product_id=product_id,
+            error_type=CodingWorkerRegisteredPayloadRepairError,
+        ),
         payload=lambda: product_worker_payload._STORAGE,
         native_custody=_product_native_release_custody,
         native_error=lambda: product_worker_start_gate_recovery.CodingWorkerNativeReleaseError,

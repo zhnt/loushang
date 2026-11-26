@@ -6,16 +6,9 @@ settled Supervisor fingerprint when the start gate remains an intent.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import cast
 
-from loushang.harness.package_product._linux_worker_recovery import (
-    _expected_intent as _core_expected_intent,
-)
-from loushang.harness.package_product._linux_worker_recovery import (
-    _require_same_registered_evidence as _core_require_same_registered_evidence,
-)
 from loushang.harness.package_product._linux_worker_recovery import (
     read_registered_intent,
     repair_registered_payload,
@@ -30,24 +23,16 @@ from loushang.harness.worker.journal import WorkerAttemptRecordV1
 from loushang.harness.worker.payload._records import (
     RegisteredPayloadRepairIntentMethods,
 )
-from loushang.harness.worker.payload._repair import RepairJournal
+from loushang.harness.worker.payload._storage import registered_payload_repair_names
 
 from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
-from .product_worker_payload import (
-    CodingWorkerPayloadDebtPlanV1,
-    CodingWorkerPayloadMaterializationError,
-)
+from .product_worker_payload import CodingWorkerPayloadDebtPlanV1
 from .product_worker_receipt import CodingWorkerReceiptRecordV1
 from .product_worker_registered_recovery import (
     CodingWorkerRegisteredOrphanReviewV1,
     _recovery_bindings,
 )
 from .product_worker_start_gate_journal import CodingWorkerStartGateRecordV1
-
-_ATTEMPT = re.compile(r"[0-9a-f]{32}\Z")
-_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
-_PREFIX = "worker-registered-repair-"
-_MAX_BYTES = 4096
 
 
 class CodingWorkerRegisteredPayloadRepairError(ValueError):
@@ -67,22 +52,6 @@ class CodingWorkerRegisteredPayloadRepairIntentV1(RegisteredPayloadRepairIntentM
     host_identity: str
     boot_identity: str
     owner_generation: int
-
-
-def _names(attempt_id: str) -> tuple[str, str]:
-    if type(attempt_id) is not str or _ATTEMPT.fullmatch(attempt_id) is None:
-        raise ValueError("Registered Worker attempt identity is invalid")
-    name = f"{_PREFIX}{attempt_id}.json"
-    return name, f".{name}.stage"
-
-
-def _expected_intent(
-    review: CodingWorkerRegisteredOrphanReviewV1,
-) -> CodingWorkerRegisteredPayloadRepairIntentV1:
-    return cast(
-        CodingWorkerRegisteredPayloadRepairIntentV1,
-        _core_expected_intent(_recovery_bindings(), review),
-    )
 
 
 def registered_payload_repair_matches_no_effect_closure(
@@ -115,13 +84,6 @@ def read_coding_product_worker_registered_payload_repair_intent(
     )
 
 
-def _require_same_registered_evidence(
-    product: PosixLocalWheelProductSessionOwner,
-    review: CodingWorkerRegisteredOrphanReviewV1,
-) -> None:
-    return _core_require_same_registered_evidence(_recovery_bindings(), product, review)
-
-
 def repair_coding_product_worker_registered_payload_debt(
     product: PosixLocalWheelProductSessionOwner,
     *,
@@ -144,21 +106,6 @@ __all__ = [
     "repair_coding_product_worker_registered_payload_debt",
 ]
 
-
+# Earlier repair journal pickles refer to these names by module.
+_names = registered_payload_repair_names
 _decode_repair_record = CodingWorkerRegisteredPayloadRepairIntentV1.from_repair_record
-
-
-def _repair_journal() -> RepairJournal[CodingWorkerRegisteredPayloadRepairIntentV1]:
-    return RepairJournal(
-        names=_names,
-        decode=_decode_repair_record,
-        encode=CodingWorkerRegisteredPayloadRepairIntentV1.to_dict,
-        maximum_bytes=_MAX_BYTES,
-        error_type=CodingWorkerRegisteredPayloadRepairError,
-        raw_error_type=CodingWorkerPayloadMaterializationError,
-        error_code="coding_worker_registered_payload_repair_unverified",
-        stale_code="coding_worker_registered_payload_repair_stale",
-        publication_changed="Registered Worker payload publication changed",
-        write_message="Registered Worker repair write made no progress",
-        single_link_staging_error="Registered Worker payload staging is unexpected",
-    )

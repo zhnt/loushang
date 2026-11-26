@@ -63,7 +63,6 @@ from loushang.harness.worker.payload._records import (
     PayloadPlan,
     PayloadReview,
 )
-from loushang.harness.worker.payload._repair import RepairJournal
 from loushang.harness.worker.payload._selected_payload import (
     _MaterializedPayload,
     _PendingPayload,
@@ -71,7 +70,11 @@ from loushang.harness.worker.payload._selected_payload import (
     materialize_selected_payload,
     plan_selected_payload_launch,
 )
-from loushang.harness.worker.payload._storage import _DIR_FLAGS, PayloadStorage
+from loushang.harness.worker.payload._storage import (
+    _DIR_FLAGS,
+    REGISTERED_REPAIR_PREFIX,
+    PayloadStorage,
+)
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationCoordinator,
     ProductWorkerActivationReceiptV1,
@@ -180,12 +183,6 @@ class RecoveryBindings(Generic[HistoryT]):
     state_store_type: Callable[..., ProductActivationStateStore]
     host_domain: str
     cleanup_owner_message: str
-
-
-def _registered_journal(
-    bindings: RecoveryBindings[HistoryT],
-) -> RepairJournal[RegisteredIntent]:
-    return cast(RepairJournal[RegisteredIntent], bindings.history.registered())
 
 
 def _read_receipt(
@@ -639,7 +636,7 @@ def review_registered_orphan(
                     )
                 )
             )
-            prior_repair = _registered_journal(bindings).read(root_fd, attempt_id)
+            prior_repair = bindings.history.registered.read(root_fd, attempt_id)
             plan = (
                 prior_repair.plan
                 if prior_repair is not None
@@ -768,7 +765,7 @@ def read_registered_intent(
             bindings.history.payload()._require_private_visible_root(
                 product.state_root, root_fd
             )
-            return _registered_journal(bindings).read(root_fd, attempt_id)
+            return bindings.history.registered.read(root_fd, attempt_id)
 
 
 def _require_same_registered_evidence(
@@ -820,6 +817,7 @@ def repair_registered_payload(
     if type(expected_review) is not bindings.registered_review:
         raise TypeError("Registered Worker payload review must be exact")
     intent = _expected_intent(bindings, expected_review)
+    journal = bindings.history.registered
     registry = product.epoch_runtime.registry
     with registry.exclusive_runtime_quiescence(store_id=registry.store_id) as quiet:
         if (
@@ -846,7 +844,7 @@ def repair_registered_payload(
                     raise bindings.payload_error(
                         f"{bindings.history.product_id}_worker_registered_payload_inventory_changed"
                     )
-                prior = _registered_journal(bindings).read(root_fd, intent.attempt_id)
+                prior = journal.read(root_fd, intent.attempt_id)
                 if prior is not None and prior != intent:
                     raise bindings.payload_error(
                         f"{bindings.history.product_id}_worker_registered_payload_repair_stale"
@@ -858,9 +856,7 @@ def repair_registered_payload(
                         raise bindings.payload_error(
                             f"{bindings.history.product_id}_worker_registered_payload_stage_absent"
                         )
-                    _registered_journal(bindings).settle(
-                        root_fd, intent.attempt_id, intent
-                    )
+                    journal.settle(root_fd, intent.attempt_id, intent)
                     return intent
                 if (
                     prior is None
@@ -878,9 +874,7 @@ def repair_registered_payload(
                     bindings.history.payload()._verify_complete_repair_remainder(
                         root_fd, stage_fd, stage_name, intent.plan
                     )
-                    _registered_journal(bindings).publish(
-                        root_fd, intent.attempt_id, intent
-                    )
+                    journal.publish(root_fd, intent.attempt_id, intent)
                     _require_same_registered_evidence(
                         bindings, product, expected_review
                     )
@@ -961,7 +955,7 @@ def _require_registered_witness(
                     if name.endswith(f"-{review.attempt_id}.json")
                 )
             )
-            != (f"worker-registered-repair-{review.attempt_id}.json",)
+            != (f"{REGISTERED_REPAIR_PREFIX}{review.attempt_id}.json",)
         )
     ):
         raise bindings.registered_c5_error(
@@ -980,7 +974,7 @@ def _require_registered_witness(
     with product.pinned_state_root_gc_read() as root_fd:
         if bindings.history.payload()._stage_exists(
             root_fd, review.attempt_id
-        ) or _registered_journal(bindings).read(
+        ) or bindings.history.registered.read(
             root_fd, review.attempt_id
         ) != _expected_intent(bindings, review):
             raise bindings.registered_c5_error(
@@ -1044,7 +1038,7 @@ def _reopen_settled_registered_c5(
         )
     with _registered_c5_write_guard(bindings, product, registry, review):
         with product.pinned_state_root_gc_read() as root_fd:
-            intent = _registered_journal(bindings).read(root_fd, review.attempt_id)
+            intent = bindings.history.registered.read(root_fd, review.attempt_id)
             names = tuple(os.listdir(root_fd))
             if (
                 intent is None

@@ -58,6 +58,7 @@ from loushang.coding.package.product_worker_supervisor_journal import (
 )
 from loushang.harness.journal import _rooted_io
 from loushang.harness.package_product import _linux_worker_history as history
+from loushang.harness.package_product._linux_worker_recovery import _expected_intent
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -650,7 +651,9 @@ def observe(name, base, patch):
         )
         fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            repair._repair_journal().publish(fd, intent.attempt_id, intent)
+            registered._recovery_bindings().history.registered.publish(
+                fd, intent.attempt_id, intent
+            )
         finally:
             os.close(fd)
     else:
@@ -692,12 +695,13 @@ def observe(name, base, patch):
         review = registered.review_coding_product_worker_registered_orphan(
             product, attempt_id=ATTEMPT
         )
-        intent = repair._expected_intent(review)
+        bindings = registered._recovery_bindings()
+        intent = _expected_intent(bindings, review)
         if case == "changed-prior":
             intent = dataclasses.replace(intent, lease_id="f" * 64)
         fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            repair._repair_journal().publish(fd, intent.attempt_id, intent)
+            bindings.history.registered.publish(fd, intent.attempt_id, intent)
             if case == "stage-absent" or program == "registered-verify":
                 sf = os.open(stage, os.O_RDONLY | os.O_DIRECTORY)
                 try:

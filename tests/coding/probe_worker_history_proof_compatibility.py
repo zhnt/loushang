@@ -790,7 +790,6 @@ def observe(name, base, patch):
             )
             from loushang.coding.package.product_worker_registered_payload_repair import (
                 CodingWorkerRegisteredPayloadRepairIntentV1,
-                _repair_journal,
             )
 
             value = CodingWorkerPayloadDebtPlanV1(
@@ -810,7 +809,7 @@ def observe(name, base, patch):
             )
             fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                _repair_journal().publish(fd, ATTEMPT, intent)
+                code._history_proof_bindings().registered.publish(fd, ATTEMPT, intent)
             finally:
                 os.close(fd)
         if case == "repair-stage":

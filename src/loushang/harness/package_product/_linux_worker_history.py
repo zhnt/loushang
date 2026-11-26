@@ -89,7 +89,10 @@ from loushang.harness.worker.history._v2_names import (
 )
 from loushang.harness.worker.journal import WorkerAttemptRecordV1
 from loushang.harness.worker.payload._repair import RepairJournal
-from loushang.harness.worker.payload._storage import PayloadStorage
+from loushang.harness.worker.payload._storage import (
+    REGISTERED_REPAIR_PREFIX,
+    PayloadStorage,
+)
 
 
 class GatedReview(Protocol):
@@ -118,7 +121,7 @@ class HistoryProofBindings(Generic[ReviewT]):
     activation_type: Callable[[], Callable[..., SegmentedActivationJournal]]
     snapshots: SnapshotHistory
     checkpoints: Callable[[], CheckpointCommands]
-    registered: Callable[[], RepairJournal]
+    registered: RepairJournal
     payload: Callable[[], PayloadStorage]
     native_custody: Callable[[], _LinuxWorkerNativeReleaseCustody]
     native_error: Callable[[], type[Exception]]
@@ -170,7 +173,7 @@ _PAYLOAD_REPAIR = re.compile(
     r"(?P<attempt>[0-9a-f]{32})\.json\Z"
 )
 _REGISTERED_REPAIR_STAGING = re.compile(
-    r"\.worker-registered-repair-[0-9a-f]{32}\.json\.stage\Z"
+    rf"\.{re.escape(REGISTERED_REPAIR_PREFIX)}[0-9a-f]{{32}}\.json\.stage\Z"
 )
 
 
@@ -517,7 +520,7 @@ def review_history_under_guard(
                 break
             repair_attempt_id = match.group("attempt")
             repair_gate = gate_by_id.get(repair_attempt_id)
-            repair_intent = bindings.registered().read(root_fd, repair_attempt_id)
+            repair_intent = bindings.registered.read(root_fd, repair_attempt_id)
             archived = archived_proofs.get(repair_attempt_id)
             if (
                 repair_gate is None
@@ -811,7 +814,7 @@ def require_settled_history(
                     and record is None
                 )
             elif kind == "registered":
-                registered = bindings.registered().read(root_fd, attempt_id)
+                registered = bindings.registered.read(root_fd, attempt_id)
                 gate = gate_by_id.get(attempt_id)
                 archived = archived_proofs.get(attempt_id)
                 valid = bool(
@@ -997,7 +1000,7 @@ def prepare_history_cutover_under_guard(
                     for item in review.retained_activation_references
                     if item.attempt_id == review.attempt_id
                 )
-                intent = bindings.registered().read(root_fd, review.attempt_id)
+                intent = bindings.registered.read(root_fd, review.attempt_id)
                 if (
                     gate is None
                     or receipt is None
