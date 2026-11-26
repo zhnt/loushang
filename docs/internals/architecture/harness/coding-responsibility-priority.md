@@ -161,6 +161,18 @@ Embedded Resume 的 Root 和普通 Session 复用 Harness Session 对 presenter 
 
 相对 `a15fbfe33`，Coding 减少 36 行，Harness 增加 18 行，Hosting 和其他生产 Python 的差值为 0，系统减少 18 行。Linux 上 98 项既有审批和 Embedded Resume 用例通过，覆盖会话前权限、持久化首条输入和 Worker 审批接线。
 
+### Embedded Resume 首次输入的界面交接
+
+HarnessTUI 的现有会话应用接管历史呈现、首条输入的运行界面、事件源切换和取消回收，复用准备态会话、交互审批呈现器及事件订阅。初始历史只载入一次。Coding 保留历史文件、Root、当前分支和提交记录的核验，以及产品批准和恢复结果的观察。Transcript 保持提交、发布与写入权限的所有权。
+
+相对 `fa46d653e`，Coding 减少 113 行至 77,292，Harness 和 Hosting 行数差值为 0，其他生产 Python 增加 272 行，全部位于 HarnessTUI。系统生产 Python 增加 159 行至 657,668。Linux 上 101 项既有定向回归通过。离线 PTY 探针在本批和 `fa46d653e` 隔离对照中均于提交首条输入前等待终端就绪超时，该路线的端到端验证仍待完成。测试源码无变化，原生 Windows 和 macOS 未执行。
+
+### 启动、发布与恢复的下一批核对范围
+
+将选题从单个呈现步骤扩大到 Session 的完整交接。普通启动和插件装配六文件共 6,385 行，覆盖 SDK 与 CLI 的 Product 取得、工作区绑定、Catalog 准备及完成的 Session 发布。Hosted 的应用、Catalog、普通会话与延迟恢复四文件共 2,723 行，覆盖候选 Writer 的保管、前台租约、恢复后的替换及失败结算。合计 9,108 行为审查范围。已由 Harness 或 AppHost 承担的保管和执行不计为本批收益。
+
+先从 Hosted 普通与延迟恢复两个入口核对 Writer 或历史候选在何时交给可写 Session，使用现有 AppHost 候选保管和 Harness Session 构造交接核对实际退出的 Coding 协调体。再同 SDK 与 CLI 的普通启动对齐交接点。统一实现须覆盖失败、取消和重试，保持 Profile、Workspace 准入、历史证明和两种 Writer 权限的原边界。候选按实际删除的执行体以及全部适配后的 Coding 和系统净变化排序。
+
 ### 距离 20,000 行的库存
 
 本地候选 Coding 为 77,800 行。Package、Hosted、Composition、Adapters 和 CLI 合计 53,371 行。即使假设这五个目录全部迁出，其他目录合计也有 24,429 行。按实际职责推进须继续区分这些大目录中的 Coding 产品逻辑与通用执行，同时检查 Session、Resume、Plugin Manager 的运行时、共享存储与交接。LSP 的代码领域语义留在 Coding，其共享基础设施单独核算。

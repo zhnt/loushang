@@ -95,6 +95,10 @@ class CodingRuntimePreparedResume:
     continuation: CodingResumePreparedContinuation
 
     @property
+    def session(self) -> AgentSession:
+        return self.continuation.session
+
+    @property
     def consumed(self) -> bool:
         return self._operation.consumed
 
