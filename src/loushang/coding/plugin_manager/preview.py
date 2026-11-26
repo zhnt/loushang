@@ -6,6 +6,7 @@ import json as json
 import os as os
 import stat as stat
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from dataclasses import replace as replace
 from hashlib import sha256 as sha256
@@ -41,6 +42,7 @@ from loushang.harness.config.agent.types import ControlConfig as ControlConfig
 from loushang.harness.config.store import read_optional_settings_leaf
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentPreviewRequestV1,
+    _FencedProductPreviewQuery,
 )
 from loushang.harness.workspace.paths import (
     WorkspaceOperationGuard,
@@ -62,111 +64,45 @@ class CodingCurrentPreviewError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingCurrentPreviewQuery:
+class CodingCurrentPreviewQuery(_FencedProductPreviewQuery):
     workspace: Path
     layout: CodingPluginLifecycleStateLayout
     workspace_guard: Callable[[], None] | None = None
 
+    _preview_product_id = CODING_PRODUCT_ID
+
+    def _preview_error(self, code: str) -> CodingCurrentPreviewError:
+        return CodingCurrentPreviewError(code=code)
+
+    def _preview_scope_id(self) -> str:
+        return self.layout.scope_id
+
+    def _require_preview_fence(self) -> None:
+        _require_fence(self)
+
+    def _require_preview_composition(self, composition_set_id: str) -> None:
+        resolve_coding_composition_set(composition_set_id)
+
+    def _capture_disabled_skill_settings(self) -> tuple[tuple[str, ...], str]:
+        return _capture_disabled_skills(self.workspace)
+
+    def _open_preview_owner(self) -> AbstractContextManager[CodingFencedProductReadOnlyPreviewOwner]:
+        return CodingFencedProductReadOnlyPreviewOwner.open(
+            self.layout, workspace_guard=self.workspace_guard
+        )
+
     def configured_capabilities(self) -> dict[str, str]:
         """Read the CLI inference input under the same bounded settings policy."""
-
         with WorkspaceOperationGuard(self.workspace_guard):
             _require_fence(self)
-            try:
+            with self._map_preview_error("plugin_preview_settings_unavailable"):
                 settings = _capture_preview_settings(self.workspace)
-            except (OSError, RuntimeError, ValueError, TypeError) as exc:
-                raise CodingCurrentPreviewError(
-                    code="plugin_preview_settings_unavailable"
-                ) from exc
         return dict(settings.capabilities)
-
-    def owner_revisions(self) -> tuple[str, str, str]:
-        """Read Product policy, authority, and Skill settings without composing."""
-
-        with WorkspaceOperationGuard(self.workspace_guard):
-            _require_fence(self)
-            try:
-                _disabled, settings_revision = _capture_disabled_skills(
-                    self.workspace
-                )
-                with CodingFencedProductReadOnlyPreviewOwner.open(
-                    self.layout, workspace_guard=self.workspace_guard
-                ) as owner:
-                    policy_revision = owner.policy.policy_revision
-                    authority_revision = owner.policy.authority_revision
-                    owner.epoch_runtime.assert_current()
-                _after, after_settings_revision = _capture_disabled_skills(
-                    self.workspace
-                )
-            except (OSError, RuntimeError, ValueError, TypeError) as exc:
-                raise CodingCurrentPreviewError(
-                    code="plugin_preview_owner_unavailable"
-                ) from exc
-        if settings_revision != after_settings_revision:
-            raise CodingCurrentPreviewError(code="plugin_preview_settings_stale")
-        return policy_revision, authority_revision, settings_revision
 
     def preview_current(
         self, request: PluginCurrentPreviewRequestV1
     ) -> CodingCurrentDataResourcePreviewV1:
-        with WorkspaceOperationGuard(self.workspace_guard):
-            if not isinstance(request, PluginCurrentPreviewRequestV1):
-                raise TypeError("Plugin current preview requires a typed request")
-            if (
-                request.product_id != CODING_PRODUCT_ID
-                or request.scope_id != self.layout.scope_id
-            ):
-                raise CodingCurrentPreviewError(code="plugin_preview_scope_mismatch")
-            _require_fence(self)
-            if os.name != "posix":
-                raise CodingCurrentPreviewError(
-                    code="plugin_preview_platform_unsupported"
-                )
-            try:
-                resolve_coding_composition_set(request.composition_set_id)
-            except (TypeError, ValueError) as exc:
-                raise CodingCurrentPreviewError(
-                    code="plugin_preview_composition_invalid"
-                ) from exc
-            try:
-                disabled_skills, settings_revision = _capture_disabled_skills(
-                    self.workspace
-                )
-            except (OSError, RuntimeError, ValueError, TypeError) as exc:
-                raise CodingCurrentPreviewError(
-                    code="plugin_preview_settings_unavailable"
-                ) from exc
-            if self.workspace_guard is not None:
-                self.workspace_guard()
-            try:
-                with CodingFencedProductReadOnlyPreviewOwner.open(
-                    self.layout, workspace_guard=self.workspace_guard
-                ) as owner:
-                    preview = owner.preview_current_data_resources(
-                        workspace=self.workspace,
-                        composition_set_id=request.composition_set_id,
-                        disabled_skills=disabled_skills,
-                    )
-            except (OSError, RuntimeError, ValueError) as exc:
-                raise CodingCurrentPreviewError(
-                    code="plugin_preview_owner_unavailable"
-                ) from exc
-            try:
-                _after_skills, after_revision = _capture_disabled_skills(
-                    self.workspace
-                )
-            except (OSError, RuntimeError, ValueError, TypeError) as exc:
-                raise CodingCurrentPreviewError(
-                    code="plugin_preview_settings_unavailable"
-                ) from exc
-        gaps = set(preview.evidence_gaps)
-        if settings_revision != after_revision:
-            gaps.add("stale_snapshot")
-        return replace(
-            preview,
-            disabled_skill_settings_revision=settings_revision,
-            evidence_gaps=tuple(sorted(gaps)),
-        )
+        return self._read_current_preview(request)
 
 
 def _require_fence(query: CodingCurrentPreviewQuery) -> None:

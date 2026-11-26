@@ -7,13 +7,15 @@ authority. Resource Catalog owns the fenced capture and compilation sequence.
 from __future__ import annotations
 
 import json
+import os
 import re
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass, field, replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, ClassVar, Literal, Protocol
 
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.records import (
@@ -25,6 +27,7 @@ from loushang.harness.resources._loader_discovery_filesystem import (
     _discover_native_fallback_metadata,
 )
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
+from loushang.harness.workspace.paths import WorkspaceOperationGuard
 
 if TYPE_CHECKING:
     from loushang.harness.capabilities.contribution_admission import (
@@ -37,6 +40,9 @@ if TYPE_CHECKING:
         ResourceCatalogInputReceipt,
     )
     from loushang.harness.resources._catalog_records import ResourceCatalogSnapshot
+    from loushang.harness.resources.packages.product_epoch_guard import (
+        PackageProductPosixFencedRuntimeOwner,
+    )
     from loushang.harness.resources.packages.product_local_wheel_policy import (
         PackageProductLocalWheelBindingV1,
         PackageProductLocalWheelPolicy,
@@ -272,6 +278,115 @@ class PluginCurrentPreviewQueryPort(Protocol):
     def preview_current(
         self, request: PluginCurrentPreviewRequestV1
     ) -> PluginCurrentCompositionPreviewV1: ...
+
+
+class _PreviewOwner(Protocol):
+    @property
+    def policy(self) -> PackageProductLocalWheelPolicy: ...
+
+    @property
+    def epoch_runtime(self) -> PackageProductPosixFencedRuntimeOwner: ...
+
+    def preview_current_data_resources(
+        self, *, workspace: Path, composition_set_id: str, disabled_skills: tuple[str, ...]
+    ) -> PluginCurrentCompositionPreviewV1: ...
+
+
+_PREVIEW_OWNER_ERRORS = (OSError, RuntimeError, ValueError)
+_PREVIEW_SETTINGS_ERRORS = (*_PREVIEW_OWNER_ERRORS, TypeError)
+
+
+class _FencedProductPreviewQuery:
+    """Read fenced Product evidence and compare its Settings before publication."""
+
+    __slots__ = ()
+    workspace: Path
+    workspace_guard: Callable[[], None] | None
+    _preview_product_id: ClassVar[str]
+
+    def _preview_error(self, code: str) -> RuntimeError:
+        raise NotImplementedError
+
+    def _preview_scope_id(self) -> str:
+        raise NotImplementedError
+
+    def _require_preview_fence(self) -> None:
+        raise NotImplementedError
+
+    def _require_preview_composition(self, composition_set_id: str) -> None:
+        raise NotImplementedError
+
+    def _capture_disabled_skill_settings(self) -> tuple[tuple[str, ...], str]:
+        raise NotImplementedError
+
+    def _open_preview_owner(self) -> AbstractContextManager[_PreviewOwner]:
+        raise NotImplementedError
+
+    @contextmanager
+    def _map_preview_error(
+        self, code: str, errors: tuple[type[Exception], ...] = _PREVIEW_SETTINGS_ERRORS
+    ) -> Iterator[None]:
+        try:
+            yield
+        except errors as error:
+            raise self._preview_error(code) from error
+
+    def owner_revisions(self) -> tuple[str, str, str]:
+        """Read Product policy, authority, and Skill settings without composing."""
+        with WorkspaceOperationGuard(self.workspace_guard):
+            self._require_preview_fence()
+            with self._map_preview_error("plugin_preview_owner_unavailable"):
+                _, settings_revision = self._capture_disabled_skill_settings()
+                with self._open_preview_owner() as owner:
+                    policy_revision = owner.policy.policy_revision
+                    authority_revision = owner.policy.authority_revision
+                    owner.epoch_runtime.assert_current()
+                _, after_settings_revision = self._capture_disabled_skill_settings()
+        if settings_revision != after_settings_revision:
+            raise self._preview_error("plugin_preview_settings_stale")
+        return policy_revision, authority_revision, settings_revision
+
+    def _read_current_preview(
+        self, request: PluginCurrentPreviewRequestV1
+    ) -> PluginCurrentCompositionPreviewV1:
+        with WorkspaceOperationGuard(self.workspace_guard):
+            if not isinstance(request, PluginCurrentPreviewRequestV1):
+                raise TypeError("Plugin current preview requires a typed request")
+            if (
+                request.product_id != self._preview_product_id
+                or request.scope_id != self._preview_scope_id()
+            ):
+                raise self._preview_error("plugin_preview_scope_mismatch")
+            self._require_preview_fence()
+            if os.name != "posix":
+                raise self._preview_error("plugin_preview_platform_unsupported")
+            with self._map_preview_error(
+                "plugin_preview_composition_invalid", (TypeError, ValueError)
+            ):
+                self._require_preview_composition(request.composition_set_id)
+            with self._map_preview_error("plugin_preview_settings_unavailable"):
+                disabled_skills, settings_revision = self._capture_disabled_skill_settings()
+            if self.workspace_guard is not None:
+                self.workspace_guard()
+            with self._map_preview_error(
+                "plugin_preview_owner_unavailable", _PREVIEW_OWNER_ERRORS
+            ):
+                with self._open_preview_owner() as owner:
+                    preview = owner.preview_current_data_resources(
+                        workspace=self.workspace,
+                        composition_set_id=request.composition_set_id,
+                        disabled_skills=disabled_skills,
+                    )
+            with self._map_preview_error("plugin_preview_settings_unavailable"):
+                _, after_revision = self._capture_disabled_skill_settings()
+        gaps = set(preview.evidence_gaps)
+        if settings_revision != after_revision:
+            gaps.add("stale_snapshot")
+        return replace(
+            preview,
+            disabled_skill_settings_revision=settings_revision,
+            evidence_gaps=tuple(sorted(gaps)),
+        )
 
 
 def project_current_selection_evidence(
