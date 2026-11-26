@@ -39,7 +39,9 @@ from loushang.harness.session.agent_product_runtime import (
 
 @dataclass(frozen=True, slots=True)
 class ResumePlanningConfiguration(
-    _SessionPlanningConfiguration[CodingResumeHistoryPreview, CodingCompositionSetPlan]
+    _SessionPlanningConfiguration[
+        CodingResumeHistoryPreview, CodingCompositionSetPlan, SessionActivationPlanV1
+    ]
 ):
     """Observe the same Product-owned inputs for background and foreground planning."""
 

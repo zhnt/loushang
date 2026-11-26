@@ -42,6 +42,7 @@ from loushang.harness.resources._catalog_records import fingerprint_catalog_valu
 from loushang.harness.resume_effects import is_resume_digest, is_resume_identifier
 from loushang.harness.transcript._resume_continuation import (
     _ResumeContinuationTranscript,
+    _ResumeHistoryHeader,
     _ResumeIntentRead,
     _ResumePlanRead,
     _ResumeProjector,
@@ -76,6 +77,11 @@ class _ActivationPlanSource(Protocol):
     def source_content_digest(self) -> str: ...
     @property
     def selected_ancestry_digest(self) -> str | None: ...
+
+
+class _DisplayedResumeHistory(_ActivationPlanSource, Protocol):
+    @property
+    def header_preview(self) -> _ResumeHistoryHeader: ...
 
 
 class _ActivationSourcePlan(_ResumePlanRead, Protocol):

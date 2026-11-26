@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import asyncio as asyncio
 import inspect
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
-from contextvars import ContextVar
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from hashlib import sha256
@@ -43,8 +41,8 @@ from loushang.harness.package_product._application_runtime import (
 )
 from loushang.harness.runtime.session_operations import SessionOperationResult
 from loushang.harness.session import AgentProductSessionRuntime
-from loushang.harness.session._resume_continuation import (
-    resume_plan_matches_history,
+from loushang.harness.session.agent_product_runtime import (
+    _ConfiguredSessionResumePlanning,
 )
 from loushang.harness.session.lifecycle import (
     PreparedSessionLifecycleOperation,
@@ -81,7 +79,6 @@ if TYPE_CHECKING:
     from loushang.harness.approval import InteractiveApprovalResolver
     from loushang.harness.config.agent import SettingsManager
     from loushang.harness.policy import PolicyEvaluator
-    from loushang.harness.resources.loader import ResourceLoader
 
 SessionFactory = Callable[..., AgentSession]
 
@@ -113,26 +110,25 @@ class CodingRuntimePreparedResume:
         await self._root._run_resume_first_input(self)
 
 
-@dataclass(frozen=True, slots=True)
-class _ResumeHistoryViewScope:
-    runtime: AgentSessionRuntime
-    target: Path
-    history: CodingResumeHistoryPreview
-    require_current_view: Callable[[], None] | None
-
-
-_RESUME_HISTORY_VIEW_SCOPE: ContextVar[_ResumeHistoryViewScope | None] = ContextVar(
-    "coding_resume_history_view_scope",
-    default=None,
-)
-
-
 class AgentSessionRuntime(
     AgentProductSessionRuntime[AgentSession, SessionManager],
+    _ConfiguredSessionResumePlanning[
+        "SessionActivationPlanV1", CodingResumeHistoryPreview,
+        "CodingCompositionSetPlan", "ActivationOwnerInputRefV1",
+    ],
 ):
     """Coding type binding for the shared Agent Product runtime."""
 
     _resume_shutdown_error_prefix = "coding_resume"
+    _resume_view_label = "Coding Resume"
+    _resume_history_type = CodingResumeHistoryPreview
+    _resume_planning_configuration = ResumePlanningConfiguration
+
+    @property
+    def _resume_planning_composition_type(self) -> type[CodingCompositionSetPlan]:
+        from loushang.coding.composition.sets import CodingCompositionSetPlan
+
+        return CodingCompositionSetPlan
 
     def __init__(
         self,
@@ -232,14 +228,9 @@ class AgentSessionRuntime(
     def embedded_resume_subject_digest(self) -> str:
         """Observe the native CLI Root subject from its current history input."""
 
-        view = _RESUME_HISTORY_VIEW_SCOPE.get()
-        if view is None or view.runtime is not self:
-            raise PermissionError("Coding Embedded Resume requires its original history input scope")
-        if view.require_current_view is not None:
-            invoke_current_admission(
-                view.require_current_view,
-                invalid_return="Coding Resume view check must return None",
-            )
+        self._require_resume_history_input_scope(
+            "Coding Embedded Resume requires its original history input scope"
+        )
         return self._current_embedded_resume_subject_digest()
 
     def embedded_resume_approval_owner(self) -> InteractiveApprovalResolver:
@@ -304,30 +295,6 @@ class AgentSessionRuntime(
         if attempt.subject_digest != self._current_embedded_resume_subject_digest():
             raise PermissionError("Coding Embedded Resume subject changed")
 
-    @contextmanager
-    def resume_history_view_scope(
-        self, session_ref: str | Path, history: CodingResumeHistoryPreview,
-        *, require_current_view: Callable[[], None] | None = None,
-    ) -> Iterator[None]:
-        """Restrict a UI preparer's native entry to its displayed intent.
-
-        This transient data guard grants no authority. Current owner checks and
-        the original Writer still verify fresh inputs/source after this guard.
-        """
-
-        if type(history) is not CodingResumeHistoryPreview:
-            raise TypeError("Coding Resume view requires an original history preview")
-        if require_current_view is not None and (
-            not callable(require_current_view) or inspect.iscoroutinefunction(require_current_view)
-        ):
-            raise TypeError("Coding Resume view check must be synchronous")
-        target = self.resolve_discovered_session_source(session_ref).path
-        token = _RESUME_HISTORY_VIEW_SCOPE.set(_ResumeHistoryViewScope(self, target, history, require_current_view))
-        try:
-            yield
-        finally:
-            _RESUME_HISTORY_VIEW_SCOPE.reset(token)
-
     async def prepare_resume_continuation(
         self,
         *,
@@ -369,27 +336,7 @@ class AgentSessionRuntime(
             prepare_coding_resume_continuation,
         )
 
-        if self._resume_history_closed:
-            raise RuntimeError('coding_resume_root_closed')
-        view = _RESUME_HISTORY_VIEW_SCOPE.get()
-        if view is not None and (
-            view.runtime is not self
-            or self.resolve_discovered_session_source(session_file).path != view.target
-            or not resume_plan_matches_history(
-                plan, view.history, session_id=view.history.header_preview.header.conversation_id
-            )
-        ):
-            raise CodingResumeRecoveryRequired(
-                'input.history_view_changed'
-            )
-
-        def current_view() -> None:
-            if view is not None and view.require_current_view is not None:
-                invoke_current_admission(
-                    view.require_current_view, invalid_return="Coding Resume view check must return None"
-                )
-
-        current_view()  # A cancelled/closed display cannot begin Writer preparation.
+        current_view = self._prepare_resume_history_view(session_file, plan)
         factory = self._owned_transcript_factory
         selection = self._product_owner_selection
         if factory is None or selection is None:
@@ -467,102 +414,6 @@ class AgentSessionRuntime(
         )
 
         return CodingResumeRecoveryRequired(reason_code)
-
-    async def start_resume_planning(
-        self, history: CodingResumeHistoryPreview, current_composition: CodingCompositionSetPlan,
-        *, workspace_root: Path, resource_loader: ResourceLoader, subject_digest: str,
-        policy_digest: str, max_work_units: int, time_budget_seconds: float,
-    ) -> None:
-        """Plan during history display without selecting a writable Session."""
-
-        if self._resume_history_closed or self.current_session is not None:
-            raise RuntimeError("coding_resume_planning_unavailable")
-        await self._resume_planning.start(
-            history, current_composition, workspace_root=workspace_root,
-            resource_loader=resource_loader, subject_digest=subject_digest,
-            policy_digest=policy_digest, max_work_units=max_work_units,
-            time_budget_seconds=time_budget_seconds,
-        )
-
-    def configure_resume_planning(
-        self, *, current_composition: CodingCompositionSetPlan,
-        workspace_root: Path, resource_loader: ResourceLoader,
-        subject_digest: Callable[[], str], policy_digest: Callable[[], str],
-        max_work_units: int = 200, time_budget_seconds: float = 5.0,
-    ) -> None:
-        """Bind data-only planning inputs retained by the existing Root owners."""
-
-        from loushang.coding.composition.sets import CodingCompositionSetPlan
-        from loushang.harness.resources.loader import ResourceLoader
-
-        if (
-            self._resume_history_closed or self.current_session is not None
-            or not isinstance(current_composition, CodingCompositionSetPlan)
-            or not isinstance(resource_loader, ResourceLoader)
-            or not isinstance(workspace_root, Path) or not workspace_root.is_absolute()
-            or not callable(subject_digest) or not callable(policy_digest)
-            or type(max_work_units) is not int or max_work_units < 1
-            or type(time_budget_seconds) not in {int, float}
-            or not 0 < time_budget_seconds <= 60
-        ):
-            raise ValueError("Coding Resume planning configuration is invalid")
-        if self._configured_resume_planning is not None:
-            raise RuntimeError("coding_resume_planning_already_configured")
-        self._configured_resume_planning = ResumePlanningConfiguration(
-            current_composition=current_composition,
-            workspace_root=workspace_root,
-            resource_loader=resource_loader,
-            subject_digest=subject_digest,
-            policy_digest=policy_digest,
-            max_work_units=max_work_units,
-            time_budget_seconds=time_budget_seconds,
-        )
-
-    async def start_configured_resume_planning(
-        self, history: CodingResumeHistoryPreview,
-    ) -> bool:
-        """Start the configured pure Plan while a history preview is visible."""
-
-        configured = self._configured_resume_planning
-        if configured is None:
-            return False
-        await configured.plan(self.start_resume_planning, history)
-        return True
-
-    async def prepare_configured_resume_plan(
-        self, history: CodingResumeHistoryPreview,
-    ) -> SessionActivationPlanV1:
-        """Promote current planning work and return one freshly checked Plan.
-
-        A completed background Plan is reused only after the original Resource,
-        subject and Policy inputs have been observed again. If those inputs or
-        the selected history changed, the fresh foreground Plan is returned.
-        Matching in-flight Resource work is promoted by its original owner.
-        """
-
-        configured = self._configured_resume_planning
-        if (
-            configured is None
-            or self._resume_history_closed
-            or self.current_session is not None
-        ):
-            raise RuntimeError("coding_resume_planning_unavailable")
-        fresh = await configured.foreground(history)
-        cached = self.current_resume_plan(
-            history,
-            current_owner_inputs=fresh.owner_inputs,
-        )
-        return fresh if cached is None else cached
-
-    def current_resume_plan(
-        self, history: CodingResumeHistoryPreview, *,
-        current_owner_inputs: Sequence[ActivationOwnerInputRefV1],
-    ) -> SessionActivationPlanV1 | None:
-        """Observe a completed pure Plan with fresh original-owner inputs."""
-
-        if self._resume_history_closed or self.current_session is not None:
-            return None
-        return self._resume_planning.current(history, current_owner_inputs=current_owner_inputs)
 
     async def preview_resume_history(
         self,
