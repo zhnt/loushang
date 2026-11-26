@@ -40,6 +40,10 @@ from loushang.harness.worker.history._native_approval import _NativeReviewMethod
 from loushang.harness.worker.package_candidate import WorkerPackageCandidateV1
 
 from .package_lifecycle import package_operator_error_code, run_package_operator_command
+from .worker_recovery import (
+    add_posix_worker_recovery_commands,
+    add_windows_worker_recovery_commands,
+)
 
 if TYPE_CHECKING:
     from loushang.harness.package_product._application_runtime import (
@@ -68,6 +72,33 @@ WORKER_CANDIDATE_OPT_IN_ACTIONS = (
     "candidate-allow",
     "candidate-revoke",
 )
+
+_LINUX_CANDIDATE_HELP = {
+    "candidate-capture": "capture one inert Product Worker Wheel candidate",
+    "candidate-install": "install one captured Worker candidate disabled",
+    "candidate-update": "update one installed Worker from an exact revision",
+    "candidate-enable": "enable one exact installed Worker candidate",
+    "candidate-disable": "disable one exact installed Worker candidate",
+    "candidate-remove": "remove one Worker candidate from Desired State",
+}
+_WINDOWS_CANDIDATE_HELP = {
+    "candidate-capture": "capture one inert Worker Wheel",
+    "candidate-install": "install one captured Worker disabled",
+    "candidate-update": "update one exact installed Worker revision",
+    "candidate-enable": "enable one exact installed Worker",
+    "candidate-disable": "disable one exact installed Worker",
+    "candidate-remove": "remove one Worker from Desired State",
+}
+_LINUX_OPT_IN_HELP = {
+    "candidate-status": "read one explicit Product Worker opt-in decision",
+    "candidate-allow": "allow one selected Worker candidate, without routing Sessions",
+    "candidate-revoke": "revoke one Product Worker candidate opt-in",
+}
+_WINDOWS_OPT_IN_HELP = {
+    "candidate-status": "read one Worker opt-in",
+    "candidate-allow": "allow one selected Worker",
+    "candidate-revoke": "revoke one Worker opt-in",
+}
 
 
 def add_worker_candidate_commands(
@@ -328,6 +359,58 @@ class NativeWorkerCandidateOperator:
         else:
             parser.add_argument("--workspace", default=".", help=workspace_help)
         return parser, parser.add_subparsers(dest="action", required=True)
+
+    def operator_parser(self, *, program: str, workspace_help: str) -> ArgumentParser:
+        """Register the supported native actions in their published help order."""
+        parser, actions = self.command_parser(program=program, workspace_help=workspace_help)
+        windows = self.native_platform == "windows-amd64"
+        if windows:
+            add_windows_worker_recovery_commands(actions)
+            selection = actions.add_parser(
+                "candidate-selection", help="read one exact selected Worker candidate"
+            )
+            selection.add_argument("--plugin-id", required=True)
+
+        add_worker_candidate_commands(
+            actions,
+            help_text=_WINDOWS_CANDIDATE_HELP if windows else _LINUX_CANDIDATE_HELP,
+            native_platform_option=None if windows else self.native_platform,
+        )
+        release_prefix = "release-" if windows else ""
+        actions.add_parser(
+            release_prefix + "status",
+            help="read the exact native approval" if windows else "read the current Product approval decision",
+        )
+        add_native_worker_review_commands(
+            actions,
+            prefix=release_prefix,
+            review_help="review the installed backend Wheel" if windows else "verify and review one native Wheel",
+            approve_help="approve one exact review" if windows else "approve one unchanged review",
+        )
+        if windows:
+            install = actions.add_parser("release-install", help="install the approved backend")
+            install.add_argument("--wheel", required=True)
+            install.add_argument("--review-id", required=True)
+        revoke = actions.add_parser(
+            release_prefix + "revoke",
+            help="revoke native approval" if windows else "revoke the current release approval",
+        )
+        revoke.add_argument("--operation-id", required=True)
+        revoke.add_argument("--expected-generation", type=int, required=True)
+        add_worker_candidate_opt_in_commands(
+            actions, help_text=_WINDOWS_OPT_IN_HELP if windows else _LINUX_OPT_IN_HELP
+        )
+        if not windows:
+            query = actions.add_parser(
+                "query", help="query an installed, selected Worker in an existing Session"
+            )
+            for argument in ("--plugin-id", "--session-file", "--symbol"):
+                query.add_argument(argument, required=True)
+            install = actions.add_parser("install", help="install the approved native Wheel")
+            install.add_argument("--wheel", required=True)
+            actions.add_parser("repair-install", help="finish one complete staged install")
+            add_posix_worker_recovery_commands(actions)
+        return parser
 
     def run(
         self,

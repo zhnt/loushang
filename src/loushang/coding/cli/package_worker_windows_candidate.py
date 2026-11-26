@@ -45,13 +45,9 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.harness.cli.worker_candidate import (
     NativeWorkerCandidateOperator,
-    add_native_worker_review_commands,
-    add_worker_candidate_commands,
-    add_worker_candidate_opt_in_commands,
     execute_windows_worker_release_action,
 )
 from loushang.harness.cli.worker_recovery import (
-    add_windows_worker_recovery_commands,
     execute_windows_worker_recovery_action,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -87,51 +83,11 @@ _CANDIDATE_OPERATOR = NativeWorkerCandidateOperator(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser, actions = _CANDIDATE_OPERATOR.command_parser(
+    parser = _CANDIDATE_OPERATOR.operator_parser(
         program="loushang-worker-windows-candidate", workspace_help="fenced Coding workspace"
     )
-    add_windows_worker_recovery_commands(actions)
-    selection = actions.add_parser(
-        "candidate-selection", help="read one exact selected Worker candidate"
-    )
-    selection.add_argument("--plugin-id", required=True)
-    add_worker_candidate_commands(
-        actions,
-        help_text={
-            "candidate-capture": "capture one inert Worker Wheel",
-            "candidate-install": "install one captured Worker disabled",
-            "candidate-update": "update one exact installed Worker revision",
-            "candidate-enable": "enable one exact installed Worker",
-            "candidate-disable": "disable one exact installed Worker",
-            "candidate-remove": "remove one Worker from Desired State",
-        },
-    )
-    actions.add_parser("release-status", help="read the exact native approval")
-    add_native_worker_review_commands(
-        actions,
-        prefix="release-",
-        review_help="review the installed backend Wheel",
-        approve_help="approve one exact review",
-    )
-    install_release = actions.add_parser(
-        "release-install", help="install the approved backend"
-    )
-    install_release.add_argument("--wheel", required=True)
-    install_release.add_argument("--review-id", required=True)
-    revoke_release = actions.add_parser("release-revoke", help="revoke native approval")
-    revoke_release.add_argument("--operation-id", required=True)
-    revoke_release.add_argument("--expected-generation", type=int, required=True)
-    add_worker_candidate_opt_in_commands(
-        actions,
-        help_text={
-            "candidate-status": "read one Worker opt-in",
-            "candidate-allow": "allow one selected Worker",
-            "candidate-revoke": "revoke one Worker opt-in",
-        },
-    )
-    args = parser.parse_args(argv)
     return _CANDIDATE_OPERATOR.run(
-        args,
+        parser.parse_args(argv),
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         admit=lambda layout: partial(admit_coding_external_worker_wheel, layout),
         execute=_run_product_action,
