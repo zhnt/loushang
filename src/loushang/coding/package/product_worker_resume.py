@@ -65,9 +65,7 @@ class CodingWorkerResumeSettlementBinding(_WorkerResumeSettlementMethods):
         self._bind_settlement(
             coordinator,
             invalid_owner="Coding Worker Resume settlement owner is invalid",
-            failure=lambda code: CodingWorkerResumeParentError(
-                "coding_worker_resume_" + code
-            ),
+            failure=_parent_failure,
         )
 
     def require_current(self, attempt: CodingActivationAttemptV2) -> None:

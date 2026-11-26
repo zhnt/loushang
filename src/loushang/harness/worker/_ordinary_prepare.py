@@ -7,9 +7,10 @@ these programs supply the original prepared binding and cleanup obligation.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
-from contextlib import AbstractContextManager, AsyncExitStack
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import AbstractContextManager, AsyncExitStack, contextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import Protocol, TypeVar, cast
 
 from loushang.harness.plugin_management.package_product import (
@@ -270,6 +271,36 @@ def _settle_posix_worker(
     )
 
 
+@contextmanager
+def _begin_posix_worker_effect(
+    coordinator: ProductWorkerActivationCoordinator,
+    evidence: _Evidence,
+    receipt: ProductWorkerActivationReceiptV1,
+    identity: WorkerLaunchIdentityV1,
+    profile: ProductWorkerNativeProfilePort,
+    *,
+    parent_context: ResumeEffectParentContextV1 | None = None,
+) -> Iterator[Callable[[], None]]:
+    """Transfer settlement as soon as the effect is registered, under the lease."""
+    host_identity, boot_identity = evidence.host_identity, evidence.boot_identity
+    settle = partial(
+        _settle_posix_worker, coordinator, evidence, receipt, identity,
+        host_identity=host_identity, boot_identity=boot_identity,
+    )
+    with coordinator.admission(
+        policy=receipt.policy,
+        receipt=receipt,
+        attempt_id=identity.attempt_id,
+        owner_generation=identity.owner_generation,
+        host_identity=host_identity,
+        boot_identity=boot_identity,
+        cleanup_contract_version=profile.cleanup_contract_version,
+        parent_context=parent_context,
+    ) as admission:
+        admission.begin_effect()
+        yield settle
+
+
 async def _prepare_posix_native_worker(
     *,
     launch_source: _PosixSource[PayloadT],
@@ -288,9 +319,7 @@ async def _prepare_posix_native_worker(
     stack = AsyncExitStack()
     coordinator: ProductWorkerActivationCoordinator | None = None
     cleanup_evidence: _Evidence | None = None
-    host_identity: str | None = None
-    boot_identity: str | None = None
-    effect_started = False
+    settle_effect: Callable[[], None] | None = None
 
     async def release() -> None:
 
@@ -298,19 +327,8 @@ async def _prepare_posix_native_worker(
             try:
                 await stack.aclose()
             finally:
-                if effect_started:
-                    assert coordinator is not None
-                    assert cleanup_evidence is not None
-                    assert host_identity is not None
-                    assert boot_identity is not None
-                    _settle_posix_worker(
-                        coordinator,
-                        cleanup_evidence,
-                        receipt,
-                        pending_launch.identity,
-                        host_identity=host_identity,
-                        boot_identity=boot_identity,
-                    )
+                if settle_effect is not None:
+                    settle_effect()
 
         task = asyncio.create_task(
             settle(), name=f"{task_name_prefix}{pending_launch.identity.attempt_id}"
@@ -376,20 +394,11 @@ async def _prepare_posix_native_worker(
         if resume_settlement is not None:
             resume_settlement.bind(coordinator)
         assert cleanup_evidence is not None
-        host_identity = cleanup_evidence.host_identity
-        boot_identity = cleanup_evidence.boot_identity
-        with coordinator.admission(
-            policy=receipt.policy,
-            receipt=receipt,
-            attempt_id=request.identity.attempt_id,
-            owner_generation=request.identity.owner_generation,
-            host_identity=host_identity,
-            boot_identity=boot_identity,
-            cleanup_contract_version=profile.cleanup_contract_version,
+        with _begin_posix_worker_effect(
+            coordinator, cleanup_evidence, receipt, request.identity, profile,
             parent_context=resume_parent_context,
-        ) as admission:
-            admission.begin_effect()
-            effect_started = True
+        ) as settlement:
+            settle_effect = settlement
         await supervisor.start_session(
             session_port=HostingManagedWorkerSessionAdapter(
                 hosting=host,

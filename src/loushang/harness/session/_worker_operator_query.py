@@ -27,10 +27,9 @@ from loushang.harness.worker._native_profile_bridge import (
 from loushang.harness.worker._ordinary_prepare import (
     _ActivationInputs,
     _admitted_worker_coordinator,
-    _Evidence,
+    _begin_posix_worker_effect,
     _Gate,
     _publish_native_worker_activation,
-    _settle_posix_worker,
 )
 from loushang.harness.worker.capability_query import (
     CapabilityQueryWorkerAdapter,
@@ -38,12 +37,10 @@ from loushang.harness.worker.capability_query import (
 )
 from loushang.harness.worker.contracts import (
     ManagedWorkerLaunchRequestV1,
-    WorkerLaunchIdentityV1,
 )
 from loushang.harness.worker.gated_start import bind_worker_gated_start_release
 from loushang.harness.worker.hosting_adapter import HostingManagedWorkerSessionAdapter
 from loushang.harness.worker.product_activation import (
-    ProductWorkerActivationCoordinator,
     ProductWorkerActivationReceiptV1,
 )
 from loushang.harness.worker.supervisor import WorkerSupervisor
@@ -149,30 +146,7 @@ async def _query_selected_worker_once(
             cwd=str(workspace),
         )
     )
-    receipt: ProductWorkerActivationReceiptV1 | None = None
-    coordinator: ProductWorkerActivationCoordinator | None = None
-    cleanup_evidence: _Evidence | None = None
-    c5_identity: WorkerLaunchIdentityV1 | None = None
-    host_identity: str | None = None
-    boot_identity: str | None = None
-
-    def settle_c5() -> None:
-        if c5_identity is None:
-            return
-        assert receipt is not None
-        assert coordinator is not None
-        assert cleanup_evidence is not None
-        assert host_identity is not None
-        assert boot_identity is not None
-        _settle_posix_worker(
-            coordinator,
-            cleanup_evidence,
-            receipt,
-            c5_identity,
-            host_identity=host_identity,
-            boot_identity=boot_identity,
-        )
-
+    settle_effect: Callable[[], None] | None = None
     query_error: BaseException | None = None
     try:
         runtime.activate()
@@ -224,19 +198,10 @@ async def _query_selected_worker_once(
                     source, cleanup_evidence, receipt, failure,
                     refusal_code=error_prefix + "_c5_admission_refused",
                 )
-                host_identity = cleanup_evidence.host_identity
-                boot_identity = cleanup_evidence.boot_identity
-                with coordinator.admission(
-                    policy=receipt.policy,
-                    receipt=receipt,
-                    attempt_id=request.identity.attempt_id,
-                    owner_generation=request.identity.owner_generation,
-                    host_identity=host_identity,
-                    boot_identity=boot_identity,
-                    cleanup_contract_version=profile.cleanup_contract_version,
-                ) as c5_admission:
-                    c5_admission.begin_effect()
-                    c5_identity = request.identity
+                with _begin_posix_worker_effect(
+                    coordinator, cleanup_evidence, receipt, request.identity, profile,
+                ) as settlement:
+                    settle_effect = settlement
                 await active_supervisor.start_session(
                     session_port=adapter,
                     launch_request=request,
@@ -307,7 +272,8 @@ async def _query_selected_worker_once(
     finally:
         try:
             try:
-                settle_c5()
+                if settle_effect is not None:
+                    settle_effect()
             except BaseException as cleanup_error:
                 if query_error is None:
                     raise
