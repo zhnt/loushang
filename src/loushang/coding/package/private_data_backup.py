@@ -30,13 +30,7 @@ from loushang.harness.plugin_management._private_data_records import (
     _valid_digest as _digest,
 )
 from loushang.harness.plugin_management.application import (
-    PluginBackupRetentionRecordV1 as PluginBackupRetentionRecordV1,
-)
-from loushang.harness.plugin_management.application import (
     PluginBackupRetentionSnapshotV1,
-)
-from loushang.harness.plugin_management.application import (
-    PluginBackupRetentionStatus as PluginBackupRetentionStatus,
 )
 from loushang.harness.plugin_management.private_data_backup import (
     enumerate_private_archives,
@@ -44,9 +38,6 @@ from loushang.harness.plugin_management.private_data_backup import (
     verify_retained_private_archive,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages._file_consumption import (
-    closing_descriptor as closing_descriptor,
-)
 from loushang.harness.resources.packages._private_tree_posix import PrivatePosixTreeIO
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -54,6 +45,8 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 
 from .epoch_layout import resolve_coding_package_epoch_layout
 from .installation_private_data import (
+    _bind_posix_arch_private_data,
+    _hold_posix_arch_private_data,
     coding_arch_installation_private_data_root,
     coding_arch_workspace_installation_key,
 )
@@ -67,7 +60,6 @@ from .private_data_backup_records import (
 from .private_data_backup_records import backup_parent as _backup_parent
 from .private_data_deletion_preview import _MAX_TOTAL_BYTES as _MAX_READ_BYTES
 from .private_data_deletion_preview import (
-    CodingArchPrivateDataDeletionPreview,
     _capture_target_snapshot,
 )
 from .product_backup_types import require_coding_arch_backup_writer
@@ -87,14 +79,13 @@ class CodingArchPrivateDataBackupOwner:
         if os.name != "posix":
             raise RuntimeError("Coding Arch POSIX backup owner is unavailable")
         require_coding_arch_backup_writer(self.product)
-        CodingArchPrivateDataDeletionPreview(self.layout, self.product)
+        _bind_posix_arch_private_data(self.layout, self.product)
 
     def retain(
         self, key: PluginInstallationKeyV1
     ) -> CodingArchPrivateDataBackupReceiptV1:
         source_root = coding_arch_installation_private_data_root(self.layout, key)
-        preview = CodingArchPrivateDataDeletionPreview(self.layout, self.product)
-        with preview._offline():
+        with _hold_posix_arch_private_data(self.layout, self.product):
             require_private_backup_installation_history(self.product, key, label="Coding Arch")
             return retain_private_archive(
                 source_root,
@@ -110,8 +101,7 @@ class CodingArchPrivateDataBackupOwner:
             )
 
     def snapshot(self) -> PluginBackupRetentionSnapshotV1:
-        preview = CodingArchPrivateDataDeletionPreview(self.layout, self.product)
-        with preview._offline():
+        with _hold_posix_arch_private_data(self.layout, self.product):
             return CodingArchPrivateDataBackupReadSource(
                 self.layout, self.product.epoch_runtime
             ).snapshot()
@@ -124,8 +114,7 @@ class CodingArchPrivateDataBackupOwner:
         if not _digest(backup_id):
             raise ValueError("Coding Arch backup ID is invalid")
         parent = _backup_parent(self.layout, key)
-        preview = CodingArchPrivateDataDeletionPreview(self.layout, self.product)
-        with preview._offline():
+        with _hold_posix_arch_private_data(self.layout, self.product):
             return _verify_retained_archive(
                 self.layout.private_data_base, parent, key, backup_id
             )

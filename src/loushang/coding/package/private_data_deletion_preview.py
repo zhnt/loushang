@@ -10,27 +10,14 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
-from typing import Literal as Literal
 
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
-from loushang.harness.package_product._private_data_custody import (
-    private_data_mutation_fence,
-)
+from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management._private_data_records import (
     PrivateDataMemberV1,
     PrivateDataTargetSnapshotV1,
-)
-from loushang.harness.plugin_management._private_data_records import (
-    _valid_digest as _valid_digest,
-)
-from loushang.harness.plugin_management._private_data_records import (
-    _valid_identity as _valid_identity,
 )
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionPlanV1,
@@ -41,8 +28,11 @@ from loushang.harness.resources.packages._private_tree_posix import (
     metadata_identity,
 )
 
-from .epoch_layout import resolve_coding_package_epoch_layout
-from .installation_private_data import coding_arch_installation_private_data_root
+from .installation_private_data import (
+    _bind_posix_arch_private_data,
+    _posix_arch_private_data_fence,
+    coding_arch_installation_private_data_root,
+)
 
 _OWNER_ID = "coding.arch.private-data:posix-v1"
 _MAX_ENTRIES = 4096
@@ -80,17 +70,7 @@ class CodingArchPrivateDataDeletionPreview:
     product: PosixLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        if (
-            not isinstance(self.layout, CodingPluginLifecycleStateLayout)
-            or not isinstance(self.product, PosixLocalWheelProductSessionOwner)
-            or self.product.policy.product_id != "coding"
-            or self.layout
-            != resolve_coding_plugin_lifecycle_state_layout(self.product.workspace)
-            or self.product.policy.project_scope_id != self.layout.scope_id
-            or self.product.epoch_runtime.registry.store_id
-            != resolve_coding_package_epoch_layout(self.layout).store_id
-        ):
-            raise ValueError("Coding Arch private-data Product owner is not bound")
+        _bind_posix_arch_private_data(self.layout, self.product)
 
     def plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
         target = self.snapshot_for(key)
@@ -108,11 +88,7 @@ class CodingArchPrivateDataDeletionPreview:
             )
 
     def _offline(self) -> AbstractContextManager[None]:
-        return private_data_mutation_fence(
-            self.product,
-            active_message="Coding Arch private-data Product runtime is active",
-            require_write=False,
-        )
+        return _posix_arch_private_data_fence(self.product)
 
 
 def _capture_target_snapshot(

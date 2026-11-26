@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal as Literal
 
 from loushang.harness.journal import FunctionalJournalRecordCodec
 from loushang.harness.journal._path_admission import private_journal_path

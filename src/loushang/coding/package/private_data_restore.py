@@ -29,6 +29,10 @@ from loushang.harness.plugin_management.private_data_backup import (
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .installation_private_data import (
+    _bind_posix_arch_private_data,
+    _hold_posix_arch_private_data,
+)
+from .installation_private_data import (
     coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
 )
 from .private_data_backup import (
@@ -47,10 +51,7 @@ from .private_data_backup import (
 from .private_data_deletion_journal import (
     CodingArchPrivateDataDeletionJournal as CodingArchPrivateDataDeletionJournal,
 )
-from .private_data_deletion_preview import (
-    CodingArchPrivateDataDeletionPreview,
-    CodingArchPrivateDataTargetSnapshotV1,
-)
+from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_deletion_preview import (
     _capture_target_snapshot as _capture_target_snapshot,
 )
@@ -119,14 +120,14 @@ class CodingArchPrivateDataRestoreOwner:
     product: PosixLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        CodingArchPrivateDataDeletionPreview(self.layout, self.product)
+        _bind_posix_arch_private_data(self.layout, self.product)
 
     def confirm(
         self, key: PluginInstallationKeyV1, backup_id: str
     ) -> CodingArchPrivateDataRestoreConfirmationV1:
         """Durably confirm exact restored bytes after completion, by request."""
 
-        with CodingArchPrivateDataDeletionPreview(self.layout, self.product)._offline():
+        with _hold_posix_arch_private_data(self.layout, self.product):
             return self._archive().confirm(key, backup_id)
 
     def verify_confirmation(
@@ -134,7 +135,7 @@ class CodingArchPrivateDataRestoreOwner:
     ) -> CodingArchPrivateDataRestoreConfirmationV1:
         """Reopen one confirmation against current Product and restored bytes."""
 
-        with CodingArchPrivateDataDeletionPreview(self.layout, self.product)._offline():
+        with _hold_posix_arch_private_data(self.layout, self.product):
             return self._archive().verify_confirmation(key, backup_id, confirmation_id)
 
     def _archive(self) -> _CodingArchiveRestore:
@@ -150,7 +151,7 @@ class CodingArchPrivateDataRestoreOwner:
             key,
             backup_id,
             archive=self._archive,
-            offline=lambda: CodingArchPrivateDataDeletionPreview(self.layout, self.product)._offline(),
+            offline=lambda: _hold_posix_arch_private_data(self.layout, self.product),
         )
 
     def restore(
@@ -180,7 +181,7 @@ class CodingArchPrivateDataRestoreOwner:
             or expected_plan.backup_id != backup_id
         ):
             raise ValueError("Coding Arch restore plan is foreign")
-        with CodingArchPrivateDataDeletionPreview(self.layout, self.product)._offline():
+        with _hold_posix_arch_private_data(self.layout, self.product):
             return self._archive().restore(
                 target,
                 backup_id,

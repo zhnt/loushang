@@ -13,15 +13,9 @@ from loushang.harness.plugin_management.private_data_restore_journal import (
     PrivateDataRestoreConfirmation,
     PrivateDataRestoreConfirmationJournal,
 )
-from loushang.harness.plugin_management.records import (
-    PluginInstallationKeyV1 as PluginInstallationKeyV1,
-)
 
 from .private_data_backup_records import _PLUGIN_ID
 from .private_data_restore_journal import CodingArchPrivateDataRestoreEventV1
-from .private_data_restore_journal import (
-    restore_id_for as restore_id_for,
-)
 
 _JOURNAL_NAME = "private-data-restore-confirmations.jsonl"
 _MAX_RECORDS = 4096

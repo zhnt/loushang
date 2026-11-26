@@ -14,12 +14,8 @@ from loushang.harness.plugin_management._private_data_expiry import (
 from loushang.harness.plugin_management._private_data_records import (
     PRIVATE_DATA_INSTALLATION_KEY_FIELD,
 )
-from loushang.harness.plugin_management.records import (
-    PluginInstallationKeyV1 as PluginInstallationKeyV1,
-)
 
 from .private_data_backup_records import _PLUGIN_ID, _RECEIPT_PREFIX
-from .private_data_backup_records import _digest as _digest
 
 _CONFIRMATION_PREFIX = "arch-backup-expiry-confirm:"
 

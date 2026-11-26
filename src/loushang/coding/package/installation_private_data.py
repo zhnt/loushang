@@ -3,15 +3,24 @@
 from __future__ import annotations
 
 import os as os
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
+    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.plugin_manager.lifecycle import (
     prepare_coding_plugin_private_tree as _prepare_private_tree,
+)
+from loushang.harness.package_product._private_data_custody import (
+    private_data_mutation_fence,
+)
+from loushang.harness.package_product.product_local_wheel_runtime import (
+    PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
@@ -136,6 +145,36 @@ def prepare_coding_product_arch_private_data_root(
     else:
         _prepare_private_tree(root, private_base=layout.private_data_base, label="data")
     return root
+
+
+def _bind_posix_arch_private_data(
+    layout: CodingPluginLifecycleStateLayout, product: PosixLocalWheelProductSessionOwner,
+) -> None:
+    if (
+        not isinstance(layout, CodingPluginLifecycleStateLayout)
+        or not isinstance(product, PosixLocalWheelProductSessionOwner)
+        or product.policy.product_id != "coding"
+        or layout
+        != resolve_coding_plugin_lifecycle_state_layout(product.workspace)
+        or product.policy.project_scope_id != layout.scope_id
+        or product.epoch_runtime.registry.store_id
+        != resolve_coding_package_epoch_layout(layout).store_id
+    ):
+        raise ValueError("Coding Arch private-data Product owner is not bound")
+
+
+def _hold_posix_arch_private_data(
+    layout: CodingPluginLifecycleStateLayout, product: PosixLocalWheelProductSessionOwner,
+) -> AbstractContextManager[None]:
+    _bind_posix_arch_private_data(layout, product)
+    return _posix_arch_private_data_fence(product)
+
+
+_posix_arch_private_data_fence = partial(
+    private_data_mutation_fence,
+    active_message="Coding Arch private-data Product runtime is active",
+    require_write=False,
+)
 
 
 def _require_windows_state_root(

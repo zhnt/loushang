@@ -238,9 +238,7 @@ def observe(case, patch):
     io = IO()
     io.verify_tree = verify_files
     io.write_file = write
-    patch.setattr(
-        code, "CodingArchPrivateDataDeletionPreview", lambda *a: NS(_offline=offline)
-    )
+    patch.setattr(code, "_hold_posix_arch_private_data", lambda *_: offline())
     patch.setattr(code, "coding_arch_installation_private_data_root", lambda *a: target)
     patch.setattr(
         code,

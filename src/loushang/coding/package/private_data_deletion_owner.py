@@ -28,7 +28,11 @@ from loushang.harness.plugin_management.private_data_deletion import (
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
-from .installation_private_data import coding_arch_installation_private_data_root
+from .installation_private_data import (
+    _bind_posix_arch_private_data,
+    _hold_posix_arch_private_data,
+    coding_arch_installation_private_data_root,
+)
 from .private_data_backup import _private_io
 from .private_data_deletion_journal import (
     CodingArchPrivateDataDeletionEventV1,
@@ -36,10 +40,7 @@ from .private_data_deletion_journal import (
     _receipt_id,
 )
 from .private_data_deletion_journal import _tombstone_name as _tombstone_name
-from .private_data_deletion_preview import (
-    CodingArchPrivateDataDeletionPreview,
-    _capture_target_snapshot,
-)
+from .private_data_deletion_preview import _capture_target_snapshot
 
 _OWNER_ID = "coding.arch.private-data:posix-v1"
 
@@ -54,7 +55,7 @@ class CodingArchPrivateDataDeletionOwner:
     def __post_init__(self) -> None:
         if os.name != "posix":
             raise RuntimeError("Coding Arch POSIX deletion owner is unavailable")
-        CodingArchPrivateDataDeletionPreview(self.layout, self.product)
+        _bind_posix_arch_private_data(self.layout, self.product)
         if (
             not isinstance(self.confirmations, PluginPrivateDataConfirmationJournal)
             or not isinstance(self.journal, CodingArchPrivateDataDeletionJournal)
@@ -67,7 +68,7 @@ class CodingArchPrivateDataDeletionOwner:
 
     def plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
         root = coding_arch_installation_private_data_root(self.layout, key)
-        with self._preview._offline():
+        with _hold_posix_arch_private_data(self.layout, self.product):
             return self.journal.preview_plan(
                 key,
                 owner_id=_OWNER_ID,
@@ -82,7 +83,7 @@ class CodingArchPrivateDataDeletionOwner:
         confirmation: PluginPrivateDataDeletionConfirmationV1,
     ) -> PluginPrivateDataDeletionReceiptV1 | None:
         coding_arch_installation_private_data_root(self.layout, plan.installation_key)
-        with self._preview._offline():
+        with _hold_posix_arch_private_data(self.layout, self.product):
             return self.journal.receipt_for(plan, confirmation)
 
     def delete_confirmed(
@@ -95,7 +96,7 @@ class CodingArchPrivateDataDeletionOwner:
             invalid="Coding Arch private-data deletion command is invalid",
         )
         root = coding_arch_installation_private_data_root(self.layout, plan.installation_key)
-        with self._preview._offline():
+        with _hold_posix_arch_private_data(self.layout, self.product):
             if not self.confirmations.is_confirmed(plan, confirmation):
                 raise ValueError("Coding Arch private-data confirmation is missing")
             installation = self.product.desired_state.snapshot().installation(
@@ -116,10 +117,6 @@ class CodingArchPrivateDataDeletionOwner:
                 stale_message="Coding Arch private-data deletion plan is stale",
                 unfinished_message="Another private-data deletion is unfinished",
             )
-
-    @property
-    def _preview(self) -> CodingArchPrivateDataDeletionPreview:
-        return CodingArchPrivateDataDeletionPreview(self.layout, self.product)
 
 
 def _delete_started(

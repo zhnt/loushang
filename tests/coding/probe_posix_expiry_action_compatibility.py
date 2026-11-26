@@ -197,10 +197,8 @@ def observe(case, base, monkeypatch):
     monkeypatch.setattr(os, "open", open_fd)
     monkeypatch.setattr(os, "close", close_fd)
     monkeypatch.setattr(os, "dup", dup_fd)
-    monkeypatch.setattr(
-        code.CodingArchPrivateDataDeletionPreview, "__post_init__", lambda self: None
-    )
-    monkeypatch.setattr(code.CodingArchPrivateDataDeletionPreview, "_offline", offline)
+    monkeypatch.setattr(code, "_bind_posix_arch_private_data", lambda *_: None)
+    monkeypatch.setattr(code, "_hold_posix_arch_private_data", lambda layout, product: offline(product))
     if restored_through_harness:
         monkeypatch.setattr(core.PosixPrivateDataRestore, "require_current_expiry_archive", pre_effect)
         monkeypatch.setattr(core.PosixPrivateDataRestore, "require_expiry_recovery", recovery)

@@ -3,18 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal as Literal
 
 from loushang.harness.plugin_management._private_data_records import (
     PRIVATE_DATA_INSTALLATION_KEY_FIELD,
     PrivateDataRestorePlanWire,
 )
-from loushang.harness.plugin_management.records import (
-    PluginInstallationKeyV1 as PluginInstallationKeyV1,
-)
 
 from .private_data_backup_records import _PLUGIN_ID
-from .private_data_backup_records import _digest as _digest
 
 
 @dataclass(frozen=True, slots=True)

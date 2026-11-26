@@ -12,13 +12,11 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.plugin_management.private_data_backup import (
     execute_posix_expiry,
 )
-from loushang.harness.plugin_management.private_data_backup import (
-    inspect_private_expiry_archive as inspect_private_expiry_archive,
-)
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .installation_private_data import (
-    coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
+    _bind_posix_arch_private_data,
+    _hold_posix_arch_private_data,
 )
 from .private_data_backup import _digest
 from .private_data_backup_expiry_records import (
@@ -28,15 +26,8 @@ from .private_data_backup_expiry_records import (
 from .private_data_backup_expiry_records import (
     _tombstone_name as _tombstone_name,
 )
-from .private_data_deletion_preview import CodingArchPrivateDataDeletionPreview
-from .private_data_restore import (
-    CodingArchPrivateDataRestoreOwner as CodingArchPrivateDataRestoreOwner,
-)
 from .private_data_restore import (
     _archive_restore,
-)
-from .private_data_restore_confirmation import (
-    CodingArchPrivateDataRestoreConfirmationJournal as CodingArchPrivateDataRestoreConfirmationJournal,
 )
 
 if TYPE_CHECKING:
@@ -52,7 +43,7 @@ class CodingArchPrivateDataBackupExpiryOwner:
     product: PosixLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        CodingArchPrivateDataDeletionPreview(self.layout, self.product)
+        _bind_posix_arch_private_data(self.layout, self.product)
 
     def preview(
         self,
@@ -64,9 +55,11 @@ class CodingArchPrivateDataBackupExpiryOwner:
 
         if not _digest(backup_id):
             raise ValueError("Coding Arch backup expiry ID is invalid")
-        with CodingArchPrivateDataDeletionPreview(self.layout, self.product)._offline():
-            restore = CodingArchPrivateDataRestoreOwner(self.layout, self.product)
-            return restore._archive().preview_expiry(
+        with _hold_posix_arch_private_data(self.layout, self.product):
+            _bind_posix_arch_private_data(self.layout, self.product)
+            return _archive_restore(
+                self.layout, self.product.state_root, self.product.desired_state.snapshot
+            ).preview_expiry(
                 key,
                 backup_id,
                 confirmation_id,
@@ -109,7 +102,7 @@ class CodingArchPrivateDataBackupExpiryOwner:
         )
 
         require_expiry_acceptance(plan, confirmation, label="Coding Arch")
-        with CodingArchPrivateDataDeletionPreview(self.layout, self.product)._offline():
+        with _hold_posix_arch_private_data(self.layout, self.product):
             state_root = self.product.state_root
             return cast(
                 "CodingArchPrivateDataBackupExpiryReceiptV1",
@@ -120,7 +113,7 @@ class CodingArchPrivateDataBackupExpiryOwner:
                     restores=_archive_restore(
                         self.layout, state_root, self.product.desired_state.snapshot
                     ),
-                    before_pre_effect=lambda: CodingArchPrivateDataDeletionPreview(
+                    before_pre_effect=lambda: _bind_posix_arch_private_data(
                         self.layout, self.product
                     ),
                     tombstone_name=lambda: _tombstone_name(plan, confirmation),
