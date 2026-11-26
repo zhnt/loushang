@@ -347,6 +347,13 @@ def legacy_review_fence_identity(
     )
 
 
+def native_product_session_blocked(*, windows_candidate: bool) -> bool:
+    """Apply the native Session policy to both legacy selection and bootstrap."""
+    return (os.name == "posix" and not sys.platform.startswith("linux")) or (
+        os.name == "nt" and not windows_candidate
+    )
+
+
 def open_native_fenced_product_epoch(
     *,
     windows: bool | None = None,

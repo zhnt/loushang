@@ -220,10 +220,9 @@ class CodingPackageProductStateOwners:
     private_data_deletion: CodingArchPrivateDataDeletionJournal
 
 
-def _require_current_coding_product_admission(check: Callable[[], None] | None) -> None:
-    """Validate one native formal check without changing existing-store policy."""
-
-    require_current_product_admission(check, label="Coding Product")
+_require_current_coding_product_admission = partial(
+    require_current_product_admission, label="Coding Product"
+)
 
 
 def _require_runtime_owner(lifecycle: object, epoch_runtime: object) -> None:
@@ -392,33 +391,21 @@ class CodingFencedProductApplicationSelection(
             return owner
         if owner is None:
             epoch = resolve_coding_package_epoch_layout(lifecycle)
-            native_blocked = (
-                os.name == "posix" and not sys.platform.startswith("linux")
-            ) or (os.name == "nt" and not self._windows_candidate)
-            workspace_inputs = partial(
-                coding_product_inputs_need_compatibility,
-                lifecycle,
-                workspace=workspace,
-                settings_manager=settings_manager,
-            )
-
-            def bootstrap(initial: bool) -> None:
-                _bootstrap_coding_product_for_session(
-                    lifecycle,
-                    workspace=workspace,
-                    settings_manager=settings_manager,
-                    windows_candidate=self._windows_candidate,
-                    require_current_admission=require_current_admission,
-                    initial=initial,
-                )
-
             legacy = self._prepare_workspace_storage(
                 LegacyProductWorkspace(epoch.control_root, lifecycle.root, lifecycle.package_root),
                 store_id=epoch.store_id,
-                native_blocked=native_blocked,
+                windows_candidate=self._windows_candidate,
                 require_current_admission=require_current_admission,
-                needs_legacy=workspace_inputs,
-                bootstrap=bootstrap,
+                needs_legacy=partial(
+                    coding_product_inputs_need_compatibility, lifecycle,
+                    workspace=workspace, settings_manager=settings_manager,
+                ),
+                bootstrap=partial(
+                    _bootstrap_coding_product_for_session, lifecycle,
+                    workspace=workspace, settings_manager=settings_manager,
+                    windows_candidate=self._windows_candidate,
+                    require_current_admission=require_current_admission,
+                ),
             )
             if legacy is not None:
                 return legacy
@@ -755,18 +742,6 @@ def coding_product_inputs_need_compatibility(
     return _legacy_state_requires_migration(lifecycle, skip_missing=True)
 
 
-def require_fresh_coding_product_settings_without_writes(
-    *, workspace: Path, settings_manager: SettingsManager | None = None
-) -> None:
-    """Require fresh settings for an explicit fresh-only Product cutover."""
-
-    _source_projection.require_fresh_inputs(
-        _coding_product_settings_need_compatibility(
-            workspace=workspace, settings_manager=settings_manager
-        ),
-    )
-
-
 def _coding_product_settings_need_compatibility(
     *,
     workspace: Path,
@@ -805,12 +780,12 @@ def _fresh_coding_bootstrap_settings(
 
 def _bootstrap_coding_product_for_session(
     lifecycle: CodingPluginLifecycleStateLayout,
+    initial: bool,
     *,
     workspace: Path,
     settings_manager: SettingsManager | None,
     windows_candidate: bool,
     require_current_admission: Callable[[], None] | None,
-    initial: bool,
 ) -> None:
     """Bind Coding's inputs and default packages to the shared startup route."""
 
@@ -847,9 +822,8 @@ def _bootstrap_coding_product_for_session(
         ),
         resolve_roots=lambda: resolve_coding_package_epoch_layout(lifecycle).fenced_runtime_open_kwargs(),
         verify_snapshot=partial(is_coding_fresh_first_b_snapshot, lifecycle),
-        open_application=lambda: open_coding_fenced_product_application_owner(
-            lifecycle, workspace=workspace, runtime_version=version("loushang"),
-            runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+        open_application=partial(
+            _open_installed_product, lifecycle, workspace=workspace,
             windows_candidate=windows_candidate,
             require_current_admission=require_current_admission,
         ),

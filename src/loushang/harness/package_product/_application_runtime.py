@@ -98,6 +98,7 @@ from ._legacy_runtime import (
     _LegacyEpoch,
     legacy_product_fence_exists,
     matches_epoch_layout,
+    native_product_session_blocked,
     open_native_fenced_product_epoch,
     open_read_only_fenced_product,
 )
@@ -1344,13 +1345,14 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
         legacy: LegacyProductWorkspace,
         *,
         store_id: str,
-        native_blocked: bool,
+        windows_candidate: bool,
         require_current_admission: Callable[[], None] | None,
         needs_legacy: Callable[[], bool],
         bootstrap: Callable[[bool], None],
     ) -> LegacyProductWorkspace | None:
         """Select legacy or bootstrap a fenced workspace under the selection lock."""
         label = self._application_label
+        native_blocked = native_product_session_blocked(windows_candidate=windows_candidate)
         if not legacy_product_fence_exists(legacy.control_root):
             if native_blocked or needs_legacy():
                 require_current_product_admission(

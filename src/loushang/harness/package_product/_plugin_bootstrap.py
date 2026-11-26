@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import secrets
-import sys
 from collections.abc import Callable, Collection, Sequence
 from contextlib import closing
 from dataclasses import dataclass
@@ -37,6 +36,7 @@ from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
     _FencedRuntime,
     inspect_fresh_product_epoch,
+    native_product_session_blocked,
 )
 from .product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -149,10 +149,9 @@ def bootstrap_fresh_product_session(
     if initial:
         require_fresh_inputs()
     windows = os.name == "nt"
-    native_supported = (os.name == "posix" and sys.platform.startswith("linux")) or (
-        windows and windows_candidate
-    )
-    if not native_supported:
+    if os.name not in {"posix", "nt"} or native_product_session_blocked(
+        windows_candidate=windows_candidate
+    ):
         if initial:
             raise RuntimeError(
                 f"{product_label} native automatic B Session route is not yet admitted"
