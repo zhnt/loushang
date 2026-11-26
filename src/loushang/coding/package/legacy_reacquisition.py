@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_inventory import (
@@ -25,6 +26,13 @@ from .legacy_installation_inventory import (
 from .legacy_local_wheel import (
     CodingLegacyLocalWheelCandidateV1,
     _new_wheel_candidate,
+)
+
+_reacquire_review_wheel = partial(
+    reacquire_legacy_inventory_source,
+    error_type=CodingLegacyInventoryError,
+    label="Coding",
+    result_factory=_new_wheel_candidate,
 )
 
 
@@ -66,15 +74,11 @@ def _reacquire_source(
 ) -> tuple[LegacyInventoryEvidence, int, CodingLegacyLocalWheelCandidateV1]:
     if not isinstance(plugin_id, str) or not plugin_id:
         raise ValueError("Coding legacy Plugin identity is required")
-    return reacquire_legacy_inventory_source(
+    return _reacquire_review_wheel(
         _legacy_inventory_query(lifecycle, epoch_runtime),
         epoch_runtime,
         legacy_package_root=lifecycle.package_root,
         plugin_id=plugin_id,
-        staging_prefix="loushang-legacy-review-",
-        error_type=CodingLegacyInventoryError,
-        label="Coding",
-        result_factory=_new_wheel_candidate,
     )
 
 

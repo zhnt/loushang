@@ -451,6 +451,18 @@ class _LegacyFencedReviewRecord:
     def _seal_review(self, identity: dict[str, object]) -> None:
         object.__setattr__(self, "review_id", legacy_record_digest(identity))
 
+    def reviewed_disabled_ids(
+        self, builtin_intent: Sequence[_LegacyBuiltinIntent] = ()
+    ) -> set[str]:
+        """Combine explicit settings disables and disabled builtin history."""
+        disabled = {item.plugin_id for item in self.disabled_plugins}
+        disabled.update(
+            item.plugin_id
+            for item in builtin_intent
+            if item.desired_state == "installed_disabled"
+        )
+        return disabled
+
     def _selection_identity(
         self,
         builtin_intent: Sequence[_LegacyBuiltinIntent],
@@ -927,7 +939,6 @@ def reacquire_legacy_inventory_source(
     *,
     legacy_package_root: Path,
     plugin_id: str,
-    staging_prefix: str,
     error_type: type[ValueError],
     label: str,
     result_factory: Callable[[_LegacyWheelValues], _WheelT],
@@ -944,7 +955,7 @@ def reacquire_legacy_inventory_source(
     wheel = reacquire_legacy_bound_wheel(
         binding,
         legacy_package_root=legacy_package_root,
-        staging_prefix=staging_prefix,
+        staging_prefix="loushang-legacy-review-",
         result_factory=result_factory,
     )
     epoch_runtime.assert_current()

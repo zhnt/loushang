@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from hashlib import sha256
-from pathlib import Path
 from re import Pattern
 from typing import TYPE_CHECKING, ClassVar, NamedTuple, Self, TypedDict, TypeVar
 
@@ -21,7 +20,6 @@ from loushang.harness.package_product._legacy_inventory import (
     _LegacyBuiltinIntent,
     _LegacyFencedReviewRecord,
     _LegacyScopedDisable,
-    reacquire_legacy_inventory_source,
     valid_legacy_builtin_intent,
     valid_legacy_disable_selections,
 )
@@ -31,7 +29,6 @@ from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
 )
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     _LegacyLocalWheelFields,
-    _LegacyWheelValues,
     legacy_source_wheel_prefix,
 )
 
@@ -260,11 +257,11 @@ def read_live_legacy_local_review(
     reader: _LegacyFirstSnapshot,
     read_inventory: Callable[[], LegacyInventoryEvidence],
     *,
-    legacy_package_root: Path,
-    plugin_id: str,
+    reacquire_source: Callable[
+        [Callable[[], LegacyInventoryEvidence]],
+        tuple[LegacyInventoryEvidence, int, _LegacyLocalWheelFields],
+    ],
     source_member: str,
-    staging_prefix: str,
-    result_factory: Callable[[_LegacyWheelValues], _LegacyLocalWheelFields],
     inventory_error: type[ValueError],
     label: str,
     create: Callable[..., _LocalReviewT],
@@ -274,16 +271,7 @@ def read_live_legacy_local_review(
 ) -> _LocalReviewT:
     """Recapture the Wheel and verify it against the frozen Installation."""
     runtime = reader.runtime
-    captured, index, wheel = reacquire_legacy_inventory_source(
-        read_inventory,
-        runtime,
-        legacy_package_root=legacy_package_root,
-        plugin_id=plugin_id,
-        staging_prefix=staging_prefix,
-        error_type=inventory_error,
-        label=label,
-        result_factory=result_factory,
-    )
+    captured, index, wheel = reacquire_source(read_inventory)
     fence = runtime.cutover_result.fence
     switch = runtime.cutover_result.switch_receipt
     runtime.assert_current()

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import partial
 from hashlib import sha256
 from typing import TYPE_CHECKING
 
@@ -46,13 +47,12 @@ from .legacy_installation_inventory import (
 from .legacy_installation_inventory import (
     CodingLegacyInventoryError as CodingLegacyInventoryError,
 )
-from .legacy_local_wheel import _new_wheel_candidate
+from .legacy_reacquisition import _reacquire_review_wheel
 from .legacy_snapshot_member import _snapshot_reader
 from .source_snapshot import _PROJECTION_NAME
 
 if TYPE_CHECKING:
     from .legacy_builtin_review import CodingLegacyBuiltinOnlyReviewV1
-    from .legacy_removed_review import CodingLegacyRemovedReviewV1
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,11 +156,13 @@ def review_coding_legacy_installed_local_source(
     return read_live_legacy_local_review(
         _snapshot_reader(lifecycle, epoch_runtime),
         query,
-        legacy_package_root=lifecycle.package_root,
-        plugin_id=plugin_id,
+        reacquire_source=partial(
+            _reacquire_review_wheel,
+            epoch_runtime=epoch_runtime,
+            legacy_package_root=lifecycle.package_root,
+            plugin_id=plugin_id,
+        ),
         source_member=_PROJECTION_NAME,
-        staging_prefix="loushang-legacy-review-",
-        result_factory=_new_wheel_candidate,
         inventory_error=CodingLegacyInventoryError,
         label="Coding",
         create=CodingLegacyLocalAdoptionReviewV1,
@@ -192,25 +194,11 @@ def _review_selections(
     )
 
 
-def _reviewed_disabled_ids(
-    review: CodingLegacyBuiltinOnlyReviewV1
-    | CodingLegacyLocalAdoptionReviewV1
-    | CodingLegacyRemovedReviewV1,
-) -> set[str]:
-    disabled = {item.plugin_id for item in review.disabled_plugins}
-    disabled.update(
-        item.plugin_id
-        for item in review.builtin_intent
-        if item.desired_state == "installed_disabled"
-    )
-    return disabled
-
-
 def _reviewed_local_builtin_choices(
     review: CodingLegacyLocalAdoptionReviewV1 | CodingLegacyBuiltinOnlyReviewV1,
 ) -> ReviewedPluginChoices:
     return ReviewedPluginChoices(
-        disabled_ids=_reviewed_disabled_ids(review),
+        disabled_ids=review.reviewed_disabled_ids(review.builtin_intent),
         removed_ids=review.removed_builtin_ids,
         operation_id_for=review.removed_builtin_operation_id,
     )

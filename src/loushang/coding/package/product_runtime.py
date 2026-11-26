@@ -611,7 +611,7 @@ def bootstrap_coding_accepted_disabled_only_product_plugins(
         open_epoch=PackageProductPosixFencedRuntimeOwner.open,
         accept_review=accept_coding_first_b_disabled_only,
         open_application=open_coding_fenced_product_application_owner,
-        reviewed_choices=lambda receipt: frozenset(item.plugin_id for item in receipt.review.disabled_plugins),
+        reviewed_choices=lambda receipt: frozenset(receipt.review.reviewed_disabled_ids()),
     )
 
 

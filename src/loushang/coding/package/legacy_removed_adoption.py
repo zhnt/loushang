@@ -21,10 +21,7 @@ from .legacy_removed_acceptance import (
 from .legacy_removed_acceptance import (
     accept_coding_first_b_removed_local as accept_coding_first_b_removed_local,
 )
-from .legacy_review import (
-    _reviewed_disabled_ids,
-    shared_coding_legacy_builtin_removal_operation_id,
-)
+from .legacy_review import shared_coding_legacy_builtin_removal_operation_id
 from .product_runtime import (
     _adopt_coding_reviewed_plugins,
 )
@@ -62,7 +59,7 @@ def _removed_choices(receipt: CodingLegacyRemovedAcceptanceV1) -> ReviewedPlugin
         *receipt.review.removed_builtin_ids,
     }
     return ReviewedPluginChoices(
-        disabled_ids=_reviewed_disabled_ids(receipt.review),
+        disabled_ids=receipt.review.reviewed_disabled_ids(receipt.review.builtin_intent),
         removed_ids=sorted(removed_ids),
         operation_id_for=partial(_removed_operation_id, receipt),
     )

@@ -278,8 +278,8 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
             "require_frozen_legacy_local_review",
         ): 2,
         (
-            Path("src/loushang/coding/package/legacy_review.py"),
-            "_reviewed_disabled_ids",
+            Path("src/loushang/harness/package_product/_legacy_inventory.py"),
+            "_LegacyFencedReviewRecord.reviewed_disabled_ids",
         ): 1,
         (
             Path("src/loushang/coding/package/legacy_removed_review.py"),
@@ -360,10 +360,6 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
         (
             Path("src/loushang/coding/package/legacy_review.py"),
             "_review_selections",
-        ): 1,
-        (
-            Path("src/loushang/coding/package/product_runtime.py"),
-            "bootstrap_coding_accepted_disabled_only_product_plugins",
         ): 1,
     }
 )
