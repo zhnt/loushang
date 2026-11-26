@@ -26,11 +26,7 @@ from .product_worker_windows_provisioning_journal import _Record as _Record
 class CodingWindowsWorkerNativeProvisioningRetainedAttemptV1(
     _WindowsProvisioningRetainedMethods
 ):
-    @classmethod
-    def from_dict(
-        cls, value: object
-    ) -> CodingWindowsWorkerNativeProvisioningRetainedAttemptV1:
-        return cls._from_dict(value)
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +34,6 @@ class CodingWindowsWorkerNativeProvisioningSemanticBaseV1(
     _WindowsProvisioningBaseMethods
 ):
     _preparation_type = CodingWindowsWorkerHistoryPreparationV1
-    _preparation_label = "native provisioning"
     _retained_type = CodingWindowsWorkerNativeProvisioningRetainedAttemptV1
 
     retained_attempts: tuple[
@@ -52,8 +47,4 @@ __all__ = [
 ]
 
 
-CodingWindowsWorkerNativeProvisioningSemanticBaseV1._bind_record_schema(
-    lambda value: CodingWindowsWorkerNativeProvisioningRetainedAttemptV1.from_dict(
-        value
-    )
-)
+CodingWindowsWorkerNativeProvisioningSemanticBaseV1._bind_record_schema()

@@ -51,10 +51,6 @@ class CodingWindowsWorkerHistorySourceFileV1(_WindowsHistorySourceFileMethods):
     size: int
     sha256_digest: str
 
-    @classmethod
-    def from_dict(cls, value: object) -> CodingWindowsWorkerHistorySourceFileV1:
-        return cls._from_file_dict(value)
-
 
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerHistorySourceSnapshotV1(_WindowsHistorySourceSnapshotMethods):
@@ -70,26 +66,6 @@ class CodingWindowsWorkerHistorySourceSnapshotV1(_WindowsHistorySourceSnapshotMe
     files: tuple[CodingWindowsWorkerHistorySourceFileV1, ...]
     snapshot_digest: str
 
-    @classmethod
-    def from_dict(cls, value: object) -> CodingWindowsWorkerHistorySourceSnapshotV1:
-        return cls._from_source_dict(value)
-
-    @classmethod
-    def create(
-        cls,
-        *,
-        scope_id: str,
-        store_id: str,
-        lease_owner_revision: int,
-        files: tuple[CodingWindowsWorkerHistorySourceFileV1, ...],
-    ) -> CodingWindowsWorkerHistorySourceSnapshotV1:
-        return cls._from_files(
-            scope_id=scope_id,
-            store_id=store_id,
-            lease_owner_revision=lease_owner_revision,
-            files=files,
-        )
-
 
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerHistorySettlementReviewV1(_WindowsHistorySettlementMethods):
@@ -100,12 +76,6 @@ class CodingWindowsWorkerHistorySettlementReviewV1(_WindowsHistorySettlementMeth
 
     source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
     review_digest: str
-
-    @classmethod
-    def create(
-        cls, source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
-    ) -> CodingWindowsWorkerHistorySettlementReviewV1:
-        return cls._from_snapshot(source_snapshot)
 
 
 @dataclass(frozen=True, slots=True)

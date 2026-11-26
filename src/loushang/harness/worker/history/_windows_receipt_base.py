@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
-from typing import ClassVar, Protocol, Self, cast
+from typing import ClassVar, Generic, Protocol, Self, cast
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
@@ -16,6 +16,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 from loushang.harness.worker.history._opt_in import _OptInDecisionMethods
 from loushang.harness.worker.history._receipts import _ReceiptRecordMethods
 from loushang.harness.worker.history._windows_prepared import (
+    _ReplayT,
     _WindowsPreparedSourceMethods,
 )
 from loushang.harness.worker.history._windows_semantic_contracts import (
@@ -37,8 +38,9 @@ class _ReceiptOptInFacts(Protocol):
 
 
 @dataclass(frozen=True, init=False, repr=False, eq=False)
-class _WindowsReceiptBaseMethods(_WindowsPreparedSourceMethods):
+class _WindowsReceiptBaseMethods(_WindowsPreparedSourceMethods, Generic[_ReplayT]):
     __slots__ = ()
+    _preparation_label = "receipt"
     _wire_label = "Windows Worker receipt semantic base"
     _wire_lists = ("retiredReceiptFingerprints",)
     _wire_errors = (TypeError, UnicodeError, ValueError)
@@ -154,7 +156,7 @@ class _WindowsReceiptBaseMethods(_WindowsPreparedSourceMethods):
             record_digest=sha256(canonical_json_bytes(unsigned)).hexdigest(),
         )
 
-    def _replay_retained(self, records: tuple[_ReceiptRecordMethods, ...]) -> object:
+    def replay(self, records: tuple[_ReceiptRecordMethods, ...]) -> _ReplayT:
         if type(records) is not tuple:
             raise ValueError("Windows Worker receipt retained replay is invalid")
         fingerprints = set(self.retired_receipt_fingerprints)
@@ -168,7 +170,8 @@ class _WindowsReceiptBaseMethods(_WindowsPreparedSourceMethods):
             ):
                 raise ValueError("Windows Worker receipt retained replay is invalid")
             fingerprints.add(record.receipt.fingerprint)
-        return self._replay_type(
+        make_replay = cast(Callable[..., _ReplayT], self._replay_type)
+        return make_replay(
             last_issue_sequence=self.last_issue_sequence + len(records),
             retained_records=records,
             receipt_fingerprints=frozenset(fingerprints),

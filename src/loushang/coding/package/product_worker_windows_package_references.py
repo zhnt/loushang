@@ -14,9 +14,6 @@ from loushang.harness.package_product._windows_worker_references import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.resources.packages.plugin_lifecycle.windows_lease_registry import (
-    PackageWindowsRuntimeQuiescenceV1,
-)
 
 from .product_backup_types import (
     CodingWorkerBackupReferenceObservationV1,
@@ -26,12 +23,6 @@ from .product_worker_windows_desired_references import (
 )
 from .product_worker_windows_history_join import (
     CodingWindowsWorkerHistorySemanticJoinV1,
-)
-from .product_worker_windows_history_preparation import (
-    CodingWindowsWorkerHistoryPreparationV1,
-)
-from .product_worker_windows_history_sources import (
-    CodingWindowsWorkerHistorySemanticReadV1,
 )
 
 
@@ -54,19 +45,6 @@ class CodingWindowsWorkerPackageReferenceReviewV1(_WindowsPackageReferenceMethod
     repaired_runtime_leases: tuple[tuple[str, str, int], ...]
     worker_backup_observations: tuple[tuple[str, str], ...]
     review_digest: str
-
-    @classmethod
-    def from_guarded_read(
-        cls,
-        prepared: CodingWindowsWorkerHistoryPreparationV1,
-        semantic: CodingWindowsWorkerHistorySemanticReadV1,
-        *,
-        quiescence: PackageWindowsRuntimeQuiescenceV1,
-        backup_topology: CodingWorkerBackupReferenceObservationV1,
-    ) -> CodingWindowsWorkerPackageReferenceReviewV1:
-        return cls._from_guarded_history(
-            prepared, semantic, quiescence=quiescence, backup_topology=backup_topology
-        )
 
 
 def review_coding_windows_worker_package_references(

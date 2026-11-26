@@ -12,10 +12,14 @@ from dataclasses import asdict
 from hashlib import sha256
 from typing import TYPE_CHECKING, ClassVar, Protocol, Self, cast
 
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    RecordField,
+    RecordSchema,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
-from loushang.harness.worker.history._base_codec import _BaseWireMethods
+from loushang.harness.worker.history._base_codec import _BaseWireMethods, _unchanged
 from loushang.harness.worker.history._native_approval import _NativeDecision
 from loushang.harness.worker.history._windows_history_join import (
     _WindowsHistoryJoinMethods,
@@ -27,6 +31,10 @@ from loushang.harness.worker.history._windows_semantic_contracts import (
 )
 from loushang.harness.worker.history._windows_semantic_contracts import (
     _WindowsHistorySemanticFacts as _WindowsHistorySemanticFacts,
+)
+from loushang.harness.worker.history._windows_sources import (
+    WINDOWS_WORKER_BASE_FILES,
+    _WindowsHistorySourceSnapshotMethods,
 )
 
 if TYPE_CHECKING:
@@ -98,14 +106,37 @@ def windows_history_semantic_digest(
     return sha256(canonical_json_bytes(facts)).hexdigest()
 
 
+def _source_snapshot_schema(
+    record_type: type,
+    source_type: type[_WindowsHistorySourceSnapshotMethods],
+    *fields: RecordField,
+) -> RecordSchema:
+    return RecordSchema.for_dataclass(
+        record_type,
+        _unchanged,
+        RecordField(
+            "source_snapshot", decoder=lambda value: source_type.from_dict(value)
+        ),
+        *fields,
+    )
+
+
 class _WindowsHistoryPreparationMethods(_BaseWireMethods):
     __slots__ = ()
-    _source_snapshot_type: ClassVar[type[_SourceFacts]]
+    _wire_label = "Windows Worker history preparation"
+    _wire_lists = ()
+    _wire_invalid_bytes = _wire_invalid_fields = _wire_invalid_encoding = "is invalid"
+    _wire_errors = (TypeError, UnicodeError, ValueError)
+    _source_snapshot_type: ClassVar[type[_WindowsHistorySourceSnapshotMethods]]
     _semantic_read_type: ClassVar[type[_WindowsHistorySemanticFacts]]
     source_snapshot: _SourceFacts
     semantic_digest: str
     record_digest: str
     record_version: int = 1
+
+    @classmethod
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = _source_snapshot_schema(cls, cls._source_snapshot_type)
 
     def __post_init__(self) -> None:
         if (
@@ -137,7 +168,7 @@ class _WindowsHistoryPreparationMethods(_BaseWireMethods):
         return raw
 
     @classmethod
-    def _create_from_semantic_read(cls, semantic: _WindowsHistorySemanticFacts) -> Self:
+    def create(cls, semantic: _WindowsHistorySemanticFacts) -> Self:
         digest = windows_history_semantic_digest(
             semantic, expected_type=cls._semantic_read_type
         )
@@ -152,7 +183,7 @@ class _WindowsHistoryPreparationMethods(_BaseWireMethods):
             record_digest=sha256(canonical_json_bytes(unsigned)).hexdigest(),
         )
 
-    def _require_semantic_read(self, semantic: _WindowsHistorySemanticFacts) -> None:
+    def require_semantic_read(self, semantic: _WindowsHistorySemanticFacts) -> None:
         if (
             type(semantic) is not self._semantic_read_type
             or semantic.source_snapshot != self.source_snapshot
@@ -166,12 +197,16 @@ class _WindowsHistoryPreparationMethods(_BaseWireMethods):
 
 class _WindowsHistoryCheckpointMethods(_BaseWireMethods):
     __slots__ = ()
+    _wire_label = "Windows Worker history checkpoint"
+    _wire_lists = ()
+    _wire_invalid_bytes = _wire_invalid_fields = _wire_invalid_encoding = "is invalid"
+    _wire_errors = (TypeError, UnicodeError, ValueError)
     _join_type: ClassVar[type[_WindowsHistoryJoinMethods]]
-    _source_snapshot_type: ClassVar[type[_SourceFacts]]
+    _source_snapshot_type: ClassVar[type[_WindowsHistorySourceSnapshotMethods]]
     _package_reference_type: ClassVar[type[_WindowsPackageReferenceFacts]]
     _native_approval_type: ClassVar[type[_NativeDecision]]
     _backup_topology_prefix: ClassVar[str]
-    _base_names: ClassVar[tuple[str, ...]]
+    _base_names: ClassVar[tuple[str, ...]] = tuple(name for name, _ in WINDOWS_WORKER_BASE_FILES)
     source_snapshot: _SourceFacts
     preparation_digest: str
     package_reference_digest: str
@@ -188,6 +223,28 @@ class _WindowsHistoryCheckpointMethods(_BaseWireMethods):
     native_provisioning_attempt_ids: tuple[str, ...]
     record_digest: str
     record_version: int = 1
+
+    @classmethod
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = _source_snapshot_schema(
+            cls,
+            cls._source_snapshot_type,
+            RecordField(
+                "base_digests",
+                decoder=lambda value: tuple(tuple(item) for item in value),
+            ),
+            *(
+                RecordField(field, decoder=tuple)
+                for field in (
+                    "native_approval_record_digests",
+                    "native_approval_operation_ids",
+                    "opt_in_operation_ids",
+                    "receipt_fingerprints",
+                    "attempt_ids",
+                    "native_provisioning_attempt_ids",
+                )
+            ),
+        )
 
     def __post_init__(self) -> None:
         if (
@@ -391,14 +448,14 @@ class _WindowsHistoryCheckpointMethods(_BaseWireMethods):
         )
 
     @classmethod
-    def _from_guarded_history(
+    def from_guarded_read(
         cls,
         prepared: _WindowsHistoryPreparationMethods,
         semantic: _WindowsHistorySemanticFacts,
         package_review: _WindowsPackageReferenceFacts,
         native_approvals: tuple[_NativeDecision, ...],
     ) -> Self:
-        prepared._require_semantic_read(semantic)
+        prepared.require_semantic_read(semantic)
         joined = cls._join_type._from_prepared_history(prepared, semantic)
         return cls._from_guarded_bases(
             prepared, semantic, package_review, native_approvals, joined

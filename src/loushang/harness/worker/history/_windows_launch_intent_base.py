@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
-from typing import ClassVar, Self, cast
+from typing import ClassVar, Generic, Self, cast
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
@@ -18,6 +18,7 @@ from loushang.harness.worker.history._base_codec import (
 )
 from loushang.harness.worker.history._windows_prepared import (
     _record_tuple_field,
+    _ReplayT,
     _WindowsPreparedSourceMethods,
 )
 from loushang.harness.worker.history._windows_semantic_contracts import (
@@ -35,8 +36,9 @@ from loushang.harness.worker.history._windows_sources import (
 
 
 @dataclass(frozen=True, init=False, repr=False, eq=False)
-class _WindowsLaunchIntentBaseMethods(_WindowsPreparedSourceMethods):
+class _WindowsLaunchIntentBaseMethods(_WindowsPreparedSourceMethods, Generic[_ReplayT]):
     __slots__ = ()
+    _preparation_label = "launch-intent"
     _wire_label = "Windows Worker launch-intent semantic base"
     _wire_lists = ("intentAttemptIds", "retainedIntents")
     _wire_errors: ClassVar[tuple[type[Exception], ...]] = (
@@ -155,7 +157,7 @@ class _WindowsLaunchIntentBaseMethods(_WindowsPreparedSourceMethods):
             record_digest=sha256(canonical_json_bytes(unsigned)).hexdigest(),
         )
 
-    def _replay_retained(self, intents: tuple[_LaunchIntentFacts, ...]) -> object:
+    def replay(self, intents: tuple[_LaunchIntentFacts, ...]) -> _ReplayT:
         if type(intents) is not tuple:
             raise ValueError("Windows Worker launch-intent retained replay is invalid")
         retained = {item.attempt_id: item for item in self.retained_intents}
@@ -167,7 +169,8 @@ class _WindowsLaunchIntentBaseMethods(_WindowsPreparedSourceMethods):
                 )
             ids.add(intent.attempt_id)
             retained[intent.attempt_id] = intent
-        return self._replay_type(
+        make_replay = cast(Callable[..., _ReplayT], self._replay_type)
+        return make_replay(
             retained_intents=tuple(retained[key] for key in sorted(retained)),
             attempt_ids=frozenset(ids),
         )

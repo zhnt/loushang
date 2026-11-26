@@ -273,7 +273,7 @@ class _WindowsHistorySourceFileMethods:
         return {"name": self.name, "size": self.size, "sha256": self.sha256_digest}
 
     @classmethod
-    def _from_file_dict(cls, value: object) -> Self:
+    def from_dict(cls, value: object) -> Self:
         if type(value) is not dict or set(value) != {"name", "size", "sha256"}:
             raise ValueError("Windows Worker history source file is invalid")
         return cast(Callable[..., Self], cls)(
@@ -343,7 +343,7 @@ class _WindowsHistorySourceSnapshotMethods:
         return {**self._unsigned_dict(), "snapshotDigest": self.snapshot_digest}
 
     @classmethod
-    def _from_source_dict(cls, value: object) -> Self:
+    def from_dict(cls, value: object) -> Self:
         if (
             type(value) is not dict
             or set(value)
@@ -362,13 +362,13 @@ class _WindowsHistorySourceSnapshotMethods:
             store_id=value["storeId"],
             lease_owner_revision=value["leaseOwnerRevision"],
             files=tuple(
-                cls._source_file_type._from_file_dict(item) for item in value["files"]
+                cls._source_file_type.from_dict(item) for item in value["files"]
             ),
             snapshot_digest=value["snapshotDigest"],
         )
 
     @classmethod
-    def _from_files(
+    def create(
         cls,
         *,
         scope_id: str,
@@ -415,7 +415,7 @@ class _WindowsHistorySettlementMethods:
             raise ValueError("Windows Worker history settlement review is invalid")
 
     @classmethod
-    def _from_snapshot(
+    def create(
         cls, source_snapshot: _WindowsHistorySourceSnapshotMethods
     ) -> Self:
         return cast(Callable[..., Self], cls)(

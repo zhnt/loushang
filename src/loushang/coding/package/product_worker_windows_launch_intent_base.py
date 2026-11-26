@@ -7,7 +7,6 @@ substitute for native provisioning evidence, or delete a staged payload.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import cast
 
 from loushang.harness.worker.history._windows_launch_intent_base import (
     _WindowsLaunchIntentBaseMethods,
@@ -32,20 +31,14 @@ class CodingWindowsWorkerLaunchIntentReplayV1:
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerLaunchIntentSemanticBaseV1(_WindowsLaunchIntentBaseMethods):
+class CodingWindowsWorkerLaunchIntentSemanticBaseV1(
+    _WindowsLaunchIntentBaseMethods[CodingWindowsWorkerLaunchIntentReplayV1]
+):
     _preparation_type = CodingWindowsWorkerHistoryPreparationV1
-    _preparation_label = "launch-intent"
     _intent_type = CodingWindowsWorkerLaunchIntentV1
     _replay_type = CodingWindowsWorkerLaunchIntentReplayV1
 
     retained_intents: tuple[CodingWindowsWorkerLaunchIntentV1, ...]
-
-    def replay(
-        self, intents: tuple[CodingWindowsWorkerLaunchIntentV1, ...]
-    ) -> CodingWindowsWorkerLaunchIntentReplayV1:
-        return cast(
-            CodingWindowsWorkerLaunchIntentReplayV1, self._replay_retained(intents)
-        )
 
     _wire_errors = (
         CodingWindowsWorkerLaunchIntentError,

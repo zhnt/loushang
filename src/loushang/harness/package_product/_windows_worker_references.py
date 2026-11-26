@@ -253,7 +253,7 @@ class _WindowsDesiredReferenceMethods:
     ) -> Self:
         if type(prepared) is not cls._preparation_type:
             raise ValueError("Windows Worker Desired preparation is invalid")
-        prepared._require_semantic_read(semantic)
+        prepared.require_semantic_read(semantic)
         receipt_base = cls._receipt_base_type._from_prepared_history(prepared, semantic)
         return cls._from_captured_desired(semantic, receipt_base)
 
@@ -446,7 +446,7 @@ class _WindowsPackageReferenceMethods:
         )
 
     @classmethod
-    def _from_guarded_history(
+    def from_guarded_read(
         cls,
         prepared: _WindowsHistoryPreparationMethods,
         semantic: _WindowsProductHistorySemanticFacts,
@@ -454,7 +454,7 @@ class _WindowsPackageReferenceMethods:
         quiescence: PackageWindowsRuntimeQuiescenceV1,
         backup_topology: _WorkerBackupObservationFacts,
     ) -> Self:
-        prepared._require_semantic_read(semantic)
+        prepared.require_semantic_read(semantic)
         cls._require_reference_inputs(semantic, quiescence, backup_topology)
         desired = cls._desired_type._from_prepared_history(prepared, semantic)
         joined = cls._join_type._from_prepared_history(prepared, semantic)

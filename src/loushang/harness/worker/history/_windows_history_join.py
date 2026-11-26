@@ -288,7 +288,7 @@ class _WindowsHistoryJoinMethods(_WindowsPreparationBinding):
     ) -> Self:
         if type(prepared) is not cls._preparation_type:
             raise ValueError("Windows Worker history join preparation is invalid")
-        prepared._require_semantic_read(semantic)
+        prepared.require_semantic_read(semantic)
         source = semantic.source_snapshot
         recovery = semantic.offline_recovery
         observed = cls._observed_attempt_ids(recovery)

@@ -14,11 +14,6 @@ from loushang.harness.package_product._windows_worker_history import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    RecordField,
-    RecordSchema,
-)
-from loushang.harness.worker.history._base_codec import _unchanged
 from loushang.harness.worker.history._windows_checkpoint import (
     _WindowsHistoryCheckpointMethods,
 )
@@ -36,7 +31,6 @@ from .product_worker_windows_history_preparation import (
     _receipt_io,
 )
 from .product_worker_windows_history_sources import (
-    CodingWindowsWorkerHistorySemanticReadV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
     _capture_coding_windows_worker_semantics_under_gc_guard,
 )
@@ -48,14 +42,6 @@ from .product_worker_windows_package_references import (
 )
 
 _MAX_BYTES = WINDOWS_WORKER_HISTORY_CHECKPOINT_MAX_BYTES
-_BASE_NAMES = (
-    "optIn",
-    "receipt",
-    "supervisor",
-    "c5",
-    "launchIntent",
-    "nativeProvisioning",
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,11 +53,6 @@ class CodingWindowsWorkerHistoryCheckpointV1(_WindowsHistoryCheckpointMethods):
     _package_reference_type = CodingWindowsWorkerPackageReferenceReviewV1
     _native_approval_type = CodingWorkerNativeApprovalDecisionV1
     _backup_topology_prefix = "coding-product-backup-types:"
-    _base_names = _BASE_NAMES
-    _wire_label = "Windows Worker history checkpoint"
-    _wire_lists = ()
-    _wire_invalid_bytes = _wire_invalid_fields = _wire_invalid_encoding = "is invalid"
-    _wire_errors = (TypeError, UnicodeError, ValueError)
 
     @classmethod
     def _wire_maximum(cls) -> int:
@@ -94,38 +75,8 @@ class CodingWindowsWorkerHistoryCheckpointV1(_WindowsHistoryCheckpointMethods):
     record_digest: str
     record_version: int = 1
 
-    @classmethod
-    def from_guarded_read(
-        cls,
-        prepared: CodingWindowsWorkerHistoryPreparationV1,
-        semantic: CodingWindowsWorkerHistorySemanticReadV1,
-        package_review: CodingWindowsWorkerPackageReferenceReviewV1,
-        native_approvals: tuple[CodingWorkerNativeApprovalDecisionV1, ...],
-    ) -> CodingWindowsWorkerHistoryCheckpointV1:
-        return cls._from_guarded_history(
-            prepared, semantic, package_review, native_approvals
-        )
 
-
-CodingWindowsWorkerHistoryCheckpointV1._wire_schema = RecordSchema.for_dataclass(
-    CodingWindowsWorkerHistoryCheckpointV1,
-    _unchanged,
-    RecordField(
-        "source_snapshot",
-        decoder=lambda value: CodingWindowsWorkerHistorySourceSnapshotV1.from_dict(
-            value
-        ),
-    ),
-    RecordField(
-        "base_digests", decoder=lambda value: tuple(tuple(item) for item in value)
-    ),
-    RecordField("native_approval_record_digests", decoder=tuple),
-    RecordField("native_approval_operation_ids", decoder=tuple),
-    RecordField("opt_in_operation_ids", decoder=tuple),
-    RecordField("receipt_fingerprints", decoder=tuple),
-    RecordField("attempt_ids", decoder=tuple),
-    RecordField("native_provisioning_attempt_ids", decoder=tuple),
-)
+CodingWindowsWorkerHistoryCheckpointV1._bind_record_schema()
 
 
 _HISTORY_COMMANDS = WindowsProductWorkerHistoryCommands(

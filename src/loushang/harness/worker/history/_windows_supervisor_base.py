@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
-from typing import ClassVar, Self, cast
+from typing import ClassVar, Generic, Self, cast
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
@@ -15,6 +15,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 )
 from loushang.harness.worker.history._windows_prepared import (
     _record_tuple_field,
+    _ReplayT,
     _WindowsPreparedSourceMethods,
 )
 from loushang.harness.worker.history._windows_semantic_contracts import (
@@ -31,8 +32,9 @@ from loushang.harness.worker.journal import (
 
 
 @dataclass(frozen=True, init=False, repr=False, eq=False)
-class _WindowsSupervisorBaseMethods(_WindowsPreparedSourceMethods):
+class _WindowsSupervisorBaseMethods(_WindowsPreparedSourceMethods, Generic[_ReplayT]):
     __slots__ = ()
+    _preparation_label = "Supervisor"
     _wire_label = "Windows Worker Supervisor semantic base"
     _wire_lists = ("latestAttempts", "retiredAttemptIds")
     _wire_errors = (TypeError, UnicodeError, ValueError)
@@ -135,7 +137,7 @@ class _WindowsSupervisorBaseMethods(_WindowsPreparedSourceMethods):
             record_digest=sha256(canonical_json_bytes(unsigned)).hexdigest(),
         )
 
-    def _replay_retained(self, records: tuple[WorkerAttemptRecordV1, ...]) -> object:
+    def replay(self, records: tuple[WorkerAttemptRecordV1, ...]) -> _ReplayT:
         if type(records) is not tuple:
             raise ValueError("Windows Worker Supervisor retained replay is invalid")
         latest = {item.attempt_id: item for item in self.latest_attempts}
@@ -195,7 +197,8 @@ class _WindowsSupervisorBaseMethods(_WindowsPreparedSourceMethods):
                 raise ValueError("Windows Worker Supervisor retained replay is invalid")
             latest[item.attempt_id] = item
             by_key[item.supervisor_key] = item
-        return self._replay_type(
+        make_replay = cast(Callable[..., _ReplayT], self._replay_type)
+        return make_replay(
             last_revision=self.cutoff_revision + len(records),
             latest_attempts=tuple(latest[key] for key in sorted(latest)),
             attempt_ids=frozenset(retired),

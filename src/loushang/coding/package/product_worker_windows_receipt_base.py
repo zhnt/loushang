@@ -7,7 +7,6 @@ Product cutover, replace the receipt journal, or authorize source deletion.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import cast
 
 from loushang.harness.worker.history._windows_receipt_base import (
     _WindowsReceiptBaseMethods,
@@ -35,9 +34,10 @@ class CodingWindowsWorkerReceiptReplayV1:
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerReceiptSemanticBaseV1(_WindowsReceiptBaseMethods):
+class CodingWindowsWorkerReceiptSemanticBaseV1(
+    _WindowsReceiptBaseMethods[CodingWindowsWorkerReceiptReplayV1]
+):
     _preparation_type = CodingWindowsWorkerHistoryPreparationV1
-    _preparation_label = "receipt"
     _decision_type = CodingWorkerOptInDecisionV1
     _record_type = CodingWorkerReceiptRecordV1
     _replay_type = CodingWindowsWorkerReceiptReplayV1
@@ -45,11 +45,6 @@ class CodingWindowsWorkerReceiptSemanticBaseV1(_WindowsReceiptBaseMethods):
     _session_scope_id = staticmethod(coding_worker_session_scope_id)
     _product_id = "coding"
     _native_platform = "windows-amd64"
-
-    def replay(
-        self, records: tuple[CodingWorkerReceiptRecordV1, ...]
-    ) -> CodingWindowsWorkerReceiptReplayV1:
-        return cast(CodingWindowsWorkerReceiptReplayV1, self._replay_retained(records))
 
 
 __all__ = [

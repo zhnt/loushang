@@ -195,7 +195,7 @@ def capture_windows_product_worker_sources_under_guard(
             if not os.path.samestat(os.fstat(root), product.state_root.lstat()):
                 raise ValueError("Windows Worker history root changed")
     product.assert_root_gc_authority_current()
-    return snapshot_type._from_files(
+    return snapshot_type.create(
         scope_id=product.policy.project_scope_id,
         store_id=store_id,
         lease_owner_revision=lease_owner_revision,
@@ -581,10 +581,10 @@ class WindowsProductWorkerHistoryCommands(
                 gc_snapshot=gc_snapshot,
                 allow_preparation_stage=staged is not None,
             )()
-            prepared = self.preparation_type._create_from_semantic_read(semantic)
+            prepared = self.preparation_type.create(semantic)
             for existing in (published, staged):
                 if existing is not None:
-                    self.preparation_type.from_bytes(existing)._require_semantic_read(semantic)
+                    self.preparation_type.from_bytes(existing).require_semantic_read(semantic)
             if staged is not None:
                 self.io.write_private_receipt(
                     path, staged, maximum_bytes=self.preparation_type._wire_maximum()
@@ -622,9 +622,9 @@ class WindowsProductWorkerHistoryCommands(
             allow_checkpoint_stage=allow_checkpoint_stage,
             allow_base_stage=allow_base_stage,
         )()
-        prepared = self.preparation_type._create_from_semantic_read(semantic)
+        prepared = self.preparation_type.create(semantic)
         backup_topology = self.observe_backup(product, attempt_id="0" * 32)
-        review = self.reference_type._from_guarded_history(
+        review = self.reference_type.from_guarded_read(
             prepared,
             semantic,
             quiescence=quiescence,
@@ -676,7 +676,7 @@ class WindowsProductWorkerHistoryCommands(
                 product.state_root / "worker-native-release-approvals.jsonl",
                 scope_id=product.policy.project_scope_id,
             ).history_read_only(directory_fd=root)
-        return self.checkpoint_type._from_guarded_history(
+        return self.checkpoint_type.from_guarded_read(
             prepared, semantic, review, native_approvals
         )
 

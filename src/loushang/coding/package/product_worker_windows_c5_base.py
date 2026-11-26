@@ -7,7 +7,6 @@ journal, or authorize source deletion.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import cast
 
 from loushang.harness.worker.activation_state_journal import (
     _StateRecord,
@@ -32,16 +31,12 @@ class CodingWindowsWorkerC5ReplayV1:
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerC5SemanticBaseV1(_WindowsC5BaseMethods):
+class CodingWindowsWorkerC5SemanticBaseV1(
+    _WindowsC5BaseMethods[CodingWindowsWorkerC5ReplayV1]
+):
     _preparation_type = CodingWindowsWorkerHistoryPreparationV1
-    _preparation_label = "C5"
     _replay_type = CodingWindowsWorkerC5ReplayV1
     _retained_attempt_type = CodingProductWorkerRetainedAttemptV1
-
-    def replay(
-        self, records: tuple[_StateRecord, ...]
-    ) -> CodingWindowsWorkerC5ReplayV1:
-        return cast(CodingWindowsWorkerC5ReplayV1, self._replay_retained(records))
 
 
 __all__ = ["CodingWindowsWorkerC5ReplayV1", "CodingWindowsWorkerC5SemanticBaseV1"]

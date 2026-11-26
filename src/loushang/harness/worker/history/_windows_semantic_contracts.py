@@ -206,6 +206,6 @@ class _WindowsHistorySemanticFacts(Protocol):
 
 
 class _WindowsPreparationFacts(Protocol):
-    def _require_semantic_read(
+    def require_semantic_read(
         self, semantic: _WindowsHistorySemanticFacts
     ) -> None: ...
