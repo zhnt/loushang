@@ -9,85 +9,41 @@ from pathlib import Path
 from typing import Literal
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.config.agent import SettingsManager as SettingsManager
+from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_local_migration import (
     adopt_legacy_local_data,
     replay_posix_legacy_product_cutover,
 )
 from loushang.harness.package_product._legacy_runtime import FencedRuntimeOpenKwargs
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner as PackageProductPosixFencedRuntimeOwner,
-)
 
-from ..control.settings_store import open_coding_workspace_settings
-from .epoch_layout import (
-    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
-)
 from .legacy_builtin_acceptance import read_coding_first_b_builtin_only_acceptance
 from .legacy_builtin_adoption import adopt_coding_first_b_builtin_only
-from .legacy_data_trust import (
-    LEGACY_LOCAL_DATA_TRUST_CLASSES as LEGACY_LOCAL_DATA_TRUST_CLASSES,
-)
-from .legacy_data_trust import (
-    trust_class_for_legacy_data_resource as trust_class_for_legacy_data_resource,
-)
+from .legacy_data_trust import LEGACY_LOCAL_DATA_TRUST_CLASSES
 from .legacy_disabled_acceptance import read_coding_first_b_disabled_only_acceptance
 from .legacy_installation_inventory import _legacy_inventory_query
-from .legacy_installation_inventory import (
-    read_coding_legacy_installation_inventory as read_coding_legacy_installation_inventory,
-)
 from .legacy_local_acceptance import (
     CodingLegacyLocalAcceptanceV1,
+    accept_coding_legacy_installed_local_review,
+    reopen_coding_legacy_installed_local_acceptance,
 )
-from .legacy_local_acceptance import (
-    accept_coding_legacy_installed_local_review as accept_coding_legacy_installed_local_review,
+from .legacy_local_adoption_read import (
+    _legacy_local_adoption_binding,
+    coding_legacy_local_data_adoption_settled,
 )
-from .legacy_local_acceptance import (
-    reopen_coding_legacy_installed_local_acceptance as reopen_coding_legacy_installed_local_acceptance,
-)
-from .legacy_local_adoption_read import coding_legacy_local_data_adoption_settled
-from .legacy_local_binding_owner import (
-    bind_coding_accepted_legacy_local_source as bind_coding_accepted_legacy_local_source,
-)
+from .legacy_local_binding_owner import bind_coding_accepted_legacy_local_source
 from .legacy_local_installation import (
-    _INSTALL_POLICY,
     CodingLegacyLocalEnablementReceiptV1,
     CodingLegacyLocalInstallReceiptV1,
 )
-from .legacy_local_installation import (
-    enable_coding_accepted_legacy_local_data_plugin as enable_coding_accepted_legacy_local_data_plugin,
-)
-from .legacy_local_installation import (
-    install_coding_accepted_legacy_local_plugin as install_coding_accepted_legacy_local_plugin,
-)
-from .legacy_removed_acceptance import (
-    read_coding_first_b_removed_local_acceptance as read_coding_first_b_removed_local_acceptance,
-)
-from .legacy_removed_adoption import (
-    adopt_coding_first_b_removed_local as adopt_coding_first_b_removed_local,
-)
-from .legacy_review import _reviewed_local_builtin_choices
-from .legacy_skill_cutover_admission import (
-    require_coding_fenced_single_legacy_data as require_coding_fenced_single_legacy_data,
-)
-from .legacy_skill_cutover_admission import (
-    require_coding_fenced_single_legacy_skill_snapshot as require_coding_fenced_single_legacy_skill_snapshot,
-)
-from .legacy_source_consumption import (
-    consume_coding_accepted_legacy_local_source as consume_coding_accepted_legacy_local_source,
-)
+from .legacy_removed_acceptance import read_coding_first_b_removed_local_acceptance
+from .legacy_removed_adoption import adopt_coding_first_b_removed_local
+from .legacy_skill_cutover_admission import require_coding_fenced_single_legacy_data
+from .legacy_source_consumption import consume_coding_accepted_legacy_local_source
 from .product_runtime import (
-    _CODING_BUILTIN_BOOTSTRAP_POLICY as _CODING_BUILTIN_BOOTSTRAP_POLICY,
-)
-from .product_runtime import (
-    CODING_PACKAGE_PRODUCT_POLICY_REVISION as CODING_PACKAGE_PRODUCT_POLICY_REVISION,
-)
-from .product_runtime import (
+    CODING_PACKAGE_PRODUCT_POLICY_REVISION,
     bootstrap_coding_accepted_disabled_only_product_plugins,
     bootstrap_coding_builtin_product_plugins,
-)
-from .product_runtime import (
-    open_coding_fenced_product_application_owner as open_coding_fenced_product_application_owner,
+    open_coding_fenced_product_application_owner,
 )
 
 _REMOVAL_LABEL = "Coding removed builtin Product"
@@ -141,7 +97,7 @@ def adopt_coding_legacy_local_data_review(
 ) -> CodingLegacyLocalDataAdoptionV1:
     """Finish one type-selected, reviewed local data Resource adoption."""
 
-    open_settings = partial(open_coding_workspace_settings, workspace)
+    binding = _legacy_local_adoption_binding(lifecycle, workspace, plugin_id)
     open_application = partial(
         open_coding_fenced_product_application_owner,
         lifecycle,
@@ -151,20 +107,13 @@ def adopt_coding_legacy_local_data_review(
     )
 
     acceptance, installation, enablement = adopt_legacy_local_data(
-        resolve_roots=lambda: resolve_coding_package_epoch_layout(lifecycle).fenced_runtime_open_kwargs(),
+        binding,
         replay_prior_choices=partial(
-            replay_coding_posix_legacy_product_cutover, lifecycle, open_settings,
+            replay_coding_posix_legacy_product_cutover, lifecycle, binding.open_settings,
             workspace=workspace, runtime_version=runtime_version,
             runtime_protocol_epoch=runtime_protocol_epoch, before_local_adoption=True,
         ),
         open_application=open_application,
-        open_settings=open_settings,
-        read_acceptance=partial(
-            reopen_coding_legacy_installed_local_acceptance,
-            lifecycle,
-            plugin_id=plugin_id,
-            policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
-        ),
         accept_review=partial(
             accept_coding_legacy_installed_local_review,
             lifecycle,
@@ -179,11 +128,6 @@ def adopt_coding_legacy_local_data_review(
             plugin_id=plugin_id,
             resource_kind=resource_kind,
         ),
-        require_frozen_source=partial(
-            require_coding_fenced_single_legacy_skill_snapshot,
-            lifecycle,
-            plugin_id=plugin_id,
-        ),
         consume_source=partial(consume_coding_accepted_legacy_local_source, lifecycle),
         bind_source=partial(
             bind_coding_accepted_legacy_local_source,
@@ -191,17 +135,10 @@ def adopt_coding_legacy_local_data_review(
             plugin_id=plugin_id,
             policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
         ),
-        plugin_id=plugin_id,
         accepted_review_id=accepted_review_id,
         resource_kind=resource_kind,
         trust_classes=LEGACY_LOCAL_DATA_TRUST_CLASSES,
         product_label="Coding",
-        install_policy=_INSTALL_POLICY,
-        read_scope_id=lambda: lifecycle.scope_id,
-        reviewed_choices=lambda accepted: _reviewed_local_builtin_choices(
-            accepted.review
-        ),
-        bootstrap_policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
         removal_label=_REMOVAL_LABEL,
     )
     return CodingLegacyLocalSkillAdoptionV1(
