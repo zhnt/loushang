@@ -1099,130 +1099,160 @@ def _bound_product_history_write(
     product.assert_root_gc_authority_current()
 
 
-def prepare_product_history_cutover(
-    bindings: HistoryProofBindings[ReviewT],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    prepared_type: type[_PreparedT],
-    error_type: type[Exception],
-    first_retained_generations: tuple[int, ...],
-) -> _PreparedT:
-    with _product_history_write_guard(product) as (_, quiet):
+@dataclass(frozen=True, slots=True)
+class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
+    """Run the existing V1-to-V2 operations inside native Product custody."""
+
+    product_id: str
+    product_label: str
+    bindings_for_product: Callable[[], HistoryProofBindings[ReviewT]]
+    prepared_type: type[_PreparedT]
+    preflight_error_type: type[Exception]
+
+    def _require_product(
+        self,
+        product: PosixLocalWheelProductSessionOwner,
+        message: str,
+        *,
+        linux_only: bool = False,
+    ) -> None:
+        if not is_exact_posix_worker_history_product(
+            product, product_id=self.product_id, linux_only=linux_only
+        ):
+            raise ValueError(f"{self.product_label} Worker V2 {message}")
+
+    def _capture_under_guard(
+        self,
+        bindings: HistoryProofBindings[ReviewT],
+        product: PosixLocalWheelProductSessionOwner,
+        first_retained_generations: tuple[int, ...],
+        quiet: PackageEpochRuntimeQuiescenceV1,
+    ) -> _PreparedT:
         return prepare_history_cutover_under_guard(
             bindings,
             product,
-            prepared_type=prepared_type,
-            error_type=error_type,
+            prepared_type=self.prepared_type,
+            error_type=self.preflight_error_type,
             first_retained_generations=first_retained_generations,
             active_runtime_lease_ids=quiet.active_runtime_lease_ids,
             gc_snapshot=product.gc_gate.snapshot(),
         )
 
-
-def stage_product_history_preparation(
-    bindings: HistoryProofBindings[ReviewT],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    prepared_type: type[_PreparedT],
-    error_type: type[Exception],
-    first_retained_generations: tuple[int, ...],
-) -> _PreparationIntentMethods:
-    with _product_history_write_guard(product) as (_, quiet):
-        prepared = prepare_history_cutover_under_guard(
-            bindings,
-            product,
-            prepared_type=prepared_type,
-            error_type=error_type,
-            first_retained_generations=first_retained_generations,
-            active_runtime_lease_ids=quiet.active_runtime_lease_ids,
-            gc_snapshot=product.gc_gate.snapshot(),
-        )
-        with _bound_product_history_write(product, PREPARATION_INTENT_NAME) as rooted:
-            return bindings.preparation().stage(rooted, prepared=prepared)
-
-
-def rollback_product_history_preparation(
-    bindings: HistoryProofBindings[ReviewT],
-    product: PosixLocalWheelProductSessionOwner,
-) -> bool:
-    with _product_history_write_guard(product):
-        with _bound_product_history_write(product, PREPARATION_INTENT_NAME) as rooted:
-            return bindings.preparation().rollback(rooted)
-
-
-def commit_product_history_owner(
-    bindings: HistoryProofBindings[ReviewT],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    publication: HistoryPublication,
-    prepared_type: type[_PreparedT],
-    preflight_error_type: type[Exception],
-    commit_error_type: type[RuntimeError],
-    first_retained_generations: tuple[int, ...],
-) -> _IndexMethods:
-    with _product_history_write_guard(product) as (_, quiet):
-        with _bound_product_history_write(product, PREPARATION_INTENT_NAME) as rooted:
-            prepared = _read_preparation(bindings, rooted)
-            if prepared is None:
-                raise commit_error_type("coding_worker_v2_preparation_absent")
-            cutoffs = tuple(
-                stream.first_retained_generation for stream in prepared.streams
+    def prepare(
+        self,
+        product: PosixLocalWheelProductSessionOwner,
+        *,
+        first_retained_generations: tuple[int, ...],
+    ) -> _PreparedT:
+        self._require_product(product, "preflight requires its Product and cutoffs")
+        bindings = self.bindings_for_product()
+        with _product_history_write_guard(product) as (_, quiet):
+            return self._capture_under_guard(
+                bindings, product, first_retained_generations, quiet
             )
-            if cutoffs != first_retained_generations:
-                raise commit_error_type("coding_worker_v2_cutoffs_changed")
-            if publication.owner_bytes(rooted) is None:
-                current = prepare_history_cutover_under_guard(
-                    bindings,
-                    product,
-                    prepared_type=prepared_type,
-                    error_type=preflight_error_type,
-                    first_retained_generations=first_retained_generations,
-                    active_runtime_lease_ids=quiet.active_runtime_lease_ids,
-                    gc_snapshot=product.gc_gate.snapshot(),
+
+    def stage(
+        self,
+        product: PosixLocalWheelProductSessionOwner,
+        *,
+        first_retained_generations: tuple[int, ...],
+    ) -> _PreparationIntentMethods:
+        self._require_product(product, "staging requires its Product")
+        bindings = self.bindings_for_product()
+        with _product_history_write_guard(product) as (_, quiet):
+            prepared = self._capture_under_guard(
+                bindings, product, first_retained_generations, quiet
+            )
+            with _bound_product_history_write(
+                product, PREPARATION_INTENT_NAME
+            ) as rooted:
+                return bindings.preparation().stage(rooted, prepared=prepared)
+
+    def rollback(self, product: PosixLocalWheelProductSessionOwner) -> bool:
+        self._require_product(product, "rollback requires its Product")
+        bindings = self.bindings_for_product()
+        with _product_history_write_guard(product):
+            with _bound_product_history_write(
+                product, PREPARATION_INTENT_NAME
+            ) as rooted:
+                return bindings.preparation().rollback(rooted)
+
+    def commit(
+        self,
+        product: PosixLocalWheelProductSessionOwner,
+        *,
+        publication: HistoryPublication,
+        error_type: type[RuntimeError],
+        first_retained_generations: tuple[int, ...],
+    ) -> _IndexMethods:
+        message = "owner commit requires its Product and cutoffs"
+        self._require_product(product, message)
+        if not valid_history_cutoffs(first_retained_generations):
+            raise ValueError(f"{self.product_label} Worker V2 {message}")
+        bindings = self.bindings_for_product()
+        with _product_history_write_guard(product) as (_, quiet):
+            with _bound_product_history_write(
+                product, PREPARATION_INTENT_NAME
+            ) as rooted:
+                prepared = _read_preparation(bindings, rooted)
+                if prepared is None:
+                    raise error_type("coding_worker_v2_preparation_absent")
+                cutoffs = tuple(
+                    stream.first_retained_generation for stream in prepared.streams
                 )
-                if current != prepared:
-                    raise commit_error_type("coding_worker_v2_preparation_stale")
-            return publication.commit_under_guard(
-                rooted,
-                prepared=prepared,
-                error_type=commit_error_type,
+                if cutoffs != first_retained_generations:
+                    raise error_type("coding_worker_v2_cutoffs_changed")
+                if publication.owner_bytes(rooted) is None:
+                    current = self._capture_under_guard(
+                        bindings, product, first_retained_generations, quiet
+                    )
+                    if current != prepared:
+                        raise error_type("coding_worker_v2_preparation_stale")
+                return publication.commit_under_guard(
+                    rooted, prepared=prepared, error_type=error_type
+                )
+
+    def retire(
+        self,
+        product: PosixLocalWheelProductSessionOwner,
+        *,
+        publication: HistoryPublication,
+        error_type: type[RuntimeError],
+    ) -> bool:
+        self._require_product(
+            product, "retirement requires its Linux Product", linux_only=True
+        )
+        with _product_history_write_guard(product, offline_error=error_type):
+            with _bound_product_history_write(product, DELETION_LEDGER_NAME) as rooted:
+                return publication.retire_under_guard(rooted, error_type=error_type)
+
+    def seal(
+        self,
+        product: PosixLocalWheelProductSessionOwner,
+        *,
+        error_type: type[RuntimeError],
+    ) -> tuple[int, ...]:
+        self._require_product(
+            product, "sealing requires its Linux Product", linux_only=True
+        )
+        bindings = self.bindings_for_product()
+        with _product_history_write_guard(product, offline_error=error_type):
+            product.assert_root_gc_authority_current()
+            checkpoints = _read_checkpoints(bindings, product)
+            snapshot = None if not checkpoints else checkpoints[-1].stream_snapshots[4]
+            empty = bool(
+                snapshot is not None
+                and snapshot.stem == "worker-supervisor"
+                and snapshot.total_revision == 0
+                and snapshot.active_generation == 0
+                and snapshot.segment_byte_counts == (0,)
+                and snapshot.segment_digests == (sha256(b"").hexdigest(),)
             )
-
-
-def retire_product_history(
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    publication: HistoryPublication,
-    error_type: type[RuntimeError],
-) -> bool:
-    with _product_history_write_guard(product, offline_error=error_type):
-        with _bound_product_history_write(product, DELETION_LEDGER_NAME) as rooted:
-            return publication.retire_under_guard(rooted, error_type=error_type)
-
-
-def seal_product_history_v1(
-    bindings: HistoryProofBindings[ReviewT],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    error_type: type[RuntimeError],
-) -> tuple[int, ...]:
-    with _product_history_write_guard(product, offline_error=error_type):
-        product.assert_root_gc_authority_current()
-        checkpoints = _read_checkpoints(bindings, product)
-        snapshot = None if not checkpoints else checkpoints[-1].stream_snapshots[4]
-        empty = bool(
-            snapshot is not None
-            and snapshot.stem == "worker-supervisor"
-            and snapshot.total_revision == 0
-            and snapshot.active_generation == 0
-            and snapshot.segment_byte_counts == (0,)
-            and snapshot.segment_digests == (sha256(b"").hexdigest(),)
-        )
-        return HistoryPublication.seal_v1(
-            bindings.access(product),
-            empty_supervisor_checkpointed=empty,
-            error_type=error_type,
-        )
+            return HistoryPublication.seal_v1(
+                bindings.access(product),
+                empty_supervisor_checkpointed=empty,
+                error_type=error_type,
+            )
 
 
 def read_product_worker_history_checkpoints(

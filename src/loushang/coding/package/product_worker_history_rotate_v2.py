@@ -6,17 +6,11 @@ checkpoint and cutover preflight still decide whether any source may retire.
 
 from __future__ import annotations
 
-from loushang.harness.package_product._linux_worker_history import (
-    seal_product_history_v1,
-)
-from loushang.harness.package_product._worker_history_access import (
-    is_exact_posix_worker_history_product,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
 
-from .product_worker_history_retention import _history_proof_bindings
+from .product_worker_history_preflight_v2 import _PRODUCT_HISTORY_CUTOVER
 
 
 class CodingWorkerV2SealError(RuntimeError):
@@ -30,15 +24,7 @@ def seal_coding_product_worker_v1_history_for_v2(
 ) -> tuple[int, ...]:
     """Seal five V1 streams and return their minimal first-retained cutoffs."""
 
-    if not is_exact_posix_worker_history_product(
-        product, product_id="coding", linux_only=True
-    ):
-        raise ValueError("Coding Worker V2 sealing requires its Linux Product")
-    return seal_product_history_v1(
-        _history_proof_bindings(),
-        product,
-        error_type=CodingWorkerV2SealError,
-    )
+    return _PRODUCT_HISTORY_CUTOVER.seal(product, error_type=CodingWorkerV2SealError)
 
 
 __all__ = [
