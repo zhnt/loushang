@@ -7,13 +7,12 @@ component's Windows implementation, not a configurable phase graph.
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
-from loushang.harness.journal._record_sequence import scan_numbered_revisions
+from loushang.harness.journal._record_sequence import read_numbered_records
 from loushang.harness.journal.codec import decode_json_record
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
 from loushang.harness.resources.packages._private_receipts_windows import (
@@ -118,7 +117,6 @@ class WindowsPrivateDeletionTransaction(Generic[_TargetT, _EventT]):
     _label: ClassVar[str]
     _owner_id: ClassVar[str]
     _event_prefix: ClassVar[str]
-    _event_name: ClassVar[re.Pattern[str]]
     _max_event_bytes: ClassVar[int]
     _max_events: ClassVar[int]
     _receipt_io: ClassVar[WindowsPrivateReceiptIO]
@@ -474,28 +472,19 @@ class WindowsPrivateDeletionTransaction(Generic[_TargetT, _EventT]):
         self,
     ) -> tuple[tuple[_EventT, ...], int | None]:
         self._require_active()
-        published_count, staged_revision = scan_numbered_revisions(
+
+        events, staged_revision = read_numbered_records(
             windows_listdir_at(self.state_fd),
             prefix=self._event_prefix,
-            pattern=self._event_name,
             max_records=self._max_events,
-            unexpected_member=f"{self._label} deletion member is unexpected",
-            invalid_revision=f"{self._label} deletion revision is invalid",
-            invalid_sequence=f"{self._label} deletion event sequence is invalid",
-        )
-        events: list[_EventT] = []
-        for revision in range(1, published_count + 1):
-            raw = self._receipt_io.read_private_receipt(
+            label=f"{self._label} deletion",
+            read_record=lambda revision: self._receipt_io.read_private_receipt(
                 self._event_path(revision), maximum_bytes=self._max_event_bytes
-            )
-            if raw is None:
-                raise ValueError(f"{self._label} deletion event disappeared")
-            event = self._decode_event(raw)
-            if event.revision != revision:
-                raise ValueError(f"{self._label} deletion revision changed")
-            events.append(event)
-        self._validate_sequence(tuple(events))
-        return tuple(events), staged_revision
+            ),
+            decode_record=self._decode_event,
+        )
+        self._validate_sequence(events)
+        return events, staged_revision
 
     def _event_path(self, revision: int) -> Path:
         return self.state_root / f"{self._event_prefix}{revision:08d}.json"
@@ -549,10 +538,22 @@ def decode_windows_deletion_event(
     return event
 
 
+_HistoryEventT_co = TypeVar("_HistoryEventT_co", covariant=True)
+_HistoryEventT = TypeVar("_HistoryEventT")
+
+
+class _DeletionHistoryView(Protocol[_HistoryEventT_co]):
+    def events(self) -> tuple[_HistoryEventT_co, ...]: ...
+    def _close(self) -> None: ...
+
+
 def read_windows_deletion_history(
-    transaction: WindowsPrivateDeletionTransaction[_TargetT, _EventT],
-) -> tuple[_EventT, ...]:
-    """Read a temporary history view and close it before releasing its caller's fence."""
+    construct: Callable[[Path, int], _DeletionHistoryView[_HistoryEventT]],
+    state_root: Path,
+    state_fd: int,
+) -> tuple[_HistoryEventT, ...]:
+    """Read and close a history view inside the caller's borrowed descriptor."""
+    transaction = construct(state_root, state_fd)
     try:
         return transaction.events()
     finally:

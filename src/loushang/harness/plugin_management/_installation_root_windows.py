@@ -30,6 +30,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     prepare_windows_product_private_directory_chain,
 )
 
+from ._private_data_deletion_windows import read_windows_deletion_history
 from ._private_data_records import private_data_root_path_digest
 from .private_data_deletion import (
     PluginPrivateDataDeletionEventV1,
@@ -82,9 +83,16 @@ def read_windows_private_target(
     absent: Callable[[Path], _TargetT],
     changed: str,
     expected_target_id: str | None = None,
+    absent_changed: str | None = None,
+    recheck_absent: bool = False,
 ) -> _TargetT:
     """Observe a bound target and recheck the lineage before returning it."""
     expected = observe_root()
+    if expected is None and absent_changed is not None:
+        _require_absent_root(root, absent_changed)
+        if recheck_absent and observe_root() is not None:
+            raise ValueError(absent_changed)
+        return absent(root)
     target = absent(root) if expected is None else capture(root, expected_root=expected)
     if expected_target_id is not None and target.target_id != expected_target_id:
         raise ValueError(changed)
@@ -93,32 +101,12 @@ def read_windows_private_target(
     return target
 
 
-def read_windows_deletion_target(
-    root: Path,
-    *,
-    observe_root: Callable[[], tuple[int, int] | None],
-    capture: _CaptureTarget[_TargetT],
-    absent: Callable[[Path], _TargetT],
-    recheck_absent: bool,
-    changed: str,
-    absent_changed: str,
-) -> _TargetT:
-    """Recheck the native deletion target, including a pending generation."""
-    expected = observe_root()
-    if expected is None:
-        try:
-            root.lstat()
-        except FileNotFoundError:
-            pass
-        else:
-            raise ValueError(absent_changed)
-        if recheck_absent and observe_root() is not None:
-            raise ValueError(absent_changed)
-        return absent(root)
-    target = capture(root, expected_root=expected)
-    if observe_root() != expected:
-        raise ValueError(changed)
-    return target
+def _require_absent_root(root: Path, changed: str) -> None:
+    try:
+        root.lstat()
+    except FileNotFoundError:
+        return
+    raise ValueError(changed)
 
 
 def require_unchanged_windows_target(
@@ -132,11 +120,8 @@ def require_unchanged_windows_target(
     if target.root_path_digest != private_data_root_path_digest(root):
         raise ValueError(changed)
     if target.root_identity is None:
-        try:
-            root.lstat()
-        except FileNotFoundError:
-            return
-        raise ValueError(changed)
+        _require_absent_root(root, changed)
+        return
     if capture(root, expected_root=target.root_identity[:2]) != target:
         raise ValueError(changed)
 
@@ -181,12 +166,9 @@ class _WindowsInstallationRootLineage(Generic[G]):
             generation.predecessor_receipt_id,
         )
         if generation.intent is None:
-            try:
-                installation_root.lstat()
-            except FileNotFoundError:
-                pass
-            else:
-                raise ValueError(f"{self.label} private-data root is unclaimed")
+            _require_absent_root(
+                installation_root, f"{self.label} private-data root is unclaimed"
+            )
             self._write_or_match_receipt(generation.intent_path, intent)
         if generation.receipt is None:
             prepare_windows_product_private_directory_chain(
@@ -476,11 +458,7 @@ class _WindowsInstallationRootLineage(Generic[G]):
         with private_windows_directory(
             state_root, revalidate_on_success=True
         ) as descriptor:
-            transaction = transaction_type(state_root, descriptor)
-            try:
-                return transaction.events()
-            finally:
-                transaction._close()
+            return read_windows_deletion_history(transaction_type, state_root, descriptor)
 
     def _require_no_future_generations(
         self, state_root: Path, installation_root: Path, current_number: int

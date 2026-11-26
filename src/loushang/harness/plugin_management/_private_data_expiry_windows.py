@@ -6,13 +6,12 @@ Journal/receipts and native Archive/Tree IO remain their original authorities.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import ClassVar, Generic, Literal, Protocol, Self, TypeVar
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
-from loushang.harness.journal._record_sequence import scan_numbered_revisions
+from loushang.harness.journal._record_sequence import read_numbered_records
 from loushang.harness.journal.codec import decode_json_record
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
 from loushang.harness.resources.packages._private_receipts_windows import (
@@ -261,7 +260,6 @@ class WindowsPrivateExpiryTransaction(
         return self.advance(started, "renamed")
 
     _event_prefix: ClassVar[str]
-    _event_name: ClassVar[re.Pattern[str]]
     _max_events: ClassVar[int]
     _max_event_bytes: ClassVar[int]
     _event_factory: type[_EventT]
@@ -314,31 +312,27 @@ class WindowsPrivateExpiryTransaction(
         self,
     ) -> tuple[tuple[_EventT, ...], int | None]:
         self.restore._require_active()
-        published_count, staged_revision = scan_numbered_revisions(
+
+        def validate(raw: bytes, event: _EventT) -> None:
+            if raw != canonical_json_bytes(event.to_dict()) + b"\n":
+                raise ValueError(f"{self._label} backup expiry event changed")
+
+        events, staged_revision = read_numbered_records(
             windows_listdir_at(self.restore.state_fd),
             prefix=self._event_prefix,
-            pattern=self._event_name,
             max_records=self._max_events,
-            unexpected_member=f"{self._label} backup expiry member is unexpected",
-            invalid_revision=f"{self._label} backup expiry revision changed",
-            invalid_sequence=f"{self._label} backup expiry sequence changed",
-        )
-        events: list[_EventT] = []
-        for revision in range(1, published_count + 1):
-            raw = self._receipt_io.read_private_receipt(
+            label=f"{self._label} backup expiry",
+            read_record=lambda revision: self._receipt_io.read_private_receipt(
                 self._event_path(revision), maximum_bytes=self._max_event_bytes
-            )
-            if raw is None:
-                raise ValueError(f"{self._label} backup expiry event disappeared")
-            event = self._decode_event(raw)
-            if (
-                event.revision != revision
-                or raw != canonical_json_bytes(event.to_dict()) + b"\n"
-            ):
-                raise ValueError(f"{self._label} backup expiry event changed")
-            events.append(event)
-        validate_expiry_history(tuple(events), label=self._label)
-        return tuple(events), staged_revision
+            ),
+            decode_record=self._decode_event,
+            validate_record=validate,
+            record_changed="event changed",
+            invalid_revision="changed",
+            invalid_sequence="sequence changed",
+        )
+        validate_expiry_history(events, label=self._label)
+        return events, staged_revision
 
     def _event_path(self, revision: int) -> Path:
         return self._state_root / f"{self._event_prefix}{revision:08d}.json"

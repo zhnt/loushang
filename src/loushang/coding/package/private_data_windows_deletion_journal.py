@@ -7,7 +7,6 @@ An unpublished or malformed next event remains visible as recovery debt.
 
 from __future__ import annotations
 
-import re
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,7 +20,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management._installation_root_windows import (
-    read_windows_deletion_target,
+    read_windows_private_target,
     require_unchanged_windows_target,
 )
 from loushang.harness.plugin_management._private_data_deletion_windows import (
@@ -62,7 +61,6 @@ from .private_data_windows_preview import (
     _native_io,
 )
 
-_EVENT_NAME = re.compile(r"arch-private-deletion-([0-9]{8})\.json(\.stage)?\Z")
 _EVENT_PREFIX = "arch-private-deletion-"
 _MAX_EVENT_BYTES = 4 * 1024 * 1024
 _MAX_EVENTS = 4096
@@ -105,7 +103,6 @@ class CodingWindowsArchPrivateDataDeletionTransaction(
     _label: ClassVar[str] = "Windows Coding Arch"
     _owner_id: ClassVar[str] = _OWNER_ID
     _event_prefix: ClassVar[str] = _EVENT_PREFIX
-    _event_name: ClassVar[re.Pattern[str]] = _EVENT_NAME
     _max_event_bytes: ClassVar[int] = _MAX_EVENT_BYTES
     _max_events: ClassVar[int] = _MAX_EVENTS
     _receipt_io: ClassVar[WindowsPrivateReceiptIO] = _receipt_io
@@ -207,7 +204,7 @@ def _capture_current_target(
             owner.layout, key, state_root=owner.product.state_root
         )
 
-    return read_windows_deletion_target(
+    return read_windows_private_target(
         root,
         observe_root=observe_root,
         capture=_capture_windows_target_snapshot,

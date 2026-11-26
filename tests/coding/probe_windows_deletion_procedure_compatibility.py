@@ -268,11 +268,9 @@ def observe(case, directory):
                 "CodingWindowsArchPrivateDataConfirmationOwner",
                 lambda _layout, _product: proof_owner,
             ),
-            (module, "_capture_current_target", capture),
             (journal, "_capture_current_target", capture),
             (journal, "_require_staged_start_target_unchanged", staged_proof),
             (journal, "_require_windows_tombstone", tombstone_proof),
-            (module, "_delete_started", native_effect),
         ):
             stack.enter_context(patch.object(target_module, attr, value))
         stack.enter_context(
@@ -285,6 +283,19 @@ def observe(case, directory):
         profile = getattr(
             journal.CodingWindowsArchPrivateDataDeletionTransaction, "_receipt_io", None
         )
+        if hasattr(module, "_delete_started"):
+            stack.enter_context(patch.object(module, "_capture_current_target", capture))
+            stack.enter_context(patch.object(module, "_delete_started", native_effect))
+        else:
+            stack.enter_context(
+                patch.object(
+                    journal.CodingWindowsArchPrivateDataDeletionTransaction,
+                    "_remove_started",
+                    lambda tx, selected_root, event: native_effect(
+                        selected_root, event, tx, tx.confirmations
+                    ),
+                )
+            )
         if profile is None:
             for attr, value in {
                 "windows_listdir_at": list_names,

@@ -67,13 +67,11 @@ from .private_data_windows_preview import (
 )
 
 _EVENT_PREFIX = "arch-private-restore-"
-_EVENT_NAME = re.compile(r"arch-private-restore-([0-9]{8})\.json(\.stage)?\Z")
 _MAX_EVENTS = 4096
 _MAX_EVENT_BYTES = 16 * 1024
 _PUBLICATION_PREFIX = "arch-restore-publication-"
 _PUBLICATION_MAX_BYTES = 4096
 _CONFIRM_PREFIX = "arch-restore-confirmation-"
-_CONFIRM_NAME = re.compile(r"arch-restore-confirmation-([0-9]{8})\.json(\.stage)?\Z")
 _CONFIRM_MAX_BYTES = 16 * 1024
 
 
@@ -125,10 +123,8 @@ class CodingWindowsArchPrivateDataRestoreTransaction(
 
     _label: ClassVar[str] = "Windows Coding Arch"
     _event_prefix: ClassVar[str] = _EVENT_PREFIX
-    _event_name: ClassVar[re.Pattern[str]] = _EVENT_NAME
     _publication_prefix: ClassVar[str] = _PUBLICATION_PREFIX
     _confirmation_prefix: ClassVar[str] = _CONFIRM_PREFIX
-    _confirmation_name: ClassVar[re.Pattern[str]] = _CONFIRM_NAME
     _restore_stage_prefix: ClassVar[str] = ".arch-restore-"
     _restore_stage_suffix: ClassVar[str] = ".staging"
     _max_events: ClassVar[int] = _MAX_EVENTS
@@ -170,9 +166,9 @@ class CodingWindowsArchPrivateDataRestoreTransaction(
 
     def _deletion_history(self) -> tuple[CodingArchPrivateDataDeletionEventV1, ...]:
         return read_windows_deletion_history(
-            CodingWindowsArchPrivateDataDeletionTransaction(
-                self.product.state_root, self.state_fd
-            )
+            CodingWindowsArchPrivateDataDeletionTransaction,
+            self.product.state_root,
+            self.state_fd,
         )
 
     def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:

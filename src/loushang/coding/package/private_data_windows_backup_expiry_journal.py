@@ -6,7 +6,6 @@ Rename, member deletion, and terminal completion require a separate owner.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -63,7 +62,6 @@ from .private_data_windows_restore_journal import (
 )
 
 _EVENT_PREFIX = "arch-backup-expiry-"
-_EVENT_NAME = re.compile(r"arch-backup-expiry-([0-9]{8})\.json(\.stage)?\Z")
 _MAX_EVENTS = 4096
 _MAX_EVENT_BYTES = 16 * 1024 * 1024
 
@@ -166,7 +164,6 @@ class CodingWindowsArchBackupExpiryTransaction(
     )
     _receipt_factory = staticmethod(CodingArchPrivateDataBackupExpiryReceiptV1.create)
     _event_prefix: ClassVar[str] = _EVENT_PREFIX
-    _event_name: ClassVar[re.Pattern[str]] = _EVENT_NAME
     _max_events: ClassVar[int] = _MAX_EVENTS
     _max_event_bytes: ClassVar[int] = _MAX_EVENT_BYTES
     _receipt_io: ClassVar[WindowsPrivateReceiptIO] = _receipt_io

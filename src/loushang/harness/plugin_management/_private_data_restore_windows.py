@@ -16,7 +16,7 @@ from re import Pattern
 from typing import Any, ClassVar, Generic, Literal, Protocol, Self, TypeVar
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
-from loushang.harness.journal._record_sequence import scan_numbered_revisions
+from loushang.harness.journal._record_sequence import read_numbered_records
 from loushang.harness.journal.codec import decode_json_record
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
 from loushang.harness.resources.packages._private_receipts_windows import (
@@ -210,10 +210,8 @@ class WindowsPrivateRestoreTransaction(
     _active: bool
     _label: ClassVar[str]
     _event_prefix: ClassVar[str]
-    _event_name: ClassVar[Pattern[str]]
     _publication_prefix: ClassVar[str]
     _confirmation_prefix: ClassVar[str]
-    _confirmation_name: ClassVar[Pattern[str]]
     _restore_stage_prefix: ClassVar[str]
     _restore_stage_suffix: ClassVar[str]
     _max_events: ClassVar[int]
@@ -697,30 +695,21 @@ class WindowsPrivateRestoreTransaction(
         self,
     ) -> tuple[tuple[_EventT, ...], int | None]:
         self._require_active()
-        published_count, staged_revision = scan_numbered_revisions(
+
+        events, staged_revision = read_numbered_records(
             windows_listdir_at(self.state_fd),
             prefix=self._event_prefix,
-            pattern=self._event_name,
             max_records=self._max_events,
-            unexpected_member=f"{self._label} restore member is unexpected",
-            invalid_revision=f"{self._label} restore revision is invalid",
-            invalid_sequence=f"{self._label} restore event sequence is invalid",
-        )
-        events: list[_EventT] = []
-        for revision in range(1, published_count + 1):
-            raw = self._receipt_io.read_private_receipt(
+            label=f"{self._label} restore",
+            read_record=lambda revision: self._receipt_io.read_private_receipt(
                 self._event_path(revision), maximum_bytes=self._max_event_bytes
-            )
-            if raw is None:
-                raise ValueError(f"{self._label} restore event disappeared")
-            event = decode_windows_restore_event(
+            ),
+            decode_record=lambda raw: decode_windows_restore_event(
                 raw, self._event_type, label=self._label
-            )
-            if event.revision != revision:
-                raise ValueError(f"{self._label} restore revision changed")
-            events.append(event)
-        validate_windows_restore_sequence(tuple(events), label=self._label)
-        return tuple(events), staged_revision
+            ),
+        )
+        validate_windows_restore_sequence(events, label=self._label)
+        return events, staged_revision
 
     def _event_path(self, revision: int) -> Path:
         return self._state_root / f"{self._event_prefix}{revision:08d}.json"
@@ -738,39 +727,40 @@ class WindowsPrivateRestoreTransaction(
         self,
     ) -> tuple[tuple[_ConfirmationT, ...], int | None]:
         self._require_active()
-        published_count, staged_revision = scan_numbered_revisions(
-            windows_listdir_at(self.state_fd),
-            prefix=self._confirmation_prefix,
-            pattern=self._confirmation_name,
-            max_records=self._max_events,
-            unexpected_member=f"{self._label} restore confirmation member is unexpected",
-            invalid_revision=f"{self._label} restore confirmation revision is invalid",
-            invalid_sequence=f"{self._label} restore confirmation sequence changed",
-        )
-        records: list[_ConfirmationT] = []
+
         seen: set[str] = set()
-        for revision in range(1, published_count + 1):
-            raw = self._receipt_io.read_private_receipt(
-                self._confirmation_path(revision),
-                maximum_bytes=self._confirmation_max_bytes,
-            )
-            if raw is None:
-                raise ValueError(f"{self._label} restore confirmation disappeared")
-            record = decode_json_record(
+
+        def decode(raw: bytes) -> _ConfirmationT:
+            return decode_json_record(
                 raw,
                 self._confirmation_type.from_dict,
                 label=f"{self._label} restore confirmation",
                 duplicate_message=f"{self._label} restore event has duplicate fields",
             )
+
+        def validate(raw: bytes, record: _ConfirmationT) -> None:
             if (
-                record.revision != revision
-                or record.restore_id in seen
+                record.restore_id in seen
                 or raw != canonical_json_bytes(record.to_dict()) + b"\n"
             ):
                 raise ValueError(f"{self._label} restore confirmation changed")
             seen.add(record.restore_id)
-            records.append(record)
-        return tuple(records), staged_revision
+
+        return read_numbered_records(
+            windows_listdir_at(self.state_fd),
+            prefix=self._confirmation_prefix,
+            max_records=self._max_events,
+            label=f"{self._label} restore confirmation",
+            read_record=lambda revision: self._receipt_io.read_private_receipt(
+                self._confirmation_path(revision),
+                maximum_bytes=self._confirmation_max_bytes,
+            ),
+            decode_record=decode,
+            validate_record=validate,
+            record_changed="changed",
+            invalid_sequence="sequence changed",
+            missing_record="disappeared",
+        )
 
     def execute_restore(
         self, plan: _PlanT

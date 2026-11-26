@@ -78,9 +78,7 @@ class CodingWindowsArchPrivateDataRestorePreview:
                 desired_state=self.product.desired_state,
                 borrow_state=self.product.epoch_runtime.borrow_product_state_root_descriptor,
                 read_deletions=lambda fd: read_windows_deletion_history(
-                    CodingWindowsArchPrivateDataDeletionTransaction(
-                        self.product.state_root, fd
-                    )
+                    CodingWindowsArchPrivateDataDeletionTransaction, self.product.state_root, fd
                 ),
                 archive_io=_archive_io,
                 backup_parent=lambda: backup_parent(self.layout, key),
