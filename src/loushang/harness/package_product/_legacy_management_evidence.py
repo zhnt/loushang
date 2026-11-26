@@ -204,8 +204,16 @@ def read_settled_management_history(
     instance_error: type[ValueError],
     operation_maximum_bytes: int | None = LEGACY_MANAGEMENT_CAPTURE_MAX_BYTES,
     retain_operation_digest: bool = False,
+    lock_changed_message: str | None = None,
 ) -> str | None:
     """Verify old management and retired-runtime history over existing decoders."""
+    if lock_changed_message is not None:
+        require_service_lock_markers(
+            read_member,
+            instance_members,
+            error_type=error_type,
+            message=lock_changed_message,
+        )
     maximum = LEGACY_MANAGEMENT_CAPTURE_MAX_BYTES
     operation_limit = (
         {}
@@ -232,14 +240,6 @@ def read_settled_management_history(
         retirements = _RetirementCapture(
             intents_raw, sets_raw, paths.retirement_intents, paths.retirement_sets
         )
-    if (
-        not isinstance(operations_raw, bytes)
-        or len(operations_raw) > maximum
-        or not isinstance(paths.management_operations, Path)
-    ):
-        raise operation_error(
-            f"{operation_label} management operation evidence is invalid"
-        )
     digest, _ = inspect_settled_management_capture(
         operations_raw,
         path=paths.management_operations,
@@ -257,17 +257,13 @@ def read_settled_management_history(
         )
         if runtime_raw is None or retirements is None:
             raise error_type(missing_messages[2])
-        if any(
-            not isinstance(raw, bytes) or len(raw) > maximum
-            for raw in (runtime_raw, retirements.intents_raw, retirements.sets_raw)
-        ):
-            raise instance_error("Old Instance capture is invalid")
         inspect_gracefully_retired_instance_capture(
             runtime_raw,
             runtime_path=paths.instance_runtime,
             desired_snapshot=desired_snapshot,
             desired_transitions=desired_transitions,
             retirements=retirements,
+            maximum_bytes=maximum,
             error_type=instance_error,
             label="Old Instance",
         )

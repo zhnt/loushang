@@ -28,13 +28,11 @@ from loushang.harness.package_product._legacy_binding_evidence import (
 )
 from loushang.harness.package_product._legacy_management_evidence import (
     LEGACY_DESIRED_CAPTURE_MAX_BYTES,
-    SERVICE_LOCK_MARKERS,
     LegacyManagementCapturePaths,
     classify_management_members,
     decode_legacy_desired_evidence,
     read_settled_management_history,
     require_empty_lock_markers,
-    require_service_lock_markers,
 )
 from loushang.harness.package_product._legacy_runtime import (
     LEGACY_PRODUCT_STATE_DOMAINS,
@@ -781,12 +779,6 @@ class LegacyInventoryReader:
             raise review_error(f"{self.label} old Desired State is missing")
         desired, digest, transitions = self.decode_desired(raw)
         if has_operations:
-            require_empty_lock_markers(
-                read,
-                SERVICE_LOCK_MARKERS,
-                error_type=review_error,
-                message=f"{self.label} old management lock changed",
-            )
             read_settled_management_history(
                 read,
                 paths=self.management_paths,
@@ -802,6 +794,7 @@ class LegacyInventoryReader:
                 operation_error=self.operation_error,
                 operation_label=f"{self.label} old",
                 instance_error=review_error,
+                lock_changed_message=f"{self.label} old management lock changed",
             )
         self.classify((), desired).require_builtin_only(
             desired_digest=digest,
@@ -867,12 +860,6 @@ class LegacyInventoryReader:
                     message=f"{self.label} old Package lock changed",
                 )
             if has_operations:
-                require_service_lock_markers(
-                    reader.read_member,
-                    instance_members,
-                    error_type=self.inventory_error,
-                    message=f"{self.label} old management lock changed",
-                )
                 read_settled_management_history(
                     reader.read_member,
                     paths=self.management_paths,
@@ -888,6 +875,7 @@ class LegacyInventoryReader:
                     operation_error=self.operation_error,
                     operation_label=f"{self.label} old",
                     instance_error=self.instance_error,
+                    lock_changed_message=f"{self.label} old management lock changed",
                 )
         inventory = self.classify(bindings, desired_snapshot)
         reader.runtime.assert_current()
@@ -1051,14 +1039,14 @@ def prove_removed_legacy_bindings(
     bindings: tuple[_BindingT, ...],
     transitions: tuple[PluginDesiredStateJournalTransition, ...],
     *,
-    unselected_source_identities: tuple[str, ...],
-    removed_plugin_ids: tuple[str, ...],
+    inventory: LegacyInventoryFacts[_BindingT],
     builtin_ids: Set[str],
     maximum_bindings: int,
     error_type: type[ValueError],
     label: str,
 ) -> tuple[LegacyRemovedBinding[_BindingT], ...]:
-    unselected = set(unselected_source_identities)
+    unselected = set(inventory.unselected_source_identities)
+    removed_ids = set(inventory.removed_plugin_ids)
     removed_bindings = {
         binding.plugin_id: binding
         for binding in bindings
@@ -1069,8 +1057,8 @@ def prove_removed_legacy_bindings(
         or not removed_bindings
         or unselected
         != {binding.source_identity for binding in removed_bindings.values()}
-        or not set(removed_bindings) <= set(removed_plugin_ids)
-        or set(removed_plugin_ids) - removed_bindings.keys() - builtin_ids
+        or not set(removed_bindings) <= removed_ids
+        or removed_ids - removed_bindings.keys() - builtin_ids
         or not transitions
     ):
         raise error_type(f"{label} set is unsupported")

@@ -40,7 +40,6 @@ from ._legacy_inventory import (
 from ._legacy_management_evidence import (
     read_settled_management_history,
     require_empty_lock_markers,
-    require_service_lock_markers,
 )
 from ._legacy_runtime import _LegacyFirstSnapshot, require_legacy_snapshot_members
 
@@ -101,12 +100,6 @@ class LegacyDataSnapshotAdmission:
         bindings = self.inventory_reader.decode_binding_heads(lock_raw)
         desired, _, transitions = self.inventory_reader.decode_desired(desired_raw)
         if has_operations:
-            require_service_lock_markers(
-                read,
-                instance_members,
-                error_type=ValueError,
-                message="Legacy management lock changed",
-            )
             read_settled_management_history(
                 read,
                 paths=self.inventory_reader.management_paths,
@@ -122,6 +115,7 @@ class LegacyDataSnapshotAdmission:
                 operation_error=self.inventory_reader.operation_error,
                 operation_label=f"{self.inventory_reader.label} old",
                 instance_error=self.inventory_reader.instance_error,
+                lock_changed_message="Legacy management lock changed",
             )
         inventory = self.inventory_reader.classify(bindings, desired)
         self._require_configured_sources(
@@ -227,8 +221,7 @@ class LegacyDataSnapshotAdmission:
             for item in prove_removed_legacy_bindings(
                 bindings,
                 transitions,
-                unselected_source_identities=inventory.unselected_source_identities,
-                removed_plugin_ids=inventory.removed_plugin_ids,
+                inventory=inventory,
                 builtin_ids=self.inventory_reader.builtin_ids,
                 maximum_bindings=self.maximum_bindings,
                 error_type=self.inventory_reader.inventory_error,

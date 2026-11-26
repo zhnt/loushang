@@ -148,6 +148,18 @@ def classify_coding_legacy_installations(
 ) -> CodingLegacyInstallationInventoryV1:
     """List only exact installed local heads; preserve negative user intent."""
 
+    return _project_inventory_facts(
+        _classify_inventory_facts(bindings, desired, scope_id=scope_id),
+        desired_journal_digest=None if desired is None else desired.journal_digest,
+    )
+
+
+def _classify_inventory_facts(
+    bindings: tuple[CodingLegacyLocalBindingEvidenceV1, ...],
+    desired: CodingLegacyDesiredEvidenceV1 | None,
+    *,
+    scope_id: str,
+) -> LegacyInventoryFacts[CodingLegacyLocalBindingEvidenceV1]:
     if type(bindings) is not tuple or any(
         not isinstance(item, CodingLegacyLocalBindingEvidenceV1) for item in bindings
     ):
@@ -156,7 +168,7 @@ def classify_coding_legacy_installations(
         raise TypeError("Coding legacy desired evidence is invalid")
     if not isinstance(scope_id, str) or not scope_id.startswith("workspace:"):
         raise ValueError("Coding legacy workspace scope is invalid")
-    facts = classify_legacy_installations(
+    return classify_legacy_installations(
         bindings,
         None if desired is None else desired.snapshot,
         product_id="coding",
@@ -164,10 +176,6 @@ def classify_coding_legacy_installations(
         builtin_ids=_BUILTINS,
         error_type=CodingLegacyInventoryError,
         label="Coding legacy",
-    )
-    return _project_inventory_facts(
-        facts,
-        desired_journal_digest=None if desired is None else desired.journal_digest,
     )
 
 
@@ -216,16 +224,13 @@ def classify_coding_legacy_removed_local_installations(
 
     if not isinstance(desired, CodingLegacyDesiredEvidenceV1):
         raise TypeError("Coding legacy Desired evidence is required")
-    inventory = classify_coding_legacy_installations(
-        bindings, desired, scope_id=scope_id
-    )
+    inventory = _classify_inventory_facts(bindings, desired, scope_id=scope_id)
     return tuple(
         CodingLegacyRemovedLocalInstallationV1(*item)
         for item in prove_removed_legacy_bindings(
             bindings,
             desired.transitions,
-            unselected_source_identities=inventory.unselected_source_identities,
-            removed_plugin_ids=inventory.removed_plugin_ids,
+            inventory=inventory,
             builtin_ids=_BUILTINS,
             maximum_bindings=_MAX_REMOVAL_BINDINGS,
             error_type=CodingLegacyInventoryError,

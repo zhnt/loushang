@@ -667,8 +667,7 @@ class LegacyRemovalSnapshot:
         removed = prove_removed_legacy_bindings(
             bindings,
             transitions,
-            unselected_source_identities=inventory.unselected_source_identities,
-            removed_plugin_ids=inventory.removed_plugin_ids,
+            inventory=inventory,
             builtin_ids=inventory_reader.builtin_ids,
             maximum_bindings=maximum_bindings,
             error_type=inventory_reader.inventory_error,

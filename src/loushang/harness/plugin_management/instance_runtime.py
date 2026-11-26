@@ -1736,10 +1736,16 @@ def inspect_gracefully_retired_instance_capture(
     desired_snapshot: PluginDesiredStateSnapshotV1,
     desired_transitions: tuple[PluginDesiredStateJournalTransition, ...],
     retirements: RetirementCaptureFields,
+    maximum_bytes: int,
     error_type: type[Exception],
     label: str,
 ) -> PluginInstanceRuntimeInventorySnapshotV1:
     """Prove graceful completion and no open family over existing capture decoders."""
+    if any(
+        not isinstance(raw, bytes) or len(raw) > maximum_bytes
+        for raw in (runtime_raw, retirements.intents_raw, retirements.sets_raw)
+    ):
+        raise error_type(f"{label} capture is invalid")
     try:
         intents = decode_plugin_retirement_intent_capture(
             retirements.intents_raw.decode("utf-8"), path=retirements.intents_path
