@@ -10,9 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, cast
 
-from loushang.coding.hosted._worker_canary import (
-    CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
-)
 from loushang.coding.package.worker_history_access import _CodingHistoryAccess
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.journal import (
@@ -78,6 +75,7 @@ from .product_worker_installed_native import (
 )
 from .product_worker_opt_in import CodingWorkerOptInJournal
 from .product_worker_policy import (
+    CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
     CodingWorkerNativeClosureReadError,
     CodingWorkerNativeClosureV1,
     CodingWorkerOptInV1,

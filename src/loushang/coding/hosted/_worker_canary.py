@@ -13,6 +13,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, NoReturn, Protocol, cast
 
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding.package.product_worker_policy import (
+    CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
+    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
+    coding_product_worker_session_fingerprint,
+)
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
 from loushang.harness.worker import (
     CapabilityWorkerAuthorityV1,
@@ -39,7 +44,6 @@ from loushang.harness.worker._product_attempt_lifecycle import (
 )
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationCoordinator,
-    _fingerprint,
 )
 
 if TYPE_CHECKING:
@@ -49,8 +53,6 @@ if TYPE_CHECKING:
 
 CODING_PRODUCT_WORKER_CANARY_VERSION = 1
 CODING_PRODUCT_WORKER_CANARY_ENTRYPOINTS = ("cli", "product", "tui")
-CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID = "posix-static-query-contained-elf-v1"
-CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID = "windows-lpac-contained-pe-v1"
 CODING_PRODUCT_WORKER_NATIVE_PROFILE_IDS = (
     CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
     CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
@@ -428,18 +430,6 @@ def bind_coding_product_worker_canary(
             owner_generation=worker_request.identity.owner_generation,
         ),
         start_gate=start_gate,
-    )
-
-
-def coding_product_worker_session_fingerprint(
-    discovery: SessionDiscoveryMetadata,
-) -> str:
-    """Hash exact locator provenance without exposing a machine-local path."""
-
-    if not isinstance(discovery, SessionDiscoveryMetadata):
-        raise TypeError("Coding Worker canary requires Session discovery metadata")
-    return _fingerprint(
-        "loushang.coding-product-worker-session/v1", discovery.to_dict()
     )
 
 

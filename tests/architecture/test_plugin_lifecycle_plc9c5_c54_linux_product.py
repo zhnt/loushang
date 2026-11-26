@@ -549,7 +549,7 @@ def test_c54_default_is_current_and_selection_is_exact() -> None:
 def test_c54_session_and_entrypoint_evidence_are_pathless_and_shared() -> None:
     session = _function_source(CANARY, "_validate_session")
     fingerprint = _function_source(
-        CANARY,
+        CODING_ROOT / "package/product_worker_policy.py",
         "coding_product_worker_session_fingerprint",
     )
     entrypoint = _class_method_source(

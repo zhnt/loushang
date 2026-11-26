@@ -31,6 +31,8 @@ from loushang.hosting import (
 
 from .contracts import ManagedWorkerLaunchRequestV1, WorkerBindingError
 from .product_activation import (
+    _POSIX_QUERY_CONTAINED_PROFILE_ID,
+    _WINDOWS_LPAC_PROFILE_ID,
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
 )
@@ -39,9 +41,7 @@ from .product_activation import (
 )
 
 _POSIX_CONTAINED_PROFILE_ID = "posix-static-contained-elf-v1"
-_POSIX_QUERY_CONTAINED_PROFILE_ID = "posix-static-query-contained-elf-v1"
 _POSIX_PLATFORM_IDENTITY = "platform:linux-x86_64-syscall-abi"
-_WINDOWS_LPAC_PROFILE_ID = "windows-lpac-contained-pe-v1"
 _CONTAINMENT_ARGUMENT_PROTOCOL = "loushang-static-containment-launch/v1"
 _GATED_CONTAINMENT_ARGUMENT_PROTOCOL = "loushang-static-containment-launch/v2"
 _QUERY_CONTAINMENT_ARGUMENT_PROTOCOL = "loushang-static-query-containment-launch/v1"

@@ -9,15 +9,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import cast
 
-from loushang.coding.hosted._worker_canary import (
-    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
-)
 from loushang.harness.worker.history._windows_receipt_base import (
     _WindowsReceiptBaseMethods,
 )
 
 from .product_worker_opt_in import CodingWorkerOptInDecisionV1
-from .product_worker_policy import coding_worker_session_scope_id
+from .product_worker_policy import (
+    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
+    coding_worker_session_scope_id,
+)
 from .product_worker_receipt import CodingWorkerReceiptRecordV1
 from .product_worker_windows_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,

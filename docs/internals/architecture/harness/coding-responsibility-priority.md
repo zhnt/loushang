@@ -75,6 +75,16 @@ CLI 的只读委托由 Harness 的 Agent Delegate 工具完成工作区校验、
 
 Linux 既有回归通过 12 项，包括真实首道围栏启动、根目录替换、失败构造交接和租约回收。两平台 32 组模拟对照保留校验、锁、签发、失败和释放顺序。Ruff、mypy、依赖事实和文档检查通过。原生 Windows 和 macOS 未执行。
 
+### Worker 策略与 Hosted 的依赖
+
+普通 Worker 选择、POSIX 回执和 Windows 历史回执原来都从 Hosted canary 读取原生 Profile 标识或会话指纹。原生 Profile 标识由 Harness Worker 的激活合同统一定义，原生桥和 Coding 策略共用。会话指纹留在 Coding 的 Worker 策略，保留摘要域、函数身份和旧 pickle 路径。Hosted canary 仍使用同一个指纹函数。
+
+按 Coding 一级目录汇总全类别静态导入，撤掉 `package → hosted` 后，Coding 内部的去重边从 113 条降到 112 条。原主循环的强连通分组从 15 个组件降到 12 个，`hosted`、`adapters` 和 `domain` 退出该组。Harness 到 Coding 的静态导入边仍为 0。下一轮沿 `package → session` 核对普通启动、Transcript 发现和回执的会话类型约束，保留公开名义类型和现有准入。
+
+相对 `d4d3cbdbc`，Coding 增加 8 行至 77,081，Harness 增加 2 行至 403,705，Hosting 和其他生产 Python 行数持平，系统增加 10 行至 657,525。增加的行用于跨组件导入和保留旧模块身份。测试源码的行数差值为 0。
+
+Linux 上 43 项既有定向回归通过，28 项跳过，7 项按选择器排除。另核实 Package 可独立导入、原指纹函数语法树一致、pickle 可往返，以及两平台原生 Profile 标识值一致。Ruff、mypy、依赖事实与文档检查通过。原生 Windows 和 macOS 未执行。
+
 ### Catalog 启动后的 Plugin 发布与证据寿命
 
 Harness Session 在延迟激活时共用原准备根和 Plugin 交接，调用 Package Product 取得已围栏选择证据。延迟图复用所属 Session 的当前 Profile 指纹、工具注册和图生命周期。普通图由同一个 Capability assembly 保管证据，保留图失败时的原异常以及清理附注。在成功路径，Product 消费者先接好访问，随后释放启动证据。Coding 保留延迟条件、LSP 配置、工具范围及实际访问绑定。Catalog 的原子发布和回滚已有 Harness owner，沿用该事务。
