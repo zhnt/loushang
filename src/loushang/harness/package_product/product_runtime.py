@@ -1708,10 +1708,19 @@ def dispose_unbound_factory_after_failure(
 
 
 @contextmanager
-def guard_unbound_factory(factory: PackageProductRuntimeFactoryPort | None) -> Iterator[None]:
-    """Release an untransferred factory if the caller's construction fails."""
+def guard_unbound_factory(
+    factory: PackageProductRuntimeFactoryPort | None = None,
+    *,
+    admit: Callable[[], None] | None = None,
+    acquire: Callable[[], PackageProductRuntimeFactoryPort | None] | None = None,
+) -> Iterator[PackageProductRuntimeFactoryPort | None]:
+    """Guard an existing factory or admit and acquire one for construction."""
     try:
-        yield
+        if admit is not None:
+            admit()
+        if factory is None and acquire is not None:
+            factory = acquire()
+        yield factory
     except BaseException as failure:
         dispose_unbound_factory_after_failure(factory, failure)
         raise

@@ -47,7 +47,7 @@ from loushang.appserver.resume_model import (
 from loushang.appservice.execution_guard import ExecutionWorkV1
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
-    select_ordinary_coding_session_factory,
+    hold_ordinary_coding_session_factory,
 )
 from loushang.coding.composition.bootstrap import (
     construct_coding_agent_session as create_agent_session,
@@ -554,12 +554,11 @@ class CodingRealHostedSessionFactoryV1:
                     if workspace_policy is not None
                     else policy.policy_engine
                 )
-            selected_factory = select_ordinary_coding_session_factory(
+            with hold_ordinary_coding_session_factory(
                 manager,
                 services=services,
                 package_product_runtime_factory=runtime_factory,
-            )
-            with guard_unbound_factory(selected_factory):
+            ) as selected_factory:
                 session = create_agent_session(
                     session_manager=manager,
                     model=model,

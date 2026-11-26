@@ -41,6 +41,32 @@ Base Tool、Base Command、Arch Tool 和 LSP Tool 使用 Harness Session 的同�
 
 本轮全量盘点中，Package 的 192 个 Python 文件为 22,995 行，其中函数或方法体覆盖 6,629 行。Worker 前缀的 110 个文件为 9,948 行，函数或方法体覆盖 1,980 行。旧切换前缀的 30 个文件为 3,860 行，函数或方法体覆盖 1,288 行。实现体统计按源码物理跨度去重，包含内部空行、注释和已共享调用。待继续核查的是跨命令和启动入口的快照重开与采用去重，以及读写 Worker 收据的真实执行点。
 
+### 下一批优先集中交付 Session 启动事务
+
+以候选 `567b35a1a` 和已纳入的 main `51c3bd1bd` 为基线，按 Git 跟踪的 `src/loushang/**/*.py` 统计。Coding 77,602 行，Harness 403,481 行，Hosting 14,577 行，其他生产 Python 161,811 行，系统合计 657,471 行。与 main 相比分别减少 297 行、增加 168 行、无变化、增加 34 行，系统净减 95 行。距离 Coding 的 20,000 行目标还有 57,602 行。此次排序复核采用本地架构方法 `0f9bd3f`。
+
+| 顺序 | 完整事务 | 可接入的现有实现与产品边界 |
+| --- | --- | --- |
+| 1 | SDK、普通 CLI 与 Hosted 的 Session 启动 | 从普通 Session 准入与 Product 工厂取得，走到 Workspace 绑定、Base 与 Capability 接线、Catalog 发布及失败回收。优先让 Package Product 保管工厂，Harness Session 保管未发布的 Session 与 Catalog，Hosted 继续由 AppHost 保管 Writer。Coding 提供产品组合、默认工具和模型、LSP 与 Arch 选择、Worker 准入及公开 SDK 入口。 |
+| 2 | Embedded 与 Hosted 的 Resume 首条输入 | 同批核对来源复核、Product epoch、Writer 取得、提交和所有权交接。两条入口已共用 `prepare_coding_resume_continuation`，优先复用 Harness Session 的保留候选和 Transcript 的提交事务。保留 Embedded 的当前视图、Hosted 的提交身份、产品批准与历史错误。 |
+| 3 | Worker 的实际调用入口与回执 | 110 个 `product_worker_*.py` 共 9,948 行，其中函数和方法体跨度 1,980 行。Harness 已承担原生读取、启动、停止和恢复的主体。沿 CLI、普通 Session 和 Hosted 查找仍由 Coding 分别打开实际所有者或执行同一事务的入口。兼容记录与产品准入按实际消费者核对。 |
+
+首批审查池共 964 行。包括 `composition/bootstrap.py` 的普通工厂选择、应用工厂借用和子 Session 构造（27、17、291 行），`session/agent_session.py` 的公开构造（431 行），`package/product_runtime.py` 的 workspace 选择（54 行），以及 `hosted/session.py` 的新建和历史候选交接（144 行）。行数来自不重叠的函数跨度，含签名及产品接线，用于约定审查范围。
+
+直接对照 `FencedProductApplicationSelection.borrow_factory_for_session`、`SessionStartupCustody.construct_catalog_session` 与 AppHost 的 `construct_with_writer`。已有的 Catalog 构造、审批、发布和 Writer 回收计入基线。首先处理 SDK 与 Hosted 已打开工厂时重复的准入和失败保管，再把同一批中的普通 CLI 工厂借用接入。保留 Hosted 新建时的模型与 thinking 记账、历史预览的只读路径，以及外层完成交接前的失败清理权。实际收益以能撤出的完整执行体、相关内部兼容层和接收方净成本核算。
+
+使用现有 Bootstrap、Hosted、SDK 和 Resume 用例检查直接工厂与借用工厂、旧管理态与已围栏态、已取得 Writer 时的构造失败、发布中断以及清理重试。原生 Windows 与 macOS 单列验证状态。
+
+### 普通 Session 工厂和只读委托启动
+
+SDK、CLI 和 Hosted 共用 Package Product 的工厂保管，从原有准入到供给或借用、构造及未移交租约的释放。构造入口保留 Resume 状态复核。Hosted 继续持有原 Writer，直到 Session 成功接手。
+
+CLI 的只读委托由 Harness 的 Agent Delegate 工具完成工作区校验、父子工具范围求交、可执行文件解析、子进程请求和结果截断。Coding 保留角色、默认限制、禁用工具、启动参数和公开适配器。任务仍经 stdin 传递，捕获仍有上限，取消仍由原执行服务处理。
+
+相对 `567b35a1a`，Coding 净减 153 行至 77,449，Harness 增加 224 行至 403,705，Hosting 与其他生产 Python 差值为 0，系统生产 Python 增加 71 行至 657,542。主要增加来自公共执行接口及保留 Coding 构造签名。测试源码行数差值为 0。Catalog 发布和构造回收的剩余协调继续核对，C01 尚未结束。
+
+最终版本在 Linux 通过 52 项既有定向回归，覆盖 SDK、真实 CLI、Hosted 新建和恢复、授权以及委托子进程取消。72 组委托合同与 16 组工厂保管轨迹和基线一致。Ruff、mypy、依赖事实和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ### Capability 与 Continuity 的审批日志
 
 两条 Definition 批准入口沿用各自的产品准入，批准提交直接使用 Harness Execution Journal 对当前读到的版本做比较并写入。Capability 批准接口复用已有的 Definition 与 Activation 合同。Resume 的 Definition 和 Activation 原生日志共用登记与封闭步骤，按原次序验证各自的错误与版本。Coding 保留批准来源、主体规则、产品错误和原路径。

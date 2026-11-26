@@ -5,6 +5,7 @@ import secrets
 import sys
 import time
 from collections.abc import Callable, Iterable, Mapping
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, replace
 from functools import partial
 from inspect import iscoroutinefunction
@@ -1808,13 +1809,12 @@ def create_agent_session(
     lsp_baseline_environment: Mapping[str, str] | None = None,
     lsp_read_text: WorkspaceTextReader | None = None,
 ) -> AgentSession:
-    selected_factory = select_ordinary_coding_session_factory(
+    with hold_ordinary_coding_session_factory(
         session_manager,
         services=services,
         package_product_runtime_factory=package_product_runtime_factory,
         worker_candidate_plugin_id=worker_candidate_plugin_id,
-    )
-    with guard_unbound_factory(selected_factory):
+    ) as selected_factory:
         return _create_agent_session(
             session_manager=session_manager,
             model=model,
@@ -1851,15 +1851,14 @@ def create_agent_session(
         )
 
 
-def select_ordinary_coding_session_factory(
+def hold_ordinary_coding_session_factory(
     session_manager: SessionManager,
     *,
     services: BootstrapServices | None,
     package_product_runtime_factory: PackageProductRuntimeFactoryPort | None,
     worker_candidate_plugin_id: str | None = None,
-) -> PackageProductRuntimeFactoryPort | None:
-    """Admit the ordinary Session before selecting or transferring its Product factory."""
-    with guard_unbound_factory(package_product_runtime_factory):
+) -> AbstractContextManager[PackageProductRuntimeFactoryPort | None]:
+    def admit() -> None:
         session_manager.require_no_unsettled_resume_activation()
         if worker_candidate_plugin_id is not None and (
             not is_explicit_worker_plugin_id(worker_candidate_plugin_id)
@@ -1868,15 +1867,15 @@ def select_ordinary_coding_session_factory(
             raise CodingWorkerOrdinaryBootstrapError(
                 "coding_worker_ordinary_transcript_not_materialized"
             )
-    return (
-        package_product_runtime_factory
-        if package_product_runtime_factory is not None
-        else _select_direct_coding_product_factory(
+    return guard_unbound_factory(
+        package_product_runtime_factory,
+        admit=admit,
+        acquire=lambda: _select_direct_coding_product_factory(
             session_manager,
             services=services,
             worker_candidates=worker_candidate_plugin_id is not None,
             windows_candidate=sys.platform == "win32",
-        )
+        ),
     )
 
 
@@ -2080,15 +2079,14 @@ def _build_with_package_product_selection(
     build: Callable[[PackageProductRuntimeFactoryPort | None], AgentSession],
     worker_candidates: bool = False,
 ) -> AgentSession:
-    manager.require_no_unsettled_resume_activation()
-    selected_factory = selection.borrow_factory_for_session(
-        manager,
-        settings_manager=services.settings_manager,
-        worker_factory=(
-            CodingApplicationWorkerProductRuntimeFactory if worker_candidates else None
+    with guard_unbound_factory(
+        admit=lambda: manager.require_no_unsettled_resume_activation(),
+        acquire=lambda: selection.borrow_factory_for_session(
+            manager,
+            settings_manager=services.settings_manager,
+            worker_factory=CodingApplicationWorkerProductRuntimeFactory if worker_candidates else None,
         ),
-    )
-    with guard_unbound_factory(selected_factory):
+    ) as selected_factory:
         return build(selected_factory)
 
 

@@ -6,12 +6,19 @@ import hashlib
 import inspect
 import json
 import os
+import shutil
+import sys
+from abc import ABC, abstractmethod
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any, Protocol
 
 from loushang.agent.types import AgentToolResult, TextPart
+from loushang.ai.model import model_selection_ref, normalize_model_selection
 from loushang.ai.types import ToolCall
 from loushang.harness.effects import ProcessEffect
+from loushang.harness.multiagent import AgentTypeRegistry, AgentTypeSpec
 from loushang.harness.policy import (
     build_tool_policy_subject,
     executable_search_path_from_env,
@@ -28,7 +35,12 @@ from loushang.harness.tools.execution import (
     ToolCallContext,
 )
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
-from loushang.harness.workspace.exec import ExecRequest, ExecResult
+from loushang.harness.workspace.exec import (
+    ExecRequest,
+    ExecResult,
+    materialize_exec_request,
+)
+from loushang.harness.workspace.truncation import truncate_tail
 
 AGENT_DELEGATE_TOOL_PACK = ToolPackDefinition(
     name="harness.agent_delegate",
@@ -153,6 +165,209 @@ class AgentInvocationAdapter(Protocol):
         prepared: PreparedAgentInvocation,
         result: ExecResult,
     ) -> AgentInvocationResult: ...
+
+
+class _CliAgentInvocationAdapter(ABC):
+    """Prepare and project a bounded CLI delegate under its Product's policy."""
+
+    _product_label: str
+    _executable_name: str
+    _forbidden_tool_names: frozenset[str]
+
+    def __init__(
+        self,
+        *,
+        workspace_root: str | Path | None = None,
+        parent_allowed_tools: Iterable[str],
+        executable: str | Path | None = None,
+        environment: Mapping[str, str] | None = None,
+        agent_types: AgentTypeRegistry | None = None,
+        timeout_seconds: float,
+        preview_max_bytes: int,
+        preview_max_lines: int,
+        rolling_max_bytes: int,
+    ) -> None:
+        root = (
+            Path(workspace_root).expanduser().resolve(strict=False)
+            if workspace_root is not None
+            else None
+        )
+        if root is not None and not root.is_dir():
+            raise NotADirectoryError(20, "Not a directory", str(root))
+        if timeout_seconds <= 0:
+            raise ValueError("timeout_seconds must be positive")
+        if preview_max_bytes < 1 or preview_max_lines < 1:
+            raise ValueError("preview limits must be positive")
+        if rolling_max_bytes < preview_max_bytes:
+            raise ValueError("rolling_max_bytes must be at least preview_max_bytes")
+
+        parent_tools = tuple(parent_allowed_tools)
+        if any(not isinstance(name, str) or not name for name in parent_tools):
+            raise ValueError("parent_allowed_tools must contain non-empty names")
+        self._workspace_root = root
+        self._parent_allowed_tools = frozenset(parent_tools)
+        self._executable = str(executable) if executable is not None else None
+        self._environment = dict(environment) if environment is not None else None
+        self._agent_types = agent_types or self._default_agent_types()
+        self._timeout_seconds = float(timeout_seconds)
+        self._preview_max_bytes = preview_max_bytes
+        self._preview_max_lines = preview_max_lines
+        self._rolling_max_bytes = rolling_max_bytes
+
+    @property
+    def admitted_agent_types(self) -> tuple[str, ...]:
+        return tuple(spec.name for spec in self._agent_types.values())
+
+    def prepare(
+        self,
+        request: AgentInvocationRequest,
+        *,
+        default_cwd: str | None,
+        model: object | None,
+    ) -> PreparedAgentInvocation:
+        spec = self._resolve_agent_type(request.agent_type)
+        cwd = self._resolve_cwd(request.cwd, default_cwd=default_cwd)
+        allowed_tools = self._resolve_allowed_tools(spec)
+        resolved_model = spec.default_model
+        if not resolved_model:
+            selection = normalize_model_selection(model)
+            resolved_model = model_selection_ref(selection) if selection is not None else None
+        command = self._invocation_command(
+            self._resolve_executable(), spec, cwd, allowed_tools, resolved_model
+        )
+        exec_request = materialize_exec_request(
+            ExecRequest(
+                command=command,
+                cwd=str(cwd),
+                timeout_seconds=self._timeout_seconds,
+                stdin=request.task,
+                preview_max_lines=self._preview_max_lines,
+                preview_max_bytes=self._preview_max_bytes,
+                capture_full_output=False,
+                retain_output_artifacts=False,
+                rolling_max_bytes=self._rolling_max_bytes,
+            ),
+            environ=self._environment,
+        )
+        return PreparedAgentInvocation(
+            request=request,
+            exec_request=exec_request,
+            allowed_tools=allowed_tools,
+            model_ref=resolved_model,
+        )
+
+    def project(
+        self,
+        prepared: PreparedAgentInvocation,
+        result: ExecResult,
+    ) -> AgentInvocationResult:
+        del prepared
+        if result.exit_code == 0 and not result.timed_out and not result.cancelled:
+            raw_output = result.stdout_preview or result.stdout
+            truncated = result.stdout_truncated
+        else:
+            raw_output = (
+                result.stderr_preview
+                or result.stderr
+                or result.stdout_preview
+                or result.stdout
+            )
+            truncated = result.stderr_truncated or result.stdout_truncated
+        bounded = truncate_tail(
+            raw_output,
+            max_lines=self._preview_max_lines,
+            max_bytes=self._preview_max_bytes,
+        )
+        return AgentInvocationResult(
+            output_text=bounded.content,
+            exit_code=result.exit_code,
+            timed_out=result.timed_out,
+            cancelled=result.cancelled,
+            truncated=truncated or bounded.truncated,
+        )
+
+    def _resolve_agent_type(self, name: str) -> AgentTypeSpec:
+        spec = self._agent_types.resolve(name)
+        if spec is None:
+            raise ValueError(f"unknown or non-read-only {self._product_label} agent type: {name!r}")
+        return spec
+
+    def _resolve_allowed_tools(self, spec: AgentTypeSpec) -> tuple[str, ...]:
+        allowed = tuple(
+            name
+            for name in spec.allowed_tools
+            if name in self._parent_allowed_tools
+            and name not in self._forbidden_tool_names
+        )
+        if not allowed:
+            raise PermissionError(
+                f"parent grants no admitted tools to {self._product_label} agent type {spec.name!r}"
+            )
+        return allowed
+
+    def _resolve_cwd(
+        self,
+        requested_cwd: str | None,
+        *,
+        default_cwd: str | None,
+    ) -> Path:
+        if default_cwd is None and self._workspace_root is None:
+            raise ValueError("delegated agent invocation requires a workspace cwd")
+        workspace_root = (
+            self._workspace_root
+            if self._workspace_root is not None
+            else Path(default_cwd or "").expanduser().resolve(strict=False)
+        )
+        base = (
+            Path(default_cwd).expanduser()
+            if default_cwd is not None
+            else workspace_root
+        )
+        candidate = Path(requested_cwd).expanduser() if requested_cwd else base
+        if not candidate.is_absolute():
+            candidate = base / candidate
+        resolved = candidate.resolve(strict=False)
+        if not resolved.is_relative_to(workspace_root):
+            raise PermissionError(
+                f"delegated agent cwd is outside the {self._product_label} workspace: {resolved}"
+            )
+        if not resolved.is_dir():
+            raise NotADirectoryError(20, "Not a directory", str(resolved))
+        return resolved
+
+    def _resolve_executable(self) -> str:
+        if self._executable is not None:
+            return self._require_executable(self._executable)
+        adjacent = Path(sys.executable).resolve(strict=False).parent / self._executable_name
+        if adjacent.is_file() and os.access(adjacent, os.X_OK):
+            return str(adjacent)
+        discovered = shutil.which(self._executable_name)
+        if discovered is None:
+            raise FileNotFoundError(
+                f"cannot locate the {self._executable_name} CLI for delegated agent invocation"
+            )
+        return self._require_executable(discovered)
+
+    def _require_executable(self, value: str) -> str:
+        path = Path(value).expanduser().resolve(strict=False)
+        if not path.is_file() or not os.access(path, os.X_OK):
+            raise FileNotFoundError(f"{self._executable_name} CLI is not executable: {path}")
+        return str(path)
+
+    @abstractmethod
+    def _default_agent_types(self) -> AgentTypeRegistry:
+        ...
+
+    @abstractmethod
+    def _invocation_command(
+        self,
+        executable: str,
+        spec: AgentTypeSpec,
+        cwd: Path,
+        allowed_tools: tuple[str, ...],
+        model_ref: str | None,
+    ) -> tuple[str, ...]:
+        ...
 
 
 @dataclass(frozen=True, slots=True)
