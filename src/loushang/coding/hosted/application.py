@@ -16,7 +16,6 @@ from loushang.apphost import (
     AppHostAdmissionSubjectKind,
     AppHostCatalogInputV1,
     AppHostRuntimeV1,
-    AppHostSessionLeaseV1,
     AppHostShutdownBudgetV1,
     ProductCandidateValidatorV1,
     ProductDescriptorV1,
@@ -55,10 +54,7 @@ from loushang.apphost.integrations.session_product import (
     attach_canonical_foreground_session,
     bind_foreground_session_lease,
 )
-from loushang.appserver.protocol import (
-    SessionIdentityV1,
-    SessionOpenSpecV1,
-)
+from loushang.appserver.protocol import SessionOpenSpecV1
 from loushang.appservice import HostedSessionPortV1
 from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,
@@ -274,17 +270,6 @@ class _LeasedCodingHostedBinding(
         "_identity",
         "_execution_projection",
     )
-
-    def __init__(
-        self,
-        *,
-        runtime: AppHostRuntimeV1,
-        lease: AppHostSessionLeaseV1,
-        binding: CodingHostedSessionBindingV1,
-        identity: SessionIdentityV1 | None = None,
-    ) -> None:
-        super().__init__(runtime=runtime, lease=lease, binding=binding, identity=identity)
-        self._execution_projection: tuple[object, ...] | None = None
 
 
 class CodingAppHostHostedSessionResolverV1:

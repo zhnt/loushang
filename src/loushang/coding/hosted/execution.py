@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from secrets import token_hex
 from typing import TYPE_CHECKING, cast
 
-from loushang.apphost import SessionBindingKeyV1
-from loushang.apphost.integrations._canonical_transcript_catalog import (
-    session_identity_matches_open,
-)
 from loushang.apphost.integrations.session_control import (
     _ExecutionSessionServiceAdapter,
 )
+from loushang.apphost.integrations.session_product import _owns_execution_projection
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
@@ -58,12 +54,7 @@ if TYPE_CHECKING:
 def _admit_execution_projection(
     owner: _LeasedCodingHostedBinding, resolver: CodingAppHostHostedSessionResolverV1, request: SessionOpenSpecV1,
 ) -> None:
-    """Seal only the managed resolver's admitted lease and selection view.
-
-    This is Product-internal authority, never a caller-supplied identity
-    override. Retain the original objects as well as their identity values
-    so adapter construction cannot substitute a same-ID owner or control.
-    """
+    """Select the managed Coding resolver before AppHost seals its lease."""
     from .application import (
         CodingAppHostHostedSessionResolverV1,
         _LeasedCodingHostedBinding,
@@ -72,36 +63,14 @@ def _admit_execution_projection(
     if type(owner) is not _LeasedCodingHostedBinding:
         raise ValueError("invalid managed execution owner")
     original = owner._binding.identity
-    if (type(resolver) is not CodingAppHostHostedSessionResolverV1
-            or not resolver._managed_selection or not resolver._execution
-            or owner._runtime is not resolver._runtime
-            or owner._lease.profile_id != resolver._profile_id
-            or owner._lease.profile_binding is not owner._binding
-            or owner._lease.binding_key != SessionBindingKeyV1(
-                original.product_id, original.continuity_id, original.session_id)
-            or not resolver.admits(request)
-            or owner.identity != replace(original, scope=request.scope,
-                                        scope_fingerprint=request.scope_fingerprint)
-            or not session_identity_matches_open(request, owner.identity)
-            or owner._execution_projection is not None or owner._close_task is not None):
+    if (
+        type(resolver) is not CodingAppHostHostedSessionResolverV1
+        or not resolver._managed_selection or not resolver._execution
+    ):
         raise ValueError("invalid managed execution projection")
-    owner._execution_projection = (
-        owner._binding, owner._lease, owner._runtime, original, owner.identity, owner.control,
-        owner._lease.profile_id, owner,
-    )
-
-def _owns_execution_projection(owner: _LeasedCodingHostedBinding, binding: object) -> bool:
-    proof = owner._execution_projection
-    return bool(
-        proof is not None and proof[7] is owner and binding is owner._binding is proof[0]
-        and owner._lease is proof[1] and owner._runtime is proof[2]
-        and owner._binding.identity == proof[3] and owner.identity == proof[4]
-        and owner.control is proof[5]
-        and owner._lease.profile_binding is binding
-        and owner._lease.profile_id == proof[6]
-        and owner._lease.binding_key == SessionBindingKeyV1(
-            owner.identity.product_id, owner.identity.continuity_id, owner.identity.session_id)
-        and owner._close_task is None
+    owner._seal_execution_projection(
+        request, original=original, runtime=resolver._runtime,
+        profile_id=resolver._profile_id, admits=resolver.admits,
     )
 
 

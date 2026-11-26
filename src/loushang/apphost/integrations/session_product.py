@@ -215,6 +215,7 @@ class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
     _lease_closed: bool
     _runtime: AppHostRuntimeV1
     _runtime_closed: bool
+    _execution_projection: tuple[object, ...] | None
 
     def __init__(
         self,
@@ -232,6 +233,7 @@ class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
         self._runtime_closed = False
         self._close_lock = asyncio.Lock()
         self._close_task = None
+        self._execution_projection = None
 
     @property
     def identity(self) -> SessionIdentityV1:
@@ -258,6 +260,35 @@ class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
     async def respond_interaction(self, interaction_id: str, outcome: str) -> bool:
         return await self._binding.respond_interaction(interaction_id, outcome)
 
+    def _seal_execution_projection(
+        self,
+        request: SessionOpenSpecV1,
+        *,
+        original: SessionIdentityV1,
+        runtime: AppHostRuntimeV1,
+        profile_id: str,
+        admits: Callable[[SessionOpenSpecV1], bool],
+    ) -> None:
+        """Bind the admitted scope to this exact runtime, lease, and control."""
+        if (
+            self._runtime is not runtime
+            or self._lease.profile_id != profile_id
+            or self._lease.profile_binding is not self._binding
+            or self._lease.binding_key != SessionBindingKeyV1(
+                original.product_id, original.continuity_id, original.session_id
+            )
+            or not admits(request)
+            or self.identity != _foreground_selection_identity(original, request)
+            or not session_identity_matches_open(request, self.identity)
+            or self._execution_projection is not None
+            or self._close_task is not None
+        ):
+            raise ValueError("invalid managed execution projection")
+        self._execution_projection = (
+            self._binding, self._lease, self._runtime, original, self.identity,
+            self.control, self._lease.profile_id, self,
+        )
+
     async def close(self) -> None:
         async with self._close_lock:
             if self._runtime_closed:
@@ -274,6 +305,32 @@ class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
         if not self._runtime_closed:
             await self._runtime.close_session(self._lease.binding_key)
             self._runtime_closed = True
+
+
+def _owns_execution_projection(
+    owner: _LeasedForegroundBindingMethods[Any, Any], binding: object,
+) -> bool:
+    """Check that the same admitted lease still owns the projected control."""
+    proof = owner._execution_projection
+    return bool(
+        proof is not None and proof[7] is owner and binding is owner._binding is proof[0]
+        and owner._lease is proof[1] and owner._runtime is proof[2]
+        and owner._binding.identity == proof[3] and owner.identity == proof[4]
+        and owner.control is proof[5]
+        and owner._lease.profile_binding is binding
+        and owner._lease.profile_id == proof[6]
+        and owner._lease.binding_key == SessionBindingKeyV1(
+            owner.identity.product_id, owner.identity.continuity_id, owner.identity.session_id
+        )
+        and owner._close_task is None
+    )
+
+
+def _foreground_selection_identity(
+    original: SessionIdentityV1, request: SessionOpenSpecV1,
+) -> SessionIdentityV1:
+    """Keep the canonical Session identity and project only the admitted scope."""
+    return replace(original, scope=request.scope, scope_fingerprint=request.scope_fingerprint)
 
 
 async def attach_canonical_foreground_session(
@@ -360,12 +417,7 @@ async def bind_foreground_session_lease(
                 )
             ):
                 raise ValueError("managed canonical identity mismatch")
-            # AppHost keeps the canonical identity and projects only the admitted scope.
-            identity = replace(
-                original,
-                scope=request.scope,
-                scope_fingerprint=request.scope_fingerprint,
-            )
+            identity = _foreground_selection_identity(original, request)
         owner = owner_type(
             runtime=runtime, lease=lease, binding=binding, identity=identity
         )

@@ -208,11 +208,8 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
                        and node.module and node.module.startswith("loushang.apphost")]
     assert [(node.module, [alias.name for alias in node.names])
             for node in apphost_imports] == [
-        ("loushang.apphost", ["SessionBindingKeyV1"]),
-        ("loushang.apphost.integrations._canonical_transcript_catalog", [
-            "session_identity_matches_open",
-        ]),
         ("loushang.apphost.integrations.session_control", ["_ExecutionSessionServiceAdapter"]),
+        ("loushang.apphost.integrations.session_product", ["_owns_execution_projection"]),
     ]
     # The foreground owner may select the optional adapter, but only within
     # its explicit execution branch. Default construction must not import it.
