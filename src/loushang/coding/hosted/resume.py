@@ -15,6 +15,9 @@ from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection, normalize_model_selection
 from loushang.ai.model.reasoning import available_thinking_levels
 from loushang.ai.types import ImagePart
+from loushang.apphost.integrations._session_projection import (
+    _HostedDeferredPresentation,
+)
 from loushang.apphost.integrations.resource_access import HostedResourceAccess
 from loushang.apphost.integrations.resource_tools import (
     HostReferencePolicy,
@@ -22,14 +25,12 @@ from loushang.apphost.integrations.resource_tools import (
 )
 from loushang.apphost.integrations.session_control import (
     _DeferredSessionControl,
-    _HostedApprovalPresentation,
     _HostedResumeInputExecutionWork,
 )
 from loushang.appserver.execution.model import InteractiveGoalRecoveryV1
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
-    SessionEventKindV1,
     SessionSnapshotRequestV1,
 )
 from loushang.appservice.client_scope import ScopedAppServicePortV1
@@ -50,6 +51,7 @@ from loushang.coding.hosted.service_adapter import (
     CodingHostedSnapshotProjectionV1,
 )
 from loushang.coding.hosted.session import (
+    CodingHostedHistoryBindingV1,
     CodingRealHostedSessionV1,
     _resolve_hosted_saved_model,
 )
@@ -76,7 +78,6 @@ from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.approval import (
-    ApprovalOutcome,
     DenyApprovalResolver,
     InteractiveApprovalResolver,
 )
@@ -141,11 +142,16 @@ class _DeferredHostedControlV1(_DeferredSessionControl[CodingRealHostedSessionV1
         await self._binding.set_thinking_level(level)
 
 
-class CodingDeferredHostedSessionV1(_HostedApprovalPresentation):
+class CodingDeferredHostedSessionV1(
+    _HostedDeferredPresentation[
+        CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1
+    ]
+):
     """One AppHost binding from detached history through first activation."""
 
     _approval_action = "Resume approval"
     _approval_publish_rollback = False
+    _event_type = CodingHostedEventProjectionV1
 
     def _approval_dispatcher(self) -> Callable[[RuntimeEvent[object]], Awaitable[None]]:
         return self._control.emit
@@ -365,51 +371,12 @@ class CodingDeferredHostedSessionV1(_HostedApprovalPresentation):
             submission_id, images, input_metadata,
         )
 
-    async def wait_for_title(self) -> None:
-        if self._active is not None:
-            await self._active.wait_for_title()
+    def _history_presentation(self) -> CodingHostedHistoryBindingV1:
+        return self._source.history_binding
 
-    def start_title_if_unnamed(self) -> None:
-        if self._active is not None:
-            self._active.start_title_if_unnamed()
-
-    def project_explicit_title(self) -> str | None:
-        return (self._active or self._source.history_binding).project_explicit_title()
-
-    def project_title(self) -> str:
-        return (self._active or self._source.history_binding).project_title()
-
-    def project_snapshot(self) -> CodingHostedSnapshotProjectionV1:
+    def _require_snapshot_open(self) -> None:
         if self._control.closing:
             raise CodingHostedCatalogError()
-        active = self._active
-        return (
-            active.project_snapshot()
-            if active is not None
-            else self._source.history_binding.project_snapshot(resume_on_submit=True)
-        )
-
-    def project_event(
-        self, event: RuntimeEvent[object],
-    ) -> CodingHostedEventProjectionV1 | None:
-        payload = event if isinstance(event, Mapping) else None
-        if (
-            payload is not None
-            and payload.get("hosted_resume_committed_input") is True
-            and isinstance(payload.get("text"), str)
-        ):
-            return CodingHostedEventProjectionV1(
-                SessionEventKindV1.USER_MESSAGE,
-                cast(str, payload["text"]),
-            )
-        active = self._active
-        if active is not None:
-            return active.project_event(event)
-        return (
-            None if payload is None else self._project_approval_event(
-                payload, CodingHostedEventProjectionV1,
-            )
-        )
 
     async def lookup_resume_input(
         self, query: CodingResumeInputLookupQueryV1,
@@ -438,19 +405,6 @@ class CodingDeferredHostedSessionV1(_HostedApprovalPresentation):
                 "unknown" if retained == query else "conflict",
             )
         return CodingResumeInputLookupResultV1(query.input_id, None, "unknown")
-
-    async def respond_interaction(self, interaction_id: str, outcome: str) -> bool:
-        active = self._active
-        if active is not None:
-            return await active.respond_interaction(interaction_id, outcome)
-        action_id = self._interactions.get(interaction_id)
-        mapped = cast(
-            ApprovalOutcome | None,
-            outcome if outcome in {"allow_once", "deny", "abort"} else None,
-        )
-        if action_id is None or mapped is None:
-            return False
-        return await self._approval.handle_result(action_id, outcome=mapped)
 
     async def activate(
         self,

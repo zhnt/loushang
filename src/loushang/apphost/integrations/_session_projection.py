@@ -20,6 +20,7 @@ from loushang.apphost.integrations.resource_access import (
     SUBMISSION_ID,
     record_resource_ids,
 )
+from loushang.apphost.integrations.user_choice import HostedUserChoiceRuntime
 from loushang.appserver.protocol import (
     SessionEventKindV1,
     SessionIdentityV1,
@@ -27,8 +28,10 @@ from loushang.appserver.protocol import (
     TranscriptRecordV1,
     UserChoicePromptV1,
 )
+from loushang.harness.approval import ApprovalOutcome, InteractiveApprovalResolver
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.events.runtime_projection import project_session_runtime_event
+from loushang.harness.runtime._owned_tasks import _get_close_task
 from loushang.harness.transcript import assistant_message_text
 from loushang.harness.transcript._resume_continuation import WriterHistoryT
 from loushang.harness.transcript.session_catalog import (
@@ -42,11 +45,13 @@ from loushang.harness.transcript.types import (
 
 if TYPE_CHECKING:
     from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harness.transcript.product_session import ProductTranscriptSession
 
 
 _TEXT_LIMIT = 16_384
 _MAX_INTERACTIONS = 16
 _MAX_TRANSCRIPT_ROWS = 128
+_APPROVAL_RESPONSES = frozenset({"allow_once", "deny", "abort"})
 EventT = TypeVar("EventT", covariant=True)
 
 
@@ -510,3 +515,207 @@ class _HostedApprovalPresentation:
             if pending == action_id:
                 self._interactions.pop(interaction_id, None)
                 await self._publish_approval_event(interaction_id)
+
+
+_LiveSessionT = TypeVar("_LiveSessionT", bound="AgentProductSession")
+_LiveEventT = TypeVar("_LiveEventT", bound=_EventProjection)
+
+
+class _HostedLivePresentation(
+    _HostedApprovalPresentation, Generic[_LiveSessionT, _SnapshotT, _LiveEventT]
+):
+    """Own live presentation, approval response and its orderly settlement."""
+
+    _snapshot_type: Callable[..., _SnapshotT]
+    _event_type: _EventFactory[_LiveEventT]
+    _transcript_manager_type: type[ProductTranscriptSession[Any, Any]]
+    _user_choice_type: type[HostedUserChoiceRuntime]
+    _execution_claimed_message: str
+    close_interactive_goal: Callable[[], Awaitable[None]]
+
+    def __init__(
+        self,
+        session: _LiveSessionT,
+        identity: SessionIdentityV1,
+        approval: InteractiveApprovalResolver,
+        *,
+        title_prompt: str,
+        automatic_title: Callable[[], bool],
+    ) -> None:
+        self._session = session
+        self.identity = identity
+        self._approval = approval
+        self._interactions = {}
+        self._projection = _HostedConversationProjection(self._event_type)
+        self._close_task: asyncio.Task[None] | None = None
+        self._title = _HostedSessionTitle(
+            session,
+            prompt=title_prompt,
+            eligible=automatic_title,
+            messages=self._title_messages,
+        )
+        self._execution_idle_for_goal: Callable[[], bool] | None = None
+
+    def _install_hosted_presenters(self) -> None:
+        self._user_choice = self._user_choice_type()
+        self._session.set_approval_presenter(
+            self._present_approval, dismisser=self._dismiss_approval
+        )
+
+    def _approval_dispatcher(self) -> Callable[[RuntimeEvent[object]], Awaitable[None]]:
+        return self._session.runtime.dispatch_event
+
+    def enable_user_choice(self) -> None:
+        self._user_choice.install(self._session)
+
+    @property
+    def execution_claimed(self) -> bool:
+        return self._execution_idle_for_goal is not None
+
+    def claim_execution(self, idle_for_goal: Callable[[], bool]) -> None:
+        if self.execution_claimed or self._close_task is not None:
+            raise ValueError(self._execution_claimed_message)
+        self._execution_idle_for_goal = idle_for_goal
+
+    def release_failed_execution_claim(self) -> None:
+        self._execution_idle_for_goal = None
+
+    def project_explicit_title(self) -> str | None:
+        return _hosted_explicit_title(self._session.session_name)
+
+    def project_title(self) -> str:
+        return _hosted_session_title(self._session.session_name, self._title_messages())
+
+    def project_snapshot(self) -> _SnapshotT:
+        manager = self._session.session_manager
+        if isinstance(manager, self._transcript_manager_type) and manager.persist:
+            records, truncated = _hosted_committed_transcript_window(
+                reversed(manager.get_active_entries())
+            )
+        else:
+            records, truncated = _hosted_transcript_window(
+                reversed(self._session.messages)
+            )
+        return self._snapshot_type(
+            title=self.project_title(),
+            revision=self._projection.revision,
+            running=self._session.is_streaming,
+            records=records,
+            truncated=truncated,
+            user_choice=self._user_choice.pending,
+        )
+
+    def project_event(self, event: RuntimeEvent[object]) -> _LiveEventT | None:
+        # Publish the consumed question with the next actual user message.
+        return self._projection.project_event(
+            event, on_user_message=self._user_choice.clear
+        )
+
+    async def respond_interaction(self, interaction_id: str, outcome: str) -> bool:
+        action_id = self._interactions.get(interaction_id)
+        if action_id is None or outcome not in _APPROVAL_RESPONSES:
+            return False
+        return await self._session.handle_screen_approval(
+            {"action_id": action_id, "outcome": outcome}
+        )
+
+    async def close(self) -> None:
+        self._close_task = _get_close_task(self._close_task, self._close_once)
+        await asyncio.shield(self._close_task)
+
+    async def _close_once(self) -> None:
+        await self.close_interactive_goal()
+        self._user_choice.clear()
+        self._approval.end_session()
+        await self._title.cancel()
+        await self._session.dispose()
+        self._interactions.clear()
+
+    @property
+    def _title_task(self) -> asyncio.Task[None] | None:
+        return self._title.task
+
+    async def wait_for_title(self) -> None:
+        await self._title.wait()
+
+    def start_title_if_unnamed(self) -> None:
+        self._title.start(closing=self._close_task is not None)
+
+    def _title_messages(self) -> Iterable[object]:
+        manager = getattr(self._session, "session_manager", None)
+        if isinstance(manager, self._transcript_manager_type):
+            yield from (entry.payload for entry in manager.entries)
+        else:
+            yield from self._session.messages
+
+
+class _HostedDeferredPresentation(
+    _HostedApprovalPresentation, Generic[_SnapshotT, _LiveEventT]
+):
+    """Present the admitted history until the same binding has a live Session."""
+
+    _event_type: _EventFactory[_LiveEventT]
+    _approval: InteractiveApprovalResolver
+
+    @property
+    def _active(self) -> _HostedLivePresentation[Any, _SnapshotT, _LiveEventT] | None:
+        raise NotImplementedError
+
+    def _history_presentation(self) -> _HostedHistoryDisplay[Any, _SnapshotT]:
+        raise NotImplementedError
+
+    def _require_snapshot_open(self) -> None:
+        raise NotImplementedError
+
+    async def wait_for_title(self) -> None:
+        if self._active is not None:
+            await self._active.wait_for_title()
+
+    def start_title_if_unnamed(self) -> None:
+        if self._active is not None:
+            self._active.start_title_if_unnamed()
+
+    def project_explicit_title(self) -> str | None:
+        return (self._active or self._history_presentation()).project_explicit_title()
+
+    def project_title(self) -> str:
+        return (self._active or self._history_presentation()).project_title()
+
+    def project_snapshot(self) -> _SnapshotT:
+        self._require_snapshot_open()
+        active = self._active
+        return (
+            active.project_snapshot()
+            if active is not None
+            else self._history_presentation().project_snapshot(resume_on_submit=True)
+        )
+
+    def project_event(self, event: RuntimeEvent[object]) -> _LiveEventT | None:
+        payload = event if isinstance(event, Mapping) else None
+        if (
+            payload is not None
+            and payload.get("hosted_resume_committed_input") is True
+            and isinstance(payload.get("text"), str)
+        ):
+            return self._event_type(
+                SessionEventKindV1.USER_MESSAGE,
+                cast(str, payload["text"]),
+            )
+        active = self._active
+        if active is not None:
+            return active.project_event(event)
+        if payload is None:
+            return None
+        return self._project_approval_event(payload, self._event_type)
+
+    async def respond_interaction(self, interaction_id: str, outcome: str) -> bool:
+        active = self._active
+        if active is not None:
+            return await active.respond_interaction(interaction_id, outcome)
+        action_id = self._interactions.get(interaction_id)
+        allowed = outcome in _APPROVAL_RESPONSES
+        if action_id is None or not allowed:
+            return False
+        return await self._approval.handle_result(
+            action_id, outcome=cast(ApprovalOutcome, outcome)
+        )

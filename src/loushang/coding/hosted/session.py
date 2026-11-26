@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import asyncio
 import inspect
 import sys
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -19,14 +18,8 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     close_unpublished_candidate,
 )
 from loushang.apphost.integrations._session_projection import (
-    _hosted_committed_transcript_window,
-    _hosted_explicit_title,
-    _hosted_session_title,
-    _hosted_transcript_window,
-    _HostedApprovalPresentation,
-    _HostedConversationProjection,
     _HostedHistoryDisplay,
-    _HostedSessionTitle,
+    _HostedLivePresentation,
 )
 from loushang.apphost.integrations.resource_access import HostedResourceAccess
 from loushang.apphost.integrations.resource_tools import (
@@ -86,7 +79,6 @@ from loushang.harness.approval import (
     InteractiveApprovalResolver,
 )
 from loushang.harness.effects import FilesystemEffect, ProcessEffect
-from loushang.harness.events import RuntimeEvent
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.model_catalog import ModelCatalog
 from loushang.harness.package_product.product_runtime import (
@@ -103,7 +95,6 @@ from loushang.harness.policy import (
     ToolPolicySubject,
     evaluate_policy,
 )
-from loushang.harness.runtime._owned_tasks import _get_close_task
 from loushang.harness.session import SessionControlPort
 from loushang.harness.session.model_resolution import resolve_default_model
 from loushang.harness.tools.core import ToolDefinition
@@ -155,12 +146,18 @@ class CodingHostedHistoryBindingV1(
 
 
 
-class CodingRealHostedSessionV1(_HostedApprovalPresentation):
+class CodingRealHostedSessionV1(
+    _HostedLivePresentation[
+        AgentSession, CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1
+    ]
+):
     _approval_action = "Tool approval"
     _approval_publish_rollback = True
-
-    def _approval_dispatcher(self) -> Callable[[RuntimeEvent[object]], Awaitable[None]]:
-        return self._session.runtime.dispatch_event
+    _snapshot_type = CodingHostedSnapshotProjectionV1
+    _event_type = CodingHostedEventProjectionV1
+    _transcript_manager_type = SessionManager
+    _user_choice_type = HostedUserChoice
+    _execution_claimed_message = "Coding Session already has an execution owner"
 
     def __init__(
         self,
@@ -171,20 +168,14 @@ class CodingRealHostedSessionV1(_HostedApprovalPresentation):
         workspace: Path | None = None,
         resource_access: HostedResourceAccess | None = None,
     ) -> None:
-        self._session = session
         self._resource_access = resource_access
-        self.identity = identity
-        self._approval = approval
-        self._interactions: dict[str, str] = {}
-        self._projection = _HostedConversationProjection(CodingHostedEventProjectionV1)
-        self._close_task: asyncio.Task[None] | None = None
-        self._title = _HostedSessionTitle(
+        super().__init__(
             session,
-            prompt=_TITLE_PROMPT,
-            eligible=lambda: _uses_automatic_title(self.identity),
-            messages=lambda: _title_messages(session),
+            identity,
+            approval,
+            title_prompt=_TITLE_PROMPT,
+            automatic_title=lambda: _uses_automatic_title(self.identity),
         )
-        self._execution_idle_for_goal: Callable[[], bool] | None = None
         self._goal = HostedSessionGoal(
             session, identity, workspace if workspace is not None else Path(session.session_manager.get_cwd()).resolve(),
             closing=lambda: self._close_task is not None,
@@ -197,33 +188,15 @@ class CodingRealHostedSessionV1(_HostedApprovalPresentation):
         self.interactive_goal_view = self._goal.interactive_goal_view
         self.interactive_goal_status = self._goal.interactive_goal_status
         self.close_interactive_goal = self._goal.close_interactive_goal
-        self._user_choice = HostedUserChoice()
-        session.set_approval_presenter(
-            self._present_approval, dismisser=self._dismiss_approval
-        )
+        self._install_hosted_presenters()
 
     @property
     def control(self) -> SessionControlPort:
         return self._session
 
-    def enable_user_choice(self) -> None:
-        self._user_choice.install(self._session)
-
     @property
     def current_model(self) -> Model:
         return self._session.agent.model
-
-    @property
-    def execution_claimed(self) -> bool:
-        return self._execution_idle_for_goal is not None
-
-    def claim_execution(self, idle_for_goal: Callable[[], bool]) -> None:
-        if self.execution_claimed or self._close_task is not None:
-            raise ValueError("Coding Session already has an execution owner")
-        self._execution_idle_for_goal = idle_for_goal
-
-    def release_failed_execution_claim(self) -> None:
-        self._execution_idle_for_goal = None
 
     async def lookup_resume_input(
         self, query: CodingResumeInputLookupQueryV1,
@@ -240,55 +213,6 @@ class CodingRealHostedSessionV1(_HostedApprovalPresentation):
         if not isinstance(manager, SessionManager) or manager.header.conversation_id != self.identity.session_id:
             raise CodingHostedCatalogError()
         return await manager.lookup_resume_input(query)
-
-    def project_explicit_title(self) -> str | None:
-        return _hosted_explicit_title(self._session.session_name)
-
-    def project_title(self) -> str:
-        return _hosted_session_title(self._session.session_name, _title_messages(self._session))
-
-    def project_snapshot(self) -> CodingHostedSnapshotProjectionV1:
-        manager = self._session.session_manager
-        if isinstance(manager, SessionManager) and manager.persist:
-            records, truncated = _hosted_committed_transcript_window(
-                reversed(manager.get_active_entries())
-            )
-        else:
-            records, truncated = _hosted_transcript_window(reversed(self._session.messages))
-        return CodingHostedSnapshotProjectionV1(
-            title=self.project_title(),
-            revision=self._projection.revision,
-            running=self._session.is_streaming,
-            records=records,
-            truncated=truncated,
-            user_choice=self._user_choice.pending,
-        )
-
-    def project_event(
-        self, event: RuntimeEvent[object],
-    ) -> CodingHostedEventProjectionV1 | None:
-        # Publish the consumed question with the next actual user message.
-        return self._projection.project_event(event, on_user_message=self._user_choice.clear)
-
-    async def respond_interaction(self, interaction_id: str, outcome: str) -> bool:
-        action_id = self._interactions.get(interaction_id)
-        if action_id is None or outcome not in {"allow_once", "deny", "abort"}:
-            return False
-        return await self._session.handle_screen_approval(
-            {"action_id": action_id, "outcome": outcome}
-        )
-
-    async def close(self) -> None:
-        self._close_task = _get_close_task(self._close_task, self._close_once)
-        await asyncio.shield(self._close_task)
-
-    async def _close_once(self) -> None:
-        await self.close_interactive_goal()
-        self._user_choice.clear()
-        self._approval.end_session()
-        await self._title.cancel()
-        await self._session.dispose()
-        self._interactions.clear()
 
     @property
     def goal_command_running(self) -> bool:
@@ -321,16 +245,6 @@ class CodingRealHostedSessionV1(_HostedApprovalPresentation):
             start_title=self.start_title_if_unnamed,
             wait_for_title=self.wait_for_title,
         )
-
-    @property
-    def _title_task(self) -> asyncio.Task[None] | None:
-        return self._title.task
-
-    async def wait_for_title(self) -> None:
-        await self._title.wait()
-
-    def start_title_if_unnamed(self) -> None:
-        self._title.start(closing=self._close_task is not None)
 
 
 class CodingRealHostedSessionFactoryV1:
@@ -569,14 +483,6 @@ def _resolve_hosted_saved_model(
 
 def _uses_automatic_title(identity: SessionIdentityV1) -> bool:
     return identity.continuity_id.startswith(("gui-new-", "gui-default-", "gui-draft-"))
-
-
-def _title_messages(session: AgentSession) -> Iterable[object]:
-    manager = getattr(session, "session_manager", None)
-    if isinstance(manager, SessionManager):
-        yield from (entry.payload for entry in manager.entries)
-    else:
-        yield from session.messages
 
 
 __all__ = [

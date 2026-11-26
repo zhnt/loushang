@@ -154,6 +154,7 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
         )
     }
     execution_work = "loushang.apphost.integrations.session_control"
+    session_projection = "loushang.apphost.integrations._session_projection"
     optional_execution_consumers = {
         path for path in apphost_consumers
         if path in {
@@ -168,7 +169,8 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
             - (
                 {
                     execution_work + "._DeferredSessionControl",
-                    execution_work + "._HostedApprovalPresentation",
+                    session_projection,
+                    session_projection + "._HostedDeferredPresentation",
                     "loushang.apphost.integrations.resource_access",
                     "loushang.apphost.integrations.resource_access.HostedResourceAccess",
                     "loushang.apphost.integrations.resource_tools",

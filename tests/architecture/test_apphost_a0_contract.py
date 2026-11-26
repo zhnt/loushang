@@ -382,7 +382,8 @@ def test_a0_1_has_only_the_reviewed_g8_through_g17_consumers() -> None:
         } | (
             {
                 "loushang.apphost.integrations.session_control._DeferredSessionControl",
-                "loushang.apphost.integrations.session_control._HostedApprovalPresentation",
+                "loushang.apphost.integrations._session_projection",
+                "loushang.apphost.integrations._session_projection._HostedDeferredPresentation",
                 "loushang.apphost.integrations.resource_access",
                 "loushang.apphost.integrations.resource_access.HostedResourceAccess",
                 "loushang.apphost.integrations.resource_tools",
