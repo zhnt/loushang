@@ -62,10 +62,7 @@ from loushang.harness.plugin_management.assembly import (
     bind_plugin_desired_state,
 )
 from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
-from loushang.harness.plugin_management.operations import (
-    PluginManagementCommandV1,
-    desired_state_for_action,
-)
+from loushang.harness.plugin_management.operations import PluginManagementCommandV1
 from loushang.harness.plugin_management.package_gc_binding import (
     PluginPackageGcBindingJournal,
 )
@@ -84,7 +81,6 @@ from loushang.harness.plugin_management.package_product import (
     PluginManagementPackageDesiredStateAdapter,
 )
 from loushang.harness.plugin_management.records import (
-    PluginDesiredStateMutationV1,
     PluginInstallationKeyV1,
 )
 from loushang.harness.plugin_management.service import PluginManagementService
@@ -2139,18 +2135,13 @@ def local_wheel_product_desired_command(
     installation_key: PluginInstallationKeyV1,
 ) -> PluginManagementCommandV1:
     """Bind a state-only command to the existing Product management authority."""
-    return PluginManagementCommandV1(
-        action=action,
-        mutation=PluginDesiredStateMutationV1(
-            operation_id=operation_id,
-            idempotency_key=operation_id,
-            expected_inventory_revision=expected_inventory_revision,
-            installation_key=installation_key,
-            desired_state=desired_state_for_action(action),
-            package_revision=None,
-            actor_id=product.actor_id,
-            policy_revision=product.desired_policy_revision,
-        ),
+    return PluginManagementCommandV1.for_desired_action(
+        action,
+        operation_id=operation_id,
+        expected_inventory_revision=expected_inventory_revision,
+        installation_key=installation_key,
+        actor_id=product.actor_id,
+        policy_revision=product.desired_policy_revision,
     )
 
 

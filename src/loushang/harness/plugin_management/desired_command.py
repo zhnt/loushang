@@ -17,14 +17,10 @@ from .operations import (
     PLUGIN_DESIRED_ACTIONS,
     PluginManagementCommandV1,
     PluginManagementOperationEventV1,
-    desired_state_for_action,
 )
-from .records import (
-    PluginDesiredStateMutationV1,
-    PluginInstallationKeyV1,
-)
+from .operations import PluginDesiredActionV1 as PluginDesiredActionV1
+from .records import PluginInstallationKeyV1
 
-PluginDesiredActionV1 = Literal["enable", "disable", "remove"]
 PluginDesiredRepairDispositionV1 = Literal[
     "unknown", "already_terminal", "replayed_pending"
 ]
@@ -94,24 +90,18 @@ def submit_plugin_desired_command(
         raise TypeError("Plugin desired command Product authority is required")
     if not isinstance(request, PluginDesiredCommandRequestV1):
         raise TypeError("Plugin desired command request is required")
-    target = desired_state_for_action(request.action)
-    command = PluginManagementCommandV1(
-        action=request.action,
-        mutation=PluginDesiredStateMutationV1(
-            operation_id=request.operation_id,
-            idempotency_key=request.operation_id,
-            expected_inventory_revision=request.expected_inventory_revision,
-            installation_key=PluginInstallationKeyV1(
-                product_id=authority.product_id,
-                installation_scope=authority.installation_scope,
-                scope_id=authority.scope_id,
-                plugin_id=request.plugin_id,
-            ),
-            desired_state=target,
-            package_revision=None,
-            actor_id=authority.actor_id,
-            policy_revision=authority.policy_revision,
+    command = PluginManagementCommandV1.for_desired_action(
+        request.action,
+        operation_id=request.operation_id,
+        expected_inventory_revision=request.expected_inventory_revision,
+        installation_key=PluginInstallationKeyV1(
+            product_id=authority.product_id,
+            installation_scope=authority.installation_scope,
+            scope_id=authority.scope_id,
+            plugin_id=request.plugin_id,
         ),
+        actor_id=authority.actor_id,
+        policy_revision=authority.policy_revision,
     )
     result = ports.commands.submit(
         PluginManagementApplicationCommandV1(
@@ -300,18 +290,13 @@ def remove_installed_plugin_package(
         result = ports.commands.submit(
             PluginManagementApplicationCommandV1(
                 correlation_id=correlation_id,
-                command=PluginManagementCommandV1(
-                    action="remove",
-                    mutation=PluginDesiredStateMutationV1(
-                        operation_id=operation_id,
-                        idempotency_key=operation_id,
-                        expected_inventory_revision=revision,
-                        installation_key=view.installation_key,
-                        desired_state="absent",
-                        package_revision=None,
-                        actor_id=actor_id,
-                        policy_revision=policy_revision,
-                    ),
+                command=PluginManagementCommandV1.for_desired_action(
+                    "remove",
+                    operation_id=operation_id,
+                    expected_inventory_revision=revision,
+                    installation_key=view.installation_key,
+                    actor_id=actor_id,
+                    policy_revision=policy_revision,
                 ),
             )
         )

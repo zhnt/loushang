@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import stat
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
+from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._application_runtime import (
     FencedProductManagementApplication,
@@ -63,7 +64,10 @@ from loushang.harness.resources.packages.plugin_lifecycle.retention_handoff impo
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
-from loushang.harness.workspace.paths import WorkspaceOperationGuard
+from loushang.harness.workspace.paths import (
+    WorkspaceOperationGuard,
+    capture_workspace_directory_identity,
+)
 
 from .epoch_layout import (
     coding_fenced_product_exists as coding_fenced_product_exists,
@@ -81,6 +85,14 @@ from .product_runtime import (
 
 CODING_CLI_MANAGEMENT_ACTOR_ID = "coding:cli"
 CODING_CLI_MANAGEMENT_POLICY_REVISION = "coding-plugin-management-cli-v1"
+
+_coding_cli_desired_authority = partial(
+    PluginDesiredCommandAuthorityV1,
+    product_id=CODING_PRODUCT_ID,
+    installation_scope="workspace",
+    actor_id=CODING_CLI_MANAGEMENT_ACTOR_ID,
+    policy_revision=CODING_CLI_MANAGEMENT_POLICY_REVISION,
+)
 
 
 def explain_coding_fenced_package_operation(
@@ -200,36 +212,28 @@ def repair_coding_fenced_cli_desired_operation(
         workspace_guard()
     if not coding_fenced_product_exists(layout):
         raise ValueError("coding_product_not_fenced")
-    identity = workspace.lstat()
-    if (
-        not stat.S_ISDIR(identity.st_mode)
-        or workspace.resolve(strict=True) != workspace
-    ):
-        raise ValueError("coding_management_workspace_changed")
+    changed = "coding_management_workspace_changed"
+    identity = capture_workspace_directory_identity(workspace, unavailable=changed)
+    if workspace.resolve(strict=True) != workspace:
+        raise ValueError(changed)
 
     def assert_workspace_current() -> None:
         with WorkspaceOperationGuard(workspace_guard):
             try:
                 current = workspace.lstat()
-                if (current.st_dev, current.st_ino) != (
-                    identity.st_dev,
-                    identity.st_ino,
-                ) or workspace.resolve(strict=True) != workspace:
-                    raise ValueError("coding_management_workspace_changed")
+                if (
+                    (current.st_dev, current.st_ino) != identity
+                    or workspace.resolve(strict=True) != workspace
+                ):
+                    raise ValueError(changed)
             except OSError as error:
-                raise ValueError("coding_management_workspace_changed") from error
+                raise ValueError(changed) from error
 
     return resume_plugin_desired_operation(
         build_coding_fenced_product_management_cli_ports(
             layout, workspace_guard=assert_workspace_current
         ),
-        PluginDesiredCommandAuthorityV1(
-            product_id="coding",
-            installation_scope="workspace",
-            scope_id=layout.scope_id,
-            actor_id=CODING_CLI_MANAGEMENT_ACTOR_ID,
-            policy_revision=CODING_CLI_MANAGEMENT_POLICY_REVISION,
-        ),
+        _coding_cli_desired_authority(scope_id=layout.scope_id),
         operation_id=operation_id,
         correlation_id=correlation_id,
     )
