@@ -10,12 +10,10 @@ from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateL
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_inventory import (
     LegacyBuiltinReviewRecord,
-    classify_legacy_builtin_snapshot,
     legacy_review_scalar_schema,
 )
 from loushang.harness.package_product._legacy_runtime import (
     guard_legacy_snapshot_admission,
-    legacy_review_fence_identity,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
     PackageEpochCutoverSnapshotReceiptV1,
@@ -29,9 +27,9 @@ from .legacy_installation_inventory import (
     _legacy_inventory_reader,
 )
 from .legacy_operation_evidence import CodingLegacyOperationEvidenceError
-from .legacy_snapshot_member import (
-    CodingFencedEpochRuntime,
-    _snapshot_reader,
+from .legacy_snapshot_member import CodingFencedEpochRuntime
+from .legacy_source_evidence import (
+    _legacy_snapshot_review,
 )
 from .legacy_source_evidence import (
     read_coding_legacy_source_evidence as read_coding_legacy_source_evidence,
@@ -135,42 +133,14 @@ def review_coding_first_b_builtin_only(
 ) -> CodingLegacyBuiltinOnlyReviewV1:
     """Review only the authenticated snapshot and exact old builtin intent."""
 
-    global_path = settings_manager.global_settings_path
-    project_path = settings_manager.project_settings_path
-    identity = legacy_review_fence_identity(
-        epoch_runtime,
-        missing=CodingLegacyBuiltinOnlyReviewError("Coding first-B fence is missing"),
-    )
-    if not isinstance(global_path, Path) or not isinstance(project_path, Path):
-        raise CodingLegacyBuiltinOnlyReviewError(
-            "Coding legacy settings paths are unavailable"
-        )
-    classify_legacy_builtin_snapshot(
-        _snapshot_reader(lifecycle, epoch_runtime).list_members,
-        _EXPECTED,
-        shape_error=CodingLegacyBuiltinOnlyReviewError(
-            "Coding first-B snapshot is not builtin-only"
-        ),
+    identity, source, evidence = _legacy_snapshot_review(
+        lifecycle, epoch_runtime, settings_manager
+    ).builtin_only(
+        label="Coding", expected=_EXPECTED, removable_ids=_REMOVABLE,
+        review_error=CodingLegacyBuiltinOnlyReviewError,
         operation_error=CodingLegacyOperationEvidenceError,
-        label="Coding",
+        read_inventory=lambda: _legacy_inventory_query(lifecycle, epoch_runtime)(),
     )
-    source = read_coding_legacy_source_evidence(
-        lifecycle,
-        epoch_runtime,
-        global_settings_path=global_path,
-        project_settings_path=project_path,
-    )
-    if source.classification.configured_source_keys:
-        raise CodingLegacyBuiltinOnlyReviewError(
-            "Coding first-B snapshot has configured Sources"
-        )
-    evidence = _legacy_inventory_query(lifecycle, epoch_runtime)()
-    evidence.inventory.require_builtin_only(
-        desired_digest=evidence.desired_journal_digest,
-        removable_ids=_REMOVABLE,
-        error=CodingLegacyBuiltinOnlyReviewError("Coding old Desired State is not builtin-only"),
-    )
-    epoch_runtime.assert_current()
     return CodingLegacyBuiltinOnlyReviewV1._from_verified_inventory(
         identity,
         evidence,

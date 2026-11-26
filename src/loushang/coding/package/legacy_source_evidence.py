@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._legacy_inventory import LegacySnapshotReview
 
 from .legacy_classification import (
     CodingLegacySourceConfigurationV1,
@@ -14,6 +17,7 @@ from .legacy_classification import (
 )
 from .legacy_snapshot_member import (
     CodingFencedEpochRuntime,
+    _snapshot_reader,
     read_coding_first_b_snapshot_member,
 )
 from .source_snapshot import _source_projection
@@ -84,6 +88,17 @@ def parse_coding_legacy_source_evidence(
         error_type=CodingLegacySourceEvidenceError,
     )
     return CodingLegacySourceEvidenceV1(raw, classification, digest)
+
+
+def _legacy_snapshot_review(
+    lifecycle: CodingPluginLifecycleStateLayout,
+    epoch: CodingFencedEpochRuntime,
+    settings: SettingsManager,
+) -> LegacySnapshotReview[CodingLegacySourceEvidenceV1]:
+    return LegacySnapshotReview(
+        epoch, settings, partial(_snapshot_reader, lifecycle, epoch),
+        partial(read_coding_legacy_source_evidence, lifecycle, epoch),
+    )
 
 
 __all__ = [

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass
 from functools import partial
@@ -18,10 +19,12 @@ from loushang.harness.package_product._legacy_inventory import (
     LegacyInventoryReader,
     LegacyRemovedBinding,
     LegacyReviewWireSelections,
+    LegacySnapshotReview,
     _BindingHead,
     _LegacyBuiltinIntent,
     _LegacyFencedReviewRecord,
     _LegacyScopedDisable,
+    _LegacySourceT,
     prove_removed_legacy_bindings,
     valid_legacy_disable_selections,
 )
@@ -35,6 +38,7 @@ from loushang.harness.package_product._legacy_management_evidence import (
 from loushang.harness.package_product._legacy_runtime import (
     LegacyReviewFenceIdentity,
     _LegacyFirstSnapshot,
+    legacy_review_fence_identity,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
@@ -441,6 +445,46 @@ class LegacyRemovalFacts(NamedTuple):
     operation_digest: str | None
 
 
+def review_legacy_removed_snapshot(
+    review: LegacySnapshotReview[_LegacySourceT],
+    *,
+    label: str,
+    source_member: str,
+    review_error: type[ValueError],
+    operation_error: type[ValueError],
+    inventory_reader: Callable[[], LegacyInventoryReader],
+    maximum_bindings: int,
+    verify_sources: Callable[[object, tuple[str, ...]], object],
+) -> tuple[LegacyReviewFenceIdentity, _LegacySourceT, LegacyRemovalFacts, int, tuple[str, ...]]:
+    """Read the original removal proof and check all active Source bindings."""
+    identity = legacy_review_fence_identity(
+        review.epoch, missing=review_error(f"{label} first-B fence is missing")
+    )
+    capture = LegacyRemovalSnapshot.after_fence(
+        review.open_snapshot(), source_member=source_member,
+        review_error=review_error, operation_error=operation_error, label=label,
+    )
+    paths = review.require_settings_paths(
+        review.settings_paths(), invalid=review_error("Old settings paths are unavailable")
+    )
+    source = review.source_for(paths)
+    reader = inventory_reader()
+    facts = capture.prove(inventory_reader=reader, maximum_bindings=maximum_bindings)
+    active = tuple(binding.source_identity for binding, _, _ in facts.inventory.active_local)
+    if active:
+        verify_sources(json.loads(source.projection_bytes), active)
+    elif source.classification.configured_source_keys:
+        raise review_error("Old removal Source set is unsupported")
+    capture.require_supported_disables(
+        source.classification.disabled_plugins, facts, builtin_ids=reader.builtin_ids
+    )
+    review_version = (
+        2 if capture.has_operations or any(item.head_transition_kind == "update" for item in facts.removed) else 1
+    )
+    review.epoch.assert_current()
+    return identity, source, facts, review_version, capture.retained_store_roots
+
+
 @dataclass(frozen=True, slots=True)
 class LegacyRemovalSnapshot:
     _read_member: Callable[..., bytes | None]
@@ -632,4 +676,8 @@ class LegacyRemovalSnapshot:
         )
         if self.has_operations and defaults:
             check_management_history()
+        if self._before_fence and inventory.active_local:
+            raise self._review_error(
+                "Old removal preparation requires no active local Installation"
+            )
         return LegacyRemovalFacts(inventory, removed, desired_digest, operation_digest)

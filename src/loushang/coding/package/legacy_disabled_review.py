@@ -12,21 +12,16 @@ from loushang.harness.package_product._legacy_inventory import (
     LegacyDisabledReviewRecord,
     legacy_review_scalar_schema,
 )
-from loushang.harness.package_product._legacy_runtime import (
-    LEGACY_PRODUCT_STATE_DOMAINS,
-    legacy_review_fence_identity,
-    require_legacy_snapshot_members,
-)
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 
 from .legacy_classification import CodingScopedLegacyDisableV1
 from .legacy_snapshot_member import (
-    _snapshot_reader,
-)
-from .legacy_snapshot_member import (
     list_coding_first_b_snapshot_domain_members as list_coding_first_b_snapshot_domain_members,
+)
+from .legacy_source_evidence import (
+    _legacy_snapshot_review,
 )
 from .legacy_source_evidence import (
     read_coding_legacy_source_evidence as read_coding_legacy_source_evidence,
@@ -68,37 +63,9 @@ def review_coding_first_b_disabled_only(
 
     if not isinstance(settings_manager, SettingsManager):
         raise TypeError("Coding legacy settings owner is required")
-    global_path = settings_manager.global_settings_path
-    project_path = settings_manager.project_settings_path
-    if not isinstance(global_path, Path) or not isinstance(project_path, Path):
-        raise CodingLegacyDisabledOnlyReviewError(
-            "Coding legacy settings paths are unavailable"
-        )
-    identity = legacy_review_fence_identity(
-        epoch_runtime,
-        missing=CodingLegacyDisabledOnlyReviewError("Coding first-B fence is unavailable"),
+    identity, source = _legacy_snapshot_review(lifecycle, epoch_runtime, settings_manager).disabled_only(
+        label="Coding", review_error=CodingLegacyDisabledOnlyReviewError
     )
-    source = read_coding_legacy_source_evidence(
-        lifecycle,
-        epoch_runtime,
-        global_settings_path=global_path,
-        project_settings_path=project_path,
-    )
-    if (
-        not source.classification.disabled_plugins
-        or source.classification.configured_source_keys
-    ):
-        raise CodingLegacyDisabledOnlyReviewError(
-            "Coding first-B snapshot is not disabled-only"
-        )
-    require_legacy_snapshot_members(
-        _snapshot_reader(lifecycle, epoch_runtime).list_members,
-        dict.fromkeys(LEGACY_PRODUCT_STATE_DOMAINS, ()),
-        error=CodingLegacyDisabledOnlyReviewError(
-            "Coding first-B snapshot contains old Plugin state"
-        ),
-    )
-    epoch_runtime.assert_current()
     return CodingLegacyDisabledOnlyReviewV1(
         **identity,
         scope_id=lifecycle.scope_id,

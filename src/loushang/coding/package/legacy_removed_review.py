@@ -4,19 +4,19 @@ from __future__ import annotations
 
 import json as json
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path as Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_removed_review import (
     LegacyRemovalEntryRecord,
-    LegacyRemovalFacts,
     LegacyRemovalReviewRecord,
     LegacyRemovalSnapshot,
+    review_legacy_removed_snapshot,
 )
 from loushang.harness.package_product._legacy_runtime import (
     guard_legacy_snapshot_admission,
-    legacy_review_fence_identity,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
     PackageEpochCutoverSnapshotReceiptV1,
@@ -37,7 +37,9 @@ from .legacy_installation_inventory import (
 from .legacy_operation_evidence import (
     CodingLegacyOperationEvidenceError as CodingLegacyOperationEvidenceError,
 )
-from .legacy_snapshot_member import _snapshot_reader
+from .legacy_source_evidence import (
+    _legacy_snapshot_review,
+)
 from .legacy_source_evidence import (
     read_coding_legacy_source_evidence as read_coding_legacy_source_evidence,
 )
@@ -123,11 +125,10 @@ def admit_coding_removed_local_snapshot(
             operation_error=CodingLegacyOperationEvidenceError,
             label="Coding",
         )
-        facts = _prove_removal(capture, lifecycle)
-        if facts.inventory.active_local:
-            raise CodingLegacyRemovedReviewError(
-                "Old removal preparation requires no active local Installation"
-            )
+        facts = capture.prove(
+            inventory_reader=_legacy_inventory_reader(lifecycle),
+            maximum_bindings=_MAX_REMOVAL_BINDINGS,
+        )
         capture.require_supported_disables(classification.disabled_plugins, facts, builtin_ids=_BUILTINS)
 
 
@@ -139,64 +140,23 @@ def review_coding_first_b_removed_local(
 ) -> CodingLegacyRemovedReviewV1:
     """Project one authenticated old removal set without Product mutation."""
 
-    identity = legacy_review_fence_identity(
-        epoch_runtime,
-        missing=CodingLegacyRemovedReviewError("Coding first-B fence is missing"),
-    )
-    capture = LegacyRemovalSnapshot.after_fence(
-        _snapshot_reader(lifecycle, epoch_runtime),
-        source_member=_PROJECTION_NAME,
+    identity, source, facts, review_version, retained_roots = review_legacy_removed_snapshot(
+        _legacy_snapshot_review(lifecycle, epoch_runtime, settings_manager),
+        label="Coding", source_member=_PROJECTION_NAME,
         review_error=CodingLegacyRemovedReviewError,
         operation_error=CodingLegacyOperationEvidenceError,
-        label="Coding",
+        inventory_reader=partial(_legacy_inventory_reader, lifecycle),
+        maximum_bindings=_MAX_REMOVAL_BINDINGS,
+        verify_sources=_index_configured_sources,
     )
-    global_path = settings_manager.global_settings_path
-    project_path = settings_manager.project_settings_path
-    if not isinstance(global_path, Path) or not isinstance(project_path, Path):
-        raise CodingLegacyRemovedReviewError("Old settings paths are unavailable")
-    source = read_coding_legacy_source_evidence(
-        lifecycle,
-        epoch_runtime,
-        global_settings_path=global_path,
-        project_settings_path=project_path,
-    )
-    facts = _prove_removal(capture, lifecycle)
-    inventory = facts.inventory
-    active_identities = tuple(
-        binding.source_identity for binding, _, _ in inventory.active_local
-    )
-    if active_identities:
-        _index_configured_sources(
-            json.loads(source.projection_bytes), active_identities
-        )
-    elif source.classification.configured_source_keys:
-        raise CodingLegacyRemovedReviewError("Old removal Source set is unsupported")
-    disables = source.classification.disabled_plugins
-    capture.require_supported_disables(disables, facts, builtin_ids=_BUILTINS)
-    review_version = (
-        2
-        if capture.has_operations
-        or any(item.head_transition_kind == "update" for item in facts.removed)
-        else 1
-    )
-    epoch_runtime.assert_current()
     return CodingLegacyRemovedReviewV1._from_verified_removals(
         identity,
         facts,
         scope_id=lifecycle.scope_id,
         source_projection_digest=source.projection_digest,
-        disables=disables,
+        disables=source.classification.disabled_plugins,
         review_version=review_version,
-        retained_store_roots=capture.retained_store_roots,
-    )
-
-
-def _prove_removal(
-    capture: LegacyRemovalSnapshot, lifecycle: CodingPluginLifecycleStateLayout
-) -> LegacyRemovalFacts:
-    return capture.prove(
-        inventory_reader=_legacy_inventory_reader(lifecycle),
-        maximum_bindings=_MAX_REMOVAL_BINDINGS,
+        retained_store_roots=retained_roots,
     )
 
 

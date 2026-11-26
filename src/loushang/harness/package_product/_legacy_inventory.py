@@ -37,9 +37,11 @@ from loushang.harness.package_product._legacy_management_evidence import (
     require_service_lock_markers,
 )
 from loushang.harness.package_product._legacy_runtime import (
+    LEGACY_PRODUCT_STATE_DOMAINS,
     LegacyReviewFenceIdentity,
     _FencedRuntime,
     _LegacyFirstSnapshot,
+    legacy_review_fence_identity,
     require_legacy_snapshot_members,
 )
 from loushang.harness.plugin_management.journal_codecs import (
@@ -161,6 +163,111 @@ class _LegacyScopedDisable(Protocol):
 
     @property
     def plugin_id(self) -> str: ...
+
+
+class _LegacyReviewConfiguration(Protocol):
+    @property
+    def disabled_plugins(self) -> tuple[_LegacyScopedDisable, ...]: ...
+    @property
+    def configured_source_keys(self) -> tuple[str, ...]: ...
+
+
+class _LegacyReviewSource(Protocol):
+    @property
+    def classification(self) -> _LegacyReviewConfiguration: ...
+    @property
+    def projection_bytes(self) -> bytes: ...
+
+
+_LegacySourceT = TypeVar("_LegacySourceT", bound=_LegacyReviewSource)
+
+
+class _LegacyReviewSettings(Protocol):
+    @property
+    def global_settings_path(self) -> Path | None: ...
+    @property
+    def project_settings_path(self) -> Path | None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class LegacySnapshotReview(Generic[_LegacySourceT]):
+    """Verify the immutable pre-fence inputs under their original Product owner."""
+
+    epoch: _FencedRuntime
+    settings: _LegacyReviewSettings
+    open_snapshot: Callable[[], _LegacyFirstSnapshot]
+    read_source: Callable[..., _LegacySourceT]
+
+    def settings_paths(self) -> tuple[Path | None, Path | None]:
+        return self.settings.global_settings_path, self.settings.project_settings_path
+
+    @staticmethod
+    def require_settings_paths(
+        paths: tuple[Path | None, Path | None], *, invalid: ValueError
+    ) -> tuple[Path, Path]:
+        global_path, project_path = paths
+        if not isinstance(global_path, Path) or not isinstance(project_path, Path):
+            raise invalid
+        return global_path, project_path
+
+    def source_for(self, paths: tuple[Path, Path]) -> _LegacySourceT:
+        return self.read_source(global_settings_path=paths[0], project_settings_path=paths[1])
+
+    def disabled_only(
+        self, *, label: str, review_error: type[ValueError]
+    ) -> tuple[LegacyReviewFenceIdentity, _LegacySourceT]:
+        paths = self.require_settings_paths(
+            self.settings_paths(), invalid=review_error(f"{label} legacy settings paths are unavailable")
+        )
+        identity = legacy_review_fence_identity(
+            self.epoch, missing=review_error(f"{label} first-B fence is unavailable")
+        )
+        source = self.source_for(paths)
+        if not source.classification.disabled_plugins or source.classification.configured_source_keys:
+            raise review_error(f"{label} first-B snapshot is not disabled-only")
+        require_legacy_snapshot_members(
+            self.open_snapshot().list_members,
+            dict.fromkeys(LEGACY_PRODUCT_STATE_DOMAINS, ()),
+            error=review_error(f"{label} first-B snapshot contains old Plugin state"),
+        )
+        self.epoch.assert_current()
+        return identity, source
+
+    def builtin_only(
+        self,
+        *,
+        label: str,
+        expected: Mapping[str, tuple[str, ...]],
+        removable_ids: Set[str],
+        review_error: type[ValueError],
+        operation_error: type[ValueError],
+        read_inventory: Callable[[], LegacyInventoryEvidence],
+    ) -> tuple[LegacyReviewFenceIdentity, _LegacySourceT, LegacyInventoryEvidence]:
+        paths = self.settings_paths()
+        identity = legacy_review_fence_identity(
+            self.epoch, missing=review_error(f"{label} first-B fence is missing")
+        )
+        verified_paths = self.require_settings_paths(
+            paths, invalid=review_error(f"{label} legacy settings paths are unavailable")
+        )
+        classify_legacy_builtin_snapshot(
+            self.open_snapshot().list_members,
+            expected,
+            shape_error=review_error(f"{label} first-B snapshot is not builtin-only"),
+            operation_error=operation_error,
+            label=label,
+        )
+        source = self.source_for(verified_paths)
+        if source.classification.configured_source_keys:
+            raise review_error(f"{label} first-B snapshot has configured Sources")
+        evidence = read_inventory()
+        evidence.inventory.require_builtin_only(
+            desired_digest=evidence.desired_journal_digest,
+            removable_ids=removable_ids,
+            error=review_error(f"{label} old Desired State is not builtin-only"),
+        )
+        self.epoch.assert_current()
+        return identity, source, evidence
 
 
 class _LegacyBuiltinIntent(Protocol):
