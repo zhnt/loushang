@@ -40,6 +40,7 @@ from loushang.harness.capabilities.workspace_contracts import (
     WORKSPACE_PROCESS_LAUNCH_FACET,
     WORKSPACE_READ_FACET,
     WORKSPACE_SEARCH_FACET,
+    WORKSPACE_SESSION_COMPOSITION_REQUIREMENT,
     WORKSPACE_WRITE_FACET,
 )
 from loushang.harness.config.agent import CapabilityMountMode
@@ -314,60 +315,18 @@ def workspace_options_from_capture(
     ), operation_set
 
 
-def stage_workspace_tool_generation(
-    admission: OwnerContributionAdmissionRecord,
-    scope_id: str,
-    captures: tuple[SessionCapabilityConsumerCapture, ...],
-    *,
-    requirement: CapabilityRequirement,
-    options: ToolsOptions,
-    tool_names: Callable[[], tuple[str, ...]],
-    registration: SessionToolRegistrationPort,
-    build_definitions: Callable[[ToolsOptions], list[ToolDefinition]],
-    generation_family: object,
-    label: str,
-    stale_generation_message: str,
-    failed_generation_message: str,
-) -> RegistrationScopeGeneration:
-    """Capture admitted operations and stage one revocable registration generation."""
-    capture = _require_tool_consumer(
-        captures, admission, requirement, label=label, invalid_capture_type_error=False
-    )
-    options, operation_set = workspace_options_from_capture(
-        options, capture, label=label, stale_message=stale_generation_message
-    )
-    names = tool_names()
-    scope = RegistrationScope(
-        product_contribution_registration_owner(admission, scope_id)
-    )
-    source_info = _ToolPackSourceInfo(
-        admission.plugin_id, admission.contribution_id, admission.fingerprint
-    )
-    try:
-        by_name = {item.name: item for item in build_definitions(options)}
-        if set(by_name) != set(names):
-            raise RuntimeError(f"{label} catalog changed admitted identities")
-        for name in names:
-            scope.add(
-                registration.stage_runtime_tool(
-                    by_name[name], owner=scope.owner, source_info=source_info
-                )
-            )
-    except BaseException as error:
-        operation_set.invalidate(failed_generation_message)
-        rollback_registration_scope(
-            scope, error, incomplete_note=f"{label} rollback remains incomplete"
-        )
-        raise
-    return RegistrationScopeGeneration(
-        scope,
-        generation_family,
-        invalidate=partial(operation_set.invalidate, stale_generation_message),
-    )
-
-
 class _ToolOwnerBoundState(Protocol):
     _bound: bool
+
+
+def _claim_tool_registration(
+    state: _ToolOwnerBoundState, registration: SessionToolRegistrationPort, *, label: str
+) -> None:
+    if state._bound:
+        raise RuntimeError(f"{label} owner was already bound")
+    if not callable(getattr(registration, "stage_runtime_tool", None)):
+        raise TypeError(f"{label} owner registration port is invalid")
+    state._bound = True
 
 
 def require_reserved_owner_admission(
@@ -403,6 +362,119 @@ def require_owner_scope(
         raise ValueError(f"{label} owner scope id must not be empty")
     if admission.candidate.scope_id != scope_id:
         raise ValueError(f"{label} owner scope does not match admission")
+
+
+class _WorkspaceToolPackOwner:
+    """Bind an admitted Workspace pack to revocable Session operations."""
+
+    __slots__ = ()
+    admission: OwnerContributionAdmissionRecord
+    authority_gate: SessionCapabilityOwnerAuthorityGate
+    options: ToolsOptions
+    scope_id: str
+    _bound: bool
+    _owner_id: ClassVar[str]
+    _plugin_id: ClassVar[str]
+    _catalog_id: ClassVar[str]
+    _requirement: ClassVar[CapabilityRequirement] = replace(
+        WORKSPACE_SESSION_COMPOSITION_REQUIREMENT,
+        facets=tuple(sorted(WORKSPACE_SESSION_COMPOSITION_REQUIREMENT.facets)),
+        optional=False,
+    )
+    _label: ClassVar[str]
+    _generation_family: ClassVar[object]
+    _disposal_error: ClassVar[Callable[[], Exception]]
+
+    def __post_init__(self) -> None:
+        names = self._tool_identities()
+        require_reserved_owner_admission(
+            self.admission,
+            owner_id=self._owner_id,
+            plugin_id=self._plugin_id,
+            kind="tool_pack",
+            contribution_id=self.admission.contribution_id,
+            collection_id=self._catalog_id,
+            identities=names,
+            requirements=(self._requirement,),
+            label=self._label,
+        )
+        if not isinstance(self.options, ToolsOptions):
+            raise TypeError(f"{self._label} Tool owner options are invalid")
+        if not isinstance(self.authority_gate, SessionCapabilityOwnerAuthorityGate):
+            raise TypeError(f"{self._label} owner requires an authority gate")
+        require_owner_scope(self.admission, self.scope_id, label=self._label)
+
+    def bind(
+        self, registration: SessionToolRegistrationPort
+    ) -> SessionCapabilityOwnerGenerationBinding:
+        label = f"{self._label} Tool"
+        _claim_tool_registration(self, registration, label=label)
+        return bind_owner_registration_scope(
+            self.admission,
+            self.authority_gate,
+            stage=partial(self._stage, registration=registration),
+            generation_family=self._generation_family,
+            label=self._label,
+            disposal_label=label,
+            disposal_error=type(self)._disposal_error,
+            inactive_retirement_message=f"{self._label} retirement evidence requires a live generation",
+        )
+
+    def _stage(
+        self,
+        captures: tuple[SessionCapabilityConsumerCapture, ...],
+        *,
+        registration: SessionToolRegistrationPort,
+    ) -> RegistrationScopeGeneration:
+        admission, scope_id = self.admission, self.scope_id
+        label = f"{self._label} Tool"
+        stale_message = f"{self._label} workspace operation generation is stale."
+        capture = _require_tool_consumer(
+            captures,
+            admission,
+            self._requirement,
+            label=label,
+            invalid_capture_type_error=False,
+        )
+        options, operation_set = workspace_options_from_capture(
+            self.options, capture, label=label, stale_message=stale_message
+        )
+        names = self._tool_identities()
+        scope = RegistrationScope(
+            product_contribution_registration_owner(admission, scope_id)
+        )
+        source_info = _ToolPackSourceInfo(
+            admission.plugin_id, admission.contribution_id, admission.fingerprint
+        )
+        try:
+            by_name = {item.name: item for item in self._tool_definitions(options)}
+            if set(by_name) != set(names):
+                raise RuntimeError(f"{label} catalog changed admitted identities")
+            for name in names:
+                scope.add(
+                    registration.stage_runtime_tool(
+                        by_name[name], owner=scope.owner, source_info=source_info
+                    )
+                )
+        except BaseException as error:
+            operation_set.invalidate(
+                f"{self._label} workspace operation generation failed staging."
+            )
+            rollback_registration_scope(
+                scope, error, incomplete_note=f"{label} rollback remains incomplete"
+            )
+            raise
+        return RegistrationScopeGeneration(
+            scope,
+            self._generation_family,
+            invalidate=partial(operation_set.invalidate, stale_message),
+        )
+
+    def _tool_identities(self) -> tuple[str, ...]:
+        raise NotImplementedError
+
+    def _tool_definitions(self, options: ToolsOptions) -> list[ToolDefinition]:
+        raise NotImplementedError
 
 
 class _ReservedToolPackOwner:
@@ -447,12 +519,7 @@ class _ReservedToolPackOwner:
         registration: SessionToolRegistrationPort,
     ) -> SessionCapabilityOwnerGenerationBinding:
         """Claim registration once; the Graph still stages the complete pack."""
-        if self._bound:
-            raise RuntimeError(f"{self._label} owner was already bound")
-        if not callable(getattr(registration, "stage_runtime_tool", None)):
-            raise TypeError(f"{self._label} owner registration port is invalid")
-        state: _ToolOwnerBoundState = self
-        state._bound = True
+        _claim_tool_registration(self, registration, label=self._label)
         return bind_admitted_tool_pack(
             self,
             self.authority_gate,
