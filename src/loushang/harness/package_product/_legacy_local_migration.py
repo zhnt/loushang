@@ -59,9 +59,7 @@ from loushang.harness.plugin_management.ledger import (
     PluginDesiredStateSnapshotV1,
     decode_plugin_desired_state_snapshot,
 )
-from loushang.harness.plugin_management.operations import PluginManagementCommandV1
 from loushang.harness.plugin_management.records import (
-    PluginDesiredStateMutationV1,
     PluginDesiredStateTransitionV1,
     PluginInstallationKeyV1,
     PluginInstallationStateV1,
@@ -129,7 +127,10 @@ from ._plugin_bootstrap import (
     replay_reviewed_product_plugins,
     route_project_package,
 )
-from .product_local_wheel_runtime import _LocalWheelSelectedManifestReader
+from .product_local_wheel_runtime import (
+    _LocalWheelSelectedManifestReader,
+    local_wheel_product_desired_command,
+)
 from .product_runtime import hold_local_wheel_product_runtime
 
 RecordT = TypeVar("RecordT")
@@ -1903,18 +1904,12 @@ class _LegacyLocalInstallation:
         self._require_install_history(install_command_id, revision, selected, allow_enabled=True)
         if selected.selection.desired_state == "installed_disabled":
             enabled = product.management.submit(
-                PluginManagementCommandV1(
+                local_wheel_product_desired_command(
+                    product,
                     action="enable",
-                    mutation=PluginDesiredStateMutationV1(
-                        operation_id=self.enable_operation_id,
-                        idempotency_key=self.enable_operation_id,
-                        expected_inventory_revision=snapshot.inventory_revision,
-                        installation_key=key,
-                        desired_state="installed_enabled",
-                        package_revision=None,
-                        actor_id=product.actor_id,
-                        policy_revision=product.desired_policy_revision,
-                    ),
+                    operation_id=self.enable_operation_id,
+                    expected_inventory_revision=snapshot.inventory_revision,
+                    installation_key=key,
                 )
             )
             if enabled.result is None or enabled.result.disposition != "succeeded":

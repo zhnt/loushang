@@ -16,7 +16,6 @@ from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_management.journal_codecs import (
     PluginDesiredStateJournalTransition,
 )
-from loushang.harness.plugin_management.operations import PluginManagementCommandV1
 from loushang.harness.plugin_management.records import (
     PluginDesiredStateMutationV1,
     PluginDesiredStateTransitionV1,
@@ -43,6 +42,7 @@ from ._legacy_runtime import (
 from .product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
+    local_wheel_product_desired_command,
 )
 from .product_runtime import (
     PackageProductRuntimeBindingV1,
@@ -300,18 +300,12 @@ def bootstrap_product_plugin(
         + sha256(f"{operation_id}:{snapshot.inventory_revision}".encode()).hexdigest()
     )
     enabled = product.management.submit(
-        PluginManagementCommandV1(
+        local_wheel_product_desired_command(
+            product,
             action="enable",
-            mutation=PluginDesiredStateMutationV1(
-                operation_id=enable_id,
-                idempotency_key=enable_id,
-                expected_inventory_revision=snapshot.inventory_revision,
-                installation_key=key,
-                desired_state="installed_enabled",
-                package_revision=None,
-                actor_id=product.actor_id,
-                policy_revision=product.desired_policy_revision,
-            ),
+            operation_id=enable_id,
+            expected_inventory_revision=snapshot.inventory_revision,
+            installation_key=key,
         )
     )
     if enabled.result is None or enabled.result.disposition != "succeeded":
@@ -347,20 +341,12 @@ def preserve_removed_product_plugin(
         ):
             raise RuntimeError(f"{error_prefix} history changed")
         return
-    command = PluginManagementCommandV1(
+    command = local_wheel_product_desired_command(
+        product,
         action="remove",
-        mutation=PluginDesiredStateMutationV1(
-            operation_id=operation_id,
-            idempotency_key=operation_id,
-            expected_inventory_revision=(
-                product.desired_state.snapshot().inventory_revision
-            ),
-            installation_key=key,
-            desired_state="absent",
-            package_revision=None,
-            actor_id=product.actor_id,
-            policy_revision=product.desired_policy_revision,
-        ),
+        operation_id=operation_id,
+        expected_inventory_revision=product.desired_state.snapshot().inventory_revision,
+        installation_key=key,
     )
     result = product.management.submit(command)
     if result.result is None or result.result.disposition != "succeeded":
@@ -370,7 +356,7 @@ def preserve_removed_product_plugin(
 def _require_reviewed_bootstrap_history(
     product: _ProductOwner,
     plugin_id: str,
-    history: tuple[object, ...],
+    history: tuple[PluginDesiredStateJournalTransition, ...],
     *,
     store_id: str,
     policy: _PluginBootstrapPolicy,
@@ -381,32 +367,25 @@ def _require_reviewed_bootstrap_history(
         operation_id=operation_id, plugin_id=plugin_id
     )
     first = history[0]
-    mutation = getattr(first, "mutation", None)
-    committed = getattr(first, "committed_state", None)
-    selection = getattr(committed, "selection", None)
+    mutation = first.mutation
+    selection = first.committed_state.selection
     if (
         command_id is None
         or not isinstance(mutation, PluginDesiredStateMutationV1)
         or mutation.operation_id != command_id
         or mutation.actor_id != product.actor_id
-        or getattr(selection, "desired_state", None) != "installed_disabled"
-        or getattr(selection, "package_revision", None) is None
+        or selection.desired_state != "installed_disabled"
+        or selection.package_revision is None
     ):
         raise RuntimeError(f"{history_label} bootstrap history changed")
-    if len(history) > 1:
-        second = history[1]
-        second_mutation = getattr(second, "mutation", None)
-        second_selection = getattr(
-            getattr(second, "committed_state", None), "selection", None
+    if (
+        len(history) > 1
+        and getattr(history[1].mutation, "actor_id", None) == product.actor_id
+        and not _initial_install_was_enabled(
+            history, command_id, product.actor_id, policy.enable_id_prefix
         )
-        if getattr(second_mutation, "actor_id", None) == product.actor_id and (
-            not isinstance(second_mutation, PluginDesiredStateMutationV1)
-            or not second_mutation.operation_id.startswith(policy.enable_id_prefix)
-            or getattr(second_selection, "desired_state", None) != "installed_enabled"
-            or getattr(second_selection, "package_revision", None)
-            != getattr(selection, "package_revision", None)
-        ):
-            raise RuntimeError(f"{history_label} enable history changed")
+    ):
+        raise RuntimeError(f"{history_label} enable history changed")
 
 
 class ReviewedPluginChoices(NamedTuple):

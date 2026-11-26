@@ -19,7 +19,7 @@ from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from pathlib import Path
 from threading import Lock
-from typing import ClassVar, Never, Protocol, cast
+from typing import ClassVar, Literal, Never, Protocol, cast
 
 from packaging.markers import default_environment
 from packaging.tags import sys_tags
@@ -62,6 +62,10 @@ from loushang.harness.plugin_management.assembly import (
     bind_plugin_desired_state,
 )
 from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
+from loushang.harness.plugin_management.operations import (
+    PluginManagementCommandV1,
+    desired_state_for_action,
+)
 from loushang.harness.plugin_management.package_gc_binding import (
     PluginPackageGcBindingJournal,
 )
@@ -79,7 +83,10 @@ from loushang.harness.plugin_management.package_product import (
     PluginManagementCommandSubmitPort,
     PluginManagementPackageDesiredStateAdapter,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.plugin_management.records import (
+    PluginDesiredStateMutationV1,
+    PluginInstallationKeyV1,
+)
 from loushang.harness.plugin_management.service import PluginManagementService
 from loushang.harness.resources.packages.plugin_lifecycle.acquisition import (
     PackageAcquisitionBudgetV1,
@@ -2121,6 +2128,30 @@ class WindowsLocalWheelProductSessionOwner:
         self, *, operation_id: str, plugin_id: str
     ) -> str | None:
         return _settled_install_command_id(self, operation_id=operation_id, plugin_id=plugin_id)
+
+
+def local_wheel_product_desired_command(
+    product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
+    *,
+    action: Literal["enable", "disable", "remove"],
+    operation_id: str,
+    expected_inventory_revision: int,
+    installation_key: PluginInstallationKeyV1,
+) -> PluginManagementCommandV1:
+    """Bind a state-only command to the existing Product management authority."""
+    return PluginManagementCommandV1(
+        action=action,
+        mutation=PluginDesiredStateMutationV1(
+            operation_id=operation_id,
+            idempotency_key=operation_id,
+            expected_inventory_revision=expected_inventory_revision,
+            installation_key=installation_key,
+            desired_state=desired_state_for_action(action),
+            package_revision=None,
+            actor_id=product.actor_id,
+            policy_revision=product.desired_policy_revision,
+        ),
+    )
 
 
 def _settled_install_command_id(

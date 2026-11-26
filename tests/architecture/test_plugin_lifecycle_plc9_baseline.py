@@ -62,7 +62,6 @@ SOURCE_ROOTS = (Path("src/loushang"),)
 
 LEGACY_DISABLED_PLUGIN_FILES = {
     Path("src/loushang/coding/cli/application.py"),
-    Path("src/loushang/coding/cli/package_cutover.py"),
     Path("src/loushang/coding/composition/bootstrap.py"),
     Path("src/loushang/coding/composition/continuity.py"),
     Path("src/loushang/coding/package/legacy_builtin_review.py"),
@@ -243,10 +242,6 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
 LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
     {
         (
-            Path("src/loushang/coding/cli/package_cutover.py"),
-            "_require_disabled_only_preflight",
-        ): 1,
-        (
             Path("src/loushang/coding/package/legacy_builtin_review.py"),
             "CodingLegacyBuiltinOnlyReviewV1",
         ): 1,
@@ -273,14 +268,14 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
         (
             Path("src/loushang/coding/package/legacy_disabled_review.py"),
             "review_coding_first_b_disabled_only",
-        ): 3,
+        ): 2,
         (
             Path("src/loushang/coding/package/legacy_local_acceptance.py"),
             "CodingLegacyLocalAcceptanceV1._check_review",
         ): 1,
         (
-            Path("src/loushang/coding/package/legacy_local_acceptance.py"),
-            "_require_frozen_review",
+            Path("src/loushang/harness/package_product/_legacy_local_review.py"),
+            "require_frozen_legacy_local_review",
         ): 2,
         (
             Path("src/loushang/coding/package/legacy_review.py"),
@@ -293,6 +288,14 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
         (
             Path("src/loushang/harness/package_product/_legacy_inventory.py"),
             "LegacyReviewWireSelections.decode",
+        ): 1,
+        (
+            Path("src/loushang/harness/package_product/_legacy_inventory.py"),
+            "LegacySnapshotReview.disabled_only",
+        ): 1,
+        (
+            Path("src/loushang/harness/package_product/_legacy_inventory.py"),
+            "_LegacyReviewConfiguration.disabled_plugins",
         ): 1,
         (
             Path("src/loushang/harness/package_product/_legacy_inventory.py"),
@@ -323,6 +326,14 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
             "LegacyLocalReviewRecord.__post_init__",
         ): 1,
         (
+            Path("src/loushang/harness/package_product/_legacy_local_review.py"),
+            "LegacyLocalReviewSelections",
+        ): 1,
+        (
+            Path("src/loushang/harness/package_product/_legacy_local_review.py"),
+            "read_live_legacy_local_review",
+        ): 2,
+        (
             Path("src/loushang/harness/package_product/_legacy_removed_review.py"),
             "LegacyRemovalReviewRecord.__post_init__",
         ): 2,
@@ -339,13 +350,17 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
             "LegacyRemovalReviewRecord._from_verified_removals",
         ): 1,
         (
+            Path("src/loushang/harness/package_product/_legacy_removed_review.py"),
+            "review_legacy_removed_snapshot",
+        ): 1,
+        (
             Path("src/loushang/coding/package/legacy_review.py"),
             "CodingLegacyLocalAdoptionReviewV1",
         ): 1,
         (
             Path("src/loushang/coding/package/legacy_review.py"),
-            "review_coding_legacy_installed_local_source",
-        ): 2,
+            "_review_selections",
+        ): 1,
         (
             Path("src/loushang/coding/package/product_runtime.py"),
             "bootstrap_coding_accepted_disabled_only_product_plugins",

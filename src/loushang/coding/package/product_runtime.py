@@ -668,47 +668,12 @@ def coding_product_inputs_need_compatibility(
 
     if not isinstance(lifecycle, CodingPluginLifecycleStateLayout):
         raise TypeError("Coding Plugin lifecycle layout is required")
-    if _coding_product_settings_need_compatibility(
-        workspace=workspace, settings_manager=settings_manager
-    ):
-        return True
-    return _legacy_state_requires_migration(lifecycle, skip_missing=True)
-
-
-def _coding_product_settings_need_compatibility(
-    *,
-    workspace: Path,
-    settings_manager: SettingsManager | None,
-) -> bool:
     if not isinstance(workspace, Path) or not workspace.is_absolute():
         raise ValueError("Coding workspace must be absolute")
     return _source_projection.workspace_has_pre_fence_inputs(
         (default_global_settings_path(), default_project_settings_path(workspace)),
         settings_manager,
-    )
-
-
-def _fresh_coding_bootstrap_settings(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    workspace: Path,
-    settings_manager: SettingsManager | None,
-    *,
-    initial: bool,
-    require_current_admission: Callable[[], None] | None,
-) -> SettingsManager:
-    global_path = default_global_settings_path()
-    project_path = default_project_settings_path(workspace)
-    if settings_manager is not None:
-        if initial:
-            require_fresh_coding_product_inputs(
-                lifecycle, settings_manager, roots_may_be_absent=True
-            )
-        global_path = settings_manager.global_settings_path or global_path
-        project_path = settings_manager.project_settings_path or project_path
-    _require_current_coding_product_admission(require_current_admission)
-    return SettingsManager(
-        global_settings_path=global_path, project_settings_path=project_path
-    )
+    ) or _legacy_state_requires_migration(lifecycle, skip_missing=True)
 
 
 def _bootstrap_coding_product_for_session(
@@ -723,9 +688,18 @@ def _bootstrap_coding_product_for_session(
     """Bind Coding's inputs and default packages to the shared startup route."""
 
     def bootstrap() -> None:
-        settings = _fresh_coding_bootstrap_settings(
-            lifecycle, workspace, settings_manager,
-            initial=initial, require_current_admission=require_current_admission,
+        global_path = default_global_settings_path()
+        project_path = default_project_settings_path(workspace)
+        if settings_manager is not None:
+            if initial:
+                require_fresh_coding_product_inputs(
+                    lifecycle, settings_manager, roots_may_be_absent=True
+                )
+            global_path = settings_manager.global_settings_path or global_path
+            project_path = settings_manager.project_settings_path or project_path
+        _require_current_coding_product_admission(require_current_admission)
+        settings = SettingsManager(
+            global_settings_path=global_path, project_settings_path=project_path
         )
         install: Callable[..., object] = bootstrap_coding_builtin_product_plugins
         if initial:

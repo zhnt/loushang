@@ -13,11 +13,9 @@ from typing import Literal, Protocol
 
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.operations import (
-    PluginManagementCommandV1,
     PluginManagementOperationEventV1,
 )
 from loushang.harness.plugin_management.records import (
-    PluginDesiredStateMutationV1,
     PluginInstallationKeyV1,
     PluginInstallationStateV1,
     PluginPackageRevisionRefV1,
@@ -74,6 +72,7 @@ from .product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
     _LocalWheelSelectedManifestReader,
+    local_wheel_product_desired_command,
 )
 from .product_runtime import hold_local_wheel_product_runtime
 
@@ -655,26 +654,13 @@ def _change_worker_candidate_lifecycle(
             raise ValueError(f"{label} candidate removal changed")
         return prior.to_dict(), snapshot.inventory_revision
 
-    desired_state: Literal["installed_enabled", "installed_disabled", "absent"]
-    if action == "enable":
-        desired_state = "installed_enabled"
-    elif action == "disable":
-        desired_state = "installed_disabled"
-    else:
-        desired_state = "absent"
     operation = product.management.submit(
-        PluginManagementCommandV1(
+        local_wheel_product_desired_command(
+            product,
             action=action,
-            mutation=PluginDesiredStateMutationV1(
-                operation_id=operation_id,
-                idempotency_key=operation_id,
-                expected_inventory_revision=expected_inventory_revision,
-                installation_key=selected.installation_key,
-                desired_state=desired_state,
-                package_revision=None,
-                actor_id=product.actor_id,
-                policy_revision=product.desired_policy_revision,
-            ),
+            operation_id=operation_id,
+            expected_inventory_revision=expected_inventory_revision,
+            installation_key=selected.installation_key,
         )
     )
     if (
