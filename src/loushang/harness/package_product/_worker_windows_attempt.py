@@ -403,6 +403,23 @@ class WindowsWorkerRetirementRecords(Generic[_RetirementReviewT, IntentT]):
         product.assert_root_gc_authority_current()
 
 
+def _matches_receipt_launch(
+    request: ManagedWorkerLaunchRequestV1, receipt: ProductWorkerActivationReceiptV1
+) -> bool:
+    identity, policy = request.identity, receipt.policy
+    return (
+        identity.product_id == policy.product_id
+        and identity.scope_id == policy.product_scope_id
+        and identity.plugin_id == policy.plugin_id
+        and identity.plugin_revision_digest == policy.plugin_revision_digest
+        and identity.contribution_id == policy.contribution_id
+        and identity.owner_generation == policy.owner_selection_generation
+        and identity.declaration_fingerprint == policy.declaration_fingerprint
+        and identity.worker_configuration_fingerprint
+        == policy.worker_configuration_fingerprint
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class WindowsProductWorkerIntentRecords(Generic[IntentT]):
     """Publish and read the exact launch intent using the current Product root."""
@@ -525,25 +542,8 @@ class WindowsProductWorkerIntentRecords(Generic[IntentT]):
             or type(receipt) is not ProductWorkerActivationReceiptV1
             or type(request) is not ManagedWorkerLaunchRequestV1
             or type(payload_lease) is not payload_program.lease_type
-            or request.identity.product_id != self._product_id
             or receipt.policy.product_id != self._product_id
-            or request.identity.scope_id != receipt.policy.product_scope_id
-            or request.identity.plugin_id != receipt.policy.plugin_id
-            or request.identity.plugin_revision_digest
-            != receipt.policy.plugin_revision_digest
-            or (request.identity.contribution_id != receipt.policy.contribution_id)
-            or (
-                request.identity.owner_generation
-                != receipt.policy.owner_selection_generation
-            )
-            or (
-                request.identity.declaration_fingerprint
-                != receipt.policy.declaration_fingerprint
-            )
-            or (
-                request.identity.worker_configuration_fingerprint
-                != receipt.policy.worker_configuration_fingerprint
-            )
+            or not _matches_receipt_launch(request, receipt)
             or (request.identity.attempt_id != payload_lease.attempt_id)
             or (request.identity.owner_id != payload_lease.owner_id)
             or (request.runtime != payload_lease.runtime)
@@ -732,18 +732,7 @@ class WindowsProductWorkerProvisioningAccess:
             or receipt.policy.native_profile_id != _WINDOWS_LPAC_PROFILE_ID
             or receipt.policy.native_profile_catalog_revision
             != plan.native_profile_catalog_revision
-            or worker_request.identity.product_id != self._product_id
-            or worker_request.identity.scope_id != session_scope_id
-            or worker_request.identity.plugin_id != receipt.policy.plugin_id
-            or worker_request.identity.plugin_revision_digest
-            != receipt.policy.plugin_revision_digest
-            or worker_request.identity.contribution_id != receipt.policy.contribution_id
-            or worker_request.identity.owner_generation
-            != receipt.policy.owner_selection_generation
-            or worker_request.identity.declaration_fingerprint
-            != receipt.policy.declaration_fingerprint
-            or worker_request.identity.worker_configuration_fingerprint
-            != receipt.policy.worker_configuration_fingerprint
+            or not _matches_receipt_launch(worker_request, receipt)
             or selected_candidate.plugin_id != receipt.policy.plugin_id
             or selected_candidate.owner_id != worker_request.identity.owner_id
             or selected_candidate.reservation_fingerprint

@@ -327,6 +327,15 @@ def _receipt_discovery_matches(
     )
 
 
+class _WorkerPayloadCustody(Protocol):
+    @property
+    def plan(self) -> Callable[..., _PendingLaunch]: ...
+    @property
+    def materialize(self) -> Callable[..., object]: ...
+    @property
+    def bind(self) -> Callable[..., ManagedWorkerLaunchRequestV1]: ...
+
+
 class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
     _product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner
     _runtime: PackageProductRuntimeBindingV1
@@ -356,7 +365,6 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         raise NotImplementedError
 
     _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform]
-    _worker_bind_factory: ClassVar[Callable[..., ManagedWorkerLaunchRequestV1]]
     _worker_state_store_factory: ClassVar[Callable[..., _ActivationStateStore]]
     _worker_supervisor_factory: ClassVar[Callable[..., WorkerSupervisorJournal]]
     _worker_evidence_type: ClassVar[type[_Evidence]]
@@ -442,6 +450,23 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
     def _open_worker_supervisor_journal(self) -> WorkerSupervisorJournal:
         return self._worker_supervisor_factory(self.product_owner)
 
+    def _worker_payload_custody(self) -> _WorkerPayloadCustody:
+        raise NotImplementedError("the existing platform payload custody is required")
+
+    def _plan_worker_launch(
+        self, receipt: ProductWorkerActivationReceiptV1, *, attempt_id: str
+    ) -> _PendingLaunch:
+        return self._worker_payload_custody().plan(
+            receipt_owner=self, receipt=receipt, attempt_id=attempt_id,
+        )
+
+    def _materialize_worker_payload(
+        self, receipt: ProductWorkerActivationReceiptV1, attempt_id: str
+    ) -> object:
+        return self._worker_payload_custody().materialize(
+            receipt_owner=self, receipt=receipt, attempt_id=attempt_id,
+        )
+
     def _bind_worker_launch_request(
         self,
         receipt: ProductWorkerActivationReceiptV1,
@@ -450,14 +475,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         supervisor_epoch: int,
         pending_launch: _PendingLaunch | None = None,
     ) -> ManagedWorkerLaunchRequestV1:
-        if pending_launch is None:
-            return self._worker_bind_factory(
-                receipt_owner=self,
-                receipt=receipt,
-                payload_lease=payload,
-                supervisor_epoch=supervisor_epoch,
-            )
-        return self._worker_bind_factory(
+        return self._worker_payload_custody().bind(
             receipt_owner=self,
             receipt=receipt,
             payload_lease=payload,
@@ -959,14 +977,13 @@ class _PosixWorkerProductReceiptAuthority(
     Generic[R, PayloadT, MaterialT],
 ):
     _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform] = "linux-x86_64"
-    _worker_materialize_factory: ClassVar[Callable[..., AbstractContextManager[object]]]
     _worker_start_gate_type: ClassVar[Callable[..., _Gate]]
 
     def _materialize_worker_payload(
         self, receipt: ProductWorkerActivationReceiptV1, attempt_id: str
     ) -> AbstractContextManager[object]:
-        return self._worker_materialize_factory(
-            receipt_owner=self, receipt=receipt, attempt_id=attempt_id
+        return cast(
+            AbstractContextManager[object], super()._materialize_worker_payload(receipt, attempt_id)
         )
 
     def _worker_evidence(
@@ -1330,18 +1347,10 @@ class _WindowsWorkerProductReceiptAuthority(
     _ProductWorkerReceiptAuthority[PayloadT], Generic[R, PayloadT]
 ):
     _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform] = "windows-amd64"
-    _worker_materialize_factory: ClassVar[Callable[..., object]]
     _worker_commit_intent_factory: ClassVar[Callable[..., object]]
     _worker_provisioning_factory: ClassVar[
         Callable[..., _WindowsLpacProvisioningStateStore]
     ]
-
-    def _materialize_worker_payload(
-        self, receipt: ProductWorkerActivationReceiptV1, attempt_id: str
-    ) -> object:
-        return self._worker_materialize_factory(
-            receipt_owner=self, receipt=receipt, attempt_id=attempt_id
-        )
 
     def _worker_evidence(
         self,
@@ -1369,6 +1378,7 @@ class _WindowsWorkerProductReceiptAuthority(
             receipt=receipt,
             request=request,
             payload_lease=payload,
+            payload_program=self._worker_payload_custody(),
         )
 
     def _worker_provisioning_store(

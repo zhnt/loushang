@@ -7,6 +7,7 @@ from loushang.harness.package_product._windows_worker_backend_release import (
 )
 from loushang.harness.package_product._worker_product_authority import (
     _WindowsWorkerProductReceiptAuthority,
+    _WorkerPayloadCustody,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -64,6 +65,11 @@ class CodingWindowsWorkerProductReceiptOwner(
     _receipt_journal_factory = staticmethod(CodingWindowsWorkerReceiptJournal)
 
     __init__ = _WindowsWorkerProductReceiptAuthority._initialize_receipt_owner
+
+    def _worker_payload_custody(self) -> _WorkerPayloadCustody:
+        from .product_worker_windows_payload import _PAYLOAD_PROGRAM
+
+        return _PAYLOAD_PROGRAM
 
     def _read_backend(
         self, product: WindowsLocalWheelProductSessionOwner

@@ -1,8 +1,4 @@
-"""Coding query policy and existing preparation component bindings.
-
-Harness Receipt owners borrow the original payload, journal and evidence
-constructors. No per-attempt source or activation object is created here.
-"""
+"""Coding query policy and native preparation journal bindings."""
 
 from __future__ import annotations
 
@@ -19,8 +15,6 @@ from loushang.coding.package.product_worker_cleanup_evidence import (
     CodingPosixWorkerCleanupEvidenceAuthority,
 )
 from loushang.coding.package.product_worker_payload import (
-    bind_coding_product_worker_launch_request,
-    materialize_coding_product_worker_payload,
     open_coding_product_worker_supervisor_journal,
 )
 from loushang.coding.package.product_worker_provider import (
@@ -52,14 +46,10 @@ from loushang.coding.package.product_worker_windows_cleanup_evidence import (
     CodingWindowsWorkerCleanupEvidenceAuthority,
 )
 from loushang.coding.package.product_worker_windows_launch_intent import (
-    commit_coding_windows_product_worker_launch_intent,
-)
-from loushang.coding.package.product_worker_windows_payload import (
-    bind_coding_windows_product_worker_launch_request,
-    materialize_coding_windows_product_worker_payload,
+    _INTENT_RECORDS,
 )
 from loushang.coding.package.product_worker_windows_provisioning import (
-    open_coding_windows_product_worker_provisioning_state_store,
+    CodingWindowsProductWorkerProvisioningStateStore,
 )
 from loushang.coding.package.product_worker_windows_receipt import (
     CodingWindowsWorkerProductReceiptOwner,
@@ -71,14 +61,7 @@ from loushang.harness.session._worker_provider import (
     _PendingWorkerSessionInputs,
 )
 
-# Native preparation borrows the actual Receipt owner and existing components.
-# These are complete operation/constructor bindings, not another source object.
-CodingWorkerProductReceiptOwner._worker_materialize_factory = staticmethod(
-    materialize_coding_product_worker_payload
-)
-CodingWorkerProductReceiptOwner._worker_bind_factory = staticmethod(
-    bind_coding_product_worker_launch_request
-)
+# Native preparation uses these Product-owned journals and cleanup evidence.
 CodingWorkerProductReceiptOwner._worker_state_store_factory = staticmethod(
     open_coding_product_worker_activation_state_store
 )
@@ -89,12 +72,6 @@ CodingWorkerProductReceiptOwner._worker_evidence_type = (
     CodingPosixWorkerCleanupEvidenceAuthority
 )
 CodingWorkerProductReceiptOwner._worker_start_gate_type = CodingProductWorkerStartGate
-CodingWindowsWorkerProductReceiptOwner._worker_materialize_factory = staticmethod(
-    materialize_coding_windows_product_worker_payload
-)
-CodingWindowsWorkerProductReceiptOwner._worker_bind_factory = staticmethod(
-    bind_coding_windows_product_worker_launch_request
-)
 CodingWindowsWorkerProductReceiptOwner._worker_state_store_factory = staticmethod(
     open_coding_windows_product_worker_activation_state_store
 )
@@ -105,10 +82,10 @@ CodingWindowsWorkerProductReceiptOwner._worker_evidence_type = (
     CodingWindowsWorkerCleanupEvidenceAuthority
 )
 CodingWindowsWorkerProductReceiptOwner._worker_commit_intent_factory = staticmethod(
-    commit_coding_windows_product_worker_launch_intent
+    _INTENT_RECORDS.commit_bound
 )
 CodingWindowsWorkerProductReceiptOwner._worker_provisioning_factory = staticmethod(
-    open_coding_windows_product_worker_provisioning_state_store
+    CodingWindowsProductWorkerProvisioningStateStore
 )
 
 

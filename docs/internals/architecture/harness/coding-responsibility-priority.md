@@ -633,7 +633,13 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 ### Package 的 2,000 行优先目标
 
-当前 188 个 Python 文件共 19,756 行，距上限还需净减 17,756 行。按原清单分组，Worker 110 个文件共 9,004 行，旧版切换 33 个文件共 3,902 行，私有数据 30 个文件共 4,015 行，其余 15 个共 2,835 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+当前 188 个 Python 文件共 19,737 行，距上限还需净减 17,737 行。按原清单分组，Worker 110 个文件共 8,985 行，旧版切换 33 个文件共 3,902 行，私有数据 30 个文件共 4,015 行，其余 15 个共 2,835 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+
+普通 Session 经实际回执 owner 使用现有 Harness 载荷保管的规划、物化和请求绑定。两平台退出四次导入期的载荷方法装配和 Session 重复传入的规划函数。Windows 准备以同一载荷 owner 发布意图，直接创建既有 Provisioning 状态对象。意图和 Provisioning 复用同一回执身份校验，各自保留阶段、凭据及失败检查。
+
+相对 `a895fa82b`，Package 与 Coding 各净减 19 行，Harness 净增 2 行，Hosting 和其他生产 Python 持平，系统净减 17 行至 656,585 行，测试源码行数持平。
+
+Linux 定向回归通过 189 项，覆盖实际 Product 事务、提前失败、Provider 交接和 Windows 记录复读。另核对两平台旧公开导入与适用的 pickle，确认回执 owner 在独立导入时也取得原有载荷组件。原生 Windows、macOS 与宿主运行时专项待验证。
 
 普通 Session 与操作员查询共用 Harness Session 的 Worker Provider 选择和准入。既有选择 owner 先读取候选，再按各入口的时钟和时长发出准入，随后取 owner 快照。查询的图输入由原执行入口组装，Coding 的私有查询策略类和 Provider 选择协调退出。图准备直接读取 Receipt owner 已有的平台身份，Coding 保留固定查询定义、候选与产品授权绑定、原公开入口。
 

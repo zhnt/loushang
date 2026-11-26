@@ -23,9 +23,6 @@ from loushang.harness.session.product_composition_assembly import (
 )
 
 from .product_worker_ordinary_error import CodingWorkerOrdinaryBootstrapError
-from .product_worker_payload import (
-    plan_coding_product_worker_pending_launch as plan_coding_product_worker_pending_launch,
-)
 from .product_worker_pending_host import (
     prepare_coding_product_worker_pending_session_inputs as prepare_coding_product_worker_pending_session_inputs,
 )
@@ -52,9 +49,6 @@ from .product_worker_session_composition import (
 )
 from .product_worker_session_composition import (
     CodingProductWorkerOrdinarySessionBinding,
-)
-from .product_worker_windows_payload import (
-    plan_coding_windows_product_worker_pending_launch as plan_coding_windows_product_worker_pending_launch,
 )
 from .product_worker_windows_pending_host import (
     prepare_coding_windows_product_worker_pending_session_inputs as prepare_coding_windows_product_worker_pending_session_inputs,
@@ -117,14 +111,12 @@ def prepare_coding_product_worker_ordinary_binding(
         _OrdinaryWorkerPlatform(
             CodingWindowsWorkerProductReceiptOwner,
             open_coding_windows_product_selected_worker_receipt_owner,
-            plan_coding_windows_product_worker_pending_launch,
             prepare_coding_windows_product_worker_pending_session_inputs,
         )
         if type(product_owner) is WindowsLocalWheelProductSessionOwner
         else _OrdinaryWorkerPlatform(
             CodingWorkerProductReceiptOwner,
             open_coding_product_selected_worker_receipt_owner,
-            plan_coding_product_worker_pending_launch,
             prepare_coding_product_worker_pending_session_inputs,
         )
     )

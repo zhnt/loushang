@@ -24,6 +24,7 @@ from loushang.harness.package_product._worker_product_authority import (
     ProductSessionDiscoveryReadPort,
     _PosixWorkerProductReceiptAuthority,
     _ProductWorkerReceiptAuthority,
+    _WorkerPayloadCustody,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -192,6 +193,11 @@ class CodingWorkerProductReceiptOwner(
     _receipt_history_type = _CodingReceiptHistory
 
     __init__ = _PosixWorkerProductReceiptAuthority._initialize_receipt_owner
+
+    def _worker_payload_custody(self) -> _WorkerPayloadCustody:
+        from .product_worker_payload import _PAYLOAD_CUSTODY
+
+        return _PAYLOAD_CUSTODY
 
 
 def read_coding_product_worker_receipt_record(

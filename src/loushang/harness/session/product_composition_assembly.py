@@ -145,6 +145,7 @@ if TYPE_CHECKING:
     )
     from loushang.harness.resume_effects import ResumeEffectParentContextV1
     from loushang.harness.transcript.product_session import ProductTranscriptSession
+    from loushang.harness.worker._ordinary_prepare import _PendingLaunch
     from loushang.harness.worker.product_activation import (
         ProductWorkerActivationReceiptV1,
     )
@@ -416,13 +417,15 @@ _WorkerBindingT = TypeVar("_WorkerBindingT")
 
 class _StartupReceiptOwner(Protocol):
     def issue(self) -> ProductWorkerActivationReceiptV1 | None: ...
+    def _plan_worker_launch(
+        self, receipt: ProductWorkerActivationReceiptV1, *, attempt_id: str
+    ) -> _PendingLaunch: ...
 
 
 @dataclass(frozen=True, slots=True)
 class _OrdinaryWorkerPlatform:
     receipt_owner_type: type[_StartupReceiptOwner]
     open_receipt_owner: Callable[..., _StartupReceiptOwner]
-    plan_launch: Callable[..., object]
     prepare_pending: Callable[..., SessionCapabilityCompositionInputs]
 
 
@@ -531,8 +534,8 @@ class _WorkerSessionComposition:
             base_policy_binding=base_policy,
         )
         assert type(owner) is platform.receipt_owner_type
-        pending = platform.plan_launch(
-            receipt_owner=owner, receipt=receipt, attempt_id=secrets.token_hex(16)
+        pending = owner._plan_worker_launch(
+            receipt, attempt_id=secrets.token_hex(16)
         )
         worker = platform.prepare_pending(
             resolved_providers=resolved,
