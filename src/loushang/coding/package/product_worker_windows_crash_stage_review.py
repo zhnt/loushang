@@ -14,9 +14,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.resources.packages.plugin_lifecycle.windows_lease_registry import (
     PackageWindowsRuntimeQuiescenceV1,
 )
-from loushang.harness.worker.history._windows_recovery import (
-    require_windows_worker_repair_record,
-)
 from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsCrashStageReviewMethods,
 )
@@ -63,9 +60,6 @@ def _review_crash_stage_under_gc_guard(
         read_intent=_read_intent_under_gc_guard,
         capture_stage=_capture_stage_bytes,
     )
-
-
-_require_repair_record = require_windows_worker_repair_record
 
 
 __all__ = [

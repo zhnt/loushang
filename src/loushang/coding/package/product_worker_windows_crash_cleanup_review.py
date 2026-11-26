@@ -12,19 +12,9 @@ from typing import cast
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.worker.history._windows_recovery import (
-    _valid_crash_effect_history as _worker_crash_effect_history,
-)
-from loushang.harness.worker.history._windows_recovery import (
-    windows_worker_crash_cleanup_history_matches,
-    windows_worker_crash_settled_history_matches,
-)
 
 from .product_worker_windows_orphan_review import (
     CodingWindowsWorkerOrphanRuntimeReviewV1,
-)
-from .product_worker_windows_recovery_inventory import (
-    CodingWindowsWorkerRecoveryAttemptV1,
 )
 
 
@@ -42,27 +32,6 @@ class CodingWindowsWorkerCrashCleanupReviewV1:
     native_revision: int
     native_spec_fingerprint: str
     payload_directory_identity: tuple[int, int]
-
-
-def _valid_crash_cleanup_history(
-    attempt: CodingWindowsWorkerRecoveryAttemptV1,
-) -> bool:
-    return _valid_crash_effect_history(attempt, settled=False)
-
-
-def _valid_crash_native_settlement_history(
-    attempt: CodingWindowsWorkerRecoveryAttemptV1,
-) -> bool:
-    return _valid_crash_effect_history(attempt, settled=True)
-
-
-_valid_crash_effect_history = _worker_crash_effect_history
-
-
-_crash_cleanup_history_matches = windows_worker_crash_cleanup_history_matches
-
-
-_crash_settled_history_matches = windows_worker_crash_settled_history_matches
 
 
 def review_coding_windows_product_worker_crash_cleanup(

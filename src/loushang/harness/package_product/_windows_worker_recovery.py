@@ -9,9 +9,8 @@ read operation acquires repair or deletion authority.
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Generic, Protocol, Self, TypeVar, cast
@@ -153,9 +152,6 @@ if TYPE_CHECKING:
     CrashEvidenceFactory = Callable[
         ..., WindowsWorkerCleanupEvidence[WindowsLiveCleanupReview]
     ]
-
-_CRASH_ATTEMPT = re.compile(r"[0-9a-f]{32}\Z")
-
 
 class _OptInHistory(Protocol):
     def history_read_only(
@@ -1103,6 +1099,31 @@ def repair_windows_product_worker_clean_exit_orphan(
     return expected_lease
 
 
+def _require_crash_native_identity(
+    native: tuple[WindowsWorkerProvisioningAttemptV1, ...],
+    attempt: WindowsRecoveryAttemptV1,
+    receipt: _ReceiptRecordMethods,
+    *,
+    phase: str | None,
+    request_fingerprint: str | None,
+    failure: Callable[[str], Exception],
+    missing: str,
+    changed: str,
+) -> Mapping[str, object]:
+    """Join the observed native revision and request to the same retained receipt."""
+    if len(native) != 1:
+        raise failure(missing)
+    [provisioned] = native
+    identity = provisioned.identity
+    if not native_attempt_history_matches(
+        provisioned, attempt, phase=phase, revision=attempt.native_revision
+    ) or not native_attempt_identity_matches(
+        identity, attempt, receipt, request_fingerprint=request_fingerprint
+    ):
+        raise failure(changed)
+    return identity
+
+
 def review_windows_product_worker_crash_stage_under_guard(
     product: WindowsLocalWheelProductSessionOwner,
     *,
@@ -1133,19 +1154,14 @@ def review_windows_product_worker_crash_stage_under_guard(
     if intent is None or not launch_matches_intent(attempt, intent):
         raise ValueError("Windows Worker crash stage launch intent changed")
     native = native_attempts_for(inspect_native(product), attempt_id)
-    if len(native) != 1:
-        raise ValueError("Windows Worker crash stage native history is unverified")
-    [provisioned] = native
-    identity = provisioned.identity
-    if (
-        not native_attempt_history_matches(
-            provisioned, attempt, phase="settled", revision=attempt.native_revision
-        )
-        or not native_attempt_identity_matches(
-            identity, attempt, receipt, request_fingerprint=intent.request_fingerprint
-        )
-    ):
-        raise ValueError("Windows Worker crash stage native identity changed")
+    identity = _require_crash_native_identity(
+        native, attempt, receipt,
+        phase="settled",
+        request_fingerprint=intent.request_fingerprint,
+        failure=ValueError,
+        missing="Windows Worker crash stage native history is unverified",
+        changed="Windows Worker crash stage native identity changed",
+    )
     _rebuild_windows_lpac_cleanup_spec(
         identity=identity,
         runtime_root=product.state_root / f"worker-payload-{attempt_id}",
@@ -1261,22 +1277,14 @@ class WindowsProductWorkerCrashRecovery:
         assert attempt.native_revision is not None
         assert attempt.payload_directory_identity is not None
         native = native_attempts_for(self.inspect_native(product), attempt_id)
-        if len(native) != 1:
-            raise ValueError("Windows Worker native settlement identity is unverified")
-        [provisioned] = native
-        identity = provisioned.identity
-        if (
-            not native_attempt_history_matches(
-                provisioned, attempt, phase="settled", revision=attempt.native_revision
-            )
-            or not native_attempt_identity_matches(
-                identity,
-                attempt,
-                receipt,
-                request_fingerprint=attempt.launch_request_fingerprint,
-            )
-        ):
-            raise ValueError("Windows Worker native settlement identity changed")
+        identity = _require_crash_native_identity(
+            native, attempt, receipt,
+            phase="settled",
+            request_fingerprint=attempt.launch_request_fingerprint,
+            failure=ValueError,
+            missing="Windows Worker native settlement identity is unverified",
+            changed="Windows Worker native settlement identity changed",
+        )
         stage_name = f"worker-payload-{attempt_id}"
         with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
             stage = open_windows_directory(
@@ -1323,11 +1331,7 @@ class WindowsProductWorkerCrashRecovery:
     def review_lease(
         self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
     ) -> WindowsCrashCleanupReview:
-        if (
-            self._product_invalid(product)
-            or type(attempt_id) is not str
-            or _CRASH_ATTEMPT.fullmatch(attempt_id) is None
-        ):
+        if self._product_invalid(product) or not is_attempt_id(attempt_id):
             raise ValueError("Windows Worker crash lease review requires exact Product")
         registry = product.epoch_runtime.registry
         orphans = registry.review_orphans(store_id=registry.store_id)
@@ -1376,11 +1380,7 @@ class WindowsProductWorkerCrashRecovery:
     def review_cleanup(
         self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
     ) -> WindowsCrashCleanupReview:
-        if (
-            self._product_invalid(product)
-            or type(attempt_id) is not str
-            or _CRASH_ATTEMPT.fullmatch(attempt_id) is None
-        ):
+        if self._product_invalid(product) or not is_attempt_id(attempt_id):
             raise ValueError("Windows Worker crash cleanup review requires a Product")
         registry = product.epoch_runtime.registry
         orphans = registry.review_orphans(store_id=registry.store_id)
@@ -1398,29 +1398,14 @@ class WindowsProductWorkerCrashRecovery:
             assert attempt.native_revision is not None
             assert attempt.payload_directory_identity is not None
             native = native_attempts_for(self.inspect_native(product), attempt_id)
-            if len(native) != 1:
-                raise self.cleanup_error(
-                    self.cleanup_error_prefix + "_native_identity_unverified"
-                )
-            [provisioned] = native
-            identity = provisioned.identity
-            if (
-                not native_attempt_history_matches(
-                    provisioned,
-                    attempt,
-                    phase=attempt.native_phase,
-                    revision=attempt.native_revision,
-                )
-                or not native_attempt_identity_matches(
-                    identity,
-                    attempt,
-                    receipt,
-                    request_fingerprint=attempt.launch_request_fingerprint,
-                )
-            ):
-                raise self.cleanup_error(
-                    self.cleanup_error_prefix + "_native_identity_unverified"
-                )
+            identity = _require_crash_native_identity(
+                native, attempt, receipt,
+                phase=attempt.native_phase,
+                request_fingerprint=attempt.launch_request_fingerprint,
+                failure=self.cleanup_error,
+                missing=self.cleanup_error_prefix + "_native_identity_unverified",
+                changed=self.cleanup_error_prefix + "_native_identity_unverified",
+            )
             stage = product.state_root / f"worker-payload-{attempt_id}"
             _rebuild_windows_lpac_cleanup_spec(
                 identity=identity,
@@ -1455,112 +1440,128 @@ class WindowsProductWorkerCrashRecovery:
                 payload_directory_identity=attempt.payload_directory_identity,
             )
 
+    def _hold_cleanup_review(
+        self,
+        custody: ExitStack,
+        product: WindowsLocalWheelProductSessionOwner,
+        expected_review: WindowsCrashCleanupReview,
+        *,
+        invalid: str,
+        lease_changed: str,
+        stale: str,
+    ) -> tuple[_WindowsOrphanRuntimeReviewMethods, str]:
+        """Keep the reviewed orphan current under Package then Product custody."""
+        if (
+            self._product_invalid(product)
+            or type(expected_review) is not self.cleanup_type
+            or len(expected_review.orphan_review.orphan_leases) != 1
+        ):
+            raise ValueError(invalid)
+        expected_orphan = expected_review.orphan_review
+        [expected_lease] = expected_orphan.orphan_leases
+        attempt_id = expected_orphan.attempt_id
+        registry = product.epoch_runtime.registry
+        lease = custody.enter_context(
+            registry.guard_orphan_recovery(
+                store_id=registry.store_id, lease_id=expected_lease.lease_id
+            )
+        )
+        if lease != expected_lease:
+            raise ValueError(lease_changed)
+        custody.enter_context(product.gc_gate.guard(require_write=True))
+        current = self.review_runtime(product, attempt_id=attempt_id, orphans=(lease,))
+        if current != expected_orphan or not _crash_cleanup_history_matches(current):
+            raise ValueError(stale)
+        return current, attempt_id
+
     def settle_supervisor(
         self,
         product: WindowsLocalWheelProductSessionOwner,
         *,
         expected_review: WindowsCrashCleanupReview,
     ) -> WorkerAttemptRecordV1 | None:
-        if (
-            self._product_invalid(product)
-            or type(expected_review) is not self.cleanup_type
-            or len(expected_review.orphan_review.orphan_leases) != 1
-        ):
-            raise ValueError(
-                "Windows Worker crash Supervisor requires exact Product proof"
+        with ExitStack() as custody:
+            current, attempt_id = self._hold_cleanup_review(
+                custody, product, expected_review,
+                invalid="Windows Worker crash Supervisor requires exact Product proof",
+                lease_changed="Windows Worker crash Supervisor lease changed",
+                stale="Windows Worker crash Supervisor review is stale",
             )
-        expected_orphan = expected_review.orphan_review
-        [expected_lease] = expected_orphan.orphan_leases
-        attempt_id = expected_orphan.attempt_id
-        registry = product.epoch_runtime.registry
-        with registry.guard_orphan_recovery(
-            store_id=registry.store_id, lease_id=expected_lease.lease_id
-        ) as lease:
-            if lease != expected_lease:
-                raise ValueError("Windows Worker crash Supervisor lease changed")
-            with product.gc_gate.guard(require_write=True):
-                current = self.review_runtime(
-                    product, attempt_id=attempt_id, orphans=(lease,)
+            attempt = current.attempt
+            assert attempt is not None
+            assert attempt.native_job_name is not None
+            intent = self.read_intent(product, attempt_id)
+            if (
+                intent is None
+                or intent.identity_fingerprint
+                != attempt.launch_identity_fingerprint
+                or intent.stage_identity != attempt.payload_directory_identity
+                or (attempt.native_revision != expected_review.native_revision)
+                or (
+                    attempt.payload_directory_identity
+                    != expected_review.payload_directory_identity
                 )
-                if current != expected_orphan or not _crash_cleanup_history_matches(
-                    current
-                ):
-                    raise ValueError("Windows Worker crash Supervisor review is stale")
-                attempt = current.attempt
-                assert attempt is not None
-                assert attempt.native_job_name is not None
-                intent = self.read_intent(product, attempt_id)
-                if (
-                    intent is None
-                    or intent.identity_fingerprint
+            ):
+                raise ValueError("Windows Worker crash Supervisor identity changed")
+            if (
+                observe_windows_worker_job_absent(attempt.native_job_name)
+                is not True
+            ):
+                raise ValueError("Windows Worker crash Job is still present")
+            if attempt.supervisor_phase is None:
+                product.assert_root_gc_authority_current()
+                return None
+            journal = self.supervisor_journal(product)
+            records = tuple(
+                (
+                    item
+                    for item in journal.inspect_records()
+                    if item.attempt_id == attempt_id
+                )
+            )
+            if not records:
+                raise ValueError(
+                    "Windows Worker crash Supervisor history disappeared"
+                )
+            record = records[-1]
+            if (
+                record.phase != attempt.supervisor_phase
+                or record.record_revision != attempt.supervisor_revision
+                or record.identity_fingerprint != intent.identity_fingerprint
+                or (record.supervisor_epoch != intent.supervisor_epoch)
+            ):
+                raise ValueError("Windows Worker crash Supervisor history changed")
+            settled = settle_windows_crashed_supervisor_record(journal, record)
+            refreshed = next(
+                (
+                    item
+                    for item in self.inspect_inventory(product)
+                    if item.attempt_id == attempt_id
+                ),
+                None,
+            )
+            if (
+                refreshed is None
+                or refreshed.native_revision != attempt.native_revision
+                or refreshed.payload_directory_identity
+                != attempt.payload_directory_identity
+                or (
+                    refreshed.launch_identity_fingerprint
                     != attempt.launch_identity_fingerprint
-                    or intent.stage_identity != attempt.payload_directory_identity
-                    or (attempt.native_revision != expected_review.native_revision)
-                    or (
-                        attempt.payload_directory_identity
-                        != expected_review.payload_directory_identity
-                    )
-                ):
-                    raise ValueError("Windows Worker crash Supervisor identity changed")
-                if (
+                )
+                or (refreshed.supervisor_phase != settled.phase)
+                or (refreshed.supervisor_revision != settled.record_revision)
+                or (refreshed.supervisor_process_settled is not True)
+                or (
                     observe_windows_worker_job_absent(attempt.native_job_name)
                     is not True
-                ):
-                    raise ValueError("Windows Worker crash Job is still present")
-                if attempt.supervisor_phase is None:
-                    product.assert_root_gc_authority_current()
-                    return None
-                journal = self.supervisor_journal(product)
-                records = tuple(
-                    (
-                        item
-                        for item in journal.inspect_records()
-                        if item.attempt_id == attempt_id
-                    )
                 )
-                if not records:
-                    raise ValueError(
-                        "Windows Worker crash Supervisor history disappeared"
-                    )
-                record = records[-1]
-                if (
-                    record.phase != attempt.supervisor_phase
-                    or record.record_revision != attempt.supervisor_revision
-                    or record.identity_fingerprint != intent.identity_fingerprint
-                    or (record.supervisor_epoch != intent.supervisor_epoch)
-                ):
-                    raise ValueError("Windows Worker crash Supervisor history changed")
-                settled = settle_windows_crashed_supervisor_record(journal, record)
-                refreshed = next(
-                    (
-                        item
-                        for item in self.inspect_inventory(product)
-                        if item.attempt_id == attempt_id
-                    ),
-                    None,
+            ):
+                raise ValueError(
+                    "Windows Worker crash Supervisor settlement changed"
                 )
-                if (
-                    refreshed is None
-                    or refreshed.native_revision != attempt.native_revision
-                    or refreshed.payload_directory_identity
-                    != attempt.payload_directory_identity
-                    or (
-                        refreshed.launch_identity_fingerprint
-                        != attempt.launch_identity_fingerprint
-                    )
-                    or (refreshed.supervisor_phase != settled.phase)
-                    or (refreshed.supervisor_revision != settled.record_revision)
-                    or (refreshed.supervisor_process_settled is not True)
-                    or (
-                        observe_windows_worker_job_absent(attempt.native_job_name)
-                        is not True
-                    )
-                ):
-                    raise ValueError(
-                        "Windows Worker crash Supervisor settlement changed"
-                    )
-                product.assert_root_gc_authority_current()
-                return settled
+            product.assert_root_gc_authority_current()
+            return settled
 
     def settle_native(
         self,
@@ -1568,73 +1569,55 @@ class WindowsProductWorkerCrashRecovery:
         *,
         expected_review: WindowsCrashCleanupReview,
     ) -> object:
-        if (
-            self._product_invalid(product)
-            or type(expected_review) is not self.cleanup_type
-            or len(expected_review.orphan_review.orphan_leases) != 1
-        ):
-            raise ValueError(
-                "Windows Worker crash settlement requires exact Product proof"
+        with ExitStack() as custody:
+            current, attempt_id = self._hold_cleanup_review(
+                custody, product, expected_review,
+                invalid="Windows Worker crash settlement requires exact Product proof",
+                lease_changed="Windows Worker crash lease changed",
+                stale="Windows Worker crash cleanup review is stale",
             )
-        expected_orphan = expected_review.orphan_review
-        [expected_lease] = expected_orphan.orphan_leases
-        attempt_id = expected_orphan.attempt_id
-        registry = product.epoch_runtime.registry
-        with registry.guard_orphan_recovery(
-            store_id=registry.store_id, lease_id=expected_lease.lease_id
-        ) as lease:
-            if lease != expected_lease:
-                raise ValueError("Windows Worker crash lease changed")
-            with product.gc_gate.guard(require_write=True):
-                current = self.review_runtime(
-                    product, attempt_id=attempt_id, orphans=(lease,)
+            attempt = current.attempt
+            assert attempt is not None and current.receipt_record is not None
+            if (
+                attempt.supervisor_phase is not None
+                and attempt.supervisor_process_settled is not True
+            ):
+                raise ValueError("Windows Worker crash Supervisor is unsettled")
+            native = native_attempts_for(self.inspect_native(product), attempt_id)
+            if len(native) != 1:
+                raise ValueError("Windows Worker native cleanup history changed")
+            [provisioned] = native
+            identity = provisioned.identity
+            if (
+                not native_attempt_history_matches(
+                    provisioned,
+                    attempt,
+                    phase=attempt.native_phase,
+                    revision=expected_review.native_revision,
                 )
-                if current != expected_orphan or not _crash_cleanup_history_matches(
-                    current
-                ):
-                    raise ValueError("Windows Worker crash cleanup review is stale")
-                attempt = current.attempt
-                assert attempt is not None and current.receipt_record is not None
-                if (
-                    attempt.supervisor_phase is not None
-                    and attempt.supervisor_process_settled is not True
-                ):
-                    raise ValueError("Windows Worker crash Supervisor is unsettled")
-                native = native_attempts_for(self.inspect_native(product), attempt_id)
-                if len(native) != 1:
-                    raise ValueError("Windows Worker native cleanup history changed")
-                [provisioned] = native
-                identity = provisioned.identity
-                if (
-                    not native_attempt_history_matches(
-                        provisioned,
-                        attempt,
-                        phase=attempt.native_phase,
-                        revision=expected_review.native_revision,
-                    )
-                    or identity["specFingerprint"]
-                    != expected_review.native_spec_fingerprint
-                    or attempt.payload_directory_identity
-                    != expected_review.payload_directory_identity
-                    or not native_attempt_identity_matches(
-                        identity,
-                        attempt,
-                        current.receipt_record,
-                        request_fingerprint=attempt.launch_request_fingerprint,
-                    )
-                ):
-                    raise ValueError("Windows Worker native cleanup identity changed")
-                stage_name = f"worker-payload-{attempt_id}"
-                material = self.read_backend(product)
-                return settle_windows_product_worker_native_cleanup(
-                    product,
-                    stage_name=stage_name,
-                    attempt_id=attempt_id,
-                    identity=identity,
-                    expected_stage_identity=expected_review.payload_directory_identity,
-                    material_expectation=material.expectation,
-                    settlement_type=self.settlement_type,
+                or identity["specFingerprint"]
+                != expected_review.native_spec_fingerprint
+                or attempt.payload_directory_identity
+                != expected_review.payload_directory_identity
+                or not native_attempt_identity_matches(
+                    identity,
+                    attempt,
+                    current.receipt_record,
+                    request_fingerprint=attempt.launch_request_fingerprint,
                 )
+            ):
+                raise ValueError("Windows Worker native cleanup identity changed")
+            stage_name = f"worker-payload-{attempt_id}"
+            material = self.read_backend(product)
+            return settle_windows_product_worker_native_cleanup(
+                product,
+                stage_name=stage_name,
+                attempt_id=attempt_id,
+                identity=identity,
+                expected_stage_identity=expected_review.payload_directory_identity,
+                material_expectation=material.expectation,
+                settlement_type=self.settlement_type,
+            )
 
     def settle_c5(
         self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
@@ -1761,11 +1744,7 @@ class WindowsProductWorkerCrashRecovery:
     def review_stage(
         self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
     ) -> _WindowsCrashStageReviewMethods:
-        if (
-            self._product_invalid(product)
-            or type(attempt_id) is not str
-            or _CRASH_ATTEMPT.fullmatch(attempt_id) is None
-        ):
+        if self._product_invalid(product) or not is_attempt_id(attempt_id):
             raise ValueError("Windows Worker crash stage requires exact Product")
         with (
             windows_fenced_runtime_quiescence(

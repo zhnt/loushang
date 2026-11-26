@@ -219,15 +219,10 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_windows_orphan_review.py": {
         "loushang.harness.worker.history._windows_recovery",
     },
-    CODING_ROOT / "package/product_worker_windows_crash_cleanup_review.py": {
-        'loushang.harness.worker.history._windows_recovery',
-    },
     CODING_ROOT / "package/product_worker_windows_crash_stage_review.py": {
-        'loushang.harness.worker.history._windows_recovery',
         'loushang.harness.worker.history._windows_stage_review_wire',
     },
     CODING_ROOT / "package/product_worker_windows_crash_supervisor_settlement.py": {
-        "loushang.harness.worker.history._windows_product_journals",
         "loushang.harness.worker.journal",
     },
     CODING_ROOT / "package/product_worker_history_checkpoint.py": {

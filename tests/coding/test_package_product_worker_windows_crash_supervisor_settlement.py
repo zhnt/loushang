@@ -15,10 +15,10 @@ import loushang.harness.package_product._windows_worker_recovery as recovery
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import (
     CodingWindowsWorkerCrashCleanupReviewV1,
 )
-from loushang.coding.package.product_worker_windows_crash_supervisor_settlement import (
-    _settle_crashed_supervisor_record,
-)
 from loushang.harness.worker import WorkerLaunchIdentityV1
+from loushang.harness.worker.history._windows_product_journals import (
+    settle_windows_crashed_supervisor_record,
+)
 from loushang.harness.worker.journal import WorkerSupervisorJournal
 
 
@@ -50,12 +50,12 @@ def test_windows_crash_supervisor_settles_active_process_once(tmp_path: Path) ->
         expected_record_revision=claimed.record_revision,
         expected_supervisor_epoch=identity.supervisor_epoch,
     )
-    settled = _settle_crashed_supervisor_record(journal, launching)
+    settled = settle_windows_crashed_supervisor_record(journal, launching)
     assert settled.phase == "process_settled"
     assert settled.failure_code == "windows_host_crash"
     assert settled.process_settled
     assert journal.status(identity.attempt_id) == settled
-    assert _settle_crashed_supervisor_record(journal, settled) == settled
+    assert settle_windows_crashed_supervisor_record(journal, settled) == settled
     assert journal.status(identity.attempt_id) == settled
 
 
@@ -71,7 +71,7 @@ def test_windows_crash_supervisor_preserves_prior_failure(tmp_path: Path) -> Non
         expected_supervisor_epoch=identity.supervisor_epoch,
         failure_code="prior_failure",
     )
-    settled = _settle_crashed_supervisor_record(journal, fenced)
+    settled = settle_windows_crashed_supervisor_record(journal, fenced)
     assert settled.phase == "process_settled"
     assert settled.failure_code == "prior_failure"
     assert journal.status(identity.attempt_id) == settled
