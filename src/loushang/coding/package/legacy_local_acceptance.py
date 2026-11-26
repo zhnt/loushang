@@ -22,7 +22,7 @@ from loushang.harness.package_product._legacy_local_migration import (
     _LocalAcceptanceProtocol,
 )
 from loushang.harness.package_product._legacy_local_review import (
-    read_frozen_legacy_local_review,
+    require_frozen_legacy_local_review,
 )
 from loushang.harness.plugin_management.records import (
     PluginInstallationKeyV1 as PluginInstallationKeyV1,
@@ -34,6 +34,7 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 
+from . import legacy_reacquisition
 from .epoch_layout import (
     resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
 )
@@ -46,8 +47,7 @@ from .legacy_review import (
 )
 from .legacy_review import (
     CodingLegacyLocalAdoptionReviewV1,
-    _review_builtin_intent,
-    _review_source_choices,
+    _review_selections,
 )
 from .legacy_review import (
     review_coding_legacy_installed_local_source as review_coding_legacy_installed_local_source,
@@ -109,12 +109,10 @@ def accept_coding_legacy_installed_local_review(
     ).accept_review(
         accepted_review_id,
         resource_kind,
-        require_live_resource_kind=partial(
-            _require_live_resource_kind,
+        reacquire_source=lambda: legacy_reacquisition._reacquire_source(
             lifecycle,
             epoch_runtime,
             plugin_id=plugin_id,
-            resource_kind=resource_kind,
         ),
     )
 
@@ -145,10 +143,6 @@ def read_coding_legacy_installed_local_acceptance(
     return _acceptance_protocol(
         lifecycle, epoch_runtime, plugin_id=plugin_id, policy_revision=policy_revision
     ).read_acceptance(plugin_id, check_live=True)
-
-
-def _acceptance_error(reason: str) -> CodingLegacyLocalAcceptanceError:
-    return CodingLegacyLocalAcceptanceError(f"{_ACCEPTANCE_LABEL} {reason}")
 
 
 def _acceptance_protocol(
@@ -195,50 +189,18 @@ def _require_frozen_review(
     policy_revision: str,
 ) -> None:
     query = _legacy_inventory_query(lifecycle, epoch_runtime)
-    evidence = read_frozen_legacy_local_review(
+    require_frozen_legacy_local_review(
         _snapshot_reader(lifecycle, epoch_runtime),
         query,
+        review=review,
         plugin_id=plugin_id,
         source_member=_PROJECTION_NAME,
         error_type=CodingLegacyLocalAcceptanceError,
         label=_ACCEPTANCE_LABEL,
+        read_selections=_review_selections,
+        read_scope_id=lambda: lifecycle.scope_id,
+        policy_revision=policy_revision,
     )
-    source, configured = _review_source_choices(evidence)
-    builtin_intent, removed_builtins = _review_builtin_intent(evidence)
-    if (
-        not review.matches_frozen_history(
-            evidence, scope_id=lifecycle.scope_id, policy_revision=policy_revision
-        )
-        or review.disabled_plugins != source.disabled_plugins
-        or review.builtin_intent != builtin_intent
-        or review.removed_builtin_ids != removed_builtins
-        or review.configured_plugin_source_scope
-        != (None if configured is None else configured.scope)
-    ):
-        raise _acceptance_error("acceptance changed first-B evidence")
-
-
-def _require_live_resource_kind(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner,
-    *,
-    plugin_id: str,
-    resource_kind: Literal["skill", "prompt", "theme"],
-) -> None:
-    # Keep the cutover inspector out of the acceptance codec's import path.
-    from loushang.harness.plugin_authoring.resource_item import (
-        _inspect_legacy_local_data_wheel,
-    )
-
-    from .legacy_reacquisition import _reacquire_source
-
-    _, _, wheel = _reacquire_source(lifecycle, epoch_runtime, plugin_id=plugin_id)
-    try:
-        inspected_kind, _ = _inspect_legacy_local_data_wheel(wheel)
-    except (OSError, ValueError) as exc:
-        raise _acceptance_error("Resource type is unsupported") from exc
-    if inspected_kind != resource_kind:
-        raise _acceptance_error("Resource type differs from accepted route")
 
 
 __all__ = [

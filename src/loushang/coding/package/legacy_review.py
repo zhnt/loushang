@@ -16,6 +16,7 @@ from loushang.harness.package_product._legacy_inventory import (
 from loushang.harness.package_product._legacy_local_review import (
     LegacyLocalReviewEvidence,
     LegacyLocalReviewRecord,
+    LegacyLocalReviewSelections,
     read_live_legacy_local_review,
 )
 from loushang.harness.package_product._plugin_bootstrap import ReviewedPluginChoices
@@ -30,13 +31,11 @@ from loushang.harness.resources.packages.product_legacy_source_wheel import (
 )
 
 from .legacy_classification import (
-    CodingLegacySourceConfigurationV1,
     CodingScopedLegacyDisableV1,
 )
 from .legacy_classification import (
     classify_coding_legacy_source_configuration as classify_coding_legacy_source_configuration,
 )
-from .legacy_configured_source import CodingLegacyLocalConfiguredSourceV1
 from .legacy_configured_source import (
     match_coding_legacy_local_skill_configured_source as match_coding_legacy_local_skill_configured_source,
 )
@@ -170,7 +169,7 @@ def review_coding_legacy_installed_local_source(
     if not isinstance(plugin_id, str) or not plugin_id:
         raise ValueError("Coding legacy Plugin identity is required")
     query = _legacy_inventory_query(lifecycle, epoch_runtime)
-    evidence, desired_digest, artifact_digest = read_live_legacy_local_review(
+    return read_live_legacy_local_review(
         _snapshot_reader(lifecycle, epoch_runtime),
         query,
         legacy_package_root=lifecycle.package_root,
@@ -180,28 +179,16 @@ def review_coding_legacy_installed_local_source(
         result_factory=_new_wheel_candidate,
         inventory_error=CodingLegacyInventoryError,
         label="Coding",
-    )
-    source, configured = _review_source_choices(evidence)
-    builtin_intent, removed_builtins = _review_builtin_intent(evidence)
-    epoch_runtime.assert_current()
-    return CodingLegacyLocalAdoptionReviewV1(
-        **evidence.identity,
-        scope_id=lifecycle.scope_id,
-        legacy_desired_journal_digest=desired_digest,
-        wheel_artifact_digest=artifact_digest,
+        create=CodingLegacyLocalAdoptionReviewV1,
+        read_selections=_review_selections,
+        read_scope_id=lambda: lifecycle.scope_id,
         policy_revision=policy_revision,
-        disabled_plugins=source.disabled_plugins,
-        builtin_intent=builtin_intent,
-        removed_builtin_ids=removed_builtins,
-        configured_plugin_source_scope=None if configured is None else configured.scope,
     )
 
 
-def _review_source_choices(
+def _review_selections(
     evidence: LegacyLocalReviewEvidence,
-) -> tuple[
-    CodingLegacySourceConfigurationV1, CodingLegacyLocalConfiguredSourceV1 | None
-]:
+) -> LegacyLocalReviewSelections:
     projection = evidence.source_projection
     source = classify_coding_legacy_source_configuration(projection)
     configured = match_coding_legacy_local_skill_configured_source(
@@ -212,14 +199,12 @@ def _review_source_choices(
             for binding, _, _ in evidence.inventory.inventory.active_local
         ),
     )
-    return source, configured
-
-
-def _review_builtin_intent(
-    evidence: LegacyLocalReviewEvidence,
-) -> tuple[tuple[CodingLegacyBuiltinIntentV1, ...], tuple[str, ...]]:
-    return evidence.inventory.inventory.reviewed_builtin_selections(
+    intent, removed = evidence.inventory.inventory.reviewed_builtin_selections(
         CodingLegacyBuiltinIntentV1, _BUILTINS
+    )
+    return LegacyLocalReviewSelections(
+        source.disabled_plugins, intent, removed,
+        None if configured is None else configured.scope,
     )
 
 

@@ -7,7 +7,7 @@ from collections.abc import Callable
 from hashlib import sha256
 from pathlib import Path
 from re import Pattern
-from typing import TYPE_CHECKING, ClassVar, NamedTuple, Self, TypedDict
+from typing import TYPE_CHECKING, ClassVar, NamedTuple, Self, TypedDict, TypeVar
 
 from loushang.harness.package_product._legacy_binding_evidence import (
     LegacyLocalBindingEvidence,
@@ -20,6 +20,7 @@ from loushang.harness.package_product._legacy_inventory import (
     _InstalledState,
     _LegacyBuiltinIntent,
     _LegacyFencedReviewRecord,
+    _LegacyScopedDisable,
     reacquire_legacy_inventory_source,
     valid_legacy_builtin_intent,
     valid_legacy_disable_selections,
@@ -60,6 +61,13 @@ class LegacyLocalReviewEvidence(NamedTuple):
     identity: LegacyLocalReviewIdentity
     inventory: LegacyInventoryEvidence
     source_projection: object
+
+
+class LegacyLocalReviewSelections(NamedTuple):
+    disabled_plugins: tuple[_LegacyScopedDisable, ...]
+    builtin_intent: tuple[_LegacyBuiltinIntent, ...]
+    removed_builtin_ids: tuple[str, ...]
+    configured_plugin_source_scope: str | None
 
 
 _LOCAL_REVIEW_DIGEST_FIELDS = (
@@ -246,6 +254,9 @@ def _read_evidence(
     )
 
 
+_LocalReviewT = TypeVar("_LocalReviewT", bound=LegacyLocalReviewRecord)
+
+
 def read_live_legacy_local_review(
     reader: _LegacyFirstSnapshot,
     read_inventory: Callable[[], LegacyInventoryEvidence],
@@ -257,7 +268,11 @@ def read_live_legacy_local_review(
     result_factory: Callable[[_LegacyWheelValues], _LegacyLocalWheelFields],
     inventory_error: type[ValueError],
     label: str,
-) -> tuple[LegacyLocalReviewEvidence, str, str]:
+    create: Callable[..., _LocalReviewT],
+    read_selections: Callable[[LegacyLocalReviewEvidence], LegacyLocalReviewSelections],
+    read_scope_id: Callable[[], str],
+    policy_revision: str,
+) -> _LocalReviewT:
     """Recapture the Wheel and verify it against the frozen Installation."""
     runtime = reader.runtime
     captured, index, wheel = reacquire_legacy_inventory_source(
@@ -307,18 +322,35 @@ def read_live_legacy_local_review(
             f"{label} legacy Source configuration is missing from first B"
         ),
     )
-    return evidence, digest, wheel.artifact_digest
+    artifact_digest = wheel.artifact_digest
+    selections = read_selections(evidence)
+    runtime.assert_current()
+    return create(
+        **evidence.identity,
+        scope_id=read_scope_id(),
+        legacy_desired_journal_digest=digest,
+        wheel_artifact_digest=artifact_digest,
+        policy_revision=policy_revision,
+        disabled_plugins=selections.disabled_plugins,
+        builtin_intent=selections.builtin_intent,
+        removed_builtin_ids=selections.removed_builtin_ids,
+        configured_plugin_source_scope=selections.configured_plugin_source_scope,
+    )
 
 
-def read_frozen_legacy_local_review(
+def require_frozen_legacy_local_review(
     reader: _LegacyFirstSnapshot,
     read_inventory: Callable[[], LegacyInventoryEvidence],
     *,
+    review: LegacyLocalReviewRecord,
     plugin_id: str,
     source_member: str,
     error_type: type[Exception],
     label: str,
-) -> LegacyLocalReviewEvidence:
+    read_selections: Callable[[LegacyLocalReviewEvidence], LegacyLocalReviewSelections],
+    read_scope_id: Callable[[], str],
+    policy_revision: str,
+) -> None:
     """Reopen the authenticated approval evidence without consulting live Source."""
     runtime = reader.runtime
     fence = runtime.cutover_result.fence
@@ -336,7 +368,7 @@ def read_frozen_legacy_local_review(
         raise error_type(f"{label} acceptance lost its first-B Installation")
     binding, desired_state, _ = selected
     prefix = legacy_source_wheel_prefix(plugin_id, binding.content_digest)
-    return _read_evidence(
+    evidence = _read_evidence(
         reader,
         fence,
         inventory,
@@ -348,3 +380,14 @@ def read_frozen_legacy_local_review(
         source_member=source_member,
         missing_source=error_type(f"{label} acceptance lost its Source configuration"),
     )
+    selections = read_selections(evidence)
+    if (
+        not review.matches_frozen_history(
+            evidence, scope_id=read_scope_id(), policy_revision=policy_revision
+        )
+        or review.disabled_plugins != selections.disabled_plugins
+        or review.builtin_intent != selections.builtin_intent
+        or review.removed_builtin_ids != selections.removed_builtin_ids
+        or review.configured_plugin_source_scope != selections.configured_plugin_source_scope
+    ):
+        raise error_type(f"{label} acceptance changed first-B evidence")

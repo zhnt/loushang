@@ -18,7 +18,7 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 from .epoch_layout import (
     resolve_coding_package_epoch_layout,
 )
-from .legacy_disabled_acceptance import CodingLegacyDisabledOnlyAcceptanceError
+from .legacy_disabled_acceptance import _POSIX_DIAGNOSTICS
 from .legacy_removed_review import (
     CodingLegacyRemovedReviewV1,
     review_coding_first_b_removed_local,
@@ -54,13 +54,10 @@ _acceptance_journal = _FirstAcceptanceJournal(
     review=review_coding_first_b_removed_local,
     resolve_epoch=resolve_coding_package_epoch_layout,
     filename="legacy-removed-acceptance.jsonl",
-    codec=CodingLegacyRemovedAcceptanceV1._record_codec(),
+    record_type=CodingLegacyRemovedAcceptanceV1,
     error_type=CodingLegacyRemovedAcceptanceError,
     directory_label="Old removal Product state directory",
-    posix_read_error_type=CodingLegacyDisabledOnlyAcceptanceError,
-    posix_read_label="Disabled-only Product",
-    untouched_message="Disabled-only adoption requires an untouched Product Desired State",
-    create=CodingLegacyRemovedAcceptanceV1.create,
+    posix=_POSIX_DIAGNOSTICS,
     changed_review="Old removal review ID changed",
     accept_conflict="Old removal acceptance conflicts with prior review",
     read_conflict="Old removal acceptance conflicts with first-B review",

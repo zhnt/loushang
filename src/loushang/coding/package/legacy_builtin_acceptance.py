@@ -25,7 +25,7 @@ from .legacy_builtin_review import (
     CodingLegacyBuiltinOnlyReviewV1,
     review_coding_first_b_builtin_only,
 )
-from .legacy_disabled_acceptance import CodingLegacyDisabledOnlyAcceptanceError
+from .legacy_disabled_acceptance import _POSIX_DIAGNOSTICS
 from .legacy_windows_receipt import _receipt_io
 
 
@@ -58,13 +58,10 @@ _acceptance_journal = _FirstAcceptanceJournal(
     review=review_coding_first_b_builtin_only,
     resolve_epoch=resolve_coding_package_epoch_layout,
     filename="legacy-builtin-acceptance.jsonl",
-    codec=CodingLegacyBuiltinOnlyAcceptanceV1._record_codec(),
+    record_type=CodingLegacyBuiltinOnlyAcceptanceV1,
     error_type=CodingLegacyBuiltinOnlyAcceptanceError,
     directory_label="Builtin-only Product state directory",
-    posix_read_error_type=CodingLegacyDisabledOnlyAcceptanceError,
-    posix_read_label="Disabled-only Product",
-    untouched_message="Disabled-only adoption requires an untouched Product Desired State",
-    create=CodingLegacyBuiltinOnlyAcceptanceV1.create,
+    posix=_POSIX_DIAGNOSTICS,
     changed_review="Builtin-only review ID changed",
     accept_conflict="Builtin-only acceptance conflicts with prior review",
     read_conflict="Builtin-only acceptance conflicts with first-B review",

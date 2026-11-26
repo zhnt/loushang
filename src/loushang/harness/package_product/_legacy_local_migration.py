@@ -13,7 +13,7 @@ import secrets
 import stat
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -56,6 +56,7 @@ from loushang.harness.plugin_management.journal_codecs import (
 )
 from loushang.harness.plugin_management.ledger import (
     PluginDesiredStateLedger,
+    PluginDesiredStateSnapshotV1,
     decode_plugin_desired_state_snapshot,
 )
 from loushang.harness.plugin_management.operations import PluginManagementCommandV1
@@ -360,9 +361,27 @@ class LegacyLocalAcceptanceRecord(_FirstAcceptanceRecord[_LocalReviewT]):
         return cls._envelope._decode_proposal(document, propose)
 
 
+@dataclass(frozen=True, slots=True)
+class _FirstAcceptancePosixDiagnostics:
+    error_type: type[Exception]
+    read_label: str
+    untouched_message: str
+
+
+_FirstReceiptT = TypeVar("_FirstReceiptT", bound=_FirstAcceptanceRecord[Any])
+
+
+def _decode_acceptance_desired(
+    raw: bytes, path: Path, error_type: type[Exception], incomplete_message: str
+) -> PluginDesiredStateSnapshotV1:
+    if raw and not raw.endswith(b"\n"):
+        raise error_type(incomplete_message)
+    return decode_plugin_desired_state_snapshot(raw.decode("utf-8"), path=path)
+
+
 @dataclass(frozen=True)
 class _FirstAcceptanceJournal(
-    Generic[_AcceptanceLayoutT, _AcceptanceRuntimeT, _FirstReviewT, RecordT]
+    Generic[_AcceptanceLayoutT, _AcceptanceRuntimeT, _FirstReviewT, _FirstReceiptT]
 ):
     """One frozen first-adoption receipt, committed before any Desired mutation.
 
@@ -372,13 +391,10 @@ class _FirstAcceptanceJournal(
     """
 
     filename: str
-    codec: JournalRecordCodec[RecordT]
+    record_type: type[_FirstReceiptT]
     error_type: type[Exception]
     directory_label: str
-    posix_read_error_type: type[Exception]
-    posix_read_label: str
-    untouched_message: str
-    create: Callable[[_FirstReviewT], RecordT]
+    posix: _FirstAcceptancePosixDiagnostics
     changed_review: str
     accept_conflict: str
     read_conflict: str
@@ -390,6 +406,12 @@ class _FirstAcceptanceJournal(
     check_replay_epoch: bool = False
     check_epoch_before_read: bool = False
     empty_is_missing: bool = True
+    codec: JournalRecordCodec[_FirstReceiptT] = field(init=False, repr=False)
+    create: Callable[[_FirstReviewT], _FirstReceiptT] = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "codec", self.record_type._record_codec())
+        object.__setattr__(self, "create", self.record_type.create)
 
     def accept_review(
         self,
@@ -398,7 +420,7 @@ class _FirstAcceptanceJournal(
         *,
         settings_manager: SettingsManager,
         accepted_review_id: str,
-    ) -> RecordT:
+    ) -> _FirstReceiptT:
         authenticated = self.review(layout, runtime, settings_manager=settings_manager)
         if accepted_review_id != authenticated.review_id:
             raise self.error_type(self.changed_review)
@@ -412,7 +434,7 @@ class _FirstAcceptanceJournal(
         runtime: _AcceptanceRuntimeT,
         *,
         settings_manager: SettingsManager,
-    ) -> RecordT | None:
+    ) -> _FirstReceiptT | None:
         self._require_store(runtime, self.resolve_epoch(layout).store_id)
         if self.check_epoch_before_read:
             runtime.assert_current()
@@ -444,8 +466,8 @@ class _FirstAcceptanceJournal(
             PackageProductPosixFencedRuntimeOwner
             | PackageProductWindowsFencedRuntimeOwner
         ),
-        proposed: RecordT,
-    ) -> RecordT:
+        proposed: _FirstReceiptT,
+    ) -> _FirstReceiptT:
         path = epoch_runtime.prepare_product_state_root() / self.filename
         windows = isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner)
         with journal_file_lock(path, "exclusive"):
@@ -468,12 +490,12 @@ class _FirstAcceptanceJournal(
 
     def records(
         self, path: Path, *, windows: bool = False
-    ) -> tuple[RecordT, ...] | None:
+    ) -> tuple[_FirstReceiptT, ...] | None:
         with journal_file_read_lock(path, "shared", create_lock=False):
             raw = self.read_private(path, windows=windows)
             return None if raw is None else self.decode(raw, path)
 
-    def decode(self, raw: str | None, path: Path) -> tuple[RecordT, ...]:
+    def decode(self, raw: str | None, path: Path) -> tuple[_FirstReceiptT, ...]:
         if raw is None:
             return ()
         return decode_jsonl(
@@ -483,7 +505,7 @@ class _FirstAcceptanceJournal(
             load_policy=JournalLoadPolicy(partial_tail="raise", create_lock=False),
         ).records
 
-    def encode(self, record: RecordT) -> bytes:
+    def encode(self, record: _FirstReceiptT) -> bytes:
         return encode_jsonl_record(
             record, record_codec=self.codec, format_profile=SORTED_UNICODE_JSONL_FORMAT
         )
@@ -506,12 +528,12 @@ class _FirstAcceptanceJournal(
         return read_private_text(
             path,
             max_bytes=16 * 1024 * 1024,
-            error_type=self.posix_read_error_type,
-            directory_label=f"{self.posix_read_label} state directory",
-            file_label=f"{self.posix_read_label} acceptance",
+            error_type=self.posix.error_type,
+            directory_label=f"{self.posix.read_label} state directory",
+            file_label=f"{self.posix.read_label} acceptance",
         )
 
-    def publish(self, path: Path, record: RecordT, *, windows: bool = False) -> None:
+    def publish(self, path: Path, record: _FirstReceiptT, *, windows: bool = False) -> None:
         payload = self.encode(record)
         if windows:
             assert self.windows_receipts is not None
@@ -535,12 +557,8 @@ class _FirstAcceptanceJournal(
             )
             if raw is None:
                 return
-            if raw and not raw.endswith(b"\n"):
-                raise self.error_type(
-                    "Windows Product Desired State journal is incomplete"
-                )
-            snapshot = decode_plugin_desired_state_snapshot(
-                raw.decode("utf-8"), path=path
+            snapshot = _decode_acceptance_desired(
+                raw, path, self.error_type, "Windows Product Desired State journal is incomplete"
             )
             if snapshot.inventory_revision != 0:
                 raise self.error_type(self.windows_untouched_message)
@@ -560,20 +578,17 @@ class _FirstAcceptanceJournal(
                 or stat.S_IMODE(metadata.st_mode) & 0o077
                 or metadata.st_size > 32 * 1024 * 1024
             ):
-                raise self.posix_read_error_type(
+                raise self.posix.error_type(
                     "Product Desired State journal is unsafe"
                 )
             with os.fdopen(descriptor, "rb", closefd=False) as handle:
                 raw = handle.read(32 * 1024 * 1024 + 1)
-            if len(raw) > 32 * 1024 * 1024 or (raw and not raw.endswith(b"\n")):
-                raise self.posix_read_error_type(
-                    "Product Desired State journal is incomplete"
-                )
-            snapshot = decode_plugin_desired_state_snapshot(
-                raw.decode("utf-8"), path=path
-            )
+            incomplete = "Product Desired State journal is incomplete"
+            if len(raw) > 32 * 1024 * 1024:
+                raise self.posix.error_type(incomplete)
+            snapshot = _decode_acceptance_desired(raw, path, self.posix.error_type, incomplete)
             if snapshot.inventory_revision != 0:
-                raise self.posix_read_error_type(self.untouched_message)
+                raise self.posix.error_type(self.posix.untouched_message)
         finally:
             os.close(descriptor)
 
@@ -599,7 +614,9 @@ class _LocalAcceptanceProtocol(Generic[_LocalReviewT, _LocalReceiptT]):
         accepted_review_id: str,
         resource_kind: _LegacyResourceKind,
         *,
-        require_live_resource_kind: Callable[[], None],
+        reacquire_source: Callable[
+            [], tuple[LegacyInventoryEvidence, int, _LegacyLocalWheelFields]
+        ],
     ) -> _LocalReceiptT:
         review = self.review_live()
         if accepted_review_id != review.review_id:
@@ -627,7 +644,7 @@ class _LocalAcceptanceProtocol(Generic[_LocalReviewT, _LocalReceiptT]):
                 self._require_unseen_installation(
                     desired, state_root / "desired-state.jsonl", review
                 )
-                require_live_resource_kind()
+                self._require_live_resource_kind(reacquire_source, resource_kind)
                 if self.review_live() != review:
                     raise self.error_type(
                         f"{self.label} review changed before acceptance"
@@ -640,6 +657,25 @@ class _LocalAcceptanceProtocol(Generic[_LocalReviewT, _LocalReceiptT]):
                 target.atomic_write(payload, exclusive=True)
                 epoch_runtime.assert_current()
         return proposed
+
+    def _require_live_resource_kind(
+        self,
+        reacquire_source: Callable[
+            [], tuple[LegacyInventoryEvidence, int, _LegacyLocalWheelFields]
+        ],
+        resource_kind: _LegacyResourceKind,
+    ) -> None:
+        from loushang.harness.plugin_authoring.resource_item import (
+            _inspect_legacy_local_data_wheel,
+        )
+
+        _, _, wheel = reacquire_source()
+        try:
+            inspected_kind, _ = _inspect_legacy_local_data_wheel(wheel)
+        except (OSError, ValueError) as exc:
+            raise self.error_type(f"{self.label} Resource type is unsupported") from exc
+        if inspected_kind != resource_kind:
+            raise self.error_type(f"{self.label} Resource type differs from accepted route")
 
     def read_acceptance(
         self, plugin_id: str, *, check_live: bool = False
@@ -723,9 +759,9 @@ class _LocalAcceptanceProtocol(Generic[_LocalReviewT, _LocalReceiptT]):
             raw = desired.read_bytes(max_bytes=self.max_desired_bytes)
         except FileNotFoundError:
             return
-        if raw and not raw.endswith(b"\n"):
-            raise self.error_type("Product Desired State is incomplete")
-        snapshot = decode_plugin_desired_state_snapshot(raw.decode("utf-8"), path=path)
+        snapshot = _decode_acceptance_desired(
+            raw, path, self.error_type, "Product Desired State is incomplete"
+        )
         key = PluginInstallationKeyV1.workspace(self.product_id, review.scope_id, review.plugin_id)
         if any(item.installation_key == key for item in snapshot.installations):
             raise self.error_type(
