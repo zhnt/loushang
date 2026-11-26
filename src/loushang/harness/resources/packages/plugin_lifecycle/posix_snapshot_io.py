@@ -12,10 +12,17 @@ from contextlib import suppress
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 from loushang.harness.journal._io_loops import write_all as _complete_write
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
+from loushang.harness.resources.packages.plugin_lifecycle._snapshot_evidence import (
+    _EntryKind,
+    _NativeIdentity,
+    _SnapshotBundleReader,
+    _TreeEntry,
+    _TreeInspection,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
@@ -39,49 +46,6 @@ DEFAULT_PACKAGE_POSIX_OFFLINE_RESTORE_MAX_ENTRIES = 100_000
 DEFAULT_PACKAGE_POSIX_OFFLINE_RESTORE_MAX_BYTES = 16 * 1024 * 1024 * 1024
 
 DEFAULT_PACKAGE_POSIX_OFFLINE_RESTORE_MAX_DEPTH = 128
-
-_PAYLOAD_NAME = "payload"
-
-_STATE_MANIFEST_NAME = "state-manifest.json"
-
-_MAX_STATE_MANIFEST_BYTES = 1024 * 1024
-
-_NativeIdentity = tuple[int, int]
-
-_EntryKind = Literal["directory", "file"]
-
-
-@dataclass(frozen=True, slots=True)
-class _TreeEntry:
-    logical_path: str
-    kind: _EntryKind
-    mode: int
-    content_digest: str | None = None
-    byte_count: int | None = None
-
-    def to_dict(self) -> dict[str, object]:
-        if self.kind == "directory":
-            return {
-                "kind": self.kind,
-                "logicalPath": self.logical_path,
-                "mode": self.mode,
-            }
-        return {
-            "byteCount": self.byte_count,
-            "contentDigest": self.content_digest,
-            "kind": self.kind,
-            "logicalPath": self.logical_path,
-            "mode": self.mode,
-        }
-
-
-@dataclass(frozen=True, slots=True)
-class _TreeInspection:
-    entries: tuple[_TreeEntry, ...]
-    identities: dict[tuple[str, ...], _NativeIdentity]
-    tree_digest: str
-    entry_count: int
-    byte_count: int
 
 
 @dataclass(slots=True)
@@ -193,97 +157,18 @@ class _PinnedRoot:
         self._closed = True
 
 
-def _validated_snapshot_bundle(
-    source_root: _PinnedRoot,
-    snapshot: PackageOfflineRestoreSnapshotEvidenceV1,
-    *,
-    maximum_depth: int,
-) -> _ValidatedSnapshot:
-    bundle_fd: int | None = None
-    payload_fd: int | None = None
-    try:
-        bundle_fd = _open_directory_at(
-            source_root.descriptor,
-            snapshot.snapshot.snapshot_id,
-        )
-        if set(os.listdir(bundle_fd)) != {_PAYLOAD_NAME, _STATE_MANIFEST_NAME}:
-            raise OSError("Snapshot bundle membership changed")
-        payload_fd = _open_directory_at(bundle_fd, _PAYLOAD_NAME)
-        inspection = _inspect_tree(
-            payload_fd,
-            maximum_entries=snapshot.snapshot.entry_count,
-            maximum_bytes=snapshot.snapshot.byte_count,
-            maximum_depth=maximum_depth,
-        )
-        if (
-            inspection.tree_digest != snapshot.snapshot_tree_digest
-            or inspection.entry_count != snapshot.snapshot.entry_count
-            or inspection.byte_count != snapshot.snapshot.byte_count
-        ):
-            raise OSError("Snapshot payload identity changed")
-        manifest_bytes, _identity = _read_regular_file(
-            bundle_fd,
-            _STATE_MANIFEST_NAME,
-            maximum_bytes=_MAX_STATE_MANIFEST_BYTES,
-        )
-        if sha256(manifest_bytes).hexdigest() != snapshot.state_manifest_digest:
-            raise OSError("Snapshot state manifest digest changed")
-        expected_manifest = _expected_state_manifest(snapshot)
-        if (
-            manifest_bytes != canonical_json_bytes(expected_manifest)
-            or _strict_json_object(manifest_bytes, name="snapshot state manifest")
-            != expected_manifest
-        ):
-            raise OSError("Snapshot state manifest changed")
-        return _ValidatedSnapshot(
-            bundle_fd=bundle_fd,
-            payload_fd=payload_fd,
-            inspection=inspection,
-        )
-    except Exception as exc:
-        if payload_fd is not None:
-            os.close(payload_fd)
-        if bundle_fd is not None:
-            os.close(bundle_fd)
-        raise PackageOfflineRestoreError(
-            "Authenticated Package snapshot bundle is invalid",
-            code="package_offline_restore_snapshot_invalid",
-            evidence_ref=snapshot.evidence_id,
-        ) from exc
-
-
-def _revalidate_source(
-    source: _ValidatedSnapshot,
-    snapshot: PackageOfflineRestoreSnapshotEvidenceV1,
-    *,
-    maximum_depth: int,
+def _check_snapshot_state_manifest(
+    manifest_bytes: bytes, snapshot: PackageOfflineRestoreSnapshotEvidenceV1
 ) -> None:
-    try:
-        if set(os.listdir(source.bundle_fd)) != {_PAYLOAD_NAME, _STATE_MANIFEST_NAME}:
-            raise OSError("Snapshot bundle membership changed")
-        observed = _inspect_tree(
-            source.payload_fd,
-            maximum_entries=snapshot.snapshot.entry_count,
-            maximum_bytes=snapshot.snapshot.byte_count,
-            maximum_depth=maximum_depth,
-        )
-        if observed.entries != source.inspection.entries:
-            raise OSError("Snapshot tree changed during restore")
-        manifest, _identity = _read_regular_file(
-            source.bundle_fd,
-            _STATE_MANIFEST_NAME,
-            maximum_bytes=_MAX_STATE_MANIFEST_BYTES,
-        )
-        if sha256(manifest).hexdigest() != snapshot.state_manifest_digest:
-            raise OSError("Snapshot state manifest changed during restore")
-    except PackageOfflineRestoreError:
-        raise
-    except Exception as exc:
-        raise PackageOfflineRestoreError(
-            "Authenticated Package snapshot changed during restore",
-            code="package_offline_restore_snapshot_invalid",
-            evidence_ref=snapshot.evidence_id,
-        ) from exc
+    if sha256(manifest_bytes).hexdigest() != snapshot.state_manifest_digest:
+        raise OSError("Snapshot state manifest digest changed")
+    expected_manifest = _expected_state_manifest(snapshot)
+    if (
+        manifest_bytes != canonical_json_bytes(expected_manifest)
+        or _strict_json_object(manifest_bytes, name="snapshot state manifest")
+        != expected_manifest
+    ):
+        raise OSError("Snapshot state manifest changed")
 
 
 def _inspect_tree(
@@ -806,3 +691,15 @@ def _rename_directory_noreplace(
 
 
 __all__: tuple[str, ...] = ()
+
+
+_bundle_reader = _SnapshotBundleReader(
+    list_directory=os.listdir,
+    open_directory=_open_directory_at,
+    inspect_tree=_inspect_tree,
+    read_file=_read_regular_file,
+    check_manifest=_check_snapshot_state_manifest,
+    make_bundle=_ValidatedSnapshot,
+)
+_validated_snapshot_bundle = _bundle_reader.open
+_revalidate_source = _bundle_reader.recheck

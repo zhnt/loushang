@@ -106,13 +106,7 @@ def _legacy_inventory_query(
     lifecycle: CodingPluginLifecycleStateLayout,
     epoch_runtime: CodingFencedEpochRuntime,
 ) -> partial[LegacyInventoryEvidence]:
-
-    if not isinstance(lifecycle, CodingPluginLifecycleStateLayout):
-        raise TypeError("Coding Plugin lifecycle layout is required")
-    if not isinstance(epoch_runtime, CodingFencedEpochRuntime):
-        raise TypeError("Fenced Product epoch owner is required")
-    epoch_runtime.assert_current()
-    reader = _snapshot_reader(lifecycle, epoch_runtime)
+    reader = _snapshot_reader(lifecycle, epoch_runtime, require_current=True)
     return partial(_legacy_inventory_reader(lifecycle).read, reader)
 
 

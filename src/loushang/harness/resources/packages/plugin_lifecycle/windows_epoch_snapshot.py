@@ -17,6 +17,11 @@ from pathlib import Path
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal import journal_file_lock
+from loushang.harness.resources.packages.plugin_lifecycle._snapshot_evidence import (
+    _EpochSnapshotEvidenceStore,
+    _SnapshotReadIO,
+    _TreeInspection,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
     PackageEpochCutoverSnapshotReceiptV1,
 )
@@ -56,22 +61,20 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_snapshot_io im
     _remove_owned_namespace,
     _revalidate_source,
     _strict_json_object,
-    _TreeInspection,
     _validate_entry_name,
     _validated_limit,
     _validated_root_path,
     _validated_snapshot_bundle,
+    _ValidatedSnapshot,
     _write_new_file,
 )
 
 _PAYLOAD_NAME = "payload"
 _STATE_MANIFEST_NAME = "state-manifest.json"
-_EVIDENCE_SUFFIX = ".evidence.json"
 _LOCK_NAME = ".epoch-snapshot.lock"
 # Held by pre-fence quiescence; Windows denies reads while its byte is locked.
 _FENCE_TRANSIENT_NAMES = frozenset({"coordination.lock"})
 _LEGACY_ROOT_POINTER_NAME = "legacy-root-pointer.json"
-_MAX_EVIDENCE_BYTES = 64 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,8 +98,23 @@ class PackageWindowsSnapshotSharedMemberV1:
             raise ValueError("Package snapshot shared member domains are invalid")
 
 
-class PackageWindowsEpochSnapshotEvidenceStore:
+class PackageWindowsEpochSnapshotEvidenceStore(
+    _EpochSnapshotEvidenceStore[_PinnedWindowsRoot, _ValidatedSnapshot]
+):
     """Verify a published snapshot without opening any old Source root."""
+
+    _exact_receipt_type = True
+    _io = _SnapshotReadIO(
+        entry_exists=_entry_exists,
+        read_file=_read_regular_file,
+        read_json=_strict_json_object,
+        open_directory=_open_directory_at,
+        validate_member_name=_validate_entry_name,
+        validate_limit=_validated_limit,
+        open_bundle=_validated_snapshot_bundle,
+        require_domains=lambda fd: _require_domains(fd),
+        recheck_bundle=_revalidate_source,
+    )
 
     def __init__(
         self,
@@ -130,125 +148,10 @@ class PackageWindowsEpochSnapshotEvidenceStore:
         finally:
             root.close()
 
-    def snapshot(
-        self, snapshot_receipt_id: str
-    ) -> PackageOfflineRestoreSnapshotEvidenceV1 | None:
-        if (
-            type(snapshot_receipt_id) is not str
-            or len(snapshot_receipt_id) != 64
-            or any(char not in "0123456789abcdef" for char in snapshot_receipt_id)
-        ):
-            raise ValueError("Package snapshot receipt identity is invalid")
-        root = _open_private_root(
+    def _open_read_root(self) -> _PinnedWindowsRoot:
+        return _open_private_root(
             self._snapshot_root, expected_identities=self._snapshot_identities
         )
-        try:
-            name = snapshot_receipt_id + _EVIDENCE_SUFFIX
-            if not _entry_exists(root.descriptor, name):
-                return None
-            raw, _ = _read_regular_file(
-                root.descriptor, name, maximum_bytes=_MAX_EVIDENCE_BYTES
-            )
-            evidence = PackageOfflineRestoreSnapshotEvidenceV1.from_dict(
-                _strict_json_object(raw, name="Package snapshot evidence")
-            )
-            if (
-                evidence.snapshot.receipt_id != snapshot_receipt_id
-                or evidence.snapshot.store_id != self._store_id
-                or raw != canonical_json_bytes(evidence.to_dict())
-                or evidence.snapshot.entry_count > self._maximum_entries
-                or evidence.snapshot.byte_count > self._maximum_bytes
-            ):
-                raise ValueError("Package snapshot evidence changed")
-            bundle = _validated_snapshot_bundle(
-                root, evidence, maximum_depth=self._maximum_depth
-            )
-            try:
-                _require_domains(bundle.payload_fd)
-            finally:
-                bundle.close()
-            root.assert_visible()
-            return evidence
-        finally:
-            root.close()
-
-    def read_regular_member(
-        self,
-        snapshot_receipt_id: str,
-        *,
-        domain: str,
-        member_name: str,
-        maximum_bytes: int = 2 * 1024 * 1024,
-    ) -> bytes | None:
-        if domain not in PACKAGE_PRE_B_SNAPSHOT_DOMAINS:
-            raise ValueError("Package snapshot domain is invalid")
-        _validate_entry_name(member_name)
-        limit = min(
-            _validated_limit(maximum_bytes, name="maximum snapshot member bytes"),
-            self._maximum_bytes,
-        )
-        evidence = self.snapshot(snapshot_receipt_id)
-        if evidence is None:
-            return None
-        root = _open_private_root(
-            self._snapshot_root, expected_identities=self._snapshot_identities
-        )
-        try:
-            bundle = _validated_snapshot_bundle(
-                root, evidence, maximum_depth=self._maximum_depth
-            )
-            try:
-                _require_domains(bundle.payload_fd)
-                directory = _open_directory_at(bundle.payload_fd, domain)
-                try:
-                    value = (
-                        _read_regular_file(directory, member_name, maximum_bytes=limit)[
-                            0
-                        ]
-                        if _entry_exists(directory, member_name)
-                        else None
-                    )
-                finally:
-                    os.close(directory)
-                _revalidate_source(bundle, evidence, maximum_depth=self._maximum_depth)
-                root.assert_visible()
-                return value
-            finally:
-                bundle.close()
-        finally:
-            root.close()
-
-    def list_domain_members(
-        self, snapshot_receipt_id: str, *, domain: str
-    ) -> tuple[str, ...] | None:
-        if domain not in PACKAGE_PRE_B_SNAPSHOT_DOMAINS:
-            raise ValueError("Package snapshot domain is invalid")
-        evidence = self.snapshot(snapshot_receipt_id)
-        if evidence is None:
-            return None
-        root = _open_private_root(
-            self._snapshot_root, expected_identities=self._snapshot_identities
-        )
-        try:
-            bundle = _validated_snapshot_bundle(
-                root, evidence, maximum_depth=self._maximum_depth
-            )
-            try:
-                _require_domains(bundle.payload_fd)
-                prefix = domain + "/"
-                members = tuple(
-                    entry.logical_path[len(prefix) :]
-                    for entry in bundle.inspection.entries
-                    if entry.logical_path.startswith(prefix)
-                    and entry.logical_path.count("/") == 1
-                )
-                _revalidate_source(bundle, evidence, maximum_depth=self._maximum_depth)
-                root.assert_visible()
-                return members
-            finally:
-                bundle.close()
-        finally:
-            root.close()
 
 
 class PackageWindowsEpochSnapshotOwner(PackageWindowsEpochSnapshotEvidenceStore):
@@ -675,22 +578,8 @@ class PackageWindowsEpochSnapshotOwner(PackageWindowsEpochSnapshotEvidenceStore)
         *,
         security_descriptor: int,
     ) -> None:
-        bundle = _validated_snapshot_bundle(
-            root, evidence, maximum_depth=self._maximum_depth
-        )
-        try:
-            _require_domains(bundle.payload_fd)
-        finally:
-            bundle.close()
-        name = evidence.snapshot.receipt_id + _EVIDENCE_SUFFIX
-        expected = canonical_json_bytes(evidence.to_dict())
-        if _entry_exists(root.descriptor, name):
-            observed, _ = _read_regular_file(
-                root.descriptor, name, maximum_bytes=_MAX_EVIDENCE_BYTES
-            )
-            if observed != expected:
-                raise ValueError("Package snapshot evidence index changed")
-        else:
+        name, expected, exists = self._checked_index(root, evidence)
+        if not exists:
             temporary = "index-staging-" + secrets.token_hex(16)
             _write_new_file(
                 root.descriptor,

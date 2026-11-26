@@ -897,20 +897,10 @@ def is_coding_fresh_first_b_snapshot(
 ) -> bool:
     """Read the fenced first-B snapshot before retrying fresh builtin defaults."""
 
-    if not isinstance(lifecycle, CodingPluginLifecycleStateLayout) or not isinstance(
-        runtime,
-        (
-            PackageProductPosixFencedRuntimeOwner,
-            PackageProductWindowsFencedRuntimeOwner,
-        ),
-    ):
-        raise TypeError("Coding fresh Product snapshot owner is invalid")
-    epoch = resolve_coding_package_epoch_layout(lifecycle)
-    if not matches_epoch_layout(runtime, epoch):
-        raise ValueError("Coding Package Product workspace authority changed")
+    reader = _snapshot_reader(lifecycle, runtime, fresh=True)
     raw = read_fresh_product_source_snapshot(
-        _snapshot_reader(lifecycle, runtime),
-        namespace_id=_fresh_coding_product_namespace_id(epoch.store_id),
+        reader,
+        namespace_id=_fresh_coding_product_namespace_id(reader.store_id),
         source_member=_source_projection.projection_name,
         maximum_bytes=_source_projection.maximum_bytes,
         label="Coding",

@@ -6,7 +6,10 @@ from dataclasses import dataclass
 from typing import Literal, TypeAlias
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.package_product._legacy_runtime import _LegacyFirstSnapshot
+from loushang.harness.package_product._legacy_runtime import (
+    _LegacyFirstSnapshot,
+    matches_epoch_layout,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.adoption import (
     PackageLegacyStateEvidenceV1,
 )
@@ -100,12 +103,20 @@ def list_coding_first_b_snapshot_domain_members(
 def _snapshot_reader(
     lifecycle: CodingPluginLifecycleStateLayout,
     epoch_runtime: CodingFencedEpochRuntime,
+    *,
+    fresh: bool = False,
+    require_current: bool = False,
 ) -> _LegacyFirstSnapshot:
+    invalid_owner = "Coding fresh Product snapshot owner is invalid" if fresh else None
     if not isinstance(lifecycle, CodingPluginLifecycleStateLayout):
-        raise TypeError("Coding Plugin lifecycle layout is required")
+        raise TypeError(invalid_owner or "Coding Plugin lifecycle layout is required")
     if not isinstance(epoch_runtime, CodingFencedEpochRuntime):
-        raise TypeError("Fenced Product epoch owner is required")
+        raise TypeError(invalid_owner or "Fenced Product epoch owner is required")
+    if require_current:
+        epoch_runtime.assert_current()
     epoch = resolve_coding_package_epoch_layout(lifecycle)
+    if fresh and not matches_epoch_layout(epoch_runtime, epoch):
+        raise ValueError("Coding Package Product workspace authority changed")
     return _LegacyFirstSnapshot(
         epoch_runtime,
         store_id=epoch.store_id,
