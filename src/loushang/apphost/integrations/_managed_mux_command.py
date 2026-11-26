@@ -82,7 +82,7 @@ from loushang.appserver.protocol import (
     WorkspaceRequestV1,
 )
 
-from ._foreground_client_control import mux_member_scopes
+from ._foreground_client_control import emit_local_mux_value, mux_member_scopes
 
 
 class _ManagedShell(Protocol):
@@ -152,6 +152,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
     stdin: TextIO
     stdout: TextIO
     _managed_product_id: ClassVar[str]
+    _managed_command_name: ClassVar[str]
 
     def __init__(self) -> None:
         self.namespace: ManagedNamespaceAdmissionV1 | None = None
@@ -201,36 +202,49 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         raise NotImplementedError
 
     def _emit_value(self, value: object) -> None:
-        raise NotImplementedError
+        emit_local_mux_value(value, self.stdout)
 
-    def _ready_value(self, ready: ManagedConnectionLeaseV1) -> dict[str, object]:
-        raise NotImplementedError
+    def _creation_output(self, status: str, inspection: ManagedMuxCreationInspectionV1 | None = None) -> None:
+        assert self.creation_reservation is not None
+        reservation = self.creation_reservation
+        created = None if inspection is None else inspection.created
+        target = ("--server", reservation.service.service_id, "--operation", reservation.operation_id)
+        result = {
+            "status": status, "serviceId": reservation.service.service_id,
+            "hostRoot": reservation.service.host_root, "name": reservation.name,
+            "operationId": reservation.operation_id,
+            "muxId": None if created is None else created.mux_space_id,
+            "originInstanceId": None if created is None else created.instance_id,
+            "activeReservation": None if inspection is None else inspection.active,
+            "observation": "recorded_only", "liveStatus": "not_probed",
+            "automaticReplay": False,
+            "nextCommand": [self._managed_command_name, "create-status", *target],
+        }
+        if created is None and (inspection is None or inspection.active):
+            result.update(
+                continueCommand=[self._managed_command_name, "create", *target, "--continue"],
+                requiresConfirmation=True,
+            )
+        self._emit_value(result)
 
-    def _stopped_value(self, state: ManagedServiceStateV1) -> dict[str, object]:
-        raise NotImplementedError
-
-    def _new_trace_value(
-        self, deadline_ms: int | None, operation_id: str
-    ) -> dict[str, object]:
-        raise NotImplementedError
-
-    def _trace_failure_value(self, value: dict[str, object], code: str) -> None:
-        raise NotImplementedError
-
-    def _apply_trace_value(
-        self, result: dict[str, object], value: dict[str, object]
-    ) -> None:
-        raise NotImplementedError
-
-    def _creation_output(
-        self, status: str, inspection: ManagedMuxCreationInspectionV1 | None = None
-    ) -> None:
-        raise NotImplementedError
-
-    def _close_output(
-        self, status: str, *, reconciled: bool = False, historical: bool = False
-    ) -> None:
-        raise NotImplementedError
+    def _close_output(self, status: str, *, reconciled: bool = False, historical: bool = False) -> None:
+        assert self.close_inspection is not None and self.close_reservation is not None
+        creation = self.close_inspection.creation
+        result = self.close_result or self.close_inspection.close_result
+        followup: dict[str, object] = {}
+        if status in ("unknown", "reauthorization_required"):
+            command = [self._managed_command_name, "close", "--server", self.close_reservation.service.service_id,
+                       "--operation", self.close_operation]
+            if status == "unknown":
+                command.append("--continue")
+            followup = {"nextCommand": command, "requiresConfirmation": True,
+                        "automaticReplay": False}
+        self._emit_value({"status": status, "serviceId": self.close_reservation.service.service_id,
+               "observedInstanceId": self.close_instance_id,
+               "originInstanceId": None if result is None else result.instance_id,
+               "operationId": self.close_operation, "creationOperationId": creation.operation_id,
+               "name": creation.name, "muxId": creation.mux_space_id,
+               "reconciled": reconciled, "historical": historical, **followup})
 
     def _bind_shell(self) -> _ShellFactory[ShellT]:
         raise NotImplementedError
@@ -240,9 +254,6 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
 
     def _execute_probe(self) -> int:
         raise NotImplementedError
-
-    def _connection_type(self) -> type[ManagedConnectionLeaseV1]:
-        return ManagedConnectionLeaseV1
 
     def _confirm_yes(self, prompt: str, *, ignore_case: bool = False) -> bool:
         raise NotImplementedError
@@ -254,7 +265,41 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         raise NotImplementedError
 
     def _select_probe(self, snapshot: ManagedMuxProbeSnapshotV1) -> ManagedMuxObservationV1 | None:
-        raise NotImplementedError
+        offset = 0
+        while True:
+            page = snapshot.results[offset:offset + MAX_PAGE]
+            for index, row in enumerate(page, 1):
+                self._emit_value({"choice": index, **_recorded_mux(row.observation), "status": row.status,
+                       "control": "not_requested"})
+            next_hint = "; n next page" if offset + MAX_PAGE < len(snapshot.results) else ""
+            print("Choose a number (Enter cancels)" + next_hint + "; r first page; f refresh: ",
+                  file=self.stdout, end="", flush=True)
+            line = self.stdin.readline(32)
+            if len(line) == 32 and not line.endswith("\n"):
+                raise ManagedContractError()
+            choice = line.strip()
+            if not choice:
+                return None
+            if choice == "r":
+                offset = 0
+                continue
+            if choice == "n":
+                if offset + MAX_PAGE < len(snapshot.results):
+                    offset += MAX_PAGE
+                else:
+                    print("No more muxes; staying on this page.", file=self.stdout, flush=True)
+                continue
+            if choice == "f":
+                self.deadline = monotonic() + 30
+                snapshot = self._probe_snapshot()
+                offset = 0
+                if snapshot.unique_present is not None:
+                    return snapshot.unique_present.observation
+                continue
+            if not choice.isascii() or not choice.isdecimal() or not 1 <= int(choice) <= len(page):
+                raise ManagedContractError()
+            self.deadline = monotonic() + 30
+            return page[int(choice) - 1].observation
 
     def prepare(self, args: argparse.Namespace) -> bool:
         """Admit the parsed command and retain its owners before native IO."""
@@ -432,7 +477,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
 
     def _bind_connection(self, service: ManagedServiceKeyV1, instance: ManagedInstanceRefV1) -> None:
         assert self.journal is not None
-        self.connection = self._connection_type()(
+        self.connection = ManagedConnectionLeaseV1(
             self.journal, self.defaults.namespace, service, instance,
             runtime_root=str(self.defaults.platform.runtime), endpoint=self._managed_endpoint,
         )
@@ -806,30 +851,38 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
                 return
             if self.stopper is not None:
                 state = await self.stopper.run(deadline=self.deadline)
-                self._emit_value(self._stopped_value(state))
+                self._emit_value({
+                    "status": "stopped",
+                    "instanceId": state.handoff.instance.instance_id,
+                })
                 return
             if self.starter is not None:
                 ready = await self.starter.ensure_started(deadline=self.deadline)
                 if ready.application_id != self._managed_application_id:
                     raise ManagedStorageError("conflict")
-                result = self._ready_value(ready)
+                result: dict[str, object] = {
+                    "status": "service_ready",
+                    "serviceId": ready.instance.service_id,
+                    "instanceId": ready.instance.instance_id,
+                    "recordRoot": str(ready.record_root),
+                }
                 if self.trace_deadline_ms is not None:
-                    trace_result = self._new_trace_value(
-                        self.trace_deadline_ms, self.starter.operation_id
-                    )
+                    trace_result: dict[str, object] = {
+                        "deadlineMs": self.trace_deadline_ms,
+                        "operationId": self.starter.operation_id,
+                        "observation": "historical_configuration_not_write_guarantee",
+                    }
                     try:
                         trace_result[
                             "status"
                         ] = await self.starter.observe_requested_trace(
                             deadline=self.deadline
                         )
-                    except ManagedStorageError as error:
-                        trace_result.update(
-                            status="observation_failed", errorCode=error.code
-                        )
-                    except Exception:
-                        self._trace_failure_value(trace_result, "unavailable")
-                    self._apply_trace_value(result, trace_result)
+                    except Exception as error:
+                        code = error.code if isinstance(error, ManagedStorageError) else "unavailable"
+                        trace_result.update(status="observation_failed", errorCode=code)
+                    result["trace"] = trace_result
+                    self.result_status = 0 if trace_result["status"] == "applied" else 1
                 self._emit_value(result)
                 return
             if self.creation is not None:

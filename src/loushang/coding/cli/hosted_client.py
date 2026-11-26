@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import stat
 import sys
 import time
 from collections.abc import Sequence
@@ -53,50 +52,6 @@ def _launch_request(launch: CodingHostedLaunchV1) -> ProcessLaunchRequest:
     )
 
 
-def _launch_identity(request: ProcessLaunchRequest) -> tuple[int, ...]:
-    executable, cwd = os.stat(request.argv[0]), os.stat(request.cwd)
-    if not stat.S_ISREG(executable.st_mode) or not stat.S_ISDIR(cwd.st_mode):
-        raise ValueError("hosted_launch_changed")
-    return (
-        executable.st_dev, executable.st_ino, executable.st_mode,
-        executable.st_size, executable.st_mtime_ns,
-        cwd.st_dev, cwd.st_ino, cwd.st_mode,
-    )
-
-
-class _PreparedLaunch:
-    def __init__(self, request: ProcessLaunchRequest, identity: tuple[int, ...]) -> None:
-        self.request = request
-        self._identity, self._closed = identity, False
-
-    async def verify_current(self) -> None:
-        if self._closed or _launch_identity(self.request) != self._identity:
-            raise ValueError("hosted_launch_changed")
-
-    async def close(self) -> None:
-        self._closed = True
-
-
-class _LaunchPreparation:
-    """Recheck the whole admitted request, not sealed execution or sandboxing.
-
-    Preserve the venv interpreter's path; resolving its symlink can select a
-    different installation. Isolated Python ignores workspace/PYTHONPATH and
-    user-site imports. The installed environment itself remains trusted.
-    """
-
-    def __init__(self, request: ProcessLaunchRequest) -> None:
-        self._request = request
-        self._identity = _launch_identity(request)
-        self._used = False
-
-    async def prepare(self, request: ProcessLaunchRequest) -> _PreparedLaunch:
-        if self._used or type(request) is not type(self._request) or request != self._request:
-            raise ValueError("hosted_launch_not_admitted")
-        self._used = True
-        return _PreparedLaunch(self._request, self._identity)
-
-
 class CodingHostedTuiCommandV1:
     """Product launch intent, prefix-task fence and one terminal settlement.
 
@@ -116,6 +71,7 @@ class CodingHostedTuiCommandV1:
         _remaining_at(started_at)
         from loushang.apphost.integrations._foreground_client_control import (
             _ForegroundClientControl,
+            _LaunchPreparation,
         )
         from loushang.apphost.launcher import HostedForegroundClientV1
         from loushang.appserver.protocol import MuxSelectorV1

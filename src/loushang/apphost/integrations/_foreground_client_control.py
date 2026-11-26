@@ -10,6 +10,7 @@ import asyncio
 import json
 import os
 import signal
+import stat
 import sys
 import time
 from collections.abc import Awaitable, Callable
@@ -35,6 +36,51 @@ from loushang.appserver.protocol import (
 if TYPE_CHECKING:
     from loushang.apphost.launcher import HostedForegroundClientV1
     from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
+    from loushang.hosting.contracts import ProcessLaunchRequest
+
+
+def _launch_identity(request: ProcessLaunchRequest) -> tuple[int, ...]:
+    executable, cwd = os.stat(request.argv[0]), os.stat(request.cwd)
+    if not stat.S_ISREG(executable.st_mode) or not stat.S_ISDIR(cwd.st_mode):
+        raise ValueError("hosted_launch_changed")
+    return (
+        executable.st_dev, executable.st_ino, executable.st_mode,
+        executable.st_size, executable.st_mtime_ns,
+        cwd.st_dev, cwd.st_ino, cwd.st_mode,
+    )
+
+
+class _PreparedLaunch:
+    def __init__(self, request: ProcessLaunchRequest, identity: tuple[int, ...]) -> None:
+        self.request = request
+        self._identity, self._closed = identity, False
+
+    async def verify_current(self) -> None:
+        if self._closed or _launch_identity(self.request) != self._identity:
+            raise ValueError("hosted_launch_changed")
+
+    async def close(self) -> None:
+        self._closed = True
+
+
+class _LaunchPreparation:
+    """Recheck the whole admitted request, not sealed execution or sandboxing.
+
+    Preserve the venv interpreter's path; resolving its symlink can select a
+    different installation. Isolated Python ignores workspace/PYTHONPATH and
+    user-site imports. The installed environment itself remains trusted.
+    """
+
+    def __init__(self, request: ProcessLaunchRequest) -> None:
+        self._request = request
+        self._identity = _launch_identity(request)
+        self._used = False
+
+    async def prepare(self, request: ProcessLaunchRequest) -> _PreparedLaunch:
+        if self._used or type(request) is not type(self._request) or request != self._request:
+            raise ValueError("hosted_launch_not_admitted")
+        self._used = True
+        return _PreparedLaunch(self._request, self._identity)
 
 
 class _Shell(Protocol):
@@ -49,7 +95,7 @@ _LocalMuxPresentation: TypeAlias = tuple[
 ]
 
 
-def emit_local_mux_value(value: dict[str, object], stream: TextIO) -> None:
+def emit_local_mux_value(value: object, stream: TextIO) -> None:
     # ASCII JSON escapes terminal control sequences.
     print(json.dumps(value, ensure_ascii=True, sort_keys=True), file=stream, flush=True)
 

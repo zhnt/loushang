@@ -67,7 +67,7 @@ def select(monkeypatch, text, observations):
         ManagedMuxProbeSnapshotV1,
     )
 
-    monkeypatch.setattr(module, "MAX_PAGE", 2)
+    monkeypatch.setattr(_managed_mux_command, "MAX_PAGE", 2)
     command = object.__new__(module.ManagedMuxCommand)
     command.stdin, command.stdout = StringIO(text), StringIO()
     command.deadline = 0.0
@@ -123,7 +123,7 @@ def test_probe_selector_pages_only_frozen_values(monkeypatch):
         ManagedMuxProbeSnapshotV1,
     )
 
-    monkeypatch.setattr(module, "MAX_PAGE", 2)
+    monkeypatch.setattr(_managed_mux_command, "MAX_PAGE", 2)
     command = object.__new__(module.ManagedMuxCommand)
     command.stdin, command.stdout = StringIO("n\nr\nn\n1\n"), StringIO()
     monkeypatch.setattr(command, "_probe_snapshot", lambda: pytest.fail("paging must not probe"))

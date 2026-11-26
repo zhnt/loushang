@@ -103,6 +103,16 @@ AppHost 的现有 Managed Mux 命令生命周期从已解析参数接管命名�
 
 Linux 回归 663 项通过、1 项跳过。三项失败均在隔离的父提交复现。两项已安装的终端用例在启动前被受管目录准入拒绝，本机测试根路径的 `lsspace` 祖先允许组写入。另一项报在既有 AppHost 核心对 Foundation 的导入。另有 26 组准入路径与父提交对照一致，包含只读输出、服务选择、当前性复核和失败顺序。Ruff、mypy、依赖事实和文档检查通过。原生 Windows 和 macOS 未执行。
 
+### Mux 结果与 Hosted 启动请求
+
+AppHost 直接从原启动、停止、创建和关闭 owner 投影结果，处理终端的已观测候选分页和刷新。普通 Mux 与受管 Mux 共用原 ASCII JSON 输出，Coding 提供命令名称、确认提示、Shell 和启动参数。创建与关闭的续接命令仍携带原服务和操作 ID。
+
+Hosted 前台控制承接启动请求的一次性接收、可执行文件与工作区身份复核及准备租约关闭。Coding 仍决定子进程入口、隔离参数及产品工作区选项。身份校验体保持原实现，状态输出的 96 组逐字节对照与父提交一致。
+
+相对 `c39ef287f`，Coding 减少 174 行至 76,696，Harness 和 Hosting 分别维持 403,735 与 14,577 行，其他生产 Python 增加 99 行至 162,459，增量位于 AppHost。系统净减 75 行至 657,467。分页与启动准入测试改用实际实现，测试源码行数差值为 0。
+
+Linux 上 165 项定向回归通过，覆盖选择分页、启动和 trace、冷创建、关闭恢复、批量停止、完整请求复核及 Hosted 前台清理。Ruff、mypy、依赖事实和文档检查通过。原生 Windows、macOS 和已安装终端的独立验收未执行。
+
 ### Catalog 启动后的 Plugin 发布与证据寿命
 
 Harness Session 在延迟激活时共用原准备根和 Plugin 交接，调用 Package Product 取得已围栏选择证据。延迟图复用所属 Session 的当前 Profile 指纹、工具注册和图生命周期。普通图由同一个 Capability assembly 保管证据，保留图失败时的原异常以及清理附注。在成功路径，Product 消费者先接好访问，随后释放启动证据。Coding 保留延迟条件、LSP 配置、工具范围及实际访问绑定。Catalog 的原子发布和回滚已有 Harness owner，沿用该事务。
