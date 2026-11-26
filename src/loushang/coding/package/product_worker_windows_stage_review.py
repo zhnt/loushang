@@ -38,9 +38,7 @@ from .product_worker_windows_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
     _read_intent_under_gc_guard,
 )
-from .product_worker_windows_recovery_inventory import (
-    _inspect_windows_worker_recovery_inventory_under_gc_guard,
-)
+from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 
 
 class CodingWindowsWorkerStageReviewError(RuntimeError):
@@ -92,7 +90,7 @@ _capture_stage_bytes = partial(capture_windows_product_worker_stage, inspect=_in
 _review_complete_stage_under_gc_guard = partial(
     review_windows_product_worker_complete_stage_under_guard,
     record_type=CodingWindowsWorkerStageReviewV1,
-    inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
+    histories=_HISTORY_INVENTORY,
     read_intent=_read_intent_under_gc_guard,
     capture_stage=_capture_stage_bytes,
     error_prefix="coding_worker_stage_review",

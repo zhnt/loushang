@@ -27,10 +27,8 @@ from loushang.harness.worker.history._windows_sources import (
 )
 
 from .product_worker_windows_recovery_inventory import (
+    _HISTORY_INVENTORY,
     _current_after_verified_retirements_under_gc_guard,
-    _inspect_windows_worker_recovery_inventory_under_gc_guard,
-    _observe_native_job_absence,
-    _windows_history_journals,
 )
 
 
@@ -69,10 +67,8 @@ class CodingWindowsWorkerGcHistoryAuthority:
 
         return require_windows_product_worker_settled_history(
             self._product,
-            journals=_windows_history_journals(),
-            inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
+            journals=_HISTORY_INVENTORY,
             current_attempts=_current_after_verified_retirements_under_gc_guard,
-            observe_job_absence=_observe_native_job_absence,
             observed_names=observed_names,
             allow_preparation_stage=allow_preparation_stage,
             allow_checkpoint_stage=allow_checkpoint_stage,

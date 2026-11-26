@@ -29,11 +29,8 @@ from .product_worker_windows_launch_intent import (
     _read_intent_under_gc_guard,
 )
 from .product_worker_windows_recovery_inventory import (
+    _HISTORY_INVENTORY,
     CodingWindowsWorkerRecoveryAttemptV1,
-    _inspect_windows_worker_recovery_inventory_under_gc_guard,
-)
-from .product_worker_windows_stage_retirement import (
-    _inspect_retirement_attempt_ids_under_gc_guard,
 )
 from .product_worker_windows_stage_review import FileIdentity as FileIdentity
 from .product_worker_windows_stage_review import _inspection
@@ -96,9 +93,8 @@ _capture_reserved_stage = partial(
 _review_no_effect_under_gc_guard = partial(
     review_windows_product_worker_no_effect_under_guard,
     record_type=CodingWindowsWorkerReservedNoEffectReviewV1,
-    inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
+    histories=_HISTORY_INVENTORY,
     read_intent=_read_intent_under_gc_guard,
-    inspect_retirements=_inspect_retirement_attempt_ids_under_gc_guard,
     capture_reserved=_capture_reserved_stage,
 )
 _review_reserved_under_gc_guard = partial(

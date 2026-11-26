@@ -109,7 +109,9 @@ def test_windows_crash_retirement_rechecks_history_before_and_after_delete(
             missing_proofs=state["missing"],
         ),
         read_intent=lambda *_a: intent,
-        inspect_native=lambda _p: (state["native"],),
+        histories=replace(
+            retirement._operations.histories, inspect_native=lambda _p: (state["native"],)
+        ),
     )
     monkeypatch.setattr(
         retirement, "_require_crash_history", configured.require_history

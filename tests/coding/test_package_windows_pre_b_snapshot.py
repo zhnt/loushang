@@ -4142,7 +4142,7 @@ def _assert_windows_worker_retired_history_allows_gc(
         for observed_absence in (False, None):
             with (
                 patch(
-                    "loushang.coding.package_product_worker_windows_gc_history._observe_native_job_absence",
+                    "loushang.harness.package_product._windows_worker_recovery.WindowsProductWorkerHistoryJournals.observe_job_absence",
                     return_value=observed_absence,
                 ),
                 pytest.raises(PackageProductGcExecutionError) as job_unverified,

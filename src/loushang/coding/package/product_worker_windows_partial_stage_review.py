@@ -23,12 +23,7 @@ from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsPartialStageReviewMethods,
 )
 
-from .product_worker_windows_recovery_inventory import (
-    _inspect_windows_worker_recovery_inventory_under_gc_guard,
-)
-from .product_worker_windows_stage_retirement import (
-    _inspect_retirement_attempt_ids_under_gc_guard,
-)
+from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 from .product_worker_windows_stage_review import FileIdentity as FileIdentity
 from .product_worker_windows_stage_review import _inspection
 
@@ -53,11 +48,9 @@ def review_coding_windows_product_worker_partial_stage(
 
     return review_windows_product_worker_partial_stage(
         product,
-        product_id="coding",
         attempt_id=attempt_id,
         record_type=CodingWindowsWorkerPartialStageReviewV1,
-        inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
-        inspect_retirements=_inspect_retirement_attempt_ids_under_gc_guard,
+        histories=_HISTORY_INVENTORY,
         capture_partial=_review_partial_tree,
         error_prefix="coding_worker_partial_stage",
     )

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -10,7 +11,7 @@ import pytest
 import loushang.coding.package.product_worker_windows_crash_native_settlement as settlement
 import loushang.coding.package.product_worker_windows_installed_backend as backend_owner
 import loushang.coding.package.product_worker_windows_orphan_review as orphan_owner
-import loushang.coding.package.product_worker_windows_provisioning as provisioning_owner
+import loushang.coding.package.product_worker_windows_recovery_inventory as inventory_owner
 import loushang.harness.package_product._windows_worker_recovery as recovery
 import loushang.harness.package_product._worker_windows_attempt as native_cleanup
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import (
@@ -152,9 +153,9 @@ def test_windows_crash_native_effect_requires_package_then_product_guards(
     monkeypatch.setattr(orphan_owner, "_review_under_gc_guard", lambda *_a, **_k: state["review"])
     monkeypatch.setattr(recovery, "_crash_cleanup_history_matches", lambda _r: True)
     monkeypatch.setattr(
-        provisioning_owner,
-        "inspect_coding_windows_product_worker_provisioning_attempts",
-        lambda _p: (provisioned,),
+        inventory_owner,
+        "_HISTORY_INVENTORY",
+        replace(inventory_owner._HISTORY_INVENTORY, inspect_native=lambda _p: (provisioned,)),
     )
     monkeypatch.setattr(
         native_cleanup,

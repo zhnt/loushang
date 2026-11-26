@@ -15,21 +15,16 @@ from loushang.harness.package_product._windows_worker_recovery import (
 )
 
 from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
-from .product_worker_windows_activation_state_journal import (
-    CodingWindowsWorkerActivationStateJournal,
-)
 from .product_worker_windows_orphan_review import (
     CodingWindowsWorkerOrphanRuntimeReviewV1,
     _review_under_gc_guard,
     review_coding_windows_product_worker_orphan_runtime,
 )
-from .product_worker_windows_provisioning import (
-    inspect_coding_windows_product_worker_provisioning_attempts,
-)
 from .product_worker_windows_provisioning_journal import (
     WindowsWorkerProvisioningAttemptV1,
 )
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
+from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 
 _AUTHORITY_ID = "coding.windows-worker.cleanup-evidence.v2"
 _AUTHORITY_FINGERPRINT = sha256(
@@ -50,7 +45,6 @@ class CodingWindowsWorkerCleanupEvidenceAuthority(
     WindowsProductWorkerCleanupEvidence[
         CodingWindowsWorkerProductReceiptOwner,
         CodingWindowsWorkerLiveCleanupReviewV1,
-        CodingProductWorkerRetainedAttemptV1,
     ]
 ):
     """Reopen an exact native, Supervisor, receipt, and C5 settlement join."""
@@ -61,12 +55,7 @@ class CodingWindowsWorkerCleanupEvidenceAuthority(
     _cleanup_product_id = "coding"
     _cleanup_receipt_owner_type = CodingWindowsWorkerProductReceiptOwner
     _cleanup_review_under_guard = staticmethod(_review_under_gc_guard)
-    _cleanup_inspect_native = staticmethod(
-        inspect_coding_windows_product_worker_provisioning_attempts
-    )
-    _cleanup_activation_journal = staticmethod(
-        CodingWindowsWorkerActivationStateJournal
-    )
+    _cleanup_histories = _HISTORY_INVENTORY
     _cleanup_review_runtime = staticmethod(
         review_coding_windows_product_worker_orphan_runtime
     )

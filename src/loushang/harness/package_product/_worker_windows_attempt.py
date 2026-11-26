@@ -69,7 +69,6 @@ from loushang.harness.worker.history._windows_launch_intent_base import (
     WindowsLaunchIntentMethods,
 )
 from loushang.harness.worker.history._windows_product_journals import (
-    WindowsActivationStateJournal,
     WindowsSupervisorJournal,
 )
 from loushang.harness.worker.history._windows_recovery import (
@@ -901,9 +900,7 @@ class _AttemptFact(Protocol):
     def attempt_id(self) -> str: ...
 
 
-RuntimeT = TypeVar("RuntimeT")
 RuntimeCo = TypeVar("RuntimeCo", covariant=True)
-ActivationT = TypeVar("ActivationT", bound=_AttemptFact)
 
 
 class _RuntimeReview(Protocol[RuntimeCo]):
@@ -914,40 +911,6 @@ class _RuntimeReview(Protocol[RuntimeCo]):
         attempt_id: str,
         orphans: tuple[PackageEpochRuntimeLeaseV1, ...],
     ) -> RuntimeCo: ...
-
-
-def capture_windows_product_worker_cleanup(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    review_runtime: _RuntimeReview[RuntimeT],
-    inspect_native: Callable[
-        [WindowsLocalWheelProductSessionOwner],
-        tuple[WindowsWorkerProvisioningAttemptV1, ...],
-    ],
-    activation_journal: Callable[[], WindowsActivationStateJournal[ActivationT]],
-) -> tuple[RuntimeT, WindowsWorkerProvisioningAttemptV1 | None, ActivationT | None]:
-    registry = product.epoch_runtime.registry
-    orphans = registry.review_orphans(store_id=registry.store_id)
-    with product.gc_gate.guard():
-        product.assert_root_gc_authority_current()
-        runtime = review_runtime(product, attempt_id=attempt_id, orphans=orphans)
-        native = tuple(
-            (item for item in inspect_native(product) if item.attempt_id == attempt_id)
-        )
-        retained = tuple(
-            (
-                item
-                for item in activation_journal().retained_attempts_read_only()
-                if item.attempt_id == attempt_id
-            )
-        )
-        product.assert_root_gc_authority_current()
-    return (
-        runtime,
-        native[0] if len(native) == 1 else None,
-        retained[0] if len(retained) == 1 else None,
-    )
 
 
 _InventoryT = TypeVar("_InventoryT")
@@ -1026,62 +989,6 @@ def inspect_windows_product_worker_recovery_inventory(
     )
     product.assert_root_gc_authority_current()
     return tuple(attempts)
-
-
-def capture_windows_product_worker_orphan_runtime(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    orphans: tuple[PackageEpochRuntimeLeaseV1, ...],
-    inspect_inventory: Callable[
-        [WindowsLocalWheelProductSessionOwner], tuple[_RecoveryT, ...]
-    ],
-    receipt_journal: _ReceiptJournalFactory[_ReceiptT],
-    observe_job_absent: Callable[[str], bool],
-    review_type: Callable[..., _ReviewT],
-) -> _ReviewT:
-    """Join under the caller's original registry-before-GC scope; no write authority."""
-    product.assert_root_gc_authority_current()
-    attempts = inspect_inventory(product)
-    attempt = next((item for item in attempts if item.attempt_id == attempt_id), None)
-    journal = receipt_journal(
-        product.state_root / "worker-activation-receipts.jsonl",
-        scope_id=product.policy.project_scope_id,
-    )
-    with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-        receipts = journal.records(directory_fd=root)
-    fingerprint = None if attempt is None else attempt.launch_receipt_fingerprint
-    receipt = next(
-        (
-            item
-            for item in receipts
-            if fingerprint is not None and item.receipt.fingerprint == fingerprint
-        ),
-        None,
-    )
-    runtime_id = None if receipt is None else receipt.receipt.policy.product_runtime_id
-    matching = (
-        ()
-        if runtime_id is None
-        else tuple(item for item in orphans if item.runtime_id == runtime_id)
-    )
-    fence = product.epoch_runtime.cutover_result.fence
-    if fence is None:
-        raise ValueError("Windows Worker Product fence is unavailable")
-    product.assert_root_gc_authority_current()
-    return review_type(
-        attempt_id=attempt_id,
-        attempt=attempt,
-        receipt_record=receipt,
-        orphan_leases=matching,
-        runtime_epoch=fence.epoch,
-        store_root_identity=fence.fenced_root_identity,
-        native_job_absent=(
-            None
-            if attempt is None or attempt.native_job_name is None
-            else observe_job_absent(attempt.native_job_name)
-        ),
-    )
 
 
 def require_windows_worker_retirement_root(

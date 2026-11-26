@@ -18,9 +18,7 @@ from .product_worker_windows_crash_stage_review import (
 )
 from .product_worker_windows_launch_intent import _read_intent_under_gc_guard
 from .product_worker_windows_orphan_review import _review_under_gc_guard
-from .product_worker_windows_provisioning import (
-    inspect_coding_windows_product_worker_provisioning_attempts,
-)
+from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 from .product_worker_windows_stage_retirement import (
     CodingWindowsWorkerStageRetirementReceiptV1,
     WindowsWorkerRetirementRecords,
@@ -69,7 +67,7 @@ _operations = WindowsProductWorkerCrashStageRetirement(
     inspection=_inspection,
     review_stage=_review_crash_stage_under_gc_guard,
     review_runtime=_review_under_gc_guard,
-    inspect_native=inspect_coding_windows_product_worker_provisioning_attempts,
+    histories=_HISTORY_INVENTORY,
     read_intent=_read_intent_under_gc_guard,
     remove_complete=_remove_remaining_stage,
 )

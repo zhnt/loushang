@@ -22,9 +22,6 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_lease_registry
 from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine import (
     windows_listdir_at,
 )
-from loushang.harness.worker._windows_provisioning_journal import (
-    WindowsWorkerProvisioningAttemptV1,
-)
 from loushang.harness.worker.history._windows_recovery import (
     WindowsRecoveryAttemptV1,
     _valid_crash_effect_history,
@@ -64,8 +61,8 @@ from loushang.harness.worker.payload._windows_stage_retirement import (
 
 from ._windows_worker_recovery import (
     _PARTIAL_STAGE_DEBTS,
-    ReadWindowsRecoveryInventory,
     ReadWindowsStageUnderGuard,
+    WindowsProductWorkerHistoryJournals,
     _CapturePartialReview,
     _CaptureReservedReview,
 )
@@ -255,7 +252,7 @@ class WindowsProductWorkerCompleteStageRetirement(
     """One fixed command over actual existing owners; no stage callbacks."""
 
     records: WindowsWorkerRetirementRecords[_ReviewT, _ReceiptT]
-    inspect_inventory: ReadWindowsRecoveryInventory[WindowsRecoveryAttemptV1]
+    histories: WindowsProductWorkerHistoryJournals
     read_intent: Callable[[WindowsLocalWheelProductSessionOwner, str], _IntentT | None]
     review_stage: ReadWindowsStageUnderGuard[_ReviewT]
     inspection: Callable[[], WindowsStageInspection]
@@ -382,7 +379,7 @@ class WindowsProductWorkerCompleteStageRetirement(
         self, product: WindowsLocalWheelProductSessionOwner, review: _ReviewT
     ) -> None:
         attempt = find_unique_worker_attempt(
-            self.inspect_inventory(product), review.attempt_id
+            self.histories.inspect_inventory_under_guard(product), review.attempt_id
         )
         intent = self.read_intent(product, review.attempt_id)
         if (
@@ -667,7 +664,7 @@ class _NoEffectStageRetirement(Generic[_NoEffectT, _ReceiptT], ABC):
 class WindowsProductWorkerPartialStageRetirement(
     _NoEffectStageRetirement[_PartialT, _ReceiptT]
 ):
-    inspect_inventory: ReadWindowsRecoveryInventory[WindowsRecoveryAttemptV1]
+    histories: WindowsProductWorkerHistoryJournals
     capture_partial: _CapturePartialReview[_PartialT]
     physical: Callable[[], WindowsStageRetirement]
 
@@ -702,7 +699,7 @@ class WindowsProductWorkerPartialStageRetirement(
         stage_present: bool,
     ) -> None:
         attempt = find_unique_worker_attempt(
-            self.inspect_inventory(product), review.attempt_id
+            self.histories.inspect_inventory_under_guard(product), review.attempt_id
         )
         expected_debts = _PARTIAL_STAGE_DEBTS if stage_present else _PARTIAL_RETIRED_DEBTS
         if (
@@ -748,7 +745,7 @@ class WindowsProductWorkerUnlaunchedStageRetirement(
     _NoEffectStageRetirement[_ReservedT, _ReceiptT],
     Generic[_ReservedT, _ReceiptT, _IntentT],
 ):
-    inspect_inventory: ReadWindowsRecoveryInventory[WindowsRecoveryAttemptV1]
+    histories: WindowsProductWorkerHistoryJournals
     read_intent: Callable[[WindowsLocalWheelProductSessionOwner, str], _IntentT | None]
     capture_reserved: _CaptureReservedReview[_IntentT, _ReservedT]
     physical: Callable[[], WindowsStageRetirement]
@@ -787,7 +784,7 @@ class WindowsProductWorkerUnlaunchedStageRetirement(
         stage_present: bool,
     ) -> None:
         attempt = find_unique_worker_attempt(
-            self.inspect_inventory(product), review.attempt_id
+            self.histories.inspect_inventory_under_guard(product), review.attempt_id
         )
         intent = self.require_intent(product, review)
         if (
@@ -875,10 +872,7 @@ class WindowsProductWorkerCrashStageRetirement(Generic[_CrashT, _ReceiptT, _Inte
     records: WindowsWorkerRetirementRecords[_CrashT, _ReceiptT]
     review_stage: _ReviewCrashStage[_CrashT]
     review_runtime: _RuntimeReview[_WindowsOrphanRuntimeReviewMethods]
-    inspect_native: Callable[
-        [WindowsLocalWheelProductSessionOwner],
-        tuple[WindowsWorkerProvisioningAttemptV1, ...],
-    ]
+    histories: WindowsProductWorkerHistoryJournals
     read_intent: Callable[[WindowsLocalWheelProductSessionOwner, str], _IntentT | None]
     remove_complete: _RemoveCompleteStage[_IntentT, _ReceiptT]
     inspection: Callable[[], WindowsStageInspection]
@@ -1017,7 +1011,9 @@ class WindowsProductWorkerCrashStageRetirement(Generic[_CrashT, _ReceiptT, _Inte
                 runtime_id=receipt.receipt.policy.product_runtime_id,
                 expected=(review.repaired_lease_id, review.lease_repair_revision),
             )
-        native = native_attempts_for(self.inspect_native(product), review.attempt_id)
+        native = native_attempts_for(
+            self.histories.inspect_native(product), review.attempt_id
+        )
         if len(native) != 1:
             raise ValueError("Windows Worker crash stage native history changed")
         [provisioned] = native

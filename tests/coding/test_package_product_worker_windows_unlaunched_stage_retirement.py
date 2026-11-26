@@ -170,7 +170,7 @@ def test_unlaunched_retirement_replays_after_root_deletion(
         records=replace(
             records, io=SimpleNamespace(read_private_receipt=read, write_private_receipt=publish)
         ),
-        inspect_inventory=lambda _product: (attempt,),
+        histories=SimpleNamespace(inspect_inventory_under_guard=lambda _product: (attempt,)),
         read_intent=lambda *_: intent,
         entry_product_id=None,
     )

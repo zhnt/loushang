@@ -21,9 +21,7 @@ from loushang.harness.worker.history._windows_recovery import (
 
 from .legacy_windows_receipt import _receipt_io
 from .product_worker_windows_launch_intent import _read_intent_under_gc_guard
-from .product_worker_windows_recovery_inventory import (
-    _inspect_windows_worker_recovery_inventory_under_gc_guard,
-)
+from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 from .product_worker_windows_stage_review import (
     CodingWindowsWorkerStageReviewV1,
     _inspection,
@@ -71,7 +69,7 @@ __all__ = [
 
 _operations = WindowsProductWorkerCompleteStageRetirement(
     records=_records,
-    inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
+    histories=_HISTORY_INVENTORY,
     read_intent=_read_intent_under_gc_guard,
     review_stage=_review_complete_stage_under_gc_guard,
     inspection=_inspection,

@@ -8,9 +8,7 @@ from loushang.harness.package_product._windows_worker_retirement import (
 
 from .legacy_windows_receipt import _receipt_io
 from .product_worker_windows_launch_intent import _read_intent_under_gc_guard
-from .product_worker_windows_recovery_inventory import (
-    _inspect_windows_worker_recovery_inventory_under_gc_guard,
-)
+from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 from .product_worker_windows_reserved_review import (
     CodingWindowsWorkerReservedNoEffectReviewV1,
     _capture_reserved_stage,
@@ -54,7 +52,7 @@ __all__ = [
 _operations = WindowsProductWorkerUnlaunchedStageRetirement(
     records=_records,
     inspection=_inspection,
-    inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
+    histories=_HISTORY_INVENTORY,
     read_intent=_read_intent_under_gc_guard,
     capture_reserved=_capture_reserved_stage,
     physical=_retirement,

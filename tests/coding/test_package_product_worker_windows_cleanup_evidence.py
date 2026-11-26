@@ -216,16 +216,13 @@ def test_windows_c5_cleanup_read_preserves_registry_orphan_lease(
     )
     monkeypatch.setattr(
         CodingWindowsWorkerCleanupEvidenceAuthority,
-        "_cleanup_inspect_native",
-        staticmethod(lambda product: (review.native,)),
-    )
-    monkeypatch.setattr(
-        CodingWindowsWorkerCleanupEvidenceAuthority,
-        "_cleanup_activation_journal",
-        staticmethod(
-            lambda product: SimpleNamespace(
+        "_cleanup_histories",
+        replace(
+            authority._cleanup_histories,
+            inspect_native=lambda product: (review.native,),
+            activation=lambda product: SimpleNamespace(
                 retained_attempts_read_only=lambda: (review.activation,)
-            )
+            ),
         ),
     )
     fresh = authority.current_tree_witness(attempt_id=review.runtime.attempt_id)

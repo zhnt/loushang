@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,7 +11,6 @@ import loushang.coding.package.product_worker_windows_crash_supervisor_settlemen
 import loushang.coding.package.product_worker_windows_launch_intent as intent_owner
 import loushang.coding.package.product_worker_windows_orphan_review as orphan_owner
 import loushang.coding.package.product_worker_windows_recovery_inventory as inventory_owner
-import loushang.coding.package.product_worker_windows_supervisor_journal as supervisor_owner
 import loushang.harness.package_product._windows_worker_recovery as recovery
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import (
     CodingWindowsWorkerCrashCleanupReviewV1,
@@ -184,14 +184,14 @@ def test_windows_crash_supervisor_product_keeps_transitions_inside_locks(
         intent_owner, "_read_intent_under_gc_guard", lambda *_a: intent
     )
     monkeypatch.setattr(
-        supervisor_owner,
-        "open_coding_windows_product_worker_supervisor_journal",
-        lambda _p: Journal(),
+        inventory_owner,
+        "_HISTORY_INVENTORY",
+        replace(inventory_owner._HISTORY_INVENTORY, supervisor=lambda _p: Journal()),
     )
     monkeypatch.setattr(
-        inventory_owner,
-        "_inspect_windows_worker_recovery_inventory_under_gc_guard",
-        refreshed,
+        type(inventory_owner._HISTORY_INVENTORY),
+        "inspect_inventory_under_guard",
+        lambda _histories, product: refreshed(product),
     )
     monkeypatch.setattr(
         recovery,

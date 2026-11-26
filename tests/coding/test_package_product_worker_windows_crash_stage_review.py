@@ -159,8 +159,8 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
     monkeypatch.setattr(stage_review, "_read_intent_under_gc_guard", lambda *_a: intent)
     monkeypatch.setattr(
         stage_review,
-        "inspect_coding_windows_product_worker_provisioning_attempts",
-        lambda _p: (state["native"],),
+        "_HISTORY_INVENTORY",
+        replace(stage_review._HISTORY_INVENTORY, inspect_native=lambda _p: (state["native"],)),
     )
     monkeypatch.setattr(
         recovery_owner,

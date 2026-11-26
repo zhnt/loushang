@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -283,10 +284,14 @@ def test_orphan_join_retains_read_order_and_native_error(
         return True
 
     monkeypatch.setattr(
-        orphan, "_inspect_windows_worker_recovery_inventory_under_gc_guard", inventory
+        orphan, "_HISTORY_INVENTORY", replace(orphan._HISTORY_INVENTORY, receipt=journal)
     )
-    monkeypatch.setattr(orphan, "CodingWindowsWorkerReceiptJournal", journal)
-    monkeypatch.setattr(orphan, "observe_windows_worker_job_absent", observe)
+    monkeypatch.setattr(
+        type(orphan._HISTORY_INVENTORY),
+        "inspect_inventory_under_guard",
+        lambda _histories, product: inventory(product),
+    )
+    monkeypatch.setattr(recovery_owner, "observe_windows_worker_job_absent", observe)
     prefix = ["current", "inventory", "journal", "root.enter", "receipts", "root.exit"]
     if case in {"native-error", "no-fence", "stale"}:
         with pytest.raises((OSError, ValueError)) as caught:
@@ -296,9 +301,6 @@ def test_orphan_join_retains_read_order_and_native_error(
         if case == "native-error":
             assert caught.value is native_error
             assert events == prefix + ["current", "native"]
-            monkeypatch.setattr(
-                recovery_owner, "observe_windows_worker_job_absent", observe
-            )
             assert recovery._observe_native_job_absence("job") is None
         elif case == "stale":
             assert caught.value is stale_error

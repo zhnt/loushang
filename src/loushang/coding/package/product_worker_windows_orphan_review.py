@@ -12,9 +12,6 @@ from loushang.harness.package_product._windows_worker_recovery import (
     read_windows_product_worker_orphan_runtime,
     repair_windows_product_worker_clean_exit_orphan,
 )
-from loushang.harness.package_product._worker_windows_attempt import (
-    capture_windows_product_worker_orphan_runtime,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -24,13 +21,11 @@ from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
 from loushang.harness.worker.history._windows_recovery import (
     _WindowsOrphanRuntimeReviewMethods,
 )
-from loushang.hosting import observe_windows_worker_job_absent
 
 from .product_worker_receipt import CodingWorkerReceiptRecordV1
-from .product_worker_windows_receipt_journal import CodingWindowsWorkerReceiptJournal
 from .product_worker_windows_recovery_inventory import (
+    _HISTORY_INVENTORY,
     CodingWindowsWorkerRecoveryAttemptV1,
-    _inspect_windows_worker_recovery_inventory_under_gc_guard,
 )
 
 
@@ -82,13 +77,10 @@ def _review_under_gc_guard(
     orphans: tuple[PackageEpochRuntimeLeaseV1, ...],
 ) -> CodingWindowsWorkerOrphanRuntimeReviewV1:
     """Read Product facts with the caller's Package-before-GC lock order."""
-    return capture_windows_product_worker_orphan_runtime(
+    return _HISTORY_INVENTORY.capture_orphan_runtime(
         product,
         attempt_id=attempt_id,
         orphans=orphans,
-        inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
-        receipt_journal=CodingWindowsWorkerReceiptJournal,
-        observe_job_absent=observe_windows_worker_job_absent,
         review_type=CodingWindowsWorkerOrphanRuntimeReviewV1,
     )
 

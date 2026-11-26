@@ -20,9 +20,7 @@ from loushang.harness.worker.history._windows_stage_review_wire import (
 
 from .product_worker_windows_launch_intent import _read_intent_under_gc_guard
 from .product_worker_windows_orphan_review import _review_under_gc_guard
-from .product_worker_windows_provisioning import (
-    inspect_coding_windows_product_worker_provisioning_attempts,
-)
+from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 from .product_worker_windows_stage_review import FileIdentity as FileIdentity
 from .product_worker_windows_stage_review import _capture_stage_bytes
 
@@ -56,7 +54,7 @@ def _review_crash_stage_under_gc_guard(
         quiescence=quiescence,
         record_type=CodingWindowsWorkerCrashStageReviewV1,
         review_runtime=_review_under_gc_guard,
-        inspect_native=inspect_coding_windows_product_worker_provisioning_attempts,
+        histories=_HISTORY_INVENTORY,
         read_intent=_read_intent_under_gc_guard,
         capture_stage=_capture_stage_bytes,
     )

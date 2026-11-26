@@ -11,9 +11,7 @@ from .product_worker_windows_partial_stage_review import (
     CodingWindowsWorkerPartialStageReviewV1,
     _review_partial_tree,
 )
-from .product_worker_windows_recovery_inventory import (
-    _inspect_windows_worker_recovery_inventory_under_gc_guard,
-)
+from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 from .product_worker_windows_stage_retirement import (
     CodingWindowsWorkerStageRetirementReceiptV1,
     WindowsWorkerRetirementRecords,
@@ -53,7 +51,7 @@ __all__ = [
 _operations = WindowsProductWorkerPartialStageRetirement(
     records=_records,
     inspection=_inspection,
-    inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
+    histories=_HISTORY_INVENTORY,
     capture_partial=_review_partial_tree,
     physical=_retirement,
     error_prefix="coding_worker_partial_retirement",
