@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from loushang.harness.package_product._worker_windows_attempt import (
-    is_windows_product,
     read_windows_product_worker_attempts,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -43,12 +42,10 @@ def inspect_coding_windows_product_worker_payload_attempts(
     product: WindowsLocalWheelProductSessionOwner,
 ) -> tuple[CodingWindowsWorkerPayloadAttemptV1, ...]:
     """List every retained payload attempt through the current Product root."""
-    if not is_windows_product(
-        product, "coding", os.name, WindowsLocalWheelProductSessionOwner
-    ):
-        raise OSError("Windows Worker payload inventory requires a Product owner")
     return read_windows_product_worker_attempts(
         product,
+        product_id="coding",
+        unavailable="Windows Worker payload inventory requires a Product owner",
         inspect_attempts=lambda state_root, root: inspect_windows_worker_payload_stages(
             state_root, directory_fd=root
         ),

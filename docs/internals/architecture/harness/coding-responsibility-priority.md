@@ -263,6 +263,14 @@ Linux 上 44 项既有用例通过，43 项按平台跳过，23 项按既有选�
 
 Linux 上 271 项既有用例通过，1 项跳过，1 项按选择器排除。Windows 后端保管的固定制品快照有 67 项失败，在隔离父提交复现了同一组失败。直接对照的 108 组 Windows 发布返回、异常和效果轨迹一致。Linux 发布主体与引入通用分派之前的语法树一致，Windows 候选选择的阶段优先级单独通过。Ruff、mypy、依赖事实及文档检查通过。测试源码无变化，原生 Windows、macOS 和 Linux host-runtime 发布路线未执行。
 
+### Windows Worker 库存与离线审阅
+
+载荷与原生供应库存通过 Harness Package Product 的同一入口校验平台、精确 Product 类型及产品标识，再复用已有 History Access 持有 GC guard 和状态根描述符。成功读完后仍先释放描述符再复核 Product。Coding 保留各入口的错误、名义结果类型和各自的库存读取。离线阶段及崩溃审阅直接使用已有的租约静默范围和只读 GC guard。原生供应日志的读取与条件写入复用相同的当前性检查，原生阶段约束仍由各自路径执行。
+
+相对 `0c9be3f3e`，Coding 减少 7 行至 77,185，Harness 减少 10 行至 403,788，Hosting 为 14,577 行，其他生产 Python 为 162,162 行，两者行数差值为 0。系统生产 Python 减少 17 行至 657,712。测试增加 12 行。
+
+Linux 上 223 项通过、43 项跳过、8 项按选择器排除。库存探针验证正常返回、叶读取异常、收尾时根变化、平台不符和 Product 不符，后两种情况在访问 GC guard 前拒绝。原生 Windows 与 macOS 未执行。
+
 ## 能力 Provider 与工作区授权去重
 
 Arch 与 LSP 共用 Harness 对 Provider 配置字段、Facet 接口和运行时所有权的校验及释放。两个内置插件分别从各自的 Provider 定义生成声明。工作区路径由 Harness Workspace 核验。LSP 共用查询与提纲的服务选择、协议能力检查和文档打开。Coding 保留分析语义、协议请求与结果、Provider 错误及产品配置类型。

@@ -129,7 +129,6 @@ from ._worker_windows_attempt import (
     is_attempt_id,
     is_windows_product,
     require_windows_worker_retirement_root,
-    review_windows_product_worker_offline,
     settle_windows_product_worker_native_cleanup,
     windows_product_worker_offline_write,
 )
@@ -743,11 +742,15 @@ def review_windows_product_worker_stage_offline(
     """Admit one exact stage review through the existing read-only Product gate."""
     if not is_windows_product(product, product_id, os.name) or not is_attempt_id(attempt_id):
         raise OSError(f"Windows Worker {role} review requires a Product owner")
-    return review_windows_product_worker_offline(
-        product,
-        active_error=lambda: error_type(error_prefix + "_runtime_active"),
-        review=review,
-    )
+    with (
+        windows_product_worker_quiescence(
+            product,
+            active_message=error_prefix + "_runtime_active",
+            active_error=error_type,
+        ) as (_, quiescence),
+        product.gc_gate.read_guard(),
+    ):
+        return review(quiescence)
 
 
 def review_windows_product_worker_complete_stage_under_guard(
@@ -1748,15 +1751,15 @@ class WindowsProductWorkerCrashRecovery:
             or _CRASH_ATTEMPT.fullmatch(attempt_id) is None
         ):
             raise ValueError("Windows Worker crash stage requires exact Product")
-        return review_windows_product_worker_offline(
-            product,
-            active_error=lambda: ValueError(
-                "Windows Worker crash stage has active leases"
-            ),
-            review=lambda quiescence: self.stage_retirement.review_stage(
+        with (
+            windows_product_worker_quiescence(
+                product, active_message="Windows Worker crash stage has active leases"
+            ) as (_, quiescence),
+            product.gc_gate.read_guard(),
+        ):
+            return self.stage_retirement.review_stage(
                 product, attempt_id=attempt_id, quiescence=quiescence
-            ),
-        )
+            )
 
     def retire_stage(
         self,

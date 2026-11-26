@@ -120,7 +120,10 @@ from loushang.hosting.windows_backend_material import (
     verify_windows_backend_material_expectation,
 )
 
-from ._worker_history_access import windows_product_worker_quiescence
+from ._worker_history_access import (
+    WindowsProductWorkerHistoryAccess,
+    windows_product_worker_quiescence,
+)
 from ._worker_product_authority import _WindowsWorkerProductReceiptAuthority
 from .product_worker_candidate import (
     ProductWorkerSelectedPayloadFacts,
@@ -837,13 +840,7 @@ class WindowsProductWorkerProvisioningAccess:
 
     def load(self) -> Mapping[str, object] | None:
         with self._product.gc_gate.guard():
-            self._product.assert_root_gc_authority_current()
-            self._require_launch_intent(
-                self._product,
-                receipt=self._receipt,
-                worker_request=self._worker_request,
-            )
-            self._product.assert_session_runtime_current(self._runtime)
+            self._require_current_operation()
             self._require_store_current()
             with (
                 self._product.epoch_runtime.borrow_product_state_root_descriptor() as root
@@ -856,13 +853,7 @@ class WindowsProductWorkerProvisioningAccess:
         self, *, expected_revision: int, document: Mapping[str, object]
     ) -> bool:
         with self._product.gc_gate.guard(require_write=True):
-            self._product.assert_root_gc_authority_current()
-            self._require_launch_intent(
-                self._product,
-                receipt=self._receipt,
-                worker_request=self._worker_request,
-            )
-            self._product.assert_session_runtime_current(self._runtime)
+            self._require_current_operation()
             self._require_store_current(desired_phase=document.get("phase"), write=True)
             with (
                 self._product.epoch_runtime.borrow_product_state_root_descriptor() as root
@@ -874,6 +865,15 @@ class WindowsProductWorkerProvisioningAccess:
                 )
             self._product.assert_root_gc_authority_current()
             return committed
+
+    def _require_current_operation(self) -> None:
+        self._product.assert_root_gc_authority_current()
+        self._require_launch_intent(
+            self._product,
+            receipt=self._receipt,
+            worker_request=self._worker_request,
+        )
+        self._product.assert_session_runtime_current(self._runtime)
 
 
 class _AttemptFact(Protocol):
@@ -947,33 +947,20 @@ class _ReceiptJournalFactory(Protocol[_ReceiptCo]):
     ) -> _ReceiptJournalReader[_ReceiptCo]: ...
 
 
-def review_windows_product_worker_offline(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    active_error: Callable[[], Exception],
-    review: Callable[[PackageWindowsRuntimeQuiescenceV1], _ReviewT],
-) -> _ReviewT:
-    registry = product.epoch_runtime.registry
-    with registry.exclusive_runtime_quiescence(
-        store_id=registry.store_id
-    ) as quiescence:
-        if quiescence.active_runtime_lease_ids:
-            raise active_error()
-        with product.gc_gate.read_guard():
-            return review(quiescence)
-
-
 def read_windows_product_worker_attempts(
     product: WindowsLocalWheelProductSessionOwner,
     *,
+    product_id: str,
+    unavailable: str,
     inspect_attempts: Callable[[Path, int], tuple[_InventoryT, ...]],
 ) -> tuple[_InventoryT, ...]:
-    with product.gc_gate.guard():
-        product.assert_root_gc_authority_current()
-        with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-            result = inspect_attempts(product.state_root, root)
-        product.assert_root_gc_authority_current()
-        return result
+    """Admit a Product inventory and read it within the original history scope."""
+    if not is_windows_product(
+        product, product_id, os.name, WindowsLocalWheelProductSessionOwner
+    ):
+        raise OSError(unavailable)
+    with WindowsProductWorkerHistoryAccess(product).decision_root() as root:
+        return inspect_attempts(product.state_root, root)
 
 
 def inspect_windows_product_worker_recovery_inventory(

@@ -390,7 +390,7 @@ def test_retirement_root_keeps_distinct_error_contract(
 
 
 @pytest.mark.parametrize("kind", ["payload", "native"])
-@pytest.mark.parametrize("case", ["normal", "read-error", "stale"])
+@pytest.mark.parametrize("case", ["normal", "read-error", "stale", "platform", "product"])
 def test_payload_and_native_share_original_gc_read_program(
     monkeypatch: pytest.MonkeyPatch, kind: str, case: str
 ) -> None:
@@ -416,7 +416,9 @@ def test_payload_and_native_share_original_gc_read_program(
             events.append("root.exit")
 
     class Product:
-        policy = SimpleNamespace(product_id="coding")
+        policy = SimpleNamespace(
+            product_id="foreign" if case == "product" else "coding"
+        )
         gc_gate = SimpleNamespace(guard=guard)
         epoch_runtime = SimpleNamespace(borrow_product_state_root_descriptor=borrow)
 
@@ -442,6 +444,7 @@ def test_payload_and_native_share_original_gc_read_program(
         module = payload
         target = payload.inspect_coding_windows_product_worker_payload_attempts
         leaf = "inspect_windows_worker_payload_stages"
+        unavailable = "Windows Worker payload inventory requires a Product owner"
     else:
         from loushang.coding.package import (
             product_worker_windows_provisioning as native,
@@ -450,9 +453,18 @@ def test_payload_and_native_share_original_gc_read_program(
         module = native
         target = native.inspect_coding_windows_product_worker_provisioning_attempts
         leaf = "inspect_windows_worker_provisioning_attempts"
-    monkeypatch.setattr(module, "os", SimpleNamespace(name="nt"))
-    monkeypatch.setattr(module, "WindowsLocalWheelProductSessionOwner", Product)
+        unavailable = "Windows Worker Product recovery inventory is unavailable"
+    monkeypatch.setattr(
+        product_queries, "os", SimpleNamespace(name="posix" if case == "platform" else "nt")
+    )
+    monkeypatch.setattr(product_queries, "WindowsLocalWheelProductSessionOwner", Product)
     monkeypatch.setattr(module, leaf, inspect)
+    if case in {"platform", "product"}:
+        with pytest.raises(OSError) as caught:
+            target(Product())
+        assert str(caught.value) == unavailable
+        assert not events
+        return
     if case == "normal":
         assert target(Product()) is facts
     else:
