@@ -13,6 +13,9 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.worker.history._windows_base_names import (
+    WINDOWS_WORKER_SUPERVISOR_NAME,
+)
 from loushang.harness.worker.history._windows_prepared import (
     _record_tuple_field,
     _ReplayT,
@@ -99,7 +102,7 @@ class _WindowsSupervisorBaseMethods(_WindowsPreparedSourceMethods, Generic[_Repl
     def _from_source_read(cls, source: _SourceFacts, recovery: _RecoveryFacts) -> Self:
         records = recovery.supervisor_records
         if records and not any(
-            item.name == "worker-supervisor.jsonl" for item in source.files
+            item.name == WINDOWS_WORKER_SUPERVISOR_NAME for item in source.files
         ):
             raise ValueError("Windows Worker Supervisor source is absent")
         if any(type(item) is not WorkerAttemptRecordV1 for item in records):

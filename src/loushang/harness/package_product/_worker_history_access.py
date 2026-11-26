@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
@@ -137,9 +138,40 @@ class PosixProductWorkerHistoryAccess:
         return self._product.pinned_state_root_gc_read()
 
 
+def is_windows_product(
+    product: WindowsLocalWheelProductSessionOwner,
+    product_id: str,
+    platform: str,
+    owner_type: type[WindowsLocalWheelProductSessionOwner] = (
+        WindowsLocalWheelProductSessionOwner
+    ),
+    *,
+    check_product: bool = True,
+) -> bool:
+    return (
+        platform == "nt"
+        and type(product) is owner_type
+        and (not check_product or product.policy.product_id == product_id)
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class WindowsProductWorkerHistoryAccess:
     _product: WindowsLocalWheelProductSessionOwner
+
+    @classmethod
+    def for_journal(
+        cls, product: WindowsLocalWheelProductSessionOwner, *, product_id: str, unavailable: str
+    ) -> WindowsProductWorkerHistoryAccess:
+        """Bind an exact native Product after rechecking its state-root authority."""
+        if not is_windows_product(product, product_id, os.name, WindowsLocalWheelProductSessionOwner):
+            raise ValueError(unavailable)
+        product.assert_root_gc_authority_current()
+        return cls(product)
+
+    @property
+    def state_root(self) -> Path:
+        return self._product.state_root
 
     def guard(self, *, require_write: bool = False) -> AbstractContextManager[object]:
         if require_write:

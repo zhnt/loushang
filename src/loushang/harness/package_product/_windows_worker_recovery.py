@@ -222,10 +222,9 @@ class WindowsProductWorkerHistoryJournals(
         *,
         check_product: bool = True,
     ) -> None:
-        if (
-            os.name != "nt"
-            or type(product) is not WindowsLocalWheelProductSessionOwner
-            or (check_product and product.policy.product_id != self.product_id)
+        if not is_windows_product(
+            product, self.product_id, os.name, WindowsLocalWheelProductSessionOwner,
+            check_product=check_product,
         ):
             raise OSError(message)
 

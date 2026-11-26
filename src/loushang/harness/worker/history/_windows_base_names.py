@@ -1,5 +1,7 @@
-"""Persisted names for the six Windows Worker history bases and their cutover."""
+"""Persisted names for Windows Worker journals, history bases and cutover."""
 
+WINDOWS_WORKER_ACTIVATION_STATE_NAME = "worker-activation-state.jsonl"
+WINDOWS_WORKER_SUPERVISOR_NAME = "worker-supervisor.jsonl"
 WINDOWS_WORKER_HISTORY_CUTOVER_NAME = "worker-history-cutover-v1.json"
 WINDOWS_WORKER_BASE_FILES = (
     ("optIn", "worker-history-base-opt-in-v1.json"),

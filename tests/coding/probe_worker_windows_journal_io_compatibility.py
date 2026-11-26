@@ -77,7 +77,11 @@ def observe(kind, case, root, monkeypatch):
     operation, fault = case.split(":")
     root.mkdir(mode=0o700)
     cls = getattr(module, CLASSES[KINDS.index(kind)])
-    name = module._NAME if kind in {"supervisor", "activation_state"} else cls._name
+    names = {
+        "supervisor": "worker-supervisor.jsonl",
+        "activation_state": "worker-activation-state.jsonl",
+    }
+    name = names[kind] if kind in names else cls._name
     lock_name = name + ".lock"
     path, lock_path = root / name, root / lock_name
     if operation == "read" and fault != "missing":
@@ -241,6 +245,12 @@ def observe(kind, case, root, monkeypatch):
                         "loushang.harness.worker.history._windows_record_journals"
                     )
                 )
+            if hasattr(module, "WindowsProductWorkerHistoryAccess"):
+                access_module = importlib.import_module(
+                    module.WindowsProductWorkerHistoryAccess.__module__
+                )
+                targets.append(access_module)
+                patch.setattr(access_module, "WindowsLocalWheelProductSessionOwner", Product)
             if backend:
                 targets.append(
                     importlib.import_module(

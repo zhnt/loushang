@@ -123,6 +123,7 @@ from ._legacy_runtime import windows_fenced_runtime_quiescence
 from ._worker_history_access import (
     WindowsProductWorkerHistoryAccess,
 )
+from ._worker_history_access import is_windows_product as is_windows_product
 from ._worker_product_authority import _WindowsWorkerProductReceiptAuthority
 from .product_worker_candidate import (
     ProductWorkerSelectedPayloadFacts,
@@ -1992,21 +1993,6 @@ class WindowsProductWorkerPayload(
 
 
 _ATTEMPT_ID = re.compile(r"[0-9a-f]{32}\Z")
-
-
-def is_windows_product(
-    product: WindowsLocalWheelProductSessionOwner,
-    product_id: str,
-    platform: str,
-    owner_type: type[WindowsLocalWheelProductSessionOwner] = (
-        WindowsLocalWheelProductSessionOwner
-    ),
-) -> bool:
-    return not (
-        platform != "nt"
-        or type(product) is not owner_type
-        or product.policy.product_id != product_id
-    )
 
 
 def is_attempt_id(attempt_id: object) -> bool:

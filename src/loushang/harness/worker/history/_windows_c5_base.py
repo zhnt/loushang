@@ -22,6 +22,9 @@ from loushang.harness.worker.history._activation import (
     fold_activation_attempt_history,
     project_retained_attempts,
 )
+from loushang.harness.worker.history._windows_base_names import (
+    WINDOWS_WORKER_ACTIVATION_STATE_NAME,
+)
 from loushang.harness.worker.history._windows_prepared import (
     _ReplayT,
     _WindowsPreparedSourceMethods,
@@ -136,7 +139,7 @@ class _WindowsC5BaseMethods(_WindowsPreparedSourceMethods, Generic[_ReplayT]):
     def _from_source_read(cls, source: _SourceFacts, recovery: _RecoveryFacts) -> Self:
         records = recovery.activation_state_records
         names = {item.name for item in source.files}
-        if records and "worker-activation-state.jsonl" not in names:
+        if records and WINDOWS_WORKER_ACTIVATION_STATE_NAME not in names:
             raise ValueError("Windows Worker C5 source is absent")
         if any(type(item) is not _StateRecord for item in records):
             raise ValueError("Windows Worker C5 history is invalid")
@@ -146,7 +149,7 @@ class _WindowsC5BaseMethods(_WindowsPreparedSourceMethods, Generic[_ReplayT]):
                 _canonical_json_bytes(item.to_dict()) + b"\n" for item in records
             )
             journal_bytes = b"".join(lines)
-            journal = by_name["worker-activation-state.jsonl"]
+            journal = by_name[WINDOWS_WORKER_ACTIVATION_STATE_NAME]
             if (
                 journal.size != len(journal_bytes)
                 or journal.sha256_digest != sha256(journal_bytes).hexdigest()

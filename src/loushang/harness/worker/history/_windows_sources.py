@@ -22,11 +22,13 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine imp
     windows_stat_at,
 )
 from loushang.harness.worker.history._windows_base_names import (
-    WINDOWS_WORKER_BASE_FILES as WINDOWS_WORKER_BASE_FILES,
-)
-from loushang.harness.worker.history._windows_base_names import (
+    WINDOWS_WORKER_ACTIVATION_STATE_NAME,
     WINDOWS_WORKER_BASE_NAMES,
     WINDOWS_WORKER_BASE_STAGE_NAMES,
+    WINDOWS_WORKER_SUPERVISOR_NAME,
+)
+from loushang.harness.worker.history._windows_base_names import (
+    WINDOWS_WORKER_BASE_FILES as WINDOWS_WORKER_BASE_FILES,
 )
 from loushang.harness.worker.history._windows_base_names import (
     WINDOWS_WORKER_HISTORY_CUTOVER_NAME as WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
@@ -204,10 +206,10 @@ WINDOWS_WORKER_NON_SOURCE_NAMES = (
 _WINDOWS_HISTORY_EXACT = (
     frozenset(
         {
-            "worker-activation-state.jsonl",
-            "worker-activation-state.jsonl.lock",
-            "worker-supervisor.jsonl",
-            "worker-supervisor.jsonl.lock",
+            WINDOWS_WORKER_ACTIVATION_STATE_NAME,
+            WINDOWS_WORKER_ACTIVATION_STATE_NAME + ".lock",
+            WINDOWS_WORKER_SUPERVISOR_NAME,
+            WINDOWS_WORKER_SUPERVISOR_NAME + ".lock",
             "worker-activation-receipts.jsonl",
             "worker-activation-receipts.jsonl.lock",
             "worker-opt-in.jsonl",
