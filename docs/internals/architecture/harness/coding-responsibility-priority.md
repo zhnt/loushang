@@ -33,6 +33,14 @@ Session 构造完成但未交付时，CLI、Hosted 和 Resume 继续沿各自的
 
 相对 `2aaa1101b`，Coding 减少 2 行，Harness 增加 11 行，Hosting 无变化，AppHost 增加 15 行，系统生产 Python 增加 24 行。Linux 上构造与失败回收回归通过 31 项，包含 Hosted 和 Resume 的定向故障探针。最终源码组合中 37 项通过，另一个 Hosted Writer 子进程已报告忙碌，但退出超过原时限。按原时限独立复验该用例通过。原生 Windows 与 macOS 未执行。
 
+### Session 启动的 owner 准入
+
+Base Tool、Base Command、Arch Tool 和 LSP Tool 使用 Harness Session 的同一份精确贡献准入与作用域检查。Coding 提供允许的 Plugin、贡献、工具或命令集合和要求。原一次性绑定、产品错误、工作区 Facet、注册提交及退休仍沿各自入口和已有 Graph owner 执行。共用检查的代价计入 Harness。
+
+相对 `6ff8f8503`，Coding 减少 21 行，Harness 增加 30 行，Hosting 与其他生产 Python 的行数差值为 0，系统增加 9 行。Linux 上 75 项既有回归通过，覆盖启动、注册发布与失败回滚、Hosted 候选和 Resume。对照基线通过 140 组准入结果，覆盖身份、集合、要求、scope、错误类型和失败优先级。测试源码行数差值为 0，原生 Windows 和 macOS 待验证。
+
+本轮全量盘点中，Package 的 192 个 Python 文件为 22,995 行，其中函数或方法体覆盖 6,629 行。Worker 前缀的 110 个文件为 9,948 行，函数或方法体覆盖 1,980 行。旧切换前缀的 30 个文件为 3,860 行，函数或方法体覆盖 1,288 行。实现体统计按源码物理跨度去重，包含内部空行、注释和已共享调用。待继续核查的是跨命令和启动入口的快照重开与采用去重，以及读写 Worker 收据的真实执行点。
+
 ### Capability 与 Continuity 的审批日志
 
 两条 Definition 批准入口沿用各自的产品准入，批准提交直接使用 Harness Execution Journal 对当前读到的版本做比较并写入。Capability 批准接口复用已有的 Definition 与 Activation 合同。Resume 的 Definition 和 Activation 原生日志共用登记与封闭步骤，按原次序验证各自的错误与版本。Coding 保留批准来源、主体规则、产品错误和原路径。

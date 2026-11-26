@@ -37,6 +37,8 @@ from loushang.harness.session.command_controller import (
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
     SessionToolRegistrationPort,
+    require_owner_scope,
+    require_reserved_owner_admission,
     stage_workspace_tool_generation,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
@@ -129,14 +131,16 @@ class CodingBaseToolOwner:
 
     def __post_init__(self) -> None:
         tool_names = _tool_identities(self.admission.contribution_id)
-        _validate_admission(
+        require_reserved_owner_admission(
             self.admission,
             owner_id=_TOOL_OWNER_ID,
-            contribution_kind="tool_pack",
+            plugin_id=_PLUGIN_ID,
+            kind="tool_pack",
             contribution_id=self.admission.contribution_id,
-            catalog_id=_TOOL_CATALOG_ID,
+            collection_id=_TOOL_CATALOG_ID,
             identities=tool_names,
             requirements=(_WORKSPACE_REQUIREMENT,),
+            label=_REGISTRATION_LABEL,
         )
         if not isinstance(self.options, ToolsOptions):
             raise TypeError("Coding base Tool owner options are invalid")
@@ -194,14 +198,16 @@ class CodingBaseCommandOwner:
     _bound: bool = field(default=False, init=False, repr=False)
 
     def __post_init__(self) -> None:
-        _validate_admission(
+        require_reserved_owner_admission(
             self.admission,
             owner_id=_COMMAND_OWNER_ID,
-            contribution_kind="command_pack",
+            plugin_id=_PLUGIN_ID,
+            kind="command_pack",
             contribution_id=_COMMAND_CONTRIBUTION_ID,
-            catalog_id=_COMMAND_CATALOG_ID,
+            collection_id=_COMMAND_CATALOG_ID,
             identities=_COMMAND_NAMES,
             requirements=(),
+            label=_REGISTRATION_LABEL,
         )
         _validate_owner_common(self.admission, self.authority_gate, self.scope_id)
 
@@ -257,30 +263,6 @@ def _tool_identities(contribution_id: str) -> tuple[str, ...]:
     return identities
 
 
-def _validate_admission(
-    admission: OwnerContributionAdmissionRecord,
-    *,
-    owner_id: str,
-    contribution_kind: str,
-    contribution_id: str,
-    catalog_id: str,
-    identities: tuple[str, ...],
-    requirements: tuple[CapabilityRequirement, ...],
-) -> None:
-    if not isinstance(admission, OwnerContributionAdmissionRecord):
-        raise TypeError("Coding base owner requires an exact admission")
-    if (
-        admission.owner_id != owner_id
-        or admission.contribution_kind != contribution_kind
-        or admission.plugin_id != _PLUGIN_ID
-        or admission.contribution_id != contribution_id
-        or admission.candidate.contribution.collection_id != catalog_id
-        or admission.admitted_identities != identities
-        or admission.requirements != requirements
-    ):
-        raise ValueError("Coding base owner admission is not the reserved pack")
-
-
 def _validate_owner_common(
     admission: OwnerContributionAdmissionRecord,
     authority_gate: SessionCapabilityOwnerAuthorityGate,
@@ -288,10 +270,7 @@ def _validate_owner_common(
 ) -> None:
     if not isinstance(authority_gate, SessionCapabilityOwnerAuthorityGate):
         raise TypeError("Coding base owner requires an authority gate")
-    if not isinstance(scope_id, str) or not scope_id.strip():
-        raise ValueError("Coding base owner scope id must not be empty")
-    if admission.candidate.scope_id != scope_id:
-        raise ValueError("Coding base owner scope does not match admission")
+    require_owner_scope(admission, scope_id, label=_REGISTRATION_LABEL)
 
 
 __all__ = [

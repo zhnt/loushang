@@ -363,6 +363,41 @@ class _ToolOwnerBoundState(Protocol):
     _bound: bool
 
 
+def require_reserved_owner_admission(
+    admission: OwnerContributionAdmissionRecord,
+    *,
+    owner_id: str,
+    plugin_id: str,
+    kind: str,
+    contribution_id: str,
+    collection_id: str,
+    identities: tuple[str, ...],
+    requirements: tuple[CapabilityRequirement, ...],
+    label: str,
+) -> None:
+    if not isinstance(admission, OwnerContributionAdmissionRecord):
+        raise TypeError(f"{label} owner requires an exact admission")
+    if (
+        admission.owner_id != owner_id
+        or admission.contribution_kind != kind
+        or admission.plugin_id != plugin_id
+        or admission.contribution_id != contribution_id
+        or admission.candidate.contribution.collection_id != collection_id
+        or admission.admitted_identities != identities
+        or admission.requirements != requirements
+    ):
+        raise ValueError(f"{label} owner admission is not the reserved pack")
+
+
+def require_owner_scope(
+    admission: OwnerContributionAdmissionRecord, scope_id: str, *, label: str
+) -> None:
+    if not isinstance(scope_id, str) or not scope_id.strip():
+        raise ValueError(f"{label} owner scope id must not be empty")
+    if admission.candidate.scope_id != scope_id:
+        raise ValueError(f"{label} owner scope does not match admission")
+
+
 class _ReservedToolPackOwner:
     """Validate and bind one reserved Tool pack using its Product's facts."""
 
@@ -383,27 +418,22 @@ class _ReservedToolPackOwner:
     _generation_family: ClassVar[Callable[[], object]]
 
     def __post_init__(self) -> None:
-        if not isinstance(self.admission, OwnerContributionAdmissionRecord):
-            raise TypeError(f"{self._label} owner requires an exact admission")
-        admission = self.admission
-        if (
-            admission.owner_id != self._owner_id
-            or admission.contribution_kind != "tool_pack"
-            or admission.plugin_id != self._plugin_id
-            or admission.contribution_id != self._contribution_id
-            or admission.candidate.contribution.collection_id != self._catalog_id
-            or admission.admitted_identities != self._tool_names
-            or admission.requirements != (self._requirement,)
-        ):
-            raise ValueError(f"{self._label} owner admission is not the reserved pack")
+        require_reserved_owner_admission(
+            self.admission,
+            owner_id=self._owner_id,
+            plugin_id=self._plugin_id,
+            kind="tool_pack",
+            contribution_id=self._contribution_id,
+            collection_id=self._catalog_id,
+            identities=self._tool_names,
+            requirements=(self._requirement,),
+            label=self._label,
+        )
         if not isinstance(self.authority_gate, SessionCapabilityOwnerAuthorityGate):
             raise TypeError(f"{self._label} owner requires an authority gate")
         if self.mode not in {"on_demand", "always"}:
             raise ValueError(f"{self._label} owner requires an enabled mount mode")
-        if not isinstance(self.scope_id, str) or not self.scope_id.strip():
-            raise ValueError(f"{self._label} owner scope id must not be empty")
-        if admission.candidate.scope_id != self.scope_id:
-            raise ValueError(f"{self._label} owner scope does not match admission")
+        require_owner_scope(self.admission, self.scope_id, label=self._label)
 
     def bind(
         self,
