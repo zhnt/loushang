@@ -9,7 +9,6 @@ remain candidates until native Windows proof is accepted.
 from __future__ import annotations
 
 import os
-import stat
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -43,7 +42,10 @@ from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
 )
-from loushang.harness.workspace.paths import capture_workspace_directory_identity
+from loushang.harness.workspace.paths import (
+    capture_workspace_directory_identity,
+    read_workspace_directory_identity,
+)
 
 from .installation_private_data import coding_arch_workspace_installation_key
 from .private_data_backup_expiry_records import (
@@ -294,11 +296,11 @@ class CodingWindowsArchBackupCandidateClientV1:
             self._assert_workspace_identity()
 
     def _assert_workspace_identity(self) -> None:
-        metadata = self.workspace.lstat()
+        identity = read_workspace_directory_identity(self.workspace)
         if (
-            not stat.S_ISDIR(metadata.st_mode)
+            identity is None
             or self.workspace.resolve(strict=True) != self.workspace
-            or (metadata.st_dev, metadata.st_ino) != self.workspace_identity
+            or identity != self.workspace_identity
         ):
             raise ValueError("Windows Coding Arch backup workspace changed")
 

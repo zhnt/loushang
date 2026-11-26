@@ -102,6 +102,20 @@ class _PrivateDataPlan(_PrivateDataRecord, Protocol):
     def fingerprint(self) -> str: ...
 
 
+_PrivateDataPlanT = TypeVar("_PrivateDataPlanT", bound=_PrivateDataPlan)
+
+
+class _PrivateDataRestoreOutcome(Protocol):
+    @property
+    def backup_id(self) -> str: ...
+
+    @property
+    def disposition(self) -> str: ...
+
+    @property
+    def restore_id(self) -> str: ...
+
+
 class _PrivateDataAccess(Protocol):
     def status(self) -> _PrivateDataRecord: ...
     def retain(self) -> _PrivateDataRecord: ...
@@ -136,18 +150,45 @@ def run_private_data_access(
 
 def run_private_data_expiry(
     args: Namespace,
-    plan: _PrivateDataPlan,
+    plan: _PrivateDataPlanT,
     *,
-    confirm: Callable[[], _PrivateDataRecord],
-    expire: Callable[[Path], _PrivateDataRecord],
+    confirm: Callable[..., _PrivateDataRecord],
+    expire: Callable[[_PrivateDataPlanT, _RecordT], _PrivateDataRecord],
+    read_confirmation: Callable[[Path], _RecordT],
+    actor_id: Callable[[], str],
+    policy_revision: str,
     refused: str,
 ) -> dict[str, object]:
     """Require explicit acceptance for confirmation and read a separate record for expiry."""
     if args.action == "backup-expiry-confirm":
         if args.accept_fingerprint != plan.fingerprint:
             raise ValueError(refused)
-        return {"expiryConfirmation": confirm().to_dict()}
-    return {"expiryReceipt": expire(Path(args.confirmation_file)).to_dict()}
+        confirmation = confirm(
+            plan, actor_id=actor_id(), policy_revision=policy_revision
+        )
+        return {"expiryConfirmation": confirmation.to_dict()}
+    confirmation_record = read_confirmation(Path(args.confirmation_file))
+    return {"expiryReceipt": expire(plan, confirmation_record).to_dict()}
+
+
+def run_private_data_restore(
+    args: Namespace,
+    plan: _PrivateDataPlanT,
+    *,
+    restore: Callable[[_PrivateDataPlanT], _PrivateDataRestoreOutcome],
+    refused: str,
+) -> dict[str, object]:
+    """Apply the accepted restore plan and project the common command result."""
+    if args.accept_fingerprint != plan.fingerprint:
+        raise ValueError(refused)
+    result = restore(plan)
+    return {
+        "restore": {
+            "backupId": result.backup_id,
+            "disposition": result.disposition,
+            "restoreId": result.restore_id,
+        }
+    }
 
 
 def run_private_data_deletion(

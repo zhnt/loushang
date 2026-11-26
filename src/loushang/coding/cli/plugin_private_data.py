@@ -6,6 +6,7 @@ import argparse
 import os
 import sys
 from collections.abc import Sequence
+from functools import partial
 from importlib.metadata import version
 from operator import attrgetter
 from pathlib import Path
@@ -35,7 +36,6 @@ from loushang.coding.package.private_data_deletion_owner import (
 from loushang.coding.package.private_data_restore import (
     CodingArchPrivateDataRestoreOwner,
     CodingArchPrivateDataRestorePlanV1,
-    CodingArchPrivateDataRestoreResultV1,
 )
 from loushang.coding.package.private_data_windows_backup_client import (
     open_coding_windows_arch_backup_candidate_client,
@@ -53,6 +53,7 @@ from loushang.harness.cli.package_lifecycle import (
     run_private_data_access,
     run_private_data_deletion,
     run_private_data_expiry,
+    run_private_data_restore,
     run_private_data_restore_confirmation,
 )
 from loushang.harness.package_product._private_data_custody import (
@@ -80,6 +81,8 @@ _RECORD_INPUT = PackageOperatorRecordInput(
 _FINGERPRINT = attrgetter("fingerprint")
 _DELETION_LABEL = "Coding private-data"
 _DELETION_CONFIRMATION_PREFIX = "arch-private-data:"
+_RESTORE_REFUSED = "Coding Arch restore plan was not accepted"
+_WINDOWS_ACTOR = "local-operator:windows-private-data-cli"
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -131,9 +134,28 @@ def _run_posix_product_action(
         error="Coding private-data Product owner is unsupported",
     ) as product:
         if args.action == "restore":
-            return _run_restore(layout, product, args)
+            key = coding_arch_workspace_installation_key(layout.scope_id)
+            restore_owner = CodingArchPrivateDataRestoreOwner(layout, product)
+            plan = _read_restore_plan(Path(args.plan_file))
+            if plan.installation_key != key:
+                raise ValueError(_RESTORE_REFUSED)
+            return run_private_data_restore(
+                args, plan,
+                restore=lambda accepted: restore_owner._restore(
+                    key, accepted.backup_id, expected_plan=accepted, operator_submission=True
+                ),
+                refused=_RESTORE_REFUSED,
+            )
         if args.action in {"backup-expiry-confirm", "backup-expire"}:
-            return _run_backup_expiry(layout, product, args)
+            key = coding_arch_workspace_installation_key(layout.scope_id)
+            expiry_plan = _read_expiry_plan(Path(args.plan_file))
+            if expiry_plan.installation_key != key:
+                raise ValueError("Coding Arch backup expiry plan is foreign")
+            expiry_owner = CodingArchPrivateDataBackupExpiryOwner(layout, product)
+            return _run_expiry_command(
+                args, expiry_plan, confirm=expiry_owner.confirm, expire=expiry_owner.expire,
+                actor_id=lambda: f"local-uid:{os.geteuid()}",
+            )
         return _run_deletion(layout, product, args)
 
 
@@ -168,29 +190,22 @@ def _run_windows_action(
             confirm=client.restore_confirm, verify=client.restore_confirm_verify,
         )
     if action == "restore":
-        restore_plan = _read_restore_plan(Path(args.plan_file))
-        if args.accept_fingerprint != restore_plan.fingerprint:
-            raise ValueError("Coding Arch restore plan was not accepted")
-        return _restore_document(client.restore(restore_plan))
+        return run_private_data_restore(
+            args, _read_restore_plan(Path(args.plan_file)),
+            restore=client.restore, refused=_RESTORE_REFUSED,
+        )
     if action in {"backup-expiry-confirm", "backup-expire"}:
-        plan = _read_expiry_plan(Path(args.plan_file))
-        return run_private_data_expiry(
-            args,
-            plan,
-            confirm=lambda: client.backup_expiry_confirm(
-                plan,
-                actor_id="local-operator:windows-private-data-cli",
-                policy_revision=_EXPIRY_POLICY_REVISION,
-            ),
-            expire=lambda path: client.backup_expire(plan, _read_expiry_confirmation(path)),
-            refused="Coding Arch backup expiry plan was not accepted",
+        return _run_expiry_command(
+            args, _read_expiry_plan(Path(args.plan_file)),
+            confirm=client.backup_expiry_confirm, expire=client.backup_expire,
+            actor_id=lambda: _WINDOWS_ACTOR,
         )
     if action in {"confirm", "delete"}:
         return run_private_data_deletion(
             args, _RECORD_INPUT,
             preview=client.deletion_preview,
             record=lambda plan, confirmation: client.deletion_confirm(
-                plan, confirmation, actor_id="local-operator:windows-private-data-cli",
+                plan, confirmation, actor_id=_WINDOWS_ACTOR,
                 policy_revision=_POLICY_REVISION,
             ),
             delete=client.delete_confirmed,
@@ -210,54 +225,6 @@ def _read_windows_restore_plan(
     if plan.backup_id != args.backup_id:
         raise ValueError("Windows Coding Arch restore plan is foreign")
     return plan
-
-
-def _run_restore(
-    layout: CodingPluginLifecycleStateLayout,
-    product: PosixLocalWheelProductSessionOwner,
-    args: argparse.Namespace,
-) -> dict[str, object]:
-    key = coding_arch_workspace_installation_key(layout.scope_id)
-    owner = CodingArchPrivateDataRestoreOwner(layout, product)
-    plan = _read_restore_plan(Path(args.plan_file))
-    if plan.installation_key != key or args.accept_fingerprint != plan.fingerprint:
-        raise ValueError("Coding Arch restore plan was not accepted")
-    return _restore_document(
-        owner._restore(key, plan.backup_id, expected_plan=plan, operator_submission=True)
-    )
-
-
-def _restore_document(result: CodingArchPrivateDataRestoreResultV1) -> dict[str, object]:
-    return {
-        "restore": {
-            "backupId": result.backup_id,
-            "disposition": result.disposition,
-            "restoreId": result.restore_id,
-        }
-    }
-
-
-def _run_backup_expiry(
-    layout: CodingPluginLifecycleStateLayout,
-    product: PosixLocalWheelProductSessionOwner,
-    args: argparse.Namespace,
-) -> dict[str, object]:
-    key = coding_arch_workspace_installation_key(layout.scope_id)
-    plan = _read_expiry_plan(Path(args.plan_file))
-    if plan.installation_key != key:
-        raise ValueError("Coding Arch backup expiry plan is foreign")
-    owner = CodingArchPrivateDataBackupExpiryOwner(layout, product)
-    return run_private_data_expiry(
-        args,
-        plan,
-        confirm=lambda: owner.confirm(
-            plan,
-            actor_id=f"local-uid:{os.geteuid()}",
-            policy_revision=_EXPIRY_POLICY_REVISION,
-        ),
-        expire=lambda path: owner.expire(plan, _read_expiry_confirmation(path)),
-        refused="Coding Arch backup expiry plan was not accepted",
-    )
 
 
 def _run_deletion(
@@ -314,6 +281,14 @@ def _read_expiry_confirmation(
         path, "expiryConfirmation", CodingArchPrivateDataBackupExpiryConfirmationV1.from_dict,
         label="Coding Arch backup expiry confirmation",
     )
+
+
+_run_expiry_command = partial(
+    run_private_data_expiry,
+    read_confirmation=lambda path: _read_expiry_confirmation(path),
+    policy_revision=_EXPIRY_POLICY_REVISION,
+    refused="Coding Arch backup expiry plan was not accepted",
+)
 
 
 if __name__ == "__main__":
