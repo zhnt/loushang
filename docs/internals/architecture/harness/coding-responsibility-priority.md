@@ -145,6 +145,14 @@ Harness Session 的现有运行时统一负责已准备 Resume 的交付、取�
 
 Linux 常规回归 190 项通过，80 组独立基线对照核对原 Root、交付、取消、事件循环、调用顺序和错误优先级。两组历史兼容探针在候选与隔离父提交中均为 62 项通过、同一组 23 项失败。失败集中于普通 Hosted 探针的旧方法参数与既有构造故障记录。Ruff、mypy、依赖事实和文档检查通过。原生 Windows 与 macOS 未执行。
 
+### 内置 Wheel 制品与 Source 绑定
+
+Harness Resources 的现有制品 owner 负责以固定清单构建 Wheel、执行所选平台的检查或发布、核对制品路径与大小，并从已核实的制品生成 Source 绑定。POSIX 检查和发布共用原根句柄与文件校验，给发布路线保留缺失时创建的权限。可写、只读和 Windows 路线沿用各自的访问次序。内置、外部和旧版来源在同一 Product Policy 中合并已准入绑定。Coding 保留插件清单、信任类别、名义制品类型和原入口。
+
+相对 `b52a08bc3`，Coding 减少 32 行至 76,463，Harness 增加 56 行至 403,938，Hosting 和其他生产 Python 分别为 14,577 与 162,576 行，差值均为 0。系统增加 24 行至 657,554，净成本包含制品、配方和原生访问之间的类型合同。测试源码无变化。距离 Coding 的 20,000 行目标还差 56,463 行。
+
+Linux 的既有回归 110 项通过、3 项跳过、15 项按原选择器排除，涵盖实际内置 Wheel、只读检查、外部来源、首次启动、旧版采用和重放。90 组基线对照的 Wheel 字节摘要、绑定、错误优先级及 POSIX 文件操作和清理顺序一致。Ruff、mypy、依赖事实及文档检查通过。原生 Windows 与 macOS 未执行。
+
 ### Catalog 启动后的 Plugin 发布与证据寿命
 
 Harness Session 在延迟激活时共用原准备根和 Plugin 交接，调用 Package Product 取得已围栏选择证据。延迟图复用所属 Session 的当前 Profile 指纹、工具注册和图生命周期。普通图由同一个 Capability assembly 保管证据，保留图失败时的原异常以及清理附注。在成功路径，Product 消费者先接好访问，随后释放启动证据。Coding 保留延迟条件、LSP 配置、工具范围及实际访问绑定。Catalog 的原子发布和回滚已有 Harness owner，沿用该事务。

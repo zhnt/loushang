@@ -7,7 +7,8 @@ and never grants a materializer fallback from an unrecognized input.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from typing import Literal
@@ -181,6 +182,12 @@ class PackageProductLocalWheelDependencyV1:
             raise ValueError("Product dependency Wheel digest is invalid")
 
 
+def local_wheel_bindings_in_source_order(
+    bindings: Iterable[PackageProductLocalWheelBindingV1],
+) -> tuple[PackageProductLocalWheelBindingV1, ...]:
+    return tuple(sorted(bindings, key=lambda item: item.source_identity))
+
+
 @dataclass(frozen=True, slots=True)
 class PackageProductLocalWheelPolicy:
     """One immutable Product authority for classification, resolution, and Source."""
@@ -254,6 +261,12 @@ class PackageProductLocalWheelPolicy:
             raise ValueError("Product classifier epoch is invalid")
         # Source Authority validates that every exact path is below the root.
         self.source_authority()
+
+    def extend_bindings(
+        self, additions: Iterable[PackageProductLocalWheelBindingV1],
+    ) -> PackageProductLocalWheelPolicy:
+        """Bind admitted Sources in canonical order under the existing policy."""
+        return replace(self, bindings=local_wheel_bindings_in_source_order((*self.bindings, *additions)))
 
     @property
     def authority_revision(self) -> str:

@@ -17,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._io_loops import write_all
@@ -29,6 +29,11 @@ from .windows_quarantine import (
     windows_flush_directory,
     windows_flush_file,
 )
+
+if TYPE_CHECKING:
+    from loushang.harness.resources.packages.product_local_wheel_policy import (
+        PackageProductLocalWheelBindingV1,
+    )
 
 
 class InstalledProductWheelSpec(Protocol):
@@ -42,6 +47,23 @@ class InstalledProductWheelSpec(Protocol):
     def dist_info(self) -> str: ...
     @property
     def distribution_name(self) -> str: ...
+    @property
+    def filename(self) -> str: ...
+
+
+class _ExactWheelSourceOperation(Protocol):
+    def __call__(
+        self, source_root: Path, *, filename: str, body: bytes, label: str
+    ) -> tuple[Path, str, int]: ...
+
+
+class _InstalledWheelArtifact(Protocol):
+    @property
+    def path(self) -> Path: ...
+    @property
+    def artifact_digest(self) -> str: ...
+    @property
+    def byte_count(self) -> int: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,21 +153,15 @@ class ExactProductSourceFiles:
     def inspect_posix(
         self, source_root: Path, *, filename: str, body: bytes, label: str
     ) -> tuple[Path, str, int]:
-        directory = self._open_posix(source_root, body, label)
-        try:
-            member = os.open(
-                filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=directory
-            )
-            try:
-                self._verify_member(member, body, label, posix=True)
-            finally:
-                os.close(member)
-        finally:
-            os.close(directory)
-        return source_root / filename, sha256(body).hexdigest(), len(body)
+        return self._access_posix(source_root, filename, body, label, publish_missing=False)
 
     def publish_posix(
         self, source_root: Path, *, filename: str, body: bytes, label: str
+    ) -> tuple[Path, str, int]:
+        return self._access_posix(source_root, filename, body, label, publish_missing=True)
+
+    def _access_posix(
+        self, source_root: Path, filename: str, body: bytes, label: str, *, publish_missing: bool
     ) -> tuple[Path, str, int]:
         directory = self._open_posix(source_root, body, label)
         try:
@@ -156,6 +172,8 @@ class ExactProductSourceFiles:
                     dir_fd=directory,
                 )
             except FileNotFoundError:
+                if not publish_missing:
+                    raise
                 member = os.open(
                     filename,
                     os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
@@ -251,6 +269,52 @@ class ExactProductSourceFiles:
             or os.read(descriptor, len(body) + 1) != body
         ):
             raise ValueError(f"{self._product} {label} Product Wheel changed on disk")
+
+    def access_installed_wheel(
+        self,
+        source_root: Path,
+        spec: InstalledProductWheelSpec,
+        *,
+        recipe: InstalledProductWheelRecipe,
+        operation: _ExactWheelSourceOperation,
+        label: str,
+    ) -> tuple[Path, str, int]:
+        """Build exact installed bytes before invoking the selected native route."""
+        return operation(
+            source_root, filename=spec.filename,
+            body=self.build_installed_wheel(spec, recipe=recipe), label=label,
+        )
+
+    def bind_installed_wheel(
+        self,
+        spec: InstalledProductWheelSpec,
+        artifact: _InstalledWheelArtifact,
+        *,
+        source_root: Path | None,
+        version: str,
+        trust_class: str,
+        label: str,
+    ) -> PackageProductLocalWheelBindingV1:
+        """Project one exact installed artifact into the selected Source policy."""
+        from loushang.harness.resources.packages.product_local_wheel_policy import (
+            PackageProductLocalWheelBindingV1,
+        )
+
+        if (
+            (source_root is not None and artifact.path.parent != source_root)
+            or artifact.path.name != spec.filename
+            or artifact.byte_count <= 0
+            or artifact.byte_count > self._maximum_bytes()
+        ):
+            raise ValueError(f"{self._product} {label} Product Wheel evidence is invalid")
+        return PackageProductLocalWheelBindingV1(
+            source_identity=str(artifact.path),
+            requested_package=f"{spec.distribution_name}=={version}",
+            plugin_id=spec.plugin_id,
+            artifact_digest=artifact.artifact_digest,
+            plugin_manifest_path=f"{spec.package_name}/plugin.json",
+            source_trust_class=trust_class,
+        )
 
     def build_installed_wheel(
         self, spec: InstalledProductWheelSpec, *, recipe: InstalledProductWheelRecipe

@@ -92,6 +92,7 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelDependencyV1,
     PackageProductLocalWheelPolicy,
     PackageProductLocalWorkerAdmissionV1,
+    local_wheel_bindings_in_source_order,
 )
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
@@ -206,12 +207,6 @@ def plugin_wheel_source_fields_match(
 
 RecordT = TypeVar("RecordT", bound=_SourceRecord)
 PluginRecordT = TypeVar("PluginRecordT", bound=_PluginSourceRecord)
-
-
-def local_wheel_bindings_in_source_order(
-    bindings: Iterable[PackageProductLocalWheelBindingV1],
-) -> tuple[PackageProductLocalWheelBindingV1, ...]:
-    return tuple(sorted(bindings, key=lambda item: item.source_identity))
 
 
 def project_local_source_policy_group(
@@ -852,15 +847,7 @@ class _PluginSourcePolicy(Generic[PluginRecordT]):
                 raise self._error_factory(f"{self._label} Plugin id collides")
             self._verify_controlled(record)
         self._check_policy_current()
-        return replace(
-            base,
-            bindings=local_wheel_bindings_in_source_order(
-                (
-                    *base.bindings,
-                    *(item.policy_binding(self.source_root) for item in records),
-                )
-            ),
-        )
+        return base.extend_bindings(item.policy_binding(self.source_root) for item in records)
 
 
 class _PluginWheelSourceCatalog(
@@ -1829,15 +1816,7 @@ class _LegacyLocalSourceCatalog(
             self._verify_artifact(
                 self.source_root, record.wheel_filename, record.artifact_digest
             )
-        return replace(
-            base,
-            bindings=local_wheel_bindings_in_source_order(
-                (
-                    *base.bindings,
-                    *(item.to_policy_binding(self.source_root) for item in records),
-                )
-            ),
-        )
+        return base.extend_bindings(item.to_policy_binding(self.source_root) for item in records)
 
     def _load_unlocked(
         self, *, load_policy: JournalLoadPolicy | None = None

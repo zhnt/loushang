@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
 
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
     ExactProductSourceFiles,
     InstalledProductWheelRecipe,
+    _ExactWheelSourceOperation,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelBindingV1,
@@ -58,22 +58,12 @@ class _BuiltinWheelSpec:
         *,
         source_root: Path | None = None,
     ) -> PackageProductLocalWheelBindingV1:
-        if (
-            (source_root is not None and artifact.path.parent != source_root)
-            or artifact.path.name != self.filename
-            or artifact.byte_count <= 0
-            or artifact.byte_count > _MAX_WHEEL_BYTES
-        ):
-            label = "base" if source_root is None else "Capability"
-            raise ValueError(f"Coding {label} Product Wheel evidence is invalid")
-        return PackageProductLocalWheelBindingV1(
-            source_identity=str(artifact.path),
-            requested_package=f"{self.distribution_name}==1",
-            plugin_id=self.plugin_id,
-            artifact_digest=artifact.artifact_digest,
-            plugin_manifest_path=f"{self.package_name}/plugin.json",
-            source_trust_class="host-equivalent-local",
+        return _product_source_files.bind_installed_wheel(
+            self, artifact, source_root=source_root, version="1",
+            trust_class="host-equivalent-local",
+            label="base" if source_root is None else "Capability",
         )
+
 
 
 _BASE_SPEC = _BuiltinWheelSpec("coding.base", _PACKAGE_NAME, _MEMBERS)
@@ -102,44 +92,26 @@ class CodingCapabilityProductWheelArtifactV1:
     byte_count: int
 
 
-class _ExactWheelSourceOperation(Protocol):
-    def __call__(
-        self, source_root: Path, *, filename: str, body: bytes, label: str
-    ) -> tuple[Path, str, int]: ...
-
-
 def _access_base_wheel(
     source_root: Path, *, operation: _ExactWheelSourceOperation
 ) -> CodingBaseProductWheelArtifactV1:
-    path, digest, byte_count = operation(
-        source_root,
-        filename=CODING_BASE_PRODUCT_WHEEL_FILENAME,
-        body=build_coding_base_product_wheel(),
-        label="base",
-    )
-    return CodingBaseProductWheelArtifactV1(path, digest, byte_count)
+    return CodingBaseProductWheelArtifactV1(*_product_source_files.access_installed_wheel(
+        source_root, _BASE_SPEC, recipe=_PRODUCT_WHEEL_RECIPE, operation=operation, label="base"
+    ))
 
 
 def _access_capability_wheels(
     source_root: Path, *, operation: _ExactWheelSourceOperation
 ) -> tuple[CodingCapabilityProductWheelArtifactV1, ...]:
-    artifacts = []
-    for plugin_id, spec in _CAPABILITY_SPECS.items():
-        path, digest, byte_count = operation(
-            source_root,
-            filename=spec.filename,
-            body=build_coding_capability_product_wheel(plugin_id),
-            label="Capability",
-        )
-        artifacts.append(
-            CodingCapabilityProductWheelArtifactV1(
-                plugin_id=plugin_id,
-                path=path,
-                artifact_digest=digest,
-                byte_count=byte_count,
+    return tuple(
+        CodingCapabilityProductWheelArtifactV1(
+            plugin_id, *_product_source_files.access_installed_wheel(
+                source_root, spec, recipe=_PRODUCT_WHEEL_RECIPE,
+                operation=operation, label="Capability",
             )
         )
-    return tuple(artifacts)
+        for plugin_id, spec in _CAPABILITY_SPECS.items()
+    )
 
 
 def coding_base_product_local_wheel_policy(
@@ -197,13 +169,9 @@ def coding_builtin_product_local_wheel_policy(
         or tuple(item.plugin_id for item in capabilities) != tuple(_CAPABILITY_SPECS)
     ):
         raise ValueError("Coding Capability Product Wheel set is incomplete")
-    bindings = list(base_policy.bindings)
-    for artifact in capabilities:
-        spec = _CAPABILITY_SPECS[artifact.plugin_id]
-        bindings.append(spec.bind(artifact, source_root=base_policy.source_root))
-    return replace(
-        base_policy,
-        bindings=tuple(sorted(bindings, key=lambda item: item.source_identity)),
+    return base_policy.extend_bindings(
+        _CAPABILITY_SPECS[artifact.plugin_id].bind(artifact, source_root=base_policy.source_root)
+        for artifact in capabilities
     )
 
 
