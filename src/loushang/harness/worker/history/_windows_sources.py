@@ -173,8 +173,8 @@ WINDOWS_WORKER_RETIREMENT_STEMS = (
 )
 
 WINDOWS_WORKER_RETIREMENT_NAME = re.compile(
-    r"(?:worker-stage|worker-partial-stage|worker-unlaunched-stage|worker-crash-stage)-(?:retire|root-delete|retired)-"
-    r"([0-9a-f]{32})\.json(?:\.stage)?\Z"
+    rf"(?:{'|'.join(WINDOWS_WORKER_RETIREMENT_STEMS)})-"
+    r"(?:retire|root-delete|retired)-([0-9a-f]{32})\.json(?:\.stage)?\Z"
 )
 
 WINDOWS_WORKER_RETIREMENT_NAME_PREFIXES = tuple(

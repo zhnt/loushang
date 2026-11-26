@@ -375,7 +375,7 @@ def test_retirement_root_keeps_distinct_error_contract(
         type(retirement._operations.inspection()), "require_direct", direct
     )
     with pytest.raises((RuntimeError, OSError)) as caught:
-        retirement._inspect_retirement_attempt_ids_under_gc_guard(product)
+        retirement._operations.inspect_attempt_ids(product)
     if case == "identity":
         assert type(caught.value) is retirement.CodingWindowsWorkerStageRetirementError
         assert caught.value.code == "coding_worker_stage_retirement_root_changed"

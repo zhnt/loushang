@@ -55,8 +55,6 @@ _records = WindowsWorkerRetirementRecords(
     root_intent_invalid="coding_worker_stage_retirement_root_intent_invalid",
     receipt_invalid="coding_worker_stage_retirement_receipt_invalid",
 )
-_start_path = _records.start_path
-_read_receipt = _records.read_receipt
 
 
 __all__ = [
@@ -76,13 +74,6 @@ _operations = WindowsProductWorkerCompleteStageRetirement(
     entry_product_id="coding",
     entry_required_message="Windows Worker stage retirement requires a Product review",
 )
-
-
-_require_completed_retirement_under_gc_guard = _operations.require_completed
-_remove_remaining_stage = _operations.remove_remaining
-_retirement = _operations.physical
-_inspect_retirement_attempt_ids_under_gc_guard = _operations.inspect_attempt_ids
-_retirement_attempt_ids_from_names = _operations.attempt_ids_from_names
 
 
 retire_coding_windows_product_worker_complete_stage = _operations.retire

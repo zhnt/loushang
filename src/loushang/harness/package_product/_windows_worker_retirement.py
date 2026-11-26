@@ -391,7 +391,7 @@ class WindowsProductWorkerCompleteStageRetirement(
             )
             or not _clean_retirement_history_matches(attempt, intent, review)
             or has_other_windows_worker_retirement_artifact(
-                product, review.attempt_id, "worker-stage"
+                product, review.attempt_id, self.records.stem
             )
             or (
                 attempt.payload_directory_identity is not None
@@ -419,7 +419,7 @@ class WindowsProductWorkerCompleteStageRetirement(
             or not _clean_retirement_history_matches(attempt, intent, review)
             or attempt.launch_stage_identity != intent.stage_identity
             or has_other_windows_worker_retirement_artifact(
-                product, attempt.attempt_id, "worker-stage"
+                product, attempt.attempt_id, self.records.stem
             )
         ):
             raise self.records.error_type(self.error_prefix + "_history_unverified")
@@ -853,11 +853,6 @@ class WindowsProductWorkerUnlaunchedStageRetirement(
                 self.records, product, stage, review.attempt_id, receipt, self.error_prefix
             )
 
-    def start_path(
-        self, product: WindowsLocalWheelProductSessionOwner, *, start_id: str
-    ) -> Path:
-        return self.records.start_path(product, start_id)
-
     def read_start(
         self, product: WindowsLocalWheelProductSessionOwner, attempt_id: str
     ) -> _ReservedT | None:
@@ -1052,6 +1047,6 @@ class WindowsProductWorkerCrashStageRetirement(Generic[_CrashT, _ReceiptT, _Inte
         self, product: WindowsLocalWheelProductSessionOwner, attempt_id: str
     ) -> None:
         if has_other_windows_worker_retirement_artifact(
-            product, attempt_id, "worker-crash-stage"
+            product, attempt_id, self.records.stem
         ):
             raise ValueError("Windows Worker crash stage retirement conflicts")

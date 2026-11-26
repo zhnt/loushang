@@ -137,26 +137,26 @@ def _current_after_verified_retirements_under_gc_guard(
 
     product.assert_root_gc_authority_current()
     from .product_worker_windows_crash_stage_retirement import (
-        _require_completed_crash_retirement_under_gc_guard,
+        _operations as crash_retirement,
     )
     from .product_worker_windows_partial_stage_retirement import (
-        _require_completed_partial_retirement_under_gc_guard,
+        _operations as partial_retirement,
     )
     from .product_worker_windows_stage_retirement import (
-        _require_completed_retirement_under_gc_guard,
+        _operations as complete_retirement,
     )
     from .product_worker_windows_unlaunched_stage_retirement import (
-        _require_completed_unlaunched_retirement_under_gc_guard,
+        _operations as unlaunched_retirement,
     )
 
     return current_windows_worker_attempts_after_verified_retirements(
         product,
         inventory,
         attempt_id=attempt_id,
-        require_partial=_require_completed_partial_retirement_under_gc_guard,
-        require_crash=_require_completed_crash_retirement_under_gc_guard,
-        require_unlaunched=_require_completed_unlaunched_retirement_under_gc_guard,
-        require_complete=_require_completed_retirement_under_gc_guard,
+        require_partial=partial_retirement.require_completed,
+        require_crash=crash_retirement.require_completed,
+        require_unlaunched=unlaunched_retirement.require_completed,
+        require_complete=complete_retirement.require_completed,
         error_type=CodingWindowsWorkerRecoveryAdmissionError,
         error_code="coding_worker_payload_recovery_required",
     )
@@ -166,11 +166,9 @@ def _recovery_retirement_attempt_ids(
     product: WindowsLocalWheelProductSessionOwner,
 ) -> frozenset[str]:
     # Keep the original cycle-breaking import after the first currentness check.
-    from .product_worker_windows_stage_retirement import (
-        _inspect_retirement_attempt_ids_under_gc_guard,
-    )
+    from .product_worker_windows_stage_retirement import _operations
 
-    return _inspect_retirement_attempt_ids_under_gc_guard(product)
+    return _operations.inspect_attempt_ids(product)
 
 
 __all__ = [

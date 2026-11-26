@@ -17,7 +17,9 @@ from .product_worker_windows_reserved_review import (
 from .product_worker_windows_stage_retirement import (
     CodingWindowsWorkerStageRetirementReceiptV1,
     WindowsWorkerRetirementRecords,
-    _retirement,
+)
+from .product_worker_windows_stage_retirement import (
+    _operations as _complete_stage_retirement,
 )
 from .product_worker_windows_stage_review import _inspection
 
@@ -37,11 +39,6 @@ _records = WindowsWorkerRetirementRecords(
 )
 
 
-_root_intent_path = _records.root_intent_path
-_read_receipt = _records.read_receipt
-_read_root_intent = _records.read_root_intent
-
-
 __all__ = [
     "CodingWindowsWorkerUnlaunchedRetirementError",
     "retire_coding_windows_product_worker_settled_unlaunched_stage",
@@ -54,16 +51,11 @@ _operations = WindowsProductWorkerUnlaunchedStageRetirement(
     histories=_HISTORY_INVENTORY,
     read_intent=_read_intent_under_gc_guard,
     capture_reserved=_capture_reserved_stage,
-    physical=_retirement,
+    physical=_complete_stage_retirement.physical,
     error_prefix="coding_worker_unlaunched_retirement",
     entry_product_id="coding",
     entry_required_message="Windows Worker unlaunched retirement requires a Product review",
 )
-_require_completed_unlaunched_retirement_under_gc_guard = _operations.require_completed
-_require_intent = _operations.require_intent
-_remove_remaining_stage = _operations.remove_remaining
-_read_start = _operations.read_start
-_start_path = _operations.start_path
 
 
 retire_coding_windows_product_worker_settled_unlaunched_stage = _operations.retire

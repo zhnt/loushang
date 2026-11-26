@@ -22,7 +22,9 @@ from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 from .product_worker_windows_stage_retirement import (
     CodingWindowsWorkerStageRetirementReceiptV1,
     WindowsWorkerRetirementRecords,
-    _remove_remaining_stage,
+)
+from .product_worker_windows_stage_retirement import (
+    _operations as _complete_stage_retirement,
 )
 from .product_worker_windows_stage_review import _inspection
 
@@ -51,12 +53,6 @@ _records = WindowsWorkerRetirementRecords(
     root_intent_invalid="Windows Worker crash stage root intent changed",
     receipt_invalid="Windows Worker crash stage receipt changed",
 )
-_start_path = _records.start_path
-_read_start = _records.read_start
-_receipt_path = _records.receipt_path
-_root_intent_path = _records.root_intent_path
-_read_receipt = _records.read_receipt
-_read_root_intent = _records.read_root_intent
 
 
 __all__ = ["retire_coding_windows_product_worker_crash_stage"]
@@ -69,7 +65,5 @@ _operations = WindowsProductWorkerCrashStageRetirement(
     review_runtime=_review_under_gc_guard,
     histories=_HISTORY_INVENTORY,
     read_intent=_read_intent_under_gc_guard,
-    remove_complete=_remove_remaining_stage,
+    remove_complete=_complete_stage_retirement.remove_remaining,
 )
-_require_crash_history = _operations.require_history
-_require_completed_crash_retirement_under_gc_guard = _operations.require_completed

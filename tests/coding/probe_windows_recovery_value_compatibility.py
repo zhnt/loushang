@@ -232,8 +232,8 @@ def observe_join(case, patch):
         bound.setattr(recovery_owner, "os", SimpleNamespace(name="nt"))
         bound.setattr(recovery_owner, "WindowsLocalWheelProductSessionOwner", Product)
         bound.setattr(
-            retirement,
-            "_inspect_retirement_attempt_ids_under_gc_guard",
+            type(retirement._operations),
+            "inspect_attempt_ids",
             supplied(
                 "retirement",
                 frozenset({"6" * 32}) if case == "retirement-only" else frozenset(),

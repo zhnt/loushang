@@ -21,9 +21,7 @@ from loushang.coding.package.product_worker_windows_recovery_inventory import (
 )
 
 
-def test_windows_crash_retirement_rechecks_history_before_and_after_delete(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_windows_crash_retirement_rechecks_history_before_and_after_delete() -> None:
     phases = (
         "reserved",
         "profile_effect",
@@ -113,22 +111,19 @@ def test_windows_crash_retirement_rechecks_history_before_and_after_delete(
             retirement._operations.histories, inspect_native=lambda _p: (state["native"],)
         ),
     )
-    monkeypatch.setattr(
-        retirement, "_require_crash_history", configured.require_history
-    )
     product = SimpleNamespace(assert_root_gc_authority_current=lambda: None)
-    retirement._require_crash_history(product, review, stage_present=True)  # type: ignore[arg-type]
+    configured.require_history(product, review, stage_present=True)  # type: ignore[arg-type]
     state["attempt"] = replace(attempt, payload_directory_identity=None)
-    retirement._require_crash_history(product, review, stage_present=False)  # type: ignore[arg-type]
+    configured.require_history(product, review, stage_present=False)  # type: ignore[arg-type]
     state["missing"] = ("orphan_lease_absent", "native_job_present")
     with pytest.raises(ValueError, match="history changed"):
-        retirement._require_crash_history(product, review, stage_present=False)  # type: ignore[arg-type]
+        configured.require_history(product, review, stage_present=False)  # type: ignore[arg-type]
     state["missing"] = ("orphan_lease_absent",)
     state["native"] = SimpleNamespace(
         **{**vars(native), "identity": {**identity, "specFingerprint": "2" * 64}}
     )
     with pytest.raises(ValueError, match="native identity changed"):
-        retirement._require_crash_history(product, review, stage_present=False)  # type: ignore[arg-type]
+        configured.require_history(product, review, stage_present=False)  # type: ignore[arg-type]
 
 
 def test_windows_crash_stage_retirement_resumes_after_root_delete(
@@ -289,9 +284,10 @@ def test_windows_crash_stage_retirement_resumes_after_root_delete(
         retirement.retire_coding_windows_product_worker_crash_stage(
             product, expected_review=review
         )
-    assert retirement._start_path(product, review.attempt_id) in stored  # type: ignore[arg-type]
-    assert retirement._root_intent_path(product, review.attempt_id) in stored  # type: ignore[arg-type]
-    assert retirement._receipt_path(product, review.attempt_id) not in stored  # type: ignore[arg-type]
+    records = retirement._operations.records
+    assert records.start_path(product, review.attempt_id) in stored  # type: ignore[arg-type]
+    assert records.root_intent_path(product, review.attempt_id) in stored  # type: ignore[arg-type]
+    assert records.receipt_path(product, review.attempt_id) not in stored  # type: ignore[arg-type]
     events.clear()
     result = retirement.retire_coding_windows_product_worker_crash_stage(
         product, expected_review=review
@@ -332,9 +328,9 @@ def test_windows_crash_retirement_admission_routes_settled_native_history(
     )
     observed: list[str] = []
     monkeypatch.setattr(
-        retirement,
-        "_require_completed_crash_retirement_under_gc_guard",
-        lambda _product, _attempt: observed.append("crash"),
+        type(retirement._operations),
+        "require_completed",
+        lambda self, _product, _attempt: observed.append("crash"),
     )
     product = SimpleNamespace(assert_root_gc_authority_current=lambda: None)
     assert (

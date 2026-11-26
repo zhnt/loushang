@@ -16,7 +16,9 @@ from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 from .product_worker_windows_stage_retirement import (
     CodingWindowsWorkerStageRetirementReceiptV1,
     WindowsWorkerRetirementRecords,
-    _retirement,
+)
+from .product_worker_windows_stage_retirement import (
+    _operations as _complete_stage_retirement,
 )
 from .product_worker_windows_stage_review import _inspection
 
@@ -34,11 +36,6 @@ _records = WindowsWorkerRetirementRecords(
     start_invalid="coding_worker_partial_retirement_start_invalid",
     receipt_invalid="coding_worker_partial_retirement_receipt_invalid",
 )
-_start_path = _records.start_path
-_read_start = _records.read_start
-_root_intent_path = _records.root_intent_path
-_read_receipt = _records.read_receipt
-_read_root_intent = _records.read_root_intent
 
 
 __all__ = [
@@ -52,13 +49,11 @@ _operations = WindowsProductWorkerPartialStageRetirement(
     inspection=_inspection,
     histories=_HISTORY_INVENTORY,
     capture_partial=_review_partial_tree,
-    physical=_retirement,
+    physical=_complete_stage_retirement.physical,
     error_prefix="coding_worker_partial_retirement",
     entry_product_id="coding",
     entry_required_message="Windows Worker partial retirement requires a Product review",
 )
-_require_completed_partial_retirement_under_gc_guard = _operations.require_completed
-_remove_remaining_stage = _operations.remove_remaining
 
 
 retire_coding_windows_product_worker_partial_stage = _operations.retire

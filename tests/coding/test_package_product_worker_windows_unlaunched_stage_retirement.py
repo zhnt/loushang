@@ -21,7 +21,9 @@ from loushang.coding.package.product_worker_windows_reserved_review import (
 )
 from loushang.coding.package.product_worker_windows_stage_retirement import (
     CodingWindowsWorkerStageRetirementReceiptV1,
-    _retirement_attempt_ids_from_names,
+)
+from loushang.coding.package.product_worker_windows_stage_retirement import (
+    _operations as _complete_stage_retirement,
 )
 from loushang.harness.package_product import _windows_worker_retirement as owner
 
@@ -82,7 +84,7 @@ def _history() -> tuple[
 
 def test_unlaunched_retirement_inventory_keeps_partial_publications() -> None:
     attempt_id = "a" * 32
-    assert _retirement_attempt_ids_from_names(
+    assert _complete_stage_retirement.attempt_ids_from_names(
         (
             f"worker-unlaunched-stage-retire-{attempt_id}.json.stage",
             f"worker-unlaunched-stage-root-delete-{attempt_id}.json",
@@ -100,17 +102,11 @@ def test_completed_unlaunched_retirement_requires_exact_history(
     monkeypatch.setattr(
         type(retirement._records), "read_root_intent", lambda *_: receipt
     )
-    monkeypatch.setattr(
-        retirement,
-        "_require_completed_unlaunched_retirement_under_gc_guard",
-        replace(
-            retirement._operations, read_intent=lambda *_: intent
-        ).require_completed,
-    )
+    operations = replace(retirement._operations, read_intent=lambda *_: intent)
     monkeypatch.setattr(
         type(retirement._operations), "other_artifact", lambda *_: False
     )
-    retirement._require_completed_unlaunched_retirement_under_gc_guard(
+    operations.require_completed(
         None,
         attempt,  # type: ignore[arg-type]
     )
@@ -123,13 +119,13 @@ def test_completed_unlaunched_retirement_requires_exact_history(
         {"payload_directory_identity": intent.stage_identity},
     ):
         with pytest.raises(retirement.CodingWindowsWorkerUnlaunchedRetirementError):
-            retirement._require_completed_unlaunched_retirement_under_gc_guard(
+            operations.require_completed(
                 None,
                 replace(attempt, **changed),  # type: ignore[arg-type]
             )
     monkeypatch.setattr(type(retirement._records), "read_root_intent", lambda *_: None)
     with pytest.raises(retirement.CodingWindowsWorkerUnlaunchedRetirementError):
-        retirement._require_completed_unlaunched_retirement_under_gc_guard(
+        operations.require_completed(
             None,
             attempt,  # type: ignore[arg-type]
         )

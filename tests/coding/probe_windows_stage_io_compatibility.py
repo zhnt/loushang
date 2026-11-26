@@ -414,24 +414,24 @@ def observe_stage(role, case, patch):
 
         def execute():
             if role == "partial":
-                return partial._remove_remaining_stage(
+                return partial._operations.remove_remaining(
                     product, fs.root_handle, review, receipt
                 )
             if role == "unlaunched":
-                return unlaunched._remove_remaining_stage(
+                return unlaunched._operations.remove_remaining(
                     product, fs.root_handle, review, intent, receipt
                 )
             options = (
                 {}
                 if role == "complete"
                 else dict(
-                    root_delete_intent_path=crash._root_intent_path(product, ATTEMPT),
-                    read_root_delete_intent=lambda: crash._read_root_intent(
+                    root_delete_intent_path=crash._operations.records.root_intent_path(product, ATTEMPT),
+                    read_root_delete_intent=lambda: crash._operations.records.read_root_intent(
                         product, ATTEMPT
                     ),
                 )
             )
-            return full._remove_remaining_stage(
+            return full._operations.remove_remaining(
                 product, fs.root_handle, review, intent, receipt, **options
             )
 
@@ -503,7 +503,7 @@ def observe_bytes(case, patch):
             }[case]
             read = getattr(full, "_read_exact", None)
             if read is None:
-                read = full._retirement().read_exact
+                read = full._operations.physical().read_exact
 
             def action():
                 return value.append(read(descriptor, size).hex())
