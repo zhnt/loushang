@@ -678,7 +678,7 @@ class WindowsProductWorkerHistoryCommands(
         )
         retained_preparation = self.io.read_private_receipt(
             product.state_root / WINDOWS_WORKER_HISTORY_PREPARATION_NAME,
-            maximum_bytes=self.checkpoint_type._wire_maximum(),
+            maximum_bytes=self.preparation_type._wire_maximum(),
         )
         if retained_preparation != prepared.to_bytes():
             raise ValueError("Windows Worker checkpoint preparation changed")

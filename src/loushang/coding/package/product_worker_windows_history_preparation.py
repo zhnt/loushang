@@ -21,8 +21,6 @@ from .product_worker_windows_history_sources import (
     CodingWindowsWorkerHistorySourceSnapshotV1,
 )
 
-_MAX_RECORD_BYTES = 8 * 1024 * 1024
-
 
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerHistoryPreparationV1(_WindowsHistoryPreparationMethods):
@@ -30,10 +28,6 @@ class CodingWindowsWorkerHistoryPreparationV1(_WindowsHistoryPreparationMethods)
 
     _source_snapshot_type = CodingWindowsWorkerHistorySourceSnapshotV1
     _semantic_read_type = CodingWindowsWorkerHistorySemanticReadV1
-
-    @classmethod
-    def _wire_maximum(cls) -> int:
-        return _MAX_RECORD_BYTES
 
     source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
     semantic_digest: str

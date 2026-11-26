@@ -85,6 +85,8 @@ from loushang.harness.worker.history._windows_semantic_contracts import (
 )
 from loushang.harness.worker.history._windows_sources import (
     WINDOWS_WORKER_BASE_STAGE_NAMES,
+    WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME,
+    WINDOWS_WORKER_HISTORY_PREPARATION_NAME,
     windows_worker_history_names,
 )
 from loushang.harness.worker.history._windows_stage_review_wire import (
@@ -113,6 +115,7 @@ from ._windows_worker_history import (
     ObserveWindowsWorkerBackup,
     ReadWindowsOfflineRecovery,
 )
+from ._worker_history_access import WORKER_OPT_IN_JOURNAL_NAME
 from ._worker_product_authority import (
     ClosedProductWorkerCrashRecoveryAuthority,
     _WindowsWorkerProductReceiptAuthority,
@@ -121,6 +124,7 @@ from ._worker_windows_attempt import (
     CapturedWindowsWorkerStage,
     _AttemptFact,
     _ReceiptJournalFactory,
+    _ReceiptJournalReader,
     _RuntimeReview,
     captured_stage_review_fields,
     inspect_windows_product_worker_recovery_inventory,
@@ -228,6 +232,20 @@ class WindowsProductWorkerHistoryJournals(
         ):
             raise OSError(message)
 
+    def receipt_journal(
+        self, product: WindowsLocalWheelProductSessionOwner
+    ) -> _ReceiptJournalReader[_ReceiptRecordMethods]:
+        return self.receipt(
+            product.state_root / "worker-activation-receipts.jsonl",
+            scope_id=product.policy.project_scope_id,
+        )
+
+    def opt_in_journal(self, product: WindowsLocalWheelProductSessionOwner) -> _OptInHistory:
+        return self.opt_in(
+            product.state_root / WORKER_OPT_IN_JOURNAL_NAME,
+            scope_id=product.policy.project_scope_id,
+        )
+
     def observe_job_absence(self, job_name: str | None) -> bool | None:
         """Keep an unavailable native observation distinct from proven absence."""
         if job_name is None:
@@ -249,10 +267,7 @@ class WindowsProductWorkerHistoryJournals(
         product.assert_root_gc_authority_current()
         attempts = self.inspect_inventory_under_guard(product)
         attempt = next((item for item in attempts if item.attempt_id == attempt_id), None)
-        journal = self.receipt(
-            product.state_root / "worker-activation-receipts.jsonl",
-            scope_id=product.policy.project_scope_id,
-        )
+        journal = self.receipt_journal(product)
         with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
             receipts = journal.records(directory_fd=root)
         fingerprint = None if attempt is None else attempt.launch_receipt_fingerprint
@@ -432,91 +447,102 @@ class _CurrentWindowsAttempts(Protocol[_AttemptT]):
     ) -> tuple[_AttemptT, ...]: ...
 
 
-def require_windows_product_worker_settled_history(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    journals: WindowsProductWorkerHistoryJournals[_AttemptT, _SnapshotT, _ReferenceFactT, _ObservationT],
-    current_attempts: _CurrentWindowsAttempts[_AttemptT],
-    observed_names: tuple[str, ...],
-    allow_preparation_stage: bool = False,
-    allow_checkpoint_stage: bool = False,
-    allow_base_stage: bool = False,
-) -> None:
-    if type(observed_names) is not tuple or any(
-        type(name) is not str for name in observed_names
-    ):
-        raise ValueError("Windows Worker GC inventory is invalid")
-    product.assert_root_gc_authority_current()
-    with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-        if set(windows_listdir_at(root)) != set(observed_names):
-            raise ValueError("Windows Worker GC inventory changed")
-        windows_worker_history_names().require_known(observed_names)
-        if (
-            (
-                "worker-history-preparation-v1.json.stage" in observed_names
-                and not allow_preparation_stage
-            )
-            or (
-                "worker-history-checkpoint-v1.json.stage" in observed_names
-                and not allow_checkpoint_stage
-            )
-            or (
-                not allow_base_stage
-                and WINDOWS_WORKER_BASE_STAGE_NAMES.intersection(observed_names)
-            )
-        ):
-            raise ValueError("Windows Worker history preparation remains staged")
+class WindowsProductWorkerGcHistoryAuthority:
+    """Prove Windows Product Worker settlement under the caller's read locks."""
 
-        inventory = journals.inspect_inventory_under_guard(product)
-        if current_attempts(product, inventory, attempt_id=None):
-            raise ValueError("Windows Worker GC attempt is unsettled")
+    _journals: WindowsProductWorkerHistoryJournals
+    _current_attempts: _CurrentWindowsAttempts
+    _invalid_product: str
 
-        receipts = journals.receipt(
-            product.state_root / "worker-activation-receipts.jsonl",
-            scope_id=product.policy.project_scope_id,
-        ).records(directory_fd=root)
-        opt_in_decisions = journals.opt_in(
-            product.state_root / "worker-opt-in.jsonl",
-            scope_id=product.policy.project_scope_id,
-        ).history_read_only(directory_fd=root)
-        opt_in_by_digest = {
-            decision.decision_digest: decision for decision in opt_in_decisions
-        }
-        if any(
-            (decision := opt_in_by_digest.get(record.opt_in_decision_digest)) is None
-            or decision.action != "allow"
-            or decision.plugin_id != record.receipt.policy.plugin_id
-            for record in receipts
+    def __init__(self, product: WindowsLocalWheelProductSessionOwner) -> None:
+        if not is_windows_product(product, self._journals.product_id, os.name):
+            raise ValueError(self._invalid_product)
+        self._product = product
+
+    @property
+    def product_owner(self) -> WindowsLocalWheelProductSessionOwner:
+        return self._product
+
+    def require_settled(
+        self,
+        *,
+        observed_names: tuple[str, ...],
+        allow_preparation_stage: bool = False,
+        allow_checkpoint_stage: bool = False,
+        allow_base_stage: bool = False,
+    ) -> None:
+        """Verify retained attempts and the directory inventory without writing."""
+        product = self._product
+        journals = self._journals
+        if type(observed_names) is not tuple or any(
+            type(name) is not str for name in observed_names
         ):
-            raise ValueError("Windows Worker GC opt-in history is incomplete")
-        receipt_fingerprints = {record.receipt.fingerprint for record in receipts}
-        if any(
-            attempt.launch_receipt_fingerprint is not None
-            and attempt.launch_receipt_fingerprint not in receipt_fingerprints
-            for attempt in inventory
-        ):
-            raise ValueError("Windows Worker GC receipt history is incomplete")
-        if any(name.startswith("worker-activation-state") for name in observed_names):
-            journal = journals.activation(product)
-            require_windows_worker_c5_gc_history(
-                journal.load(),
-                journal.retained_attempts_read_only(),
-                inventory,
-                {
-                    record.receipt.fingerprint: (
-                        record.receipt.policy.fingerprint,
-                        record.receipt.policy.owner_selection_generation,
-                    )
-                    for record in receipts
-                },
-                {
-                    attempt.attempt_id: journals.observe_job_absence(attempt.native_job_name)
-                    for attempt in inventory
-                },
-            )
-        if set(windows_listdir_at(root)) != set(observed_names):
-            raise ValueError("Windows Worker GC inventory changed")
-    product.assert_root_gc_authority_current()
+            raise ValueError("Windows Worker GC inventory is invalid")
+        product.assert_root_gc_authority_current()
+        with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
+            if set(windows_listdir_at(root)) != set(observed_names):
+                raise ValueError("Windows Worker GC inventory changed")
+            windows_worker_history_names().require_known(observed_names)
+            if (
+                (
+                    WINDOWS_WORKER_HISTORY_PREPARATION_NAME + ".stage" in observed_names
+                    and not allow_preparation_stage
+                )
+                or (
+                    WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME + ".stage" in observed_names
+                    and not allow_checkpoint_stage
+                )
+                or (
+                    not allow_base_stage
+                    and WINDOWS_WORKER_BASE_STAGE_NAMES.intersection(observed_names)
+                )
+            ):
+                raise ValueError("Windows Worker history preparation remains staged")
+
+            inventory = journals.inspect_inventory_under_guard(product)
+            if self._current_attempts(product, inventory, attempt_id=None):
+                raise ValueError("Windows Worker GC attempt is unsettled")
+
+            receipts = journals.receipt_journal(product).records(directory_fd=root)
+            opt_in_decisions = journals.opt_in_journal(product).history_read_only(directory_fd=root)
+            opt_in_by_digest = {
+                decision.decision_digest: decision for decision in opt_in_decisions
+            }
+            if any(
+                (decision := opt_in_by_digest.get(record.opt_in_decision_digest)) is None
+                or decision.action != "allow"
+                or decision.plugin_id != record.receipt.policy.plugin_id
+                for record in receipts
+            ):
+                raise ValueError("Windows Worker GC opt-in history is incomplete")
+            receipt_fingerprints = {record.receipt.fingerprint for record in receipts}
+            if any(
+                attempt.launch_receipt_fingerprint is not None
+                and attempt.launch_receipt_fingerprint not in receipt_fingerprints
+                for attempt in inventory
+            ):
+                raise ValueError("Windows Worker GC receipt history is incomplete")
+            if any(name.startswith("worker-activation-state") for name in observed_names):
+                journal = journals.activation(product)
+                require_windows_worker_c5_gc_history(
+                    journal.load(),
+                    journal.retained_attempts_read_only(),
+                    inventory,
+                    {
+                        record.receipt.fingerprint: (
+                            record.receipt.policy.fingerprint,
+                            record.receipt.policy.owner_selection_generation,
+                        )
+                        for record in receipts
+                    },
+                    {
+                        attempt.attempt_id: journals.observe_job_absence(attempt.native_job_name)
+                        for attempt in inventory
+                    },
+                )
+            if set(windows_listdir_at(root)) != set(observed_names):
+                raise ValueError("Windows Worker GC inventory changed")
+        product.assert_root_gc_authority_current()
 
 
 def capture_windows_product_worker_offline_recovery_under_guard(
@@ -543,14 +569,8 @@ def capture_windows_product_worker_offline_recovery_under_guard(
     attempts = inspect_inventory(product, native_attempts=native_provisioning_attempts)
     launch_intents = inspect_intents(product)
     with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-        opt_in_decisions = journals.opt_in(
-            product.state_root / "worker-opt-in.jsonl",
-            scope_id=product.policy.project_scope_id,
-        ).history_read_only(directory_fd=root)
-        receipt_records = journals.receipt(
-            product.state_root / "worker-activation-receipts.jsonl",
-            scope_id=product.policy.project_scope_id,
-        ).records(directory_fd=root)
+        opt_in_decisions = journals.opt_in_journal(product).history_read_only(directory_fd=root)
+        receipt_records = journals.receipt_journal(product).records(directory_fd=root)
     supervisor_records = journals.supervisor(product).inspect_records()
     activation_journal = journals.activation(product)
     activation_owner_present, activation_state_records = (
@@ -610,10 +630,7 @@ def read_windows_product_worker_attempt_references_under_guard(
     product.assert_root_gc_authority_current()
     attempts = inspect_inventory(product)
     with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-        receipts = journals.receipt(
-            product.state_root / "worker-activation-receipts.jsonl",
-            scope_id=product.policy.project_scope_id,
-        ).records(directory_fd=root)
+        receipts = journals.receipt_journal(product).records(directory_fd=root)
     references = project_windows_worker_attempt_references(
         attempts,
         receipts,

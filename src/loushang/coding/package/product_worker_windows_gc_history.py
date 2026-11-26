@@ -7,14 +7,8 @@ proof; unknown, partial, or changed history fails closed.
 
 from __future__ import annotations
 
-import os
-
 from loushang.harness.package_product._windows_worker_recovery import (
-    require_windows_product_worker_settled_history,
-)
-from loushang.harness.package_product._worker_windows_attempt import is_windows_product
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
+    WindowsProductWorkerGcHistoryAuthority,
 )
 from loushang.harness.worker.history._windows_sources import (
     WindowsHistoryNames as WindowsHistoryNames,
@@ -26,41 +20,12 @@ from .product_worker_windows_recovery_inventory import (
 )
 
 
-class CodingWindowsWorkerGcHistoryAuthority:
+class CodingWindowsWorkerGcHistoryAuthority(WindowsProductWorkerGcHistoryAuthority):
     """Read-only Coding proof consumed by the Product Package GC owner."""
 
-    def __init__(self, product: WindowsLocalWheelProductSessionOwner) -> None:
-        if not is_windows_product(product, "coding", os.name):
-            raise ValueError("Coding Windows Worker GC requires its Product owner")
-        self._product = product
-
-    @property
-    def product_owner(self) -> WindowsLocalWheelProductSessionOwner:
-        return self._product
-
-    def require_settled(
-        self,
-        *,
-        observed_names: tuple[str, ...],
-        allow_preparation_stage: bool = False,
-        allow_checkpoint_stage: bool = False,
-        allow_base_stage: bool = False,
-    ) -> None:
-        """Verify every retained attempt without mutating Worker or Package state.
-
-        The caller holds runtime quiescence and the Product GC guard. Names are
-        compared before and after the owner reads to catch a changed inventory.
-        """
-
-        return require_windows_product_worker_settled_history(
-            self._product,
-            journals=_HISTORY_INVENTORY,
-            current_attempts=_current_after_verified_retirements_under_gc_guard,
-            observed_names=observed_names,
-            allow_preparation_stage=allow_preparation_stage,
-            allow_checkpoint_stage=allow_checkpoint_stage,
-            allow_base_stage=allow_base_stage,
-        )
+    _journals = _HISTORY_INVENTORY
+    _current_attempts = staticmethod(_current_after_verified_retirements_under_gc_guard)
+    _invalid_product = "Coding Windows Worker GC requires its Product owner"
 
 
 __all__ = ["CodingWindowsWorkerGcHistoryAuthority"]

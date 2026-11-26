@@ -34,6 +34,8 @@ from loushang.harness.worker.history._windows_semantic_contracts import (
 )
 from loushang.harness.worker.history._windows_sources import (
     WINDOWS_WORKER_BASE_FILES,
+    WINDOWS_WORKER_HISTORY_CHECKPOINT_MAX_BYTES,
+    WINDOWS_WORKER_HISTORY_PREPARATION_MAX_BYTES,
     _WindowsHistorySourceSnapshotMethods,
 )
 
@@ -124,6 +126,7 @@ def _source_snapshot_schema(
 class _WindowsHistoryPreparationMethods(_BaseWireMethods):
     __slots__ = ()
     _wire_label = "Windows Worker history preparation"
+    _wire_max_bytes = WINDOWS_WORKER_HISTORY_PREPARATION_MAX_BYTES
     _wire_lists = ()
     _wire_invalid_bytes = _wire_invalid_fields = _wire_invalid_encoding = "is invalid"
     _wire_errors = (TypeError, UnicodeError, ValueError)
@@ -198,6 +201,7 @@ class _WindowsHistoryPreparationMethods(_BaseWireMethods):
 class _WindowsHistoryCheckpointMethods(_BaseWireMethods):
     __slots__ = ()
     _wire_label = "Windows Worker history checkpoint"
+    _wire_max_bytes = WINDOWS_WORKER_HISTORY_CHECKPOINT_MAX_BYTES
     _wire_lists = ()
     _wire_invalid_bytes = _wire_invalid_fields = _wire_invalid_encoding = "is invalid"
     _wire_errors = (TypeError, UnicodeError, ValueError)

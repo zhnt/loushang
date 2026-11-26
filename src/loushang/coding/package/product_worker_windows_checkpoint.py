@@ -17,9 +17,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.worker.history._windows_checkpoint import (
     _WindowsHistoryCheckpointMethods,
 )
-from loushang.harness.worker.history._windows_sources import (
-    WINDOWS_WORKER_HISTORY_CHECKPOINT_MAX_BYTES,
-)
 
 from .product_backup_types import observe_coding_worker_backup_references_under_gc_guard
 from .product_worker_native_approval import CodingWorkerNativeApprovalDecisionV1
@@ -41,8 +38,6 @@ from .product_worker_windows_package_references import (
     CodingWindowsWorkerPackageReferenceReviewV1,
 )
 
-_MAX_BYTES = WINDOWS_WORKER_HISTORY_CHECKPOINT_MAX_BYTES
-
 
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerHistoryCheckpointV1(_WindowsHistoryCheckpointMethods):
@@ -53,10 +48,6 @@ class CodingWindowsWorkerHistoryCheckpointV1(_WindowsHistoryCheckpointMethods):
     _package_reference_type = CodingWindowsWorkerPackageReferenceReviewV1
     _native_approval_type = CodingWorkerNativeApprovalDecisionV1
     _backup_topology_prefix = "coding-product-backup-types:"
-
-    @classmethod
-    def _wire_maximum(cls) -> int:
-        return _MAX_BYTES
 
     source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
     preparation_digest: str
