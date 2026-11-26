@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Protocol, Self, TypeVar
@@ -27,6 +28,13 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
     decode_nullable,
 )
 
+from ._private_data_records import (
+    PRIVATE_DATA_INSTALLATION_KEY_FIELD,
+    PrivateDataRecordWire,
+    _valid_digest,
+    _valid_identity,
+    private_data_identity_digest,
+)
 from .private_data_restore_journal import (
     PrivateDataRestoreConfirmation,
     PrivateDataRestoreEvent,
@@ -37,28 +45,182 @@ if TYPE_CHECKING:
     from .private_data_deletion import PrivateDataDeletionTarget
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class ExpiryPlan(PrivateDataRecordWire):
+    __slots__ = ()
+    _label: ClassVar[str]
+    _plugin_id: ClassVar[str]
+    _backup_receipt_prefix: ClassVar[str]
+    _restore_confirmation_prefix: ClassVar[str]
+    _fingerprint_domain: ClassVar[bytes]
 
-class ExpiryPlan(Protocol):
+    installation_key: PluginInstallationKeyV1
+    backup_id: str
+    backup_receipt_id: str
+    source_target_id: str
+    confirmation_id: str
+    restore_completion_digest: str
+    restored_target_id: str
+    desired_inventory_revision: int
+    archive_root_identity: tuple[int, int, int, int, int]
+    archive_target_id: str
+    plan_version: int = 1
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.installation_key, PluginInstallationKeyV1)
+            or self.installation_key.plugin_id != self._plugin_id
+            or not _valid_digest(self.backup_id)
+            or self.backup_receipt_id != self._backup_receipt_prefix + self.backup_id
+            or not _has_prefix(self.source_target_id, "present:")
+            or not _has_prefix(self.confirmation_id, self._restore_confirmation_prefix)
+            or not _valid_digest(self.restore_completion_digest)
+            or not _has_prefix(self.restored_target_id, "present:")
+            or type(self.desired_inventory_revision) is not int
+            or self.desired_inventory_revision < 0
+            or not _valid_identity(self.archive_root_identity)
+            or not _has_prefix(self.archive_target_id, "present:")
+            or self.plan_version != 1
+        ):
+            raise ValueError(f"{self._label} backup expiry plan is invalid")
+
     @property
-    def installation_key(self) -> PluginInstallationKeyV1: ...
-    @property
-    def backup_id(self) -> str: ...
-    @property
-    def source_target_id(self) -> str: ...
-    @property
-    def desired_inventory_revision(self) -> int: ...
-    @property
-    def fingerprint(self) -> str: ...
-    @property
-    def confirmation_id(self) -> str: ...
-    @property
-    def restore_completion_digest(self) -> str: ...
-    @property
-    def restored_target_id(self) -> str: ...
-    @property
-    def archive_root_identity(self) -> tuple[int, int, int, int, int]: ...
-    @property
-    def archive_target_id(self) -> str: ...
+    def fingerprint(self) -> str:
+        return private_data_identity_digest(self._fingerprint_domain, self.to_dict())
+
+    @classmethod
+    def _bind_expiry_plan_schema(cls) -> RecordSchema:
+        return cls._bind_wire_schema(
+            PRIVATE_DATA_INSTALLATION_KEY_FIELD,
+            RecordField("archive_root_identity", decoder=tuple, encoder=list),
+        )
+
+    @classmethod
+    def from_dict(cls, value: object) -> Self:
+        document = cls._wire_document(value)
+        if type(document["archiveRootIdentity"]) is not list:
+            raise ValueError(f"{cls._label} backup expiry identity is invalid")
+        return cls._wire_schema.decode(cls, document)
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class PrivateDataBackupExpiryConfirmationWire(PrivateDataRecordWire):
+    __slots__ = ()
+    _label: ClassVar[str]
+    _confirmation_prefix: ClassVar[str]
+    _confirmation_domain: ClassVar[bytes]
+
+    plan_fingerprint: str
+    actor_id: str
+    policy_revision: str
+    confirmation_id: str
+    confirmation_version: int = 1
+
+    def __post_init__(self) -> None:
+        if (
+            not _valid_digest(self.plan_fingerprint)
+            or not _expiry_label(self.actor_id)
+            or not _expiry_label(self.policy_revision)
+            or self.confirmation_id
+            != self._confirmation_id(
+                self.plan_fingerprint, self.actor_id, self.policy_revision
+            )
+            or self.confirmation_version != 1
+        ):
+            raise ValueError(f"{self._label} backup expiry confirmation is invalid")
+
+    @classmethod
+    def _confirmation_id(cls, plan_fingerprint: str, actor_id: str, policy: str) -> str:
+        return cls._confirmation_prefix + private_data_identity_digest(
+            cls._confirmation_domain,
+            {
+                "actorId": actor_id,
+                "planFingerprint": plan_fingerprint,
+                "policyRevision": policy,
+            },
+        )
+
+    @classmethod
+    def create(cls, plan: ExpiryPlan, *, actor_id: str, policy_revision: str) -> Self:
+        create: Callable[..., Self] = cls
+        return create(
+            plan_fingerprint=plan.fingerprint,
+            actor_id=actor_id,
+            policy_revision=policy_revision,
+            confirmation_id=cls._confirmation_id(
+                plan.fingerprint, actor_id, policy_revision
+            ),
+        )
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class PrivateDataBackupExpiryReceiptWire(PrivateDataRecordWire):
+    __slots__ = ()
+    _label: ClassVar[str]
+    _plugin_id: ClassVar[str]
+    _confirmation_prefix: ClassVar[str]
+    _receipt_prefix: ClassVar[str]
+    _receipt_domain: ClassVar[bytes]
+
+    installation_key: PluginInstallationKeyV1
+    backup_id: str
+    plan_fingerprint: str
+    confirmation_id: str
+    receipt_id: str
+    receipt_version: int = 1
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.installation_key, PluginInstallationKeyV1)
+            or self.installation_key.plugin_id != self._plugin_id
+            or not _valid_digest(self.backup_id)
+            or not _valid_digest(self.plan_fingerprint)
+            or not _has_prefix(self.confirmation_id, self._confirmation_prefix)
+            or self.receipt_id
+            != self._receipt_id(self.plan_fingerprint, self.confirmation_id)
+            or self.receipt_version != 1
+        ):
+            raise ValueError(f"{self._label} backup expiry receipt is invalid")
+
+    @classmethod
+    def _receipt_id(cls, plan_fingerprint: str, confirmation_id: str) -> str:
+        return cls._receipt_prefix + expiry_confirmation_digest(
+            cls._receipt_domain, confirmation_id, plan_fingerprint
+        )
+
+    @classmethod
+    def create(
+        cls, plan: ExpiryPlan, confirmation: PrivateDataBackupExpiryConfirmationWire
+    ) -> Self:
+        create: Callable[..., Self] = cls
+        return create(
+            installation_key=plan.installation_key,
+            backup_id=plan.backup_id,
+            plan_fingerprint=plan.fingerprint,
+            confirmation_id=confirmation.confirmation_id,
+            receipt_id=cls._receipt_id(plan.fingerprint, confirmation.confirmation_id),
+        )
+
+
+def expiry_confirmation_digest(
+    domain: bytes, confirmation_id: str, plan_fingerprint: str
+) -> str:
+    return private_data_identity_digest(
+        domain, {"confirmationId": confirmation_id, "planFingerprint": plan_fingerprint}
+    )
+
+
+def _has_prefix(value: object, prefix: str) -> bool:
+    return isinstance(value, str) and value.startswith(prefix)
+
+
+def _expiry_label(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and 0 < len(value) <= 128
+        and value.strip() == value
+        and all(character.isprintable() for character in value)
+    )
 
 
 class ExpiryHistoryEvent(Protocol):
@@ -85,33 +247,6 @@ class _ExpiryWireRecord(Protocol):
     def to_dict(self) -> dict[str, object]: ...
 
 
-def expiry_event_schema(
-    event_type: type[ExpiryHistoryEvent],
-    *,
-    plan: type[_ExpiryWireRecord],
-    confirmation: type[_ExpiryWireRecord],
-    archive: type[_ExpiryWireRecord],
-    receipt: type[_ExpiryWireRecord],
-) -> RecordSchema:
-    """Use the same nested record fields for both native expiry journals."""
-    return RecordSchema.for_dataclass(
-        event_type,
-        lambda value: value,
-        RecordField("plan", decoder=plan.from_dict, encoder=plan.to_dict),
-        RecordField(
-            "confirmation", decoder=confirmation.from_dict, encoder=confirmation.to_dict
-        ),
-        RecordField(
-            "archive", decoder=partial(decode_nullable, decoder=archive.from_dict),
-            encoder=_encode_optional,
-        ),
-        RecordField(
-            "receipt", decoder=partial(decode_nullable, decoder=receipt.from_dict),
-            encoder=_encode_optional,
-        ),
-    )
-
-
 def _encode_optional(value: _ExpiryWireRecord | None) -> dict[str, object] | None:
     return None if value is None else value.to_dict()
 
@@ -126,6 +261,10 @@ class _ArchiveReference(Protocol):
     def root_identity(self) -> tuple[int, int, int, int, int] | None: ...
     @property
     def target_id(self) -> str: ...
+
+
+class _ExpiryArchiveWire(_ArchiveReference, _ExpiryWireRecord, Protocol):
+    pass
 
 
 _PlanT = TypeVar("_PlanT", bound=ExpiryPlan)
@@ -181,48 +320,80 @@ def matches_expiry_archive(archive: _ArchiveReference, plan: ExpiryPlan) -> bool
     )
 
 
-def validate_expiry_event(
-    event: ExpiryHistoryEvent,
-    *,
-    plan_type: type[_PlanT],
-    confirmation_type: type[_RecordConfirmationT],
-    archive_type: type[_ArchiveReference],
-    receipt_for: Callable[[_PlanT, _RecordConfirmationT], object],
-    label: str,
-    unstarted_effects_error: str,
-    unfinished_receipt_error: str,
-    receipt_type: type | None = None,
-) -> None:
-    if (
-        type(event.revision) is not int
-        or event.revision < 1
-        or event.phase not in {"confirmed", "started", "renamed", "completed"}
-    ):
-        raise ValueError(f"{label} backup expiry event is invalid")
-    plan, confirmation = event.plan, event.confirmation
-    if (
-        not isinstance(plan, plan_type)
-        or not isinstance(confirmation, confirmation_type)
-        or confirmation.plan_fingerprint != plan.fingerprint
-        or event.record_version != 1
-    ):
-        raise ValueError(f"{label} backup expiry event is invalid")
-    archive, receipt = event.archive, event.receipt
-    if event.phase == "confirmed":
-        if archive is not None or receipt is not None:
-            raise ValueError(unstarted_effects_error)
-        return
-    if not isinstance(archive, archive_type) or not matches_expiry_archive(
-        archive, plan
-    ):
-        raise ValueError(f"{label} backup expiry archive changed")
-    if event.phase == "completed":
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class PrivateDataBackupExpiryEventWire(PrivateDataRecordWire):
+    __slots__ = ()
+    _label: ClassVar[str]
+    _plan_type: ClassVar[type[ExpiryPlan]]
+    _confirmation_type: ClassVar[type[PrivateDataBackupExpiryConfirmationWire]]
+    _archive_type: ClassVar[type[_ExpiryArchiveWire]]
+    _receipt_type: ClassVar[type[PrivateDataBackupExpiryReceiptWire]]
+    _unstarted_effects_error: ClassVar[str]
+    _unfinished_receipt_error: ClassVar[str]
+    _require_receipt_type: ClassVar[bool] = False
+
+    revision: int
+    phase: Literal["confirmed", "started", "renamed", "completed"]
+    plan: ExpiryPlan
+    confirmation: PrivateDataBackupExpiryConfirmationWire
+    archive: _ExpiryArchiveWire | None = None
+    receipt: PrivateDataBackupExpiryReceiptWire | None = None
+    record_version: int = 1
+
+    def __post_init__(self) -> None:
         if (
-            receipt_type is not None and not isinstance(receipt, receipt_type)
-        ) or receipt != receipt_for(plan, confirmation):
-            raise ValueError(f"{label} backup expiry receipt changed")
-    elif receipt is not None:
-        raise ValueError(unfinished_receipt_error)
+            type(self.revision) is not int
+            or self.revision < 1
+            or self.phase not in {"confirmed", "started", "renamed", "completed"}
+        ):
+            raise ValueError(f"{self._label} backup expiry event is invalid")
+        plan, confirmation = self.plan, self.confirmation
+        if (
+            not isinstance(plan, self._plan_type)
+            or not isinstance(confirmation, self._confirmation_type)
+            or confirmation.plan_fingerprint != plan.fingerprint
+            or self.record_version != 1
+        ):
+            raise ValueError(f"{self._label} backup expiry event is invalid")
+        archive, receipt = self.archive, self.receipt
+        if self.phase == "confirmed":
+            if archive is not None or receipt is not None:
+                raise ValueError(self._unstarted_effects_error)
+            return
+        if not isinstance(archive, self._archive_type) or not matches_expiry_archive(
+            archive, plan
+        ):
+            raise ValueError(f"{self._label} backup expiry archive changed")
+        if self.phase == "completed":
+            if (
+                self._require_receipt_type
+                and not isinstance(receipt, self._receipt_type)
+            ) or receipt != self._receipt_type.create(plan, confirmation):
+                raise ValueError(f"{self._label} backup expiry receipt changed")
+        elif receipt is not None:
+            raise ValueError(self._unfinished_receipt_error)
+
+    @classmethod
+    def _bind_expiry_event_schema(cls) -> RecordSchema:
+        plan, confirmation = cls._plan_type, cls._confirmation_type
+        return cls._bind_wire_schema(
+            RecordField("plan", decoder=plan.from_dict, encoder=plan.to_dict),
+            RecordField(
+                "confirmation",
+                decoder=confirmation.from_dict,
+                encoder=confirmation.to_dict,
+            ),
+            RecordField(
+                "archive",
+                decoder=partial(decode_nullable, decoder=cls._archive_type.from_dict),
+                encoder=_encode_optional,
+            ),
+            RecordField(
+                "receipt",
+                decoder=partial(decode_nullable, decoder=cls._receipt_type.from_dict),
+                encoder=_encode_optional,
+            ),
+        )
 
 
 def require_expiry_restore_history(

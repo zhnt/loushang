@@ -7,9 +7,10 @@ Native receipt/tree/ACL operations reuse their original owners; no new store.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Callable
 from contextlib import AbstractContextManager
-from dataclasses import Field, replace
+from dataclasses import Field, dataclass, replace
 from pathlib import Path
 from re import Pattern
 from typing import ClassVar, Generic, Literal, Protocol, Self, TypeVar
@@ -28,6 +29,10 @@ from loushang.harness.resources.packages._private_tree_windows import (
 from loushang.harness.resources.packages._tree_observation import (
     logical_tree_members,
     metadata_identity,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    RecordField,
+    RecordSchema,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
@@ -50,6 +55,7 @@ from ._private_data_deletion_windows import (
     require_windows_private_data_removal,
 )
 from ._private_data_expiry import ExpiryPlan, plan_verified_backup_expiry
+from ._private_data_records import PrivateDataRecordWire, _valid_identity
 from .ledger import PluginDesiredStateLedger
 from .private_data_backup import PrivateDataRestorePlan, R
 from .private_data_deletion import (
@@ -88,67 +94,71 @@ class _RestorePlan(PrivateDataRestorePlan, Protocol):
     def fingerprint(self) -> str: ...
 
 
-class _RestoreEvent(PrivateDataRestoreEvent, Protocol):
-    def to_dict(self) -> dict[str, object]: ...
-    @classmethod
-    def from_dict(cls, value: object) -> Self: ...
+_PUBLICATION_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 
 
-class _RestoreConfirmation(PrivateDataRestoreConfirmation, Protocol):
-    def to_dict(self) -> dict[str, object]: ...
-    @classmethod
-    def from_dict(cls, value: object) -> Self: ...
-    @classmethod
-    def create(
-        cls,
-        *,
-        revision: int,
-        installation_key: PluginInstallationKeyV1,
-        backup_id: str,
-        deletion_receipt_id: str,
-        restore_id: str,
-        restore_completion_digest: str,
-        restored_target_id: str,
-    ) -> Self: ...
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class WindowsRestorePublication(PrivateDataRecordWire):
+    __slots__ = ()
+    _label: ClassVar[str]
+    _restore_id_pattern: ClassVar[Pattern[str]]
+    _stage_prefix: ClassVar[str]
+    _stage_suffix: ClassVar[str]
 
+    restore_id: str
+    started_digest: str
+    plan_fingerprint: str
+    desired_inventory_revision: int
+    generation_number: int
+    stage_identity: tuple[int, int, int, int, int]
+    parent_identity: tuple[int, int]
 
-class _RestorePublication(Protocol):
-    def __init__(
-        self,
-        restore_id: str,
-        started_digest: str,
-        plan_fingerprint: str,
-        desired_inventory_revision: int,
-        generation_number: int,
-        stage_identity: tuple[int, int, int, int, int],
-        parent_identity: tuple[int, int],
-    ) -> None: ...
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.restore_id, str)
+            or not self._restore_id_pattern.fullmatch(self.restore_id)
+            or not isinstance(self.started_digest, str)
+            or not _PUBLICATION_DIGEST.fullmatch(self.started_digest)
+            or not isinstance(self.plan_fingerprint, str)
+            or not _PUBLICATION_DIGEST.fullmatch(self.plan_fingerprint)
+            or type(self.desired_inventory_revision) is not int
+            or self.desired_inventory_revision < 0
+            or type(self.generation_number) is not int
+            or not 2 <= self.generation_number <= 4097
+            or not _valid_identity(self.stage_identity)
+            or not _valid_identity(self.parent_identity, length=2)
+        ):
+            raise ValueError(f"{self._label} restore publication is invalid")
+
     @property
-    def restore_id(self) -> str: ...
-    @property
-    def started_digest(self) -> str: ...
-    @property
-    def plan_fingerprint(self) -> str: ...
-    @property
-    def desired_inventory_revision(self) -> int: ...
-    @property
-    def generation_number(self) -> int: ...
-    @property
-    def stage_identity(self) -> tuple[int, int, int, int, int]: ...
-    @property
-    def parent_identity(self) -> tuple[int, int]: ...
-    def to_dict(self) -> dict[str, object]: ...
+    def stage_name(self) -> str:
+        return (
+            self._stage_prefix + self.restore_id.split(":", 1)[1] + self._stage_suffix
+        )
+
     @classmethod
-    def from_dict(cls, value: object) -> Self: ...
-    @property
-    def stage_name(self) -> str: ...
+    def from_dict(cls, value: object) -> Self:
+        document = cls._wire_document(value)
+        if (
+            type(document["parentIdentity"]) is not list
+            or type(document["stageIdentity"]) is not list
+        ):
+            raise ValueError(f"{cls._label} restore publication identity changed")
+        return cls._wire_schema.decode(cls, document)
+
+    @classmethod
+    def _bind_publication_schema(cls) -> RecordSchema:
+        return cls._bind_wire_schema(
+            RecordField("stage_identity", decoder=tuple, encoder=list),
+            RecordField("parent_identity", decoder=tuple, encoder=list),
+        )
 
 
 _PlanT = TypeVar("_PlanT", bound=_RestorePlan)
-_EventT = TypeVar("_EventT", bound=_RestoreEvent)
-_ConfirmationT = TypeVar("_ConfirmationT", bound=_RestoreConfirmation)
+_EventT = TypeVar("_EventT", bound=PrivateDataRestoreEvent)
+_ConfirmationT = TypeVar("_ConfirmationT", bound=PrivateDataRestoreConfirmation)
 _SourceT = TypeVar("_SourceT", bound=PrivateDataDeletionTarget)
-_PublicationT = TypeVar("_PublicationT", bound=_RestorePublication)
+_PublicationT = TypeVar("_PublicationT", bound=WindowsRestorePublication)
 
 
 def preview_windows_restore(
@@ -402,7 +412,8 @@ class WindowsPrivateRestoreTransaction(
             pass
         else:
             raise ValueError(f"{self._label} restore root is already present")
-        publication = self._publication_type(
+        make_publication: Callable[..., _PublicationT] = self._publication_type
+        publication = make_publication(
             restore_id=started.restore_id,
             started_digest=started.record_digest,
             plan_fingerprint=plan.fingerprint,

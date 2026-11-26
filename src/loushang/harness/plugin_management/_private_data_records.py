@@ -62,6 +62,44 @@ def private_data_identity_digest(domain: bytes, facts: Mapping[str, object]) -> 
     return sha256(domain + canonical_json_bytes(facts)).hexdigest()
 
 
+def _matches_restore_source(
+    key: object, backup_id: object, deletion_receipt_id: object, *, plugin_id: str
+) -> bool:
+    return (
+        isinstance(key, PluginInstallationKeyV1)
+        and key.plugin_id == plugin_id
+        and _valid_digest(backup_id)
+        and isinstance(deletion_receipt_id, str)
+        and bool(deletion_receipt_id)
+    )
+
+
+def private_data_restore_id(
+    key: PluginInstallationKeyV1,
+    backup_id: str,
+    deletion_receipt_id: str,
+    *,
+    prefix: str,
+    domain: bytes,
+    label: str,
+) -> str:
+    if (
+        not isinstance(key, PluginInstallationKeyV1)
+        or not _valid_digest(backup_id)
+        or not isinstance(deletion_receipt_id, str)
+        or not deletion_receipt_id
+    ):
+        raise ValueError(f"{label} restore identity is invalid")
+    return prefix + private_data_identity_digest(
+        domain,
+        {
+            "backupId": backup_id,
+            "deletionReceiptId": deletion_receipt_id,
+            "installationKey": key.to_dict(),
+        },
+    )
+
+
 class PrivateDataRecordWire:
     """Encode and admit an exact conventional private-data record envelope."""
 
@@ -88,12 +126,65 @@ class PrivateDataRecordWire:
         return cls._wire_schema.decode(cls, cls._wire_document(value))
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class PrivateDataRestorePlanWire(PrivateDataRecordWire):
+    __slots__ = ()
+    _label: ClassVar[str]
+    _plugin_id: ClassVar[str]
+    _fingerprint_domain: ClassVar[bytes]
+
+    installation_key: PluginInstallationKeyV1
+    backup_id: str
+    deletion_receipt_id: str
+    source_target_id: str
+    desired_inventory_revision: int
+    target_state: Literal["absent", "same_bytes"]
+    plan_version: int = 1
+
+    def __post_init__(self) -> None:
+        if (
+            not _matches_restore_source(
+                self.installation_key,
+                self.backup_id,
+                self.deletion_receipt_id,
+                plugin_id=self._plugin_id,
+            )
+            or not isinstance(self.source_target_id, str)
+            or not self.source_target_id.startswith("present:")
+            or type(self.desired_inventory_revision) is not int
+            or self.desired_inventory_revision < 0
+            or self.target_state not in {"absent", "same_bytes"}
+            or self.plan_version != 1
+        ):
+            raise ValueError(f"{self._label} restore plan is invalid")
+
+    @property
+    def fingerprint(self) -> str:
+        return private_data_identity_digest(self._fingerprint_domain, self.to_dict())
+
+
 class PrivateDataRestoreRecordWire(PrivateDataRecordWire):
     """Seal restore evidence with the same fields used to decode its history."""
 
     __slots__ = ()
     _unsigned_order: ClassVar[tuple[str, ...]]
+    _label: ClassVar[str]
+    _restore_id_prefix: ClassVar[str]
+    _restore_id_domain: ClassVar[bytes]
     record_digest: str
+
+    @classmethod
+    def _restore_id_for(
+        cls, key: PluginInstallationKeyV1, backup_id: str, deletion_receipt_id: str
+    ) -> str:
+        return private_data_restore_id(
+            key,
+            backup_id,
+            deletion_receipt_id,
+            prefix=cls._restore_id_prefix,
+            domain=cls._restore_id_domain,
+            label=cls._label,
+        )
 
     @classmethod
     def _bind_restore_wire_schema(cls) -> RecordSchema:
@@ -335,10 +426,10 @@ class WindowsPrivateArchiveSnapshotRecord(Generic[M]):
         )
 
 
-def _valid_identity(value: object) -> bool:
+def _valid_identity(value: object, *, length: int = 5) -> bool:
     return (
         type(value) is tuple
-        and len(value) == 5
+        and len(value) == length
         and all(type(item) is int and item >= 0 for item in value)
     )
 

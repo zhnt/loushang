@@ -22,11 +22,9 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.plugin_management._private_data_deletion_windows import (
     read_windows_deletion_history,
 )
-from loushang.harness.plugin_management._private_data_records import (
-    PrivateDataRecordWire,
-)
 from loushang.harness.plugin_management._private_data_restore_windows import (
     WindowsPrivateRestoreTransaction,
+    WindowsRestorePublication,
 )
 from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
@@ -35,9 +33,6 @@ from loushang.harness.resources.packages._private_receipts_windows import (
 )
 from loushang.harness.resources.packages._private_tree_windows import (
     PrivateWindowsTreeIO,
-)
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    RecordField,
 )
 
 from .installation_private_data import (
@@ -77,59 +72,15 @@ _CONFIRM_MAX_BYTES = 16 * 1024
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWindowsArchRestorePublicationV1(PrivateDataRecordWire):
-    restore_id: str
-    started_digest: str
-    plan_fingerprint: str
-    desired_inventory_revision: int
-    generation_number: int
-    stage_identity: tuple[int, int, int, int, int]
-    parent_identity: tuple[int, int]
-
-    def __post_init__(self) -> None:
-        if (
-            not isinstance(self.restore_id, str)
-            or not re.fullmatch(r"arch-restore:[0-9a-f]{64}", self.restore_id)
-            or not isinstance(self.started_digest, str)
-            or not re.fullmatch(r"[0-9a-f]{64}", self.started_digest)
-            or not isinstance(self.plan_fingerprint, str)
-            or not re.fullmatch(r"[0-9a-f]{64}", self.plan_fingerprint)
-            or type(self.desired_inventory_revision) is not int
-            or self.desired_inventory_revision < 0
-            or type(self.generation_number) is not int
-            or not 2 <= self.generation_number <= 4097
-            or type(self.stage_identity) is not tuple
-            or len(self.stage_identity) != 5
-            or any(type(value) is not int or value < 0 for value in self.stage_identity)
-            or type(self.parent_identity) is not tuple
-            or len(self.parent_identity) != 2
-            or any(
-                type(value) is not int or value < 0 for value in self.parent_identity
-            )
-        ):
-            raise ValueError("Windows Coding Arch restore publication is invalid")
-
-    @property
-    def stage_name(self) -> str:
-        return ".arch-restore-" + self.restore_id.split(":", 1)[1] + ".staging"
-
+class CodingWindowsArchRestorePublicationV1(WindowsRestorePublication):
+    _label = "Windows Coding Arch"
+    _restore_id_pattern = re.compile(r"arch-restore:[0-9a-f]{64}")
+    _stage_prefix = ".arch-restore-"
+    _stage_suffix = ".staging"
     _invalid_fields = "Windows Coding Arch restore publication fields changed"
 
-    @classmethod
-    def from_dict(cls, value: object) -> CodingWindowsArchRestorePublicationV1:
-        document = cls._wire_document(value)
-        if (
-            type(document["parentIdentity"]) is not list
-            or type(document["stageIdentity"]) is not list
-        ):
-            raise ValueError("Windows Coding Arch restore publication identity changed")
-        return cls._wire_schema.decode(cls, document)
 
-
-_PUBLICATION_SCHEMA = CodingWindowsArchRestorePublicationV1._bind_wire_schema(
-    RecordField("stage_identity", decoder=tuple, encoder=list),
-    RecordField("parent_identity", decoder=tuple, encoder=list),
-)
+_PUBLICATION_SCHEMA = CodingWindowsArchRestorePublicationV1._bind_publication_schema()
 
 
 @dataclass(frozen=True, slots=True)

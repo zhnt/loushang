@@ -11,7 +11,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import ClassVar, Literal
+from typing import ClassVar
+from typing import Literal as Literal
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
@@ -23,14 +24,10 @@ from loushang.harness.plugin_management._private_data_backup_windows import (
     WindowsArchiveExpiryIO,
 )
 from loushang.harness.plugin_management._private_data_expiry import (
-    expiry_event_schema,
-    validate_expiry_event,
+    PrivateDataBackupExpiryEventWire,
 )
 from loushang.harness.plugin_management._private_data_expiry_windows import (
     WindowsPrivateExpiryTransaction,
-)
-from loushang.harness.plugin_management._private_data_records import (
-    PrivateDataRecordWire,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._private_receipts_windows import (
@@ -73,38 +70,23 @@ _MAX_EVENT_BYTES = 16 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWindowsArchBackupExpiryEventV1(PrivateDataRecordWire):
-    revision: int
-    phase: Literal["confirmed", "started", "renamed", "completed"]
+class CodingWindowsArchBackupExpiryEventV1(PrivateDataBackupExpiryEventWire):
     plan: CodingArchPrivateDataBackupExpiryPlanV1
     confirmation: CodingArchPrivateDataBackupExpiryConfirmationV1
     archive: CodingWindowsArchBackupArchiveSnapshotV1 | None = None
     receipt: CodingArchPrivateDataBackupExpiryReceiptV1 | None = None
-    record_version: int = 1
 
-    def __post_init__(self) -> None:
-        validate_expiry_event(
-            self,
-            plan_type=CodingArchPrivateDataBackupExpiryPlanV1,
-            confirmation_type=CodingArchPrivateDataBackupExpiryConfirmationV1,
-            archive_type=CodingWindowsArchBackupArchiveSnapshotV1,
-            receipt_for=CodingArchPrivateDataBackupExpiryReceiptV1.create,
-            label="Windows Coding Arch",
-            unstarted_effects_error="Unstarted Windows Coding Arch backup expiry has effects",
-            unfinished_receipt_error="Unfinished Windows Coding Arch backup expiry has receipt",
-        )
-
+    _label = "Windows Coding Arch"
+    _plan_type = CodingArchPrivateDataBackupExpiryPlanV1
+    _confirmation_type = CodingArchPrivateDataBackupExpiryConfirmationV1
+    _archive_type = CodingWindowsArchBackupArchiveSnapshotV1
+    _receipt_type = CodingArchPrivateDataBackupExpiryReceiptV1
+    _unstarted_effects_error = "Unstarted Windows Coding Arch backup expiry has effects"
+    _unfinished_receipt_error = "Unfinished Windows Coding Arch backup expiry has receipt"
     _invalid_fields = "Windows Coding Arch backup expiry event fields changed"
 
 
-_SCHEMA_BACKUP_EXPIRY_EVENT_V1 = expiry_event_schema(
-    CodingWindowsArchBackupExpiryEventV1,
-    plan=CodingArchPrivateDataBackupExpiryPlanV1,
-    confirmation=CodingArchPrivateDataBackupExpiryConfirmationV1,
-    archive=CodingWindowsArchBackupArchiveSnapshotV1,
-    receipt=CodingArchPrivateDataBackupExpiryReceiptV1,
-)
-CodingWindowsArchBackupExpiryEventV1._wire_schema = _SCHEMA_BACKUP_EXPIRY_EVENT_V1
+_SCHEMA_BACKUP_EXPIRY_EVENT_V1 = CodingWindowsArchBackupExpiryEventV1._bind_expiry_event_schema()
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,18 +119,6 @@ class CodingWindowsArchBackupExpiryTransaction(
     layout: CodingPluginLifecycleStateLayout
     product: WindowsLocalWheelProductSessionOwner
     restore: CodingWindowsArchPrivateDataRestoreTransaction
-
-    def advance(
-        self,
-        prior: CodingWindowsArchBackupExpiryEventV1,
-        phase: Literal["renamed", "completed"],
-    ) -> CodingWindowsArchBackupExpiryEventV1:
-        if not isinstance(prior, CodingWindowsArchBackupExpiryEventV1) or phase not in {
-            "renamed",
-            "completed",
-        }:
-            raise ValueError("Windows Coding Arch backup expiry transition is invalid")
-        return self._advance_current(prior, phase)
 
     _label: ClassVar[str] = "Windows Coding Arch"
     _tree_io: ClassVar[PrivateWindowsTreeIO] = _native_io

@@ -118,7 +118,12 @@ class WindowsPrivateExpiryTransaction(
     def advance(
         self, prior: _EventT, phase: Literal["renamed", "completed"]
     ) -> _EventT:
-        raise NotImplementedError
+        if not isinstance(prior, self._event_factory) or phase not in {
+            "renamed",
+            "completed",
+        }:
+            raise ValueError(f"{self._label} backup expiry transition is invalid")
+        return self._advance_current(prior, phase)
 
     def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
         raise NotImplementedError
@@ -256,7 +261,7 @@ class WindowsPrivateExpiryTransaction(
     _event_name: ClassVar[re.Pattern[str]]
     _max_events: ClassVar[int]
     _max_event_bytes: ClassVar[int]
-    _event_factory: Callable[..., _EventT]
+    _event_factory: type[_EventT]
     _confirmation_factory: Callable[..., _ConfirmationT]
     _receipt_factory: Callable[..., object]
     restore: _ReceiptScope

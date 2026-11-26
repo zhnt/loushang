@@ -8,8 +8,9 @@ history validator and keeps its native publication/transaction admission.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic, Literal, Protocol, Self, TypeVar
+from typing import ClassVar, Generic, Literal, Self, TypeVar
 
 from loushang.harness.journal import (
     JournalLoadPolicy,
@@ -26,30 +27,58 @@ from loushang.harness.journal.jsonl import (
     _load_unique_records,
 )
 
+from ._private_data_records import (
+    PrivateDataRestoreRecordWire,
+    _matches_restore_source,
+    _valid_digest,
+    private_data_identity_digest,
+)
 from .records import PluginInstallationKeyV1
 
 
-class PrivateDataRestoreEvent(Protocol):
-    @property
-    def revision(self) -> int: ...
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class PrivateDataRestoreEvent(PrivateDataRestoreRecordWire):
+    __slots__ = ()
+    _plugin_id: ClassVar[str]
 
-    @property
-    def phase(self) -> Literal["started", "completed"]: ...
+    revision: int
+    phase: Literal["started", "completed"]
+    installation_key: PluginInstallationKeyV1
+    backup_id: str
+    deletion_receipt_id: str
+    restore_id: str
+    record_digest: str
+    record_version: int = 1
 
-    @property
-    def installation_key(self) -> PluginInstallationKeyV1: ...
+    _unsigned_order = (
+        "backupId",
+        "deletionReceiptId",
+        "installationKey",
+        "phase",
+        "recordVersion",
+        "restoreId",
+        "revision",
+    )
 
-    @property
-    def backup_id(self) -> str: ...
-
-    @property
-    def deletion_receipt_id(self) -> str: ...
-
-    @property
-    def restore_id(self) -> str: ...
-
-    @property
-    def record_digest(self) -> str: ...
+    def __post_init__(self) -> None:
+        if (
+            type(self.revision) is not int
+            or self.revision < 1
+            or self.phase not in {"started", "completed"}
+            or not _matches_restore_source(
+                self.installation_key,
+                self.backup_id,
+                self.deletion_receipt_id,
+                plugin_id=self._plugin_id,
+            )
+            or self.restore_id
+            != self._restore_id_for(
+                self.installation_key, self.backup_id, self.deletion_receipt_id
+            )
+            or self.record_version != 1
+            or self.record_digest != self._digest_document(self._unsigned())
+        ):
+            raise ValueError(f"{self._label} restore event is invalid")
 
     @classmethod
     def create(
@@ -60,35 +89,129 @@ class PrivateDataRestoreEvent(Protocol):
         installation_key: PluginInstallationKeyV1,
         backup_id: str,
         deletion_receipt_id: str,
-    ) -> Self: ...
+    ) -> Self:
+        return cls._seal(
+            revision=revision,
+            phase=phase,
+            installation_key=installation_key,
+            backup_id=backup_id,
+            deletion_receipt_id=deletion_receipt_id,
+            restore_id=cls._restore_id_for(
+                installation_key, backup_id, deletion_receipt_id
+            ),
+            record_version=1,
+        )
 
 
-class PrivateDataRestoreConfirmation(Protocol):
-    @property
-    def revision(self) -> int: ...
+_CONFIRMATION_FIELDS = (
+    "backupId",
+    "deletionReceiptId",
+    "installationKey",
+    "restoreCompletionDigest",
+    "restoredTargetId",
+    "restoreId",
+)
 
-    @property
-    def restore_id(self) -> str: ...
 
-    @property
-    def confirmation_id(self) -> str: ...
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class PrivateDataRestoreConfirmation(PrivateDataRestoreRecordWire):
+    __slots__ = ()
+    _plugin_id: ClassVar[str]
+    _confirmation_prefix: ClassVar[str]
+    _confirmation_domain: ClassVar[bytes]
 
-    @property
-    def installation_key(self) -> PluginInstallationKeyV1: ...
+    revision: int
+    installation_key: PluginInstallationKeyV1
+    backup_id: str
+    deletion_receipt_id: str
+    restore_id: str
+    restore_completion_digest: str
+    restored_target_id: str
+    confirmation_id: str
+    record_digest: str
+    record_version: int = 1
 
-    @property
-    def backup_id(self) -> str: ...
+    _unsigned_order = (
+        *_CONFIRMATION_FIELDS,
+        "confirmationId",
+        "recordVersion",
+        "revision",
+    )
 
-    @property
-    def deletion_receipt_id(self) -> str: ...
+    def __post_init__(self) -> None:
+        if (
+            type(self.revision) is not int
+            or self.revision < 1
+            or not _matches_restore_source(
+                self.installation_key,
+                self.backup_id,
+                self.deletion_receipt_id,
+                plugin_id=self._plugin_id,
+            )
+            or not isinstance(self.restore_id, str)
+            or self.restore_id
+            != self._restore_id_for(
+                self.installation_key, self.backup_id, self.deletion_receipt_id
+            )
+            or not _valid_digest(self.restore_completion_digest)
+            or not isinstance(self.restored_target_id, str)
+            or not self.restored_target_id.startswith("present:")
+            or self.record_version != 1
+            or self.confirmation_id != self._expected_id()
+            or self.record_digest != self._digest_document(self._unsigned())
+        ):
+            raise ValueError(f"{self._label} restore confirmation is invalid")
 
-    @property
-    def restore_completion_digest(self) -> str: ...
+    @classmethod
+    def create(
+        cls,
+        *,
+        revision: int,
+        installation_key: PluginInstallationKeyV1,
+        backup_id: str,
+        deletion_receipt_id: str,
+        restore_id: str,
+        restore_completion_digest: str,
+        restored_target_id: str,
+    ) -> Self:
+        values: dict[str, object] = {
+            "installation_key": installation_key,
+            "backup_id": backup_id,
+            "deletion_receipt_id": deletion_receipt_id,
+            "restore_id": restore_id,
+            "restore_completion_digest": restore_completion_digest,
+            "restored_target_id": restored_target_id,
+        }
+        return cls._seal(
+            **values,
+            revision=revision,
+            record_version=1,
+            confirmation_id=cls._confirmation_id(cls._encode_values(values)),
+        )
 
-    @property
-    def restored_target_id(self) -> str: ...
+    def _facts(self) -> dict[str, object]:
+        document = self._unsigned()
+        return {key: document[key] for key in _CONFIRMATION_FIELDS}
 
-    def matches_restore_result(self, other: Self) -> bool: ...
+    def _expected_id(self) -> str:
+        return self._confirmation_id(self._facts())
+
+    def matches_restore_result(self, other: Self) -> bool:
+        return (
+            self.to_dict()
+            == {
+                **other.to_dict(),
+                "revision": self.revision,
+                "recordDigest": self.record_digest,
+            }
+            and self.confirmation_id == other.confirmation_id
+        )
+
+    @classmethod
+    def _confirmation_id(cls, facts: dict[str, object]) -> str:
+        return cls._confirmation_prefix + private_data_identity_digest(
+            cls._confirmation_domain, facts
+        )
 
 
 _EventT = TypeVar("_EventT", bound=PrivateDataRestoreEvent)
