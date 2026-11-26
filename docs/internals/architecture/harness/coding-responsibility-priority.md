@@ -329,6 +329,14 @@ Linux 定向回归 128 项通过、5 项跳过，另有 2 项 Harness 依赖检�
 
 Linux 私有数据专项回归 72 项通过，包含真实 CLI、SDK、恢复重放、只读限制和冻结历史错误顺序。Journal 回归 27 项通过、1 项跳过，Harness 依赖边界 2 项通过。Ruff、mypy、生成依赖事实和文档检查通过。原生 Windows 与 macOS 待验证。
 
+### Arch 的查询执行与 Provider 生命周期
+
+Harness Import Graph 接管直接工具与 Workspace Provider 的查询执行，包括根路径检查、查询边界、结果裁剪、按授权 Facet 读取、缓存扫描和本代诊断。分析 Facet 与工具 Facet 执行同一段 Workspace 扫描操作。Coding 保留工具声明、可导入的 SDK 类型、插件配置及缓存策略，使用专用 Facet 类型维持现有 Bundle 释放范围。两个入口各自保留原取消检查和错误顺序。
+
+相对 `a0fc01a09`，Coding 减少 341 行至 73,297，其中 Arch 从 1,456 行降至 1,115 行。Harness 增加 357 行至 406,946，系统生产 Python 增加 16 行至 657,789。Hosting 和其他生产 Python 分别为 14,577 与 162,969 行，行数持平。净增长包含保留原类型和对现有分析器的接线。测试源码持平，职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 的 Arch 回归 65 项通过，涵盖 CLI、工具授权、虚拟 Workspace、取消和缓存。17 项父提交对照覆盖结果裁剪、错误顺序、工具 schema、公开类型与绑定方法的 pickle 往返，以及混用和释放后的 Facet。另有 2 项 Harness 依赖边界通过。Ruff、mypy、生成依赖事实与文档检查通过。原生 Windows 与 macOS 待验证。
+
 ### 下一批大块候选复核
 
 按 `75dddcc9a` 的物理行数盘点，优先验证私有数据的 CLI 和 SDK 双平台操作能否成批撤下。职责复核采用本地架构方法 `0f9bd3f`。下表行数为审查范围，实际删减取决于接入现有 owner 后能撤掉的执行代码及其适配成本。

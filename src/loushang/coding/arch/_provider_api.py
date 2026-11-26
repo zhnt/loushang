@@ -6,15 +6,10 @@ does not expose the future public Plugin author SDK.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Never, cast
 
-from loushang.coding.arch.tool import (
-    BoundaryRuleInput,
-    project_import_graph_inspection_result,
-    validate_import_graph_inspection_request,
-)
 from loushang.coding.arch.tool import (
     ImportGraphInspectionRuntime as CodingArchToolRuntimePort,
 )
@@ -46,22 +41,17 @@ from loushang.harness.capabilities.workspace_contracts import (
 from loushang.harness.plugin_authoring.capability_provider import (
     PLUGIN_PROVIDER_SELECTION_RULE,
 )
-from loushang.harness.tools.workspace.import_graph.analysis import (
-    project_import_provider_scan,
-)
 from loushang.harness.tools.workspace.import_graph.cache import ImportFactCache
-from loushang.harness.tools.workspace.import_graph.model import (
-    ArchitectureDiagnostic,
-    ImportGranularity,
-    ImportGraph,
-    ImportSelection,
+from loushang.harness.tools.workspace.import_graph.inspection import (
+    WorkspaceImportGraph,
+    WorkspaceImportGraphAnalysisView,
+    WorkspaceImportGraphDiagnosticsView,
+    WorkspaceImportGraphToolView,
 )
 from loushang.harness.tools.workspace.import_graph.providers.python import (
     WorkspacePythonReadPort,
     WorkspacePythonSearchPort,
-    scan_python_workspace,
 )
-from loushang.harness.workspace.paths import resolve_path_inside_workspace
 
 CODING_ARCH_PLUGIN_CONFIG_VERSION = 1
 CODING_ARCH_PRIVATE_STATE_SCHEMA_VERSION = 1
@@ -255,159 +245,16 @@ class CodingArchAnalysisCapabilityConsumer:
         return self.facets.require(CODING_ARCH_DIAGNOSTICS_FACET)
 
 
-@dataclass(slots=True)
-class _CodingArchProviderRuntimeOwner:
-    config: CodingArchPluginConfigV1
-    workspace_read: WorkspacePythonReadPort = field(repr=False)
-    workspace_search: WorkspacePythonSearchPort = field(repr=False)
-    cache: ImportFactCache = field(repr=False)
-    _diagnostics: tuple[ArchitectureDiagnostic, ...] = field(
-        default=(),
-        init=False,
-        repr=False,
-    )
-    _disposed: bool = field(default=False, init=False, repr=False)
-
-    async def analyze(
-        self,
-        *,
-        root: str = ".",
-        package_prefix: str | None = None,
-        language: str = "auto",
-        granularity: ImportGranularity = "module",
-        imports: ImportSelection = "eager",
-        excludes: tuple[str, ...] = (),
-        refresh_cache: bool = False,
-        signal: object | None = None,
-    ) -> ImportGraph:
-        self._require_open()
-        resolved_root = _contained_root(self.config.workspace_root, root)
-        if language not in {"auto", "python"}:
-            raise ValueError(
-                f"unsupported import graph language {language!r}; "
-                "available providers: python"
-            )
-        scan = await scan_python_workspace(
-            resolved_root,
-            package_prefix=package_prefix,
-            excludes=excludes,
-            read=self.workspace_read,
-            search=self.workspace_search,
-            cache=self.cache,
-            refresh_cache=refresh_cache,
-            signal=signal,
-        )
-        graph = project_import_provider_scan(
-            scan,
-            root=resolved_root,
-            package_prefix=package_prefix,
-            granularity=granularity,
-            imports=imports,
-        )
-        self._diagnostics = graph.diagnostics
-        return graph
-
-    def diagnostics(self) -> tuple[ArchitectureDiagnostic, ...]:
-        self._require_open()
-        return self._diagnostics
-
-    def dispose(self) -> None:
-        self._disposed = True
-
-    def _require_open(self) -> None:
-        if self._disposed:
-            raise RuntimeError("Coding Arch Provider generation is disposed")
+class _CodingArchAnalysisView(WorkspaceImportGraphAnalysisView):
+    __slots__ = ()
 
 
-@dataclass(frozen=True, slots=True)
-class _CodingArchAnalysisView:
-    _owner: _CodingArchProviderRuntimeOwner = field(repr=False)
-
-    async def analyze(
-        self,
-        *,
-        root: str = ".",
-        package_prefix: str | None = None,
-        language: str = "auto",
-        granularity: ImportGranularity = "module",
-        imports: ImportSelection = "eager",
-        excludes: tuple[str, ...] = (),
-        refresh_cache: bool = False,
-        signal: object | None = None,
-    ) -> ImportGraph:
-        return await self._owner.analyze(
-            root=root,
-            package_prefix=package_prefix,
-            language=language,
-            granularity=granularity,
-            imports=imports,
-            excludes=excludes,
-            refresh_cache=refresh_cache,
-            signal=signal,
-        )
+class _CodingArchToolRuntimeView(WorkspaceImportGraphToolView):
+    __slots__ = ()
 
 
-@dataclass(frozen=True, slots=True)
-class _CodingArchToolRuntimeView:
-    _owner: _CodingArchProviderRuntimeOwner = field(repr=False)
-
-    async def inspect(
-        self,
-        *,
-        workspace: str | Path,
-        root: str = ".",
-        package_prefix: str | None = None,
-        language: str = "auto",
-        granularity: str = "module",
-        imports: str = "eager",
-        query: str = "summary",
-        source: str | None = None,
-        target: str | None = None,
-        limit: int = 100,
-        excludes: list[str] | None = None,
-        boundary_rules: list[BoundaryRuleInput] | None = None,
-        refresh_cache: bool = False,
-        signal: object | None = None,
-    ) -> dict[str, object]:
-        owner = self._owner
-        owner._require_open()
-        if Path(workspace).expanduser().resolve() != owner.config.workspace_root:
-            raise PermissionError(
-                "Coding Arch Tool workspace does not match its Provider scope"
-            )
-        validate_import_graph_inspection_request(
-            granularity=granularity,
-            imports=imports,
-            query=query,
-            limit=limit,
-            excludes=excludes,
-            boundary_rules=boundary_rules,
-        )
-        graph = await owner.analyze(
-            root=root,
-            package_prefix=package_prefix,
-            language=language,
-            granularity=cast(ImportGranularity, granularity),
-            imports=cast(ImportSelection, imports),
-            excludes=tuple(excludes or ()),
-            refresh_cache=refresh_cache,
-            signal=signal,
-        )
-        return project_import_graph_inspection_result(
-            graph,
-            query=query,
-            source=source,
-            target=target,
-            limit=limit,
-            boundary_rules=boundary_rules,
-        )
-
-@dataclass(frozen=True, slots=True)
-class _CodingArchDiagnosticsView:
-    _owner: _CodingArchProviderRuntimeOwner = field(repr=False)
-
-    def current(self) -> tuple[ArchitectureDiagnostic, ...]:
-        return self._owner.diagnostics()
+class _CodingArchDiagnosticsView(WorkspaceImportGraphDiagnosticsView):
+    __slots__ = ()
 
 
 _BUNDLE_VIEWS = (
@@ -467,11 +314,12 @@ def create_coding_arch_provider(
         max_bytes=config.private_state_quota_bytes,
         private_writer=write_coding_arch_private_windows_snapshot,
     )
-    owner = _CodingArchProviderRuntimeOwner(
-        config=config,
+    owner = WorkspaceImportGraph(
+        workspace_root=config.workspace_root,
         workspace_read=read,
         workspace_search=search,
         cache=cache,
+        label="Coding Arch",
     )
     return bind_owned_bundle_facets(owner, _BUNDLE_VIEWS)
 
@@ -491,15 +339,6 @@ def _absolute_path(value: object, *, name: str) -> Path:
     if not value.is_absolute():
         _reject(f"{name} must be absolute")
     return value.resolve()
-
-
-def _contained_root(workspace: Path, root: str) -> Path:
-    return resolve_path_inside_workspace(
-        root,
-        workspace,
-        error_type=PermissionError,
-        message="Coding Arch analysis root must stay in the workspace",
-    )
 
 
 def _reject(message: str) -> Never:
