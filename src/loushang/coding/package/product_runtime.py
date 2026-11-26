@@ -35,6 +35,7 @@ from loushang.harness.package_product._application_runtime import (
     OrdinaryProductSessionOwner,
     bind_fenced_product_session_owner,
     capture_fenced_posix_source,
+    collect_fenced_first_party_sources,
     open_fenced_product_application,
     open_fenced_product_management_state,
     require_current_product_admission,
@@ -94,26 +95,11 @@ from ..control.settings_store import (
     default_project_settings_path,
 )
 from .builtin_wheel import (
-    coding_base_product_local_wheel_policy as coding_base_product_local_wheel_policy,
-)
-from .builtin_wheel import (
-    coding_builtin_product_local_wheel_policy as coding_builtin_product_local_wheel_policy,
-)
-from .builtin_wheel import (
-    inspect_posix_coding_base_product_wheel,
-    inspect_posix_coding_capability_product_wheels,
-)
-from .builtin_wheel import (
-    prepare_posix_coding_base_product_wheel as prepare_posix_coding_base_product_wheel,
-)
-from .builtin_wheel import (
-    prepare_posix_coding_capability_product_wheels as prepare_posix_coding_capability_product_wheels,
-)
-from .builtin_wheel import (
-    prepare_windows_coding_base_product_wheel as prepare_windows_coding_base_product_wheel,
-)
-from .builtin_wheel import (
-    prepare_windows_coding_capability_product_wheels as prepare_windows_coding_capability_product_wheels,
+    _access_base_wheel,
+    _access_capability_wheels,
+    _product_source_files,
+    coding_base_product_local_wheel_policy,
+    coding_builtin_product_local_wheel_policy,
 )
 from .epoch_layout import (
     resolve_coding_lifecycle_pre_b_members,
@@ -950,25 +936,16 @@ def _compose_coding_product_source_policy(
     read_only: bool = False,
 ) -> tuple[PackageProductLocalWheelPolicy, PosixLocalWheelProductHostInputs]:
     """Assemble the same first-party Sources without promoting a read to a writer."""
-    source_root = roots.identity["source_root"]
-    if read_only:
-        base = inspect_posix_coding_base_product_wheel(source_root)
-        capability_source = inspect_posix_coding_capability_product_wheels
-    elif isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner):
-        base = prepare_windows_coding_base_product_wheel(source_root)
-        capability_source = prepare_windows_coding_capability_product_wheels
-    else:
-        base = prepare_posix_coding_base_product_wheel(source_root)
-        capability_source = prepare_posix_coding_capability_product_wheels
-    capabilities = (
-        capability_source(source_root) if read_only and include_capabilities else None
+    base, capabilities, host, environment_fingerprint = collect_fenced_first_party_sources(
+        epoch_runtime,
+        roots.identity["source_root"],
+        files=_product_source_files,
+        base_wheel=_access_base_wheel,
+        capability_wheels=_access_capability_wheels,
+        include_capabilities=include_capabilities,
+        read_only=read_only,
+        max_transport_bytes=2 * 1024 * 1024,
     )
-    host = PosixLocalWheelProductHostInputs.current_host(
-        max_transport_bytes=2 * 1024 * 1024
-    )
-    environment_fingerprint = host.environment.fingerprint
-    if not read_only and include_capabilities:
-        capabilities = capability_source(source_root)
     policy_options = dict(
         project_scope_id=roots.identity["scope_id"],
         resolution_environment_fingerprint=environment_fingerprint,

@@ -63,6 +63,10 @@ from loushang.harness.plugin_management.package_operation_explanation import (
     PackageOperationExplanationV1,
 )
 from loushang.harness.plugin_management.service import PluginManagementService
+from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
+    ExactProductSourceFiles,
+    _ExactWheelSourceOperation,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
     PackageEpochFenceJournal,
 )
@@ -293,6 +297,39 @@ def capture_fenced_posix_source(
     runtime = PackageProductPosixFencedRuntimeOwner.open(**roots)
     with fenced_source_catalog_scope(runtime, scope_id=scope_id, no_namespace=no_namespace) as bound:
         return catalog(bound).capture(source, epoch_runtime=runtime)
+
+
+_BaseWheelT = TypeVar("_BaseWheelT")
+_CapabilityWheelsT = TypeVar("_CapabilityWheelsT")
+
+
+def collect_fenced_first_party_sources(
+    runtime: _FencedRuntime,
+    source_root: Path,
+    *,
+    files: ExactProductSourceFiles,
+    base_wheel: Callable[[Path, _ExactWheelSourceOperation], _BaseWheelT],
+    capability_wheels: Callable[[Path, _ExactWheelSourceOperation], _CapabilityWheelsT],
+    include_capabilities: bool,
+    read_only: bool,
+    max_transport_bytes: int,
+) -> tuple[_BaseWheelT, _CapabilityWheelsT | None, PosixLocalWheelProductHostInputs, str]:
+    """Inspect the fenced preview or publish the first-party native inventory."""
+    if read_only:
+        operation = files.inspect_posix
+    elif isinstance(runtime, PackageProductWindowsFencedRuntimeOwner):
+        operation = files.publish_windows
+    else:
+        operation = files.publish_posix
+    base = base_wheel(source_root, operation)
+    # Preview verifies the whole requested inventory before observing the host.
+    capabilities = capability_wheels(source_root, operation) if read_only and include_capabilities else None
+    host = PosixLocalWheelProductHostInputs.current_host(max_transport_bytes=max_transport_bytes)
+    fingerprint = host.environment.fingerprint
+    # A writer can publish Capability wheels only after the host probe succeeds.
+    if not read_only and include_capabilities:
+        capabilities = capability_wheels(source_root, operation)
+    return base, capabilities, host, fingerprint
 
 
 @dataclass(frozen=True, slots=True)

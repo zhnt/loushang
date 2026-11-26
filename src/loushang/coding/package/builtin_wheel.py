@@ -93,7 +93,7 @@ class CodingCapabilityProductWheelArtifactV1:
 
 
 def _access_base_wheel(
-    source_root: Path, *, operation: _ExactWheelSourceOperation
+    source_root: Path, operation: _ExactWheelSourceOperation
 ) -> CodingBaseProductWheelArtifactV1:
     return CodingBaseProductWheelArtifactV1(*_product_source_files.access_installed_wheel(
         source_root, _BASE_SPEC, recipe=_PRODUCT_WHEEL_RECIPE, operation=operation, label="base"
@@ -101,7 +101,7 @@ def _access_base_wheel(
 
 
 def _access_capability_wheels(
-    source_root: Path, *, operation: _ExactWheelSourceOperation
+    source_root: Path, operation: _ExactWheelSourceOperation
 ) -> tuple[CodingCapabilityProductWheelArtifactV1, ...]:
     return tuple(
         CodingCapabilityProductWheelArtifactV1(

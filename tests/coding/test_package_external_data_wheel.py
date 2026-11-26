@@ -6868,7 +6868,7 @@ def test_management_read_sdk_preview_refuses_workspace_replaced_after_epoch_open
         swapped = True
         return runtime
 
-    def forbid_product_source_read(_source_root: Path):
+    def forbid_product_source_read(_source_root: Path, _operation: object):
         pytest.fail("Product Source read crossed a replaced workspace")
 
     monkeypatch.setattr(
@@ -6878,7 +6878,7 @@ def test_management_read_sdk_preview_refuses_workspace_replaced_after_epoch_open
     )
     monkeypatch.setattr(
         runtime_module,
-        "inspect_posix_coding_base_product_wheel",
+        "_access_base_wheel",
         forbid_product_source_read,
     )
     with pytest.raises(CodingCurrentPreviewError) as changed:
