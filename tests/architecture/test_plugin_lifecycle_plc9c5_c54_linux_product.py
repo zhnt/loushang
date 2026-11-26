@@ -548,6 +548,10 @@ def test_c54_default_is_current_and_selection_is_exact() -> None:
 
 def test_c54_session_and_entrypoint_evidence_are_pathless_and_shared() -> None:
     session = _function_source(CANARY, "_validate_session")
+    locator = _function_source(
+        Path("src/loushang/harness/transcript/_attached_discovery.py"),
+        "_require_session_locator",
+    )
     fingerprint = _function_source(
         CODING_ROOT / "package/product_worker_policy.py",
         "coding_product_worker_session_fingerprint",
@@ -559,13 +563,12 @@ def test_c54_session_and_entrypoint_evidence_are_pathless_and_shared() -> None:
     )
     for token in (
         "validate_product_session",
-        "session_discovery.resumable",
-        "session_discovery.conflicts",
-        "locator.conversation_id",
         "locator.revision",
         "coding_product_worker_session_fingerprint",
     ):
         assert token in session
+    for token in ("discovery.resumable", "discovery.conflicts", "locator.conversation_id"):
+        assert token in locator
     assert "discovery.to_dict()" in fingerprint
     assert "return self._receipt" in entrypoint
     assert "CODING_PRODUCT_WORKER_CANARY_ENTRYPOINTS" in entrypoint

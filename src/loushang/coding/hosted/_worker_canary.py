@@ -18,6 +18,7 @@ from loushang.coding.package.product_worker_policy import (
     CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
     coding_product_worker_session_fingerprint,
 )
+from loushang.harness.transcript._attached_discovery import _require_session_locator
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
 from loushang.harness.worker import (
     CapabilityWorkerAuthorityV1,
@@ -492,13 +493,11 @@ def _validate_session(
         if session_discovery is not None:
             _raise("coding_worker_new_session_has_locator")
         return
-    if not isinstance(session_discovery, SessionDiscoveryMetadata):
-        _raise("coding_worker_session_locator_missing")
-    if not session_discovery.resumable or session_discovery.conflicts:
-        _raise("coding_worker_session_locator_conflict")
-    locator = session_discovery.locator
-    if locator.conversation_id != policy.session_id:
-        _raise("coding_worker_session_identity_mismatch")
+    session_discovery, locator = _require_session_locator(
+        session_discovery,
+        policy.session_id,
+        reject=lambda reason: _raise("coding_worker_" + reason),
+    )
     if locator.revision != policy.selected_locator_revision:
         _raise("coding_worker_session_locator_changed")
     if coding_product_worker_session_fingerprint(session_discovery) != (

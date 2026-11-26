@@ -85,6 +85,16 @@ Linux 既有回归通过 12 项，包括真实首道围栏启动、根目录替�
 
 Linux 上 43 项既有定向回归通过，28 项跳过，7 项按选择器排除。另核实 Package 可独立导入、原指纹函数语法树一致、pickle 可往返，以及两平台原生 Profile 标识值一致。Ruff、mypy、依赖事实与文档检查通过。原生 Windows 和 macOS 未执行。
 
+### Worker 会话发现与回执准入
+
+POSIX 和 Windows 回执通过同一个 Harness Transcript 读取器构造附着会话的发现证明。Coding 的名义读取器保留原构造参数、会话与 GC gate 类型、字节上限和产品错误码。Package 签发策略和 Hosted canary 共用定位器的类型、可恢复性、冲突与会话身份校验。Hosted 仍先核对产品批准回调，在摘要之前核对定位器版本。签发入口仍先计算摘要再读定位器版本，两平台仍按原顺序检查原生 Product 权限和读取收据。
+
+普通启动本身已由 Harness Session 预备。操作员查询的本地进程生命周期也已在 Harness，且其进程关闭与 C5 结算顺序和普通启动不同。这两段现有实现均计入基线。本批继续保留 Package 对 Coding `SessionManager` 的名义准入和写入来源合同。
+
+相对 `22f44e1d6`，Coding 减少 29 行至 77,052，Harness 增加 30 行至 403,735，Hosting 和其他生产 Python 行数持平，系统增加 1 行至 657,526。接收端增加了共享定位校验并保管读取器构造。测试增量 3 行，原架构检查随校验位置调整。
+
+Linux 249 项不同的既有用例和探针通过，28 项跳过。另核对 112 组 Hosted 定位校验与 96 组读取器入参和只读发现，成功、错误身份和错误优先级与父提交一致。Ruff、mypy、依赖事实和文档检查通过。原生 Windows、macOS 及隔离的 Linux host-runtime 路线未执行。
+
 ### Catalog 启动后的 Plugin 发布与证据寿命
 
 Harness Session 在延迟激活时共用原准备根和 Plugin 交接，调用 Package Product 取得已围栏选择证据。延迟图复用所属 Session 的当前 Profile 指纹、工具注册和图生命周期。普通图由同一个 Capability assembly 保管证据，保留图失败时的原异常以及清理附注。在成功路径，Product 消费者先接好访问，随后释放启动证据。Coding 保留延迟条件、LSP 配置、工具范围及实际访问绑定。Catalog 的原子发布和回滚已有 Harness owner，沿用该事务。

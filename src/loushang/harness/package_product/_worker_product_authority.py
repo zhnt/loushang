@@ -11,6 +11,7 @@ from typing import (
     ClassVar,
     Generic,
     Literal,
+    NoReturn,
     Protocol,
     Self,
     TypeVar,
@@ -65,6 +66,7 @@ from loushang.harness.resources.plugins.declarations import (
 )
 from loushang.harness.transcript._attached_discovery import (
     _AttachedTranscriptReadPort,
+    _require_session_locator,
 )
 from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntime
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
@@ -231,13 +233,12 @@ def _derive_product_selected_worker_policy(
         locator_fingerprint = None
         locator_revision = "new-session-v1"
     else:
-        if (
-            not isinstance(session_discovery, SessionDiscoveryMetadata)
-            or not session_discovery.resumable
-            or session_discovery.conflicts
-            or (session_discovery.locator.conversation_id != session_id)
-        ):
+        def reject_session(_: str) -> NoReturn:
             raise error_type(error_prefix + "session_invalid")
+
+        session_discovery, _ = _require_session_locator(
+            session_discovery, session_id, reject=reject_session
+        )
         session_route = "selected"
         locator_fingerprint = session_fingerprint(session_discovery)
         locator_revision = session_discovery.locator.revision
