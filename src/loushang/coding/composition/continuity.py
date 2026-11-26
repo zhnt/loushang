@@ -76,6 +76,9 @@ from loushang.harness.continuity.plugin_runtime import (
     resolve_continuity_plugin_selection as resolve_continuity_plugin_selection,
 )
 from loushang.harness.diagnostics.service import DiagnosticsService
+from loushang.harness.package_product._legacy_runtime import (
+    claim_legacy_process_startup,
+)
 from loushang.harness.plugin_management.configured_sources import (
     read_configured_plugin_selection,
 )
@@ -311,24 +314,23 @@ async def bind_coding_configured_continuity(
         existing = (
             prior if isinstance(prior, CodingContinuityComposition) else None
         )
-        if (
-            not product_route
-            and (sys.platform.startswith("linux") or os.name == "nt")
-            and (
-                sources
-                or settings_manager is not None
-                or (existing is not None and existing.plugin_publication is not None)
+        if not product_route:
+            def hold_startup() -> bool:
+                if not (
+                    sources or settings_manager is not None
+                    or (existing is not None and existing.plugin_publication is not None)
+                ):
+                    return False
+                return _hold_process_startup_lease(
+                    common_layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID
+                )
+
+            rollback = claim_legacy_process_startup(
+                hold_startup,
+                partial(_release_process_startup_lease, common_layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
             )
-            and _hold_process_startup_lease(
-                common_layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID
-            )
-            and (existing is None or existing.plugin_publication is None)
-        ):
-            startup_lease.callback(
-                _release_process_startup_lease,
-                common_layout,
-                startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID,
-            )
+            if rollback is not None and (existing is None or existing.plugin_publication is None):
+                startup_lease.callback(rollback)
         compatibility = (
             None
             if product_route

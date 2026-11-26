@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import os
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
@@ -32,6 +31,9 @@ from loushang.harness.cli.plugin_management import (
     PluginManagementCliProfile,
     bind_plugin_management_cli_commands,
     bind_plugin_management_cli_read,
+)
+from loushang.harness.package_product._legacy_runtime import (
+    claim_legacy_process_startup,
 )
 from loushang.harness.plugin_management import (
     PluginManagementApplicationPorts,
@@ -149,14 +151,9 @@ class _CodingManagementCommandOwner(_FencedManagementOwner):
         return coding_fenced_product_exists(self.layout)
 
     def acquire_legacy_startup(self) -> Callable[[], None] | None:
-        if not (sys.platform.startswith("linux") or os.name == "nt"):
-            return None
-        if not _hold_process_startup_lease(
-            self.layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID
-        ):
-            return None
-        return lambda: _release_process_startup_lease(
-            self.layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID
+        return claim_legacy_process_startup(
+            partial(_hold_process_startup_lease, self.layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
+            partial(_release_process_startup_lease, self.layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
         )
 
     def open_legacy_ports(self) -> PluginManagementApplicationPorts:

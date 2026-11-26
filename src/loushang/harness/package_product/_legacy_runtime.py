@@ -608,6 +608,15 @@ def prepare_private_state_layout(
         pass
 
 
+def claim_legacy_process_startup(
+    hold: Callable[[], bool], release: Callable[[], None], *, lifecycle: bool = False
+) -> Callable[[], None] | None:
+    """Give the caller rollback authority only for a newly acquired registration."""
+    if (lifecycle or sys.platform.startswith("linux") or os.name == "nt") and hold():
+        return release
+    return None
+
+
 @contextmanager
 def legacy_plugin_management_startup(
     layout: _LegacyStateRoots,
@@ -620,18 +629,16 @@ def legacy_plugin_management_startup(
 ) -> Iterator[bool]:
     """Release only the process startup lease acquired by a failed assembly."""
 
-    owns_startup = (
-        not read_only
-        and (lifecycle or sys.platform.startswith("linux") or os.name == "nt")
-        and hold_startup()
+    rollback = None if read_only else claim_legacy_process_startup(
+        hold_startup, release_startup, lifecycle=lifecycle
     )
     try:
-        if not read_only and not owns_startup:
+        if not read_only and rollback is None:
             prepare_private_state_layout(layout, policy=policy)
-        yield owns_startup
+        yield rollback is not None
     except BaseException:
-        if owns_startup:
-            release_startup()
+        if rollback is not None:
+            rollback()
         raise
 
 

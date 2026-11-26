@@ -36,8 +36,6 @@ from loushang.harness.plugin_management import (
     PluginDesiredStateLedger,
     PluginEnablementCompatibilityProjectionV1,
     PluginEnablementMigrationCoordinator,
-    PluginEnablementMigrationRequestV1,
-    PluginEnablementMigrationSnapshotV1,
     PluginInstallationKeyV1,
     PluginInstanceLeaseFamilyV1,
     PluginInstanceRuntimeLedger,
@@ -63,10 +61,8 @@ from loushang.harness.plugin_management import (
 )
 from loushang.harness.plugin_management.assembly import (
     LegacyPluginLifecycleBindings,
-    _FirstPartyDefaultBootstrap,
-    _FirstPartyDefaultPolicy,
-    _gc_writer_epoch_ready,
-    _prepare_gc_writer_epoch,
+    _LegacyPluginManagementLifecycle,
+    _LegacyPluginManagementPolicy,
     _SettledHostRetirementPolicy,
     assemble_legacy_plugin_management,
 )
@@ -286,7 +282,7 @@ def _session_owner_lease_path(
 
 @dataclass(slots=True)
 class CodingPluginLifecycle(
-    _FirstPartyDefaultBootstrap,
+    _LegacyPluginManagementLifecycle,
     _PluginSessionLifecycle[
         CodingPluginLifecycleStateLayout,
         CodingOwnerGenerationEvidenceEventV1,
@@ -309,7 +305,7 @@ class CodingPluginLifecycle(
     owner_evidence: CodingOwnerGenerationEvidenceLedger = field(repr=False)
     _owns_process_startup_lease: bool = field(repr=False)
 
-    _first_party_default_policy = _FirstPartyDefaultPolicy(
+    _legacy_management_policy = _LegacyPluginManagementPolicy(
         product_id=CODING_PRODUCT_ID,
         product_label="Coding",
         actor_id="product:coding",
@@ -334,63 +330,12 @@ class CodingPluginLifecycle(
         family_release=_MEMBERSHIP_POLICY.family_release,
     )
 
-    def prepare_gc_writer_epoch(self) -> None:
-        _prepare_gc_writer_epoch(
-            coordination_lock=self.layout.coordination_lock,
-            packages=self.packages,
-            reservations=self._gc_reservations,
-            desired=self.desired,
-            instances=self.instances,
-            unavailable_error=lambda: CodingPluginLifecycleError(
-                "Coding Plugin GC writer graph is not quiescent and bound",
-                code="coding_plugin_gc_writer_epoch_unavailable",
-            ),
-        )
-
-    def gc_writer_epoch_ready(self) -> bool:
-        return _gc_writer_epoch_ready(
-            packages=self.packages,
-            reservations=self._gc_reservations,
-            desired=self.desired,
-            instances=self.instances,
-        )
-
     def installation_key(self, plugin_id: str) -> PluginInstallationKeyV1:
         return PluginInstallationKeyV1(
             product_id=CODING_PRODUCT_ID,
             installation_scope="workspace",
             scope_id=self.layout.scope_id,
             plugin_id=_nonempty(plugin_id, name="Plugin id"),
-        )
-
-    def migrate_legacy_enablement(
-        self,
-        key: PluginInstallationKeyV1,
-        package_revision: PluginPackageRevisionRefV1 | None,
-        *,
-        legacy_disabled: bool,
-        manifest_enabled_default: bool,
-        legacy_input_fingerprint: str,
-    ) -> PluginEnablementMigrationSnapshotV1:
-        """Import an immutable legacy snapshot once through canonical commands."""
-
-        if (
-            key.product_id != CODING_PRODUCT_ID
-            or key.installation_scope != "workspace"
-            or key.scope_id != self.layout.scope_id
-        ):
-            raise CodingPluginLifecycleError(
-                "Enablement migration Installation is outside this Coding scope",
-                code="coding_plugin_enablement_migration_scope_mismatch",
-            )
-        return self.enablement_migrations.migrate(
-            PluginEnablementMigrationRequestV1(
-                installation_key=key,
-                package_revision=package_revision,
-                legacy_disabled=legacy_disabled,
-                manifest_enabled_default=manifest_enabled_default,
-                legacy_input_fingerprint=legacy_input_fingerprint,
-            )
         )
 
     def acquire_session(

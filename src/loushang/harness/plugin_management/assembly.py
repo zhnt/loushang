@@ -22,6 +22,8 @@ from loushang.harness.plugin_management.enablement_migration import (
     PLUGIN_ENABLEMENT_MIGRATION_EPOCH,
     PluginEnablementMigrationCoordinator,
     PluginEnablementMigrationJournal,
+    PluginEnablementMigrationRequestV1,
+    PluginEnablementMigrationSnapshotV1,
     plugin_enablement_legacy_input_fingerprint,
 )
 from loushang.harness.plugin_management.instance_records import (
@@ -256,42 +258,6 @@ class _SettledHostRetirementPolicy:
     ]
 
 
-def _prepare_gc_writer_epoch(
-    *,
-    coordination_lock: Path,
-    packages: PluginPackageLifecycleLedger,
-    reservations: PluginPackageGcReservationJournal,
-    desired: PluginDesiredStateLedger,
-    instances: PluginInstanceRuntimeLedger,
-    unavailable_error: Callable[[], RuntimeError],
-) -> None:
-    with journal_file_lock(coordination_lock, "exclusive"):
-        if (
-            not packages.gc_reservation_graph_bound_to(reservations)
-            or reservations.snapshot().active
-        ):
-            raise unavailable_error()
-        packages.gc_candidates()
-        desired.seal_gc_writer_epoch()
-        instances.seal_gc_writer_epoch()
-        packages.seal_gc_writer_epoch()
-
-
-def _gc_writer_epoch_ready(
-    *,
-    packages: PluginPackageLifecycleLedger,
-    reservations: PluginPackageGcReservationJournal,
-    desired: PluginDesiredStateLedger,
-    instances: PluginInstanceRuntimeLedger,
-) -> bool:
-    return (
-        packages.gc_reservation_graph_bound_to(reservations)
-        and desired.gc_writer_epoch_sealed()
-        and instances.gc_writer_epoch_sealed()
-        and packages.gc_writer_epoch_sealed()
-    )
-
-
 def _complete_settled_host_retirement(
     intent: PluginRetirementIntentV1,
     *,
@@ -353,7 +319,7 @@ def _complete_settled_host_retirement(
 
 
 @dataclass(frozen=True, slots=True)
-class _FirstPartyDefaultPolicy:
+class _LegacyPluginManagementPolicy:
     product_id: str
     product_label: str
     actor_id: str
@@ -364,19 +330,87 @@ class _FirstPartyDefaultPolicy:
     make_error: Callable[[str, str], Exception]
 
 
-class _FirstPartyBootstrapScope(Protocol):
+class _LegacyPluginLifecycleScope(Protocol):
     @property
     def scope_id(self) -> str: ...
+    @property
+    def coordination_lock(self) -> Path: ...
 
 
-class _FirstPartyDefaultBootstrap:
-    """Resume only this Product's own default install through existing commands."""
+class _LegacyPluginManagementLifecycle:
+    """Use the Product's existing management graph for legacy startup operations."""
 
     __slots__ = ()
-    layout: _FirstPartyBootstrapScope
+    layout: _LegacyPluginLifecycleScope
     desired: PluginDesiredStateLedger
     management: PluginManagementService
-    _first_party_default_policy: ClassVar[_FirstPartyDefaultPolicy]
+    enablement_migrations: PluginEnablementMigrationCoordinator
+    instances: PluginInstanceRuntimeLedger
+    packages: PluginPackageLifecycleLedger
+    _gc_reservations: PluginPackageGcReservationJournal
+    _legacy_management_policy: ClassVar[_LegacyPluginManagementPolicy]
+
+    def _matches_workspace_installation(self, key: PluginInstallationKeyV1) -> bool:
+        return (
+            key.product_id == self._legacy_management_policy.product_id
+            and key.installation_scope == "workspace"
+            and key.scope_id == self.layout.scope_id
+        )
+
+    def prepare_gc_writer_epoch(self) -> None:
+        coordination_lock = self.layout.coordination_lock
+        packages, reservations = self.packages, self._gc_reservations
+        desired, instances = self.desired, self.instances
+        with journal_file_lock(coordination_lock, "exclusive"):
+            if (
+                not packages.gc_reservation_graph_bound_to(reservations)
+                or reservations.snapshot().active
+            ):
+                policy = self._legacy_management_policy
+                raise policy.make_error(
+                    f"{policy.product_label} Plugin GC writer graph is not quiescent and bound",
+                    f"{policy.error_code_prefix}_gc_writer_epoch_unavailable",
+                )
+            packages.gc_candidates()
+            desired.seal_gc_writer_epoch()
+            instances.seal_gc_writer_epoch()
+            packages.seal_gc_writer_epoch()
+
+    def gc_writer_epoch_ready(self) -> bool:
+        packages, reservations = self.packages, self._gc_reservations
+        desired, instances = self.desired, self.instances
+        return (
+            packages.gc_reservation_graph_bound_to(reservations)
+            and desired.gc_writer_epoch_sealed()
+            and instances.gc_writer_epoch_sealed()
+            and packages.gc_writer_epoch_sealed()
+        )
+
+    def migrate_legacy_enablement(
+        self,
+        key: PluginInstallationKeyV1,
+        package_revision: PluginPackageRevisionRefV1 | None,
+        *,
+        legacy_disabled: bool,
+        manifest_enabled_default: bool,
+        legacy_input_fingerprint: str,
+    ) -> PluginEnablementMigrationSnapshotV1:
+        """Import an immutable legacy snapshot once through canonical commands."""
+        policy = self._legacy_management_policy
+        if not self._matches_workspace_installation(key):
+            raise policy.make_error(
+                f"Enablement migration Installation is outside this {policy.product_label} scope",
+                f"{policy.error_code_prefix}_enablement_migration_scope_mismatch",
+            )
+        return self.enablement_migrations.migrate(
+            PluginEnablementMigrationRequestV1(
+                installation_key=key,
+                package_revision=package_revision,
+                legacy_disabled=legacy_disabled,
+                manifest_enabled_default=manifest_enabled_default,
+                legacy_input_fingerprint=legacy_input_fingerprint,
+            )
+        )
 
     def bootstrap_first_party_default(
         self,
@@ -389,13 +423,8 @@ class _FirstPartyDefaultBootstrap:
         therefore never resurrected by Product composition.
         """
 
-        policy = self._first_party_default_policy
-        if (
-            not isinstance(key, PluginInstallationKeyV1)
-            or key.product_id != policy.product_id
-            or key.installation_scope != "workspace"
-            or key.scope_id != self.layout.scope_id
-        ):
+        policy = self._legacy_management_policy
+        if not isinstance(key, PluginInstallationKeyV1) or not self._matches_workspace_installation(key):
             raise policy.make_error(
                 f"First-party default Installation is outside this {policy.product_label} scope",
                 f"{policy.error_code_prefix}_default_bootstrap_scope_mismatch",
@@ -465,7 +494,7 @@ class _FirstPartyDefaultBootstrap:
         *,
         package_revision: PluginPackageRevisionRefV1,
     ) -> bool:
-        policy = self._first_party_default_policy
+        policy = self._legacy_management_policy
         matching = tuple(
             transition
             for transition in self.desired.transitions()
@@ -492,7 +521,7 @@ class _FirstPartyDefaultBootstrap:
         package_revision: PluginPackageRevisionRefV1 | None,
         expected_inventory_revision: int,
     ) -> str | None:
-        policy = self._first_party_default_policy
+        policy = self._legacy_management_policy
         identity = hashlib.sha256(
             repr((key, action, package_revision, expected_inventory_revision)).encode(
                 "utf-8"
