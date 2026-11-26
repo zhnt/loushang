@@ -13,9 +13,6 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
-from loushang.harness.capabilities.provider_admission import (
-    CapabilityProviderOwnerAuthority,
-)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
     PackageProductRuntimeRequestV1,
@@ -31,10 +28,6 @@ from loushang.harness.worker._ordinary_prepare import (
     _Gate,
     _publish_native_worker_activation,
 )
-from loushang.harness.worker.capability_query import (
-    CapabilityQueryWorkerAdapter,
-    CapabilityWorkerAdmissionV1,
-)
 from loushang.harness.worker.contracts import (
     ManagedWorkerLaunchRequestV1,
 )
@@ -46,7 +39,11 @@ from loushang.harness.worker.product_activation import (
 from loushang.harness.worker.supervisor import WorkerSupervisor
 from loushang.hosting.runtime import create_child_session_host
 
-from ._worker_provider import _admit_worker_query_adapter, _QueryAuthority
+from ._worker_provider import (
+    _admit_worker_query_adapter,
+    _QueryAuthority,
+    _selected_query_worker_binding,
+)
 from .agent_product import AgentProductSession, _create_query_only_session
 from .capability_composition_inputs import SessionCapabilityCompositionInputs
 
@@ -54,6 +51,8 @@ if TYPE_CHECKING:
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PosixLocalWheelProductSessionOwner,
     )
+
+    from .product_composition_assembly import _WorkerSessionComposition
 
 _PayloadT = TypeVar("_PayloadT")
 _NativeT = TypeVar("_NativeT")
@@ -89,30 +88,6 @@ class _OperatorLaunchSource(_ActivationInputs, Protocol[_PayloadT, _NativeT]):
     ) -> ProductWorkerNativeProfilePort: ...
 
 
-class _OperatorQueryPolicy(Protocol):
-    @property
-    def receipt(self) -> ProductWorkerActivationReceiptV1: ...
-
-    @property
-    def capability_id(self) -> str: ...
-    @property
-    def facet_id(self) -> str: ...
-
-    def bind_authority(
-        self, request: ManagedWorkerLaunchRequestV1
-    ) -> tuple[CapabilityProviderOwnerAuthority, _QueryAuthority]: ...
-    def prepare_inputs(
-        self,
-        *,
-        owner: CapabilityProviderOwnerAuthority,
-        authority: _QueryAuthority,
-        capability: CapabilityQueryWorkerAdapter,
-        admitted: CapabilityWorkerAdmissionV1,
-        release_attempt: Callable[[], Awaitable[None]],
-    ) -> SessionCapabilityCompositionInputs: ...
-    def query(self, session: AgentProductSession, symbol: str) -> Awaitable[str]: ...
-
-
 async def _query_selected_worker_once(
     *,
     product: PosixLocalWheelProductSessionOwner,
@@ -122,9 +97,19 @@ async def _query_selected_worker_once(
     transcript_type: type[_TranscriptT],
     open_query: Callable[
         [PackageProductRuntimeBindingV1, Path, _TranscriptT],
-        tuple[_OperatorLaunchSource[_PayloadT, _NativeT], _OperatorQueryPolicy] | None,
+        tuple[_OperatorLaunchSource[_PayloadT, _NativeT], ProductWorkerActivationReceiptV1]
+        | None,
     ],
     symbol: str,
+    plugin_id: str,
+    composition: _WorkerSessionComposition,
+    bind_authority: Callable[..., _QueryAuthority],
+    facet_id: str,
+    query: Callable[[AgentProductSession, str], Awaitable[str]],
+    prepare_inputs: Callable[..., SessionCapabilityCompositionInputs],
+    clock: Callable[[], int],
+    eligibility_duration: int,
+    admission_duration: int,
     failure: Callable[[str], RuntimeError],
     error_prefix: str,
     correlation_id: str,
@@ -153,8 +138,7 @@ async def _query_selected_worker_once(
         selected = open_query(runtime, session_file, manager)
         if selected is None:
             raise failure(error_prefix + "_not_selected")
-        source, policy = selected
-        receipt = policy.receipt
+        source, receipt = selected
         attempt_id = secrets.token_hex(16)
         with source._materialize_worker_payload(receipt, attempt_id) as payload:
             journal = source._open_worker_supervisor_journal()
@@ -207,12 +191,21 @@ async def _query_selected_worker_once(
                     launch_request=request,
                     correlation_id=correlation_id,
                 )
-                owner, authority = policy.bind_authority(request)
+                owner = composition.make_provider_owner()
+                authority = bind_authority(
+                    receipt_owner=source,
+                    receipt=receipt,
+                    request=request,
+                    binding=_selected_query_worker_binding(
+                        request.identity, receipt, owner
+                    ),
+                    provider_owner=owner,
+                )
                 capability, admitted = await _admit_worker_query_adapter(
                     supervisor=active_supervisor,
                     authority=authority,
-                    capability_id=policy.capability_id,
-                    facet_id=policy.facet_id,
+                    capability_id=composition.worker_definition.capability_id,
+                    facet_id=facet_id,
                     failure=failure,
                     descriptor_mismatch=error_prefix + "_contract_mismatch",
                 )
@@ -221,11 +214,25 @@ async def _query_selected_worker_once(
                     if active_supervisor.status.state == "healthy":
                         await active_supervisor.shutdown()
 
-                inputs = policy.prepare_inputs(
+                resolved, evaluated_at = composition.resolve_provider(
                     owner=owner,
-                    authority=authority,
-                    capability=capability,
-                    admitted=admitted,
+                    receipt_owner=source,
+                    receipt=receipt,
+                    plugin_id=plugin_id,
+                    clock=clock,
+                    eligibility_duration=eligibility_duration,
+                    admission_duration=admission_duration,
+                )
+                inputs = prepare_inputs(
+                    resolved_providers=resolved,
+                    provider_owner=owner,
+                    receipt_owner=source,
+                    receipt=receipt,
+                    capability_authority=authority,
+                    adapter=capability,
+                    worker_admission=admitted,
+                    evaluated_at=evaluated_at,
+                    clock=clock,
                     release_attempt=release_attempt,
                 )
                 session = _create_query_only_session(
@@ -236,7 +243,7 @@ async def _query_selected_worker_once(
                 _publish_native_worker_activation(
                     coordinator, receipt, request.identity, profile
                 )
-                result = await policy.query(session, symbol)
+                result = await query(session, symbol)
                 if (
                     source._worker_activation_authority.current_witness(receipt)
                     != receipt.authority_witness

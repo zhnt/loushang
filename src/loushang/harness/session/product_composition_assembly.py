@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields, replace
 from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, TypeVar, cast
@@ -128,6 +128,9 @@ if TYPE_CHECKING:
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductBaseSelectionEvidence,
         ProductSessionSelection,
+    )
+    from loushang.harness.package_product._worker_product_authority import (
+        _ProductWorkerBasePolicyGuard,
     )
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
@@ -427,7 +430,7 @@ class _OrdinaryWorkerPlatform:
 class _WorkerSessionComposition:
     """Join one admitted Worker without replacing ordinary Session facts.
 
-    Product policy supplies only its identity, Consumer contract and legacy
+    Product policy supplies the Provider and Consumer contract and legacy
     errors. Compilation, selection and closure retain their existing owners.
     This object owns no activation, process or graph-publication lifetime.
     """
@@ -438,6 +441,20 @@ class _WorkerSessionComposition:
     error_prefix: str
     invalid_composition_inputs: str
     invalid_session_inputs: str
+    worker_definition: CapabilityDefinition = field(repr=False, compare=False)
+    make_provider: Callable[[str], CapabilityBundleProvider] = field(
+        repr=False, compare=False
+    )
+    make_provider_owner: Callable[[], CapabilityProviderOwnerAuthority] = field(
+        repr=False, compare=False
+    )
+    read_candidate: Callable[..., CapabilityProviderCandidateEnvelope] = field(
+        repr=False, compare=False
+    )
+
+    def __getstate__(self) -> list[object]:
+        # Saved compose/validate methods may have only the original slots.
+        return [getattr(self, item.name) for item in fields(self) if hasattr(self, item.name)]
 
     def prepare_ordinary(
         self,
@@ -447,16 +464,15 @@ class _WorkerSessionComposition:
         runtime: PackageProductRuntimeBindingV1,
         product_owner: object,
         plugin_id: str,
-        definition: CapabilityDefinition,
         platform: _OrdinaryWorkerPlatform,
         startup_type: str,
         startup_label: str,
         manifest_limits: tuple[int, int],
         startup_failure: Callable[[str], RuntimeError],
         bind_receipt_context: Callable[[ProductWorkerActivationReceiptV1], object],
-        make_base_policy: Callable[..., object],
-        make_provider_owner: Callable[[], CapabilityProviderOwnerAuthority],
-        resolve_provider: Callable[..., tuple[ResolvedCapabilityProviderSet, int]],
+        make_base_policy: Callable[..., _ProductWorkerBasePolicyGuard],
+        eligibility_duration: int,
+        admission_duration: int,
         clock: Callable[[], int],
         resume_parent_context: ResumeEffectParentContextV1 | None,
         binding_type: Callable[..., _WorkerBindingT],
@@ -503,13 +519,15 @@ class _WorkerSessionComposition:
         base_policy = make_base_policy(
             base=ordinary.compilation, receipt_owner=owner, receipt=receipt
         )
-        provider_owner = make_provider_owner()
-        resolved, evaluated_at = resolve_provider(
+        provider_owner = self.make_provider_owner()
+        resolved, evaluated_at = self.resolve_provider(
             owner=provider_owner,
             receipt_owner=owner,
             receipt=receipt,
             plugin_id=plugin_id,
             clock=lambda: base_context.evaluated_at,
+            eligibility_duration=eligibility_duration,
+            admission_duration=admission_duration,
             base_policy_binding=base_policy,
         )
         assert type(owner) is platform.receipt_owner_type
@@ -531,7 +549,6 @@ class _WorkerSessionComposition:
         combined = self.compose_selected(
             ordinary=ordinary.session_inputs,
             worker=worker,
-            worker_definition=definition,
             workspace_binding=ordinary.workspace_binding,
         )
         return binding_type(
@@ -543,18 +560,28 @@ class _WorkerSessionComposition:
             resume_settlement=settlement,
         )
 
-    def select_provider(
+    def resolve_provider(
         self,
         *,
         owner: CapabilityProviderOwnerAuthority,
-        candidate: CapabilityProviderCandidateEnvelope,
-        definition: CapabilityDefinition,
-        provider_id: Callable[[], str],
-        policy_revision: Callable[[], str],
-        evaluated_at: int,
+        receipt_owner: object,
+        receipt: ProductWorkerActivationReceiptV1,
+        plugin_id: str,
+        clock: Callable[[], int],
         eligibility_duration: int,
         admission_duration: int,
-    ) -> ResolvedCapabilityProviderSet:
+        base_policy_binding: _ProductWorkerBasePolicyGuard | None = None,
+    ) -> tuple[ResolvedCapabilityProviderSet, int]:
+        """Prove the selected candidate before starting its admission clock."""
+        provider = self.make_provider(plugin_id)
+        candidate = self.read_candidate(
+            receipt_owner=receipt_owner,
+            receipt=receipt,
+            definition=self.worker_definition,
+            provider=provider,
+            base_policy_binding=base_policy_binding,
+        )
+        evaluated_at = clock()
         admission = _admit_provider_for_duration(
             owner,
             candidate,
@@ -562,38 +589,42 @@ class _WorkerSessionComposition:
             eligibility_duration=eligibility_duration,
             admission_duration=admission_duration,
         )
-        return ProductCapabilityProviderResolver().resolve(
+        resolved = ProductCapabilityProviderResolver().resolve(
             ProductCapabilityProviderSelectionPlanV1(
                 product_id=self.product_id,
                 roots=(self.worker_requirement.capability,),
                 choices=(
                     ProductCapabilityProviderChoice(
                         capability_id=self.worker_requirement.capability,
-                        provider_id=provider_id(),
+                        provider_id=provider.provider_id,
                         candidate_fingerprint=admission.candidate_fingerprint,
                     ),
                 ),
-                policy_revision=policy_revision(),
+                policy_revision=(
+                    receipt.policy.product_policy_revision
+                    if base_policy_binding is None
+                    else base_policy_binding.policy_revision
+                ),
             ),
-            definitions=(definition,),
+            definitions=(self.worker_definition,),
             admissions=(admission,),
             owner_snapshots=(owner.snapshot(),),
             evaluated_at=evaluated_at,
         )
+        return resolved, evaluated_at
 
     def compose_selected(
         self,
         *,
         ordinary: SessionCapabilityCompositionInputs,
         worker: SessionCapabilityCompositionInputs,
-        worker_definition: CapabilityDefinition,
         workspace_binding: CapabilityBundleProviderBinding,
     ) -> SessionCapabilityCompositionInputs:
         definitions = {
             item.capability_id: item
             for item in (
                 *_AGENT_HOST_DEFINITIONS,
-                worker_definition,
+                self.worker_definition,
                 *(entry.definition for entry in ordinary.resolved_providers.entries),
             )
         }

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import secrets as secrets
 from collections.abc import Callable
-from functools import partial
 
 from loushang.coding.composition.base_product import CodingBaseProductSessionAssembly
 from loushang.coding.composition.provenance import (
@@ -53,7 +52,6 @@ from .product_worker_session_composition import (
 )
 from .product_worker_session_composition import (
     CodingProductWorkerOrdinarySessionBinding,
-    _resolve_selected_worker_query,
 )
 from .product_worker_windows_payload import (
     plan_coding_windows_product_worker_pending_launch as plan_coding_windows_product_worker_pending_launch,
@@ -136,7 +134,6 @@ def prepare_coding_product_worker_ordinary_binding(
         runtime=runtime,
         product_owner=product_owner,
         plugin_id=plugin_id,
-        definition=CODING_WORKER_QUERY_DEFINITION,
         platform=platform,
         startup_type=CODING_COMPOSITION_STARTUP_TYPE,
         startup_label="Coding Session",
@@ -150,12 +147,8 @@ def prepare_coding_product_worker_ordinary_binding(
             else None
         ),
         make_base_policy=CodingWorkerBaseCompositionPolicyBinding,
-        make_provider_owner=coding_worker_query_owner_authority,
-        resolve_provider=partial(
-            _resolve_selected_worker_query,
-            eligibility_duration=_PROVIDER_ELIGIBILITY_DURATION,
-            admission_duration=_PROVIDER_ADMISSION_DURATION,
-        ),
+        eligibility_duration=_PROVIDER_ELIGIBILITY_DURATION,
+        admission_duration=_PROVIDER_ADMISSION_DURATION,
         clock=clock,
         resume_parent_context=resume_parent_context,
         binding_type=CodingProductWorkerOrdinarySessionBinding,

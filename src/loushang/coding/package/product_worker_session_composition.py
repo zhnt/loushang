@@ -12,9 +12,6 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import partial
 
-from loushang.harness.capabilities.contracts import (
-    CapabilityRequirement,
-)
 from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderOwnerAuthority,
 )
@@ -22,7 +19,6 @@ from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
 )
 from loushang.harness.capabilities.provider_selection import (
-    ResolvedCapabilityProvider,
     ResolvedCapabilityProviderSet,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -53,7 +49,6 @@ from .product_worker_provider_host import (
     prepare_coding_worker_provider_binding,
 )
 from .product_worker_query_consumer import (
-    CODING_WORKER_QUERY_CAPABILITY_ID,
     CODING_WORKER_QUERY_DEFINITION,
     CODING_WORKER_QUERY_REQUIREMENT,
     coding_worker_query_owner_authority,
@@ -70,6 +65,10 @@ class CodingWorkerSessionCompositionError(WorkerOperationError):
 _WORKER_SESSION_COMPOSITION = _WorkerSessionComposition(
     product_id="coding",
     worker_requirement=CODING_WORKER_QUERY_REQUIREMENT,
+    worker_definition=CODING_WORKER_QUERY_DEFINITION,
+    make_provider=coding_worker_query_capability_provider,
+    make_provider_owner=coding_worker_query_owner_authority,
+    read_candidate=prepare_coding_selected_worker_provider_candidate,
     error_type=CodingWorkerSessionCompositionError,
     error_prefix="coding_worker",
     invalid_composition_inputs="Coding Worker ordinary composition inputs are invalid",
@@ -77,69 +76,22 @@ _WORKER_SESSION_COMPOSITION = _WorkerSessionComposition(
 )
 
 
-def _coding_worker_session_consumer_requirements(
-    resolved: ResolvedCapabilityProvider,
-    provider_owner: CapabilityProviderOwnerAuthority,
-) -> tuple[CapabilityRequirement, ...]:
-    host_consumer_requirements: tuple[CapabilityRequirement, ...] = ()
-    if resolved.capability_id == CODING_WORKER_QUERY_CAPABILITY_ID:
-        if (
-            resolved.definition != CODING_WORKER_QUERY_DEFINITION
-            or provider_owner.policy != coding_worker_query_owner_authority().policy
-        ):
-            raise CodingWorkerSessionCompositionError(
-                "coding_worker_query_owner_contract_mismatch"
-            )
-        host_consumer_requirements = (CODING_WORKER_QUERY_REQUIREMENT,)
-    return host_consumer_requirements
-
-
 _PREPARE_WORKER_SESSION_INPUTS = partial(
     _prepare_worker_session_inputs,
     read_candidate=prepare_coding_selected_worker_provider_candidate,
     prepare_binding=prepare_coding_worker_provider_binding,
-    consumer_requirements=_coding_worker_session_consumer_requirements,
+    worker_definition=CODING_WORKER_QUERY_DEFINITION,
+    worker_requirement=CODING_WORKER_QUERY_REQUIREMENT,
+    expected_provider_owner=coding_worker_query_owner_authority,
     error_type=CodingWorkerSessionCompositionError,
     error_prefix="coding_worker",
     invalid_inputs_message="Coding Worker Session composition inputs are invalid",
+    receipt_owner_types=(
+        CodingWorkerProductReceiptOwner,
+        CodingWindowsWorkerProductReceiptOwner,
+    ),
+    capability_authority_type=CodingProductWorkerCapabilityAuthority,
 )
-
-
-def _resolve_selected_worker_query(
-    *,
-    owner: CapabilityProviderOwnerAuthority,
-    receipt_owner: CodingWorkerProductReceiptOwner | CodingWindowsWorkerProductReceiptOwner,
-    receipt: ProductWorkerActivationReceiptV1,
-    plugin_id: str,
-    clock: Callable[[], int],
-    eligibility_duration: int,
-    admission_duration: int,
-    base_policy_binding: CodingWorkerBaseCompositionPolicyBinding | None = None,
-) -> tuple[ResolvedCapabilityProviderSet, int]:
-    """Read the exact selected query candidate before starting its admission clock."""
-    provider = coding_worker_query_capability_provider(plugin_id)
-    candidate = prepare_coding_selected_worker_provider_candidate(
-        receipt_owner=receipt_owner,
-        receipt=receipt,
-        definition=CODING_WORKER_QUERY_DEFINITION,
-        provider=provider,
-        base_policy_binding=base_policy_binding,
-    )
-    evaluated_at = clock()
-    resolved = _WORKER_SESSION_COMPOSITION.select_provider(
-        owner=owner,
-        candidate=candidate,
-        definition=CODING_WORKER_QUERY_DEFINITION,
-        provider_id=lambda: provider.provider_id,
-        policy_revision=lambda: (
-            receipt.policy.product_policy_revision
-            if base_policy_binding is None else base_policy_binding.policy_revision
-        ),
-        evaluated_at=evaluated_at,
-        eligibility_duration=eligibility_duration,
-        admission_duration=admission_duration,
-    )
-    return resolved, evaluated_at
 
 
 def prepare_coding_product_worker_session_inputs(
@@ -169,11 +121,6 @@ def prepare_coding_product_worker_session_inputs(
     """
 
     return _PREPARE_WORKER_SESSION_INPUTS(
-        receipt_owner_types=(
-            CodingWorkerProductReceiptOwner,
-            CodingWindowsWorkerProductReceiptOwner,
-        ),
-        capability_authority_type=CodingProductWorkerCapabilityAuthority,
         resolved_providers=resolved_providers,
         provider_owner=provider_owner,
         receipt_owner=receipt_owner,

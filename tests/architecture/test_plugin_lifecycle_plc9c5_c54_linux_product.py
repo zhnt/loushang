@@ -167,7 +167,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.facet_proxy",
     },
     CODING_ROOT / "package/product_worker_operator_query.py": {
-        "loushang.harness.worker.capability_query",
         "loushang.harness.worker.contracts",
         "loushang.harness.worker.product_activation",
     },

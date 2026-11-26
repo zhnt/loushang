@@ -7,7 +7,6 @@ facet, start a Worker, construct a graph binding, or change Session routing.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal
 
 from loushang.coding.composition.base_product import CodingBaseProductCompilation
 from loushang.harness.capabilities.contracts import (
@@ -36,16 +35,6 @@ from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwn
 _CodingWorkerReceiptOwner = (
     CodingWorkerProductReceiptOwner | CodingWindowsWorkerProductReceiptOwner
 )
-
-
-def _native_platform_for_receipt_owner(
-    owner: _CodingWorkerReceiptOwner,
-) -> Literal["linux-x86_64", "windows-amd64"]:
-    if type(owner) is CodingWorkerProductReceiptOwner:
-        return "linux-x86_64"
-    if type(owner) is CodingWindowsWorkerProductReceiptOwner:
-        return "windows-amd64"
-    raise TypeError("Coding Worker Provider receipt owner is invalid")
 
 
 class CodingWorkerProviderCandidateError(WorkerOperationError):

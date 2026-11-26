@@ -63,6 +63,9 @@ if TYPE_CHECKING:
         PackageProductSelectedPluginManifestV1,
     )
     from loushang.harness.worker.contracts import WorkerLaunchIdentityV1
+    from loushang.harness.worker.native_executable_format import (
+        WorkerNativeExecutablePlatform,
+    )
     from loushang.harness.worker.supervisor import WorkerSupervisor
 
 
@@ -552,7 +555,7 @@ class _PreparedWorkerProviderMethods(
 def _read_worker_provider_inputs(
     *,
     resolved: ResolvedCapabilityProvider,
-    receipt_owner: object,
+    receipt_owner: _SelectedWorkerManifestOwner,
     receipt: ProductWorkerActivationReceiptV1,
     capability_authority: _QueryAuthority,
     adapter: CapabilityQueryWorkerAdapter,
@@ -566,7 +569,6 @@ def _read_worker_provider_inputs(
     receipt_owner_types: tuple[type[object], ...],
     capability_authority_type: type[_QueryAuthority],
     read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
-    native_platform_for_owner: Callable[..., str],
     error_type: type[RuntimeError],
     error_prefix: str,
     invalid_inputs: str,
@@ -609,7 +611,7 @@ def _read_worker_provider_inputs(
     if (
         candidate != resolved.admission.candidate
         or candidate.binding_spec != spec
-        or spec.native_platform != native_platform_for_owner(receipt_owner)
+        or spec.native_platform != type(receipt_owner)._provider_native_platform
         or (authority.owner_policy_revision != resolved.admission.owner_policy_revision)
         or (authority.revocation_epoch != resolved.admission.revocation_epoch)
         or (authority.plugin_revision_digest != receipt.policy.plugin_revision_digest)
@@ -631,6 +633,8 @@ def _read_worker_provider_inputs(
 
 
 class _SelectedWorkerManifestOwner(Protocol):
+    _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform]
+
     def current_selected_manifest(
         self, receipt: ProductWorkerActivationReceiptV1
     ) -> PackageProductSelectedPluginManifestV1: ...
@@ -773,10 +777,9 @@ def _prepare_worker_session_inputs(
     | None = None,
     read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
     prepare_binding: Callable[..., PreparedSessionWorkerCapabilityComponent],
-    consumer_requirements: Callable[
-        [ResolvedCapabilityProvider, CapabilityProviderOwnerAuthority],
-        tuple[CapabilityRequirement, ...],
-    ],
+    worker_definition: CapabilityDefinition,
+    worker_requirement: CapabilityRequirement,
+    expected_provider_owner: Callable[[], CapabilityProviderOwnerAuthority],
     error_type: type[RuntimeError],
     error_prefix: str,
     receipt_owner_types: tuple[type[object], ...],
@@ -861,7 +864,14 @@ def _prepare_worker_session_inputs(
         or (resolved_providers.evaluated_at != evaluated_at)
     ):
         raise error_type(error_prefix + "_session_selection_stale")
-    host_consumer_requirements = consumer_requirements(resolved, provider_owner)
+    host_consumer_requirements: tuple[CapabilityRequirement, ...] = ()
+    if resolved.capability_id == worker_definition.capability_id:
+        if (
+            resolved.definition != worker_definition
+            or provider_owner.policy != expected_provider_owner().policy
+        ):
+            raise error_type(error_prefix + "_query_owner_contract_mismatch")
+        host_consumer_requirements = (worker_requirement,)
     composition = ProductCompositionCompiler().compile(
         authority_context=ProductCompositionAuthorityContext(
             product_id=receipt.policy.product_id,

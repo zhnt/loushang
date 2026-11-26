@@ -22,7 +22,6 @@ from loushang.harness.worker.facet_proxy import CapabilityWorkerReadOnlyFacetPro
 from .product_worker_capability import CodingProductWorkerCapabilityAuthority
 from .product_worker_provider import (
     CodingWorkerBaseCompositionPolicyBinding,
-    _native_platform_for_receipt_owner,
     prepare_coding_selected_worker_provider_candidate,
 )
 from .product_worker_receipt import CodingWorkerProductReceiptOwner
@@ -45,7 +44,6 @@ _read_coding_worker_provider_inputs = partial(
     ),
     capability_authority_type=CodingProductWorkerCapabilityAuthority,
     read_candidate=prepare_coding_selected_worker_provider_candidate,
-    native_platform_for_owner=_native_platform_for_receipt_owner,
     error_type=CodingWorkerProviderHostError,
     error_prefix="coding_worker_provider",
     invalid_inputs="Coding Worker Provider Host inputs are invalid",

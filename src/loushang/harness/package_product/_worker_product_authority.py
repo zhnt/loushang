@@ -110,6 +110,9 @@ from loushang.harness.worker.history._windows_record_journals import (
     WindowsReceiptRecords,
 )
 from loushang.harness.worker.journal import WorkerSupervisorJournal
+from loushang.harness.worker.native_executable_format import (
+    WorkerNativeExecutablePlatform,
+)
 from loushang.harness.worker.product_activation import (
     ActivationWitness,
     ProductWorkerActivationAuthorityPort,
@@ -352,7 +355,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
     def _receipt_discovery_type() -> Callable[..., ProductSessionDiscoveryReadPort]:
         raise NotImplementedError
 
-    _provider_native_platform: ClassVar[Literal["linux-x86_64", "windows-amd64"]]
+    _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform]
     _worker_bind_factory: ClassVar[Callable[..., ManagedWorkerLaunchRequestV1]]
     _worker_state_store_factory: ClassVar[Callable[..., _ActivationStateStore]]
     _worker_supervisor_factory: ClassVar[Callable[..., WorkerSupervisorJournal]]
@@ -955,7 +958,7 @@ class _PosixWorkerProductReceiptAuthority(
     _ProductWorkerReceiptAuthority[PayloadT],
     Generic[R, PayloadT, MaterialT],
 ):
-    _provider_native_platform = "linux-x86_64"
+    _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform] = "linux-x86_64"
     _worker_materialize_factory: ClassVar[Callable[..., AbstractContextManager[object]]]
     _worker_start_gate_type: ClassVar[Callable[..., _Gate]]
 
@@ -1326,7 +1329,7 @@ class _PosixWorkerProductReceiptAuthority(
 class _WindowsWorkerProductReceiptAuthority(
     _ProductWorkerReceiptAuthority[PayloadT], Generic[R, PayloadT]
 ):
-    _provider_native_platform = "windows-amd64"
+    _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform] = "windows-amd64"
     _worker_materialize_factory: ClassVar[Callable[..., object]]
     _worker_commit_intent_factory: ClassVar[Callable[..., object]]
     _worker_provisioning_factory: ClassVar[
