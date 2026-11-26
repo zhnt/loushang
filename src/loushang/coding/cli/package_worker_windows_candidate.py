@@ -175,8 +175,6 @@ _RECOVERY_OPERATOR = partial(
 def _execute(
     product: WindowsLocalWheelProductSessionOwner, args: argparse.Namespace
 ) -> dict[str, object]:
-    if args.action == "candidate-selection":
-        return _CANDIDATE_OPERATOR.read_candidate_selection(product, args.plugin_id)
     candidate_result = _CANDIDATE_OPERATOR.execute_candidate_action(
         product,
         args,

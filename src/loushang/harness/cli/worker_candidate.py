@@ -147,37 +147,6 @@ def inspect_native_worker_release(
     return wheel, review
 
 
-def _execute_native_worker_release(
-    release_input: NativeWorkerReleaseInput,
-    args: Namespace,
-    *,
-    action: str,
-    current: Callable[[], _WorkerCandidateRecord | None],
-    revoke: Callable[[], _WorkerCandidateRecord],
-    inspect_release: Callable[[bytes], _ReleaseReviewT],
-    approve: Callable[[bytes, _ReleaseReviewT], _WorkerCandidateRecord],
-    install: Callable[[bytes, _ReleaseReviewT], dict[str, object]],
-    require_review_id: bool,
-    changed_message: str,
-    unsupported_message: str,
-) -> dict[str, object]:
-    if action == "status":
-        return native_worker_approval_document(current())
-    if action == "revoke":
-        return native_worker_approval_document(revoke())
-    wheel, review = inspect_native_worker_release(
-        release_input, args, inspect_release,
-        require_review_id=require_review_id, changed_message=changed_message,
-    )
-    if action == "review":
-        return {"nativeReleaseReview": review.to_dict()}
-    if action == "approve":
-        return native_worker_approval_document(approve(wheel, review))
-    if action == "install":
-        return install(wheel, review)
-    raise ValueError(unsupported_message)
-
-
 def execute_linux_worker_release_action(
     product: PosixLocalWheelProductSessionOwner,
     args: Namespace,
@@ -189,44 +158,48 @@ def execute_linux_worker_release_action(
 ) -> dict[str, object]:
     """Drive operator actions through the original Linux Product approval and custody."""
     action = args.action
+    if action == "status":
+        return native_worker_approval_document(approval.current())
     if action == "repair-install":
         decision = approval.current()
         if decision is None or decision.action != "approve" or decision.approval is None:
             raise ValueError(f"{label} native release approval is absent")
         reader = custody.repair(product, approval_owner=approval, approved=decision.approval)
         return {"nativeClosure": reader.current_closure().to_dict()}
-    def install(wheel: bytes, review: _ReleaseReviewT) -> dict[str, object]:
-        approved = review.approval
-        decision = approval.current()
-        if (
-            decision is None
-            or decision.action != "approve"
-            or decision.approval != approved
-        ):
-            raise ValueError(f"{label} native release approval is not current")
-        reader = custody.install(
-            product, approval_owner=approval, approved=approved, wheel=wheel
-        )
-        return {"nativeClosure": reader.current_closure().to_dict()}
 
-    def change(action: Literal["approve", "revoke"], approved: A | None = None) -> _ApprovalDecisionT:
-        return approval.change(
+    approved = None
+    if action != "revoke":
+        wheel, review = inspect_native_worker_release(
+            release_input,
+            args,
+            lambda body: custody.review(product, wheel=body),
+            require_review_id=action == "approve",
+            changed_message=f"{label} native release review changed",
+        )
+        if action == "review":
+            return {"nativeReleaseReview": review.to_dict()}
+        approved = review.approval
+        if action == "install":
+            decision = approval.current()
+            if (
+                decision is None
+                or decision.action != "approve"
+                or decision.approval != approved
+            ):
+                raise ValueError(f"{label} native release approval is not current")
+            reader = custody.install(
+                product, approval_owner=approval, approved=approved, wheel=wheel
+            )
+            return {"nativeClosure": reader.current_closure().to_dict()}
+        if action != "approve":
+            raise ValueError(f"{label} native command is unsupported")
+    return native_worker_approval_document(
+        approval.change(
             operation_id=args.operation_id,
             expected_generation=args.expected_generation,
             action=action,
             approval=approved,
         )
-
-    return _execute_native_worker_release(
-        release_input, args, action=action,
-        current=lambda: approval.current(),
-        revoke=lambda: change("revoke"),
-        inspect_release=lambda body: custody.review(product, wheel=body),
-        approve=lambda _, review: change("approve", review.approval),
-        install=install,
-        require_review_id=action == "approve",
-        changed_message=f"{label} native release review changed",
-        unsupported_message=f"{label} native command is unsupported",
     )
 
 
@@ -266,35 +239,39 @@ def execute_windows_worker_release_action(
     inspect_release: Callable[[bytes], _ReleaseReviewT],
     install_release: Callable[[bytes, str], _InstalledWindowsRelease],
 ) -> dict[str, object]:
-    unsupported = "Windows Worker candidate action is unsupported"
-    if args.action not in {
-        "release-status", "release-revoke", "release-review", "release-approve", "release-install",
-    }:
-        raise ValueError(unsupported)
-
-    def install(wheel: bytes, _review: _ReleaseReviewT) -> dict[str, object]:
-        native = install_release(wheel, args.review_id)
-        return {
-            "nativeClosure": native.native_closure().to_dict(),
-            "approvalGeneration": native.approval_generation,
-        }
-
-    return _execute_native_worker_release(
-        release_input, args, action=args.action.removeprefix("release-"),
-        current=lambda: approval_owner().current(),
-        revoke=lambda: approval_owner().revoke(
-            operation_id=args.operation_id, expected_generation=args.expected_generation,
-        ),
-        inspect_release=inspect_release,
-        approve=lambda wheel, _: approval_owner().approve(
-            loushang_wheel=wheel, review_id=args.review_id,
-            operation_id=args.operation_id, expected_generation=args.expected_generation,
-        ),
-        install=install,
-        require_review_id=args.action != "release-review",
+    """Drive operator actions through the original Windows approval and installer."""
+    action = args.action
+    if action == "release-status":
+        return native_worker_approval_document(approval_owner().current())
+    if action == "release-revoke":
+        return native_worker_approval_document(
+            approval_owner().revoke(
+                operation_id=args.operation_id, expected_generation=args.expected_generation
+            )
+        )
+    if action not in {"release-review", "release-approve", "release-install"}:
+        raise ValueError("Windows Worker candidate action is unsupported")
+    wheel, review = inspect_native_worker_release(
+        release_input,
+        args,
+        inspect_release,
+        require_review_id=action != "release-review",
         changed_message="Windows Worker backend review changed",
-        unsupported_message=unsupported,
     )
+    if action == "release-review":
+        return {"nativeReleaseReview": review.to_dict()}
+    if action == "release-approve":
+        return native_worker_approval_document(
+            approval_owner().approve(
+                loushang_wheel=wheel, review_id=args.review_id,
+                operation_id=args.operation_id, expected_generation=args.expected_generation,
+            )
+        )
+    native = install_release(wheel, args.review_id)
+    return {
+        "nativeClosure": native.native_closure().to_dict(),
+        "approvalGeneration": native.approval_generation,
+    }
 
 
 class _CaptureWorkerCandidate(Protocol):
@@ -416,6 +393,10 @@ class NativeWorkerCandidateOperator:
         opt_in_owner: Callable[[], _OptInAuthority],
     ) -> dict[str, object] | None:
         """Execute the common candidate actions before the native operator's own routes."""
+        if self.native_platform == "windows-amd64" and args.action == "candidate-selection":
+            return self.read_candidate_selection(
+                cast(WindowsLocalWheelProductSessionOwner, product), args.plugin_id
+            )
         if args.action in WORKER_CANDIDATE_CHANGE_ACTIONS:
             return self._change_candidate(product, args, opt_in_owner=opt_in_owner)
         if args.action not in WORKER_CANDIDATE_OPT_IN_ACTIONS:
