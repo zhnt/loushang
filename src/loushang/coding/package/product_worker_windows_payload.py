@@ -15,8 +15,10 @@ from loushang.harness.package_product._worker_windows_attempt import (
 )
 from loushang.harness.worker.contracts import (
     WorkerBindingError,
-    WorkerLaunchIdentityV1,
     WorkerRuntimeBindingV1,
+)
+from loushang.harness.worker.contracts import (
+    WorkerLaunchIdentityV1 as WorkerLaunchIdentityV1,
 )
 from loushang.harness.worker.journal import WorkerSupervisorJournalError
 from loushang.harness.worker.payload._selected_payload import PendingPayloadMethods
@@ -73,8 +75,6 @@ class CodingWindowsWorkerPayloadLeaseV1:
 class CodingWindowsProductWorkerPendingLaunchV1(PendingPayloadMethods):
     """Product-checked identity held before Windows payload materialization."""
 
-    receipt_fingerprint: str
-    identity: WorkerLaunchIdentityV1
     _pending_exact_identity = True
     _pending_invalid_message = "Windows Worker pending launch identity is invalid"
 

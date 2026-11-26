@@ -197,6 +197,7 @@ class ProductWorkerNativeLaunchMaterialFacts:
     closure: ProductWorkerNativeClosureFacts
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class ProductWorkerSelectedPayloadFacts:
     __slots__ = ()
     configuration: PluginLocalWorkerConfiguration

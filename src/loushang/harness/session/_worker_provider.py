@@ -299,29 +299,22 @@ _ReceiptOwnerCo = TypeVar("_ReceiptOwnerCo", covariant=True)
 _BasePolicyCo = TypeVar("_BasePolicyCo", bound=_BasePolicyGuard, covariant=True)
 
 
-class _PendingProviderInputs(Protocol[_ReceiptOwnerCo, _BasePolicyCo]):
-    @property
-    def receipt_owner(self) -> _ReceiptOwnerCo: ...
-    @property
-    def receipt(self) -> ProductWorkerActivationReceiptV1: ...
-    @property
-    def pending_launch(self) -> _PendingPayload: ...
-    @property
-    def expected_admission(self) -> CapabilityWorkerAdmissionV1: ...
-    @property
-    def resolved_providers(self) -> ResolvedCapabilityProviderSet: ...
-    @property
-    def provider_owner(self) -> CapabilityProviderOwnerAuthority: ...
-    @property
-    def binding(self) -> CapabilityWorkerBindingV1: ...
-    @property
-    def base_policy_binding(self) -> _BasePolicyCo: ...
-    @property
-    def clock(self) -> Callable[[], int]: ...
-    @property
-    def resume_parent_context(self) -> ResumeEffectParentContextV1 | None: ...
-    @property
-    def resume_settlement(self) -> _ResumeBinding | None: ...
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class _PendingProviderInputs(Generic[_ReceiptOwnerCo, _BasePolicyCo]):
+    """Fields common to pending Worker hosts, in their deployed order."""
+
+    __slots__ = ()
+    resolved_providers: ResolvedCapabilityProviderSet
+    provider_owner: CapabilityProviderOwnerAuthority
+    receipt_owner: _ReceiptOwnerCo
+    receipt: ProductWorkerActivationReceiptV1
+    pending_launch: _PendingPayload
+    expected_admission: CapabilityWorkerAdmissionV1
+    binding: CapabilityWorkerBindingV1
+    base_policy_binding: _BasePolicyCo
+    clock: Callable[[], int]
+    resume_parent_context: ResumeEffectParentContextV1 | None = None
+    resume_settlement: _ResumeBinding | None = None
 
 
 class _PreparedWorkerProviderMethods(

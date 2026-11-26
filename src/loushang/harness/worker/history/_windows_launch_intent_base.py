@@ -9,12 +9,14 @@ from typing import ClassVar, Generic, Self, cast
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
+    RecordSchema,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 from loushang.harness.worker.history._base_codec import (
     _BaseWireMethods,
+    _unchanged,
 )
 from loushang.harness.worker.history._windows_prepared import (
     _record_tuple_field,
@@ -176,9 +178,12 @@ class _WindowsLaunchIntentBaseMethods(_WindowsPreparedSourceMethods, Generic[_Re
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class WindowsLaunchIntentMethods(_BaseWireMethods):
     __slots__ = ()
-    _fingerprint_domain: bytes
+    _fingerprint_domain: ClassVar[bytes]
+    _wire_label = "Windows Worker launch intent"
+    _wire_lists = ("stageIdentity",)
     attempt_id: str
     stage_identity: tuple[int, int]
     receipt_fingerprint: str
@@ -189,6 +194,12 @@ class WindowsLaunchIntentMethods(_BaseWireMethods):
     owner_id: str
     supervisor_epoch: int
     intent_version: int = 1
+
+    @classmethod
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
+            cls, _unchanged, RecordField("stage_identity", decoder=tuple, encoder=list)
+        )
 
     def __post_init__(self) -> None:
         if (

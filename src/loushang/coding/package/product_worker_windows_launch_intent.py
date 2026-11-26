@@ -16,12 +16,7 @@ from loushang.harness.package_product._worker_windows_attempt import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    RecordField,
-    RecordSchema,
-)
 from loushang.harness.worker.contracts import ManagedWorkerLaunchRequestV1
-from loushang.harness.worker.history._base_codec import _unchanged
 from loushang.harness.worker.history._windows_launch_intent_base import (
     WindowsLaunchIntentMethods,
 )
@@ -46,33 +41,15 @@ class CodingWindowsWorkerLaunchIntentError(RuntimeError):
 
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerLaunchIntentV1(WindowsLaunchIntentMethods):
-    _wire_label = "Windows Worker launch intent"
-    _wire_lists = ("stageIdentity",)
     _wire_error_type = CodingWindowsWorkerLaunchIntentError
     _wire_error_code = "coding_worker_launch_intent_invalid"
+    _fingerprint_domain = b"loushang.coding-windows-worker-launch-intent/v1\x00"
 
     @classmethod
     def _wire_maximum(cls) -> int:
         return _MAX_BYTES
 
-    attempt_id: str
-    stage_identity: tuple[int, int]
-    receipt_fingerprint: str
-    request_fingerprint: str
-    identity_fingerprint: str
-    runtime_fingerprint: str
-    payload_digest: str
-    owner_id: str
-    supervisor_epoch: int
-    intent_version: int = 1
-    _fingerprint_domain = b"loushang.coding-windows-worker-launch-intent/v1\x00"
-
-
-CodingWindowsWorkerLaunchIntentV1._wire_schema = RecordSchema.for_dataclass(
-    CodingWindowsWorkerLaunchIntentV1,
-    _unchanged,
-    RecordField("stage_identity", decoder=tuple, encoder=list),
-)
+CodingWindowsWorkerLaunchIntentV1._bind_record_schema()
 
 
 def commit_coding_windows_product_worker_launch_intent(

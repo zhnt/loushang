@@ -18,7 +18,9 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.worker.contracts import (
-    WorkerLaunchIdentityV1,
+    WorkerLaunchIdentityV1 as WorkerLaunchIdentityV1,
+)
+from loushang.harness.worker.contracts import (
     WorkerRuntimeBindingV1,
 )
 from loushang.harness.worker.journal import (
@@ -78,8 +80,6 @@ class CodingProductWorkerPayloadLeaseV1:
 class CodingProductWorkerPendingLaunchV1(PendingPayloadMethods):
     """No-effect identity pinned before asynchronous Worker preparation."""
 
-    receipt_fingerprint: str
-    identity: WorkerLaunchIdentityV1
     _pending_exact_identity = False
     _pending_invalid_message = "Coding Worker pending launch identity is invalid"
 
@@ -99,13 +99,6 @@ def open_coding_product_worker_supervisor_journal(
 class CodingWorkerPayloadDebtPlanV1(PayloadPlanMethods):
     """Exact complete stage accepted for offline deletion."""
 
-    attempt_id: str
-    entrypoint: str
-    payload_digest: str
-    payload_size: int
-    receipt_fingerprint: str
-    stage_device: int
-    stage_inode: int
     _invalid_message = "Coding Worker payload debt plan is invalid"
 
 
@@ -113,9 +106,6 @@ class CodingWorkerPayloadDebtPlanV1(PayloadPlanMethods):
 class CodingWorkerEmptyPayloadDebtPlanV1(EmptyPayloadPlanMethods):
     """An empty pre-marker stage for an attempt never claimed by Supervisor."""
 
-    attempt_id: str
-    stage_device: int
-    stage_inode: int
     _invalid_message = "Coding Worker empty payload debt plan is invalid"
 
 
@@ -123,13 +113,6 @@ class CodingWorkerEmptyPayloadDebtPlanV1(EmptyPayloadPlanMethods):
 class CodingWorkerUnmarkedPayloadMemberV1(PayloadMemberMethods):
     """One no-follow member of an incomplete, single-path Product stage."""
 
-    relative_path: str
-    kind: str
-    device: int
-    inode: int
-    mode: int
-    size: int
-    digest: str | None
     _invalid_message = "Coding Worker unmarked payload member is invalid"
 
 
@@ -137,9 +120,6 @@ class CodingWorkerUnmarkedPayloadMemberV1(PayloadMemberMethods):
 class CodingWorkerUnmarkedPayloadDebtReviewV1(PayloadReviewMethods):
     """Exact tree evidence; cleanup needs a separate durable intent."""
 
-    attempt_id: str
-    stage_device: int
-    stage_inode: int
     members: tuple[CodingWorkerUnmarkedPayloadMemberV1, ...]
     _invalid_message = "Coding Worker unmarked payload review is invalid"
     _invalid_member_message = "Coding Worker unmarked payload member is invalid"

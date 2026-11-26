@@ -96,10 +96,6 @@ class CodingWorkerReceiptError(RuntimeError):
 class CodingWorkerSelectedPayloadV1(ProductWorkerSelectedPayloadFacts):
     """Fresh Product Store bytes for one receipt; no executable authority."""
 
-    configuration: PluginLocalWorkerConfiguration
-    body: bytes
-    digest: str
-
 
 @dataclass(frozen=True, slots=True)
 class CodingWorkerReceiptRecordV1(_ReceiptRecordMethods):
