@@ -136,9 +136,9 @@ def _revision_policy() -> ProductSelectedRevisionPolicy:
     return ProductSelectedRevisionPolicy(
         product_id="coding",
         product_label="Coding",
-        base_plugin_id="coding.base",
-        base_root_relative="coding_base",
-        plugin_version="1",
+        base_plugin_id=wheel._BASE_SPEC.plugin_id,
+        base_root_relative=wheel._BASE_SPEC.package_name,
+        plugin_version=wheel._BASE_SPEC.version,
         source_trust_class="host-equivalent-local",
         definition_entrypoint=lambda: _DEFINITION_ENTRYPOINT,
         capability_spec=lambda plugin_id: CODING_CAPABILITY_PLUGIN_SPEC_BY_ID[

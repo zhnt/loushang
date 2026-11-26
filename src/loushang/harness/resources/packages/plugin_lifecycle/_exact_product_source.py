@@ -17,7 +17,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, ClassVar, Protocol
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._io_loops import write_all
@@ -36,19 +36,26 @@ if TYPE_CHECKING:
     )
 
 
-class InstalledProductWheelSpec(Protocol):
+class InstalledProductWheelSpec:
+    """One installed pure-Python Wheel identity for both packaging and admission."""
+
+    __slots__ = ()
+    plugin_id: str
+    package_name: str
+    members: tuple[str, ...]
+    version: ClassVar[str]
+
     @property
-    def plugin_id(self) -> str: ...
+    def filename(self) -> str:
+        return f"{self.package_name}-{self.version}-py3-none-any.whl"
+
     @property
-    def package_name(self) -> str: ...
+    def dist_info(self) -> str:
+        return f"{self.package_name}-{self.version}.dist-info"
+
     @property
-    def members(self) -> tuple[str, ...]: ...
-    @property
-    def dist_info(self) -> str: ...
-    @property
-    def distribution_name(self) -> str: ...
-    @property
-    def filename(self) -> str: ...
+    def distribution_name(self) -> str:
+        return self.package_name.replace("_", "-")
 
 
 class _ExactWheelSourceOperation(Protocol):
@@ -70,7 +77,6 @@ class _InstalledWheelArtifact(Protocol):
 class InstalledProductWheelRecipe:
     module_file: Callable[[], str]
     package_directory: str
-    version: str
     metadata_version: str
     wheel_metadata: bytes
     maximum_member_bytes: Callable[[], int]
@@ -326,7 +332,6 @@ class ExactProductSourceFiles:
         artifact: _InstalledWheelArtifact,
         *,
         source_root: Path | None,
-        version: str,
         trust_class: str,
         label: str,
     ) -> PackageProductLocalWheelBindingV1:
@@ -344,7 +349,7 @@ class ExactProductSourceFiles:
             raise ValueError(f"{self._product} {label} Product Wheel evidence is invalid")
         return PackageProductLocalWheelBindingV1(
             source_identity=str(artifact.path),
-            requested_package=f"{spec.distribution_name}=={version}",
+            requested_package=f"{spec.distribution_name}=={spec.version}",
             plugin_id=spec.plugin_id,
             artifact_digest=artifact.artifact_digest,
             plugin_manifest_path=f"{spec.package_name}/plugin.json",
@@ -367,10 +372,10 @@ class ExactProductSourceFiles:
         if not isinstance(manifest, dict) or (
             manifest.get("name"),
             manifest.get("version"),
-        ) != (spec.plugin_id, recipe.version):
+        ) != (spec.plugin_id, spec.version):
             raise ValueError(f"Installed {spec.plugin_id} Product manifest changed")
         files[f"{spec.dist_info}/METADATA"] = (
-            f"Metadata-Version: {recipe.metadata_version}\nName: {spec.distribution_name}\nVersion: {recipe.version}\n\n".encode(
+            f"Metadata-Version: {recipe.metadata_version}\nName: {spec.distribution_name}\nVersion: {spec.version}\n\n".encode(
                 "utf-8"
             )
         )

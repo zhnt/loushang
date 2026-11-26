@@ -8,6 +8,7 @@ from pathlib import Path
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
     ExactProductSourceFiles,
     InstalledProductWheelRecipe,
+    InstalledProductWheelSpec,
     _ExactWheelSourceOperation,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
@@ -15,7 +16,6 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelPolicy,
 )
 
-CODING_BASE_PRODUCT_WHEEL_FILENAME = "coding_base-1-py3-none-any.whl"
 _PACKAGE_NAME = "coding_base"
 _MAX_MEMBER_BYTES = 256 * 1024
 _MAX_WHEEL_BYTES = 2 * 1024 * 1024
@@ -35,22 +35,11 @@ _CAPABILITY_MEMBERS = (
 
 
 @dataclass(frozen=True, slots=True)
-class _BuiltinWheelSpec:
+class _BuiltinWheelSpec(InstalledProductWheelSpec):
+    version = "1"
     plugin_id: str
     package_name: str
     members: tuple[str, ...]
-
-    @property
-    def filename(self) -> str:
-        return f"{self.package_name}-1-py3-none-any.whl"
-
-    @property
-    def dist_info(self) -> str:
-        return f"{self.package_name}-1.dist-info"
-
-    @property
-    def distribution_name(self) -> str:
-        return self.package_name.replace("_", "-")
 
     def bind(
         self,
@@ -59,7 +48,7 @@ class _BuiltinWheelSpec:
         source_root: Path | None = None,
     ) -> PackageProductLocalWheelBindingV1:
         return _product_source_files.bind_installed_wheel(
-            self, artifact, source_root=source_root, version="1",
+            self, artifact, source_root=source_root,
             trust_class="host-equivalent-local",
             label="base" if source_root is None else "Capability",
         )
@@ -67,6 +56,7 @@ class _BuiltinWheelSpec:
 
 
 _BASE_SPEC = _BuiltinWheelSpec("coding.base", _PACKAGE_NAME, _MEMBERS)
+CODING_BASE_PRODUCT_WHEEL_FILENAME = _BASE_SPEC.filename
 _CAPABILITY_SPECS = {
     "coding.arch.default": _BuiltinWheelSpec(
         "coding.arch.default", "coding_arch_default", _CAPABILITY_MEMBERS
@@ -267,7 +257,6 @@ _publish_posix_product_wheel = _product_source_files.publish_posix
 _PRODUCT_WHEEL_RECIPE = InstalledProductWheelRecipe(
     module_file=lambda: __file__,
     package_directory="../_plugins",
-    version="1",
     metadata_version="2.1",
     wheel_metadata=(
         b"Wheel-Version: 1.0\n"
