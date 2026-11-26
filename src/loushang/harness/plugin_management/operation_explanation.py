@@ -304,12 +304,13 @@ class PluginOperationExplanationProjector:
         if not isinstance(correlation_id, str) or not correlation_id:
             raise ValueError("Plugin operation correlation id is required")
         package = self._package.explain_operation(operation_id)
-        management_operation_id = (
-            package_product_command_identity(operation_id, package.request_fingerprint)[
-                0
-            ]
+        expected_command = (
+            package_product_command_identity(operation_id, package.request_fingerprint)
             if package.request_fingerprint is not None
-            else operation_id
+            else None
+        )
+        management_operation_id = (
+            operation_id if expected_command is None else expected_command[0]
         )
         result = self._management.operation(
             management_operation_id, correlation_id=correlation_id
@@ -370,13 +371,6 @@ class PluginOperationExplanationProjector:
             handoff_evidence = "absent"
         else:
             desired = receipt.request.desired_request
-            expected_command = (
-                package_product_command_identity(
-                    operation_id, package.request_fingerprint
-                )
-                if package.request_fingerprint is not None
-                else None
-            )
             if (
                 desired.operation_id != operation_id
                 or desired.request_fingerprint != package.request_fingerprint

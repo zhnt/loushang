@@ -45,6 +45,7 @@ from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
 from loushang.harness.plugin_management.operation_explanation import (
     PluginOperationExplanationProjector,
     PluginOperationExplanationV1,
+    observe_partial_handoff_desired_commit,
 )
 from loushang.harness.plugin_management.operations import (
     PluginManagementOperationEventV1,
@@ -372,7 +373,7 @@ class PackageRemovalFailureEvidence(NamedTuple):
 
 
 class FencedProductManagementApplication(ABC):
-    """Scope management and Package evidence to one POSIX Product epoch per call."""
+    """Scope each management or Package observation to its POSIX Product epoch."""
 
     __slots__ = ()
     workspace_guard: Callable[[], None] | None
@@ -467,17 +468,29 @@ class FencedProductManagementApplication(ABC):
             ).explain_operation(operation_id)
 
     def explain_plugin_operation(
-        self, operation_id: str, *, correlation_id: str
+        self,
+        operation_id: str,
+        *,
+        correlation_id: str,
+        partial_handoff_from: FencedProductManagementApplication | None = None,
     ) -> PluginOperationExplanationV1:
         with self.scope(read_only=True) as (runtime, ports):
             state_root = runtime.control_root / "product-state"
-            return PluginOperationExplanationProjector(
+            explanation = PluginOperationExplanationProjector(
                 package_operations=PackageLifecycleJournal(
                     state_root / "lifecycle.jsonl"
                 ),
                 management_commands=ports.commands,
                 handoffs=PackageRetentionHandoffJournal(state_root / "handoff.jsonl"),
             ).explain_operation(operation_id, correlation_id=correlation_id)
+        if partial_handoff_from is None:
+            return explanation
+        return observe_partial_handoff_desired_commit(
+            explanation,
+            operation_id=operation_id,
+            read_handoff=partial_handoff_from.read_package_handoff,
+            read_commit=partial_handoff_from.read_handoff_desired_commit,
+        )
 
     def read_package_handoff(
         self, operation_id: str
@@ -494,6 +507,13 @@ class FencedProductManagementApplication(ABC):
         with closing(runtime):
             return read_fenced_product_desired_transition(runtime, operation_id)
 
+    def read_handoff_desired_commit(
+        self, handoff: PackageRetentionHandoffReceiptV1
+    ) -> tuple[int, dict[str, object], Literal["owner_receipt", "verified_transition"]] | None:
+        return verify_handoff_desired_commit(
+            handoff, read_transition=self.read_desired_transition
+        )
+
     def observe_package_change_failure(
         self, operation_id: str
     ) -> PackageChangeFailureEvidence:
@@ -507,9 +527,7 @@ class FencedProductManagementApplication(ABC):
             if handoff is not None:
                 stage = handoff.state
                 receipt_id = handoff.receipt_id
-                desired_commit = verify_handoff_desired_commit(
-                    handoff, read_transition=self.read_desired_transition
-                )
+                desired_commit = self.read_handoff_desired_commit(handoff)
                 if desired_commit is not None:
                     inventory_revision, committed_revision, _ = desired_commit
                     if handoff.state == "dependency_pinned":

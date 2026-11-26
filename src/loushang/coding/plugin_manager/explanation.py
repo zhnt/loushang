@@ -12,15 +12,7 @@ from loushang.coding.composition.plan import CODING_PRODUCT_ID as CODING_PRODUCT
 from loushang.coding.package.epoch_layout import (
     coding_fenced_product_exists as coding_fenced_product_exists,
 )
-from loushang.coding.package.management_binding import (
-    explain_coding_fenced_plugin_operation as explain_coding_fenced_plugin_operation,
-)
-from loushang.coding.package.management_binding import (
-    read_coding_fenced_handoff_desired_commit as read_coding_fenced_handoff_desired_commit,
-)
-from loushang.coding.package.management_binding import (
-    read_coding_fenced_package_handoff as read_coding_fenced_package_handoff,
-)
+from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
@@ -31,7 +23,6 @@ from loushang.coding.plugin_manager.operation_guidance import (
 from loushang.harness.plugin_management.operation_explanation import (
     PluginOperationExplanationRequestV1,
     PluginOperationExplanationV1,
-    observe_partial_handoff_desired_commit,
 )
 from loushang.harness.workspace.paths import (
     WorkspaceOperationGuard,
@@ -71,21 +62,12 @@ class CodingPluginOperationExplanationQuery:
                 raise CodingPluginOperationExplanationError(
                     code='plugin_explanation_product_not_fenced'
                 )
-            explanation = explain_coding_fenced_plugin_operation(
-                self.layout,
-                request.operation_id,
-                correlation_id=request.correlation_id,
-                workspace_guard=self.workspace_guard,
-            )
-            explanation = observe_partial_handoff_desired_commit(
-                explanation,
+            explanation = _ProductCliOwner(
+                self.layout, self.workspace_guard,
+            ).explain_plugin_operation(
                 operation_id=request.operation_id,
-                read_handoff=lambda operation_id: read_coding_fenced_package_handoff(
-                    self.layout, operation_id
-                ),
-                read_commit=lambda handoff: read_coding_fenced_handoff_desired_commit(
-                    self.layout, handoff
-                ),
+                correlation_id=request.correlation_id,
+                partial_handoff_from=_ProductCliOwner(self.layout),
             )
         guidance = project_coding_plugin_operation_guidance(explanation.to_dict())
         repair = guidance["repairCommand"]

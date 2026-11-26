@@ -12,7 +12,6 @@ from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateL
 from loushang.harness.package_product._application_runtime import (
     FencedProductManagementApplication,
     fenced_source_catalog_roots,
-    verify_handoff_desired_commit,
 )
 from loushang.harness.plugin_management import (
     PluginBackupRetentionProjectionSourcePort,
@@ -135,12 +134,7 @@ def read_coding_fenced_handoff_desired_commit(
 ):
     """Prove an exact Desired commit even before handoff settlement is journaled."""
 
-    return verify_handoff_desired_commit(
-        handoff,
-        read_transition=lambda command_id: read_coding_fenced_desired_transition(
-            layout, command_id
-        ),
-    )
+    return _ProductCliOwner(layout).read_handoff_desired_commit(handoff)
 
 
 @dataclass(frozen=True, slots=True)
