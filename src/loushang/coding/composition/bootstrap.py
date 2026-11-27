@@ -252,7 +252,10 @@ from loushang.harness.session.product_composition_assembly import (
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
-from loushang.harness.tools.workspace.selection import initial_tool_names
+from loushang.harness.tools.workspace.selection import (
+    initial_tool_names,
+    registered_tool_names,
+)
 from loushang.harness.transcript import context_items_to_model_messages
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
@@ -272,12 +275,7 @@ def _reject_peer_coding_exact_tools(
 ) -> None:
     """Keep reserved Tool identities under their exact Plugin owners."""
 
-    supplied_names = {
-        definition.name
-        for definition in (
-            tool_registry.list_definitions() if tool_registry is not None else ()
-        )
-    }
+    supplied_names = set(registered_tool_names(tool_registry))
     supplied_names.update(
         name
         for definition in tools or ()
@@ -1315,12 +1313,7 @@ def _create_agent_session(
             assert worker_candidate_plugin_id is not None
             assert worker_ordinary_binding.activation_receipt is not None
             worker_turn_tool = CodingWorkerTurnToolBinding(worker_candidate_plugin_id)
-            if any(
-                definition.name == CODING_WORKER_QUERY_TOOL_NAME
-                for definition in (
-                    registry.list_definitions() if registry is not None else ()
-                )
-            ):
+            if CODING_WORKER_QUERY_TOOL_NAME in registered_tool_names(registry):
                 raise CodingWorkerOrdinaryBootstrapError(
                     "coding_worker_query_tool_name_conflict"
                 )
@@ -1329,19 +1322,15 @@ def _create_agent_session(
             initial_resource_catalog_bootstrap: Any | None = None,
         ) -> AgentSession:
             resolved_initial_active_tool_names = initial_active_tool_names
-            if resolved_initial_active_tool_names is None and (
-                coding_base_plugin_assembly is not None
-                or product_base_compilation is not None
-            ):
-                if product_base_compilation is not None:
-                    base_tool_names = set(product_base_compilation.tool_names)
-                    base_host_environment = product_base_compilation.host_environment
-                else:
-                    assert coding_base_plugin_assembly is not None
-                    base_tool_names = set(coding_base_plugin_assembly.tool_names)
-                    base_host_environment = coding_base_plugin_assembly.host_environment
+            base = (
+                product_base_compilation
+                if product_base_compilation is not None
+                else coding_base_plugin_assembly
+            )
+            if resolved_initial_active_tool_names is None and base is not None:
+                base_tool_names = set(base.tool_names)
                 resolved_initial_active_tool_names = initial_tool_names(
-                    coding_default_active_tool_names(base_host_environment),
+                    coding_default_active_tool_names(base.host_environment),
                     base_tool_names,
                     worker_tool_registry,
                 )
@@ -1575,6 +1564,11 @@ def _create_agent_session(
                 if result.session._coding_capability_plugin_assembly is not None
                 else frozenset()
             )
+            base: CodingBaseProductCompilation | CodingBasePluginAssembly | None = (
+                initial_catalog.base
+            )
+            if base is None:
+                base = coding_base_plugin_assembly
             install_coding_multiagent_session(
                 result.session,
                 child_factory=CodingSubagentFactory(
@@ -1586,13 +1580,7 @@ def _create_agent_session(
                     approval_resolver=approval_resolver,
                     host_environment=session_host_environment,
                     selected_exact_tool_names=(
-                        *(
-                            initial_catalog.base.tool_names
-                            if initial_catalog.base is not None
-                            else coding_base_plugin_assembly.tool_names
-                            if coding_base_plugin_assembly is not None
-                            else ()
-                        ),
+                        *(base.tool_names if base is not None else ()),
                         *(
                             CODING_LSP_EXACT_OWNER_TOOL_NAMES
                             if "coding.lsp.default" in selected_capability_plugin_ids

@@ -615,20 +615,15 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         )
         locally_created_side_question_binding: LegacySideQuestionBinding | None = None
         try:
+            tool_base = (
+                product_base if product_base is not None else coding_base_plugin_assembly
+            )
             host_environment = (
-                product_base.host_environment
-                if product_base is not None
-                else coding_base_plugin_assembly.host_environment
-                if coding_base_plugin_assembly is not None
+                tool_base.host_environment
+                if tool_base is not None
                 else LocalHostEnvironmentProbe().detect()
             )
-            selected_base_tool_names = (
-                set(product_base.tool_names)
-                if product_base is not None
-                else set(coding_base_plugin_assembly.tool_names)
-                if coding_base_plugin_assembly is not None
-                else None
-            )
+            selected_base_tool_names = set(tool_base.tool_names) if tool_base is not None else None
             coding_default_profile = DefaultToolProfileSnapshot(
                 profile_id="coding.tools.default",
                 profile_revision=0,
