@@ -111,13 +111,7 @@ def prepare_coding_product_worker_ordinary_binding(
         startup_label="Coding Session",
         manifest_limits=(_STARTUP_MAX_FILES, _STARTUP_MAX_BYTES),
         startup_failure=_startup_failure,
-        bind_receipt_context=lambda receipt: (
-            CodingWorkerResumeSettlementBinding(
-                receipt=receipt, context=resume_parent_context
-            )
-            if resume_parent_context is not None
-            else None
-        ),
+        resume_settlement_type=CodingWorkerResumeSettlementBinding,
         make_base_policy=CodingWorkerBaseCompositionPolicyBinding,
         eligibility_duration=_PROVIDER_ELIGIBILITY_DURATION,
         admission_duration=_PROVIDER_ADMISSION_DURATION,

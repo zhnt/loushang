@@ -12,6 +12,7 @@ from loushang.coding.resume.activation_attempt_v2 import (
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.product_activation import (
+    WORKER_RESUME_EFFECT_OWNER_ID,
     ProductWorkerActivationCoordinator,
     ProductWorkerActivationReceiptV1,
     _WorkerResumeSettlementMethods,
@@ -32,7 +33,7 @@ def prepare_coding_worker_resume_effect_owner(
     """Freeze the original C5 lookup obligation without opening its journal."""
 
     return CodingResumeEffectOwnerV1(
-        owner_id="harness.worker-activation",
+        owner_id=WORKER_RESUME_EFFECT_OWNER_ID,
         scope_digest=ProductWorkerActivationCoordinator.resume_parent_scope_digest(
             product_id=product_id,
             product_scope_id=product_scope_id,
@@ -75,9 +76,9 @@ class CodingWorkerResumeSettlementBinding(_WorkerResumeSettlementMethods):
         owners = {
             owner.owner_id: owner
             for owner in attempt.effect_owners
-            if owner.owner_id == "harness.worker-activation"
+            if owner.owner_id == WORKER_RESUME_EFFECT_OWNER_ID
         }
-        owner = owners.get("harness.worker-activation")
+        owner = owners.get(WORKER_RESUME_EFFECT_OWNER_ID)
         if owner is None or attempt.parent_context(owner) != self._context:
             raise CodingResumeRecoveryRequired("input.effect_owner_set_unsupported")
         self._require_current_settlement(
@@ -85,27 +86,6 @@ class CodingWorkerResumeSettlementBinding(_WorkerResumeSettlementMethods):
                 "input.effect_settlement_unknown"
             ),
         )
-
-
-def _resume_parent_matches_settlement(
-    receipt: ProductWorkerActivationReceiptV1,
-    context: ResumeEffectParentContextV1 | None,
-    settlement: CodingWorkerResumeSettlementBinding | None,
-) -> bool:
-    if (
-        (context is not None and type(context) is not ResumeEffectParentContextV1)
-        or ((context is None) != (settlement is None))
-        or (
-            settlement is not None
-            and (
-                not isinstance(settlement, CodingWorkerResumeSettlementBinding)
-                or context is None
-                or not settlement.matches(receipt=receipt, context=context)
-            )
-        )
-    ):
-        return False
-    return True
 
 
 def enroll_coding_worker_resume_parent(

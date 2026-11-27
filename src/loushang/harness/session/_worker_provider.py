@@ -56,7 +56,10 @@ from loushang.harness.worker.capability_query import (
 )
 from loushang.harness.worker.facet_proxy import CapabilityWorkerReadOnlyFacetProxy
 from loushang.harness.worker.payload._selected_payload import _PendingPayload
-from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
+from loushang.harness.worker.product_activation import (
+    ProductWorkerActivationReceiptV1,
+    _WorkerResumeSettlementMethods,
+)
 
 if TYPE_CHECKING:
     from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -659,7 +662,7 @@ class _PendingWorkerHost(Protocol):
     ) -> Awaitable[PreparedSessionWorkerCapabilityComponent]: ...
 
 
-_ResumeSettlementT = TypeVar("_ResumeSettlementT")
+_ResumeSettlementT = TypeVar("_ResumeSettlementT", bound=_WorkerResumeSettlementMethods)
 _PendingLaunchT = TypeVar("_PendingLaunchT", bound=_PendingPayload)
 
 
@@ -674,14 +677,7 @@ class _PendingWorkerSessionInputs(
     base_policy_type: type[_BasePolicyT]
     receipt_owner_type: type[_ReceiptOwnerT]
     pending_launch_type: type[_PendingLaunchT]
-    resume_matches: Callable[
-        [
-            ProductWorkerActivationReceiptV1,
-            ResumeEffectParentContextV1 | None,
-            _ResumeSettlementT | None,
-        ],
-        bool,
-    ]
+    resume_settlement_type: type[_ResumeSettlementT]
     host_type: Callable[..., _PendingWorkerHost]
     prepare_session_inputs: Callable[..., SessionCapabilityCompositionInputs]
     policy: PendingWorkerSessionPolicy
@@ -711,7 +707,9 @@ class _PendingWorkerSessionInputs(
         elif not isinstance(pending_launch, self.pending_launch_type):
             raise self.policy.failure("selection_invalid")
         if (
-            not self.resume_matches(receipt, resume_parent_context, resume_settlement)
+            not self.resume_settlement_type._matches_pending_parent(
+                receipt, resume_parent_context, resume_settlement
+            )
             or pending_launch.receipt_fingerprint != receipt.fingerprint
             or not isinstance(base_policy_binding, self.base_policy_type)
             or (

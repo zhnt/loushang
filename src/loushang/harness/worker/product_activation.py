@@ -30,6 +30,7 @@ PRODUCT_WORKER_ACTIVATION_POLICY_VERSION = 1
 PRODUCT_WORKER_ACTIVATION_RECEIPT_VERSION = 1
 PRODUCT_WORKER_ACTIVATION_STATE_VERSION = 2
 PRODUCT_WORKER_RESUME_STATE_VERSION = 3
+WORKER_RESUME_EFFECT_OWNER_ID = "harness.worker-activation"
 WORKER_CLEANUP_SETTLEMENT_VERSION = 1
 WORKER_CLEANUP_DEBT_VERSION = 1
 WORKER_CLEANUP_SETTLEMENT_V2_VERSION = 2
@@ -1955,7 +1956,7 @@ class ProductWorkerActivationCoordinator:
         if (
             type(context) is not ResumeEffectParentContextV1
             or context.product_id != receipt.policy.product_id
-            or context.owner_id != "harness.worker-activation"
+            or context.owner_id != WORKER_RESUME_EFFECT_OWNER_ID
             or context.scope_digest
             != self.resume_parent_scope_digest(
                 product_id=receipt.policy.product_id,
@@ -2681,7 +2682,7 @@ def _resume_scope_digest(product_id: str, product_scope_id: str) -> str:
         b"loushang.worker-activation.resume-scope/v1\0"
         + json.dumps(
             {
-                "ownerId": "harness.worker-activation",
+                "ownerId": WORKER_RESUME_EFFECT_OWNER_ID,
                 "productId": product_id,
                 "productScopeId": product_scope_id,
             },
@@ -2709,7 +2710,7 @@ def _require_resume_context(
     if type(context) is not ResumeEffectParentContextV1:
         raise TypeError("Worker Resume requires an exact typed context")
     if (
-        context.owner_id != "harness.worker-activation"
+        context.owner_id != WORKER_RESUME_EFFECT_OWNER_ID
         or context.contract_digest
         != sha256(b"harness.worker-activation.resume-context/v1").hexdigest()
         or context.scope_digest
@@ -3333,7 +3334,7 @@ class _WorkerResumeSettlementMethods:
             or type(context) is not ResumeEffectParentContextV1
             or context.product_id != receipt.policy.product_id
             or context.session_id != receipt.policy.session_id
-            or context.owner_id != "harness.worker-activation"
+            or context.owner_id != WORKER_RESUME_EFFECT_OWNER_ID
             or context.scope_digest
             != ProductWorkerActivationCoordinator.resume_parent_scope_digest(
                 product_id=receipt.policy.product_id,
@@ -3356,6 +3357,23 @@ class _WorkerResumeSettlementMethods:
     ) -> bool:
         """Return whether one pending Host supplied the exact frozen inputs."""
         return receipt == self._receipt and context == self._context
+
+    @classmethod
+    def _matches_pending_parent(
+        cls,
+        receipt: ProductWorkerActivationReceiptV1,
+        context: ResumeEffectParentContextV1 | None,
+        settlement: object,
+    ) -> bool:
+        """Check the original C5 receipt and optional frozen parent before preparing."""
+        if context is None:
+            return settlement is None
+        return (
+            type(context) is ResumeEffectParentContextV1
+            and settlement is not None
+            and isinstance(settlement, cls)
+            and settlement.matches(receipt=receipt, context=context)
+        )
 
     def _bind_settlement(
         self,

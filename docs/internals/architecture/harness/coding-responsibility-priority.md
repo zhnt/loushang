@@ -680,6 +680,14 @@ Linux 与 Windows 的普通 Worker Session 直接绑定 Harness Session 的延�
 
 相对 `567b042f9`，Package 和 Coding 各净减 45 行，Harness 增加 8 行，Hosting 和其他生产 Python 无变化，系统净减 37 行。现有故障探针接到 Harness 回调的实际入口，测试源码净增 2 行。Linux 上通过 18 项 Worker 入口回归、71 项交接及兼容回归和 Harness 依赖无环检查。原生 Windows 与 macOS 未执行。
 
+#### Worker Resume 父上下文与结算绑定
+
+Harness Session 在取得原激活回执后创建 C5 结算绑定。POSIX 和 Windows 的待启动输入都由 Harness Worker 核对同一个回执与冻结的父上下文。启动后仍由原 C5 所有者登记、封存和读取结算。Coding 提供原名义类型和产品专用恢复错误，退出结算构造与匹配回调。父上下文的 owner ID 也由原 C5 实现统一提供。
+
+相对 `934789ad5`，Package 和 Coding 各净减 26 行，分别为 17,477 和 66,680 行。Harness 增加 21 行至 411,463；Hosting 14,577 行，其他生产 Python 163,364 行，行数持平。系统净减 5 行至 656,084，测试源码持平。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上通过 185 项现有回归，覆盖显式 Worker Product 入口的 `test-facts` 路线、Embedded Resume、C5 父上下文登记及封存重试、Worker 装配与资源交接。56 组父提交对照确认回执、结算绑定及 manifest 读取次序、拒绝结果和异常身份。Ruff、定向 mypy、包级依赖与文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
+
 ### Windows 私有数据删除与历史回读
 
 Harness Plugin Management 的 Windows 删除事务直接复用原 Installation 根世代与原生目录观察。正常启动读取已绑定的根，重放能按原规则观察未完成的世代，并在宣告目标不存在前再次复核。暂存重试用同一事务复核目标而不读取自身尚未发布的日志。重命名和完成阶段共用墓碑检查。恢复预览、恢复日志和根世代读取共用删除历史读取，均沿调用方已有的描述符，读完关闭事务视图。Coding 保留 Arch Installation 与 Product 移除条件、原确认和记录身份。

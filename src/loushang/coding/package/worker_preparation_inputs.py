@@ -36,8 +36,8 @@ from loushang.coding.package.product_worker_receipt import (
     open_coding_product_selected_worker_receipt_owner as open_coding_product_selected_worker_receipt_owner,
 )
 from loushang.coding.package.product_worker_resume import (
+    CodingWorkerResumeSettlementBinding,
     _parent_failure,
-    _resume_parent_matches_settlement,
 )
 from loushang.coding.package.product_worker_session_composition import (
     prepare_coding_product_worker_session_inputs,
@@ -106,6 +106,6 @@ bind_pending_session_inputs = partial(
     definition=CODING_WORKER_QUERY_DEFINITION,
     expected_provider_owner=coding_worker_query_owner_authority,
     base_policy_type=CodingWorkerBaseCompositionPolicyBinding,
-    resume_matches=_resume_parent_matches_settlement,
+    resume_settlement_type=CodingWorkerResumeSettlementBinding,
     prepare_session_inputs=prepare_coding_product_worker_session_inputs,
 )

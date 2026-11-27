@@ -147,6 +147,7 @@ if TYPE_CHECKING:
     from loushang.harness.worker._ordinary_prepare import _PendingLaunch
     from loushang.harness.worker.product_activation import (
         ProductWorkerActivationReceiptV1,
+        _WorkerResumeSettlementMethods,
     )
 
 
@@ -475,7 +476,7 @@ class _WorkerSessionComposition:
         startup_label: str,
         manifest_limits: tuple[int, int],
         startup_failure: Callable[[str], RuntimeError],
-        bind_receipt_context: Callable[[ProductWorkerActivationReceiptV1], object],
+        resume_settlement_type: Callable[..., _WorkerResumeSettlementMethods],
         make_base_policy: Callable[..., _ProductWorkerBasePolicyGuard],
         eligibility_duration: int,
         admission_duration: int,
@@ -540,7 +541,11 @@ class _WorkerSessionComposition:
         )
         if receipt is None:
             raise startup_failure("candidate_not_allowed")
-        settlement = bind_receipt_context(receipt)
+        settlement = (
+            resume_settlement_type(receipt=receipt, context=resume_parent_context)
+            if resume_parent_context is not None
+            else None
+        )
         selected = _capture_worker_startup_selection(
             runtime=runtime,
             plugin_id=plugin_id,
