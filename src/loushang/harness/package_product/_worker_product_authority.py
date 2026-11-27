@@ -144,6 +144,35 @@ MaterialCo = TypeVar(
 )
 
 
+class _IssuingWorkerReceiptOwner(Protocol):
+    def issue(self) -> ProductWorkerActivationReceiptV1 | None: ...
+
+
+_IssuingOwnerT = TypeVar("_IssuingOwnerT", bound=_IssuingWorkerReceiptOwner)
+
+
+def _issue_selected_worker_receipt(
+    open_owner: Callable[..., _IssuingOwnerT],
+    *,
+    product_owner: object,
+    runtime: PackageProductRuntimeBindingV1,
+    plugin_id: str,
+    session_dir: Path,
+    session_manager: _AttachedTranscriptReadPort,
+    active_session: bool,
+) -> tuple[_IssuingOwnerT, ProductWorkerActivationReceiptV1 | None]:
+    """Issue under the selected transcript's original active or detached custody."""
+    owner = open_owner(
+        product_owner=product_owner,
+        runtime=runtime,
+        plugin_id=plugin_id,
+        transcript_directory=AgentTranscriptDirectoryRuntime(session_dir=session_dir),
+        session_manager=session_manager,
+        active_session=active_session,
+    )
+    return owner, owner.issue()
+
+
 def _derive_product_selected_worker_policy(
     *,
     runtime: PackageProductRuntimeBindingV1,

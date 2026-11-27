@@ -13,8 +13,11 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
+from loushang.harness.package_product._worker_product_authority import (
+    _issue_selected_worker_receipt,
+    _IssuingWorkerReceiptOwner,
+)
 from loushang.harness.package_product.product_runtime import (
-    PackageProductRuntimeBindingV1,
     PackageProductRuntimeRequestV1,
 )
 from loushang.harness.transcript.product_session import ProductTranscriptSession
@@ -59,7 +62,9 @@ _NativeT = TypeVar("_NativeT")
 _TranscriptT = TypeVar("_TranscriptT", bound=ProductTranscriptSession[Any, Any])
 
 
-class _OperatorLaunchSource(_ActivationInputs, Protocol[_PayloadT, _NativeT]):
+class _OperatorLaunchSource(
+    _ActivationInputs, _IssuingWorkerReceiptOwner, Protocol[_PayloadT, _NativeT]
+):
     def _materialize_worker_payload(
         self, receipt: ProductWorkerActivationReceiptV1, attempt_id: str
     ) -> AbstractContextManager[_PayloadT]: ...
@@ -95,11 +100,7 @@ async def _query_selected_worker_once(
     workspace: Path,
     session_file: Path,
     transcript_type: type[_TranscriptT],
-    open_query: Callable[
-        [PackageProductRuntimeBindingV1, Path, _TranscriptT],
-        tuple[_OperatorLaunchSource[_PayloadT, _NativeT], ProductWorkerActivationReceiptV1]
-        | None,
-    ],
+    open_receipt_owner: Callable[..., _OperatorLaunchSource[_PayloadT, _NativeT]],
     symbol: str,
     plugin_id: str,
     composition: _WorkerSessionComposition,
@@ -135,10 +136,17 @@ async def _query_selected_worker_once(
     query_error: BaseException | None = None
     try:
         runtime.activate()
-        selected = open_query(runtime, session_file, manager)
-        if selected is None:
+        source, receipt = _issue_selected_worker_receipt(
+            open_receipt_owner,
+            product_owner=product,
+            runtime=runtime,
+            plugin_id=plugin_id,
+            session_dir=session_file.parent,
+            session_manager=manager,
+            active_session=False,
+        )
+        if receipt is None:
             raise failure(error_prefix + "_not_selected")
-        source, receipt = selected
         attempt_id = secrets.token_hex(16)
         with source._materialize_worker_payload(receipt, attempt_id) as payload:
             journal = source._open_worker_supervisor_journal()

@@ -633,7 +633,13 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 ### Package 的 2,000 行优先目标
 
-当前 188 个 Python 文件共 18,514 行，距上限还需净减 16,514 行。按原清单分组，Worker 110 个文件共 8,523 行，旧版切换 33 个文件共 3,728 行，私有数据 30 个文件共 3,745 行，其余 15 个共 2,518 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+当前 188 个 Python 文件共 18,485 行，距上限还需净减 16,485 行。按原清单分组，Worker 110 个文件共 8,494 行，旧版切换 33 个文件共 3,728 行，私有数据 30 个文件共 3,745 行，其余 15 个共 2,518 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+
+操作员查询和普通 Session 由 Harness Package Product 共用 transcript 目录绑定和 Worker 回执签发。普通 Session 绑定活跃 transcript，操作员查询绑定已有快照。查询的 Product runtime 在未选中时释放。两条路线保留自己的错误、产品准入和后续发布顺序。
+
+相对 `3ec67cd60`，Coding 与 Package 各净减 29 行，Coding 为 68,286 行。Harness 增加 37 行至 410,251，Hosting 和其他生产 Python 分别为 14,577 行与 163,178 行，系统生产 Python 净增 8 行至 656,292。测试源码新增 47 行。
+
+Linux 定向回归 69 项通过，覆盖 Worker 事务、回执与 Session 图兼容，以及操作员查询在签发空回执时释放 Product runtime。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Worker 宿主运行时以及原生 Windows、macOS 路线待验证。
 
 Windows 备份状态查询直接在已核验的 Product 状态目录描述符上读取失效日志。查询与写事务重放复用同一编号、编码和阶段校验。查询退出了 Restore 事务构造和关闭，写入仍要求已有的活跃事务，POSIX 仍通过既有 JSONL 读取路径核对保留状态。
 

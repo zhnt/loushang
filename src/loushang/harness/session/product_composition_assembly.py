@@ -118,7 +118,6 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PreparedCompositionCleanup,
     _PublishedCapabilityComposition,
 )
-from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntime
 
 if TYPE_CHECKING:
     from loushang.harness.approval._plugin_resume_parents import (
@@ -488,6 +487,9 @@ class _WorkerSessionComposition:
         from loushang.harness.package_product._application_runtime import (
             is_explicit_worker_plugin_id,
         )
+        from loushang.harness.package_product._worker_product_authority import (
+            _issue_selected_worker_receipt,
+        )
         from loushang.harness.package_product.product_local_wheel_runtime import (
             PosixLocalWheelProductSessionOwner,
             WindowsLocalWheelProductSessionOwner,
@@ -527,17 +529,15 @@ class _WorkerSessionComposition:
         )
         if startup is None and transcript.get_entries():
             raise startup_failure("startup_provenance_missing")
-        owner = platform.open_receipt_owner(
+        owner, receipt = _issue_selected_worker_receipt(
+            platform.open_receipt_owner,
             product_owner=product_owner,
             runtime=runtime,
             plugin_id=plugin_id,
-            transcript_directory=AgentTranscriptDirectoryRuntime(
-                session_dir=transcript.get_session_dir()
-            ),
+            session_dir=transcript.get_session_dir(),
             session_manager=transcript,
             active_session=True,
         )
-        receipt = owner.issue()
         if receipt is None:
             raise startup_failure("candidate_not_allowed")
         settlement = bind_receipt_context(receipt)

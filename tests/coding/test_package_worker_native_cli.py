@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import loushang.coding.package.product_worker_operator_query as operator_query
 import loushang.coding.package.product_worker_payload as worker_payload_module
 from loushang.ai.types import UserMessage
 from loushang.coding.cli.package_worker_native import (
@@ -66,6 +67,52 @@ _ROOT = Path(__file__).resolve().parents[2]
 _BUILDER = _ROOT / "scripts/dev/build_posix_containment_launcher.py"
 _WHEEL_BUILDER = _ROOT / "scripts/dev/build_posix_native_release_wheel.py"
 _AUTHOR_WORKER_SOURCE = _ROOT / "examples/plugins/coding_worker_query/query_worker.c"
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux Worker operator selection")
+def test_worker_operator_query_retains_detached_selection_and_disposes_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session_file = tmp_path / "transcript.jsonl"
+    session_file.touch()
+    product = object.__new__(PosixLocalWheelProductSessionOwner)
+    events: list[str] = []
+    runtime = SimpleNamespace(
+        activate=lambda: events.append("activate"),
+        dispose_runtime=lambda: events.append("dispose"),
+    )
+    manager = SimpleNamespace(
+        get_header=lambda: SimpleNamespace(conversation_id="test-session")
+    )
+
+    async def load(file: Path) -> SimpleNamespace:
+        assert file == session_file
+        return manager
+
+    def open_receipt_owner(**options: object) -> SimpleNamespace:
+        assert events == ["activate"]
+        assert options["product_owner"] is product
+        assert options["runtime"] is runtime
+        assert options["session_manager"] is manager
+        assert options["active_session"] is False
+        return SimpleNamespace(issue=lambda: events.append("issue"))
+
+    monkeypatch.setattr(SessionManager, "load", staticmethod(load))
+    monkeypatch.setattr(
+        PosixLocalWheelProductSessionOwner, "factory_for_session",
+        lambda *_args, **_kwargs: SimpleNamespace(create=lambda _request: runtime),
+    )
+    monkeypatch.setattr(
+        operator_query, "open_coding_product_selected_worker_receipt_owner",
+        open_receipt_owner,
+    )
+    with pytest.raises(operator_query.CodingWorkerOperatorQueryError) as error:
+        asyncio.run(query_coding_product_worker(
+            product=product, workspace=tmp_path, plugin_id="reviewworker",
+            session_file=session_file, symbol="alpha",
+        ))
+    assert error.value.code == "coding_worker_query_not_selected"
+    assert events == ["activate", "issue", "dispose"]
 
 
 def test_worker_candidate_status_marks_changed_desired_revision_stale() -> None:

@@ -32,6 +32,9 @@ from loushang.coding.package.product_worker_query_consumer import (
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
 )
+from loushang.coding.package.product_worker_receipt import (
+    open_coding_product_selected_worker_receipt_owner as open_coding_product_selected_worker_receipt_owner,
+)
 from loushang.coding.package.product_worker_resume import (
     _parent_failure,
     _resume_parent_matches_settlement,
