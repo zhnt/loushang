@@ -42,7 +42,6 @@ def _recovery_program() -> WindowsProductWorkerCrashRecovery:
     from . import product_worker_windows_crash_stage_retirement as retirement
     from . import product_worker_windows_installed_backend as backend
     from . import product_worker_windows_launch_intent as intent
-    from . import product_worker_windows_orphan_review as orphan
     from . import product_worker_windows_recovery_inventory as inventory
     from .product_worker_activation_state import (
         open_coding_windows_product_worker_activation_state_store,
@@ -51,11 +50,9 @@ def _recovery_program() -> WindowsProductWorkerCrashRecovery:
     return WindowsProductWorkerCrashRecovery(
         histories=inventory._HISTORY_INVENTORY,
         record_type=lease.CodingWindowsWorkerCrashLeaseRepairReviewV1,
-        orphan_type=orphan.CodingWindowsWorkerOrphanRuntimeReviewV1,
         cleanup_type=cleanup.CodingWindowsWorkerCrashCleanupReviewV1,
         cleanup_error=cleanup.CodingWindowsWorkerCrashCleanupReviewError,
         cleanup_error_prefix="coding_worker_crash_cleanup",
-        review_runtime=orphan._review_under_gc_guard,
         read_intent=intent._read_intent_under_gc_guard,
         read_backend=backend.read_coding_windows_worker_installed_backend_release,
         settlement_type=native.CodingWindowsWorkerCrashNativeSettlementV1,

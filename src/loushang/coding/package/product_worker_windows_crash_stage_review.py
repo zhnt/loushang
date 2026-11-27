@@ -15,7 +15,6 @@ from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsCrashStageReviewMethods,
 )
 
-from .product_worker_windows_orphan_review import _review_under_gc_guard
 from .product_worker_windows_stage_review import _STAGE_REVIEWS
 from .product_worker_windows_stage_review import FileIdentity as FileIdentity
 
@@ -48,7 +47,6 @@ def _review_crash_stage_under_gc_guard(
         attempt_id=attempt_id,
         quiescence=quiescence,
         record_type=CodingWindowsWorkerCrashStageReviewV1,
-        review_runtime=_review_under_gc_guard,
     )
 
 

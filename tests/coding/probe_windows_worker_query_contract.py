@@ -283,11 +283,9 @@ def test_orphan_join_retains_read_order_and_native_error(
             raise native_error
         return True
 
+    history = replace(orphan._HISTORY_INVENTORY, receipt=journal)
     monkeypatch.setattr(
-        orphan, "_HISTORY_INVENTORY", replace(orphan._HISTORY_INVENTORY, receipt=journal)
-    )
-    monkeypatch.setattr(
-        type(orphan._HISTORY_INVENTORY),
+        type(history),
         "inspect_inventory_under_guard",
         lambda _histories, product: inventory(product),
     )
@@ -295,7 +293,7 @@ def test_orphan_join_retains_read_order_and_native_error(
     prefix = ["current", "inventory", "journal", "root.enter", "receipts", "root.exit"]
     if case in {"native-error", "no-fence", "stale"}:
         with pytest.raises((OSError, ValueError)) as caught:
-            orphan._review_under_gc_guard(
+            history.capture_orphan_runtime(
                 product, attempt_id=_ATTEMPT, orphans=(lease,)
             )
         if case == "native-error":
@@ -309,7 +307,7 @@ def test_orphan_join_retains_read_order_and_native_error(
             assert str(caught.value) == "Windows Worker Product fence is unavailable"
             assert events == prefix
     else:
-        review = orphan._review_under_gc_guard(
+        review = history.capture_orphan_runtime(
             product, attempt_id=_ATTEMPT, orphans=(lease,)
         )
         assert type(review) is orphan.CodingWindowsWorkerOrphanRuntimeReviewV1

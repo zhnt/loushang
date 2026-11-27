@@ -206,12 +206,10 @@ def test_windows_c5_cleanup_read_preserves_registry_orphan_lease(
     authority._product.gc_gate = SimpleNamespace(guard=nullcontext)
     authority._product.assert_root_gc_authority_current = lambda: None
     monkeypatch.setattr(
-        CodingWindowsWorkerCleanupEvidenceAuthority,
-        "_cleanup_review_under_guard",
-        staticmethod(
-            lambda product, *, attempt_id, orphans: replace(
-                review.runtime, orphan_leases=orphans
-            )
+        type(authority._cleanup_histories),
+        "capture_orphan_runtime",
+        lambda histories, product, *, attempt_id, orphans: replace(
+            review.runtime, orphan_leases=orphans
         ),
     )
     monkeypatch.setattr(

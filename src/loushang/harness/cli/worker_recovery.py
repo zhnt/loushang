@@ -12,7 +12,6 @@ if TYPE_CHECKING:
         RecoveryBindings,
     )
     from loushang.harness.package_product._windows_worker_recovery import (
-        ReadWindowsOrphanRuntime,
         WindowsCrashRecoveryCommand,
         WindowsProductWorkerHistoryJournals,
     )
@@ -264,7 +263,6 @@ def execute_windows_worker_recovery_action(
     args: Namespace,
     *,
     histories: WindowsProductWorkerHistoryJournals,
-    review_orphan: ReadWindowsOrphanRuntime,
     recover_crash: WindowsCrashRecoveryCommand,
     retirement: WindowsProductWorkerCompleteStageRetirement[
         _ReviewT, _ReceiptT, _IntentT
@@ -288,7 +286,7 @@ def execute_windows_worker_recovery_action(
             ]
         }
     if action == "inspect":
-        review = review_orphan(product, attempt_id=args.attempt_id)
+        review = histories.review_orphan(product, attempt_id=args.attempt_id)
         attempt = review.attempt
         if attempt is None:
             raise ValueError("Windows Worker attempt is absent")

@@ -26,9 +26,6 @@ from loushang.coding.package.product_worker_windows_native_approval_owner import
 from loushang.coding.package.product_worker_windows_opt_in_owner import (
     CodingWindowsWorkerProductOptInOwner,
 )
-from loushang.coding.package.product_worker_windows_orphan_review import (
-    review_coding_windows_product_worker_orphan_runtime,
-)
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
     _HISTORY_INVENTORY,
 )
@@ -110,7 +107,6 @@ def _run_product_action(
 _RECOVERY_OPERATOR = partial(
     execute_windows_worker_recovery_action,
     histories=_HISTORY_INVENTORY,
-    review_orphan=review_coding_windows_product_worker_orphan_runtime,
     recover_crash=recover_coding_windows_product_worker_crash_attempt,
     retirement=_NORMAL_STAGE_RETIREMENT,
     review_normal=review_coding_windows_product_worker_complete_stage,

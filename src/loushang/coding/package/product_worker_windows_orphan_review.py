@@ -8,10 +8,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.harness.package_product._windows_worker_recovery import (
-    read_windows_product_worker_orphan_runtime,
-    repair_windows_product_worker_clean_exit_orphan,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -46,12 +42,7 @@ def review_coding_windows_product_worker_orphan_runtime(
     product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
 ) -> CodingWindowsWorkerOrphanRuntimeReviewV1:
     """Join strict persisted facts without creating or settling Worker state."""
-    return read_windows_product_worker_orphan_runtime(
-        product,
-        product_id="coding",
-        attempt_id=attempt_id,
-        review_runtime=_review_under_gc_guard,
-    )
+    return _HISTORY_INVENTORY.review_orphan(product, attempt_id=attempt_id)
 
 
 def repair_coding_windows_product_worker_clean_exit_orphan_runtime(
@@ -61,27 +52,8 @@ def repair_coding_windows_product_worker_clean_exit_orphan_runtime(
 ) -> PackageEpochRuntimeLeaseV1:
     """Repair only a fully settled Worker whose Product runtime died later."""
 
-    return repair_windows_product_worker_clean_exit_orphan(
-        product,
-        product_id="coding",
-        expected_review=expected_review,
-        review_type=CodingWindowsWorkerOrphanRuntimeReviewV1,
-        review_runtime=_review_under_gc_guard,
-    )
-
-
-def _review_under_gc_guard(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    orphans: tuple[PackageEpochRuntimeLeaseV1, ...],
-) -> CodingWindowsWorkerOrphanRuntimeReviewV1:
-    """Read Product facts with the caller's Package-before-GC lock order."""
-    return _HISTORY_INVENTORY.capture_orphan_runtime(
-        product,
-        attempt_id=attempt_id,
-        orphans=orphans,
-        review_type=CodingWindowsWorkerOrphanRuntimeReviewV1,
+    return _HISTORY_INVENTORY.repair_clean_exit_orphan(
+        product, expected_review=expected_review
     )
 
 

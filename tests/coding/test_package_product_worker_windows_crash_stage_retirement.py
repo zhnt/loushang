@@ -21,7 +21,9 @@ from loushang.coding.package.product_worker_windows_recovery_inventory import (
 )
 
 
-def test_windows_crash_retirement_rechecks_history_before_and_after_delete() -> None:
+def test_windows_crash_retirement_rechecks_history_before_and_after_delete(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     phases = (
         "reserved",
         "profile_effect",
@@ -99,13 +101,17 @@ def test_windows_crash_retirement_rechecks_history_before_and_after_delete() -> 
         identity=identity,
     )
     state = {"attempt": attempt, "missing": ("orphan_lease_absent",), "native": native}
-    configured = replace(
-        retirement._operations,
-        review_runtime=lambda *_a, **_k: SimpleNamespace(
+    monkeypatch.setattr(
+        recovery_owner.WindowsProductWorkerHistoryJournals,
+        "capture_orphan_runtime",
+        lambda *_a, **_k: SimpleNamespace(
             attempt=state["attempt"],
             receipt_record=receipt,
             missing_proofs=state["missing"],
         ),
+    )
+    configured = replace(
+        retirement._operations,
         read_intent=lambda *_a: intent,
         histories=replace(
             retirement._operations.histories, inspect_native=lambda _p: (state["native"],)

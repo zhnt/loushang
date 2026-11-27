@@ -35,9 +35,6 @@ from loushang.harness.plugin_management.package_product import (
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
 )
-from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
-    PackageEpochRuntimeLeaseV1,
-)
 from loushang.harness.resources.packages.plugin_lifecycle.windows_lease_registry import (
     PackageWindowsRuntimeQuiescenceV1,
 )
@@ -888,19 +885,6 @@ class WindowsProductWorkerProvisioningAccess:
 class _AttemptFact(Protocol):
     @property
     def attempt_id(self) -> str: ...
-
-
-RuntimeCo = TypeVar("RuntimeCo", covariant=True)
-
-
-class _RuntimeReview(Protocol[RuntimeCo]):
-    def __call__(
-        self,
-        product: WindowsLocalWheelProductSessionOwner,
-        *,
-        attempt_id: str,
-        orphans: tuple[PackageEpochRuntimeLeaseV1, ...],
-    ) -> RuntimeCo: ...
 
 
 _InventoryT_co = TypeVar("_InventoryT_co", covariant=True)

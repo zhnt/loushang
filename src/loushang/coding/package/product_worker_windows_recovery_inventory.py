@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import partial
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerHistoryJournals,
@@ -57,6 +57,19 @@ from .product_worker_windows_receipt_journal import CodingWindowsWorkerReceiptJo
 from .product_worker_windows_supervisor_journal import (
     open_coding_windows_product_worker_supervisor_journal,
 )
+
+if TYPE_CHECKING:
+    from .product_worker_windows_orphan_review import (
+        CodingWindowsWorkerOrphanRuntimeReviewV1,
+    )
+
+
+def _orphan_review_type() -> type[CodingWindowsWorkerOrphanRuntimeReviewV1]:
+    from .product_worker_windows_orphan_review import (
+        CodingWindowsWorkerOrphanRuntimeReviewV1,
+    )
+
+    return CodingWindowsWorkerOrphanRuntimeReviewV1
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,17 +206,19 @@ require_coding_windows_worker_terminal_cleanup_attempt = (
 )
 
 
-_HISTORY_INVENTORY = WindowsProductWorkerHistoryJournals[
+_HISTORY_INVENTORY: WindowsProductWorkerHistoryJournals[
     CodingWindowsWorkerRecoveryAttemptV1,
     CodingWindowsWorkerOfflineRecoverySnapshotV1,
     CodingWindowsWorkerAttemptReferenceV1,
     CodingWindowsWorkerAttemptGcObservationV1,
-](
+    CodingWindowsWorkerOrphanRuntimeReviewV1,
+] = WindowsProductWorkerHistoryJournals(
     opt_in=CodingWindowsWorkerOptInJournal,
     receipt=CodingWindowsWorkerReceiptJournal,
     activation=CodingWindowsWorkerActivationStateJournal,
     supervisor=open_coding_windows_product_worker_supervisor_journal,
     retained_type=CodingProductWorkerRetainedAttemptV1,
+    orphan_review_type=_orphan_review_type,
     product_id="coding",
     attempt_type=CodingWindowsWorkerRecoveryAttemptV1,
     snapshot_type=CodingWindowsWorkerOfflineRecoverySnapshotV1,

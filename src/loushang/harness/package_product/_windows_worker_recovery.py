@@ -126,7 +126,6 @@ from ._worker_windows_attempt import (
     _AttemptFact,
     _ReceiptJournalFactory,
     _ReceiptJournalReader,
-    _RuntimeReview,
     capture_windows_product_worker_partial_stage,
     capture_windows_product_worker_reserved_stage,
     capture_windows_product_worker_stage,
@@ -185,11 +184,12 @@ class _WindowsAttemptReferenceFacts(AttemptReference, Protocol):
 _ReferenceFactT = TypeVar("_ReferenceFactT", bound=_WindowsAttemptReferenceFacts)
 
 _ObservationT = TypeVar("_ObservationT")
+_OrphanReviewT = TypeVar("_OrphanReviewT", bound=_WindowsOrphanRuntimeReviewMethods)
 
 
 @dataclass(frozen=True, slots=True)
 class WindowsProductWorkerHistoryJournals(
-    Generic[_AttemptT, _SnapshotT, _ReferenceFactT, _ObservationT]
+    Generic[_AttemptT, _SnapshotT, _ReferenceFactT, _ObservationT, _OrphanReviewT]
 ):
     """Read-only recovery joins over the original nominal journal family."""
 
@@ -200,6 +200,7 @@ class WindowsProductWorkerHistoryJournals(
         [WindowsLocalWheelProductSessionOwner], WindowsSupervisorJournal
     ]
     retained_type: type[_RetainedAttemptFields]
+    orphan_review_type: Callable[[], type[_OrphanReviewT]]
 
     product_id: str
     attempt_type: type[_AttemptT]
@@ -265,7 +266,6 @@ class WindowsProductWorkerHistoryJournals(
         *,
         attempt_id: str,
         orphans: tuple[PackageEpochRuntimeLeaseV1, ...],
-        review_type: Callable[..., _OrphanReviewT],
     ) -> _OrphanReviewT:
         """Join under the caller's original registry-before-GC scope; no write authority."""
         product.assert_root_gc_authority_current()
@@ -293,6 +293,7 @@ class WindowsProductWorkerHistoryJournals(
         if fence is None:
             raise ValueError("Windows Worker Product fence is unavailable")
         product.assert_root_gc_authority_current()
+        review_type = cast(Callable[..., _OrphanReviewT], self.orphan_review_type())
         return review_type(
             attempt_id=attempt_id,
             attempt=attempt,
@@ -306,6 +307,61 @@ class WindowsProductWorkerHistoryJournals(
                 else observe_windows_worker_job_absent(attempt.native_job_name)
             ),
         )
+
+    def review_orphan(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        attempt_id: str,
+    ) -> _OrphanReviewT:
+        if not is_windows_product(product, self.product_id, os.name) or not is_attempt_id(
+            attempt_id
+        ):
+            raise ValueError("Windows Worker orphan review requires an exact Product")
+        registry = product.epoch_runtime.registry
+        orphans = registry.review_orphans(store_id=registry.store_id)
+        with product.gc_gate.read_guard():
+            return self.capture_orphan_runtime(
+                product, attempt_id=attempt_id, orphans=orphans
+            )
+
+    def repair_clean_exit_orphan(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        expected_review: _OrphanReviewT,
+    ) -> PackageEpochRuntimeLeaseV1:
+        if (
+            not is_windows_product(product, self.product_id, os.name)
+            or type(expected_review) is not self.orphan_review_type()
+        ):
+            raise ValueError("Windows Worker clean-exit repair requires exact Product proof")
+        if not expected_review.clean_exit_repair_candidate:
+            raise ValueError("Windows Worker clean-exit repair is unproven")
+        [expected_lease] = expected_review.orphan_leases
+        registry = product.epoch_runtime.registry
+
+        @contextmanager
+        def validate_while_locked(
+            lease: PackageEpochRuntimeLeaseV1,
+        ) -> Iterator[None]:
+            if lease != expected_lease:
+                raise ValueError("Windows Worker orphan lease changed")
+            with product.gc_gate.guard(require_write=True):
+                current = self.capture_orphan_runtime(
+                    product, attempt_id=expected_review.attempt_id, orphans=(lease,)
+                )
+                if current != expected_review:
+                    raise ValueError("Windows Worker clean-exit review is stale")
+                if not current.clean_exit_repair_candidate:
+                    raise ValueError("Windows Worker clean-exit repair is unproven")
+                yield
+                product.assert_root_gc_authority_current()
+
+        registry.repair_orphan(
+            expected_lease.lease_id, validation_guard=validate_while_locked
+        )
+        return expected_lease
 
     def inspect_inventory(
         self, product: WindowsLocalWheelProductSessionOwner
@@ -725,7 +781,6 @@ _PARTIAL_STAGE_DEBTS = (
 )
 
 
-_OrphanReviewT = TypeVar("_OrphanReviewT", bound=_WindowsOrphanRuntimeReviewMethods)
 _CrashReviewT = TypeVar("_CrashReviewT", bound=_WindowsCrashStageReviewMethods)
 
 
@@ -979,10 +1034,11 @@ class WindowsProductWorkerStageReviews(Generic[_FullReviewT]):
         attempt_id: str,
         quiescence: PackageWindowsRuntimeQuiescenceV1,
         record_type: type[_CrashReviewT],
-        review_runtime: _RuntimeReview[_WindowsOrphanRuntimeReviewMethods],
     ) -> _CrashReviewT:
         product.assert_root_gc_authority_current()
-        joined = review_runtime(product, attempt_id=attempt_id, orphans=())
+        joined = self.histories.capture_orphan_runtime(
+            product, attempt_id=attempt_id, orphans=()
+        )
         if not _crash_settled_history_matches(joined, repaired_lease=True):
             raise ValueError("Windows Worker crash stage history is unverified")
         attempt = joined.attempt
@@ -1052,9 +1108,7 @@ class WindowsProductWorkerCleanupEvidence(
     _product: WindowsLocalWheelProductSessionOwner
     _cleanup_product_id: str
     _cleanup_receipt_owner_type: type[_CleanupReceiptOwnerT]
-    _cleanup_review_under_guard: _RuntimeReview[_WindowsOrphanRuntimeReviewMethods]
     _cleanup_histories: WindowsProductWorkerHistoryJournals
-    _cleanup_review_runtime: Callable[..., _WindowsOrphanRuntimeReviewMethods]
 
     def __init__(
         self,
@@ -1140,7 +1194,7 @@ class WindowsProductWorkerCleanupEvidence(
             product=product,
             receipt=receipt,
             attempt_id=attempt_id,
-            review_runtime=cls._cleanup_review_runtime,
+            review_runtime=cls._cleanup_histories.review_orphan,
         )
 
     def current_tree_witness(self, *, attempt_id: str) -> _LiveCleanupReviewT:
@@ -1151,7 +1205,7 @@ class WindowsProductWorkerCleanupEvidence(
         orphans = registry.review_orphans(store_id=registry.store_id)
         with product.gc_gate.guard():
             product.assert_root_gc_authority_current()
-            runtime = self._cleanup_review_under_guard(
+            runtime = self._cleanup_histories.capture_orphan_runtime(
                 product, attempt_id=attempt_id, orphans=orphans
             )
             native = native_attempts_for(
@@ -1168,64 +1222,6 @@ class WindowsProductWorkerCleanupEvidence(
             native=native[0] if len(native) == 1 else None,
             activation=retained[0] if len(retained) == 1 else None,
         )
-
-
-def read_windows_product_worker_orphan_runtime(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    product_id: str,
-    attempt_id: str,
-    review_runtime: _RuntimeReview[_OrphanReviewT],
-) -> _OrphanReviewT:
-    if not is_windows_product(product, product_id, os.name) or not is_attempt_id(
-        attempt_id
-    ):
-        raise ValueError("Windows Worker orphan review requires an exact Product")
-    registry = product.epoch_runtime.registry
-    orphans = registry.review_orphans(store_id=registry.store_id)
-    with product.gc_gate.read_guard():
-        return review_runtime(product, attempt_id=attempt_id, orphans=orphans)
-
-
-def repair_windows_product_worker_clean_exit_orphan(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    product_id: str,
-    expected_review: _OrphanReviewT,
-    review_type: type[_OrphanReviewT],
-    review_runtime: _RuntimeReview[_OrphanReviewT],
-) -> PackageEpochRuntimeLeaseV1:
-    if (
-        not is_windows_product(product, product_id, os.name)
-        or type(expected_review) is not review_type
-    ):
-        raise ValueError("Windows Worker clean-exit repair requires exact Product proof")
-    if not expected_review.clean_exit_repair_candidate:
-        raise ValueError("Windows Worker clean-exit repair is unproven")
-    [expected_lease] = expected_review.orphan_leases
-    registry = product.epoch_runtime.registry
-
-    @contextmanager
-    def validate_while_locked(
-        lease: PackageEpochRuntimeLeaseV1,
-    ) -> Iterator[None]:
-        if lease != expected_lease:
-            raise ValueError("Windows Worker orphan lease changed")
-        with product.gc_gate.guard(require_write=True):
-            current = review_runtime(
-                product, attempt_id=expected_review.attempt_id, orphans=(lease,)
-            )
-            if current != expected_review:
-                raise ValueError("Windows Worker clean-exit review is stale")
-            if not current.clean_exit_repair_candidate:
-                raise ValueError("Windows Worker clean-exit repair is unproven")
-            yield
-            product.assert_root_gc_authority_current()
-
-    registry.repair_orphan(
-        expected_lease.lease_id, validation_guard=validate_while_locked
-    )
-    return expected_lease
 
 
 def _require_crash_native_identity(
@@ -1284,7 +1280,6 @@ class WindowsProductWorkerCrashRecovery:
     """
 
     histories: WindowsProductWorkerHistoryJournals
-    orphan_type: type[_WindowsOrphanRuntimeReviewMethods]
     cleanup_type: Callable[..., WindowsCrashCleanupReview]
     cleanup_error: type[RuntimeError]
     cleanup_error_prefix: str
@@ -1303,7 +1298,6 @@ class WindowsProductWorkerCrashRecovery:
     boot_domain: str
     stage_retirement: CrashStageRetirementProfile
     record_type: Callable[..., WindowsCrashCleanupReview]
-    review_runtime: _RuntimeReview[_WindowsOrphanRuntimeReviewMethods]
 
     def _product_invalid(self, product: WindowsLocalWheelProductSessionOwner) -> bool:
         return (
@@ -1321,7 +1315,9 @@ class WindowsProductWorkerCrashRecovery:
         orphans: tuple[PackageEpochRuntimeLeaseV1, ...],
     ) -> Iterator[WindowsCrashCleanupReview]:
         """Caller holds GC gate; pin retained stage across an optional Package append."""
-        review = self.review_runtime(product, attempt_id=attempt_id, orphans=orphans)
+        review = self.histories.capture_orphan_runtime(
+            product, attempt_id=attempt_id, orphans=orphans
+        )
         if not _crash_settled_history_matches(review):
             raise ValueError("Windows Worker crash settlement history is unverified")
         attempt = review.attempt
@@ -1440,7 +1436,7 @@ class WindowsProductWorkerCrashRecovery:
         registry = product.epoch_runtime.registry
         orphans = registry.review_orphans(store_id=registry.store_id)
         with product.gc_gate.read_guard():
-            review = self.review_runtime(
+            review = self.histories.capture_orphan_runtime(
                 product, attempt_id=attempt_id, orphans=orphans
             )
             attempt = review.attempt
@@ -1528,7 +1524,7 @@ class WindowsProductWorkerCrashRecovery:
         if lease != expected_lease:
             raise ValueError(lease_changed)
         custody.enter_context(product.gc_gate.guard(require_write=True))
-        current = self.review_runtime(product, attempt_id=attempt_id, orphans=(lease,))
+        current = self.histories.capture_orphan_runtime(product, attempt_id=attempt_id, orphans=(lease,))
         if current != expected_orphan or not _crash_cleanup_history_matches(current):
             raise ValueError(stale)
         return current, attempt_id
@@ -1685,7 +1681,7 @@ class WindowsProductWorkerCrashRecovery:
     ) -> _RetainedAttemptFields:
         if self._product_invalid(product):
             raise ValueError("Windows crash C5 settlement requires its Coding Product")
-        runtime = self.review_orphan(product, attempt_id=attempt_id)
+        runtime = self.histories.review_orphan(product, attempt_id=attempt_id)
         attempt = runtime.attempt
         record = runtime.receipt_record
         if (
@@ -1792,16 +1788,6 @@ class WindowsProductWorkerCrashRecovery:
             raise ValueError("Windows crash C5 settlement did not persist")
         return settled
 
-    def review_orphan(
-        self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
-    ) -> _WindowsOrphanRuntimeReviewMethods:
-        return read_windows_product_worker_orphan_runtime(
-            product,
-            product_id=self.histories.product_id,
-            attempt_id=attempt_id,
-            review_runtime=self.review_runtime,
-        )
-
     def review_stage(
         self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
     ) -> _WindowsCrashStageReviewMethods:
@@ -1835,7 +1821,7 @@ class WindowsProductWorkerCrashRecovery:
     def recover(
         self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
     ) -> _RetainedAttemptFields:
-        current = self.review_orphan(product, attempt_id=attempt_id)
+        current = self.histories.review_orphan(product, attempt_id=attempt_id)
         attempt = current.attempt
         record = current.receipt_record
         if attempt is None or record is None:
@@ -1888,20 +1874,20 @@ class WindowsProductWorkerCrashRecovery:
         if attempt.supervisor_phase != "process_settled":
             review = self.review_cleanup(product, attempt_id=attempt_id)
             self.settle_supervisor(product, expected_review=review)
-        current = self.review_orphan(product, attempt_id=attempt_id)
+        current = self.histories.review_orphan(product, attempt_id=attempt_id)
         attempt = current.attempt
         if attempt is None:
             raise ValueError("Windows Worker crash attempt disappeared")
         if attempt.native_phase != "settled":
             review = self.review_cleanup(product, attempt_id=attempt_id)
             self.settle_native(product, expected_review=review)
-        current = self.review_orphan(product, attempt_id=attempt_id)
+        current = self.histories.review_orphan(product, attempt_id=attempt_id)
         if len(current.orphan_leases) == 1:
             lease_review = self.review_lease(product, attempt_id=attempt_id)
             self.repair_lease(product, expected_review=lease_review)
         elif current.orphan_leases:
             raise ValueError("Windows Worker crash orphan lease is ambiguous")
-        current = self.review_orphan(product, attempt_id=attempt_id)
+        current = self.histories.review_orphan(product, attempt_id=attempt_id)
         attempt = current.attempt
         if attempt is None:
             raise ValueError("Windows Worker crash attempt disappeared")
@@ -1909,12 +1895,6 @@ class WindowsProductWorkerCrashRecovery:
             stage_review = self.review_stage(product, attempt_id=attempt_id)
             self.retire_stage(product, expected_review=stage_review)
         return self.settle_c5(product, attempt_id=attempt_id)
-
-
-class ReadWindowsOrphanRuntime(Protocol):
-    def __call__(
-        self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
-    ) -> _WindowsOrphanRuntimeReviewMethods: ...
 
 
 WindowsCrashRecoveryCommand = Callable[..., _RetainedAttemptFields]

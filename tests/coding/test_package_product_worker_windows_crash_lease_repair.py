@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 
 import loushang.coding.package.product_worker_windows_crash_lease_repair as repair
-import loushang.coding.package.product_worker_windows_orphan_review as orphan_owner
 import loushang.coding.package.product_worker_windows_recovery_inventory as inventory_owner
 import loushang.harness.package_product._windows_worker_recovery as recovery
 
@@ -130,7 +129,11 @@ def test_windows_crash_lease_repair_rechecks_settlement_under_package_and_gc_loc
         ),
     )
     monkeypatch.setattr(recovery, "os", recovery.os)
-    monkeypatch.setattr(orphan_owner, "_review_under_gc_guard", lambda *_a, **_k: orphan)
+    monkeypatch.setattr(
+        recovery.WindowsProductWorkerHistoryJournals,
+        "capture_orphan_runtime",
+        lambda *_a, **_k: orphan,
+    )
     monkeypatch.setattr(recovery, "_crash_settled_history_matches", lambda _r: True)
     monkeypatch.setattr(
         inventory_owner,

@@ -20,8 +20,6 @@ from loushang.harness.worker._windows_provisioning_journal import (
 from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
 from .product_worker_windows_orphan_review import (
     CodingWindowsWorkerOrphanRuntimeReviewV1,
-    _review_under_gc_guard,
-    review_coding_windows_product_worker_orphan_runtime,
 )
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
@@ -54,11 +52,7 @@ class CodingWindowsWorkerCleanupEvidenceAuthority(
     authority_fingerprint = _AUTHORITY_FINGERPRINT
     _cleanup_product_id = "coding"
     _cleanup_receipt_owner_type = CodingWindowsWorkerProductReceiptOwner
-    _cleanup_review_under_guard = staticmethod(_review_under_gc_guard)
     _cleanup_histories = _HISTORY_INVENTORY
-    _cleanup_review_runtime = staticmethod(
-        review_coding_windows_product_worker_orphan_runtime
-    )
 
     @property
     def host_identity(self) -> str:

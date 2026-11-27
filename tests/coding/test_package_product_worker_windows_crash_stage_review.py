@@ -149,7 +149,9 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
     monkeypatch.setattr(recovery_owner, "WindowsLocalWheelProductSessionOwner", Product)
     monkeypatch.setattr(recovery_owner, "os", SimpleNamespace(name="nt"))
     monkeypatch.setattr(
-        stage_review, "_review_under_gc_guard", lambda *_a, **_k: joined
+        recovery_owner.WindowsProductWorkerHistoryJournals,
+        "capture_orphan_runtime",
+        lambda *_a, **_k: joined
     )
     monkeypatch.setattr(
         recovery_owner,

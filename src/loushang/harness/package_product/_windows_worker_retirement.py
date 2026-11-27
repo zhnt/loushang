@@ -25,7 +25,6 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine imp
 from loushang.harness.worker.history._windows_recovery import (
     WindowsRecoveryAttemptV1,
     _valid_crash_effect_history,
-    _WindowsOrphanRuntimeReviewMethods,
     _WindowsStageRetirementReceiptMethods,
 )
 from loushang.harness.worker.history._windows_recovery import (
@@ -69,7 +68,6 @@ from ._windows_worker_recovery import (
 from ._worker_windows_attempt import (
     WindowsWorkerRetirementRecords,
     _IntentRecord,
-    _RuntimeReview,
     _StageCaptureIntent,
     inspect_windows_product_worker_retirement_ids,
     is_windows_product,
@@ -332,7 +330,6 @@ class WindowsProductWorkerCompleteStageRetirement(
         self,
         review_type: type[_CrashT],
         review_stage: _ReviewCrashStage[_CrashT],
-        review_runtime: _RuntimeReview[_WindowsOrphanRuntimeReviewMethods],
     ) -> WindowsProductWorkerCrashStageRetirement[_CrashT, _ReceiptT, _IntentT]:
         return WindowsProductWorkerCrashStageRetirement(
             records=WindowsWorkerRetirementRecords(
@@ -347,7 +344,6 @@ class WindowsProductWorkerCompleteStageRetirement(
             ),
             inspection=self.inspection,
             review_stage=review_stage,
-            review_runtime=review_runtime,
             histories=self.histories,
             read_intent=self.read_intent,
             remove_complete=self.remove_remaining,
@@ -942,7 +938,6 @@ class WindowsProductWorkerUnlaunchedStageRetirement(
 class WindowsProductWorkerCrashStageRetirement(Generic[_CrashT, _ReceiptT, _IntentT]):
     records: WindowsWorkerRetirementRecords[_CrashT, _ReceiptT]
     review_stage: _ReviewCrashStage[_CrashT]
-    review_runtime: _RuntimeReview[_WindowsOrphanRuntimeReviewMethods]
     histories: WindowsProductWorkerHistoryJournals
     read_intent: Callable[[WindowsLocalWheelProductSessionOwner, str], _IntentT | None]
     remove_complete: _RemoveCompleteStage[_IntentT, _ReceiptT]
@@ -1032,7 +1027,9 @@ class WindowsProductWorkerCrashStageRetirement(Generic[_CrashT, _ReceiptT, _Inte
         stage_present: bool,
         quiescence: PackageWindowsRuntimeQuiescenceV1 | None = None,
     ) -> None:
-        joined = self.review_runtime(product, attempt_id=review.attempt_id, orphans=())
+        joined = self.histories.capture_orphan_runtime(
+            product, attempt_id=review.attempt_id, orphans=()
+        )
         attempt = joined.attempt
         receipt = joined.receipt_record
         intent = self.read_intent(product, review.attempt_id)
