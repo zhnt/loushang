@@ -148,6 +148,22 @@ class GoalBatch:
     run_receipt: str | None = None
     not_submitted: bool = False
 
+    @property
+    def work_identity(self) -> dict[str, object]:
+        return goal_work_identity(self.goal_id, self.revision, self.epoch, self.operation_id)
+
+
+def goal_work_identity(
+    goal_id: str, revision: int, epoch: int, operation_id: str,
+) -> dict[str, object]:
+    """Identify the original operation independently of its current Work run."""
+    return {
+        "goal_id": goal_id,
+        "revision": revision,
+        "epoch": epoch,
+        "operation_id": operation_id,
+    }
+
 
 @dataclass(frozen=True)
 class GoalState:

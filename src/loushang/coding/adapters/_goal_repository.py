@@ -12,7 +12,6 @@ from typing import cast
 from uuid import uuid4
 
 from loushang.foundation.platform_paths import resolve_platform_home
-from loushang.harness.session.bash import bash_verification_output_refs
 from loushang.harness.transcript.source_reader import TranscriptSourceReader
 from loushang.harnesswork import WorkOperation, WorkRunSpec, WorkStepSpec
 from loushang.harnesswork.goal import (
@@ -634,22 +633,13 @@ class RepositoryDomain:
         )
         if evidence.passed is None:
             raise GoalError("repository verification evidence unknown")
-        report = json.loads(
-            self.blobs.read_bytes(
-                next(r.blob for r in evidence.records if r.role == "report")
-            )
+        _, outputs = evidence.reopen_report_outputs(
+            self.blobs, decode_report=json.loads, invalid=GoalError,
         )
-        outputs = bash_verification_output_refs(report)
         result = json.loads("".join(self.blobs.read_bytes(ref).decode() for ref in outputs))
         validate_check_result(result, batch.source["check"])
-        expected_identity = {
-            "goal_id": batch.goal_id,
-            "revision": batch.revision,
-            "epoch": batch.epoch,
-            "operation_id": batch.operation_id,
-        }
         if (
-            result["identity"] != expected_identity
+            result["identity"] != batch.work_identity
             or result["package_sha256"] != self.task.digest
             or result["inventory"] != plain(batch.source["inventory"])
             or result["current"] is not True
@@ -779,12 +769,7 @@ class RepositoryDomain:
             "package_sha256": self.task.digest,
             "inventory": snapshot,
             "check": check,
-            "identity": {
-                "goal_id": basis.goal.id,
-                "revision": basis.goal.revision,
-                "epoch": basis.goal.epoch,
-                "operation_id": op_id,
-            },
+            "identity": basis.work_identity(op_id),
         }
         operation, spec = prepare_coding_python_verification(
             operation_id=op_id,

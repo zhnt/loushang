@@ -10,6 +10,7 @@ from typing import ClassVar, Protocol, TypeVar
 
 from loushang.harness.artifacts import (
     SessionBlobHealth,
+    SessionBlobRef,
     SessionBlobStore,
 )
 from loushang.harness.artifacts.references import session_blob_authority_id
@@ -125,6 +126,27 @@ class VerificationEvidence:
     support: tuple[SupportReference, ...]
     passed: bool | None
     issues: tuple[str, ...]
+
+    def reopen_report_outputs(
+        self,
+        blobs: SessionBlobStore,
+        *,
+        decode_report: Callable[[bytes], dict[str, object]],
+        invalid: type[Exception],
+        stdout_only: bool = False,
+    ) -> tuple[SessionBlobRef, tuple[SessionBlobRef, ...]]:
+        """Reopen the original report before a domain interprets its output."""
+        reports = [record.blob for record in self.records if record.role == "report"]
+        if len(reports) != 1:
+            raise invalid("verification report missing")
+        report_ref = reports[0]
+        report = decode_report(blobs.read_bytes(report_ref))
+        outputs = bash_verification_output_refs(report)
+        if stdout_only and report["output_basis"] != "sdk-text-view":
+            outputs = tuple(ref for ref in outputs if "stdout" in ref.logical_name)
+            if len(outputs) != 1:
+                raise invalid("verification stdout stream ambiguous")
+        return report_ref, outputs
 
 
 VerificationEvidenceT = TypeVar("VerificationEvidenceT", bound=VerificationEvidence)
