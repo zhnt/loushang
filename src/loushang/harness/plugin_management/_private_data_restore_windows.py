@@ -19,9 +19,6 @@ from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._record_sequence import read_numbered_records
 from loushang.harness.journal.codec import decode_json_record
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
-from loushang.harness.resources.packages._private_receipts_windows import (
-    WindowsPrivateReceiptIO,
-)
 from loushang.harness.resources.packages._private_tree_windows import (
     PrivateWindowsTreeIO,
     private_windows_directory,
@@ -55,6 +52,7 @@ from ._private_data_deletion_windows import (
     require_windows_private_data_removal,
 )
 from ._private_data_expiry import ExpiryPlan
+from ._private_data_journal import _WindowsPrivateEventHistory
 from ._private_data_records import PrivateDataRecordWire, _valid_identity
 from .ledger import PluginDesiredStateLedger
 from .private_data_backup import PrivateDataRestorePlan
@@ -236,6 +234,7 @@ class WindowsPrivateRestoreEvidence(Generic[_PlanT, _SourceT]):
 
 class WindowsPrivateRestoreTransaction(
     WindowsPrivateRestoreEvidence[_PlanT, _SourceT],
+    _WindowsPrivateEventHistory[_EventT],
     Generic[_PlanT, _EventT, _ConfirmationT, _SourceT, _PublicationT]
 ):
     """Concrete two-phase restore; original Product scope owns the borrowed FD."""
@@ -243,16 +242,13 @@ class WindowsPrivateRestoreTransaction(
     __slots__ = ()
     state_fd: int
     _active: bool
-    _event_prefix: ClassVar[str]
+    _event_kind = "restore"
     _publication_prefix: ClassVar[str]
     _confirmation_prefix: ClassVar[str]
     _restore_stage_suffix: ClassVar[str]
-    _max_events: ClassVar[int]
-    _max_event_bytes: ClassVar[int]
     _publication_max_bytes: ClassVar[int]
     _confirmation_max_bytes: ClassVar[int]
     _writer_max_bytes: ClassVar[int]
-    _receipt_io: ClassVar[WindowsPrivateReceiptIO]
     _root_lineage: ClassVar[_WindowsInstallationRootLineage]
 
     @property
@@ -313,12 +309,6 @@ class WindowsPrivateRestoreTransaction(
     def _require_active(self) -> None:
         if not self._active:
             raise ValueError(f"{self._label} restore transaction is closed")
-
-    def events(self) -> tuple[_EventT, ...]:
-        events, staged = self._scan()
-        if staged is not None:
-            raise ValueError(f"{self._label} restore event needs recovery")
-        return events
 
     def current_start(self) -> _EventT | None:
         events = self.events()
@@ -679,50 +669,14 @@ class WindowsPrivateRestoreTransaction(
         )
         return self._append(events, staged, event)
 
-    def _append(
-        self,
-        before: tuple[_EventT, ...],
-        staged: int | None,
-        event: _EventT,
-    ) -> _EventT:
+    def _scan(self) -> tuple[tuple[_EventT, ...], int | None]:
         self._require_active()
-        if len(before) >= self._max_events or staged not in {None, event.revision}:
-            raise ValueError(f"{self._label} restore event needs recovery")
-        payload = canonical_json_bytes(event.to_dict()) + b"\n"
-        if len(payload) > self._max_event_bytes:
-            raise ValueError(f"{self._label} restore event is too large")
-        self._receipt_io.write_private_receipt(
-            self._event_path(event.revision),
-            payload,
-            maximum_bytes=self._writer_max_bytes,
-        )
-        after, debt = self._scan()
-        if after != (*before, event) or debt is not None:
-            raise ValueError(f"{self._label} restore event changed")
-        return event
-
-    def _scan(
-        self,
-    ) -> tuple[tuple[_EventT, ...], int | None]:
-        self._require_active()
-
-        events, staged_revision = read_numbered_records(
-            windows_listdir_at(self.state_fd),
-            prefix=self._event_prefix,
-            max_records=self._max_events,
-            label=f"{self._label} restore",
-            read_record=lambda revision: self._receipt_io.read_private_receipt(
-                self._event_path(revision), maximum_bytes=self._max_event_bytes
-            ),
-            decode_record=lambda raw: decode_windows_restore_event(
-                raw, self._event_type, label=self._label
-            ),
-        )
+        events, staged_revision = self._read_events(windows_listdir_at(self.state_fd))
         validate_windows_restore_sequence(events, label=self._label)
         return events, staged_revision
 
-    def _event_path(self, revision: int) -> Path:
-        return self._state_root / f"{self._event_prefix}{revision:08d}.json"
+    def _decode_event(self, raw: bytes) -> _EventT:
+        return decode_windows_restore_event(raw, self._event_type, label=self._label)
 
     def _publication_path(self, started: _EventT) -> Path:
         return (

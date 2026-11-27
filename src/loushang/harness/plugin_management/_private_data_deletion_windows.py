@@ -12,12 +12,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
-from loushang.harness.journal._record_sequence import read_numbered_records
 from loushang.harness.journal.codec import decode_json_record
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
-from loushang.harness.resources.packages._private_receipts_windows import (
-    WindowsPrivateReceiptIO,
-)
 from loushang.harness.resources.packages._private_tree_windows import (
     PrivateWindowsTreeIO,
 )
@@ -47,6 +43,7 @@ from ._installation_root_windows import (
     read_windows_private_target,
     require_unchanged_windows_target,
 )
+from ._private_data_journal import _WindowsPrivateEventHistory
 from .private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionEventV1,
@@ -109,17 +106,13 @@ class WindowsDeletionDomain(Protocol):
     def inspect_bound_root(self, key: PluginInstallationKeyV1) -> tuple[int, int] | None: ...
 
 
-class WindowsPrivateDeletionTransaction(Generic[_TargetT, _EventT]):
+class WindowsPrivateDeletionTransaction(_WindowsPrivateEventHistory[_EventT], Generic[_TargetT, _EventT]):
     __slots__ = ()
     state_root: Path
     state_fd: int
     _active: bool
-    _label: ClassVar[str]
+    _event_kind = "deletion"
     _owner_id: ClassVar[str]
-    _event_prefix: ClassVar[str]
-    _max_event_bytes: ClassVar[int]
-    _max_events: ClassVar[int]
-    _receipt_io: ClassVar[WindowsPrivateReceiptIO]
     _tree_io: ClassVar[PrivateWindowsTreeIO]
     _tombstone_name: Callable[[_EventT], str]
     _root_lineage: ClassVar[_WindowsInstallationRootLineage[WindowsInstallationRootGeneration]]
@@ -164,13 +157,9 @@ class WindowsPrivateDeletionTransaction(Generic[_TargetT, _EventT]):
         if not self._active:
             raise ValueError(f"{self._label} deletion transaction is closed")
 
-    def events(self) -> tuple[_EventT, ...]:
-        """Reject every unpublished event before returning verified history."""
-
-        events, staged = self._scan()
-        if staged is not None:
-            raise ValueError(f"{self._label} deletion event needs recovery")
-        return events
+    @property
+    def _state_root(self) -> Path:
+        return self.state_root
 
     def current_start(self) -> _EventT | None:
         events = self.events()
@@ -511,47 +500,11 @@ class WindowsPrivateDeletionTransaction(Generic[_TargetT, _EventT]):
             capture=lambda path: self._capture_tree(path, expected_root=identity[:2]),
         )
 
-    def _append(
-        self,
-        before: tuple[_EventT, ...],
-        staged: int | None,
-        event: _EventT,
-    ) -> _EventT:
+    def _scan(self) -> tuple[tuple[_EventT, ...], int | None]:
         self._require_active()
-        if len(before) >= self._max_events or staged not in {None, event.revision}:
-            raise ValueError(f"{self._label} deletion event needs recovery")
-        payload = canonical_json_bytes(event.to_dict()) + b"\n"
-        if len(payload) > self._max_event_bytes:
-            raise ValueError(f"{self._label} deletion event is too large")
-        path = self._event_path(event.revision)
-        self._receipt_io.write_private_receipt(
-            path, payload, maximum_bytes=self._max_event_bytes
-        )
-        after, debt = self._scan()
-        if after != (*before, event) or debt is not None:
-            raise ValueError(f"{self._label} deletion event changed")
-        return event
-
-    def _scan(
-        self,
-    ) -> tuple[tuple[_EventT, ...], int | None]:
-        self._require_active()
-
-        events, staged_revision = read_numbered_records(
-            windows_listdir_at(self.state_fd),
-            prefix=self._event_prefix,
-            max_records=self._max_events,
-            label=f"{self._label} deletion",
-            read_record=lambda revision: self._receipt_io.read_private_receipt(
-                self._event_path(revision), maximum_bytes=self._max_event_bytes
-            ),
-            decode_record=self._decode_event,
-        )
+        events, staged_revision = self._read_events(windows_listdir_at(self.state_fd))
         self._validate_sequence(events)
         return events, staged_revision
-
-    def _event_path(self, revision: int) -> Path:
-        return self.state_root / f"{self._event_prefix}{revision:08d}.json"
 
     def _validate_sequence(self, events: tuple[_EventT, ...]) -> None:
         validate_windows_deletion_sequence(

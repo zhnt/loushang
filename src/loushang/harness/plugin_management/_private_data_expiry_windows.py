@@ -12,12 +12,8 @@ from pathlib import Path
 from typing import Any, ClassVar, Generic, Literal, Protocol, Self, TypeVar
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
-from loushang.harness.journal._record_sequence import read_numbered_records
 from loushang.harness.journal.codec import decode_json_record
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
-from loushang.harness.resources.packages._private_receipts_windows import (
-    WindowsPrivateReceiptIO,
-)
 from loushang.harness.resources.packages._private_tree_windows import (
     PrivateWindowsTreeIO,
 )
@@ -53,6 +49,7 @@ from ._private_data_expiry import (
     plan_verified_backup_expiry,
     validate_expiry_history,
 )
+from ._private_data_journal import _WindowsPrivateEventHistory
 from ._private_data_records import WindowsPrivateArchiveSnapshotRecord, _valid_digest
 from ._private_data_restore_windows import WindowsPrivateRestoreTransaction
 from .private_data_backup import R
@@ -80,14 +77,15 @@ _EventT = TypeVar("_EventT", bound=_ExpiryEvent)
 
 class WindowsPrivateExpiryTransaction(
     ExpiryJournalTransitions[_EventT],
+    _WindowsPrivateEventHistory[_EventT],
     Generic[_PlanT, _ConfirmationT, _ArchiveT, _EventT, _SourceT, R],
 ):
     """One fixed original expiry action, no added state or runtime policy table."""
 
     __slots__ = ()
-    _label: ClassVar[str]
     _tree_io: ClassVar[PrivateWindowsTreeIO]
     _archive_io: WindowsPrivateArchiveIO[_SourceT, R]
+    _event_kind = "backup expiry"
     _completed_phrase: ClassVar[str] = "already completed"
     _plan_type: type[_PlanT]
     _confirmation_type: type[_ConfirmationT]
@@ -349,14 +347,10 @@ class WindowsPrivateExpiryTransaction(
         )
         return self.advance(started, "renamed")
 
-    _event_prefix: ClassVar[str]
-    _max_events: ClassVar[int]
-    _max_event_bytes: ClassVar[int]
     _event_factory: type[_EventT]
     _confirmation_factory: Callable[..., _ConfirmationT]
     _receipt_factory: Callable[..., object]
     restore: WindowsPrivateRestoreTransaction[Any, Any, Any, _SourceT, Any]
-    _receipt_io: ClassVar[WindowsPrivateReceiptIO]
 
     @property
     def _state_root(self) -> Path:
@@ -370,33 +364,10 @@ class WindowsPrivateExpiryTransaction(
             duplicate_message=f"{self._label} backup expiry repeats a field",
         )
 
-    def events(self) -> tuple[_EventT, ...]:
-        events, staged = self._scan()
-        if staged is not None:
-            raise ValueError(f"{self._label} backup expiry event needs recovery")
-        return events
-
-    def _append_current(
-        self,
-        before: tuple[_EventT, ...],
-        staged: int | None,
-        event: _EventT,
-    ) -> _EventT:
+    def _require_active(self) -> None:
         self.restore._require_active()
-        if len(before) >= self._max_events or staged not in {None, event.revision}:
-            raise ValueError(f"{self._label} backup expiry event needs recovery")
-        payload = canonical_json_bytes(event.to_dict()) + b"\n"
-        if len(payload) > self._max_event_bytes:
-            raise ValueError(f"{self._label} backup expiry event is too large")
-        self._receipt_io.write_private_receipt(
-            self._event_path(event.revision),
-            payload,
-            maximum_bytes=self._max_event_bytes,
-        )
-        after, debt = self._scan()
-        if after != (*before, event) or debt is not None:
-            raise ValueError(f"{self._label} backup expiry event changed")
-        return event
+
+    _append_current = _WindowsPrivateEventHistory[_EventT]._append
 
     def _scan(
         self,
@@ -407,15 +378,8 @@ class WindowsPrivateExpiryTransaction(
             if raw != canonical_json_bytes(event.to_dict()) + b"\n":
                 raise ValueError(f"{self._label} backup expiry event changed")
 
-        events, staged_revision = read_numbered_records(
+        events, staged_revision = self._read_events(
             windows_listdir_at(self.restore.state_fd),
-            prefix=self._event_prefix,
-            max_records=self._max_events,
-            label=f"{self._label} backup expiry",
-            read_record=lambda revision: self._receipt_io.read_private_receipt(
-                self._event_path(revision), maximum_bytes=self._max_event_bytes
-            ),
-            decode_record=self._decode_event,
             validate_record=validate,
             record_changed="event changed",
             invalid_revision="changed",
@@ -423,6 +387,3 @@ class WindowsPrivateExpiryTransaction(
         )
         validate_expiry_history(events, label=self._label)
         return events, staged_revision
-
-    def _event_path(self, revision: int) -> Path:
-        return self._state_root / f"{self._event_prefix}{revision:08d}.json"

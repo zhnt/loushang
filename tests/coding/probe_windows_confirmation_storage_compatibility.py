@@ -10,6 +10,7 @@ import inspect
 import json
 import os
 from contextlib import ExitStack, contextmanager
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
@@ -223,9 +224,13 @@ def observe(case):
             "coding_arch_installation_private_data_root": selected_root,
         }.items():
             stack.enter_context(patch.object(module, name, value))
-        stack.enter_context(patch.object(
-            preview_module, "inspect_coding_windows_arch_installation_root", generation
-        ))
+        if hasattr(preview_module, "_ARCH_TARGET_ACCESS"):
+            access = replace(preview_module._ARCH_TARGET_ACCESS, inspect_root=generation)
+            stack.enter_context(patch.object(module, "_read_bound_target", access.read_target))
+        else:
+            stack.enter_context(patch.object(
+                preview_module, "inspect_coding_windows_arch_installation_root", generation
+            ))
         if hasattr(module, "write_windows_private_receipt"):
             stack.enter_context(
                 patch.object(module, "write_windows_private_receipt", write)

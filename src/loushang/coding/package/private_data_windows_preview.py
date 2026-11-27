@@ -10,21 +10,17 @@ verification still need admission before this observation can authorize deletion
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.package_product._legacy_runtime import matches_epoch_layout
 from loushang.harness.package_product._private_data_custody import (
+    WindowsPrivateDataTargetAccess,
     windows_private_data_read_fence,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
-)
-from loushang.harness.plugin_management._installation_root_windows import (
-    read_windows_private_target,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._private_tree_windows import (
@@ -69,29 +65,6 @@ _native_io = PrivateWindowsTreeIO(
 )
 
 
-def _bind_arch_private_data_product(
-    layout: CodingPluginLifecycleStateLayout,
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    require_state_for: str | None = None,
-) -> None:
-    unbound = "Windows Coding Arch private-data Product owner is not bound"
-    if not isinstance(layout, CodingPluginLifecycleStateLayout) or not isinstance(
-        product, WindowsLocalWheelProductSessionOwner
-    ):
-        raise ValueError(unbound)
-    epoch = resolve_coding_package_epoch_layout(layout)
-    if (
-        product.policy.product_id != "coding"
-        or product.policy.project_scope_id != layout.scope_id
-        or not matches_epoch_layout(product.epoch_runtime, epoch)
-        or product.epoch_runtime.selected_store_root().parent != epoch.epochs_root
-    ):
-        raise ValueError(unbound)
-    if require_state_for is not None and product.state_root != epoch.control_root / "product-state":
-        raise ValueError(f"Windows Coding Arch {require_state_for} Product state changed")
-
-
 @dataclass(frozen=True, slots=True)
 class CodingWindowsArchPrivateDataReadPreview:
     """Observe one exact Installation without creating or deleting its data."""
@@ -105,42 +78,12 @@ class CodingWindowsArchPrivateDataReadPreview:
     def snapshot_for(
         self, key: PluginInstallationKeyV1
     ) -> CodingArchPrivateDataTargetSnapshotV1:
-        root = coding_arch_installation_private_data_root(self.layout, key)
-        state_root = (
-            resolve_coding_package_epoch_layout(self.layout).control_root
-            / "product-state"
-        )
-        with self._offline():
-            return _read_bound_target(
-                self.layout, key, root, state_root=lambda: state_root,
-                changed="Windows Coding Arch private-data root changed",
-            )
+        return _ARCH_TARGET_ACCESS.preview(self.layout, self.product, key)
 
     def _offline(self) -> AbstractContextManager[None]:
         return windows_private_data_read_fence(
             self.product, label="Windows Coding Arch"
         )
-
-
-def _read_bound_target(
-    layout: CodingPluginLifecycleStateLayout,
-    key: PluginInstallationKeyV1,
-    root: Path,
-    *,
-    state_root: Callable[[], Path],
-    changed: str,
-    expected_target_id: str | None = None,
-) -> CodingArchPrivateDataTargetSnapshotV1:
-    return read_windows_private_target(
-        root,
-        observe_root=lambda: inspect_coding_windows_arch_installation_root(
-            layout, key, state_root=state_root(),
-        ),
-        capture=_capture_windows_target_snapshot,
-        absent=_absent_windows_target_snapshot,
-        changed=changed,
-        expected_target_id=expected_target_id,
-    )
 
 
 def _absent_windows_target_snapshot(
@@ -169,6 +112,20 @@ def _capture_windows_target_snapshot(
             CodingArchPrivateDataTargetSnapshotV1.for_observed_root(root, identity, members)
         ),
     )
+
+
+_ARCH_TARGET_ACCESS = WindowsPrivateDataTargetAccess(
+    layout_type=CodingPluginLifecycleStateLayout,
+    product_id="coding",
+    label="Windows Coding Arch",
+    epoch_for=resolve_coding_package_epoch_layout,
+    root_for=coding_arch_installation_private_data_root,
+    inspect_root=inspect_coding_windows_arch_installation_root,
+    capture=_capture_windows_target_snapshot,
+    absent=_absent_windows_target_snapshot,
+)
+_bind_arch_private_data_product = _ARCH_TARGET_ACCESS.require_bound
+_read_bound_target = _ARCH_TARGET_ACCESS.read_target
 
 
 _require_no_named_directory_streams = _native_io.require_no_named_directory_streams

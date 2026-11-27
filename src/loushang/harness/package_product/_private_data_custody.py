@@ -4,10 +4,16 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
+from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Protocol, TypeVar
+from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar
 
+from loushang.harness.plugin_management._installation_root_windows import (
+    _RootDeletionTarget,
+    read_windows_private_target,
+)
+from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
@@ -16,11 +22,14 @@ from loushang.harness.workspace.paths import assert_workspace_directory_identity
 from ._application_runtime import handoff_product_open, private_product_state_identity
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
+    LegacyProductEpochLayout,
+    matches_epoch_layout,
     open_read_only_fenced_product,
     windows_fenced_runtime_quiescence,
 )
 from .product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
+    WindowsLocalWheelProductSessionOwner,
     bind_read_only_product_desired_state,
 )
 
@@ -35,7 +44,6 @@ if TYPE_CHECKING:
 
     from ._application_runtime import FencedOrdinaryProductApplication
     from ._legacy_runtime import _FencedRuntime
-    from .product_local_wheel_runtime import WindowsLocalWheelProductSessionOwner
 
 
 NativeProductT = TypeVar(
@@ -134,6 +142,85 @@ def windows_private_data_read_fence(
         with product.gc_gate.read_guard():
             yield
         product.assert_private_data_read_authority_current()
+
+
+class _PrivateDataLayout(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+
+_LayoutT = TypeVar("_LayoutT", bound=_PrivateDataLayout)
+_TargetT = TypeVar("_TargetT", bound=_RootDeletionTarget)
+
+
+@dataclass(frozen=True, slots=True)
+class WindowsPrivateDataTargetAccess(Generic[_LayoutT, _TargetT]):
+    """Admit one native Product and observe only its bound Installation data."""
+
+    layout_type: type[_LayoutT]
+    product_id: str
+    label: str
+    epoch_for: Callable[[_LayoutT], LegacyProductEpochLayout]
+    root_for: Callable[[_LayoutT, PluginInstallationKeyV1], Path]
+    inspect_root: Callable[..., tuple[int, int] | None]
+    capture: Callable[..., _TargetT]
+    absent: Callable[[Path], _TargetT]
+
+    def require_bound(
+        self,
+        layout: _LayoutT,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        require_state_for: str | None = None,
+    ) -> None:
+        unbound = f"{self.label} private-data Product owner is not bound"
+        if not isinstance(layout, self.layout_type) or not isinstance(
+            product, WindowsLocalWheelProductSessionOwner
+        ):
+            raise ValueError(unbound)
+        epoch = self.epoch_for(layout)
+        if (
+            product.policy.product_id != self.product_id
+            or product.policy.project_scope_id != layout.scope_id
+            or not matches_epoch_layout(product.epoch_runtime, epoch)
+            or product.epoch_runtime.selected_store_root().parent != epoch.epochs_root
+        ):
+            raise ValueError(unbound)
+        if require_state_for is not None and product.state_root != epoch.control_root / "product-state":
+            raise ValueError(f"{self.label} {require_state_for} Product state changed")
+
+    def read_target(
+        self,
+        layout: _LayoutT,
+        key: PluginInstallationKeyV1,
+        root: Path,
+        *,
+        state_root: Callable[[], Path],
+        changed: str,
+        expected_target_id: str | None = None,
+    ) -> _TargetT:
+        return read_windows_private_target(
+            root,
+            observe_root=lambda: self.inspect_root(layout, key, state_root=state_root()),
+            capture=self.capture,
+            absent=self.absent,
+            changed=changed,
+            expected_target_id=expected_target_id,
+        )
+
+    def preview(
+        self,
+        layout: _LayoutT,
+        product: WindowsLocalWheelProductSessionOwner,
+        key: PluginInstallationKeyV1,
+    ) -> _TargetT:
+        root = self.root_for(layout, key)
+        state_root = self.epoch_for(layout).control_root / "product-state"
+        with windows_private_data_read_fence(product, label=self.label):
+            return self.read_target(
+                layout, key, root, state_root=lambda: state_root,
+                changed=f"{self.label} private-data root changed",
+            )
 
 
 @contextmanager

@@ -52,6 +52,7 @@ class CodingWindowsArchPrivateDataConfirmationOwner(WindowsPrivateDataConfirmati
     layout: CodingPluginLifecycleStateLayout
     product: WindowsLocalWheelProductSessionOwner
     _confirmation_label = "Windows Coding Arch"
+    _confirmation_owner_id = _OWNER_ID
     _confirmation_max_bytes = _MAX_CONFIRMATION_BYTES
     _write_max_bytes = _MAX_RECEIPT_BYTES
     _confirmation_io = _receipt_io
@@ -106,22 +107,5 @@ class CodingWindowsArchPrivateDataConfirmationOwner(WindowsPrivateDataConfirmati
             or key.plugin_id != "coding.arch.default"
         ):
             raise ValueError("Windows Coding Arch confirmation Installation is foreign")
-
-    def _require_plan(
-        self,
-        plan: PluginPrivateDataDeletionPlanV1,
-        confirmation: PluginPrivateDataDeletionConfirmationV1,
-    ) -> None:
-        if (
-            not isinstance(plan, PluginPrivateDataDeletionPlanV1)
-            or not isinstance(confirmation, PluginPrivateDataDeletionConfirmationV1)
-            or plan.owner_id != _OWNER_ID
-            or len(plan.target_id) > 80
-            or len(confirmation.confirmation_id.encode("utf-8")) > 256
-            or confirmation.plan_fingerprint != plan.fingerprint
-        ):
-            raise ValueError("Windows Coding Arch confirmation plan is invalid")
-        self._require_key(plan.installation_key)
-
 
 __all__ = ["CodingWindowsArchPrivateDataConfirmationOwner"]

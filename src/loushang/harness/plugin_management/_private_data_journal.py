@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import ClassVar, Generic, TypeVar
+from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar
 
 from loushang.harness.journal import (
     JournalLoadPolicy,
@@ -17,10 +17,22 @@ from loushang.harness.journal._path_admission import (
     private_journal_exists,
     require_private_journal_parent,
 )
+from loushang.harness.journal._record_sequence import (
+    _RevisionedRecord,
+    read_numbered_records,
+)
 from loushang.harness.journal.jsonl import (
     _externally_locked_private_records,
     _load_unique_records,
 )
+from loushang.harness.resources.packages.plugin_lifecycle.records import (
+    canonical_json_bytes,
+)
+
+if TYPE_CHECKING:
+    from loushang.harness.resources.packages._private_receipts_windows import (
+        WindowsPrivateReceiptIO,
+    )
 
 _RecordT = TypeVar("_RecordT")
 
@@ -89,3 +101,89 @@ class _PrivateDataJournalStorage(Generic[_RecordT]):
             self._path, message=self._unsafe_parent.format(label=self._label),
             posix_only=self._posix_only,
         )
+
+
+class _NumberedPrivateEvent(_RevisionedRecord, Protocol):
+    def to_dict(self) -> dict[str, object]: ...
+
+
+_EventT = TypeVar("_EventT", bound=_NumberedPrivateEvent)
+
+
+class _WindowsPrivateEventHistory(Generic[_EventT]):
+    """Keep numbered private event publication under the transaction's lock."""
+
+    __slots__ = ()
+    _label: ClassVar[str]
+    _event_kind: ClassVar[str]
+    _event_prefix: ClassVar[str]
+    _max_events: ClassVar[int]
+    _max_event_bytes: ClassVar[int]
+    _writer_max_bytes: ClassVar[int | None] = None
+    _receipt_io: ClassVar[WindowsPrivateReceiptIO]
+
+    @property
+    def _state_root(self) -> Path:
+        raise NotImplementedError
+
+    def _require_active(self) -> None:
+        raise NotImplementedError
+
+    def _decode_event(self, raw: bytes) -> _EventT:
+        raise NotImplementedError
+
+    def _scan(self) -> tuple[tuple[_EventT, ...], int | None]:
+        raise NotImplementedError
+
+    def _event_path(self, revision: int) -> Path:
+        return self._state_root / f"{self._event_prefix}{revision:08d}.json"
+
+    def _read_events(
+        self, names: tuple[str, ...], *,
+        validate_record: Callable[[bytes, _EventT], None] | None = None,
+        record_changed: str = "revision changed",
+        invalid_revision: str = "is invalid",
+        invalid_sequence: str = "event sequence is invalid",
+    ) -> tuple[tuple[_EventT, ...], int | None]:
+        return read_numbered_records(
+            names,
+            prefix=self._event_prefix,
+            max_records=self._max_events,
+            label=f"{self._label} {self._event_kind}",
+            read_record=lambda revision: self._receipt_io.read_private_receipt(
+                self._event_path(revision), maximum_bytes=self._max_event_bytes
+            ),
+            decode_record=self._decode_event,
+            validate_record=validate_record,
+            record_changed=record_changed,
+            invalid_revision=invalid_revision,
+            invalid_sequence=invalid_sequence,
+        )
+
+    def events(self) -> tuple[_EventT, ...]:
+        """Reject an unpublished event before returning the verified history."""
+        events, staged = self._scan()
+        if staged is not None:
+            raise ValueError(f"{self._label} {self._event_kind} event needs recovery")
+        return events
+
+    def _append(
+        self, before: tuple[_EventT, ...], staged: int | None, event: _EventT
+    ) -> _EventT:
+        self._require_active()
+        label = f"{self._label} {self._event_kind}"
+        if len(before) >= self._max_events or staged not in {None, event.revision}:
+            raise ValueError(f"{label} event needs recovery")
+        payload = canonical_json_bytes(event.to_dict()) + b"\n"
+        if len(payload) > self._max_event_bytes:
+            raise ValueError(f"{label} event is too large")
+        writer_max = self._writer_max_bytes
+        self._receipt_io.write_private_receipt(
+            self._event_path(event.revision),
+            payload,
+            maximum_bytes=self._max_event_bytes if writer_max is None else writer_max,
+        )
+        after, debt = self._scan()
+        if after != (*before, event) or debt is not None:
+            raise ValueError(f"{label} event changed")
+        return event

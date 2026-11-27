@@ -29,6 +29,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 )
 
 from ._private_data_journal import _PrivateDataJournalStorage
+from .records import PluginInstallationKeyV1
 
 PRIVATE_DATA_CONFIRMATION_RECORD_VERSION = 1
 
@@ -213,15 +214,28 @@ class WindowsPrivateDataConfirmationCustody:
 
     __slots__ = ()
     _confirmation_label: ClassVar[str]
+    _confirmation_owner_id: ClassVar[str]
     _confirmation_max_bytes: ClassVar[int]
     _write_max_bytes: ClassVar[int]
     _confirmation_io: ClassVar[WindowsPrivateReceiptIO]
+
+    def _require_key(self, key: PluginInstallationKeyV1) -> None:
+        raise NotImplementedError
 
     def _require_plan(
         self, plan: PluginPrivateDataDeletionPlanV1,
         confirmation: PluginPrivateDataDeletionConfirmationV1,
     ) -> None:
-        raise NotImplementedError
+        if (
+            not isinstance(plan, PluginPrivateDataDeletionPlanV1)
+            or not isinstance(confirmation, PluginPrivateDataDeletionConfirmationV1)
+            or plan.owner_id != self._confirmation_owner_id
+            or len(plan.target_id) > 80
+            or len(confirmation.confirmation_id.encode("utf-8")) > 256
+            or confirmation.plan_fingerprint != plan.fingerprint
+        ):
+            raise ValueError(f"{self._confirmation_label} confirmation plan is invalid")
+        self._require_key(plan.installation_key)
 
     def _hold_current_target(self, plan: PluginPrivateDataDeletionPlanV1) -> AbstractContextManager[None]:
         raise NotImplementedError
