@@ -11,7 +11,7 @@ import os
 import re
 import secrets
 import stat
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass, field
 from functools import partial
@@ -116,9 +116,12 @@ from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
     _FencedRuntime,
     _LegacyEpoch,
+    _LegacyFirstSnapshot,
     _LegacyStateRoots,
     legacy_product_projection_parent,
+    legacy_product_state_has_inputs,
     matches_epoch_layout,
+    read_fresh_product_source_snapshot,
 )
 from ._local_source_catalog import wheel_source_binding_digest
 from ._plugin_bootstrap import (
@@ -2046,6 +2049,90 @@ def _valid_snapshot_package_source(value: object) -> bool:
 
 
 _CutoverT = TypeVar("_CutoverT")
+_FreshLayoutT = TypeVar("_FreshLayoutT")
+
+
+@dataclass(frozen=True, slots=True)
+class FreshProductInputs(Generic[_FreshLayoutT]):
+    """Recognize fresh Product inputs without opening a writer or repairing history."""
+
+    projection: _LegacySourceProjection
+    layout_type: type[_FreshLayoutT]
+    settings_paths: Callable[[Path], tuple[Path, Path]]
+    state_roots: Callable[
+        [_FreshLayoutT], Iterable[tuple[Path, Callable[[], Mapping[str, tuple[str, ...]]]]]
+    ]
+    snapshot_reader: Callable[[_FreshLayoutT, _FencedRuntime], _LegacyFirstSnapshot]
+    namespace_domain: bytes
+    disabled_setting: str
+    configured_source_keys: Collection[str]
+
+    def namespace_id(self, store_id: str) -> str:
+        return sha256(self.namespace_domain + store_id.encode()).hexdigest()
+
+    def needs_legacy(
+        self,
+        lifecycle: _FreshLayoutT,
+        *,
+        workspace: Path,
+        settings_manager: SettingsManager | None = None,
+    ) -> bool:
+        label = self.projection.label
+        if not isinstance(lifecycle, self.layout_type):
+            raise TypeError(f"{label} Plugin lifecycle layout is required")
+        if not isinstance(workspace, Path) or not workspace.is_absolute():
+            raise ValueError(f"{label} workspace must be absolute")
+        return self.projection.workspace_has_pre_fence_inputs(
+            self.settings_paths(workspace), settings_manager
+        ) or legacy_product_state_has_inputs(self.state_roots(lifecycle), skip_missing=True)
+
+    def require_unopened(
+        self,
+        lifecycle: _FreshLayoutT,
+        *,
+        workspace: Path,
+        settings_manager: SettingsManager | None = None,
+    ) -> None:
+        self.projection.require_fresh_inputs(self.needs_legacy(
+            lifecycle, workspace=workspace, settings_manager=settings_manager
+        ))
+
+    def require_loaded(
+        self,
+        lifecycle: _FreshLayoutT,
+        settings_manager: SettingsManager,
+        *,
+        roots_may_be_absent: bool = False,
+    ) -> None:
+        label = self.projection.label
+        if not isinstance(settings_manager, SettingsManager):
+            raise TypeError(f"{label} settings manager is required")
+        self.projection.require_fresh_inputs(
+            self.projection.has_loaded_pre_fence_inputs(settings_manager)
+        )
+        if type(roots_may_be_absent) is not bool:
+            raise TypeError(f"{label} fresh Product root policy is invalid")
+        self.projection.require_fresh_inputs(legacy_product_state_has_inputs(
+            self.state_roots(lifecycle), skip_missing=roots_may_be_absent
+        ))
+
+    def verify_snapshot(self, lifecycle: _FreshLayoutT, runtime: _FencedRuntime) -> bool:
+        reader = self.snapshot_reader(lifecycle, runtime)
+        raw = read_fresh_product_source_snapshot(
+            reader,
+            namespace_id=self.namespace_id(reader.store_id),
+            source_member=self.projection.projection_name,
+            maximum_bytes=self.projection.maximum_bytes,
+            label=self.projection.label,
+        )
+        if raw is None:
+            return False
+        disabled, sources = self.projection.classify(
+            json.loads(raw),
+            disabled_setting=self.disabled_setting,
+            configured_source_keys=self.configured_source_keys,
+        )
+        return not (disabled or sources)
 
 
 @dataclass(frozen=True)

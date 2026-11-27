@@ -26,13 +26,10 @@ from loushang.coding.package.legacy_classification import (
 )
 from loushang.coding.package.product_runtime import (
     _CODING_BUILTIN_BOOTSTRAP_POLICY,
+    _FRESH_INPUTS,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-    _fresh_coding_product_namespace_id,
-    coding_product_inputs_need_compatibility,
-    is_coding_fresh_first_b_snapshot,
     open_coding_fenced_product_application_owner,
     require_fresh_coding_product_inputs,
-    require_fresh_coding_product_inputs_without_writes,
 )
 from loushang.coding.package.source_snapshot import (
     _PROJECTION_NAME,
@@ -243,11 +240,7 @@ _FRESH_BOOTSTRAP = FreshProductBootstrap(
     policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
     runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     resolve_epoch=resolve_coding_package_epoch_layout,
-    namespace_id=_fresh_coding_product_namespace_id,
-    verify_snapshot=is_coding_fresh_first_b_snapshot,
-    needs_legacy=coding_product_inputs_need_compatibility,
-    require_fresh_unopened=require_fresh_coding_product_inputs_without_writes,
-    require_fresh_loaded=require_fresh_coding_product_inputs,
+    inputs=_FRESH_INPUTS,
     prepare=prepare_and_cutover_coding_package_store_from_legacy,
     open_application=open_coding_fenced_product_application_owner,
 )

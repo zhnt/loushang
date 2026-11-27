@@ -7,7 +7,6 @@ import os as os
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
-from hashlib import sha256
 from importlib.metadata import version as version
 from pathlib import Path
 from threading import Lock
@@ -37,11 +36,12 @@ from loushang.harness.package_product._application_runtime import (
     open_fenced_product_management_state,
     require_current_product_admission,
 )
+from loushang.harness.package_product._legacy_local_migration import (
+    FreshProductInputs,
+)
 from loushang.harness.package_product._legacy_runtime import (
-    legacy_product_state_has_inputs,
     matches_epoch_layout,
     open_native_fenced_product_epoch,
-    read_fresh_product_source_snapshot,
 )
 from loushang.harness.package_product._plugin_bootstrap import (
     _PluginBootstrapPolicy,
@@ -127,6 +127,9 @@ from .legacy_binding_catalog import (
     CodingLegacyLocalBindingCatalog as CodingLegacyLocalBindingCatalog,
 )
 from .legacy_classification import (
+    _CONFIGURED_SOURCE_KEYS,
+)
+from .legacy_classification import (
     classify_coding_legacy_source_configuration as classify_coding_legacy_source_configuration,
 )
 from .legacy_data_trust import (
@@ -147,7 +150,7 @@ from .product_backup_types import (
     ensure_coding_product_backup_types as ensure_coding_product_backup_types,
 )
 from .product_worker_opt_in import CodingWorkerOptInJournal
-from .source_snapshot import _source_projection
+from .source_snapshot import _LEGACY_DISABLE_SETTING, _source_projection
 
 CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH = 2
 CODING_PACKAGE_PRODUCT_POLICY_REVISION = "coding-product-package-policy:1"
@@ -346,13 +349,9 @@ class CodingFencedProductApplicationSelection(
         if owner is None:
             from .pre_b_snapshot import _FRESH_BOOTSTRAP
 
-            epoch = resolve_coding_package_epoch_layout(lifecycle)
             legacy = _FRESH_BOOTSTRAP.prepare_session_workspace(
-                lifecycle, epoch,
-                LegacyProductWorkspace(epoch.control_root, lifecycle.root, lifecycle.package_root),
+                lifecycle,
                 workspace=workspace, settings_manager=settings_manager,
-                default_global_path=default_global_settings_path,
-                default_project_path=default_project_settings_path,
                 runtime_version=partial(version, "loushang"),
                 windows_candidate=self._windows_candidate,
                 require_current_admission=require_current_admission,
@@ -600,6 +599,26 @@ _adopt_coding_reviewed_plugins = partial(
 )
 
 
+_FRESH_INPUTS = FreshProductInputs(
+    projection=_source_projection,
+    layout_type=CodingPluginLifecycleStateLayout,
+    settings_paths=lambda workspace: (
+        default_global_settings_path(), default_project_settings_path(workspace)
+    ),
+    state_roots=lambda layout: (
+        (layout.root, lambda: resolve_coding_lifecycle_pre_b_members(layout).domain_members()),
+        (layout.package_root, lambda: resolve_coding_package_pre_b_store_members(layout).domain_members()),
+    ),
+    snapshot_reader=partial(_snapshot_reader, fresh=True),
+    namespace_domain=b"loushang.coding-fresh-product-epoch/v1\0",
+    disabled_setting=_LEGACY_DISABLE_SETTING,
+    configured_source_keys=_CONFIGURED_SOURCE_KEYS,
+)
+_fresh_coding_product_namespace_id = _FRESH_INPUTS.namespace_id
+coding_product_inputs_need_compatibility = _FRESH_INPUTS.needs_legacy
+is_coding_fresh_first_b_snapshot = _FRESH_INPUTS.verify_snapshot
+
+
 def require_fresh_coding_product_inputs(
     lifecycle: CodingPluginLifecycleStateLayout,
     settings_manager: SettingsManager,
@@ -608,15 +627,8 @@ def require_fresh_coding_product_inputs(
 ) -> None:
     """Refuse to treat legacy settings or state as a fresh Product default."""
 
-    if not isinstance(settings_manager, SettingsManager):
-        raise TypeError("Coding settings manager is required")
-    _source_projection.require_fresh_inputs(
-        _source_projection.has_loaded_pre_fence_inputs(settings_manager),
-    )
-    if type(roots_may_be_absent) is not bool:
-        raise TypeError("Coding fresh Product root policy is invalid")
-    _source_projection.require_fresh_inputs(
-        _legacy_state_requires_migration(lifecycle, skip_missing=roots_may_be_absent),
+    _FRESH_INPUTS.require_loaded(
+        lifecycle, settings_manager, roots_may_be_absent=roots_may_be_absent
     )
 
 
@@ -628,56 +640,9 @@ def require_fresh_coding_product_inputs_without_writes(
 ) -> None:
     """Require empty input for an explicit fresh-only Product cutover."""
 
-    _source_projection.require_fresh_inputs(
-        coding_product_inputs_need_compatibility(
-            lifecycle, workspace=workspace, settings_manager=settings_manager
-        ),
+    _FRESH_INPUTS.require_unopened(
+        lifecycle, workspace=workspace, settings_manager=settings_manager
     )
-
-
-def coding_product_inputs_need_compatibility(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    workspace: Path,
-    settings_manager: SettingsManager | None = None,
-) -> bool:
-    """Inspect existing inputs without writing or changing their authority."""
-
-    if not isinstance(lifecycle, CodingPluginLifecycleStateLayout):
-        raise TypeError("Coding Plugin lifecycle layout is required")
-    if not isinstance(workspace, Path) or not workspace.is_absolute():
-        raise ValueError("Coding workspace must be absolute")
-    return _source_projection.workspace_has_pre_fence_inputs(
-        (default_global_settings_path(), default_project_settings_path(workspace)),
-        settings_manager,
-    ) or _legacy_state_requires_migration(lifecycle, skip_missing=True)
-
-
-def _fresh_coding_product_namespace_id(store_id: str) -> str:
-    return sha256(
-        b"loushang.coding-fresh-product-epoch/v1\0" + store_id.encode()
-    ).hexdigest()
-
-
-def is_coding_fresh_first_b_snapshot(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    runtime: PackageProductPosixFencedRuntimeOwner
-    | PackageProductWindowsFencedRuntimeOwner,
-) -> bool:
-    """Read the fenced first-B snapshot before retrying fresh builtin defaults."""
-
-    reader = _snapshot_reader(lifecycle, runtime, fresh=True)
-    raw = read_fresh_product_source_snapshot(
-        reader,
-        namespace_id=_fresh_coding_product_namespace_id(reader.store_id),
-        source_member=_source_projection.projection_name,
-        maximum_bytes=_source_projection.maximum_bytes,
-        label="Coding",
-    )
-    if raw is None:
-        return False
-    classification = classify_coding_legacy_source_configuration(json.loads(raw))
-    return not (classification.disabled_plugins or classification.configured_source_keys)
 
 
 def open_coding_base_product_runtime_owner(
@@ -808,20 +773,6 @@ def _compose_coding_product_source_policy(
         include_worker_candidates=include_worker_candidates,
         read_only=read_only,
         max_transport_bytes=2 * 1024 * 1024,
-    )
-
-
-def _legacy_state_requires_migration(
-    lifecycle: CodingPluginLifecycleStateLayout, *, skip_missing: bool
-) -> bool:
-    """Inspect the historical roots in lifecycle-before-package order."""
-
-    return legacy_product_state_has_inputs(
-        (
-            (lifecycle.root, lambda: resolve_coding_lifecycle_pre_b_members(lifecycle).domain_members()),
-            (lifecycle.package_root, lambda: resolve_coding_package_pre_b_store_members(lifecycle).domain_members()),
-        ),
-        skip_missing=skip_missing,
     )
 
 
