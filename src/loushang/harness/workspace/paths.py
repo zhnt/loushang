@@ -167,20 +167,25 @@ def is_workspace_directory_identity(identity: object) -> bool:
 
 def assert_workspace_directory_identity(
     workspace: Path,
-    identity: tuple[int, int],
+    identity: tuple[int, int] | None,
     *,
     changed: Callable[[], Exception],
+    read_identity: Callable[[Path], tuple[int, int] | None] | None = None,
 ) -> None:
-    """Recheck one previously captured workspace directory, without recapture."""
+    """Recheck a captured workspace, optionally using the caller's identity reader."""
+    if read_identity is not None and (
+        identity is None or read_identity(workspace) != identity
+    ):
+        raise changed()
     try:
-        metadata = workspace.lstat()
+        metadata = workspace.lstat() if read_identity is None else None
         current = workspace.resolve(strict=True)
     except OSError as exc:
         raise changed() from exc
     if (
-        not stat.S_ISDIR(metadata.st_mode)
+        (metadata is not None and not stat.S_ISDIR(metadata.st_mode))
         or current != workspace
-        or (metadata.st_dev, metadata.st_ino) != identity
+        or (metadata is not None and (metadata.st_dev, metadata.st_ino) != identity)
     ):
         raise changed()
 

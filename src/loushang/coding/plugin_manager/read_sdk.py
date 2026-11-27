@@ -60,6 +60,12 @@ class CodingPluginManagementReadSdkError(RuntimeError):
         self.code = code
 
 
+def _workspace_changed() -> CodingPluginManagementReadSdkError:
+    return CodingPluginManagementReadSdkError(
+        "Coding management workspace changed", code="coding_management_workspace_changed"
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class CodingPluginManagementReadClientV1:
     workspace: Path
@@ -185,12 +191,7 @@ class CodingPluginManagementReadClientV1:
 
     def _assert_workspace_identity(self) -> None:
         assert_workspace_directory_identity(
-            self.workspace,
-            self.workspace_identity,
-            changed=lambda: CodingPluginManagementReadSdkError(
-                "Coding management workspace changed",
-                code="coding_management_workspace_changed",
-            ),
+            self.workspace, self.workspace_identity, changed=_workspace_changed
         )
 
     def assert_workspace_current(self) -> None:
@@ -212,10 +213,7 @@ def open_coding_plugin_management_read_client(
         expected_workspace_identity is not None
         and identity != expected_workspace_identity
     ):
-        raise CodingPluginManagementReadSdkError(
-            "Coding management workspace changed",
-            code="coding_management_workspace_changed",
-        )
+        raise _workspace_changed()
     client = CodingPluginManagementReadClientV1(
         workspace=root,
         layout=resolve_coding_plugin_lifecycle_state_layout(root),

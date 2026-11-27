@@ -45,7 +45,10 @@ from loushang.harness.plugin_management.configured_sources import (
     configured_plugin_strings,
     project_configured_plugin_sources,
 )
-from loushang.harness.workspace.paths import read_workspace_directory_identity
+from loushang.harness.workspace.paths import (
+    assert_workspace_directory_identity,
+    read_workspace_directory_identity,
+)
 
 
 class CodingPluginManagementCliError(RuntimeError):
@@ -190,23 +193,15 @@ def _capture_workspace_identity(workspace: Path) -> tuple[int, int] | None:
 def _assert_workspace_identity(
     workspace: Path, identity: tuple[int, int] | None
 ) -> None:
-    if identity is None or _capture_workspace_identity(workspace) != identity:
-        raise CodingPluginManagementCliError(
+    assert_workspace_directory_identity(
+        workspace,
+        identity,
+        changed=lambda: CodingPluginManagementCliError(
             "Coding management workspace changed",
             code="coding_management_workspace_changed",
-        )
-    try:
-        current = workspace.resolve(strict=True)
-    except OSError as exc:
-        raise CodingPluginManagementCliError(
-            "Coding management workspace changed",
-            code="coding_management_workspace_changed",
-        ) from exc
-    if current != workspace:
-        raise CodingPluginManagementCliError(
-            "Coding management workspace changed",
-            code="coding_management_workspace_changed",
-        )
+        ),
+        read_identity=_capture_workspace_identity,
+    )
 
 
 def _management_workspace(
