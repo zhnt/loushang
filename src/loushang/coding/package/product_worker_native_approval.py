@@ -8,7 +8,6 @@ repair checks the current decision under the shared selection/GC gate.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from pathlib import Path
 from typing import Literal
 
 from loushang.harness.journal import (
@@ -31,7 +30,6 @@ from loushang.harness.worker.history._native_approval import (
     _NativeApprovalMethods,
     _NativeDecisionMethods,
     _NativeReviewMethods,
-    decode_native_approval_history,
 )
 
 _MAX_EVENTS = NATIVE_APPROVAL_MAX_EVENTS
@@ -88,20 +86,6 @@ _CODEC = FunctionalJournalRecordCodec.with_decode_error(
     message="Worker native approval decision record is invalid",
     code="coding_worker_native_approval_record_invalid",
 )
-_decode = _CODEC.decoder
-
-
-def _decode_coding_worker_native_approval_history(
-    raw: bytes, *, path: Path, scope_id: str
-) -> tuple[CodingWorkerNativeApprovalDecisionV1, ...]:
-    return decode_native_approval_history(
-        raw,
-        path=path,
-        scope_id=scope_id,
-        codec=lambda: _CODEC,
-        max_events=lambda: _MAX_EVENTS,
-        failure=_native_approval_failure,
-    )
 
 
 def _native_approval_failure(code: str) -> CodingWorkerNativeApprovalError:

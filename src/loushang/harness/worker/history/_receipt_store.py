@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import secrets
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
@@ -41,6 +40,7 @@ from ._receipts import (
     _ReceiptReplayFields,
     decode_receipt_history,
     latest_receipt_record,
+    new_activation_receipt,
     receipt_line,
 )
 from ._rooted_supervisor import WorkerHistoryAccess
@@ -129,11 +129,7 @@ class ReceiptHistory(Generic[_RecordT]):
             next_revision = (
                 max(position.last_revision, position.checkpoint_revision) + 1
             )
-            receipt = ProductWorkerActivationReceiptV1(
-                policy=policy,
-                issue_sequence=next_revision,
-                issue_nonce=secrets.token_hex(16),
-            )
+            receipt = new_activation_receipt(policy, next_revision)
             self._append_record(
                 position,
                 next_revision=next_revision,

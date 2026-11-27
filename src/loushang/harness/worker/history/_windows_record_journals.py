@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 import re
-import secrets
 from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -56,6 +55,7 @@ from ._receipts import (
     _ReceiptRecordMethods,
     decode_receipt_history,
     latest_receipt_record,
+    new_activation_receipt,
 )
 from ._receipts import (
     _STRICT_LOAD as _RECEIPT_LOAD_POLICY,
@@ -338,11 +338,7 @@ class WindowsReceiptRecords(_WindowsRecords[_T], Generic[_T]):
                 return latest.receipt
             if len(records) >= self._max_events():
                 raise self._failure("capacity")
-            receipt = ProductWorkerActivationReceiptV1(
-                policy=policy,
-                issue_sequence=len(records) + 1,
-                issue_nonce=secrets.token_hex(16),
-            )
+            receipt = new_activation_receipt(policy, len(records) + 1)
             record = self._record_type.create(
                 journal_revision=len(records) + 1,
                 scope_id=self._scope_id,

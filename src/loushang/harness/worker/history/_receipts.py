@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import secrets
 from collections.abc import Callable
 from hashlib import sha256
 from pathlib import Path
@@ -144,6 +145,15 @@ def latest_receipt_record(
             and record.receipt.policy.plugin_id == policy.plugin_id
         ),
         None,
+    )
+
+
+def new_activation_receipt(
+    policy: ProductWorkerActivationPolicyV1, sequence: int
+) -> ProductWorkerActivationReceiptV1:
+    """Mint the common Worker receipt after a journal admits the sequence."""
+    return ProductWorkerActivationReceiptV1(
+        policy=policy, issue_sequence=sequence, issue_nonce=secrets.token_hex(16)
     )
 
 

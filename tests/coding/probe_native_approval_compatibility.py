@@ -231,7 +231,7 @@ def dto(case, patch):
             ).hexdigest()
         return reflect(Review(**values))
     if case == "codec-error":
-        return code._decode({"bad": True})
+        return code.CodingWorkerNativeApprovalJournal._codec().decode_record({"bad": True})
     d = decision()
     if case == "decision-subclass":
         return reflect(
@@ -373,11 +373,10 @@ def decode(case, patch):
                 return prior.decode_record(value)
 
         patch.setattr(code, "_CODEC", Codec())
-    return result(
-        code._decode_coding_worker_native_approval_history(
-            raw, path=Path("/state/history.jsonl"), scope_id="scope"
-        )
-    )
+    journal = object.__new__(code.CodingWorkerNativeApprovalJournal)
+    journal._path = Path("/state/history.jsonl")
+    journal._scope_id = "scope"
+    return result(journal._load(NS(read_bytes=lambda *, max_bytes: raw)))
 
 
 FLOW_CASES = (
