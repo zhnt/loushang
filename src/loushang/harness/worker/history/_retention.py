@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.harness.plugin_management.package_gc_reservation import (
@@ -225,6 +226,7 @@ def registered_repair_matches_no_effect_closure(
     )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class RetentionReviewMethods(Generic[ReferenceT]):
     __slots__ = ()
 

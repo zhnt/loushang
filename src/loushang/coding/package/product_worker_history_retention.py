@@ -17,11 +17,18 @@ from loushang.harness.package_product._linux_worker_history import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
-from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
+from loushang.harness.plugin_management.records import (
+    PluginPackageRevisionRefV1 as PluginPackageRevisionRefV1,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 from loushang.harness.worker.history._retention import (
     RetentionReviewMethods,
 )
-from loushang.harness.worker.journal import WorkerAttemptRecordV1
+from loushang.harness.worker.journal import (
+    WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
+)
 
 from .product_backup_types import (
     CodingWorkerBackupReferenceObservationV1,
@@ -62,50 +69,16 @@ class CodingWorkerAttemptReferenceV1:
     gate_phase: Literal["intent", "bound"]
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingWorkerHistoryRetentionReviewV1(
     RetentionReviewMethods[CodingWorkerAttemptReferenceV1]
 ):
-    attempt_id: str
     gate_record: CodingWorkerStartGateRecordV1 | None
-    attempt_record: WorkerAttemptRecordV1 | None
     receipt_record: CodingWorkerReceiptRecordV1 | None
     current_opt_in: CodingWorkerOptInDecisionV1 | None
-    historical_opt_in_verified: bool
     group_status: GatedGroupStatus
-    opt_in_history_revision: int
-    retained_opt_in_operation_ids: tuple[str, ...]
-    opt_in_generation_high_water: tuple[tuple[str, int, int, str, str], ...]
-    start_gate_history_revision: int
-    supervisor_history_revision: int
-    receipt_history_revision: int
-    retained_start_gate_attempt_ids: tuple[str, ...]
-    retained_supervisor_attempt_ids: tuple[str, ...]
-    retained_receipt_fingerprints: tuple[str, ...]
     history_stream_snapshots: tuple[CodingWorkerHistoryStreamSnapshotV1, ...]
-    history_stream_revisions_match: bool
-    supervisor_epoch_high_water: tuple[tuple[str, int], ...]
-    unbound_supervisor_attempt_ids: tuple[str, ...]
-    activation_state_revision: int | None
-    active_activation_references: tuple[tuple[str, str], ...]
     retained_activation_references: tuple[CodingProductWorkerRetainedAttemptV1, ...]
-    global_activation_reference_ids_match: bool
-    unverified_activation_references: tuple[tuple[str, str], ...]
-    global_unverified_activation_references: tuple[tuple[str, str], ...]
-    global_unverified_opt_in_references: tuple[tuple[str, str], ...]
-    receipt_gate_references: tuple[str, ...]
-    unsettled_receipt_gate_references: tuple[str, ...]
-    unverified_receipt_gate_references: tuple[tuple[str, str], ...]
-    global_unverified_receipt_gate_references: tuple[tuple[str, str], ...]
-    receipt_references_verified: bool
-    payload_stage_names: tuple[str, ...]
-    retained_payload_repair_reference_names: tuple[str, ...]
-    registered_repair_reference_verified: bool
-    unrecognized_worker_state_names: tuple[str, ...]
-    active_runtime_lease_ids: tuple[str, ...]
-    active_gc_reservation_count: int
-    gc_reservation_revision: int
-    gc_matching_revision_refs: tuple[PluginPackageRevisionRefV1, ...]
     worker_backup_references: CodingWorkerBackupReferenceObservationV1 | None
 
     _product_id = "coding"

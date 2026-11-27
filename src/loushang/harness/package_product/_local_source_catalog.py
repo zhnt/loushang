@@ -12,7 +12,7 @@ import re
 import stat
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from contextlib import suppress
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from typing import (
@@ -351,6 +351,7 @@ class _DataWheelBindingMethods(_ExternalWheelBindingMethods):
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WorkerWheelBindingMethods(_WheelSourceBindingMethods):
     """Validate and seal an inert Worker Wheel Source and its exact admission."""
 

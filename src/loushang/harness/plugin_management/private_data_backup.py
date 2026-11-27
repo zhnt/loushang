@@ -72,6 +72,7 @@ class PrivateBackupReceipt(Protocol):
     def receipt_id(self) -> str: ...
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class PrivateDataBackupReceiptWire(PrivateDataRecordWire):
     """Validate and issue receipts for exact archived Installation data."""
 

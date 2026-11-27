@@ -8,7 +8,6 @@ separate owners and decisions.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 
 from loushang.harness.journal import (
     JournalCodecError,
@@ -19,8 +18,11 @@ from loushang.harness.package_product._local_source_catalog import (
     _WindowsWorkerSourceCatalog,
     _WorkerWheelBindingMethods,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 from loushang.harness.resources.packages.product_local_wheel_policy import (
-    PackageProductLocalWorkerAdmissionV1,
+    PackageProductLocalWorkerAdmissionV1 as PackageProductLocalWorkerAdmissionV1,
 )
 
 from .builtin_wheel import _product_source_files as _worker_source_files
@@ -39,18 +41,8 @@ class CodingExternalWorkerWheelError(RuntimeError):
     """Worker Wheel Source custody or binding could not be proved."""
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingExternalWorkerWheelBindingV1(_WorkerWheelBindingMethods):
-    record_revision: int
-    store_id: str
-    namespace_id: str
-    scope_id: str
-    original_source: str
-    wheel_filename: str
-    plugin_id: str
-    version: str
-    artifact_digest: str
-    admission: PackageProductLocalWorkerAdmissionV1
     record_id: str
 
     _wheel_name = _WHEEL_NAME

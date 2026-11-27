@@ -416,6 +416,7 @@ class PayloadReviewMethods:
         return sha256(canonical_json_bytes(unmarked_fields(self))).hexdigest()
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class RegisteredPayloadRepairIntentMethods:
     __slots__ = ()
     _plan_type: ClassVar[type[PayloadPlan]]

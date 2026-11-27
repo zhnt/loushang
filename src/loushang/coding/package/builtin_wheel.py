@@ -12,6 +12,9 @@ from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source 
     InstalledProductWheelSpec,
     _ExactWheelSourceOperation,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelPolicy,
 )
@@ -34,12 +37,9 @@ _CAPABILITY_MEMBERS = (
 )
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class _BuiltinWheelSpec(InstalledProductWheelSpec):
     version = "1"
-    plugin_id: str
-    package_name: str
-    members: tuple[str, ...]
 
 
 _BASE_SPEC = _BuiltinWheelSpec("coding.base", _PACKAGE_NAME, _MEMBERS)

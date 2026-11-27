@@ -26,6 +26,7 @@ from loushang.harness.package_product.product_worker_candidate import (
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordSchema,
+    compatibility_record,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelPolicy,
@@ -98,14 +99,10 @@ _OPT_IN_ENCODE_SCHEMA = RecordSchema(
 )
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingWorkerNativeClosureV1(ProductWorkerNativeClosureFacts):
     """Authority-free native facts supplied by a separate Product owner."""
 
-    native_platform: str
-    native_profile_catalog_revision: str
-    containment_launcher_digest: str
-    containment_profile_digest: str
 
     def __post_init__(self) -> None:
         self._validate_native_closure(

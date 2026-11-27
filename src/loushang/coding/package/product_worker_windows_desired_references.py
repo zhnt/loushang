@@ -7,10 +7,11 @@ checkpoint, switch readers, or retire source bytes.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from loushang.harness.package_product._windows_worker_references import (
     _WindowsDesiredReferenceMethods,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 
 from .product_worker_windows_history_preparation import (
@@ -24,7 +25,7 @@ from .product_worker_windows_receipt_base import (
 )
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingWindowsWorkerDesiredReferenceReviewV1(_WindowsDesiredReferenceMethods):
     _preparation_type = CodingWindowsWorkerHistoryPreparationV1
     _receipt_base_type = CodingWindowsWorkerReceiptSemanticBaseV1
@@ -33,16 +34,6 @@ class CodingWindowsWorkerDesiredReferenceReviewV1(_WindowsDesiredReferenceMethod
     _product_id = "coding"
     _installation_scope = "workspace"
 
-    scope_id: str
-    store_id: str
-    source_snapshot_digest: str
-    desired_history_digest: str
-    desired_inventory_revision: int
-    receipt_base_digest: str
-    historical_package_revisions: tuple[tuple[str, str], ...]
-    current_package_revisions: tuple[tuple[str, str], ...]
-    retained_receipt_revisions: tuple[tuple[str, str, str], ...]
-    review_digest: str
 
 
 __all__ = ["CodingWindowsWorkerDesiredReferenceReviewV1"]

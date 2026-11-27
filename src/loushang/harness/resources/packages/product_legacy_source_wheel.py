@@ -12,6 +12,7 @@ import shutil
 import stat
 import tempfile
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from typing import TypeVar
@@ -256,6 +257,7 @@ def _remove_private_legacy_stage(stage: Path) -> None:
     shutil.rmtree(stage)
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _LegacyLocalWheelFields:
     """Inert recapture facts and inspection shared with nominal Product adapters."""
 

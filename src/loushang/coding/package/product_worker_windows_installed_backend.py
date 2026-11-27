@@ -6,8 +6,6 @@ the current Product approval and the actual installed Python/Hosting material.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from loushang.harness.package_product._windows_worker_backend_release import (
     _InstalledWindowsWorkerBackendReader,
     _WindowsBackendInstalledMethods,
@@ -15,11 +13,14 @@ from loushang.harness.package_product._windows_worker_backend_release import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
     PackageWheelVerificationError,
 )
 from loushang.hosting.windows_backend_material import (
-    WindowsBackendMaterialExpectationV1,
+    WindowsBackendMaterialExpectationV1 as WindowsBackendMaterialExpectationV1,
 )
 
 from .legacy_windows_receipt import CodingWindowsPrivateReceiptError, _receipt_io
@@ -44,11 +45,9 @@ class CodingWindowsWorkerInstalledBackendError(RuntimeError):
     """The approved Product source is absent, stale, or incomplete."""
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingWindowsWorkerInstalledBackendV1(_WindowsBackendInstalledMethods):
     review: CodingWorkerNativeReleaseReviewV1
-    approval_generation: int
-    expectation: WindowsBackendMaterialExpectationV1
 
     def native_closure(self) -> CodingWorkerNativeClosureV1:
         """Bind the reviewed backend and approval generation as native facts."""

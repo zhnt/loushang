@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path as Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_runtime import (
@@ -12,42 +11,31 @@ from loushang.harness.package_product._legacy_runtime import (
     LegacyProductEpochLayout,
     legacy_product_fence_exists,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingPackageEpochLayoutV1(LegacyProductEpochLayout):
-    store_id: str
-    authority_root: Path
-    legacy_root_name: str
-    epochs_root_name: str
-    control_root: Path
-    snapshot_root: Path
 
     _product_label = "Coding"
     _store_id_prefix = "package-store:coding:"
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingPackagePreBStoreMembersV1(LegacyPackagePreBStoreMembers):
     """Exact old Package-root members, including its combined lock/binding file."""
 
-    source_root: Path
-    store_bytes: tuple[str, ...]
-    binding_history: tuple[str, ...]
-    lock_history: tuple[str, ...]
     mapping_version: int = 1
 
     _product_label = "Coding"
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingLifecyclePreBMembersV1(LegacyLifecyclePreBMembers):
     """Exact deployed Coding lifecycle members partitioned into pre-B domains."""
 
-    source_root: Path
-    desired_state: tuple[str, ...]
-    enablement_state: tuple[str, ...]
-    instance_state: tuple[str, ...]
     mapping_version: int = 1
 
     _product_label = "Coding"

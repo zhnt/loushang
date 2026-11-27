@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Protocol, Self, cast
 
@@ -53,6 +54,7 @@ class _WindowsProductHistorySemanticFacts(_WindowsHistorySemanticFacts, Protocol
     ) -> tuple[PluginDesiredStateJournalTransition, ...] | None: ...
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsDesiredReferenceMethods:
     __slots__ = ()
     _preparation_type: ClassVar[type[_WindowsPreparationFacts]]
@@ -258,6 +260,7 @@ class _WindowsDesiredReferenceMethods:
         return cls._from_captured_desired(semantic, receipt_base)
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsPackageReferenceMethods:
     __slots__ = ()
     _desired_type: ClassVar[type[_WindowsDesiredReferenceMethods]]

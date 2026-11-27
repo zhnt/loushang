@@ -102,6 +102,7 @@ def _absolute_root(path: Path) -> bool:
     return isinstance(path, Path) and path.is_absolute() and ".." not in path.parts
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class LegacyProductEpochLayout:
     """Validate and derive the file-backed Package epoch's authority boundaries."""
 
@@ -208,6 +209,7 @@ _PACKAGE_MEMBER_DOMAINS = {
 }
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class LegacyPackagePreBStoreMembers:
     """Inspect and validate the historical Package store's snapshot membership."""
 
@@ -275,6 +277,7 @@ class LegacyPackagePreBStoreMembers:
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class LegacyLifecyclePreBMembers:
     """Inspect and validate the historical Plugin lifecycle's snapshot membership."""
 
@@ -1044,6 +1047,7 @@ LegacyCutoverBackupReason = Literal[
 _BackupRecordT = TypeVar("_BackupRecordT")
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _LegacyCutoverBackupFacts:
     """Shared value invariants without slots or nominal Product record ownership."""
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
@@ -14,6 +13,9 @@ from loushang.harness.plugin_management.private_data_backup import (
     PrivateDataBackupReceiptWire,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 
 from .installation_private_data import coding_arch_installation_private_data_root
 from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
@@ -22,15 +24,8 @@ _PLUGIN_ID = "coding.arch.default"
 _RECEIPT_PREFIX = "arch-backup:"
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingArchPrivateDataBackupReceiptV1(PrivateDataBackupReceiptWire):
-    installation_key: PluginInstallationKeyV1
-    source_target_id: str
-    backup_id: str
-    file_count: int
-    byte_count: int
-    receipt_id: str
-    receipt_version: int = 1
 
     _plugin_id = _PLUGIN_ID
     _label = "Coding Arch"

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Literal
 
 from loushang.foundation.json import _unique_json_object_hook
@@ -14,6 +13,9 @@ from loushang.harness.package_product._legacy_local_migration import (
 )
 from loushang.harness.package_product._local_source_catalog import (
     _LegacyLocalSourceCatalog,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     LEGACY_SOURCE_WHEEL_FILENAME,
@@ -32,25 +34,8 @@ class CodingLegacyBindingError(RuntimeError):
     """A durable migrated Source binding cannot be trusted or replayed."""
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingLegacyLocalBindingV1(LegacyLocalBindingRecord):
-    record_revision: int
-    store_id: str
-    namespace_id: str
-    scope_id: str
-    plugin_id: str
-    legacy_source_identity: str
-    legacy_binding_digest: str
-    source_content_digest: str
-    manifest_digest: str
-    dependency_lock_digest: str
-    wheel_filename: str
-    artifact_digest: str
-    requested_package: str
-    plugin_manifest_path: str
-    policy_revision: str
-    approval_id: str
-    record_id: str
     record_version: int = 1
     resource_kind: Literal["skill", "prompt", "theme"] = "skill"
 

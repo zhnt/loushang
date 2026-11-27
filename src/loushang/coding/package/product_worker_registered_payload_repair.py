@@ -6,7 +6,6 @@ settled Supervisor fingerprint when the start gate remains an intent.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import cast
 
 from loushang.harness.package_product._linux_worker_recovery import (
@@ -15,6 +14,9 @@ from loushang.harness.package_product._linux_worker_recovery import (
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 from loushang.harness.worker.history._retention import (
     registered_repair_matches_no_effect_closure,
@@ -41,17 +43,10 @@ class CodingWorkerRegisteredPayloadRepairError(ValueError):
         self.code = code
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingWorkerRegisteredPayloadRepairIntentV1(RegisteredPayloadRepairIntentMethods):
     _plan_type = CodingWorkerPayloadDebtPlanV1
     plan: CodingWorkerPayloadDebtPlanV1
-    gate_record_digest: str
-    receipt_record_digest: str
-    policy_fingerprint: str
-    lease_id: str
-    host_identity: str
-    boot_identity: str
-    owner_generation: int
 
 
 def registered_payload_repair_matches_no_effect_closure(

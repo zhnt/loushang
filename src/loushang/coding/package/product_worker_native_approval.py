@@ -7,8 +7,8 @@ repair checks the current decision under the shared selection/GC gate.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from typing import Literal
+from dataclasses import replace
+from typing import Literal as Literal
 
 from loushang.harness.journal import (
     DURABLE_LOCKED_JOURNAL,
@@ -22,6 +22,9 @@ from loushang.harness.package_product._worker_history_access import (
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._base_codec import history_record
@@ -46,33 +49,22 @@ class CodingWorkerNativeReleaseApprovalV1(_NativeApprovalMethods):
 
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingWorkerNativeReleaseReviewV1(
     _NativeReviewMethods[CodingWorkerNativeReleaseApprovalV1]
 ):
     """Exact operator review of one Wheel under one Product source policy."""
 
-    scope_id: str
-    product_policy_revision: str
     approval: CodingWorkerNativeReleaseApprovalV1
-    review_id: str
-    review_version: int = 1
 
     _approval_type = CodingWorkerNativeReleaseApprovalV1
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingWorkerNativeApprovalDecisionV1(
     _NativeDecisionMethods[CodingWorkerNativeReleaseApprovalV1]
 ):
-    journal_revision: int
-    scope_id: str
-    operation_id: str
-    generation: int
-    action: Literal["approve", "revoke"]
     approval: CodingWorkerNativeReleaseApprovalV1 | None
-    record_digest: str
-    record_version: int = 1
 
     _approval_type = CodingWorkerNativeReleaseApprovalV1
 

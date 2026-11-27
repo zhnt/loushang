@@ -155,6 +155,7 @@ class ProductWorkerOptInFacts:
             raise ValueError(f"{label} opt-in generation or requiredness is invalid")
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class ProductWorkerNativeClosureFacts:
     __slots__ = ()
     native_platform: str

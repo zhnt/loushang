@@ -385,6 +385,17 @@ def _decode_acceptance_desired(
     return decode_plugin_desired_state_snapshot(raw.decode("utf-8"), path=path)
 
 
+def _decode_acceptance_records(
+    raw: str, path: Path, codec: JournalRecordCodec[_FirstReceiptT]
+) -> tuple[_FirstReceiptT, ...]:
+    return decode_jsonl(
+        raw,
+        target=path,
+        record_codec=codec,
+        load_policy=JournalLoadPolicy(partial_tail="raise", create_lock=False),
+    ).records
+
+
 @dataclass(frozen=True)
 class _FirstAcceptanceJournal(
     Generic[_AcceptanceLayoutT, _AcceptanceRuntimeT, _FirstReviewT, _FirstReceiptT]
@@ -504,12 +515,7 @@ class _FirstAcceptanceJournal(
     def decode(self, raw: str | None, path: Path) -> tuple[_FirstReceiptT, ...]:
         if raw is None:
             return ()
-        return decode_jsonl(
-            raw,
-            target=path,
-            record_codec=self.codec,
-            load_policy=JournalLoadPolicy(partial_tail="raise", create_lock=False),
-        ).records
+        return _decode_acceptance_records(raw, path, self.codec)
 
     def encode(self, record: _FirstReceiptT) -> bytes:
         return encode_jsonl_record(
@@ -782,12 +788,9 @@ class _LocalAcceptanceProtocol(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRe
             raise self.error_type(f"{self.label} Product epoch changed")
 
     def _decode(self, raw: bytes, path: Path) -> tuple[_LocalReceiptT, ...]:
-        return decode_jsonl(
-            raw.decode("utf-8"),
-            target=path,
-            record_codec=self.record_type._record_codec(),
-            load_policy=JournalLoadPolicy(partial_tail="raise", create_lock=False),
-        ).records
+        return _decode_acceptance_records(
+            raw.decode("utf-8"), path, self.record_type._record_codec()
+        )
 
     def _require_unseen_installation(
         self,
@@ -873,6 +876,7 @@ class _AcceptedSource(Protocol):
     def resource_kind(self) -> _LegacyResourceKind: ...
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class LegacyLocalBindingRecord:
     """Validate and encode the exact binding produced by an accepted legacy review."""
 

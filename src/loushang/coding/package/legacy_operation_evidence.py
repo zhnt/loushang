@@ -15,6 +15,9 @@ from loushang.harness.plugin_management.retirement_sets import (
 from loushang.harness.plugin_management.service import (
     inspect_settled_management_capture,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 
 from .legacy_desired_evidence import CodingLegacyDesiredEvidenceV1
 
@@ -52,12 +55,9 @@ class CodingLegacyOperationEvidenceV1:
     update_operation_ids: tuple[str, ...]
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingLegacyRetirementCaptureV1(RetirementCaptureFields):
-    intents_raw: bytes
-    sets_raw: bytes
-    intents_path: Path
-    sets_path: Path
+    pass
 
 
 def parse_coding_legacy_operation_evidence(

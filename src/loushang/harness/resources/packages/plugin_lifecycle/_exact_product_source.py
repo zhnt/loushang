@@ -37,6 +37,7 @@ if TYPE_CHECKING:
     )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class InstalledProductWheelSpec:
     """One installed pure-Python Wheel identity for both packaging and admission."""
 

@@ -104,6 +104,7 @@ class _NativeApprovalMethods:
 _ApprovalT = TypeVar("_ApprovalT", bound=_NativeApprovalMethods)
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _NativeReviewMethods(Generic[_ApprovalT]):
     __slots__ = ()
     scope_id: str
@@ -159,6 +160,7 @@ class _NativeReviewMethods(Generic[_ApprovalT]):
         return {**self._unsigned_dict(), "reviewId": self.review_id}
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _NativeDecisionMethods(Generic[_ApprovalT]):
     __slots__ = ()
     journal_revision: int

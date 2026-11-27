@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import zipfile
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from importlib.metadata import version
 from typing import Any, ClassVar, Generic, Literal, Protocol, Self, TypeVar, cast
@@ -240,6 +241,7 @@ class _WindowsBackendMaterialMethods:
             )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsBackendInstalledMethods:
     __slots__ = ()
     review: _BackendReview
