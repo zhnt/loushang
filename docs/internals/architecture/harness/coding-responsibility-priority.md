@@ -162,6 +162,14 @@ AppHost Session 投影持有只读历史视图，从既有 Transcript 生成消�
 
 Linux 既有回归通过 140 项、跳过 2 项，覆盖只读历史、已拥有 Writer 的恢复、Hosted 首条输入、用户选择和原控制服务。67 组历史视图对照和 64 组直接及租约标题对照与父提交一致。Ruff、mypy、依赖事实及文档检查通过。原生 Windows 和 macOS 未执行。
 
+### Hosted 原生历史打开与关闭
+
+原生 Linux Hosted 启动直接使用既有 AppHost Transcript catalog 保管。发现、创建、打开历史和关闭都落在同一 catalog 实例。打开既有会话继续先交付只读历史，新建会话仍直接使用原 Writer，显式提供运行时工厂的路线保留可写打开。AppHost 在发现来源复核后同时验证历史快照的 Header 和文件修订。Coding 保留原生路线选择、历史视图的产品类型和已有兼容入口。职责复核采用本地架构方法 `0f9bd3f`。
+
+相对 `ce121018e`，Coding 净减 3 行至 67,367，Package 17,708 行，Harness 410,681 行，Hosting 14,577 行。AppHost 增加 5 行，其他生产 Python 为 163,265 行，系统净增 2 行至 655,890。既有平台测试的断言随原生 catalog 实例调整，测试源码行数持平。
+
+Linux 扩展回归及最终定向复验共 69 项不同用例通过。父提交的三项原生关闭失败已通过，覆盖完整关闭后重开、未打开就关闭、清理失败期间保留连续性租约。8 项旧冻结样本在父提交同样失败。Ruff、定向 mypy、依赖事实和文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
+
 ### Embedded Resume 交付和首条输入
 
 Harness Session 的现有运行时统一负责已准备 Resume 的交付、取消和首条输入准入。交付仍使用原生命周期操作，首次执行继续核对原 Root、交付后的 Session 和所属事件循环，然后将原提交的输入交给现有 Session 执行。Hosted 与 Embedded 复用同一已发布输入接口。Coding 保留产品准备、公开收据类型和恢复错误。

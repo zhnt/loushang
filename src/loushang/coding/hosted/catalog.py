@@ -545,11 +545,6 @@ class CodingHostedSessionCatalogV1(
                 max_bytes=max_bytes,
                 selected_leaf_id=selected_leaf_id,
             ),
-            lambda history, revision, header: (
-                _canonical_header.transcript_fingerprint_revision(history.source_fingerprint)
-                == revision
-                and history.header_preview.header == header
-            ),
         )
 
     async def open_history_binding(
@@ -610,6 +605,14 @@ class CodingHostedSessionCatalogV1(
             reference, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
         )
         return await self._open_discovered_history_candidate(reference, binding, project)
+
+
+class _NativeResumeCatalog(CodingHostedSessionCatalogV1):
+    """One canonical owner for create, detached opens, and shutdown."""
+
+    async def open_candidate(self, reference: SessionCandidateRefV1) -> _Candidate:
+        return await self.open_history_candidate(reference, max_bytes=_MAX_TRANSCRIPT_BYTES)
+
 
 class CodingHostedResumeCatalogV1:
     """Route only AppHost resume opens through the detached history owner.

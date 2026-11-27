@@ -73,6 +73,7 @@ from loushang.harness.transcript import (
 from loushang.harness.transcript._canonical_header import (
     _CanonicalTranscriptSourceMethods,
     read_canonical_transcript_header,
+    transcript_fingerprint_revision,
 )
 from loushang.harness.transcript.jsonl_file import AgentTranscriptFileLayout
 from loushang.harness.transcript.product_session import ProductTranscriptSession
@@ -84,6 +85,7 @@ from loushang.harness.transcript.store_admission import (
 
 if TYPE_CHECKING:
     from loushang.apphost.workspace_registry import HostWorkspaceRegistryPort
+    from loushang.harness.session._resume_continuation import _DisplayedResumeHistory
 
 
 _WORKSPACE_CREATE_ERRORS: dict[int | None, AppErrorCodeV1] = {
@@ -250,7 +252,7 @@ BindingInputT = TypeVar("BindingInputT")
 ProductBindingT = TypeVar("ProductBindingT")
 BindingT = TypeVar("BindingT", bound=_AsyncBinding)
 ClaimedT = TypeVar("ClaimedT")
-HistoryT = TypeVar("HistoryT")
+HistoryT = TypeVar("HistoryT", bound="_DisplayedResumeHistory")
 ManagerT = TypeVar("ManagerT", bound=ProductTranscriptSession)
 
 
@@ -559,7 +561,6 @@ class _CanonicalTranscriptCatalogMethods(
         self,
         reference: SessionCandidateRefV1,
         read: Callable[[Path], HistoryT],
-        matches_source: Callable[[HistoryT, str, ConversationHeader], bool],
     ) -> HistoryT:
         """Observe the exact discovered history without acquiring a Writer."""
         self._accepting()
@@ -568,7 +569,11 @@ class _CanonicalTranscriptCatalogMethods(
         history = await settled_io(read, path)
         self._accepting()
         self._require_source_revision(record.path, reference.revision)
-        if not matches_source(history, reference.revision, record.header):
+        revision, header = reference.revision, record.header
+        if (
+            transcript_fingerprint_revision(history.source_fingerprint) != revision
+            or history.header_preview.header != header
+        ):
             raise self._catalog_error()
         return history
 
