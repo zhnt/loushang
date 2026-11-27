@@ -687,9 +687,8 @@ def _prepare_managed_plugin_runtime(
         if not seen:
             if authority is None:
                 authority = PluginResolutionAuthority()
-            inspection = authority.inspect(PluginSource(path=source_root()))
-            runtime = authority.publish_runtime(
-                (inspection,), binding_store=package_materializer
+            runtime = authority.publish_sources(
+                (PluginSource(path=source_root()),), binding_store=package_materializer
             )
             [package] = runtime.packages
             [binding] = runtime.bindings
@@ -822,11 +821,11 @@ def _resolve_managed_plugin_runtimes(
 
     authority = PluginResolutionAuthority()
     if lifecycle is None:
-        inspections = tuple(
-            (authority.inspect(PluginSource(path=spec.source_root())) for spec in specs)
-        )
         return (
-            authority.publish_runtime(inspections, binding_store=package_materializer),
+            authority.publish_sources(
+                (PluginSource(path=spec.source_root()) for spec in specs),
+                binding_store=package_materializer,
+            ),
             dict(configurations),
             {},
         )

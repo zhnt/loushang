@@ -1842,6 +1842,14 @@ Linux 环境下通过 106 项既有定向回归，包含 Linux CLI 跨进程载�
 
 Linux 环境下 26 项既有用例通过，包含 POSIX 实际 CLI、只读拒绝、归档校验、删除重放和 Windows 候选合同。另有两平台共 26 组父提交命令对照，验证所选入口、执行顺序及输出。Ruff、mypy、包级依赖事实和文档检查通过。原生 Windows 待验证。
 
+### Base 贡献选择与 Plugin 来源发布
+
+直开 Base、旧管理态 Base 和已围栏 Base 使用同一份 Coding 贡献选择计算工具、Prompt、Skill、Command 的 owner 和计划修订。保留公开调用参数及旧计划内容。Harness 的 `PluginResolutionAuthority` 集中处理直接 Base、首次受管来源和无管理态的 Capability 批次，按原顺序检查全部来源后调用既有的运行时发布和绑定。
+
+相对 `e85278868`，Coding 减少 26 行至 65,451 行，Harness 增加 8 行至 412,660 行。Hosting 14,577 行，其他生产 Python 163,451 行。系统净减 18 行至 656,139 行，Package 17,211 行。测试源码持平。距 Coding 20,000 行上限还有 45,451 行。
+
+Linux 环境下 84 项既有用例通过，覆盖来源发布、旧管理态和已围栏的 Base、LSP 和 Arch，以及启动失败回收。128 组父提交对照验证完整计划、owner、工具选择和错误结果一致，另有来源迭代、检查和发布的故障顺序对照。Ruff、mypy、包级依赖事实和文档检查通过。原生 Windows、macOS 待验证。职责复核采用本地架构方法 `0f9bd3f`。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
