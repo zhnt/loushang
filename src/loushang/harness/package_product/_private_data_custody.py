@@ -11,6 +11,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar
 
+from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.plugin_management._installation_root_windows import (
     _RootDeletionTarget,
     _WindowsInstallationRootLineage,
@@ -26,6 +27,7 @@ from loushang.harness.plugin_management._private_data_restore_windows import (
     WindowsPrivateRestoreEvidence,
     _RestorePlan,
 )
+from loushang.harness.plugin_management.private_data_backup import R
 from loushang.harness.plugin_management.private_data_confirmation import (
     WindowsPrivateDataConfirmationCustody,
 )
@@ -46,6 +48,7 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 from loushang.harness.workspace.paths import assert_workspace_directory_identity
 
 from ._application_runtime import handoff_product_open, private_product_state_identity
+from ._backup_topology import require_private_backup_installation_history
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
     LegacyProductEpochLayout,
@@ -496,8 +499,58 @@ class WindowsProductDeletionConfirmation(
 _RestorePlanT = TypeVar("_RestorePlanT", bound=_RestorePlan)
 
 
+class WindowsProductArchive(_WindowsProductPrivateData[_SessionLayoutT, _TargetT]):
+    """Resolve a retained archive against the original Product layout."""
+
+    __slots__ = ()
+    _archive_parent_for: Callable[[_SessionLayoutT, PluginInstallationKeyV1], Path]
+
+    def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
+        return self._archive_parent_for(self.layout, key)
+
+
+class WindowsProductBackup(
+    WindowsProductArchive[_SessionLayoutT, _TargetT],
+    Generic[_SessionLayoutT, _TargetT, R],
+):
+    """Retain and verify an archive under the bound Installation's offline scope."""
+
+    __slots__ = ()
+    _archive_io: WindowsPrivateArchiveIO[_TargetT, R]
+
+    def _retain_backup(self, key: PluginInstallationKeyV1) -> R:
+        targets = self._targets
+        offline = targets.hold_read(self.layout, self.product)
+        source_root = self._root_for(key)
+        state_root = targets.roots.windows_state_root(self.layout)
+        with offline:
+            require_private_backup_installation_history(self.product, key, label=targets.roots.label)
+            return self._archive_io.retain(
+                source_root,
+                key,
+                observe_source=partial(targets.inspect_root, self.layout, key, state_root=state_root),
+                parent_for=partial(self._backup_parent, key),
+                package_root=self.layout.package_root,
+            )
+
+    def _verify_backup(self, key: PluginInstallationKeyV1, backup_id: str) -> R:
+        targets = self._targets
+        offline = targets.hold_read(self.layout, self.product)
+        self._root_for(key)
+        label = targets.roots.label
+        if not _is_backup_id(backup_id):
+            raise ValueError(f"{label} backup ID is invalid")
+        with offline, WindowsPrivateDirectoryAcl() as acl:
+            require_private_backup_installation_history(self.product, key, label=label)
+            return self._archive_io.verify_retained(self._backup_parent(key), backup_id, key, acl)
+
+
+def _is_backup_id(value: str) -> bool:
+    return len(value) == 64 and all(character in "0123456789abcdef" for character in value)
+
+
 class WindowsProductRestoreEvidence(
-    _WindowsProductPrivateData[_SessionLayoutT, _TargetT],
+    WindowsProductArchive[_SessionLayoutT, _TargetT],
     WindowsPrivateRestoreEvidence[_RestorePlanT, _TargetT],
     Generic[_SessionLayoutT, _RestorePlanT, _TargetT],
 ):
@@ -505,13 +558,9 @@ class WindowsProductRestoreEvidence(
 
     __slots__ = ()
     _restore_archive_io: WindowsPrivateArchiveIO[_TargetT, Any]
-    _archive_parent_for: Callable[[_SessionLayoutT, PluginInstallationKeyV1], Path]
     _deletion_journal: Callable[
         [Path, int], _DeletionHistoryView[PluginPrivateDataDeletionEventV1[_TargetT]]
     ]
-
-    def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
-        return self._archive_parent_for(self.layout, key)
 
     def _read_deletions(self, fd: int) -> tuple[PluginPrivateDataDeletionEventV1[_TargetT], ...]:
         return read_windows_deletion_history(self._deletion_journal, self._state_root, fd)
@@ -530,7 +579,7 @@ class WindowsProductRestoreEvidence(
 
     def _preview_installation(self, key: PluginInstallationKeyV1, backup_id: str) -> _RestorePlanT:
         root = self._root_for(key)
-        if len(backup_id) != 64 or any(character not in "0123456789abcdef" for character in backup_id):
+        if not _is_backup_id(backup_id):
             raise ValueError(f"{self._label} restore backup ID is invalid")
         with self._targets.hold_read(self.layout, self.product):
             return self._preview_restore(

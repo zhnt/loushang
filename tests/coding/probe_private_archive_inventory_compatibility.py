@@ -169,9 +169,14 @@ def observe(platform, case, monkeypatch):
     def verify(*args):
         trace.append(["verify", args[0], args[2] if platform == "windows" else args[1]])
 
-    monkeypatch.setattr(
-        code, "backup_parent" if platform == "windows" else "_backup_parent", mapping
-    )
+    windows_owner = getattr(code, "CodingWindowsArchPrivateDataBackupOwner", None)
+    shared_windows_binding = hasattr(windows_owner, "_archive_parent_for")
+    if shared_windows_binding:
+        monkeypatch.setattr(windows_owner, "_archive_parent_for", staticmethod(mapping))
+    else:
+        monkeypatch.setattr(
+            code, "backup_parent" if platform == "windows" else "_backup_parent", mapping
+        )
     fakeos = SimpleNamespace(close=close, listdir=names)
     if hasattr(code, "os"):
         monkeypatch.setattr(code, "os", fakeos)
@@ -217,7 +222,12 @@ def observe(platform, case, monkeypatch):
 
         monkeypatch.setattr(code, "read_windows_private_backup_retention", read_retention)
         snapshot = code.CodingWindowsArchPrivateDataBackupOwner.snapshot
-        owner = SimpleNamespace(layout=Layout(), product=object())
+        if shared_windows_binding:
+            owner = object.__new__(windows_owner)
+            object.__setattr__(owner, "layout", Layout())
+            object.__setattr__(owner, "product", object())
+        else:
+            owner = SimpleNamespace(layout=Layout(), product=object())
     else:
         def read_retention(_epoch, _key, *, retained_receipts, **_):
             return retained_receipts(allowed_tombstone)
