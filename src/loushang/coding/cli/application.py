@@ -116,7 +116,6 @@ from loushang.coding.plugin_manager.read_sdk import (
     CodingPluginManagementReadSdkError,
     open_coding_plugin_management_read_client,
 )
-from loushang.coding.resources.runtime import collect_coding_package_entries
 from loushang.coding.session.continuity import (
     shutdown_coding_continuity,
 )
@@ -162,7 +161,6 @@ from loushang.harness.cli import (
     run_diagnostics_export_operation,
     run_machine_resource_command,
     run_method_listing,
-    run_package_listing_operation,
     run_resource_toggle_operation,
     run_standard_cli_operations,
 )
@@ -175,6 +173,7 @@ from loushang.harness.cli.application import (
     run_guarded_cli_operation,
     run_standalone_plugin_management,
 )
+from loushang.harness.cli.package_listing import run_session_package_listing_operation
 from loushang.harness.cli.plugin_listing import (
     format_plugin_records,
     list_plugin_records,
@@ -1093,13 +1092,14 @@ async def _run_coding_cli_operations(
             CliOperationInsertion(
                 CliOperationStage(
                     "list_packages",
-                    lambda: _run_list_packages(
+                    lambda: run_session_package_listing_operation(
                         args,
                         session,
                         context.state.services,
-                        bootstrap.project_root,
-                        bootstrap.stdout,
-                        bootstrap.stderr,
+                        cwd=bootstrap.project_root,
+                        stdout=bootstrap.stdout,
+                        stderr=bootstrap.stderr,
+                        format_error=_format_cli_error,
                     ),
                 ),
                 target_operation_id="list_plugins",
@@ -1238,54 +1238,6 @@ def _run_method_visibility(
 
 def _coding_method_loader() -> MethodLoader:
     return MethodLoader()
-
-
-def _run_list_packages(
-    args: CliArgs,
-    session: Any,
-    services: Any,
-    project_root: Path,
-    stdout: TextIO,
-    stderr: TextIO,
-) -> int | None:
-    get_packages = getattr(session, "get_packages", None)
-    settings_manager = getattr(services, "settings_manager", None)
-    get_settings = getattr(settings_manager, "get_settings", None)
-
-    def fallback_records() -> list[Mapping[str, object]]:
-        if not callable(get_settings):
-            return []
-        settings = get_settings()
-        return collect_coding_package_entries(
-            package_roots=tuple(getattr(settings, "package_roots", ())),
-            plugin_sources=tuple(getattr(settings, "plugin_sources", ())),
-            package_sources=tuple(getattr(settings, "package_sources", ())),
-            disabled_plugins=tuple(getattr(settings, "disabled_plugins", ())),
-            cwd=project_root,
-            settings_manager=settings_manager,
-            catalog_path=Path(args.package_catalog).expanduser().resolve()
-            if args.package_catalog
-            else None,
-            materializer=getattr(session, "_package_materializer", None),
-        )
-
-    return run_package_listing_operation(
-        requested=args.list_packages,
-        output_format=args.list_packages_format,
-        list_records=(
-            lambda: (
-                get_packages(catalog_path=args.package_catalog)
-                if callable(get_packages)
-                else []
-            )
-        )
-        if callable(get_packages)
-        else None,
-        fallback_records=fallback_records,
-        stdout=stdout,
-        stderr=stderr,
-        format_error=_format_cli_error,
-    )
 
 
 def _package_source_policy_reason(source: str) -> str | None:

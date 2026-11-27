@@ -61,7 +61,6 @@ PLUGIN_CONTINUITY_MUTATION = Path(
 SOURCE_ROOTS = (Path("src/loushang"),)
 
 LEGACY_DISABLED_PLUGIN_FILES = {
-    Path("src/loushang/coding/cli/application.py"),
     Path("src/loushang/coding/composition/bootstrap.py"),
     Path("src/loushang/coding/composition/continuity.py"),
     Path("src/loushang/coding/package/legacy_builtin_review.py"),
@@ -151,8 +150,8 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
             "configured_continuity_request_fingerprint",
         ): 2,
         (
-            Path("src/loushang/coding/cli/application.py"),
-            "_run_list_packages.fallback_records",
+            Path("src/loushang/harness/resources/packages/catalog.py"),
+            "collect_configured_package_catalog",
         ): 2,
         (Path("src/loushang/harness/config/agent/types.py"), "ControlConfig"): 1,
         (
@@ -191,10 +190,6 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
             Path("src/loushang/harness/resources/packages/session.py"),
             "SessionPackageSettings",
         ): 1,
-        (
-            Path("src/loushang/harness/resources/packages/session.py"),
-            "SessionPackageController.get_packages",
-        ): 2,
         (Path("src/loushang/harness/config/agent/_settings_codec.py"), "<module>"): 2,
         (
             Path("src/loushang/harness/config/agent/manager.py"),
@@ -1360,8 +1355,8 @@ def test_plc9_freezes_named_package_lifecycle_sites_and_occurrences() -> None:
     expected[(agent_args, "agent_cli_argument_values", "check_package_updates")] = 1
     expected[
         (
-            Path("src/loushang/coding/cli/application.py"),
-            "_run_list_packages",
+            Path("src/loushang/harness/cli/package_listing.py"),
+            "run_session_package_listing_operation",
             "get_packages",
         )
     ] = 2

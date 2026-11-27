@@ -435,6 +435,37 @@ def collect_package_catalog(
     )
 
 
+def collect_configured_package_catalog(
+    settings_manager: object,
+    *,
+    read_settings: Callable[[], object],
+    get_cwd: Callable[[], Path],
+    catalog_path: str | None,
+    get_materializer: Callable[[], PackageMaterializer | None],
+    summary_provider: PackageSummaryProvider | None = None,
+    allow_missing_fields: bool = False,
+) -> tuple[PackageCatalogEntry, ...]:
+    """Read the same configured package inputs for Session and CLI listings."""
+    settings = read_settings()
+
+    def values(name: str) -> tuple:
+        if allow_missing_fields:
+            return tuple(getattr(settings, name, ()))
+        return tuple(getattr(settings, name))
+
+    return collect_package_catalog(
+        package_roots=values("package_roots"),
+        plugin_sources=values("plugin_sources"),
+        package_sources=values("package_sources"),
+        disabled_plugins=values("disabled_plugins"),
+        cwd=get_cwd(),
+        settings_manager=settings_manager,
+        catalog_path=Path(catalog_path).expanduser().resolve() if catalog_path else None,
+        materializer=get_materializer(),
+        summary_provider=summary_provider,
+    )
+
+
 def summarize_package_resources(
     package_root: Path,
     cwd: Path,

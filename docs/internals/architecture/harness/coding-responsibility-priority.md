@@ -1772,6 +1772,14 @@ Harness Package Product 的旧管理布局为普通会话和 Continuity 提供�
 
 Linux 的 Continuity、会话启动和插件生命周期定向回归 189 项通过，覆盖包存储拒绝、进程注册、围栏后跳过旧写入路径及启动失败清理。Ruff、三文件 mypy、包级依赖事实和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### CLI 与 Session 的 Package 列表
+
+Harness CLI 直接执行 Package 列表操作，优先查询 Session，并在空列表时使用现有 Package Catalog。Session 与 CLI 回退共用已配置来源、禁用项、目录文件和 Materializer 的读取。Session 继续记录 Catalog 诊断。CLI 回退沿用旧设置对象缺字段时的兼容和原有输出顺序。Coding 删除原列表执行体。
+
+相对 `b2c7eb047`，Coding 减少 48 行至 65,630 行，Package 17,230 行。Harness 增加 77 行至 412,537 行。Hosting 14,577 行，其他生产 Python 163,422 行。系统增加 29 行至 656,166 行。既有架构库存随读取点迁移，测试代码减少 5 行。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 定向回归通过 40 项，覆盖 CLI 输出、离线目录、设置分层、Session 查询与诊断，以及原有静态读取边界。Ruff、三个 Harness 模块的 mypy 和包级依赖检查通过。Coding CLI 的 mypy 对照移除了原列表回退类型错误，其余 44 项父提交诊断逐项一致。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
