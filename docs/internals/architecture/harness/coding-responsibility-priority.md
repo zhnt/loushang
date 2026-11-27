@@ -304,6 +304,12 @@ Harness Plugin Management 持有当前预览和支持状态所用的围栏证据
 
 Linux 定向回归 33 项通过，覆盖实际围栏上的 SDK、CLI、RPC 预览、支持状态、读设置和工作区换代。另有 2 项依赖检查和 228 组父提交对照通过，核对调用次序、异常类型及原因、结果、签名和 slots。Ruff、mypy、生成依赖事实和文档检查通过。原生 Windows 与 macOS 待验证。
 
+Harness Plugin Management 在现有支持证据模块依次读取管理状态、当前预览、管理状态和预览 owner 版本，再给有变化的证据加上过期标记。CLI、TUI 和本地发现仍经原只读 SDK 进入同一流程。Coding 绑定工作区、组合选择、产品身份和修复建议，保留原调用标识和错误。
+
+相对 `b22f4cf54`，Coding 减少 8 行至 67,160，全部来自 Plugin Manager。Package 17,675 行，Harness 增加 3 行至 410,995，Hosting 14,577 行，其他生产 Python 163,265 行。系统减少 5 行至 655,997，测试源码持平。职责复核采用本地架构方法 `0f9bd3f`。
+
+13 组父提交对照核对读取顺序、调用标识、版本变化标记及各读取阶段的首个错误。Linux 既有回归 22 项通过，覆盖支持状态、本地发现、真实围栏 Product 和 CLI 受管修复。Ruff、定向 mypy、依赖事实和文档检查通过。原生 Windows、macOS 和宿主运行时待验证。
+
 ### Windows 私有数据确认回执
 
 Harness Plugin Management 持有现有原生确认回执的写入、已存在回执复核、中断重放、发布后回读及只读查询。Coding 保留 Installation 与确认命令准入、目标目录和回执名，以及原产品围栏接线。预览与确认共用同一份目标观察，确认中两次世代检查各自重新读取 Product 状态根。删除与恢复共用移除证明，恢复继续核对原 Desired 历史代次。

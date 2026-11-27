@@ -43,7 +43,7 @@ from loushang.harness.plugin_management.operation_explanation import (
     project_plugin_operation_explanation,
 )
 from loushang.harness.plugin_management.support_evidence import (
-    recheck_plugin_support_evidence,
+    read_plugin_support_evidence,
 )
 from loushang.harness.workspace.paths import (
     WorkspaceOperationGuard,
@@ -150,26 +150,18 @@ class CodingPluginManagementReadClientV1:
             project_coding_plugin_support_status,
         )
 
-        before = self.management_snapshot(correlation_id=f"{correlation_id}:before")
-        preview = self.preview_current(
-            correlation_id=f"{correlation_id}:preview",
-            composition_set_id=composition_set_id,
-        )
-        after = self.management_snapshot(correlation_id=f"{correlation_id}:after")
-        policy_revision, authority_revision, settings_revision = (
-            bind_coding_current_preview_query(
+        management, preview = read_plugin_support_evidence(
+            correlation_id=correlation_id,
+            management_snapshot=lambda key: self.management_snapshot(correlation_id=key),
+            preview_current=lambda key: self.preview_current(
+                correlation_id=key, composition_set_id=composition_set_id
+            ),
+            owner_revisions=lambda: bind_coding_current_preview_query(
                 self.workspace, workspace_guard=self._assert_workspace_identity
-            ).owner_revisions()
-        )
-
-        preview = recheck_plugin_support_evidence(
-            before, preview, after,
-            policy_revision=policy_revision,
-            authority_revision=authority_revision,
-            settings_revision=settings_revision,
+            ).owner_revisions(),
         )
         return project_coding_plugin_support_status(
-            after, preview, correlation_id=correlation_id
+            management, preview, correlation_id=correlation_id
         )
 
     def explain_operation(
