@@ -88,45 +88,25 @@ def prepare_coding_product_worker_ordinary_binding(
     one only during async preparation and owns its subsequent cleanup.
     """
 
-    if (
-        type(product_owner)
-        not in (
-            PosixLocalWheelProductSessionOwner,
-            WindowsLocalWheelProductSessionOwner,
-        )
-        or not isinstance(runtime, PackageProductRuntimeBindingV1)
-        or not isinstance(session_manager, SessionManager)
-        or not isinstance(ordinary, CodingBaseProductSessionAssembly)
-        or not isinstance(plugin_id, str)
-        or not plugin_id
-        or plugin_id != plugin_id.strip()
-        or not callable(clock)
-        or (
-            resume_parent_context is not None
-            and type(resume_parent_context) is not ResumeEffectParentContextV1
-        )
-    ):
-        raise TypeError('Coding Worker ordinary Product inputs are invalid')
-    platform = (
-        _OrdinaryWorkerPlatform(
-            CodingWindowsWorkerProductReceiptOwner,
-            open_coding_windows_product_selected_worker_receipt_owner,
-            prepare_coding_windows_product_worker_pending_session_inputs,
-        )
-        if type(product_owner) is WindowsLocalWheelProductSessionOwner
-        else _OrdinaryWorkerPlatform(
-            CodingWorkerProductReceiptOwner,
-            open_coding_product_selected_worker_receipt_owner,
-            prepare_coding_product_worker_pending_session_inputs,
-        )
-    )
     return _WORKER_SESSION_COMPOSITION.prepare_ordinary(
         ordinary,
         transcript=session_manager,
         runtime=runtime,
         product_owner=product_owner,
         plugin_id=plugin_id,
-        platform=platform,
+        transcript_type=SessionManager,
+        ordinary_type=CodingBaseProductSessionAssembly,
+        posix=_OrdinaryWorkerPlatform(
+            CodingWorkerProductReceiptOwner,
+            open_coding_product_selected_worker_receipt_owner,
+            prepare_coding_product_worker_pending_session_inputs,
+        ),
+        windows=_OrdinaryWorkerPlatform(
+            CodingWindowsWorkerProductReceiptOwner,
+            open_coding_windows_product_selected_worker_receipt_owner,
+            prepare_coding_windows_product_worker_pending_session_inputs,
+        ),
+        invalid_inputs="Coding Worker ordinary Product inputs are invalid",
         startup_type=CODING_COMPOSITION_STARTUP_TYPE,
         startup_label="Coding Session",
         manifest_limits=(_STARTUP_MAX_FILES, _STARTUP_MAX_BYTES),

@@ -633,7 +633,13 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 ### Package 的 2,000 行优先目标
 
-当前 188 个 Python 文件共 19,151 行，距上限还需净减 17,151 行。按原清单分组，Worker 110 个文件共 8,718 行，旧版切换 33 个文件共 3,761 行，私有数据 30 个文件共 3,943 行，其余 15 个共 2,729 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+当前 188 个 Python 文件共 19,131 行，距上限还需净减 17,131 行。按原清单分组，Worker 110 个文件共 8,698 行，旧版切换 33 个文件共 3,761 行，私有数据 30 个文件共 3,943 行，其余 15 个共 2,729 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+
+普通 Worker Session 的输入准入及原生平台分派跟随 Harness Session 既有的回执、Provider 和图装配流程。由同一入口验证原生 Product 类型、Runtime、已传入的 Transcript 与基础程序集类型、Worker ID 和 Resume 父记录，再选择平台回执及延迟准备。Coding 继续提供显式产品类型、平台绑定、错误及运行配额。提前拒绝未持久化 Transcript 的工厂入口、回执准备及故障处理仍保持原顺序。
+
+相对 `d443622ea`，Package 与 Coding 各净减 20 行，Coding 为 69,013 行。Harness 增加 31 行至 409,590，包含共用验证所需的类型导入和两平台绑定参数。Hosting 与其他生产 Python 分别为 14,577 与 163,178 行，差值均为 0。系统生产 Python 增加 11 行至 656,358，测试源码持平。
+
+Linux 既有回归通过 63 项，覆盖 Transcript 准入、真实候选目录、组合闭包及公开签名。两平台 360 组父提交对照覆盖输入拒绝、回执、Resume 绑定、图准备和故障先后。7 项宿主运行时用例按标记排除。Ruff、mypy、包级依赖事实和文档检查通过。原生 Windows、macOS 及宿主运行时专项待验证。
 
 普通 Session 与已围栏的只读预览直接使用同一份 Harness Source Catalog 装配。只读路径在宿主探测前检查所有请求的内置制品，写路径在宿主探测成功后发布 Capability 制品。旧接管、本地数据、POSIX 依赖与按需 Worker 目录仍按原顺序纳入策略。Coding 提供内置制品、旧接管的产品绑定、信任等级、配额与策略版本。
 

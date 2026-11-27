@@ -467,7 +467,11 @@ class _WorkerSessionComposition:
         runtime: PackageProductRuntimeBindingV1,
         product_owner: object,
         plugin_id: str,
-        platform: _OrdinaryWorkerPlatform,
+        transcript_type: type[ProductTranscriptSession],
+        ordinary_type: type[_PreparedBaseSession],
+        posix: _OrdinaryWorkerPlatform,
+        windows: _OrdinaryWorkerPlatform,
+        invalid_inputs: str,
         startup_type: str,
         startup_label: str,
         manifest_limits: tuple[int, int],
@@ -481,6 +485,33 @@ class _WorkerSessionComposition:
         binding_type: Callable[..., _WorkerBindingT],
     ) -> _WorkerBindingT:
         """Prove one receipt and compile its deferred Worker into the Session graph."""
+        from loushang.harness.package_product._application_runtime import (
+            is_explicit_worker_plugin_id,
+        )
+        from loushang.harness.package_product.product_local_wheel_runtime import (
+            PosixLocalWheelProductSessionOwner,
+            WindowsLocalWheelProductSessionOwner,
+        )
+        from loushang.harness.package_product.product_runtime import (
+            PackageProductRuntimeBindingV1,
+        )
+        from loushang.harness.resume_effects import ResumeEffectParentContextV1
+
+        native_type = type(product_owner)
+        if (
+            native_type not in (PosixLocalWheelProductSessionOwner, WindowsLocalWheelProductSessionOwner)
+            or not isinstance(runtime, PackageProductRuntimeBindingV1)
+            or not isinstance(transcript, transcript_type)
+            or not isinstance(ordinary, ordinary_type)
+            or not is_explicit_worker_plugin_id(plugin_id)
+            or not callable(clock)
+            or (
+                resume_parent_context is not None
+                and type(resume_parent_context) is not ResumeEffectParentContextV1
+            )
+        ):
+            raise TypeError(invalid_inputs)
+        platform = windows if native_type is WindowsLocalWheelProductSessionOwner else posix
         if not transcript.is_persisted():
             raise startup_failure("transcript_not_materialized")
         base_context = ordinary.session_inputs.product_composition.authority_context
