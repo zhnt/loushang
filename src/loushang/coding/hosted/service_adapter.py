@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
-import inspect
 import logging
 from collections.abc import Awaitable, Callable
-from contextlib import suppress
 from dataclasses import dataclass
 from typing import Protocol, cast
 
@@ -175,34 +172,9 @@ class CodingHostedSessionResolverV1:
         self._resume = resume
 
     async def open_session(self, request: SessionOpenSpecV1) -> HostedSessionPortV1:
-        if type(request) is not SessionOpenSpecV1 or request.product_id != (
-            CODING_PRODUCT_ID
-        ):
-            raise ValueError("Coding hosted open request is invalid")
-        callback = self._create if request.session_id is None else self._resume
-        binding = await callback(request)
-        try:
-            session = CodingHostedSessionV1(binding)
-        except BaseException:
-            await self._close_rejected(binding)
-            raise
-        if not self._matches(request, session.identity):
-            await session.close()
-            raise ValueError("Coding hosted binding identity mismatch")
-        return session
-
-    @staticmethod
-    async def _close_rejected(binding: object) -> None:
-        close = getattr(binding, "close", None)
-        if not inspect.iscoroutinefunction(close):
-            return
-        task = asyncio.create_task(close())
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError:
-            with suppress(BaseException):
-                await asyncio.shield(task)
-            raise
+        return await CodingHostedSessionV1.open_product_request(
+            request, create=self._create, resume=self._resume, matches=self._matches,
+        )
 
     _matches = staticmethod(session_identity_matches_open)
 

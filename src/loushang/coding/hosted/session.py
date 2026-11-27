@@ -5,13 +5,11 @@ from __future__ import annotations
 import inspect
 import sys
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from loushang.agent.types import StreamFn
-from loushang.ai.model import Model, ModelSelection, normalize_model_selection
-from loushang.ai.model.selection import is_usable_model_selection
+from loushang.ai.model import Model, ModelSelection
 from loushang.ai.types import ImagePart
 from loushang.apphost import SessionBindingKeyV1
 from loushang.apphost.integrations._canonical_transcript_catalog import (
@@ -24,6 +22,7 @@ from loushang.apphost.integrations._session_projection import (
 from loushang.apphost.integrations.resource_access import HostedResourceAccess
 from loushang.apphost.integrations.resource_tools import (
     SESSION_FILES,
+    AttachedWorkspacePolicy,
     HostReferencePolicy,
     bind_hosted_session_tools,
 )
@@ -78,25 +77,14 @@ from loushang.harness.approval import (
     DenyApprovalResolver,
     InteractiveApprovalResolver,
 )
-from loushang.harness.effects import FilesystemEffect, ProcessEffect
 from loushang.harness.journal._owned_io import settled_io
-from loushang.harness.model_catalog import ModelCatalog
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
     guard_unbound_factory,
 )
-from loushang.harness.policy import (
-    CommandPolicySubject,
-    PathPolicySubject,
-    PolicyDecision,
-    PolicyEvaluator,
-    PolicyEvaluatorChain,
-    PolicySubject,
-    ToolPolicySubject,
-    evaluate_policy,
-)
+from loushang.harness.policy import PolicyEvaluator, PolicyEvaluatorChain
 from loushang.harness.session import SessionControlPort
-from loushang.harness.session.model_resolution import resolve_default_model
+from loushang.harness.session.model_resolution import resolve_recorded_session_model
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace import workspace_tool_runtime_settings
 from loushang.harness.transcript.types import AgentTranscriptRecord
@@ -345,7 +333,7 @@ class CodingRealHostedSessionFactoryV1:
             for names in (self._session_active_tools, self._session_allowed_tools)
         )
         workspace_policy = (
-            _HostedWorkspacePolicy(self._session_tool_policy)
+            AttachedWorkspacePolicy(self._session_tool_policy)
             if hosted_workspace is not None else self._session_tool_policy
         )
         settings_cwd = hosted_workspace.project_cwd if hosted_workspace is not None else workspace
@@ -399,8 +387,9 @@ class CodingRealHostedSessionFactoryV1:
                 created = opaque_session_binding.created
                 model = self._model
                 if not created and model is not None:
-                    model = _resolve_hosted_saved_model(
-                        manager.build_session_context().model, services.model_registry, model,
+                    model = resolve_recorded_session_model(
+                        manager.build_session_context().model, model,
+                        build_model=lambda selection: services.model_registry.build_model(selection),
                     )
                 tool_policy = (
                     PolicyEvaluatorChain(
@@ -433,52 +422,13 @@ class CodingRealHostedSessionFactoryV1:
                     composition_set=resolve_coding_composition_set(),
                 )
             opaque_session_binding.retain_constructed_owner(session.dispose)
-            selection = normalize_model_selection(session.agent.model)
-            if created and selection is not None and is_usable_model_selection(selection):
-                await manager.append_model_change(
-                    selection.provider, selection.model_id, endpoint_id=selection.endpoint_id,
-                )
-                if session.agent.thinking_level is not None:
-                    await manager.append_thinking_level_change(session.agent.thinking_level)
+            await opaque_session_binding.record_initial_model(session.agent, created=created)
             real_binding = CodingRealHostedSessionV1(
                 session, identity, approval, workspace=workspace, resource_access=access,
             )
             if self._user_choice_enabled and workspace_tools:
                 real_binding.enable_user_choice()
             return real_binding
-
-
-@dataclass(frozen=True)
-class _HostedWorkspacePolicy:
-    policy: PolicyEvaluator | None
-
-    async def evaluate(self, subject: PolicySubject, /) -> PolicyDecision | None:
-        previous = await evaluate_policy(self.policy, subject) if self.policy is not None else None
-        if previous is not None and previous.disposition != "allow":
-            return previous
-        if isinstance(subject, (PathPolicySubject, CommandPolicySubject)) or (
-            isinstance(subject, ToolPolicySubject) and (
-                subject.paths or subject.command is not None or
-                any(isinstance(effect, (FilesystemEffect, ProcessEffect)) for effect in subject.effects)
-            )
-        ):
-            return PolicyDecision.ask("Allow this operation on an attached Workspace directory?",
-                                      code="workspace.resource_approval")
-        return previous
-
-
-def _resolve_hosted_saved_model(
-    saved: object,
-    catalog: ModelCatalog,
-    explicit: Model | ModelSelection | None,
-) -> Model | None:
-    """Restore the recorded route, or use an explicitly injected Host model."""
-    selection = normalize_model_selection(saved if saved is not None else explicit)
-    if not is_usable_model_selection(selection):
-        return None
-    if isinstance(explicit, Model) and normalize_model_selection(explicit) == selection:
-        return explicit
-    return resolve_default_model(selection, build_model=catalog.build_model).model
 
 
 def _uses_automatic_title(identity: SessionIdentityV1) -> bool:

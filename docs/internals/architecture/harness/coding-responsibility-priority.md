@@ -631,6 +631,14 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 相对 `ea978ed7e`，Package 与 Coding 各净减 77 行，Harness 增加 10 行，Hosting 和其他生产 Python 各净变动 0 行，系统净减 67 行。测试源码净减 1 行。Linux 上通过 107 项回归和检查，包括独立安装与启用、CLI 接管、受理发布故障、依赖和历史导入。9 个模块的 25 项显式导出及 pickle 查找一致。扩展探针有两项内置 Wheel 固定样本差异，`ea978ed7e` 与本批构建的 Arch 和 LSP Wheel 大小及 SHA-256 完全一致。原生 Windows 与 macOS 待验证。
 
+### Hosted 普通启动与 Resume 的接入保管
+
+AppHost 的会话控制统一处理独立 Hosted resolver 的请求校验、构造和拒绝后的释放。现有 Transcript 候选继续持有 writer，直到完成新会话的初始模型与思考级别记录。普通启动和 Resume 用 Harness 的同一个模型恢复入口，附加目录的工具审批由 AppHost 资源工具保管。Coding 提供产品身份、构造入口和适用场景。
+
+相对 `97f3e8e19`，Coding 与 Hosted 各净减 78 行，Coding 为 68,131 行，Package 仍为 18,480 行。Harness 增加 16 行至 410,366，Hosting 为 14,577 行，其他生产 Python 增加 82 行至 163,260，增量位于 AppHost。系统生产 Python 净增 20 行至 656,334。测试源码持平。
+
+Linux 定向回归 43 项通过，覆盖实际 Hosted 流式会话、Resume 绑定、构造失败回收、审批、附加资源访问及 AppHost 架构边界。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows、macOS 与宿主运行时专项待验证。
+
 ### 已选 Capability 与资源的 Session 启动计划
 
 Harness 现有 ProductPluginPlanSeed 直接从已核验的运行时和 manifest 装配 Capability 计划，统一关联包、实例修订、固定的来源信任及配置。混合 Base 与外部资源时，复用已有 ProductDataResourcePolicy 扩展同一组资源 owner。Coding 保留产品配置、准入策略和错误契约。

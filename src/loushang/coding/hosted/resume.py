@@ -53,7 +53,6 @@ from loushang.coding.hosted.service_adapter import (
 from loushang.coding.hosted.session import (
     CodingHostedHistoryBindingV1,
     CodingRealHostedSessionV1,
-    _resolve_hosted_saved_model,
 )
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
 from loushang.coding.package.product_runtime import (
@@ -86,6 +85,7 @@ from loushang.harness.events import RuntimeEvent
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.policy import PolicyEvaluator, PolicyEvaluatorChain
 from loushang.harness.session import SessionControlPort
+from loushang.harness.session.model_resolution import resolve_recorded_session_model
 from loushang.harness.session.model_selection import iter_available_model_details
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace import workspace_tool_runtime_settings
@@ -246,10 +246,10 @@ class CodingDeferredHostedSessionV1(
         if self._active is not None:
             return self._active.current_model
         self._source.require_current_source()
-        return _resolve_hosted_saved_model(
+        return resolve_recorded_session_model(
             self._source.history_binding.context.model,
-            self._services.model_registry,
             self._model,
+            build_model=lambda selection: self._services.model_registry.build_model(selection),
         )
 
     async def set_model(self, selection: ModelSelection) -> None:

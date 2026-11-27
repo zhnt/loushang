@@ -236,6 +236,14 @@ class _AsyncBinding(Protocol):
     async def close(self) -> None: ...
 
 
+class _InitialModelState(Protocol):
+    @property
+    def model(self) -> object: ...
+
+    @property
+    def thinking_level(self) -> str | None: ...
+
+
 RecordT = TypeVar("RecordT", bound=CanonicalTranscriptRecord)
 CandidateT = TypeVar("CandidateT")
 BindingInputT = TypeVar("BindingInputT")
@@ -283,6 +291,20 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
     def retain_constructed_owner(self, dispose: Callable[[], Awaitable[None]]) -> None:
         self.manager_for_construction()
         self._dispose = dispose
+
+    async def record_initial_model(self, state: _InitialModelState, *, created: bool) -> None:
+        """Write the new Session's resolved route while this candidate holds the writer."""
+        from loushang.ai.model import normalize_model_selection
+        from loushang.ai.model.selection import is_usable_model_selection
+
+        selection = normalize_model_selection(state.model)
+        if created and selection is not None and is_usable_model_selection(selection):
+            manager = self.manager_for_construction()
+            await manager.append_model_change(
+                selection.provider, selection.model_id, endpoint_id=selection.endpoint_id,
+            )
+            if state.thinking_level is not None:
+                await manager.append_thinking_level_change(state.thinking_level)
 
     def take_manager(self) -> ManagerT:
         if self._manager is None:

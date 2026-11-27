@@ -15,7 +15,10 @@ from loushang.harness.authorization import (
     constrain_execution_profile,
 )
 from loushang.harness.capabilities.tools import ToolSelection
+from loushang.harness.effects import FilesystemEffect, ProcessEffect
 from loushang.harness.policy import (
+    CommandPolicySubject,
+    PathPolicySubject,
     PolicyDecision,
     PolicyEvaluator,
     PolicySubject,
@@ -108,6 +111,27 @@ _HOST_TOOL_PREFIX = "resource_"
 def original_workspace_tool(name: str) -> str:
     operation = name.removeprefix(_HOST_TOOL_PREFIX)
     return operation if operation in HOST_RESOURCE_TOOLS else name
+
+
+@dataclass(frozen=True)
+class AttachedWorkspacePolicy:
+    policy: PolicyEvaluator | None
+
+    async def evaluate(self, subject: PolicySubject, /) -> PolicyDecision | None:
+        previous = await evaluate_policy(self.policy, subject) if self.policy is not None else None
+        if previous is not None and previous.disposition != "allow":
+            return previous
+        if isinstance(subject, (PathPolicySubject, CommandPolicySubject)) or (
+            isinstance(subject, ToolPolicySubject) and (
+                subject.paths or subject.command is not None or
+                any(isinstance(effect, (FilesystemEffect, ProcessEffect)) for effect in subject.effects)
+            )
+        ):
+            return PolicyDecision.ask(
+                "Allow this operation on an attached Workspace directory?",
+                code="workspace.resource_approval",
+            )
+        return previous
 
 
 @dataclass(frozen=True)
