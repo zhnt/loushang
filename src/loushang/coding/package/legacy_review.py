@@ -155,10 +155,7 @@ def _review_selections(
     configured = match_coding_legacy_local_skill_configured_source(
         projection,
         source_identity=evidence.identity["legacy_source_identity"],
-        installed_source_identities=tuple(
-            binding.source_identity
-            for binding, _, _ in evidence.inventory.inventory.active_local
-        ),
+        installed_source_identities=evidence.inventory.inventory.active_source_identities(),
     )
     intent, removed = evidence.inventory.inventory.reviewed_builtin_selections(
         CodingLegacyBuiltinIntentV1, _BUILTINS

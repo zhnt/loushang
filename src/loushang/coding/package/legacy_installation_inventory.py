@@ -168,8 +168,6 @@ def _classify_inventory_facts(
         raise TypeError("Coding legacy local bindings are required")
     if desired is not None and not isinstance(desired, CodingLegacyDesiredEvidenceV1):
         raise TypeError("Coding legacy desired evidence is invalid")
-    if not isinstance(scope_id, str) or not scope_id.startswith("workspace:"):
-        raise ValueError("Coding legacy workspace scope is invalid")
     return classify_legacy_installations(
         bindings,
         None if desired is None else desired.snapshot,

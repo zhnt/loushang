@@ -64,6 +64,7 @@ if TYPE_CHECKING:
         _FirstAcceptanceRecord,
         _FirstAcceptanceReview,
     )
+    from loushang.harness.package_product._plugin_bootstrap import _CutoverReview
 
 _WINDOWS_CANDIDATE_ROUTE_ADMITTED = True
 
@@ -190,31 +191,30 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
         elif args.windows_candidate:
             raise ValueError("Windows Product candidate requires Windows")
+        read_review: Callable[[CodingFencedEpochRuntime], _CutoverReview] | None = None
+        first_settings = None
+        snapshot_admission: Callable[..., None] | None = None
+        disabled_only = False
         if action in {"review", "prepare"}:
             _, project_review, admit_snapshot, _ = review_routes[cast(str, selected_kind)]
-            prepare_review = action == "prepare"
             settings = open_coding_workspace_settings(workspace)
-            document = _FRESH_BOOTSTRAP.review_cutover(
-                lifecycle, epoch, windows=windows,
-                # Only the cross-platform builtin review can reach this branch on Windows.
-                read_review=lambda owner: project_review(
+            # Only the cross-platform builtin review can reach this branch on Windows.
+            def read_settings_review(owner: CodingFencedEpochRuntime) -> _CutoverReview:
+                return project_review(
                     lifecycle, cast(PackageProductPosixFencedRuntimeOwner, owner),
                     settings_manager=settings,
-                ),
-                first_settings=settings if prepare_review else None,
-                runtime_version=partial(version, "loushang"),
-                snapshot_admission=(
-                    partial(admit_snapshot, lifecycle)
-                    if prepare_review and admit_snapshot is not None
-                    else None
-                ),
-                disabled_only=admit_snapshot is None,
-            )
-            return write_package_operator_result(document)
+                )
 
-        if action in {"review_local", "prepare_local"} and value:
+            read_review = read_settings_review
+            disabled_only = admit_snapshot is None
+            if action == "prepare":
+                first_settings = settings
+                if admit_snapshot is not None:
+                    snapshot_admission = partial(admit_snapshot, lifecycle)
+        elif action in {"review_local", "prepare_local"} and value:
             review_plugin_id = cast(str, value)
             prepare_kind = cast("_LegacyResourceKind | None", selected_kind)
+
             def read_local(owner: CodingFencedEpochRuntime) -> _FirstAcceptanceReview:
                 posix_owner = cast(PackageProductPosixFencedRuntimeOwner, owner)
                 if prepare_kind is not None:
@@ -227,20 +227,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                     plugin_id=review_plugin_id,
                     policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
                 )
+            read_review = read_local
+            if prepare_kind is not None:
+                first_settings = open_coding_workspace_settings(workspace)
+                snapshot_admission = partial(
+                    admit_coding_single_legacy_skill_snapshot, lifecycle,
+                    plugin_id=review_plugin_id, resource_kind=prepare_kind,
+                )
+
+        if read_review is not None:
             document = _FRESH_BOOTSTRAP.review_cutover(
-                lifecycle, epoch, windows=False, read_review=read_local,
-                first_settings=(
-                    open_coding_workspace_settings(workspace) if prepare_kind is not None else None
-                ),
-                runtime_version=partial(version, "loushang"),
-                snapshot_admission=(
-                    partial(
-                        admit_coding_single_legacy_skill_snapshot,
-                        lifecycle,
-                        plugin_id=review_plugin_id,
-                        resource_kind=prepare_kind,
-                    ) if prepare_kind is not None else None
-                ),
+                lifecycle, epoch, windows=windows, read_review=read_review,
+                first_settings=first_settings, runtime_version=partial(version, "loushang"),
+                snapshot_admission=snapshot_admission, disabled_only=disabled_only,
             )
             return write_package_operator_result(document)
 

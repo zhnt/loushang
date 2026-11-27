@@ -1124,11 +1124,10 @@ def project_frozen_legacy_sources(
 ) -> _FrozenSources:
     """Join authenticated settings and installations for the accepted Source."""
     projection = json.loads(projection_bytes)
-    installations = read_inventory().inventory.active_local
+    inventory = read_inventory().inventory
+    installations = inventory.active_local
     configured_sources = (
-        index_configured_sources(
-            projection, tuple(binding.source_identity for binding, _, _ in installations)
-        )
+        index_configured_sources(projection, inventory.active_source_identities())
         if installations
         else {}
     )

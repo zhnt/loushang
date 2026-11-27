@@ -9,7 +9,6 @@ from functools import partial
 from typing import TYPE_CHECKING, ClassVar, NamedTuple, Protocol, Self, cast
 
 from loushang.harness.package_product._legacy_binding_evidence import (
-    LEGACY_BINDING_CAPTURE_MAX_BYTES,
     LegacyLocalBindingEvidence,
 )
 from loushang.harness.package_product._legacy_inventory import (
@@ -25,11 +24,10 @@ from loushang.harness.package_product._legacy_inventory import (
     _LegacyFencedReviewRecord,
     _LegacyScopedDisable,
     _LegacySourceT,
-    prove_removed_legacy_bindings,
+    read_legacy_lock_and_desired,
     valid_legacy_disable_selections,
 )
 from loushang.harness.package_product._legacy_management_evidence import (
-    LEGACY_DESIRED_CAPTURE_MAX_BYTES,
     LEGACY_MANAGEMENT_CAPTURE_MAX_BYTES,
     classify_management_members,
     read_settled_management_history,
@@ -470,7 +468,7 @@ def review_legacy_removed_snapshot(
     source = review.source_for(paths)
     reader = inventory_reader()
     facts = capture.prove(inventory_reader=reader, maximum_bindings=maximum_bindings)
-    active = tuple(binding.source_identity for binding, _, _ in facts.inventory.active_local)
+    active = facts.inventory.active_source_identities()
     if active:
         verify_sources(json.loads(source.projection_bytes), active)
     elif source.classification.configured_source_keys:
@@ -620,19 +618,8 @@ class LegacyRemovalSnapshot:
         maximum_bindings: int,
     ) -> LegacyRemovalFacts:
         read = self._read_member
-        lock_max = LEGACY_BINDING_CAPTURE_MAX_BYTES
-        desired_max = LEGACY_DESIRED_CAPTURE_MAX_BYTES
         defaults = self._before_fence
-        lock_raw = read(
-            domain="binding_history",
-            member_name="package-lock.json",
-            **({} if defaults else {"maximum_bytes": lock_max}),
-        )
-        desired_raw = read(
-            domain="desired_state",
-            member_name="desired-state.jsonl",
-            **({} if defaults else {"maximum_bytes": desired_max}),
-        )
+        lock_raw, desired_raw = read_legacy_lock_and_desired(read, bounded=not defaults)
         if lock_raw is None or desired_raw is None:
             raise self._review_error("Old removal evidence is missing")
         bindings = inventory_reader.decode_binding_heads(lock_raw)
@@ -664,14 +651,8 @@ class LegacyRemovalSnapshot:
             check_management_history() if self.has_operations and not defaults else None
         )
         inventory = inventory_reader.classify(bindings, desired)
-        removed = prove_removed_legacy_bindings(
-            bindings,
-            transitions,
-            inventory=inventory,
-            builtin_ids=inventory_reader.builtin_ids,
-            maximum_bindings=maximum_bindings,
-            error_type=inventory_reader.inventory_error,
-            label=f"{self._label} old local removal",
+        removed = inventory_reader.prove_removals(
+            bindings, transitions, inventory, maximum_bindings=maximum_bindings,
         )
         if self.has_operations and defaults:
             check_management_history()

@@ -34,8 +34,8 @@ from ._legacy_binding_evidence import (
 from ._legacy_inventory import (
     LegacyInventoryFacts,
     LegacyInventoryReader,
-    prove_removed_legacy_bindings,
     reacquire_legacy_bound_wheel,
+    read_legacy_lock_and_desired,
 )
 from ._legacy_management_evidence import (
     read_settled_management_history,
@@ -45,7 +45,6 @@ from ._legacy_runtime import _LegacyFirstSnapshot, require_legacy_snapshot_membe
 
 _BINDING_LOCK = "package-lock.json"
 _PACKAGE_LOCK_MARKER = "package-lock.json.lock"
-_DESIRED_JOURNAL = "desired-state.jsonl"
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,8 +91,7 @@ class LegacyDataSnapshotAdmission:
                 message="Legacy Package lock changed",
             )
         source_raw = read(domain="source_configuration", member_name=self.source_member)
-        lock_raw = read(domain="binding_history", member_name=_BINDING_LOCK)
-        desired_raw = read(domain="desired_state", member_name=_DESIRED_JOURNAL)
+        lock_raw, desired_raw = read_legacy_lock_and_desired(read, bounded=False)
         if source_raw is None or lock_raw is None or desired_raw is None:
             raise ValueError("Legacy Skill snapshot members are incomplete")
         source = json.loads(source_raw)
@@ -198,7 +196,7 @@ class LegacyDataSnapshotAdmission:
                 else f"{self.inventory_reader.label} first-B Installation set is unsupported"
             )
             raise ValueError(message)
-        identities = tuple(binding.source_identity for binding, _, _ in active)
+        identities = inventory.active_source_identities()
         if before_fence and not identities[0].startswith("local:/"):
             raise ValueError("Legacy Skill Source is not local")
         self.index_configured_sources(source, identities)
@@ -218,14 +216,9 @@ class LegacyDataSnapshotAdmission:
     ) -> frozenset[str]:
         return frozenset(
             item.binding.plugin_id
-            for item in prove_removed_legacy_bindings(
-                bindings,
-                transitions,
-                inventory=inventory,
-                builtin_ids=self.inventory_reader.builtin_ids,
+            for item in self.inventory_reader.prove_removals(
+                bindings, transitions, inventory,
                 maximum_bindings=self.maximum_bindings,
-                error_type=self.inventory_reader.inventory_error,
-                label=f"{self.inventory_reader.label} old local removal",
             )
         )
 

@@ -112,6 +112,9 @@ class LegacyInventoryFacts(NamedTuple, Generic[_BindingT]):
     unselected_source_identities: tuple[str, ...]
     lockfile_digest: str | None
 
+    def active_source_identities(self) -> tuple[str, ...]:
+        return tuple(binding.source_identity for binding, _, _ in self.active_local)
+
     def require_builtin_only(
         self, *, desired_digest: str | None, removable_ids: Set[str], error: ValueError
     ) -> None:
@@ -749,10 +752,6 @@ class LegacyInventoryReader:
         bindings: tuple[LegacyLocalBindingEvidence, ...],
         desired: PluginDesiredStateSnapshotV1 | None,
     ) -> LegacyInventoryFacts[LegacyLocalBindingEvidence]:
-        if not isinstance(self.scope_id, str) or not self.scope_id.startswith(
-            "workspace:"
-        ):
-            raise ValueError(f"{self.label} legacy workspace scope is invalid")
         return classify_legacy_installations(
             bindings,
             desired,
@@ -761,6 +760,20 @@ class LegacyInventoryReader:
             builtin_ids=self.builtin_ids,
             error_type=self.inventory_error,
             label=f"{self.label} legacy",
+        )
+
+    def prove_removals(
+        self,
+        bindings: tuple[_BindingT, ...],
+        transitions: tuple[PluginDesiredStateJournalTransition, ...],
+        inventory: LegacyInventoryFacts[_BindingT],
+        *,
+        maximum_bindings: int,
+    ) -> tuple[LegacyRemovedBinding[_BindingT], ...]:
+        return prove_removed_legacy_bindings(
+            bindings, transitions, inventory=inventory, builtin_ids=self.builtin_ids,
+            maximum_bindings=maximum_bindings, error_type=self.inventory_error,
+            label=f"{self.label} old local removal",
         )
 
     def _check_management_history(
@@ -907,6 +920,18 @@ class LegacyInventoryReader:
         )
 
 
+def read_legacy_lock_and_desired(
+    read_member: Callable[..., bytes | None], *, bounded: bool,
+) -> tuple[bytes | None, bytes | None]:
+    """Read the old lock and Desired pair in order, using the fence's original bounds."""
+    lock_limit = {"maximum_bytes": LEGACY_BINDING_CAPTURE_MAX_BYTES} if bounded else {}
+    desired_limit = {"maximum_bytes": LEGACY_DESIRED_CAPTURE_MAX_BYTES} if bounded else {}
+    return (
+        read_member(domain="binding_history", member_name=_BINDING_LOCK, **lock_limit),
+        read_member(domain="desired_state", member_name=_DESIRED_JOURNAL, **desired_limit),
+    )
+
+
 def _matches_binding(
     package: PluginPackageRevisionRefV1, binding: _BindingHead
 ) -> bool:
@@ -984,6 +1009,8 @@ def classify_legacy_installations(
     error_type: type[ValueError],
     label: str,
 ) -> LegacyInventoryFacts[_BindingT]:
+    if not isinstance(scope_id, str) or not scope_id.startswith("workspace:"):
+        raise ValueError(f"{label} workspace scope is invalid")
     by_plugin: dict[str, _BindingT] = {}
     source_ids: set[str] = set()
     lock_digests = {item.lockfile_digest for item in bindings}
