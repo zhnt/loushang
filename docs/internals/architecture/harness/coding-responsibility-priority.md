@@ -1256,6 +1256,14 @@ Coding 的无参数和显式 TUI 入口直接复用 Harness Product Host 的终�
 
 Linux 上 130 项冷启动、命令路由和提前显示交互终端的用例通过。Ruff、定向 mypy、依赖事实和文档检查通过。原生 Windows 与 macOS 待验证。
 
+### 插件 RPC 的工作区作用域
+
+Harness Host 的既有 RPC 工作区作用域统一绑定 Desired 命令、Package 修复、资源预览与操作解释。命令客户端打开后复核原目录，再比对新客户端的路径和目录身份。只读查询使用原目录的校验函数。Coding 保留 Session 的工作区证明、各入口的产品工厂、批准范围与错误身份。
+
+相对 `d81752f38`，Coding 净减 25 行至 67,184，Package 17,690 行。Harness 增加 49 行至 410,972，Hosting 14,577 行，其他生产 Python 163,265 行，系统净增 24 行至 655,998。类型声明保留原作用域的基础客户端合同，目录身份只要求于新命令入口。测试源码持平。32 组父提交对照保持工作区、会话和命令客户端的取得及复核顺序、成功结果和错误身份。
+
+Linux 上 25 项 RPC 合同、SDK 与 TUI 用例通过，另有 14 项实际 Product 回归通过，覆盖工作区重定向、已围栏 Desired 命令和中断后的 Package 修复。Ruff、定向 mypy、依赖事实和文档检查通过。原生 Windows 和 macOS 待验证。
+
 ### Canary 的锁与清理
 
 Canary 直接继承 Harness Journal 的快照与带锁运行，移除 Coding 中两套同步和异步转发。AppHost 在原有保管任务内调用 Foundation 的有序清理，清理失败和取消仍按原顺序返回。Coding 保留启用与回滚语义、历史记录类型、状态与错误码。

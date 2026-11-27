@@ -37,6 +37,14 @@ def _legacy_rpc_route(
     return JsonlCommandRoute(command_type=command_type, handler=route)
 
 
+class _WorkspacePin(Protocol):
+    @property
+    def workspace(self) -> Path: ...
+
+    @property
+    def workspace_identity(self) -> tuple[int, int]: ...
+
+
 class _WorkspaceClient(Protocol):
     @property
     def workspace(self) -> Path: ...
@@ -44,7 +52,27 @@ class _WorkspaceClient(Protocol):
     def assert_workspace_current(self) -> None: ...
 
 
+class _PinnedWorkspaceClient(_WorkspaceClient, _WorkspacePin, Protocol):
+    pass
+
+
+class _LocalCommandClient(Protocol):
+    @property
+    def local(self) -> _WorkspacePin: ...
+
+
+_QueryT = TypeVar("_QueryT", covariant=True)
+
+
+class _OpenReadQuery(Protocol[_QueryT]):
+    def __call__(
+        self, workspace: Path, /, *, workspace_guard: Callable[[], None]
+    ) -> _QueryT: ...
+
+
 _WorkspaceClientT = TypeVar("_WorkspaceClientT", bound=_WorkspaceClient)
+_PinnedClientT = TypeVar("_PinnedClientT", bound=_PinnedWorkspaceClient)
+_CommandClientT = TypeVar("_CommandClientT", bound=_LocalCommandClient)
 
 
 class RpcWorkspaceScope(Generic[_WorkspaceClientT]):
@@ -100,6 +128,27 @@ class RpcWorkspaceScope(Generic[_WorkspaceClientT]):
             check()
         except (OSError, RuntimeError, ValueError) as exc:
             raise self._unavailable() from exc
+
+    def command_for(
+        self: RpcWorkspaceScope[_PinnedClientT],
+        cwd: str,
+        open_client: Callable[[Path], _CommandClientT],
+    ) -> _CommandClientT:
+        """Open a command client and verify that it pins the same workspace."""
+        client = self.client_for(cwd)
+        bound = open_client(client.workspace)
+        client.assert_workspace_current()
+        if (
+            bound.local.workspace != client.workspace
+            or bound.local.workspace_identity != client.workspace_identity
+        ):
+            raise self._unavailable()
+        return bound
+
+    def query_for(self, cwd: str, open_query: _OpenReadQuery[_QueryT]) -> _QueryT:
+        """Pass the original directory guard to a read-only query."""
+        client = self.client_for(cwd)
+        return open_query(client.workspace, workspace_guard=client.assert_workspace_current)
 
 
 __all__ = ["LegacyRpcHandler", "RpcWorkspaceScope", "legacy_rpc_routes"]

@@ -57,41 +57,16 @@ class CodingPluginRpcSessionScope:
         return self._scope.client_for(cwd)
 
     def bind_desired(self, cwd: str) -> CodingPluginDesiredRpcClientV1:
-        client = self._scope.client_for(cwd)
-        bound = bind_coding_plugin_desired_rpc_client(client.workspace)
-        _require_matching_workspace(client, bound)
-        return bound
+        return self._scope.command_for(cwd, bind_coding_plugin_desired_rpc_client)
 
     def bind_package_repair(self, cwd: str) -> CodingPackageRepairRpcClientV1:
-        client = self._scope.client_for(cwd)
-        bound = bind_coding_package_repair_rpc_client(client.workspace)
-        _require_matching_workspace(client, bound)
-        return bound
+        return self._scope.command_for(cwd, bind_coding_package_repair_rpc_client)
 
     def bind_preview(self, cwd: str) -> CodingCurrentPreviewQuery:
-        client = self._scope.client_for(cwd)
-        return bind_coding_current_preview_query(
-            client.workspace, workspace_guard=client.assert_workspace_current
-        )
+        return self._scope.query_for(cwd, bind_coding_current_preview_query)
 
     def bind_explanation(self, cwd: str) -> CodingPluginOperationExplanationQuery:
-        client = self._scope.client_for(cwd)
-        return bind_coding_plugin_operation_explanation_query(
-            client.workspace, workspace_guard=client.assert_workspace_current
-        )
-
-
-def _require_matching_workspace(
-    client: CodingPluginManagementReadClientV1,
-    bound: CodingPluginDesiredRpcClientV1
-    | CodingPackageRepairRpcClientV1,
-) -> None:
-    client.assert_workspace_current()
-    if (
-        bound.local.workspace != client.workspace
-        or bound.local.workspace_identity != client.workspace_identity
-    ):
-        raise _unavailable()
+        return self._scope.query_for(cwd, bind_coding_plugin_operation_explanation_query)
 
 
 def _unavailable() -> CodingPluginManagementReadSdkError:
