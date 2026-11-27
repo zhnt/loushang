@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import TypedDict
+from typing import ClassVar, TypedDict, TypeVar
 
 from loushang.harness.approval.plugin_activation import (
     PluginActivationDecisionJournal,
@@ -15,7 +15,17 @@ from loushang.harness.approval.plugin_execution import (
     PluginExecutionJournalError,
 )
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
-from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.resume_effects import (
+    PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID,
+    PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID,
+    ResumeEffectParentContextV1,
+    _ResumeEffectOwnerFields,
+)
+
+PLUGIN_DEFINITION_DECISIONS_FILENAME = "definition-decisions.jsonl"
+PLUGIN_ACTIVATION_DECISIONS_FILENAME = "activation-decisions.jsonl"
+
+_OwnerT = TypeVar("_OwnerT", bound=_ResumeEffectOwnerFields)
 
 
 class _JournalOptions(TypedDict, total=False):
@@ -25,14 +35,14 @@ class _JournalOptions(TypedDict, total=False):
 
 def plugin_resume_journals(
     session_id: str,
-    definition_path: Path,
-    activation_path: Path,
+    state_root: Path,
     *,
     clock: Callable[[], int] | None = None,
     require_resume_context: bool = False,
 ) -> tuple[
     PluginExecutionDecisionJournal, PluginActivationDecisionJournal
 ]:
+    """Bind both original journals under one Session state root."""
     scope_id = f"session:{session_id}"
     definition_options: _JournalOptions = {}
     activation_options: _JournalOptions = {}
@@ -47,17 +57,48 @@ def plugin_resume_journals(
         )
     return (
         PluginExecutionDecisionJournal(
-            definition_path,
+            state_root / PLUGIN_DEFINITION_DECISIONS_FILENAME,
             scope_kind="workspace",
             scope_id=scope_id,
             **definition_options,
         ),
         PluginActivationDecisionJournal(
-            activation_path,
+            state_root / PLUGIN_ACTIVATION_DECISIONS_FILENAME,
             scope_id=scope_id,
             **activation_options,
         ),
     )
+
+
+def plugin_resume_effect_owners(
+    *,
+    session_id: str,
+    state_root: Path,
+    product_id: str,
+    label: str,
+    owner_type: Callable[[str, str, str, tuple[str, ...]], _OwnerT],
+) -> tuple[_OwnerT, ...]:
+    """Freeze the two original journal obligations without reading their state."""
+    if not isinstance(session_id, str) or not session_id.strip():
+        raise ValueError(f"{label} owner Session id is invalid")
+    if not isinstance(state_root, Path) or not state_root.is_absolute():
+        raise ValueError(f"{label} owner state root is invalid")
+    definition, activation = plugin_resume_journals(session_id, state_root)
+    owners = (
+        owner_type(
+            PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID,
+            definition.resume_parent_scope_digest(product_id=product_id),
+            definition.resume_parent_contract_digest,
+            ("declaration",),
+        ),
+        owner_type(
+            PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID,
+            activation.resume_parent_scope_digest(product_id=product_id),
+            activation.resume_parent_contract_digest,
+            ("activation",),
+        ),
+    )
+    return tuple(sorted(owners, key=lambda owner: owner.identity))
 
 
 def require_receipt_without_plugin_effects(
@@ -78,19 +119,52 @@ def require_receipt_without_plugin_effects(
 class _PluginResumeParentMethods:
     """No state: operate on the caller's existing immutable parent pair.
 
-    The Product binds original native journal paths/capabilities and diagnostic
-    values. Only the original journals persist membership or grant authority.
+    The Product supplies its state root and diagnostic values. Only the
+    original journals persist membership or grant authority.
     """
 
     __slots__ = ()
+    _resume_parent_label: ClassVar[str]
+    _resume_parent_product_id: ClassVar[str]
 
     definition: ResumeEffectParentContextV1
     activation: ResumeEffectParentContextV1
 
+    def __post_init__(self) -> None:
+        definition, activation = self.definition, self.activation
+        label = self._resume_parent_label
+        if (
+            type(definition) is not ResumeEffectParentContextV1
+            or type(activation) is not ResumeEffectParentContextV1
+        ):
+            raise TypeError(f"{label} requires exact native parent contexts")
+        if (
+            definition.owner_id != PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID
+            or activation.owner_id != PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID
+            or any(
+                getattr(definition, name) != getattr(activation, name)
+                for name in (
+                    "product_id",
+                    "session_id",
+                    "attempt_id",
+                    "request_id",
+                    "intent_digest",
+                )
+            )
+            or definition.product_id != self._resume_parent_product_id
+        ):
+            raise ValueError(f"{label} Plugin parents differ from one intent")
+
     def _journals(
         self, *, session_id: str, state_root: Path, clock: Callable[[], int]
     ) -> tuple[PluginExecutionDecisionJournal, PluginActivationDecisionJournal]:
-        raise NotImplementedError("the Product's original journal binding is required")
+        if self.definition.session_id != session_id:
+            raise ValueError(
+                f"{self._resume_parent_label} Plugin parents belong to another Session"
+            )
+        return plugin_resume_journals(
+            session_id, state_root, clock=clock, require_resume_context=True
+        )
 
     def _sealed_parent_error(self, *, definition: bool) -> Exception:
         raise NotImplementedError("the Product's original diagnostic value is required")

@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass
 from typing import ClassVar, Self, TypeVar, cast
 
@@ -17,6 +17,12 @@ from loushang.foundation.json import JSONValue
 
 RESUME_EFFECT_PARENT_CONTEXT_VERSION = 1
 RESUME_EFFECT_PARENT_CONTEXT_MAX_BYTES = 2048
+PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID = "harness.plugin-execution"
+PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID = "harness.plugin-activation"
+WORKER_RESUME_EFFECT_OWNER_ID = "harness.worker-activation"
+PLUGIN_RESUME_EFFECT_OWNER_IDS = frozenset(
+    {PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID, PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID}
+)
 _IDENTIFIER = re.compile(r"[A-Za-z0-9._:-]{1,128}\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _EFFECT_CODE = re.compile(r"[a-z][a-z0-9._-]{0,63}\Z")
@@ -208,6 +214,46 @@ class ResumeEffectParentContextV1:
 _NativeOwnerT = TypeVar("_NativeOwnerT", bound=_ResumeEffectOwnerFields)
 
 
+def resume_effect_scope_digest(domain: bytes, fields: dict[str, str]) -> str:
+    """Hash the original journal's scope fields using the common wire encoding."""
+    encoded = json.dumps(fields, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(domain + encoded.encode()).hexdigest()
+
+
+def resume_effect_membership_digest(
+    domain: bytes, context: ResumeEffectParentContextV1, members: tuple[str, ...]
+) -> str:
+    """Hash the exact ordered membership of a sealed native Resume parent."""
+    return hashlib.sha256(
+        domain + context.digest.encode() + b"\0"
+        + json.dumps(list(members), separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def native_resume_effect_owner_ids(*, plugins: bool, worker: bool) -> frozenset[str]:
+    """Return the native journal owners for the Product's selected participants."""
+    owners = PLUGIN_RESUME_EFFECT_OWNER_IDS if plugins else frozenset()
+    return owners | {WORKER_RESUME_EFFECT_OWNER_ID} if worker else owners
+
+
+def require_exact_native_resume_effect_owners(
+    effect_owners: tuple[_NativeOwnerT, ...],
+    *,
+    effect_classes: tuple[str, ...],
+    expected_owner_ids: Set[str],
+    unsupported: Callable[[], Exception],
+) -> dict[str, _NativeOwnerT]:
+    """Index the expected native obligations before reading their settlement."""
+    owners = {owner.owner_id: owner for owner in effect_owners}
+    if (
+        owners.keys() != expected_owner_ids
+        or effect_classes
+        or any(owner.effect_classes for owner in effect_owners)
+    ):
+        raise unsupported()
+    return owners
+
+
 def select_native_resume_parents(
     effect_owners: tuple[_NativeOwnerT, ...],
     *,
@@ -220,21 +266,19 @@ def select_native_resume_parents(
     ResumeEffectParentContextV1 | None,
 ]:
     """Require the exact native journal participants before returning lookup contexts."""
-    definition_id = "harness.plugin-execution"
-    activation_id = "harness.plugin-activation"
-    worker_id = "harness.worker-activation"
-    plugin_ids = {definition_id, activation_id}
-    owners = {owner.owner_id: owner for owner in effect_owners}
-    selected_plugins = plugin_ids & owners.keys()
-    supported = plugin_ids | ({worker_id} if worker_candidate_id else set())
-    worker = owners.get(worker_id)
-    if (
-        (selected_plugins and selected_plugins != plugin_ids)
-        or owners.keys() - supported
-        or effect_classes
-        or any(owner.effect_classes for owner in effect_owners)
-        or (worker_candidate_id is None) != (worker is None)
-    ):
+    selected_plugins = any(
+        owner.owner_id in PLUGIN_RESUME_EFFECT_OWNER_IDS for owner in effect_owners
+    )
+    owners = require_exact_native_resume_effect_owners(
+        effect_owners,
+        effect_classes=effect_classes,
+        expected_owner_ids=native_resume_effect_owner_ids(
+            plugins=selected_plugins, worker=bool(worker_candidate_id)
+        ),
+        unsupported=unsupported,
+    )
+    worker = owners.get(WORKER_RESUME_EFFECT_OWNER_ID)
+    if (worker_candidate_id is None) != (worker is None):
         raise unsupported()
     worker_parent = None
     if worker is not None:
@@ -243,7 +287,8 @@ def select_native_resume_parents(
         worker_parent = parent(worker)
     if not selected_plugins:
         return None, worker_parent
-    definition, activation = owners[definition_id], owners[activation_id]
+    definition = owners[PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID]
+    activation = owners[PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID]
     if definition.phases != ("declaration",) or activation.phases != ("activation",):
         raise unsupported()
     return (parent(definition), parent(activation)), worker_parent

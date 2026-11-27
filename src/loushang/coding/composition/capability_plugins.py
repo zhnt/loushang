@@ -38,10 +38,15 @@ from loushang.coding.resume.activation_attempt_v2 import (
     CodingActivationAttemptV2,
     CodingResumeEffectOwnerV1,
 )
-from loushang.coding.resume.plugin_effects import _require_resume_effect_owners
+from loushang.harness.approval._plugin_resume_parents import (
+    PLUGIN_ACTIVATION_DECISIONS_FILENAME as _ACTIVATION_DECISIONS_FILENAME,
+)
+from loushang.harness.approval._plugin_resume_parents import (
+    PLUGIN_DEFINITION_DECISIONS_FILENAME as _DEFINITION_DECISIONS_FILENAME,
+)
 from loushang.harness.approval._plugin_resume_parents import (
     _PluginResumeParentMethods,
-    plugin_resume_journals,
+    plugin_resume_effect_owners,
 )
 from loushang.harness.approval.plugin_activation import (
     ContributionActivationApprovalSubject,
@@ -92,7 +97,13 @@ from loushang.harness.resources.plugins.selection import (
     PluginSelection,
     PluginSourceTrustSnapshotV1,
 )
-from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.resume_effects import (
+    PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID,
+    PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID,
+    PLUGIN_RESUME_EFFECT_OWNER_IDS,
+    ResumeEffectParentContextV1,
+    require_exact_native_resume_effect_owners,
+)
 from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityCompositionInputs,
 )
@@ -128,10 +139,6 @@ _DEFAULT_APPROVAL_TTL_MS = 300_000
 _DEFAULT_DEFINITION_ENTRYPOINT = "definition.py:declare"
 _PLUGIN_IDS = CODING_CAPABILITY_PLUGIN_IDS
 _RESUME_PLUGIN_LABEL = "Coding Resume Plugin"
-_DEFINITION_OWNER = "harness.plugin-execution"
-_ACTIVATION_OWNER = "harness.plugin-activation"
-_DEFINITION_DECISIONS_FILENAME = "definition-decisions.jsonl"
-_ACTIVATION_DECISIONS_FILENAME = "activation-decisions.jsonl"
 
 
 class CodingCapabilityPluginApprovalOwner(
@@ -154,47 +161,8 @@ class CodingResumePluginParents(_PluginResumeParentMethods):
 
     definition: ResumeEffectParentContextV1
     activation: ResumeEffectParentContextV1
-
-    def __post_init__(self) -> None:
-        if any(
-            type(item) is not ResumeEffectParentContextV1
-            for item in (
-                self.definition,
-                self.activation,
-            )
-        ):
-            raise TypeError("Coding Resume requires exact native parent contexts")
-        if (
-            self.definition.owner_id != "harness.plugin-execution"
-            or self.activation.owner_id != "harness.plugin-activation"
-            or any(
-                getattr(self.definition, name) != getattr(self.activation, name)
-                for name in (
-                    "product_id",
-                    "session_id",
-                    "attempt_id",
-                    "request_id",
-                    "intent_digest",
-                )
-            )
-            or self.definition.product_id != CODING_PRODUCT_ID
-        ):
-            raise ValueError("Coding Resume Plugin parents differ from one intent")
-
-    def _journals(
-        self, *, session_id: str, state_root: Path, clock: Callable[[], int]
-    ) -> tuple[PluginExecutionDecisionJournal, PluginActivationDecisionJournal]:
-        if self.definition.session_id != session_id:
-            raise ValueError(
-                f"{_RESUME_PLUGIN_LABEL} parents belong to another Session"
-            )
-        return plugin_resume_journals(
-            session_id,
-            state_root / _DEFINITION_DECISIONS_FILENAME,
-            state_root / _ACTIVATION_DECISIONS_FILENAME,
-            clock=clock,
-            require_resume_context=True,
-        )
+    _resume_parent_label = "Coding Resume"
+    _resume_parent_product_id = CODING_PRODUCT_ID
 
     def _sealed_parent_error(
         self, *, definition: bool
@@ -215,33 +183,12 @@ def prepare_coding_resume_plugin_effect_owners(
 ) -> tuple[CodingResumeEffectOwnerV1, ...]:
     """Freeze the two original Plugin journal lookup obligations without I/O."""
 
-    if not isinstance(session_id, str) or not session_id.strip():
-        raise ValueError(f"{_RESUME_PLUGIN_LABEL} owner Session id is invalid")
-    if not isinstance(state_root, Path) or not state_root.is_absolute():
-        raise ValueError(f"{_RESUME_PLUGIN_LABEL} owner state root is invalid")
-    definition, activation = plugin_resume_journals(
-        session_id,
-        state_root / _DEFINITION_DECISIONS_FILENAME,
-        state_root / _ACTIVATION_DECISIONS_FILENAME,
-    )
-    return tuple(
-        sorted(
-            (
-                CodingResumeEffectOwnerV1(
-                    _DEFINITION_OWNER,
-                    definition.resume_parent_scope_digest(product_id=CODING_PRODUCT_ID),
-                    definition.resume_parent_contract_digest,
-                    ("declaration",),
-                ),
-                CodingResumeEffectOwnerV1(
-                    _ACTIVATION_OWNER,
-                    activation.resume_parent_scope_digest(product_id=CODING_PRODUCT_ID),
-                    activation.resume_parent_contract_digest,
-                    ("activation",),
-                ),
-            ),
-            key=lambda owner: owner.identity,
-        )
+    return plugin_resume_effect_owners(
+        session_id=session_id,
+        state_root=state_root,
+        product_id=CODING_PRODUCT_ID,
+        label=_RESUME_PLUGIN_LABEL,
+        owner_type=CodingResumeEffectOwnerV1,
     )
 
 
@@ -270,15 +217,15 @@ def require_coding_resume_plugin_effect_settlement(
         raise TypeError(
             f"{_RESUME_PLUGIN_LABEL} settlement requires a current receipt"
         )
-    owners = {owner.owner_id: owner for owner in attempt.effect_owners}
-    _require_resume_effect_owners(
-        attempt,
-        set(owners),
-        {_DEFINITION_OWNER, _ACTIVATION_OWNER} | allowed_external_owner_ids,
+    owners = require_exact_native_resume_effect_owners(
+        attempt.effect_owners,
+        effect_classes=attempt.effect_classes,
+        expected_owner_ids=PLUGIN_RESUME_EFFECT_OWNER_IDS | allowed_external_owner_ids,
+        unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
     )
     parents = CodingResumePluginParents(
-        definition=attempt.parent_context(owners[_DEFINITION_OWNER]),
-        activation=attempt.parent_context(owners[_ACTIVATION_OWNER]),
+        definition=attempt.parent_context(owners[PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID]),
+        activation=attempt.parent_context(owners[PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID]),
     )
     parents.require_settled_revisions(
         receipt,

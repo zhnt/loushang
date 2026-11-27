@@ -198,7 +198,11 @@ from loushang.harness.resources.packages.product_contract import (
 )
 from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.types import ResourceBundle
-from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.resume_effects import (
+    WORKER_RESUME_EFFECT_OWNER_ID,
+    ResumeEffectParentContextV1,
+    native_resume_effect_owner_ids,
+)
 from loushang.harness.session import (
     AgentProductConstructionBinding,
     AgentSessionServices,
@@ -544,7 +548,7 @@ def _create_agent_session(
         raise TypeError("Coding Resume Plugin parents require current Resume admission")
     if _resume_worker_parent is not None and (
         type(_resume_worker_parent) is not ResumeEffectParentContextV1
-        or _resume_worker_parent.owner_id != "harness.worker-activation"
+        or _resume_worker_parent.owner_id != WORKER_RESUME_EFFECT_OWNER_ID
         or _resume_bootstrap_admission is None
         or worker_candidate_plugin_id is None
     ):
@@ -796,19 +800,11 @@ def _create_agent_session(
         lsp_enabled_for_session or arch_enabled_for_session
     )
     if _resume_effect_owner_ids is not None:
-        expected_plugin_owners = (
-            frozenset(
-                {
-                    "harness.plugin-execution",
-                    "harness.plugin-activation",
-                }
-            )
-            if eager_capability_plugins_enabled_for_session
-            else frozenset()
+        expected_owners = native_resume_effect_owner_ids(
+            plugins=eager_capability_plugins_enabled_for_session,
+            worker=worker_candidate_plugin_id is not None,
         )
-        if worker_candidate_plugin_id is not None:
-            expected_plugin_owners |= frozenset({"harness.worker-activation"})
-        if _resume_effect_owner_ids != expected_plugin_owners:
+        if _resume_effect_owner_ids != expected_owners:
             raise CodingResourceCatalogAdmissionError(
                 ("resume_plugin_participation_changed",)
             )

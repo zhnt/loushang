@@ -17,11 +17,19 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, suppress
 from dataclasses import dataclass
 from enum import Enum
+from functools import partial
 from hashlib import sha256
 from types import TracebackType
 from typing import TYPE_CHECKING, Literal, Protocol, Self, cast
 
-from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.resume_effects import (
+    WORKER_RESUME_EFFECT_OWNER_ID as WORKER_RESUME_EFFECT_OWNER_ID,
+)
+from loushang.harness.resume_effects import (
+    ResumeEffectParentContextV1,
+    resume_effect_membership_digest,
+    resume_effect_scope_digest,
+)
 
 if TYPE_CHECKING:
     from .contracts import WorkerLaunchIdentityV1
@@ -30,7 +38,6 @@ PRODUCT_WORKER_ACTIVATION_POLICY_VERSION = 1
 PRODUCT_WORKER_ACTIVATION_RECEIPT_VERSION = 1
 PRODUCT_WORKER_ACTIVATION_STATE_VERSION = 2
 PRODUCT_WORKER_RESUME_STATE_VERSION = 3
-WORKER_RESUME_EFFECT_OWNER_ID = "harness.worker-activation"
 WORKER_CLEANUP_SETTLEMENT_VERSION = 1
 WORKER_CLEANUP_DEBT_VERSION = 1
 WORKER_CLEANUP_SETTLEMENT_V2_VERSION = 2
@@ -2678,30 +2685,19 @@ def _transition_attempt(attempt: dict[str, object], target: str) -> None:
 
 
 def _resume_scope_digest(product_id: str, product_scope_id: str) -> str:
-    return sha256(
-        b"loushang.worker-activation.resume-scope/v1\0"
-        + json.dumps(
-            {
-                "ownerId": WORKER_RESUME_EFFECT_OWNER_ID,
-                "productId": product_id,
-                "productScopeId": product_scope_id,
-            },
-            sort_keys=True,
-            separators=(",", ":"),
-            ensure_ascii=False,
-        ).encode()
-    ).hexdigest()
+    return resume_effect_scope_digest(
+        b"loushang.worker-activation.resume-scope/v1\0",
+        {
+            "ownerId": WORKER_RESUME_EFFECT_OWNER_ID,
+            "productId": product_id,
+            "productScopeId": product_scope_id,
+        },
+    )
 
 
-def _resume_membership_digest(
-    context: ResumeEffectParentContextV1, keys: tuple[str, ...]
-) -> str:
-    return sha256(
-        b"loushang.worker-activation.resume-membership/v1\0"
-        + context.digest.encode()
-        + b"\0"
-        + json.dumps(list(keys), separators=(",", ":")).encode()
-    ).hexdigest()
+_resume_membership_digest = partial(
+    resume_effect_membership_digest, b"loushang.worker-activation.resume-membership/v1\0"
+)
 
 
 def _require_resume_context(

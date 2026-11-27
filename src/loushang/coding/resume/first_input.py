@@ -17,6 +17,7 @@ from loushang.coding.resume.plugin_effects import (
     require_no_capability_plugin_effects,
     resume_capability_plugins_required,
 )
+from loushang.harness.resume_effects import native_resume_effect_owner_ids
 
 if TYPE_CHECKING:
     from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
@@ -61,10 +62,8 @@ class FirstInputEffects:
         Callable[[CodingActivationAttemptV1, Mapping[str, object]], None],
     ]:
         owners = self.plugin_owners + (() if worker_owner is None else (worker_owner,))
-        allowed_external_owner_ids = (
-            frozenset({"harness.worker-activation"})
-            if worker_owner is not None
-            else frozenset()
+        allowed_external_owner_ids = native_resume_effect_owner_ids(
+            plugins=False, worker=worker_owner is not None
         )
         plan = self.plan
         attempt = CodingActivationAttemptV2(

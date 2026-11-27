@@ -120,12 +120,7 @@ def require_native_resume_journal_writers(*, unavailable: Callable[[], Exception
 
     probe_root = Path.cwd().resolve(strict=False) / ".resume-protocol-probe"
     try:
-        plugin_resume_journals(
-            "protocol-probe",
-            probe_root / "definition-decisions.jsonl",
-            probe_root / "activation-decisions.jsonl",
-            require_resume_context=True,
-        )
+        plugin_resume_journals("protocol-probe", probe_root, require_resume_context=True)
         WorkerActivationStateJournal(
             probe_root / "worker-activation-state.jsonl",
             required_writer_capabilities=frozenset(

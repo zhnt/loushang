@@ -132,6 +132,7 @@ from loushang.harness.resources.packages.product_contract import (
 )
 from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.types import ResourceBundle
+from loushang.harness.resume_effects import WORKER_RESUME_EFFECT_OWNER_ID
 from loushang.harness.runtime.registration import (
     RegistrationLease,
     RegistrationOwner,
@@ -1053,7 +1054,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             else tuple(
                 owner
                 for owner in attempt.effect_owners
-                if owner.owner_id == "harness.worker-activation"
+                if owner.owner_id == WORKER_RESUME_EFFECT_OWNER_ID
             )
         )
         if not worker_owners and settlement is None:
