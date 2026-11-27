@@ -6,6 +6,7 @@ from dataclasses import replace
 from secrets import token_hex
 from typing import cast
 
+from loushang.apphost.integrations._session_projection import observe_hosted_work_run
 from loushang.appserver.method_work import (
     MethodWorkCapabilityV1,
     MethodWorkObservationV1,
@@ -19,7 +20,6 @@ from loushang.coding.hosted._method_config import (
     CodingHostedMethodV1 as CodingHostedMethodV1,
 )
 from loushang.coding.hosted._method_work import MethodInvocation, MethodPrompt
-from loushang.coding.hosted._work_observation import observe_work_run
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
 from loushang.coding.hosted.service_adapter import CodingHostedSessionBindingV1
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
@@ -90,7 +90,7 @@ class CodingHostedMethodSessionV1(CodingHostedExecutionSessionV1):
                     and (latest.task is None or not latest.task.done())):
                 return MethodWorkObservationV1("not_yet_observed")
             return MethodWorkObservationV1("unknown")
-        return observe_work_run(runtime, run, max_steps=self._method.max_steps)
+        return observe_hosted_work_run(runtime, run, max_steps=self._method.max_steps)
 
     async def _dispose_execution_resources(self) -> None:
         if self._work is not None:

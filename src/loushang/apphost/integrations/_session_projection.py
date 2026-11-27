@@ -21,6 +21,14 @@ from loushang.apphost.integrations.resource_access import (
     record_resource_ids,
 )
 from loushang.apphost.integrations.user_choice import HostedUserChoiceRuntime
+from loushang.appserver.goal import GoalBatchObservationV1
+from loushang.appserver.method_work import (
+    MethodWorkObservationV1,
+    WorkCancellationObservationV1,
+    WorkRecordingObservationV1,
+    WorkRunObservationV1,
+    WorkStepObservationV1,
+)
 from loushang.appserver.protocol import (
     SessionEventKindV1,
     SessionIdentityV1,
@@ -42,10 +50,14 @@ from loushang.harness.transcript.types import (
     AgentTranscriptContext,
     AgentTranscriptRecord,
 )
+from loushang.harnesswork.plan_projection import project_work_plan_runs
 
 if TYPE_CHECKING:
     from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.transcript.product_session import ProductTranscriptSession
+    from loushang.harnesswork.goal.controller import GoalController
+    from loushang.harnesswork.runtime import WorkRuntime
+    from loushang.harnesswork.types import WorkRun
 
 
 _TEXT_LIMIT = 16_384
@@ -53,6 +65,93 @@ _MAX_INTERACTIONS = 16
 _MAX_TRANSCRIPT_ROWS = 128
 _APPROVAL_RESPONSES = frozenset({"allow_once", "deny", "abort"})
 EventT = TypeVar("EventT", covariant=True)
+
+
+def observe_hosted_work_run(
+    runtime: WorkRuntime, run: WorkRun, *, max_steps: int = 64, progress: bool = False
+) -> MethodWorkObservationV1:
+    """Project one original Work run for the hosted Method and Goal APIs."""
+    errors: list[str] = []
+    steps: tuple[WorkStepObservationV1, ...] = ()
+    try:
+        plans = () if progress else project_work_plan_runs(runtime.query(run_id=run.run_id))
+        if len(plans) == 1:
+            steps = tuple(WorkStepObservationV1(step.step_id, step.status) for step in plans[0].steps)
+        if len(steps) > max_steps:
+            raise ValueError("unexpected step count")
+    except Exception:
+        steps = ()
+        errors.append("work_plan_unavailable")
+    work = WorkRunObservationV1(
+        run.operation_id, run.run_id, run.session_id, run.method_id, run.plan_id,
+        run.status, run.current_step_id, steps,
+    )
+    recording = None
+    try:
+        record = runtime.get_recording(run.run_id)
+        contract = record.contract
+        if contract is None:
+            raise ValueError("missing recording contract")
+        if progress and (record.basis != "acknowledged" or record.run != run):
+            raise ValueError("progress requires this owner's confirmed run")
+        recording = WorkRecordingObservationV1(
+            contract.version, contract.capture, contract.retention, contract.require_persistence,
+            record.run.status, record.basis, record.observed_sequence, record.source_event_id,
+        )
+    except Exception:
+        errors.append("work_recording_unavailable")
+    cancellation = None
+    try:
+        if progress and recording is None:
+            raise ValueError("no local run confirmation; no historical cancellation lookup")
+        cancel = runtime.get_cancellation(run.run_id)
+        cancellation = WorkCancellationObservationV1(
+            cancel.status, cancel.reason_code, cancel.reported_status, cancel.basis,
+            cancel.observed_sequence, cancel.source_event_id,
+        )
+    except Exception:
+        errors.append("work_cancellation_unavailable")
+    return MethodWorkObservationV1("present", work, recording, cancellation, tuple(errors))
+
+
+def observe_hosted_goal_batches(
+    controller: GoalController,
+    runtime: WorkRuntime,
+    *,
+    progress: bool,
+    project_work: Callable[[MethodWorkObservationV1], MethodWorkObservationV1] | None = None,
+) -> tuple[tuple[GoalBatchObservationV1, ...], bool]:
+    """Join Goal batches to current Work without reconstructing history on progress."""
+    batches = []
+    unresolved = controller.fenced if progress else False
+    for batch in controller.history.batches:
+        run = None
+        if not progress:
+            run = runtime.get_run_for_operation(batch.operation_id)
+        elif batch.run_receipt is not None and not batch.not_submitted:
+            run = runtime.get_run(batch.run_receipt)
+            if run.operation_id != batch.operation_id or run.session_id != controller.header.session_id:
+                raise ValueError("Goal/Work identity mismatch")
+        if run is None:
+            errors = (
+                () if progress and batch.not_submitted else ("work_observation_unavailable",)
+            )
+            observed = MethodWorkObservationV1("unknown", errors=errors)
+        else:
+            observed = observe_hosted_work_run(runtime, run, progress=progress)
+            if project_work is not None:
+                observed = project_work(observed)
+        if progress and not batch.not_submitted:
+            cancellation = observed.cancellation
+            unresolved |= (
+                run is None or run.status == "orphaned" or cancellation is None
+                or cancellation.status not in {"not_requested", "settled"}
+            )
+        batches.append(GoalBatchObservationV1(
+            batch.id, batch.operation_id, observed.work, observed.recording,
+            observed.cancellation, observed.errors,
+        ))
+    return tuple(batches), unresolved
 
 
 class _EventFactory(Protocol[EventT]):

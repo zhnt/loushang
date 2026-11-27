@@ -130,8 +130,10 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
         },
         APPHOST / "integrations/_session_projection.py": {
             "SessionEventKindV1",
+            "SessionIdentityV1",
             "TranscriptRecordKindV1",
             "TranscriptRecordV1",
+            "UserChoicePromptV1",
         },
         APPHOST / "integrations/session_product.py": {
             "SessionIdentityV1",
@@ -192,6 +194,16 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
         }
         for path, modules in hosted_contract_values.items()
     }
+    session_work_observation_imports = {
+        "loushang.appserver.goal",
+        "loushang.appserver.goal.GoalBatchObservationV1",
+        "loushang.appserver.method_work",
+        *(f"loushang.appserver.method_work.{name}" for name in (
+            "MethodWorkObservationV1", "WorkCancellationObservationV1",
+            "WorkRecordingObservationV1", "WorkRunObservationV1",
+            "WorkStepObservationV1",
+        )),
+    }
     appserver_consumers = {
         path
         for path in Path("src/loushang").rglob("*.py")
@@ -237,7 +249,6 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
                 Path('src/loushang/coding/hosted/session_goal.py'),
                 Path('src/loushang/coding/hosted/user_choice.py'),
             }
-            or consumer == Path('src/loushang/coding/hosted/_work_observation.py')
             # Retained native execution and original subject borrow, no binder.
             or consumer == Path('src/loushang/coding/hosted/_execution_work.py')
             # Same exact current-subject guard extracted from that owner.
@@ -279,7 +290,10 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
                     "loushang.appserver.protocol",
                     *(f"loushang.appserver.protocol.{name}"
                       for name in integration_protocol_values[consumer]),
-                }
+                } | (
+                    session_work_observation_imports
+                    if consumer == APPHOST / "integrations/_session_projection.py" else set()
+                )
             )
         ), consumer
     # Reviewed LMUX receipt decoding and read-only authenticated discovery.

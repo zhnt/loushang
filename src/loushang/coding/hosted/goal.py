@@ -4,18 +4,20 @@ from __future__ import annotations
 from dataclasses import replace
 from secrets import token_hex
 
+from loushang.apphost.integrations._session_projection import (
+    observe_hosted_goal_batches,
+)
 from loushang.appserver.goal import (
-    GoalBatchObservationV1,
     GoalCapabilityV1,
     GoalObservationV1,
 )
+from loushang.appserver.method_work import MethodWorkObservationV1
 from loushang.appserver.protocol import AppErrorCodeV1, AppServiceError
 from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
 from loushang.coding.adapters.goal import CodingGoal
 from loushang.coding.hosted._goal_config import HostedGoalSetup
 from loushang.coding.hosted._goal_work import GoalInvocation
-from loushang.coding.hosted._work_observation import observe_work_run
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
 
@@ -83,31 +85,10 @@ class CodingHostedGoalSessionV1(CodingHostedExecutionSessionV1):
                 state = core.query(self._setup.goal_id)
                 if len(core.history.batches) > self._setup.config.max_advances:
                     raise ValueError("unexpected Goal batch count")
-            batches, unresolved = [], core.fenced if progress else False
-            for batch in core.history.batches:
-                run = None
-                if not progress:
-                    run = owner._work.get_run_for_operation(batch.operation_id)
-                elif batch.run_receipt is not None and not batch.not_submitted:
-                    run = owner._work.get_run(batch.run_receipt)
-                    if run.operation_id != batch.operation_id or run.session_id != core.header.session_id:
-                        raise ValueError("Goal/Work identity mismatch")
-                observed = observe_work_run(owner._work, run, progress=progress) if run is not None else None
-                if observed is not None and self._setup.repository is not None:
-                    observed = _repository_observation(observed)
-                if progress and not batch.not_submitted:
-                    assert run is None or observed is not None
-                    cancellation = observed.cancellation if observed is not None else None
-                    unresolved |= (
-                        run is None or run.status == "orphaned" or cancellation is None
-                        or cancellation.status not in {"not_requested", "settled"}
-                    )
-                batches.append(GoalBatchObservationV1(
-                    batch.id, batch.operation_id, observed.work if observed else None,
-                    observed.recording if observed else None, observed.cancellation if observed else None,
-                    observed.errors if observed else
-                    (() if progress and batch.not_submitted else ("work_observation_unavailable",)),
-                ))
+            batches, unresolved = observe_hosted_goal_batches(
+                core, owner._work, progress=progress,
+                project_work=_repository_observation if self._setup.repository is not None else None,
+            )
             reason = invocation.reason
             if progress:
                 validity = "unknown" if core.fenced or any(batch.errors for batch in batches) else "not_checked"
@@ -123,7 +104,7 @@ class CodingHostedGoalSessionV1(CodingHostedExecutionSessionV1):
                 unresolved = view.execution_unresolved or core.fenced
             result = GoalObservationV1(
                 "present", reason, state.id, state.status, state.revision, state.epoch,
-                core.history.sequence, validity, unresolved, batches=tuple(batches), **usage,
+                core.history.sequence, validity, unresolved, batches=batches, **usage,
             )
         except Exception:
             result = GoalObservationV1("unavailable", "goal_observation_unavailable", **usage)
@@ -172,7 +153,7 @@ def create_coding_goal_service_binding(application_id, *, service_instance_id=No
     )
 
 
-def _repository_observation(observed):
+def _repository_observation(observed: MethodWorkObservationV1) -> MethodWorkObservationV1:
     work = observed.work
     if work is None:
         return observed

@@ -402,6 +402,12 @@ AppHost 在既有会话呈现组件中统一管理标题生成、快照和事件
 
 Linux 上 95 项不同的 Hosted 用例通过，覆盖持久记录和内存视图、标题重试、审批、恢复、执行取消与关闭。其中一项用户选择用例在组合回归中超时，独立复跑通过。1 项原生 Windows 用例跳过。48 项架构检查通过，另有 4 项在隔离的父提交快照复现相同失败，涉及 AppHost Core 的 Foundation 依赖、已有投影类型导入及 G11 适配器导入清单。Ruff、mypy、生成依赖事实和文档检查通过。原生 Windows 与 macOS 未执行。
 
+Hosted Method 与 Goal 直接使用 AppHost 既有会话投影，沿用 HarnessWork 的运行、计划和日志读取入口。Goal 批次按原操作或已确认回执关联，轻量进度只读原运行及已确认的记录，遇到未确认记录时跳过取消历史。Coding 保留查询准入、业务验证和仓库步骤脱敏。职责复核采用本地架构方法 `0f9bd3f`。
+
+相对 `b78058340`，Coding 减少 72 行至 67,035，减少量全部来自 Hosted。Package 为 17,665 行。Harness 和 Hosting 分别为 411,076 和 14,577 行。其他生产 Python 增加 99 行至 163,364，增量在 AppHost。系统增加 27 行至 656,052，包含两个已有入口共用的投影接口和类型约束。既有架构清单净增 16 行，反映调用方和投影合同归属。
+
+Linux 上 89 项 Hosted 回归通过，覆盖 Method、Goal、仓库投影、确认缺失、取消和轻量进度。4,608 组父提交受控对照的输出和读取顺序一致。Ruff、定向 mypy、包级依赖和文档检查通过。架构检查 15 项通过，另有一项因父提交已有的 AppHost Core 对 Foundation 的依赖失败。原生 Windows、macOS 和宿主运行时待验证。
+
 ### Base Workspace 工具包注册
 
 旧管理态及已围栏 Product 共用 Harness Session 的 Workspace 工具包注册。Harness 持有一次性绑定、准入校验、操作捕获、按原顺序暂存、失败回滚和代次失效。LSP、Arch 和 Base Tool 复用同一处注册端口校验和一次性绑定规则。Coding 保留工具包名、工具清单、定义工厂及产品错误。Workspace 使用已有的六个 facets 合同，保留强制依赖、版本和准入记录里的原顺序。
