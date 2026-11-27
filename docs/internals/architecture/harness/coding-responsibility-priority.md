@@ -1248,6 +1248,14 @@ Harness Package Product 从同一份旧日志布局构造持久与临时 Session
 
 Linux 回归 112 项通过、42 项跳过、7 项按原选择器排除。一项启动锁故障注入在批量运行中报告 Session 已被其他 Runtime 占用，父提交在同一参数顺序下复现。两个版本单独运行该参数均通过。Ruff、定向 mypy、依赖事实和文档检查通过。原生 Windows、macOS 与宿主运行时待验证。
 
+### CLI 的终端探测
+
+Coding 的无参数和显式 TUI 入口直接复用 Harness Product Host 的终端探测。探测仍按输入、输出的顺序执行，`OSError` 保持非交互结果。延迟导入发生在命令与注入判断之后，精确 `--version` 和已注入的应用入口沿用原启动路径。原本地重复函数退出。
+
+相对 `ba43fd57c`，Coding 净减 9 行至 67,209，Package 17,690 行。Harness 410,923 行、Hosting 14,577 行、其他生产 Python 163,265 行，均持平。系统净减 9 行至 655,974。现有冷启动依赖断言增加 1 行。
+
+Linux 上 130 项冷启动、命令路由和提前显示交互终端的用例通过。Ruff、定向 mypy、依赖事实和文档检查通过。原生 Windows 与 macOS 待验证。
+
 ### Canary 的锁与清理
 
 Canary 直接继承 Harness Journal 的快照与带锁运行，移除 Coding 中两套同步和异步转发。AppHost 在原有保管任务内调用 Foundation 的有序清理，清理失败和取消仍按原顺序返回。Coding 保留启用与回滚语义、历史记录类型、状态与错误码。

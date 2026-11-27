@@ -21,16 +21,6 @@ def __getattr__(name: str) -> Any:
     return value
 
 
-def _entry_stream_is_tty(stream: Any) -> bool:
-    isatty = getattr(stream, "isatty", None)
-    if not callable(isatty):
-        return False
-    try:
-        return bool(isatty())
-    except OSError:
-        return False
-
-
 async def _run_entry(argv: list[str] | tuple[str, ...]) -> int:
     raw_argv = tuple(argv)
     # Only this exact invocation has no grammar/extension/dispatch decisions.
@@ -49,16 +39,17 @@ async def _run_entry(argv: list[str] | tuple[str, ...]) -> int:
         and "loushang.coding.cli.application" not in sys.modules
     ):
         # These exact forms let the screen appear before application imports.
-        if raw_argv in ((), ("--tui",)) and (
-            _entry_stream_is_tty(sys.stdin) and _entry_stream_is_tty(sys.stdout)
-        ):
-            from pathlib import Path
+        if raw_argv in ((), ("--tui",)):
+            from loushang.harness.host.product_host import stream_is_tty
 
-            from loushang.coding.cli.screen_startup import run_screen_first_cli
+            if stream_is_tty(sys.stdin) and stream_is_tty(sys.stdout):
+                from pathlib import Path
 
-            return await run_screen_first_cli(
-                raw_argv, project_root=Path.cwd().resolve(), cwd=None
-            )
+                from loushang.coding.cli.screen_startup import run_screen_first_cli
+
+                return await run_screen_first_cli(
+                    raw_argv, project_root=Path.cwd().resolve(), cwd=None
+                )
         from loushang.coding.cli.startup_route import (
             early_screen_project_root,
             run_early_apphost_command,
