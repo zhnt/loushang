@@ -43,7 +43,7 @@ from .private_data_backup_records import (
     backup_parent,
 )
 from .private_data_windows_preview import (
-    CodingWindowsArchPrivateDataReadPreview,
+    _ARCH_TARGET_ACCESS,
     _capture_windows_target_snapshot,
     _native_io,
 )
@@ -65,15 +65,15 @@ class CodingWindowsArchPrivateDataBackupOwner:
 
     def __post_init__(self) -> None:
         require_coding_arch_backup_writer(self.product)
-        CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
+        _ARCH_TARGET_ACCESS.require_bound(self.layout, self.product)
 
     def retain(
         self, key: PluginInstallationKeyV1
     ) -> CodingArchPrivateDataBackupReceiptV1:
-        preview = CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
+        offline = _ARCH_TARGET_ACCESS.hold_read(self.layout, self.product)
         source_root = coding_arch_installation_private_data_root(self.layout, key)
         state_root = _ROOTS.windows_state_root(self.layout)
-        with preview._offline():
+        with offline:
             require_private_backup_installation_history(self.product, key, label="Coding Arch")
             return _archive_io.retain(
                 source_root,
@@ -89,13 +89,13 @@ class CodingWindowsArchPrivateDataBackupOwner:
     def verify(
         self, key: PluginInstallationKeyV1, backup_id_value: str
     ) -> CodingArchPrivateDataBackupReceiptV1:
-        preview = CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
+        offline = _ARCH_TARGET_ACCESS.hold_read(self.layout, self.product)
         coding_arch_installation_private_data_root(self.layout, key)
         if len(backup_id_value) != 64 or any(
             character not in "0123456789abcdef" for character in backup_id_value
         ):
             raise ValueError("Coding Arch backup ID is invalid")
-        with preview._offline(), WindowsPrivateDirectoryAcl() as acl:
+        with offline, WindowsPrivateDirectoryAcl() as acl:
             require_private_backup_installation_history(self.product, key, label="Coding Arch")
             return _archive_io.verify_retained(
                 backup_parent(self.layout, key), backup_id_value, key, acl

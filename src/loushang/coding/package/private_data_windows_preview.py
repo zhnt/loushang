@@ -10,14 +10,12 @@ verification still need admission before this observation can authorize deletion
 from __future__ import annotations
 
 import re
-from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._private_data_custody import (
     WindowsPrivateDataTargetAccess,
-    windows_private_data_read_fence,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -80,11 +78,6 @@ class CodingWindowsArchPrivateDataReadPreview:
     ) -> CodingArchPrivateDataTargetSnapshotV1:
         return _ARCH_TARGET_ACCESS.preview(self.layout, self.product, key)
 
-    def _offline(self) -> AbstractContextManager[None]:
-        return windows_private_data_read_fence(
-            self.product, label="Windows Coding Arch"
-        )
-
 
 def _absent_windows_target_snapshot(
     root: Path,
@@ -122,7 +115,6 @@ _ARCH_TARGET_ACCESS = WindowsPrivateDataTargetAccess(
     absent=_absent_windows_target_snapshot,
 )
 _bind_arch_private_data_product = _ARCH_TARGET_ACCESS.require_bound
-_read_bound_target = _ARCH_TARGET_ACCESS.read_target
 
 
 _require_no_named_directory_streams = _native_io.require_no_named_directory_streams

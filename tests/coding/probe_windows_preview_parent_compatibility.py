@@ -288,11 +288,14 @@ def observe(kind, case, patch):
         cls = code.CodingWindowsArchPrivateDataRestorePreview
         if shared_restore_evidence or hasattr(code, "preview_windows_restore"):
             patch.setattr(restore_core, "WindowsPrivateDirectoryAcl", ACL)
-        patch.setattr(
-            code,
-            "CodingWindowsArchPrivateDataReadPreview",
-            lambda *a: NS(_offline=offline),
-        )
+        if hasattr(code, "_ARCH_TARGET_ACCESS"):
+            patch.setattr(type(code._ARCH_TARGET_ACCESS), "hold_read", lambda *_: offline())
+        else:
+            patch.setattr(
+                code,
+                "CodingWindowsArchPrivateDataReadPreview",
+                lambda *a: NS(_offline=offline),
+            )
         if not shared_restore:
             patch.setattr(code, "_verify_archive", verify)
         patch.setattr(

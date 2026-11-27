@@ -219,18 +219,26 @@ def observe(case):
             }
 
     with ExitStack() as stack:
-        for name, value in {
-            "CodingWindowsArchPrivateDataReadPreview": preview,
-            "coding_arch_installation_private_data_root": selected_root,
-        }.items():
-            stack.enter_context(patch.object(module, name, value))
-        if hasattr(preview_module, "_ARCH_TARGET_ACCESS"):
-            access = replace(preview_module._ARCH_TARGET_ACCESS, inspect_root=generation)
-            stack.enter_context(patch.object(module, "_read_bound_target", access.read_target))
-        else:
+        if hasattr(module, "_ARCH_TARGET_ACCESS"):
+            access = replace(
+                module._ARCH_TARGET_ACCESS,
+                roots=SimpleNamespace(installation_root=selected_root),
+                inspect_root=generation,
+            )
+            stack.enter_context(patch.object(module, "_ARCH_TARGET_ACCESS", access))
             stack.enter_context(patch.object(
-                preview_module, "inspect_coding_windows_arch_installation_root", generation
+                type(access), "hold_read", lambda _, layout, product: preview(layout, product)._offline()
             ))
+        else:
+            stack.enter_context(patch.object(module, "CodingWindowsArchPrivateDataReadPreview", preview))
+            stack.enter_context(patch.object(module, "coding_arch_installation_private_data_root", selected_root))
+            if hasattr(preview_module, "_ARCH_TARGET_ACCESS"):
+                access = replace(preview_module._ARCH_TARGET_ACCESS, inspect_root=generation)
+                stack.enter_context(patch.object(module, "_read_bound_target", access.read_target))
+            else:
+                stack.enter_context(patch.object(
+                    preview_module, "inspect_coding_windows_arch_installation_root", generation
+                ))
         if hasattr(module, "write_windows_private_receipt"):
             stack.enter_context(
                 patch.object(module, "write_windows_private_receipt", write)

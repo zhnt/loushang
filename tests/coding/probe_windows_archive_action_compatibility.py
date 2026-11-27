@@ -393,9 +393,14 @@ def observe(case):
                 if module is _file_consumption and name != "os":
                     continue
                 stack.enter_context(patch.object(module, name, value, create=True))
-        stack.enter_context(
-            patch.object(coding, "CodingWindowsArchPrivateDataReadPreview", Preview)
-        )
+        if hasattr(coding, "_ARCH_TARGET_ACCESS"):
+            stack.enter_context(patch.object(
+                type(coding._ARCH_TARGET_ACCESS), "hold_read", lambda *_: Preview()._offline()
+            ))
+        else:
+            stack.enter_context(
+                patch.object(coding, "CodingWindowsArchPrivateDataReadPreview", Preview)
+            )
         stack.enter_context(
             patch.object(
                 coding,

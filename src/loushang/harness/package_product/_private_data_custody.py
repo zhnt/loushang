@@ -16,6 +16,9 @@ from loushang.harness.plugin_management._installation_root_windows import (
     _WindowsInstallationRootLineage,
     read_windows_private_target,
 )
+from loushang.harness.plugin_management.private_data_deletion import (
+    PluginPrivateDataDeletionPlanV1,
+)
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
@@ -342,6 +345,34 @@ class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
             raise ValueError(unbound)
         if require_state_for is not None and product.state_root != epoch.control_root / "product-state":
             raise ValueError(f"{self.label} {require_state_for} Product state changed")
+
+    def hold_read(
+        self, layout: _SessionLayoutT, product: WindowsLocalWheelProductSessionOwner
+    ) -> AbstractContextManager[None]:
+        """Require the bound Product before entering its native read fence."""
+        self.require_bound(layout, product)
+        return windows_private_data_read_fence(product, label=self.label)
+
+    @contextmanager
+    def hold_confirmation_target(
+        self,
+        layout: _SessionLayoutT,
+        product: WindowsLocalWheelProductSessionOwner,
+        plan: PluginPrivateDataDeletionPlanV1,
+    ) -> Iterator[None]:
+        """Keep exact Installation evidence current while recording acceptance."""
+        with self.hold_read(layout, product):
+            key = plan.installation_key
+            state = product.desired_state.snapshot().installation(key)
+            if state.latest_instance_revision_ref is None:
+                raise ValueError(f"{self.label} Installation has no Product history")
+            self.read_target(
+                layout, key, self.roots.installation_root(layout, key),
+                state_root=lambda: product.state_root,
+                expected_target_id=plan.target_id,
+                changed=f"{self.label} confirmation plan is stale",
+            )
+            yield
 
     def read_target(
         self,

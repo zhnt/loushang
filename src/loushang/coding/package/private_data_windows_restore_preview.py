@@ -15,7 +15,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .private_data_restore_records import CodingArchPrivateDataRestorePlanV1
-from .private_data_windows_preview import CodingWindowsArchPrivateDataReadPreview
+from .private_data_windows_preview import _ARCH_TARGET_ACCESS
 from .private_data_windows_restore_journal import _CodingWindowsRestoreEvidence
 
 
@@ -25,7 +25,7 @@ class CodingWindowsArchPrivateDataRestorePreview(_CodingWindowsRestoreEvidence):
     product: WindowsLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
+        _ARCH_TARGET_ACCESS.require_bound(self.layout, self.product)
 
     def preview(
         self, key: PluginInstallationKeyV1, backup_id: str
@@ -36,7 +36,7 @@ class CodingWindowsArchPrivateDataRestorePreview(_CodingWindowsRestoreEvidence):
         ):
             raise ValueError("Windows Coding Arch restore backup ID is invalid")
 
-        with CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)._offline():
+        with _ARCH_TARGET_ACCESS.hold_read(self.layout, self.product):
             return self._preview_restore(
                 root, key, backup_id,
                 borrow_state=self.product.epoch_runtime.borrow_product_state_root_descriptor,

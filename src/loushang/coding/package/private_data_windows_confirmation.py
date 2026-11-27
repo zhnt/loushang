@@ -6,8 +6,7 @@ deletion receipt and grants no filesystem deletion authority by itself.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -29,9 +28,6 @@ from loushang.harness.plugin_management.private_data_deletion import (
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .installation_private_data import _ROOTS
-from .installation_private_data import (
-    coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
-)
 from .legacy_windows_receipt import (
     _MAX_RECEIPT_BYTES as _MAX_RECEIPT_BYTES,
 )
@@ -39,9 +35,8 @@ from .legacy_windows_receipt import (
     _receipt_io as _receipt_io,
 )
 from .private_data_windows_preview import (
-    CodingWindowsArchPrivateDataReadPreview,
+    _ARCH_TARGET_ACCESS,
     _bind_arch_private_data_product,
-    _read_bound_target,
 )
 
 _OWNER_ID = "coding.arch.private-data:windows-v1"
@@ -65,25 +60,14 @@ class CodingWindowsArchPrivateDataConfirmationOwner(WindowsPrivateDataConfirmati
         """Observe the exact current target without creating acceptance."""
 
         self._require_key(key)
-        preview = CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
-        target = preview.snapshot_for(key)
+        _ARCH_TARGET_ACCESS.require_bound(self.layout, self.product)
+        target = _ARCH_TARGET_ACCESS.preview(self.layout, self.product, key)
         return PluginPrivateDataDeletionPlanV1(key, _OWNER_ID, target.target_id)
 
-    @contextmanager
-    def _hold_current_target(self, plan: PluginPrivateDataDeletionPlanV1) -> Iterator[None]:
-        preview = CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
-        with preview._offline():
-            key = plan.installation_key
-            state = self.product.desired_state.snapshot().installation(key)
-            if state.latest_instance_revision_ref is None:
-                raise ValueError("Windows Coding Arch Installation has no Product history")
-            root = coding_arch_installation_private_data_root(self.layout, key)
-            _read_bound_target(
-                self.layout, key, root, state_root=lambda: self.product.state_root,
-                expected_target_id=plan.target_id,
-                changed="Windows Coding Arch confirmation plan is stale",
-            )
-            yield
+    def _hold_current_target(
+        self, plan: PluginPrivateDataDeletionPlanV1
+    ) -> AbstractContextManager[None]:
+        return _ARCH_TARGET_ACCESS.hold_confirmation_target(self.layout, self.product, plan)
 
     def _confirmation_descriptor(self, *, read_only: bool) -> AbstractContextManager[object]:
         if read_only:
