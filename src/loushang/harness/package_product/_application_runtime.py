@@ -102,7 +102,6 @@ from loushang.harness.worker.package_candidate import WorkerPackageCandidateV1
 from loushang.harness.workspace.paths import assert_workspace_directory_identity
 
 from ._legacy_runtime import (
-    FencedRuntimeOpenKwargs,
     LegacyProductEpochLayout,
     _FencedRuntime,
     handoff_product_open,
@@ -296,20 +295,6 @@ class _InertPosixSourceCatalog(Protocol[_SourceRecordT_co]):
     ) -> _SourceRecordT_co: ...
 
 
-def capture_fenced_posix_source(
-    source: Path,
-    roots: FencedRuntimeOpenKwargs,
-    *,
-    scope_id: str,
-    no_namespace: str,
-    catalog: Callable[[FencedSourceCatalogRoots], _InertPosixSourceCatalog[_SourceRecordT]],
-) -> _SourceRecordT:
-    """Pin one inert Source through its Catalog in the current POSIX epoch."""
-    runtime = PackageProductPosixFencedRuntimeOwner.open(**roots)
-    with fenced_source_catalog_scope(runtime, scope_id=scope_id, no_namespace=no_namespace) as bound:
-        return catalog(bound).capture(source, epoch_runtime=runtime)
-
-
 @dataclass(frozen=True, slots=True)
 class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
     """Use the same local Source authorities for capture, replay and cache checks."""
@@ -326,6 +311,7 @@ class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
     quota_profile_revision: str
     authority_id: str
     max_transport_bytes: int
+    capture_unfenced_message: str
 
     def matches_selected_product(
         self,
@@ -435,19 +421,33 @@ class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
                 policy = self.posix_worker.for_roots(roots, read_only=read_only).extend_policy(policy)
         return policy, host
 
+    def capture_inert_posix(
+        self,
+        source: Path,
+        epoch: LegacyProductEpochLayout,
+        *,
+        scope_id: str,
+        catalog: Callable[[FencedSourceCatalogRoots], _InertPosixSourceCatalog[_SourceRecordT]],
+    ) -> _SourceRecordT:
+        """Pin one data or dependency Source in the current POSIX epoch."""
+        runtime = PackageProductPosixFencedRuntimeOwner.open(**epoch.fenced_runtime_open_kwargs())
+        with fenced_source_catalog_scope(
+            runtime, scope_id=scope_id, no_namespace=self.capture_unfenced_message
+        ) as bound:
+            return catalog(bound).capture(source, epoch_runtime=runtime)
+
     def capture_worker(
         self,
         source: Path,
-        roots: FencedRuntimeOpenKwargs,
+        epoch: LegacyProductEpochLayout,
         *,
         scope_id: str,
-        no_namespace: str,
         admission: PackageProductLocalWorkerAdmissionV1,
     ) -> WindowsRecordT:
         """Capture a Worker Source using only its native fenced Catalog."""
-        runtime = open_native_fenced_product_epoch(**roots)
+        runtime = open_native_fenced_product_epoch(**epoch.fenced_runtime_open_kwargs())
         with fenced_source_catalog_scope(
-            runtime, scope_id=scope_id, no_namespace=no_namespace
+            runtime, scope_id=scope_id, no_namespace=self.capture_unfenced_message
         ) as bound:
             if isinstance(runtime, PackageProductWindowsFencedRuntimeOwner):
                 return self.windows_worker(

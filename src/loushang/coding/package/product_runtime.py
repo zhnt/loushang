@@ -31,7 +31,6 @@ from loushang.harness.package_product._application_runtime import (
     OrdinaryProductSessionOwner,
     bind_fenced_product_session_owner,
     bind_product_workspace_witness,
-    capture_fenced_posix_source,
     open_fenced_product_application,
     open_fenced_product_management_state,
 )
@@ -149,6 +148,7 @@ _SOURCE_CATALOGS = FencedProductSourceCatalogs(
     quota_profile_revision="coding-product-package-quota:1",
     authority_id="coding-product-local-source",
     max_transport_bytes=2 * 1024 * 1024,
+    capture_unfenced_message="Coding Package Product root is not fenced",
 )
 
 _CODING_BUILTIN_BOOTSTRAP_POLICY = _PluginBootstrapPolicy(
@@ -446,12 +446,9 @@ def admit_coding_external_data_wheel(
 ) -> CodingExternalDataWheelBindingV1:
     """Capture one local data Wheel under the current fenced Product Source root."""
 
-    return capture_fenced_posix_source(
-        source,
-        resolve_coding_package_epoch_layout(lifecycle).fenced_runtime_open_kwargs(),
-        scope_id=lifecycle.scope_id,
-        no_namespace="Coding Package Product root is not fenced",
-        catalog=CodingExternalDataWheelCatalog.for_roots,
+    return _SOURCE_CATALOGS.capture_inert_posix(
+        source, resolve_coding_package_epoch_layout(lifecycle),
+        scope_id=lifecycle.scope_id, catalog=CodingExternalDataWheelCatalog.for_roots,
     )
 
 
@@ -462,12 +459,9 @@ def admit_coding_external_dependency_wheel(
 ) -> CodingExternalDependencyWheelBindingV1:
     """Pin inert dependency bytes; no Coding Plugin profile may use them yet."""
 
-    return capture_fenced_posix_source(
-        source,
-        resolve_coding_package_epoch_layout(lifecycle).fenced_runtime_open_kwargs(),
-        scope_id=lifecycle.scope_id,
-        no_namespace="Coding Package Product root is not fenced",
-        catalog=CodingExternalDependencyWheelCatalog.for_roots,
+    return _SOURCE_CATALOGS.capture_inert_posix(
+        source, resolve_coding_package_epoch_layout(lifecycle),
+        scope_id=lifecycle.scope_id, catalog=CodingExternalDependencyWheelCatalog.for_roots,
     )
 
 
@@ -480,10 +474,8 @@ def admit_coding_external_worker_wheel(
     """Capture one inert Worker candidate; the normal Session route stays dark."""
 
     return _SOURCE_CATALOGS.capture_worker(
-        source,
-        resolve_coding_package_epoch_layout(lifecycle).fenced_runtime_open_kwargs(),
+        source, resolve_coding_package_epoch_layout(lifecycle),
         scope_id=lifecycle.scope_id,
-        no_namespace="Coding Package Product root is not fenced",
         admission=admission,
     )
 

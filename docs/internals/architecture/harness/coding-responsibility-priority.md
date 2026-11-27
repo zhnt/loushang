@@ -1898,6 +1898,14 @@ LSP Provider 的工具视图复用 Coding LSP Binding 的两种查询入口。Pr
 
 Linux 上 90 项既有 LSP 和启动输入用例通过。两种查询与父提交的签名、默认值及转发实参一致。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows、macOS 和 live 语言服务器路线待验证。
 
+### 外部 Wheel 来源捕获
+
+数据 Wheel、依赖 Wheel 和 Worker Wheel 的捕获统一经现有 Harness Package Product 来源目录 owner。它负责从已选 epoch 布局派生打开参数、打开原生 owner，并持有围栏和来源目录直至捕获及释放完成。数据与依赖沿用 POSIX 路线，Worker 仍选择原生平台并携带显式准入。Coding 提供围栏身份、各目录类型和现有错误文本。
+
+相对 `38b088f50`，Coding 和 Package 均净减 8 行，分别为 65,253 行和 17,200 行。Harness 412,852 行，Hosting 14,577 行，其他生产 Python 163,451 行，系统生产 Python 净减 8 行至 656,133 行。测试源码差值为 0。
+
+Linux 定向回归通过 18 项，跳过 4 项。28 条父提交对照覆盖打开、围栏检查、目录绑定、捕获及释放失败。Ruff、定向 mypy、包依赖和文档检查通过。C54 导入清单在父提交与候选均报告 `product_worker_opt_in_owner.py` 已有的 Worker 历史导入差异。原生 Windows、macOS 与宿主运行时路线待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
