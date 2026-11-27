@@ -53,14 +53,8 @@ class CodingWindowsWorkerCleanupEvidenceAuthority(
     _cleanup_product_id = "coding"
     _cleanup_receipt_owner_type = CodingWindowsWorkerProductReceiptOwner
     _cleanup_histories = _HISTORY_INVENTORY
-
-    @property
-    def host_identity(self) -> str:
-        return "coding-windows-store:" + self._product.epoch_runtime.registry.store_id
-
-    @property
-    def boot_identity(self) -> str:
-        return "coding-windows-runtime:" + self._receipt.policy.product_runtime_id
+    _host_domain = "coding-windows-store:"
+    _runtime_domain = "coding-windows-runtime:"
 
     def verify_changed_boot_absence(self, **_arguments: object) -> bool:
         return False

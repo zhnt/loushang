@@ -161,9 +161,6 @@ if TYPE_CHECKING:
         _WindowsCrashStageReviewMethods,
         _WindowsStageRetirementReceiptMethods,
     ]
-    CrashEvidenceFactory = Callable[
-        ..., WindowsWorkerCleanupEvidence[WindowsLiveCleanupReview]
-    ]
 
 class _OptInHistory(Protocol):
     def history_read_only(
@@ -1054,6 +1051,24 @@ class WindowsProductWorkerCleanupEvidence(
     _cleanup_product_id: str
     _cleanup_receipt_owner_type: type[_CleanupReceiptOwnerT]
     _cleanup_histories: WindowsProductWorkerHistoryJournals
+    _host_domain: str
+    _runtime_domain: str
+
+    @classmethod
+    def host_identity_for(cls, product: WindowsLocalWheelProductSessionOwner) -> str:
+        return cls._host_domain + product.epoch_runtime.registry.store_id
+
+    @classmethod
+    def boot_identity_for(cls, receipt: ProductWorkerActivationReceiptV1) -> str:
+        return cls._runtime_domain + receipt.policy.product_runtime_id
+
+    @property
+    def host_identity(self) -> str:
+        return self.host_identity_for(self._product)
+
+    @property
+    def boot_identity(self) -> str:
+        return self.boot_identity_for(self._receipt)
 
     def __init__(
         self,
@@ -1210,6 +1225,27 @@ class WindowsWorkerBackendRelease(Protocol):
     def expectation(self) -> WindowsBackendMaterialExpectationV1: ...
 
 
+def _retained_c5_attempt(
+    journal: _ActivationHistory, attempt_id: str, *, missing: str
+) -> _RetainedAttemptFields:
+    retained = tuple(
+        item for item in journal.retained_attempts_read_only() if item.attempt_id == attempt_id
+    )
+    if len(retained) != 1:
+        raise ValueError(missing)
+    return retained[0]
+
+
+def _c5_attempt_document(
+    attempts: Mapping[object, object], attempt_id: str
+) -> Mapping[str, object] | None:
+    matches = tuple(
+        item for item in attempts.values()
+        if isinstance(item, Mapping) and item.get("attemptId") == attempt_id
+    )
+    return matches[0] if len(matches) == 1 else None
+
+
 @dataclass(frozen=True, slots=True)
 class WindowsProductWorkerCrashRecovery:
     """Existing lease owner expanded to the complete fixed crash recovery command.
@@ -1226,12 +1262,8 @@ class WindowsProductWorkerCrashRecovery:
         [WindowsLocalWheelProductSessionOwner], WindowsWorkerBackendRelease
     ]
     settlement_type: Callable[..., object]
-    evidence_factory: CrashEvidenceFactory
+    evidence_type: type[WindowsProductWorkerCleanupEvidence]
     state_store: Callable[[WindowsLocalWheelProductSessionOwner], _ActivationStateStore]
-    evidence_authority_id: str
-    evidence_authority_fingerprint: str
-    host_domain: str
-    boot_domain: str
     stage_retirement: CrashStageRetirementProfile
     record_type: Callable[..., WindowsCrashCleanupReview]
 
@@ -1640,16 +1672,9 @@ class WindowsProductWorkerCrashRecovery:
             raise ValueError("Windows crash C5 Product recovery is incomplete")
         receipt = record.receipt
         journal = self.histories.activation(product)
-        retained = tuple(
-            (
-                item
-                for item in journal.retained_attempts_read_only()
-                if item.attempt_id == attempt_id
-            )
+        c5 = _retained_c5_attempt(
+            journal, attempt_id, missing="Windows crash C5 attempt is missing or ambiguous"
         )
-        if len(retained) != 1:
-            raise ValueError("Windows crash C5 attempt is missing or ambiguous")
-        [c5] = retained
         if (
             c5.receipt_fingerprint != receipt.fingerprint
             or c5.policy_fingerprint != receipt.policy.fingerprint
@@ -1658,7 +1683,7 @@ class WindowsProductWorkerCrashRecovery:
             or (not c5.current)
         ):
             raise ValueError("Windows crash C5 attempt cannot be recovered")
-        evidence = self.evidence_factory(
+        evidence = self.evidence_type.for_crash_recovery(
             product=product, receipt=receipt, attempt_id=attempt_id
         )
         if (
@@ -1670,23 +1695,17 @@ class WindowsProductWorkerCrashRecovery:
         attempts = None if state is None else state.get("attempts")
         if not isinstance(attempts, Mapping):
             raise ValueError("Windows crash C5 owner state is unavailable")
-        exact = tuple(
-            (
-                item
-                for item in attempts.values()
-                if isinstance(item, Mapping) and item.get("attemptId") == attempt_id
-            )
-        )
+        exact = _c5_attempt_document(attempts, attempt_id)
         if (
-            len(exact) != 1
-            or exact[0].get("evidenceAuthorityId") != evidence.authority_id
-            or exact[0].get("evidenceAuthorityFingerprint")
+            exact is None
+            or exact.get("evidenceAuthorityId") != evidence.authority_id
+            or exact.get("evidenceAuthorityFingerprint")
             != evidence.authority_fingerprint
-            or (exact[0].get("phase") != c5.phase)
+            or exact.get("phase") != c5.phase
         ):
             raise ValueError("Windows crash C5 evidence authority changed")
         if c5.phase == "settled":
-            if exact[0].get("cleanupSettlement") is None:
+            if exact.get("cleanupSettlement") is None:
                 raise ValueError("Windows crash C5 settlement record is missing")
             return c5
         coordinator = ProductWorkerActivationCoordinator(
@@ -1764,31 +1783,19 @@ class WindowsProductWorkerCrashRecovery:
         if attempt is None or record is None:
             raise ValueError("Windows Worker crash attempt is absent")
         journal = self.histories.activation(product)
-        retained = tuple(
-            (
-                item
-                for item in journal.retained_attempts_read_only()
-                if item.attempt_id == attempt_id
-            )
+        c5 = _retained_c5_attempt(
+            journal, attempt_id, missing="Windows Worker crash C5 owner is missing or ambiguous"
         )
-        if len(retained) != 1:
-            raise ValueError("Windows Worker crash C5 owner is missing or ambiguous")
-        [c5] = retained
         receipt = record.receipt
-        expected_host = self.host_domain + product.epoch_runtime.registry.store_id
-        expected_boot = self.boot_domain + receipt.policy.product_runtime_id
+        authority = self.evidence_type
+        expected_host = authority.host_identity_for(product)
+        expected_boot = authority.boot_identity_for(receipt)
         state = journal.load()
         attempts = None if state is None else state.get("attempts")
         exact = (
-            ()
-            if not isinstance(attempts, Mapping)
-            else tuple(
-                (
-                    item
-                    for item in attempts.values()
-                    if isinstance(item, Mapping) and item.get("attemptId") == attempt_id
-                )
-            )
+            _c5_attempt_document(attempts, attempt_id)
+            if isinstance(attempts, Mapping)
+            else None
         )
         if (
             not c5.current
@@ -1800,12 +1807,9 @@ class WindowsProductWorkerCrashRecovery:
             or (c5.cleanup_contract_version != 2)
             or (c5.host_identity != expected_host)
             or (c5.boot_identity != expected_boot)
-            or (len(exact) != 1)
-            or (exact[0].get("evidenceAuthorityId") != self.evidence_authority_id)
-            or (
-                exact[0].get("evidenceAuthorityFingerprint")
-                != self.evidence_authority_fingerprint
-            )
+            or exact is None
+            or exact.get("evidenceAuthorityId") != authority.authority_id
+            or exact.get("evidenceAuthorityFingerprint") != authority.authority_fingerprint
         ):
             raise ValueError("Windows Worker crash C5 owner changed")
         if attempt.supervisor_phase != "process_settled":

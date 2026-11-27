@@ -17,7 +17,6 @@ from .product_worker_activation_history import CodingProductWorkerRetainedAttemp
 
 if TYPE_CHECKING:
     from loushang.harness.package_product._windows_worker_recovery import (
-        CrashEvidenceFactory,
         CrashStageRetirementProfile,
     )
 
@@ -52,15 +51,8 @@ def _recovery_program() -> WindowsProductWorkerCrashRecovery:
         cleanup_error_prefix="coding_worker_crash_cleanup",
         read_backend=backend.read_coding_windows_worker_installed_backend_release,
         settlement_type=native.CodingWindowsWorkerCrashNativeSettlementV1,
-        evidence_factory=cast(
-            "CrashEvidenceFactory",
-            evidence.CodingWindowsWorkerCleanupEvidenceAuthority.for_crash_recovery,
-        ),
+        evidence_type=evidence.CodingWindowsWorkerCleanupEvidenceAuthority,
         state_store=open_coding_windows_product_worker_activation_state_store,
-        evidence_authority_id=evidence.CodingWindowsWorkerCleanupEvidenceAuthority.authority_id,
-        evidence_authority_fingerprint=evidence.CodingWindowsWorkerCleanupEvidenceAuthority.authority_fingerprint,
-        host_domain="coding-windows-store:",
-        boot_domain="coding-windows-runtime:",
         stage_retirement=cast(
             "CrashStageRetirementProfile",
             retirement._operations,
