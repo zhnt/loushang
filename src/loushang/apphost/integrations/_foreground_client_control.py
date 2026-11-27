@@ -36,10 +36,19 @@ from loushang.appserver.protocol import (
 if TYPE_CHECKING:
     from loushang.apphost.launcher import HostedForegroundClientV1
     from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
-    from loushang.hosting.contracts import ProcessLaunchRequest
 
 
-def _launch_identity(request: ProcessLaunchRequest) -> tuple[int, ...]:
+class _LaunchLocation(Protocol):
+    @property
+    def argv(self) -> tuple[str, ...]: ...
+    @property
+    def cwd(self) -> str: ...
+
+
+LaunchRequestT = TypeVar("LaunchRequestT", bound=_LaunchLocation)
+
+
+def _launch_identity(request: _LaunchLocation) -> tuple[int, ...]:
     executable, cwd = os.stat(request.argv[0]), os.stat(request.cwd)
     if not stat.S_ISREG(executable.st_mode) or not stat.S_ISDIR(cwd.st_mode):
         raise ValueError("hosted_launch_changed")
@@ -50,8 +59,8 @@ def _launch_identity(request: ProcessLaunchRequest) -> tuple[int, ...]:
     )
 
 
-class _PreparedLaunch:
-    def __init__(self, request: ProcessLaunchRequest, identity: tuple[int, ...]) -> None:
+class _PreparedLaunch(Generic[LaunchRequestT]):
+    def __init__(self, request: LaunchRequestT, identity: tuple[int, ...]) -> None:
         self.request = request
         self._identity, self._closed = identity, False
 
@@ -63,7 +72,7 @@ class _PreparedLaunch:
         self._closed = True
 
 
-class _LaunchPreparation:
+class _LaunchPreparation(Generic[LaunchRequestT]):
     """Recheck the whole admitted request, not sealed execution or sandboxing.
 
     Preserve the venv interpreter's path; resolving its symlink can select a
@@ -71,12 +80,12 @@ class _LaunchPreparation:
     user-site imports. The installed environment itself remains trusted.
     """
 
-    def __init__(self, request: ProcessLaunchRequest) -> None:
+    def __init__(self, request: LaunchRequestT) -> None:
         self._request = request
         self._identity = _launch_identity(request)
         self._used = False
 
-    async def prepare(self, request: ProcessLaunchRequest) -> _PreparedLaunch:
+    async def prepare(self, request: LaunchRequestT) -> _PreparedLaunch[LaunchRequestT]:
         if self._used or type(request) is not type(self._request) or request != self._request:
             raise ValueError("hosted_launch_not_admitted")
         self._used = True

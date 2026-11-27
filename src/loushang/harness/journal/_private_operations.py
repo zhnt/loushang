@@ -1,20 +1,19 @@
-"""Fixed private JSONL operation scopes, without Product selection policy.
+"""Generation-checked selection and rollback over one private JSONL owner.
 
-The same caller object owns its original path and Journal profiles. Products
-project records, choose transitions/admission and construct domain failures.
-Sync and async exits intentionally preserve their different exception scopes.
+Sync and async exits retain their original lock and exception scopes.
 """
 
 from __future__ import annotations
 
 import asyncio
 import os
+import re
 import stat
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import AbstractContextManager, asynccontextmanager, contextmanager
 from dataclasses import replace
 from pathlib import Path
-from typing import Generic, Literal, TypeVar
+from typing import ClassVar, Generic, Literal, Self, TypeVar, cast
 
 from .codec import JournalCodecError, JournalRecordCodec
 from .jsonl import (
@@ -26,23 +25,131 @@ from .jsonl import (
 )
 from .types import (
     DURABLE_LOCKED_JOURNAL,
+    SORTED_UNICODE_JSONL_FORMAT,
     JournalFormatProfile,
     JournalLoadPolicy,
     JsonlSnapshot,
 )
 
-RecordT = TypeVar("RecordT")
-SnapshotT = TypeVar("SnapshotT")
+_SELECTION_RECORD_VERSION = 1
+_SelectionOperation = Literal["enable", "rollback"]
+_SelectionState = Literal["unconfigured", "enabled", "disabled"]
+_OPERATION_ID = re.compile(r"[0-9a-f]{32}\Z")
+
+
+class _SelectionRecordMethods:
+    """Validation and wire format for one immutable selection transition."""
+
+    __slots__ = ()
+    _control_label: ClassVar[str]
+    operation: _SelectionOperation
+    state: Literal["enabled", "disabled"]
+    selection_generation: int
+    record_revision: int
+    operation_id: str
+    record_version: int
+
+    def __post_init__(self) -> None:
+        expected_state = "enabled" if self.operation == "enable" else "disabled"
+        if self.operation not in {"enable", "rollback"} or self.state != expected_state:
+            raise ValueError(f"{self._control_label} control transition is invalid")
+        if type(self.selection_generation) is not int or self.selection_generation < 1:
+            raise ValueError(f"{self._control_label} selection generation is invalid")
+        if type(self.record_revision) is not int or self.record_revision < 1:
+            raise ValueError(f"{self._control_label} control revision is invalid")
+        if _OPERATION_ID.fullmatch(self.operation_id) is None:
+            raise ValueError(f"{self._control_label} control operation is invalid")
+        if (
+            type(self.record_version) is not int
+            or self.record_version != _SELECTION_RECORD_VERSION
+        ):
+            raise ValueError(f"{self._control_label} control record is unsupported")
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "operation": self.operation,
+            "operationId": self.operation_id,
+            "recordRevision": self.record_revision,
+            "recordVersion": self.record_version,
+            "selectionGeneration": self.selection_generation,
+            "state": self.state,
+        }
+
+    @classmethod
+    def from_dict(cls, value: object) -> Self:
+        if not isinstance(value, dict) or set(value) != {
+            "operation",
+            "operationId",
+            "recordRevision",
+            "recordVersion",
+            "selectionGeneration",
+            "state",
+        }:
+            raise ValueError(f"{cls._control_label} control record fields are invalid")
+        operation = value["operation"]
+        state = value["state"]
+        operation_id = value["operationId"]
+        generation = value["selectionGeneration"]
+        revision = value["recordRevision"]
+        version = value["recordVersion"]
+        if (
+            operation not in {"enable", "rollback"}
+            or state not in {"enabled", "disabled"}
+            or not isinstance(operation_id, str)
+            or type(generation) is not int
+            or type(revision) is not int
+            or type(version) is not int
+        ):
+            raise ValueError(f"{cls._control_label} control record is invalid")
+        return cast(Callable[..., Self], cls)(
+            operation=cast(_SelectionOperation, operation),
+            state=cast(Literal["enabled", "disabled"], state),
+            selection_generation=generation,
+            record_revision=revision,
+            operation_id=operation_id,
+            record_version=version,
+        )
+
+
+class _SelectionSnapshotMethods:
+    """A configured selection is valid only with a durable generation."""
+
+    __slots__ = ()
+    _control_label: ClassVar[str]
+    state: _SelectionState
+    selection_generation: int
+    record_revision: int
+
+    def __post_init__(self) -> None:
+        if self.state not in {"unconfigured", "enabled", "disabled"}:
+            raise ValueError(f"{self._control_label} control state is invalid")
+        if type(self.selection_generation) is not int or self.selection_generation < 0:
+            raise ValueError(f"{self._control_label} selection generation is invalid")
+        if type(self.record_revision) is not int or self.record_revision < 0:
+            raise ValueError(f"{self._control_label} control revision is invalid")
+        if self.state == "unconfigured":
+            if self.selection_generation != 0 or self.record_revision != 0:
+                raise ValueError("Unconfigured canary control must be generation zero")
+        elif self.selection_generation < 1 or self.record_revision < 1:
+            raise ValueError("Configured canary control must have durable identity")
+
+
+RecordT = TypeVar("RecordT", bound=_SelectionRecordMethods)
+SnapshotT = TypeVar("SnapshotT", bound=_SelectionSnapshotMethods)
 _JournalFailure = Literal["busy", "corrupt", "unsafe", "write_failed"]
-_PreparedMutation = tuple[RecordT | None, Callable[[], SnapshotT], Callable[[], int]]
 
 
 class _PrivateJournalOperations(Generic[RecordT, SnapshotT]):
-    """One same-object mechanical Journal profile; no state interpretation."""
+    """Serialize a durable selection and its rollback using one private Journal."""
 
     _storage_label: str
     _timeout_message: str
-    _format_profile: JournalFormatProfile
+    _control_label: str
+    _code_prefix: str
+    _record_type: Callable[..., RecordT]
+    _snapshot_type: Callable[..., SnapshotT]
+    _format_profile: JournalFormatProfile = SORTED_UNICODE_JSONL_FORMAT
+    _domain_error_type: type[Exception]
 
     def __init__(self, path: str | Path) -> None:
         self._path = Path(os.path.abspath(Path(path).expanduser()))
@@ -53,21 +160,144 @@ class _PrivateJournalOperations(Generic[RecordT, SnapshotT]):
     def _record_codec(self) -> JournalRecordCodec[RecordT]:
         raise NotImplementedError
 
-    @property
-    def _domain_error_type(self) -> type[Exception]:
-        raise NotImplementedError
-
     def _journal_error(self, kind: _JournalFailure, *, context: int = 0) -> Exception:
-        raise NotImplementedError
+        suffix = {
+            "busy": "control_busy",
+            "corrupt": "control_corrupt",
+            "unsafe": "control_storage_unsafe",
+            "write_failed": "control_write_failed",
+        }[kind]
+        return self._error(f"{self._code_prefix}_{suffix}", selection_generation=context)
+
+    def _error(self, code: str, *, selection_generation: int = 0) -> Exception:
+        return cast(Callable[..., Exception], self._domain_error_type)(
+            code=code, path=self._path, selection_generation=selection_generation
+        )
+
+    def enable(self, *, operation_id: str) -> SnapshotT:
+        return self._transition("enable", operation_id=operation_id)
+
+    def rollback(self, *, operation_id: str) -> SnapshotT:
+        return self._transition("rollback", operation_id=operation_id)
+
+    async def enable_async(
+        self,
+        *,
+        operation_id: str,
+        timeout_seconds: float,
+    ) -> SnapshotT:
+        return await self._transition_async(
+            "enable",
+            operation_id=operation_id,
+            timeout_seconds=timeout_seconds,
+        )
+
+    async def rollback_async(
+        self,
+        *,
+        operation_id: str,
+        timeout_seconds: float,
+    ) -> SnapshotT:
+        return await self._transition_async(
+            "rollback",
+            operation_id=operation_id,
+            timeout_seconds=timeout_seconds,
+        )
+
+    def _transition(
+        self,
+        operation: _SelectionOperation,
+        *,
+        operation_id: str,
+    ) -> SnapshotT:
+        self._require_operation_id(operation_id)
+        with self._private_lock(create=True, mode="exclusive"):
+            return self._apply_transition(operation, operation_id=operation_id)
+
+    async def _transition_async(
+        self,
+        operation: _SelectionOperation,
+        *,
+        operation_id: str,
+        timeout_seconds: float,
+    ) -> SnapshotT:
+        self._require_operation_id(operation_id)
+        context = await self._acquire_private_lock_async(
+            create=True, mode="exclusive", timeout_seconds=timeout_seconds
+        )
+        try:
+            return self._apply_transition(operation, operation_id=operation_id)
+        finally:
+            context.__exit__(None, None, None)
+
+    def _require_operation_id(self, operation_id: str) -> None:
+        if _OPERATION_ID.fullmatch(operation_id) is None:
+            raise ValueError(f"{self._control_label} operation id is invalid")
+
+    def _apply_transition(
+        self,
+        operation: _SelectionOperation,
+        *,
+        operation_id: str,
+    ) -> SnapshotT:
+        records = self._load_unlocked()
+        target_state: Literal["enabled", "disabled"] = (
+            "enabled" if operation == "enable" else "disabled"
+        )
+        current = self._project_snapshot(records)
+        if current.state == target_state:
+            return current
+        record = self._record_type(
+            operation=operation,
+            state=target_state,
+            selection_generation=current.selection_generation + 1,
+            record_revision=current.record_revision + 1,
+            operation_id=operation_id,
+        )
+        try:
+            append_jsonl_record(
+                self._path,
+                record,
+                record_codec=self._record_codec,
+                format_profile=self._format_profile,
+                durability=self._unlocked_durability,
+            )
+        except (JournalCodecError, JournalFileError, OSError) as error:
+            raise self._journal_error(
+                "write_failed", context=current.selection_generation
+            ) from error
+        return self._project_snapshot((record,))
 
     def _validate_records(self, records: tuple[RecordT, ...]) -> None:
-        raise NotImplementedError
+        prior_state: str | None = None
+        operation_ids: set[str] = set()
+        for expected, record in enumerate(records, start=1):
+            if (
+                record.record_revision != expected
+                or record.selection_generation != expected
+                or record.state == prior_state
+                or record.operation_id in operation_ids
+            ):
+                raise ValueError(f"{self._control_label} control history is invalid")
+            prior_state = record.state
+            operation_ids.add(record.operation_id)
 
     def _project_snapshot(self, records: tuple[RecordT, ...]) -> SnapshotT:
-        raise NotImplementedError
+        if not records:
+            return self._snapshot_type("unconfigured", 0, 0)
+        current = records[-1]
+        return self._snapshot_type(
+            state=current.state,
+            selection_generation=current.selection_generation,
+            record_revision=current.record_revision,
+        )
 
     def _require_admitted(self, snapshot: SnapshotT) -> None:
-        raise NotImplementedError
+        if snapshot.state != "enabled":
+            raise self._error(
+                f"{self._code_prefix}_disabled",
+                selection_generation=snapshot.selection_generation,
+            )
 
     @property
     def path(self) -> Path:
@@ -117,47 +347,6 @@ class _PrivateJournalOperations(Generic[RecordT, SnapshotT]):
             yield snapshot
         finally:
             context.__exit__(None, None, None)
-
-    def _mutate_locked(
-        self,
-        prepare: Callable[[tuple[RecordT, ...]], _PreparedMutation[RecordT, SnapshotT]],
-    ) -> SnapshotT:
-        with self._private_lock(create=True, mode="exclusive"):
-            return self._mutate_unlocked(prepare)
-
-    async def _mutate_locked_async(
-        self,
-        prepare: Callable[[tuple[RecordT, ...]], _PreparedMutation[RecordT, SnapshotT]],
-        *,
-        timeout_seconds: float,
-    ) -> SnapshotT:
-        context = await self._acquire_private_lock_async(
-            create=True, mode="exclusive", timeout_seconds=timeout_seconds
-        )
-        try:
-            return self._mutate_unlocked(prepare)
-        finally:
-            context.__exit__(None, None, None)
-
-    def _mutate_unlocked(
-        self,
-        prepare: Callable[[tuple[RecordT, ...]], _PreparedMutation[RecordT, SnapshotT]],
-    ) -> SnapshotT:
-        record, result, error_context = prepare(self._load_unlocked())
-        if record is not None:
-            try:
-                append_jsonl_record(
-                    self._path,
-                    record,
-                    record_codec=self._record_codec,
-                    format_profile=self._format_profile,
-                    durability=self._unlocked_durability,
-                )
-            except (JournalCodecError, JournalFileError, OSError) as error:
-                raise self._journal_error(
-                    "write_failed", context=error_context()
-                ) from error
-        return result()
 
     async def _acquire_private_lock_async(
         self,
