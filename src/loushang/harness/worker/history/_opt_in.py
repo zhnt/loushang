@@ -238,14 +238,17 @@ class _OptInMutation:
             raise failure("operation_conflict")
         return replay
 
-    def next_generation(
+    def next_decision(
         self,
         previous: _OptInDecisionMethods | None,
         *,
+        record_type: type[_DecisionT],
+        scope_id: str,
+        journal_revision: int,
         failure: Callable[[str], RuntimeError],
-    ) -> tuple[int, int]:
-        """Return the checked current generation and the kill value to append."""
-
+        maximum_records: Callable[[], int] | None = None,
+    ) -> _DecisionT:
+        """Validate the transition before applying the journal's record limit."""
         generation = 0 if previous is None else previous.generation
         if generation != self.expected_generation:
             raise failure("stale")
@@ -261,7 +264,18 @@ class _OptInMutation:
             or self.opt_in.kill_switch_generation != kill
         ):
             raise failure("generation_invalid")
-        return generation, kill
+        if maximum_records is not None and journal_revision > maximum_records():
+            raise failure("capacity")
+        return record_type.create(
+            journal_revision=journal_revision,
+            scope_id=scope_id,
+            plugin_id=self.plugin_id,
+            operation_id=self.operation_id,
+            generation=generation + 1,
+            kill_switch_generation=kill,
+            action=self.action,
+            opt_in=self.opt_in,
+        )
 
 
 def latest_opt_in_decision(

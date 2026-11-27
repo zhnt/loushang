@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from loushang.harness.package_product._worker_product_authority import (
     _PosixWorkerProductOptInAuthority,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._opt_in import _OptInValue
 
 from .product_worker_installed_native import (
     open_coding_product_installed_worker_release_reader,
@@ -22,7 +25,17 @@ class CodingWorkerProductOptInError(WorkerOperationError):
     pass
 
 
+class _CodingWorkerOptInPolicy:
+    _opt_in_error: ClassVar[type[RuntimeError]] = CodingWorkerProductOptInError
+    _error_prefix: ClassVar[str] = "coding_worker_"
+    _product_id: ClassVar[str] = "coding"
+    _requiredness_error: ClassVar[str] = "Coding Worker requiredness must be boolean"
+    _selection_error_prefix: ClassVar[str] = "coding_worker"
+    _opt_in_type: ClassVar[type[_OptInValue]] = CodingWorkerOptInV1
+
+
 class CodingWorkerProductOptInOwner(
+    _CodingWorkerOptInPolicy,
     _PosixWorkerProductOptInAuthority[
         CodingWorkerOptInDecisionV1,
         CodingWorkerOptInRetentionProjectionV1,
@@ -30,13 +43,6 @@ class CodingWorkerProductOptInOwner(
     ]
 ):
     """Derive an operator decision from current Product facts, without launching."""
-
-    _opt_in_error = CodingWorkerProductOptInError
-    _error_prefix = "coding_worker_"
-    _product_id = "coding"
-    _requiredness_error = "Coding Worker requiredness must be boolean"
-    _selection_error_prefix = "coding_worker"
-    _opt_in_type = CodingWorkerOptInV1
 
     _candidate_required = "Coding Worker candidate Product owner is required"
     _journal_type = CodingWorkerOptInJournal

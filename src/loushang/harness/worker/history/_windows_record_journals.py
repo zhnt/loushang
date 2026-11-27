@@ -250,26 +250,18 @@ class WindowsOptInRecords(_WindowsRecords[_D], Generic[_D, _P]):
             bound = self._bind_record_append(directory_fd, custody)
             events = bound.records
 
-            def failure(code: str) -> RuntimeError:
-                return self._failure(code)
-
-            replay = mutation.replay(events, failure=failure)
+            replay = mutation.replay(events, failure=self._failure)
             if replay is not None:
                 self._assert_visible_root(directory_fd)
                 return replay
             previous = self._latest(events, plugin_id)
-            generation, kill = mutation.next_generation(previous, failure=failure)
-            if len(events) >= self._max_events():
-                raise self._failure("capacity")
-            decision = self._record_type.create(
+            decision = mutation.next_decision(
+                previous,
+                record_type=self._record_type,
                 journal_revision=len(events) + 1,
                 scope_id=self._scope_id,
-                plugin_id=plugin_id,
-                operation_id=operation_id,
-                generation=generation + 1,
-                kill_switch_generation=kill,
-                action=action,
-                opt_in=opt_in,
+                failure=self._failure,
+                maximum_records=self._max_events,
             )
             self._append_bound_record(directory_fd, bound, decision)
             return decision

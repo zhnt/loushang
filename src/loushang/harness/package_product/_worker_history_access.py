@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, TypeVar
@@ -20,6 +20,7 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelPolicy,
     has_worker_candidate_binding,
 )
+from loushang.harness.worker.product_activation import _ActivationStateStore
 
 from .product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -141,6 +142,42 @@ def require_current_worker_activation_product(
     policy = product.policy
     if policy.product_id != product_id or not has_worker_candidate_binding(policy):
         raise ValueError(candidate_required)
+
+
+class _ProductActivationStoreCommands:
+    _journal: _ActivationStateStore
+
+    def _activation_custody(self) -> AbstractContextManager[None]:
+        return nullcontext()
+
+    def load(self) -> Mapping[str, object] | None:
+        with self._activation_custody():
+            return self._journal.load()
+
+    def compare_and_swap(
+        self, *, expected_revision: int, document: Mapping[str, object]
+    ) -> bool:
+        with self._activation_custody():
+            return self._journal.compare_and_swap(
+                expected_revision=expected_revision, document=document
+            )
+
+
+class WindowsProductActivationStateStore(_ProductActivationStoreCommands):
+    """Bind C5 to the pinned Product journal that already holds native custody."""
+
+    _product_id: str
+    _journal_type: Callable[[WindowsLocalWheelProductSessionOwner], _ActivationStateStore]
+    _invalid_product: str
+    _candidate_required: str
+
+    def __init__(self, product: WindowsLocalWheelProductSessionOwner) -> None:
+        if type(product) is not WindowsLocalWheelProductSessionOwner:
+            raise TypeError(self._invalid_product)
+        require_current_worker_activation_product(
+            product, product_id=self._product_id, candidate_required=self._candidate_required
+        )
+        self._journal = self._journal_type(product)
 
 
 @dataclass(frozen=True, slots=True)

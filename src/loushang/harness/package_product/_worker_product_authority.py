@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import (
@@ -1763,12 +1764,16 @@ class _WindowsWorkerProductReceiptAuthority(
 OptInProjectionT = TypeVar("OptInProjectionT")
 
 
-class _ProductWorkerOptInPlanning(Generic[P]):
+_OptInJournalCommands = tuple[Callable[[str], D | None], Callable[..., D]]
+
+
+class _ProductWorkerOptInPlanning(Generic[D, P]):
     _opt_in_error: ClassVar[type[RuntimeError]]
     _error_prefix: ClassVar[str]
     _opt_in_type: ClassVar[type[_OptInValue]]
     _product_id: ClassVar[str]
     _selection_error_prefix: ClassVar[str]
+    _requiredness_error: ClassVar[str]
     _product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner
 
     def _current_native_closure(self) -> ProductWorkerNativeClosureFacts:
@@ -1833,12 +1838,46 @@ class _ProductWorkerOptInPlanning(Generic[P]):
         )
 
 
+    def _allow_commands(self) -> AbstractContextManager[_OptInJournalCommands[D]]:
+        raise NotImplementedError("the native opt-in journal is required")
+
+    def allow(
+        self,
+        *,
+        plugin_id: str,
+        operation_id: str,
+        expected_generation: int,
+        require_worker: bool,
+    ) -> D:
+        """Record the current candidate and approved native release in one transaction."""
+        if type(require_worker) is not bool:
+            raise TypeError(self._requiredness_error)
+        with self._product.gc_gate.guard(require_write=True):
+            binding, admission = self._capture_allowed_candidate(plugin_id)
+            with self._allow_commands() as (current, change):
+                opt_in = self._plan_allow(
+                    current(plugin_id),
+                    binding=binding,
+                    admission=admission,
+                    plugin_id=plugin_id,
+                    operation_id=operation_id,
+                    expected_generation=expected_generation,
+                    require_worker=require_worker,
+                )
+                return change(
+                    plugin_id=plugin_id,
+                    operation_id=operation_id,
+                    expected_generation=expected_generation,
+                    action="allow",
+                    opt_in=opt_in,
+                )
+
+
 class _PosixWorkerProductOptInAuthority(
-    _ProductWorkerOptInPlanning[P], Generic[D, OptInProjectionT, P]
+    _ProductWorkerOptInPlanning[D, P], Generic[D, OptInProjectionT, P]
 ):
     _product: PosixLocalWheelProductSessionOwner
     _journal: OptInJournal[D, OptInProjectionT, P]
-    _requiredness_error: ClassVar[str]
 
     _journal_type: type[OptInJournal[D, OptInProjectionT, P]]
     _open_native_reader: Callable[
@@ -1858,36 +1897,8 @@ class _PosixWorkerProductOptInAuthority(
     def current(self, plugin_id: str) -> D | None:
         return self._journal.current(plugin_id)
 
-    def allow(
-        self,
-        *,
-        plugin_id: str,
-        operation_id: str,
-        expected_generation: int,
-        require_worker: bool,
-    ) -> D:
-        """Pin the currently enabled candidate and approved native release."""
-        if type(require_worker) is not bool:
-            raise TypeError(self._requiredness_error)
-        with self._product.gc_gate.guard(require_write=True):
-            binding, admission = self._capture_allowed_candidate(plugin_id)
-            previous = self._journal.current(plugin_id)
-            opt_in = self._plan_allow(
-                previous,
-                binding=binding,
-                admission=admission,
-                plugin_id=plugin_id,
-                operation_id=operation_id,
-                expected_generation=expected_generation,
-                require_worker=require_worker,
-            )
-            return self._journal.change(
-                plugin_id=plugin_id,
-                operation_id=operation_id,
-                expected_generation=expected_generation,
-                action="allow",
-                opt_in=opt_in,
-            )
+    def _allow_commands(self) -> AbstractContextManager[_OptInJournalCommands[D]]:
+        return nullcontext((self._journal.current, self._journal.change))
 
     def revoke(
         self, *, plugin_id: str, operation_id: str, expected_generation: int
@@ -1905,13 +1916,10 @@ class _PosixWorkerProductOptInAuthority(
 
 
 class _WindowsWorkerProductOptInAuthority(
-    _ProductWorkerOptInPlanning[P], Generic[D, P]
+    _ProductWorkerOptInPlanning[D, P], Generic[D, P]
 ):
     _product: WindowsLocalWheelProductSessionOwner
     _journal: WindowsOptInRecords[D, P]
-    _opt_in_error: ClassVar[type[RuntimeError]]
-    _error_prefix: ClassVar[str]
-    _requiredness_error: ClassVar[str]
 
     _journal_type: type[WindowsOptInRecords[D, P]]
     _admit_product: Callable[[WindowsLocalWheelProductSessionOwner], None]
@@ -1936,41 +1944,13 @@ class _WindowsWorkerProductOptInAuthority(
         with WindowsProductWorkerHistoryAccess(self._product).decision_root() as root:
             return self._journal.current(plugin_id, directory_fd=root)
 
-    def allow(
-        self,
-        *,
-        plugin_id: str,
-        operation_id: str,
-        expected_generation: int,
-        require_worker: bool,
-    ) -> D:
-        """Record only the selected candidate with an approved installed backend."""
-
-        if type(require_worker) is not bool:
-            raise TypeError(self._requiredness_error)
-        with self._product.gc_gate.guard(require_write=True):
-            binding, admission = self._capture_allowed_candidate(plugin_id)
-            with (
-                self._product.epoch_runtime.borrow_product_state_root_descriptor() as root
-            ):
-                previous = self._journal.current(plugin_id, directory_fd=root)
-                opt_in = self._plan_allow(
-                    previous,
-                    binding=binding,
-                    admission=admission,
-                    plugin_id=plugin_id,
-                    operation_id=operation_id,
-                    expected_generation=expected_generation,
-                    require_worker=require_worker,
-                )
-                return self._journal.change(
-                    directory_fd=root,
-                    plugin_id=plugin_id,
-                    operation_id=operation_id,
-                    expected_generation=expected_generation,
-                    action="allow",
-                    opt_in=opt_in,
-                )
+    @contextmanager
+    def _allow_commands(self) -> Iterator[_OptInJournalCommands[D]]:
+        with self._product.epoch_runtime.borrow_product_state_root_descriptor() as root:
+            yield (
+                partial(self._journal.current, directory_fd=root),
+                partial(self._journal.change, directory_fd=root),
+            )
 
     def revoke(
         self,

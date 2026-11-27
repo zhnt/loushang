@@ -96,6 +96,7 @@ from ._linux_worker_history import (
     review_history_under_guard,
 )
 from ._worker_history_access import (
+    _ProductActivationStoreCommands,
     bind_posix_product_worker_activation_journal,
     require_current_worker_activation_product,
 )
@@ -496,13 +497,14 @@ class RegisteredCleanupEvidenceAuthority(UnderGuardCleanupEvidenceAuthority[Hist
         return verify(**arguments)
 
 
-class ProductActivationStateStore:
+class ProductActivationStateStore(_ProductActivationStoreCommands):
     """Product epoch/GC custody around the original C5 journal, with no new state."""
 
     _product_id: str
     _journal_type: type[SegmentedActivationJournal]
     _invalid_product: str
     _candidate_required: str
+    _journal: SegmentedActivationJournal
 
     def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
         if not isinstance(product, PosixLocalWheelProductSessionOwner):
@@ -519,23 +521,12 @@ class ProductActivationStateStore:
     def path(self) -> Path:
         return self._journal.path
 
-    def load(self) -> Mapping[str, object] | None:
+    @contextmanager
+    def _activation_custody(self) -> Iterator[None]:
         with self._product.gc_gate.guard(require_write=True):
             self._product.assert_root_gc_authority_current()
-            current = self._journal.load()
+            yield
             self._product.assert_root_gc_authority_current()
-            return current
-
-    def compare_and_swap(
-        self, *, expected_revision: int, document: Mapping[str, object]
-    ) -> bool:
-        with self._product.gc_gate.guard(require_write=True):
-            self._product.assert_root_gc_authority_current()
-            committed = self._journal.compare_and_swap(
-                expected_revision=expected_revision, document=document
-            )
-            self._product.assert_root_gc_authority_current()
-            return committed
 
 
 def _activation_documents_for(

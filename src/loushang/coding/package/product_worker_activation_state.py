@@ -7,13 +7,11 @@ grant process recovery authority.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-
 from loushang.harness.package_product._linux_worker_recovery import (
     ProductActivationStateStore,
 )
 from loushang.harness.package_product._worker_history_access import (
-    require_current_worker_activation_product,
+    WindowsProductActivationStateStore,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -48,26 +46,13 @@ def open_coding_product_worker_activation_state_store(
     return CodingProductWorkerActivationStateStore(product)
 
 
-class CodingWindowsWorkerActivationStateStore:
+class CodingWindowsWorkerActivationStateStore(WindowsProductActivationStateStore):
     """Bind Windows C5 CAS writes to the selected Coding Worker Product."""
 
-    def __init__(self, product: WindowsLocalWheelProductSessionOwner) -> None:
-        if type(product) is not WindowsLocalWheelProductSessionOwner:
-            raise TypeError("Windows Worker activation state requires a Product owner")
-        require_current_worker_activation_product(
-            product, product_id="coding", candidate_required="Windows Worker candidate owner is required"
-        )
-        self._journal = CodingWindowsWorkerActivationStateJournal(product)
-
-    def load(self) -> Mapping[str, object] | None:
-        return self._journal.load()
-
-    def compare_and_swap(
-        self, *, expected_revision: int, document: Mapping[str, object]
-    ) -> bool:
-        return self._journal.compare_and_swap(
-            expected_revision=expected_revision, document=document
-        )
+    _product_id = "coding"
+    _journal_type = CodingWindowsWorkerActivationStateJournal
+    _invalid_product = "Windows Worker activation state requires a Product owner"
+    _candidate_required = "Windows Worker candidate owner is required"
 
 
 def open_coding_windows_product_worker_activation_state_store(

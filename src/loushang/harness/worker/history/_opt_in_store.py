@@ -243,18 +243,12 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
                 else cast(tuple[_DecisionT, ...], v2_replay.latest_decisions),
                 plugin_id,
             )
-            generation, kill = mutation.next_generation(
-                previous, failure=self._failure
-            )
-            decision = self._decision_type.create(
+            decision = mutation.next_decision(
+                previous,
+                record_type=self._decision_type,
                 journal_revision=revision + 1,
                 scope_id=self._scope_id,
-                plugin_id=plugin_id,
-                operation_id=operation_id,
-                generation=generation + 1,
-                kill_switch_generation=kill,
-                action=action,
-                opt_in=opt_in,
+                failure=self._failure,
             )
             line = opt_in_line(decision)
             if len(line) > self._max_history_bytes():
