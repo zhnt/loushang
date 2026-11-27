@@ -3,16 +3,13 @@
 from __future__ import annotations
 
 import argparse
-import asyncio
 import json
 import os
 import re
 import sys
-from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Sequence
 from functools import partial
 from importlib.metadata import version
-from io import StringIO
 from pathlib import Path
 from secrets import token_hex
 from types import SimpleNamespace
@@ -32,14 +29,11 @@ from loushang.coding.ui.plugin_theme import (
     apply_coding_plugin_theme_to_screen,
     parse_coding_plugin_theme_document,
 )
-from loushang.harness.capabilities.prompt import expand_prompt_template
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_authoring._offline_smoke import (
-    _SelectionRefusal,
     _UseRefusal,
     hold_authoring_wheel,
     prove_prepared_authoring_resource_use,
-    read_authoring_wheel_document,
     require_authoring_resource_selection,
     smoke_data_plugin_use,
     smoke_worker_candidate_selection,
@@ -47,7 +41,6 @@ from loushang.harness.plugin_authoring._offline_smoke import (
 from loushang.harness.plugin_authoring._offline_smoke import (
     record_product_smoke_failure as _failure,
 )
-from loushang.harness.resources.frontmatter import strip_frontmatter
 from loushang.harness.session._cleanup import hold_authoring_session
 
 CodingDataSmokeKind = Literal["skill", "prompt", "theme"]
@@ -125,13 +118,14 @@ def smoke_coding_worker_candidate_wheel(
         return _failure(report, "artifact", "native_worker_candidate_required")
     if _ID.fullmatch(plugin_id) is None:
         return _failure(report, "artifact", "invalid_profile_identity")
-    with _prepare_wheel_smoke(
-        wheel_path, report, native_platform=native_platform
+    windows = native_platform == "windows-amd64"
+    with hold_authoring_wheel(
+        wheel_path, report, native_worker=True,
+        bind_product=partial(_bind_authoring_product, windows_candidate=windows),
     ) as prepared:
         if prepared is None:
             return report
         root, workspace, captured, _ = prepared
-        windows = native_platform == "windows-amd64"
         return smoke_worker_candidate_selection(
             report,
             root=root,
@@ -181,32 +175,27 @@ def smoke_coding_data_wheel(
         return _failure(report, "artifact", "invalid_profile_identity")
     if _NAME.fullmatch(resource_name) is None:
         return _failure(report, "artifact", "invalid_resource_name")
-    with _prepare_wheel_smoke(wheel_path, report) as prepared:
+    with hold_authoring_wheel(
+        wheel_path, report, native_worker=False, bind_product=_bind_authoring_product,
+    ) as prepared:
         if prepared is None:
             return report
         root, workspace, captured, settings = prepared
-        def prove_resource_use() -> None:
-            expected_body = _document_body(
-                captured, kind=kind, plugin_id=plugin_id, resource_name=resource_name,
-            )
-            asyncio.run(
-                _prove_new_session_use(
-                    workspace=workspace,
-                    settings=settings,
-                    session_root=root / "sessions",
-                    kind=kind,
-                    resource_name=resource_name,
-                    expected_body=expected_body,
-                )
-            )
-
         return smoke_data_plugin_use(
             report,
             root=root,
+            workspace=workspace,
             wheel=captured,
             plugin_id=plugin_id,
-            run_cli=partial(_run_coding_cli, workspace=workspace),
-            prove_resource_use=prove_resource_use,
+            kind=kind,
+            resource_name=resource_name,
+            invocation_arguments=_SMOKE_ARGUMENTS,
+            run_cli=run_cli,
+            cli_label="Coding CLI",
+            prove_resource_use=partial(
+                _prove_new_session_use, workspace=workspace, settings=settings,
+                session_root=root / "sessions", kind=kind, resource_name=resource_name,
+            ),
             after_enable=(
                 partial(settings.set_theme, f"plugin:{resource_name}", scope="project")
                 if kind == "theme" else None
@@ -214,96 +203,33 @@ def smoke_coding_data_wheel(
         )
 
 
-@contextmanager
-def _prepare_wheel_smoke(
-    wheel_path: str | Path,
-    report: dict[str, object],
-    *,
-    native_platform: str | None = None,
-) -> Iterator[tuple[Path, Path, Path, SettingsManager] | None]:
-    with hold_authoring_wheel(
-        wheel_path, report, native_worker=native_platform is not None,
-    ) as prepared:
-        if prepared is None:
-            yield None
-            return
-        root, workspace, captured = prepared
-        layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
-        settings = SettingsManager(
-            global_settings_path=root / "global-settings.json",
-            project_settings_path=workspace / ".loushang" / "settings.json",
-        )
-        try:
-            cutover_and_bootstrap_coding_package_product(
-                layout,
-                settings,
-                workspace=workspace,
-                namespace_id=token_hex(32),
-                runtime_version=version("loushang"),
-                runtime_protocol_epoch=2,
-                windows_candidate=native_platform == "windows-amd64",
-            )
-        except Exception as exc:
-            _failure(
-                report, "workspace_setup", "product_cutover_refused", str(exc), root
-            )
-            yield None
-            return
-        yield root, workspace, captured, settings
-
-
-def _run_coding_cli(args: tuple[str, ...], *, workspace: Path) -> str | None:
-    stderr = StringIO()
-    try:
-        result = asyncio.run(
-            run_cli(
-                list(args),
-                cwd=workspace,
-                stdin=StringIO(),
-                stdout=StringIO(),
-                stderr=stderr,
-            )
-        )
-    except Exception as exc:
-        return f"{type(exc).__name__}: {exc}"
-    if result != 0:
-        return stderr.getvalue().strip()[-1000:] or f"Coding CLI returned {result}"
-    return None
-
-
-def _document_body(
-    wheel: Path, *, kind: CodingDataSmokeKind, plugin_id: str, resource_name: str
-) -> str:
-    member = (
-        f"{plugin_id}/skills/{resource_name}/SKILL.md"
-        if kind == "skill"
-        else f"{plugin_id}/prompts/{resource_name}.md"
-        if kind == "prompt"
-        else f"{plugin_id}/themes/{resource_name}.json"
+def _bind_authoring_product(
+    root: Path, workspace: Path, *, windows_candidate: bool = False,
+) -> tuple[SettingsManager, Callable[[], object]]:
+    layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
+    settings = SettingsManager(
+        global_settings_path=root / "global-settings.json",
+        project_settings_path=workspace / ".loushang" / "settings.json",
     )
-    body = read_authoring_wheel_document(wheel, member)
-    try:
-        if kind != "theme":
-            body = strip_frontmatter(body).strip()
-            if kind == "prompt":
-                body = expand_prompt_template(body, _SMOKE_ARGUMENTS)
-    except ValueError as exc:
-        raise _SelectionRefusal(
-            "requested Resource frontmatter or template is invalid"
-        ) from exc
-    if not body:
-        raise _SelectionRefusal("selected Resource document has no body")
-    return body
+
+    def bootstrap() -> None:
+        cutover_and_bootstrap_coding_package_product(
+            layout, settings, workspace=workspace, namespace_id=token_hex(32),
+            runtime_version=version("loushang"), runtime_protocol_epoch=2,
+            windows_candidate=windows_candidate,
+        )
+
+    return settings, bootstrap
 
 
 async def _prove_new_session_use(
+    expected_body: str,
     *,
     workspace: Path,
     settings: SettingsManager,
     session_root: Path,
     kind: CodingDataSmokeKind,
     resource_name: str,
-    expected_body: str,
 ) -> None:
     adapter = OfflineModelAdapter(
         f"coding-author-smoke-{token_hex(8)}",

@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import stat
 import subprocess
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Coroutine, Iterator, Sequence
 from contextlib import contextmanager
 from hashlib import sha256
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, TypeVar
 from zipfile import BadZipFile, ZipFile
 
+from loushang.harness.capabilities.prompt import expand_prompt_template
+from loushang.harness.resources.frontmatter import strip_frontmatter
 from loushang.harness.resources.packages._file_consumption import (
     borrowed_binary_stream,
     closing_descriptor,
@@ -32,16 +36,37 @@ class _UseRefusal(RuntimeError):
     pass
 
 
-def read_authoring_wheel_document(wheel: Path, member: str) -> str:
-    """Read the bounded original UTF-8 document selected by the author check."""
+def _read_authoring_resource_body(
+    wheel: Path, *, kind: Literal["skill", "prompt", "theme"],
+    plugin_id: str, resource_name: str, arguments: str,
+) -> str:
+    member = (
+        f"{plugin_id}/skills/{resource_name}/SKILL.md"
+        if kind == "skill"
+        else f"{plugin_id}/prompts/{resource_name}.md"
+        if kind == "prompt"
+        else f"{plugin_id}/themes/{resource_name}.json"
+    )
     try:
         with ZipFile(wheel) as archive:
             info = archive.getinfo(member)
             if not 0 < info.file_size <= 1024 * 1024:
                 raise _SelectionRefusal("selected Resource document is empty or oversized")
-            return archive.read(info).decode("utf-8")
+            body = archive.read(info).decode("utf-8")
     except (BadZipFile, KeyError, UnicodeDecodeError) as exc:
         raise _SelectionRefusal("Wheel lacks the requested Resource document") from exc
+    try:
+        if kind != "theme":
+            body = strip_frontmatter(body).strip()
+            if kind == "prompt":
+                body = expand_prompt_template(body, arguments)
+    except ValueError as exc:
+        raise _SelectionRefusal(
+            "requested Resource frontmatter or template is invalid"
+        ) from exc
+    if not body:
+        raise _SelectionRefusal("selected Resource document has no body")
+    return body
 
 
 def require_authoring_resource_selection(
@@ -170,11 +195,18 @@ def record_product_smoke_failure(
     return report
 
 
+_ProductSettingsT = TypeVar("_ProductSettingsT")
+
+
 @contextmanager
 def hold_authoring_wheel(
-    path: str | Path, report: dict[str, object], *, native_worker: bool,
-) -> Iterator[tuple[Path, Path, Path] | None]:
-    """Capture one author Wheel and own its isolated environment through cleanup."""
+    path: str | Path,
+    report: dict[str, object],
+    *,
+    native_worker: bool,
+    bind_product: Callable[[Path, Path], tuple[_ProductSettingsT, Callable[[], object]]],
+) -> Iterator[tuple[Path, Path, Path, _ProductSettingsT] | None]:
+    """Capture the Wheel and retain the isolated, bootstrapped Product through use."""
     try:
         source = Path(path)
         body = capture_authoring_input(
@@ -206,27 +238,53 @@ def hold_authoring_wheel(
         captured = artifact_dir / source.name
         captured.write_bytes(body)
         with hold_authoring_home(root / "home"):
-            yield root, workspace, captured
+            settings, bootstrap = bind_product(root, workspace)
+            try:
+                bootstrap()
+            except Exception as exc:
+                record_product_smoke_failure(
+                    report, "workspace_setup", "product_cutover_refused", str(exc), root
+                )
+                yield None
+                return
+            yield root, workspace, captured, settings
 
 
 def smoke_data_plugin_use(
     report: dict[str, object],
     *,
     root: Path,
+    workspace: Path,
     wheel: Path,
     plugin_id: str,
-    run_cli: Callable[[tuple[str, ...]], str | None],
-    prove_resource_use: Callable[[], None],
+    kind: Literal["skill", "prompt", "theme"],
+    resource_name: str,
+    invocation_arguments: str,
+    run_cli: Callable[..., Coroutine[object, object, int]],
+    cli_label: str,
+    prove_resource_use: Callable[[str], Coroutine[object, object, None]],
     after_enable: Callable[[], None] | None = None,
 ) -> dict[str, object]:
     """Prove the standard Package install and enable before checking resource use."""
-    refusal = run_cli(("--install-package", str(wheel), "--package-scope", "project"))
+    def command(*args: str) -> str | None:
+        stderr = StringIO()
+        try:
+            result = asyncio.run(run_cli(
+                list(args), cwd=workspace, stdin=StringIO(), stdout=StringIO(), stderr=stderr,
+            ))
+        except Exception as exc:
+            return f"{type(exc).__name__}: {exc}"
+        if result != 0:
+            return stderr.getvalue().strip()[-1000:] or f"{cli_label} returned {result}"
+        return None
+
+    refusal = command("--install-package", str(wheel), "--package-scope", "project")
     if refusal is not None:
         return record_product_smoke_failure(
             report, "product_admission", "product_install_refused", refusal, root
         )
     report["productAdmission"] = "passed"
-    refusal = run_cli(("--enable-plugin", plugin_id))
+    refusal = command("--enable-plugin", plugin_id)
     if refusal is not None:
         return record_product_smoke_failure(
             report, "product_selection", "product_enable_refused", refusal, root
@@ -234,7 +292,11 @@ def smoke_data_plugin_use(
     if after_enable is not None:
         after_enable()
     try:
-        prove_resource_use()
+        body = _read_authoring_resource_body(
+            wheel, kind=kind, plugin_id=plugin_id, resource_name=resource_name,
+            arguments=invocation_arguments,
+        )
+        asyncio.run(prove_resource_use(body))
     except _SelectionRefusal as exc:
         stage, code, detail = "product_selection", "resource_not_selected", str(exc)
     except _UseRefusal as exc:

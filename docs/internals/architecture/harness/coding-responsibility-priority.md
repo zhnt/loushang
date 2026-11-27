@@ -1646,6 +1646,14 @@ Linux 上 70 项既有定向用例通过，五条命令入口另复验 10 项。
 
 本批 Coding 减少 251 行，Harness 增加 405 行，系统生产 Python 增加 154 行。接收端增量包括预览权限与失败清理、实际制品校验，以及作者 CLI 和 SDK 共用的会话证据流程。七批候选比 `546b209f6` 的 Coding 少 7,730 行，系统生产 Python 少 243 行。
 
+### Data 与 Worker 的作者验证保管
+
+`loushang-coding-plugin-smoke` 的 Data 和 Worker 入口直接使用 Harness Plugin Authoring 的隔离工作区。Harness 在同一范围捕获 Wheel、执行现有 Package Product 切换、归类错误并回收临时状态。Data 的安装、启用、文档读取和离线取证由同一组件驱动。Coding 提供默认设置路径、原产品切换参数、实际 Session 构造和主题效果验证。职责复核采用本地架构方法 `0f9bd3f`。
+
+相对 `c2601a063`，Coding 净减 74 行至 66,353 行，Package 为 17,357 行。Harness 增加 62 行至 411,787 行，Hosting 和其他生产 Python 分别为 14,577 行和 163,364 行。系统净减 12 行至 656,081 行，测试源码行数持平。
+
+Linux 上 14 项既有回归通过，覆盖 Skill、Prompt、Theme 的作者验证、真实 CLI 与目标 Product 安装和恢复，以及 Harness 导入边界。55 组父提交对照核对返回、错误分类、环境恢复与临时目录清理，3 个公开签名一致。Ruff、mypy、包级依赖事实和文档检查通过。1 项原生 Windows 用例跳过，1 项 Linux Worker 宿主运行时用例按原标记排除，原生 macOS 待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
