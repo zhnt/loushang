@@ -181,11 +181,13 @@ def test_windows_crash_supervisor_product_keeps_transitions_inside_locks(
         recovery, "_crash_cleanup_history_matches", lambda _r: True
     )
     operations = retirement._operations
+    monkeypatch.setattr(
+        type(operations.reviews.histories.intent_records), "read_under_guard", lambda *_: intent
+    )
     histories = replace(operations.reviews.histories, supervisor=lambda _p: Journal())
     reviews = replace(
         operations.reviews,
         histories=histories,
-        read_intent=lambda *_a: intent,
     )
     monkeypatch.setattr(retirement, "_operations", replace(operations, reviews=reviews))
     monkeypatch.setattr(

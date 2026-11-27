@@ -72,7 +72,7 @@ def test_launch_intent_reaches_product_admission_after_loading_payload_owner() -
         )
 
 
-def test_provisioning_recovery_uses_the_actual_launch_payload_owner() -> None:
+def test_provisioning_and_launch_share_the_bound_recovery_history() -> None:
     from loushang.coding.package.product_worker_windows_payload import (
         bind_coding_windows_product_worker_launch_request,
         materialize_coding_windows_product_worker_payload,
@@ -83,7 +83,7 @@ def test_provisioning_recovery_uses_the_actual_launch_payload_owner() -> None:
     )
 
     store = object.__new__(CodingWindowsProductWorkerProvisioningStateStore)
-    owner = store._recovery_payload()
-    assert owner is plan_coding_windows_product_worker_pending_launch.__self__
+    owner = plan_coding_windows_product_worker_pending_launch.__self__
     assert owner is materialize_coding_windows_product_worker_payload.__self__
     assert owner is bind_coding_windows_product_worker_launch_request.__self__
+    assert store._histories is owner.histories

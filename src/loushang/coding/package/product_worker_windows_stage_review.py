@@ -26,10 +26,6 @@ from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsCompleteStageReviewMethods,
 )
 
-from .product_worker_windows_launch_intent import (
-    CodingWindowsWorkerLaunchIntentV1,
-    _read_intent_under_gc_guard,
-)
 from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 
 
@@ -61,8 +57,6 @@ __all__ = [
 
 _STAGE_REVIEWS = WindowsProductWorkerStageReviews(
     histories=_HISTORY_INVENTORY,
-    read_intent=_read_intent_under_gc_guard,
-    intent_type=CodingWindowsWorkerLaunchIntentV1,
     complete_type=CodingWindowsWorkerStageReviewV1,
     complete_error_prefix="coding_worker_stage_review",
 )

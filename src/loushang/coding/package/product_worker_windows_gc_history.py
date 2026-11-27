@@ -14,17 +14,13 @@ from loushang.harness.worker.history._windows_sources import (
     WindowsHistoryNames as WindowsHistoryNames,
 )
 
-from .product_worker_windows_recovery_inventory import (
-    _HISTORY_INVENTORY,
-    _current_after_verified_retirements_under_gc_guard,
-)
+from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 
 
 class CodingWindowsWorkerGcHistoryAuthority(WindowsProductWorkerGcHistoryAuthority):
     """Read-only Coding proof consumed by the Product Package GC owner."""
 
     _journals = _HISTORY_INVENTORY
-    _current_attempts = staticmethod(_current_after_verified_retirements_under_gc_guard)
     _invalid_product = "Coding Windows Worker GC requires its Product owner"
 
 

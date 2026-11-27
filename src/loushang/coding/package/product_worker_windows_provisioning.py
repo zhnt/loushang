@@ -6,13 +6,8 @@ Worker launch, native release approval, or recovery authority by itself.
 
 from __future__ import annotations
 
-from typing import cast
-
 from loushang.harness.package_product._worker_windows_attempt import (
-    WindowsProductWorkerPayload,
     WindowsProductWorkerProvisioningAccess,
-    WindowsWorkerLaunchPayload,
-    read_windows_product_worker_attempts,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
@@ -27,19 +22,16 @@ from loushang.harness.worker._native_profile_bridge import (
 from loushang.harness.worker._windows_provisioning_journal import (
     WindowsWorkerProvisioningAttemptV1,
     WindowsWorkerProvisioningStateJournal,
-    inspect_windows_worker_provisioning_attempts,
 )
 from loushang.harness.worker.contracts import (
     ManagedWorkerLaunchRequestV1,
 )
-from loushang.harness.worker.history._windows_recovery import WindowsRecoveryAttemptV1
-from loushang.harness.worker.payload._selected_payload import _PendingPayload
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationReceiptV1,
 )
 
 from .product_worker_policy import coding_worker_session_scope_id
-from .product_worker_windows_launch_intent import _read_intent_under_gc_guard
+from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 
 
 class CodingWindowsProductWorkerProvisioningStateStore(
@@ -47,23 +39,10 @@ class CodingWindowsProductWorkerProvisioningStateStore(
 ):
     """Bind one exact LPAC attempt to the current Product state root."""
 
-    _product_id = "coding"
     _provisioning_journal_type = WindowsWorkerProvisioningStateJournal
     _session_scope_id = staticmethod(coding_worker_session_scope_id)
 
-    _read_launch_intent = staticmethod(_read_intent_under_gc_guard)
-
-    def _recovery_payload(
-        self,
-    ) -> WindowsProductWorkerPayload[
-        WindowsWorkerLaunchPayload, _PendingPayload, WindowsRecoveryAttemptV1
-    ]:
-        from .product_worker_windows_payload import _PAYLOAD_PROGRAM
-
-        return cast(
-            "WindowsProductWorkerPayload[WindowsWorkerLaunchPayload, _PendingPayload, WindowsRecoveryAttemptV1]",
-            _PAYLOAD_PROGRAM,
-        )
+    _histories = _HISTORY_INVENTORY
 
 
 def open_coding_windows_product_worker_provisioning_state_store(
@@ -92,12 +71,7 @@ def inspect_coding_windows_product_worker_provisioning_attempts(
 ) -> tuple[WindowsWorkerProvisioningAttemptV1, ...]:
     """Reopen all LPAC attempt histories for Product-owned recovery review."""
 
-    return read_windows_product_worker_attempts(
-        product,
-        product_id="coding",
-        unavailable="Windows Worker Product recovery inventory is unavailable",
-        inspect_attempts=inspect_windows_worker_provisioning_attempts,
-    )
+    return _HISTORY_INVENTORY.inspect_native(product)
 
 
 __all__ = [

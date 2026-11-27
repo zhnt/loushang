@@ -244,11 +244,12 @@ def observe_join(case, patch):
             "inspect_payloads",
             staticmethod(supplied("payloads", payloads)),
         )
-        bound.setattr(
-            type(recovery._HISTORY_INVENTORY),
-            "inspect_intents",
-            staticmethod(supplied("intents", (intent,) if populated else ())),
-        )
+        histories = recovery._HISTORY_INVENTORY
+        inspect_intents = staticmethod(supplied("intents", (intent,) if populated else ()))
+        if hasattr(histories, "intent_records"):
+            bound.setattr(type(histories.intent_records), "inspect_under_guard", inspect_intents)
+        else:
+            bound.setattr(type(histories), "inspect_intents", inspect_intents)
         bound.setattr(
             type(recovery._HISTORY_INVENTORY),
             "inspect_native",

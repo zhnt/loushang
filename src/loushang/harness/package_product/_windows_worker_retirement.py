@@ -422,7 +422,7 @@ class WindowsProductWorkerCompleteStageRetirement(
                 raise self.records.error_type(
                     self.error_prefix + "_stage_disappeared"
                 )
-            intent = self.reviews.read_intent(product, start.attempt_id)
+            intent = self.reviews.histories.intent_records.read_under_guard(product, start.attempt_id)
             if intent is None:
                 raise self.records.error_type(self.error_prefix + "_intent_missing")
             self.remove_remaining(product, root, start, intent, receipt)
@@ -443,7 +443,7 @@ class WindowsProductWorkerCompleteStageRetirement(
         attempt = find_windows_product_worker_attempt_under_guard(
             self.reviews.histories, product, review.attempt_id
         )
-        intent = self.reviews.read_intent(product, review.attempt_id)
+        intent = self.reviews.histories.intent_records.read_under_guard(product, review.attempt_id)
         if (
             attempt is None
             or intent is None
@@ -470,7 +470,7 @@ class WindowsProductWorkerCompleteStageRetirement(
         review = self.records.read_start(product, attempt.attempt_id)
         completed = self.records.read_receipt(product, attempt.attempt_id)
         root_delete_intent = self.records.read_root_intent(product, attempt.attempt_id)
-        intent = self.reviews.read_intent(product, attempt.attempt_id)
+        intent = self.reviews.histories.intent_records.read_under_guard(product, attempt.attempt_id)
         if (
             review is None
             or completed is None
@@ -867,7 +867,7 @@ class WindowsProductWorkerUnlaunchedStageRetirement(
     def require_intent(
         self, product: WindowsLocalWheelProductSessionOwner, review: _ReservedT
     ) -> WindowsLaunchIntentMethods:
-        intent = self.reviews.read_intent(product, review.attempt_id)
+        intent = self.reviews.histories.intent_records.read_under_guard(product, review.attempt_id)
         if intent is None or intent.fingerprint != review.intent_fingerprint:
             raise self.records.error_type(self.error_prefix + "_intent_changed")
         return intent
@@ -959,7 +959,7 @@ class WindowsProductWorkerCrashStageRetirement(Generic[_CrashT, _ReceiptT]):
                 return completed
             if not present and root_intent is None:
                 raise ValueError("Windows Worker crash stage disappeared")
-            intent = self.reviews.read_intent(product, start.attempt_id)
+            intent = self.reviews.histories.intent_records.read_under_guard(product, start.attempt_id)
             if intent is None:
                 raise ValueError(
                     "Windows Worker crash stage launch intent is missing"
@@ -1001,7 +1001,7 @@ class WindowsProductWorkerCrashStageRetirement(Generic[_CrashT, _ReceiptT]):
         )
         attempt = joined.attempt
         receipt = joined.receipt_record
-        intent = self.reviews.read_intent(product, review.attempt_id)
+        intent = self.reviews.histories.intent_records.read_under_guard(product, review.attempt_id)
         expected_debts = (
             "payload_retained" if stage_present else "payload_missing",
             "launch_intent_retained",

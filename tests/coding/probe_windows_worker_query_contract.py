@@ -450,9 +450,9 @@ def test_payload_and_native_share_original_gc_read_program(
             product_worker_windows_provisioning as native,
         )
 
-        module = native
         target = native.inspect_coding_windows_product_worker_provisioning_attempts
         leaf = "inspect_windows_worker_provisioning_attempts"
+        module = native if hasattr(native, leaf) else recovery_owner
         unavailable = "Windows Worker Product recovery inventory is unavailable"
     monkeypatch.setattr(
         product_queries, "os", SimpleNamespace(name="posix" if case == "platform" else "nt")

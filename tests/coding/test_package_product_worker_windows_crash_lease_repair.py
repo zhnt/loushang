@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -9,7 +8,6 @@ from typing import Any
 import pytest
 
 import loushang.coding.package.product_worker_windows_crash_lease_repair as repair
-import loushang.coding.package.product_worker_windows_crash_stage_retirement as retirement
 import loushang.harness.package_product._windows_worker_recovery as recovery
 
 
@@ -135,13 +133,9 @@ def test_windows_crash_lease_repair_rechecks_settlement_under_package_and_gc_loc
         lambda *_a, **_k: orphan,
     )
     monkeypatch.setattr(recovery, "_crash_settled_history_matches", lambda _r: True)
-    operations = retirement._operations
-    histories = replace(operations.reviews.histories, inspect_native=lambda _p: (state["native"],))
-    reviews = replace(
-        operations.reviews,
-        histories=histories,
+    monkeypatch.setattr(
+        recovery.WindowsProductWorkerHistoryJournals, "inspect_native", lambda *_: (state["native"],)
     )
-    monkeypatch.setattr(retirement, "_operations", replace(operations, reviews=reviews))
     monkeypatch.setattr(
         recovery,
         "open_windows_directory",

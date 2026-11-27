@@ -111,29 +111,25 @@ def test_windows_crash_retirement_rechecks_history_before_and_after_delete(
         ),
     )
     operations = retirement._operations
-    configured = replace(
-        operations,
-        reviews=replace(
-            operations.reviews,
-            read_intent=lambda *_a: intent,
-            histories=replace(
-                operations.reviews.histories, inspect_native=lambda _p: (state["native"],)
-            ),
-        ),
+    monkeypatch.setattr(
+        type(operations.reviews.histories.intent_records), "read_under_guard", lambda *_: intent
+    )
+    monkeypatch.setattr(
+        type(operations.reviews.histories), "inspect_native", lambda *_: (state["native"],)
     )
     product = SimpleNamespace(assert_root_gc_authority_current=lambda: None)
-    configured.require_history(product, review, stage_present=True)  # type: ignore[arg-type]
+    operations.require_history(product, review, stage_present=True)  # type: ignore[arg-type]
     state["attempt"] = replace(attempt, payload_directory_identity=None)
-    configured.require_history(product, review, stage_present=False)  # type: ignore[arg-type]
+    operations.require_history(product, review, stage_present=False)  # type: ignore[arg-type]
     state["missing"] = ("orphan_lease_absent", "native_job_present")
     with pytest.raises(ValueError, match="history changed"):
-        configured.require_history(product, review, stage_present=False)  # type: ignore[arg-type]
+        operations.require_history(product, review, stage_present=False)  # type: ignore[arg-type]
     state["missing"] = ("orphan_lease_absent",)
     state["native"] = SimpleNamespace(
         **{**vars(native), "identity": {**identity, "specFingerprint": "2" * 64}}
     )
     with pytest.raises(ValueError, match="native identity changed"):
-        configured.require_history(product, review, stage_present=False)  # type: ignore[arg-type]
+        operations.require_history(product, review, stage_present=False)  # type: ignore[arg-type]
 
 
 def test_windows_crash_stage_retirement_resumes_after_root_delete(
@@ -260,6 +256,8 @@ def test_windows_crash_stage_retirement_resumes_after_root_delete(
         "windows_worker_stage_exists",
         lambda *_a: state["stage_present"],
     )
+    intents = retirement._operations.reviews.histories.intent_records
+    monkeypatch.setattr(type(intents), "read_under_guard", lambda *_: object())
     monkeypatch.setattr(
         retirement,
         "_operations",
@@ -269,7 +267,6 @@ def test_windows_crash_stage_retirement_resumes_after_root_delete(
                 histories=retirement._operations.reviews.histories,
                 inspection=lambda: SimpleNamespace(require_direct=lambda *_a, **_k: None),
                 review_crash_under_guard=lambda *_a, **_k: state["current"],
-                read_intent=lambda *_a: object(),
             ),
             remove_complete=delete_stage,
         ),

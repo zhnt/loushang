@@ -102,9 +102,9 @@ def test_completed_unlaunched_retirement_requires_exact_history(
     monkeypatch.setattr(
         type(retirement._operations.records), "read_root_intent", lambda *_: receipt
     )
-    operations = replace(
-        retirement._operations,
-        reviews=replace(retirement._operations.reviews, read_intent=lambda *_: intent),
+    operations = retirement._operations
+    monkeypatch.setattr(
+        type(operations.reviews.histories.intent_records), "read_under_guard", lambda *_: intent
     )
     monkeypatch.setattr(
         type(retirement._operations), "other_artifact", lambda *_: False
@@ -164,6 +164,8 @@ def test_unlaunched_retirement_replays_after_root_deletion(
         assert raw is None or len(raw) <= maximum_bytes
         return raw
 
+    intents = retirement._operations.reviews.histories.intent_records
+    monkeypatch.setattr(type(intents), "read_under_guard", lambda *_: intent)
     operations = replace(
         retirement._operations,
         records=replace(
@@ -171,8 +173,10 @@ def test_unlaunched_retirement_replays_after_root_deletion(
         ),
         reviews=replace(
             retirement._operations.reviews,
-            histories=SimpleNamespace(inspect_inventory_under_guard=lambda _product: (attempt,)),
-            read_intent=lambda *_: intent,
+            histories=SimpleNamespace(
+                inspect_inventory_under_guard=lambda _product: (attempt,),
+                intent_records=intents,
+            ),
         ),
         entry_product_id=None,
     )
@@ -191,9 +195,8 @@ def test_unlaunched_retirement_replays_after_root_deletion(
     assert removals == [True]
     assert rechecks == [True]
 
+    monkeypatch.setattr(type(intents), "read_under_guard", lambda *_: None)
     with pytest.raises(
         retirement.CodingWindowsWorkerUnlaunchedRetirementError, match="_intent_changed"
     ):
-        replace(
-            operations, reviews=replace(operations.reviews, read_intent=lambda *_: None)
-        ).retire(product, expected_review=review)
+        operations.retire(product, expected_review=review)

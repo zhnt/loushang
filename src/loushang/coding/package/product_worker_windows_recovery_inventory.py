@@ -7,13 +7,11 @@ delete a payload, release a Package lease, or admit a fresh Worker attempt.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 from typing import TYPE_CHECKING, Literal
 
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerHistoryJournals,
     WindowsWorkerRetirementProofs,
-    current_windows_worker_attempts_after_verified_retirements,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -43,15 +41,12 @@ from .product_worker_windows_activation_state_journal import (
     CodingWindowsWorkerActivationStateJournal,
 )
 from .product_worker_windows_launch_intent import (
+    _INTENT_RECORDS,
     CodingWindowsWorkerLaunchIntentV1,
-    _inspect_intents_under_gc_guard,
 )
 from .product_worker_windows_opt_in_journal import CodingWindowsWorkerOptInJournal
 from .product_worker_windows_payload_inventory import (
     inspect_coding_windows_product_worker_payload_attempts,
-)
-from .product_worker_windows_provisioning import (
-    inspect_coding_windows_product_worker_provisioning_attempts,
 )
 from .product_worker_windows_receipt_journal import CodingWindowsWorkerReceiptJournal
 from .product_worker_windows_supervisor_journal import (
@@ -161,14 +156,6 @@ def _load_retirement_proofs() -> WindowsWorkerRetirementProofs:
     )
 
 
-_current_after_verified_retirements_under_gc_guard = partial(
-    current_windows_worker_attempts_after_verified_retirements,
-    load_proofs=_load_retirement_proofs,
-    error_type=CodingWindowsWorkerRecoveryAdmissionError,
-    error_code="coding_worker_payload_recovery_required",
-)
-
-
 def _recovery_retirement_attempt_ids(
     product: WindowsLocalWheelProductSessionOwner,
 ) -> frozenset[str]:
@@ -220,20 +207,20 @@ _HISTORY_INVENTORY: WindowsProductWorkerHistoryJournals[
     retained_type=CodingProductWorkerRetainedAttemptV1,
     orphan_review_type=_orphan_review_type,
     product_id="coding",
-    attempt_type=CodingWindowsWorkerRecoveryAttemptV1,
+    admission=_RECOVERY_ADMISSION,
     snapshot_type=CodingWindowsWorkerOfflineRecoverySnapshotV1,
     reference_type=CodingWindowsWorkerAttemptReferenceV1,
     observation_type=CodingWindowsWorkerAttemptGcObservationV1,
     inspect_retirements=_recovery_retirement_attempt_ids,
     inspect_payloads=inspect_coding_windows_product_worker_payload_attempts,
-    inspect_intents=_inspect_intents_under_gc_guard,
-    inspect_native=inspect_coding_windows_product_worker_provisioning_attempts,
+    intent_records=_INTENT_RECORDS,
     observe_backup=observe_coding_worker_backup_references_under_gc_guard,
-    error_type=CodingWindowsWorkerRecoveryAdmissionError,
     error_prefix="coding_worker",
+    load_retirement_proofs=_load_retirement_proofs,
 )
 
 
+_current_after_verified_retirements_under_gc_guard = _HISTORY_INVENTORY.current_after_retirements
 inspect_coding_windows_product_worker_recovery_inventory = (
     _HISTORY_INVENTORY.inspect_inventory
 )

@@ -186,8 +186,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     },
     CODING_ROOT / "package/product_worker_windows_provisioning.py": {
         "loushang.harness.worker._native_profile_bridge",
-        "loushang.harness.worker.history._windows_recovery",
-        "loushang.harness.worker.payload._selected_payload",
         "loushang.harness.worker.contracts",
         "loushang.harness.worker.product_activation",
         "loushang.harness.worker._windows_provisioning_journal",

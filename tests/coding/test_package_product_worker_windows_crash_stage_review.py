@@ -160,14 +160,12 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
         lambda _r, *, repaired_lease: repaired_lease,
     )
     operations = retirement._operations
-    reviews = replace(
-        operations.reviews,
-        read_intent=lambda *_a: intent,
-        histories=replace(
-            operations.reviews.histories, inspect_native=lambda _p: (state["native"],)
-        ),
+    monkeypatch.setattr(
+        type(operations.reviews.histories.intent_records), "read_under_guard", lambda *_: intent
     )
-    monkeypatch.setattr(retirement, "_operations", replace(operations, reviews=reviews))
+    monkeypatch.setattr(
+        type(operations.reviews.histories), "inspect_native", lambda *_: (state["native"],)
+    )
     monkeypatch.setattr(
         recovery_owner,
         "_rebuild_windows_lpac_cleanup_spec",

@@ -8,6 +8,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from loushang.coding.package.product_worker_windows_provisioning_journal import (
+    WindowsWorkerProvisioningAttemptV1,
+)
 
 from loushang.coding.package.product_worker_activation_history import (
     CodingProductWorkerRetainedAttemptV1,
@@ -19,9 +22,6 @@ from loushang.coding.package.product_worker_windows_cleanup_evidence import (
 )
 from loushang.coding.package.product_worker_windows_orphan_review import (
     CodingWindowsWorkerOrphanRuntimeReviewV1,
-)
-from loushang.coding.package.product_worker_windows_provisioning_journal import (
-    WindowsWorkerProvisioningAttemptV1,
 )
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
@@ -213,11 +213,13 @@ def test_windows_c5_cleanup_read_preserves_registry_orphan_lease(
         ),
     )
     monkeypatch.setattr(
+        type(authority._cleanup_histories), "inspect_native", lambda *_: (review.native,)
+    )
+    monkeypatch.setattr(
         CodingWindowsWorkerCleanupEvidenceAuthority,
         "_cleanup_histories",
         replace(
             authority._cleanup_histories,
-            inspect_native=lambda product: (review.native,),
             activation=lambda product: SimpleNamespace(
                 retained_attempts_read_only=lambda: (review.activation,)
             ),

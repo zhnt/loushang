@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import Generic, Protocol, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, Protocol, Self, TypeVar, cast
 from weakref import WeakKeyDictionary
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
@@ -53,7 +53,6 @@ from loushang.harness.worker._native_profile_bridge import (
     _WindowsLpacProductWorkerProfilePlan,
 )
 from loushang.harness.worker._windows_provisioning_journal import (
-    WindowsWorkerProvisioningAttemptV1,
     WindowsWorkerProvisioningStateJournal,
 )
 from loushang.harness.worker.contracts import (
@@ -65,14 +64,9 @@ from loushang.harness.worker.history._receipts import _ReceiptRecordMethods
 from loushang.harness.worker.history._windows_launch_intent_base import (
     WindowsLaunchIntentMethods,
 )
-from loushang.harness.worker.history._windows_product_journals import (
-    WindowsSupervisorJournal,
-)
 from loushang.harness.worker.history._windows_recovery import (
     WINDOWS_STAGE_RETIREMENT_RECEIPT_MAX_BYTES,
-    WindowsRecoveryAdmission,
     WindowsRecoveryAttemptV1,
-    project_windows_recovery_attempts,
 )
 from loushang.harness.worker.history._windows_sources import (
     WINDOWS_WORKER_BASE_FILES,
@@ -91,7 +85,6 @@ from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsPartialStageReviewMethods,
     _WindowsReservedStageReviewMethods,
 )
-from loushang.harness.worker.journal import WorkerAttemptRecordV1
 from loushang.harness.worker.payload._selected_payload import (
     _PendingPayload,
     require_current_pending_launch,
@@ -126,6 +119,9 @@ from .product_worker_candidate import (
     ProductWorkerSelectedPayloadFacts,
     verify_product_selected_worker_candidate,
 )
+
+if TYPE_CHECKING:
+    from ._windows_worker_recovery import WindowsProductWorkerHistoryJournals
 
 _PersistedCheckpointT = TypeVar("_PersistedCheckpointT")
 _PersistedBasesT = TypeVar("_PersistedBasesT")
@@ -417,13 +413,16 @@ def _matches_receipt_launch(
     )
 
 
+_LaunchIntentT = TypeVar("_LaunchIntentT", bound=WindowsLaunchIntentMethods, covariant=True)
+
+
 @dataclass(frozen=True, slots=True)
-class WindowsProductWorkerIntentRecords(Generic[IntentT]):
+class WindowsProductWorkerIntentRecords(Generic[_LaunchIntentT]):
     """Publish and read the exact launch intent using the current Product root."""
 
     _product_id: str
     _io: WindowsPrivateReceiptIO
-    _record_type: type[IntentT]
+    record_type: type[_LaunchIntentT]
     _maximum_bytes: int
     _maximum_attempts: int
     _error_type: type[RuntimeError]
@@ -450,7 +449,7 @@ class WindowsProductWorkerIntentRecords(Generic[IntentT]):
 
     def read(
         self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
-    ) -> IntentT | None:
+    ) -> _LaunchIntentT | None:
         self._require_product(product)
         self._require_attempt(attempt_id)
         with product.gc_gate.read_guard():
@@ -462,7 +461,7 @@ class WindowsProductWorkerIntentRecords(Generic[IntentT]):
         attempt_id: str,
         *,
         allow_unpublished_stage: bool = False,
-    ) -> IntentT | None:
+    ) -> _LaunchIntentT | None:
         product.assert_root_gc_authority_current()
         with product.epoch_runtime.borrow_product_state_root_descriptor():
             raw = self._io.read_private_receipt(
@@ -475,7 +474,7 @@ class WindowsProductWorkerIntentRecords(Generic[IntentT]):
             if raw is None
             else decode_windows_worker_attempt_record(
                 raw,
-                self._record_type,
+                self.record_type,
                 attempt_id,
                 invalid_error=lambda: self._failure("invalid"),
             )
@@ -485,14 +484,14 @@ class WindowsProductWorkerIntentRecords(Generic[IntentT]):
 
     def inspect(
         self, product: WindowsLocalWheelProductSessionOwner
-    ) -> tuple[IntentT, ...]:
+    ) -> tuple[_LaunchIntentT, ...]:
         self._require_product(product)
         with product.gc_gate.read_guard():
             return self.inspect_under_guard(product)
 
     def inspect_under_guard(
         self, product: WindowsLocalWheelProductSessionOwner
-    ) -> tuple[IntentT, ...]:
+    ) -> tuple[_LaunchIntentT, ...]:
         product.assert_root_gc_authority_current()
         with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
             names = windows_listdir_at(root)
@@ -531,7 +530,7 @@ class WindowsProductWorkerIntentRecords(Generic[IntentT]):
         payload_program: WindowsProductWorkerPayload[
             _WindowsPayloadT, _WindowsPendingT, _PayloadAttemptT
         ],
-    ) -> IntentT:
+    ) -> _LaunchIntentT:
         self._require_product(product)
         if (
             type(receipt_owner) is not payload_program.receipt_owner_type
@@ -552,7 +551,7 @@ class WindowsProductWorkerIntentRecords(Generic[IntentT]):
             )
         ):
             raise self._failure("binding_mismatch")
-        intent = cast(Callable[..., IntentT], self._record_type)(
+        intent = cast(Callable[..., _LaunchIntentT], self.record_type)(
             attempt_id=payload_lease.attempt_id,
             stage_identity=payload_lease.stage_identity,
             receipt_fingerprint=receipt.fingerprint,
@@ -621,24 +620,13 @@ class WindowsProductWorkerProvisioningAccess:
     _worker_request: ManagedWorkerLaunchRequestV1
     _journal: WindowsWorkerProvisioningStateJournal
 
-    _product_id: str
+    _histories: WindowsProductWorkerHistoryJournals[Any, Any, Any, Any, Any]
     _provisioning_journal_type: type[WindowsWorkerProvisioningStateJournal]
     _selected: PackageProductSelectedPluginManifestV1
 
     @staticmethod
     def _session_scope_id(session_id: str) -> str:
         raise NotImplementedError("the Product session scope Profile is required")
-
-    _read_launch_intent: Callable[
-        [WindowsLocalWheelProductSessionOwner, str], WindowsLaunchIntentMethods | None
-    ]
-
-    def _recovery_payload(
-        self,
-    ) -> WindowsProductWorkerPayload[
-        WindowsWorkerLaunchPayload, _PendingPayload, WindowsRecoveryAttemptV1
-    ]:
-        raise NotImplementedError("the existing Product recovery owner is required")
 
     def __init__(
         self,
@@ -661,7 +649,7 @@ class WindowsProductWorkerProvisioningAccess:
             raise ValueError("Windows Worker Product selection is invalid")
         if (
             type(runtime) is not PackageProductRuntimeBindingV1
-            or runtime.product_id != self._product_id
+            or runtime.product_id != self._histories.product_id
             or (not runtime.lifecycle.active)
             or (runtime.session_id != receipt.policy.session_id)
             or (runtime.product_runtime_id != receipt.policy.product_runtime_id)
@@ -717,13 +705,13 @@ class WindowsProductWorkerProvisioningAccess:
             type(receipt) is not ProductWorkerActivationReceiptV1
             or type(worker_request) is not ManagedWorkerLaunchRequestV1
             or type(plan) is not _WindowsLpacProductWorkerProfilePlan
-            or product.policy.product_id != self._product_id
+            or product.policy.product_id != self._histories.product_id
             or len(candidate) != 1
             or candidate[0].source_identity
             != selected.snapshot.package_revision.package_source_identity
             or candidate[0].artifact_digest
             != selected.snapshot.root_ref.artifact_digest
-            or receipt.policy.product_id != self._product_id
+            or receipt.policy.product_id != self._histories.product_id
             or not receipt.policy.enabled
             or receipt.policy.product_scope_id != session_scope_id
             or receipt.policy.native_profile_id != _WINDOWS_LPAC_PROFILE_ID
@@ -776,7 +764,7 @@ class WindowsProductWorkerProvisioningAccess:
         receipt: ProductWorkerActivationReceiptV1,
         worker_request: ManagedWorkerLaunchRequestV1,
     ) -> None:
-        intent = self._read_launch_intent(product, worker_request.identity.attempt_id)
+        intent = self._histories.intent_records.read_under_guard(product, worker_request.identity.attempt_id)
         if (
             intent is None
             or intent.receipt_fingerprint != receipt.fingerprint
@@ -818,14 +806,14 @@ class WindowsProductWorkerProvisioningAccess:
                     "settled",
                 }:
                     raise ValueError("Windows Worker stale write is not native cleanup")
-                recovery = self._recovery_payload()
-                inventory = recovery.inspect_inventory(self._product)
-                inventory = recovery.current_attempts(
+                histories = self._histories
+                inventory = histories.inspect_inventory_under_guard(self._product)
+                inventory = histories.current_after_retirements(
                     self._product,
                     inventory,
                     attempt_id=self._worker_request.identity.attempt_id,
                 )
-                recovery.admission.require_native_release(
+                histories.admission.require_native_release(
                     inventory,
                     attempt_id=self._worker_request.identity.attempt_id,
                     payload_directory_identity=(
@@ -882,11 +870,6 @@ class WindowsProductWorkerProvisioningAccess:
         self._product.assert_session_runtime_current(self._runtime)
 
 
-class _AttemptFact(Protocol):
-    @property
-    def attempt_id(self) -> str: ...
-
-
 _InventoryT_co = TypeVar("_InventoryT_co", covariant=True)
 
 
@@ -894,7 +877,6 @@ class _WindowsInventoryReader(Protocol[_InventoryT_co]):
     def __call__(
         self, state_root: Path, /, *, directory_fd: int
     ) -> tuple[_InventoryT_co, ...]: ...
-_RecoveryT = TypeVar("_RecoveryT", bound=WindowsRecoveryAttemptV1)
 _ReceiptT = TypeVar("_ReceiptT", bound=_ReceiptRecordMethods)
 _ReceiptCo = TypeVar("_ReceiptCo", bound=_ReceiptRecordMethods, covariant=True)
 _ReviewT = TypeVar("_ReviewT")
@@ -924,51 +906,6 @@ def read_windows_product_worker_attempts(
         raise OSError(unavailable)
     with WindowsProductWorkerHistoryAccess(product).decision_root() as root:
         return inspect_attempts(product.state_root, directory_fd=root)
-
-
-def inspect_windows_product_worker_recovery_inventory(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    inspect_retirements: Callable[
-        [WindowsLocalWheelProductSessionOwner], frozenset[str]
-    ],
-    inspect_payloads: Callable[
-        [WindowsLocalWheelProductSessionOwner], tuple[_AttemptFact, ...]
-    ],
-    inspect_intents: Callable[
-        [WindowsLocalWheelProductSessionOwner], tuple[_AttemptFact, ...]
-    ],
-    inspect_native: Callable[
-        [WindowsLocalWheelProductSessionOwner],
-        tuple[WindowsWorkerProvisioningAttemptV1, ...],
-    ],
-    inspect_supervisor: Callable[
-        [WindowsLocalWheelProductSessionOwner], tuple[WorkerAttemptRecordV1, ...]
-    ],
-    record_type: type[_RecoveryT],
-    native_attempts: tuple[WindowsWorkerProvisioningAttemptV1, ...] | None = None,
-) -> tuple[_RecoveryT, ...]:
-    """Acquire original owners in order; supplied empty native facts skip IO."""
-    product.assert_root_gc_authority_current()
-    retirement_attempts = inspect_retirements(product)
-    payloads = {item.attempt_id: item for item in inspect_payloads(product)}
-    intents = {item.attempt_id: item for item in inspect_intents(product)}
-    native_source = (
-        inspect_native(product) if native_attempts is None else native_attempts
-    )
-    native = {item.attempt_id: item for item in native_source}
-    supervisor_records = inspect_supervisor(product)
-    supervisor = {item.attempt_id: item for item in supervisor_records}
-    attempts = project_windows_recovery_attempts(
-        payloads,
-        intents,
-        native,
-        supervisor,
-        retirement_attempts,
-        record_type=record_type,
-    )
-    product.assert_root_gc_authority_current()
-    return tuple(attempts)
 
 
 def require_windows_worker_retirement_root(
@@ -1593,15 +1530,8 @@ class WindowsProductWorkerPayload(
     receipt_owner_type: type[object]
     lease_type: Callable[..., _WindowsPayloadT]
     pending_type: type[_WindowsPendingT]
-    inspect_inventory: Callable[
-        [WindowsLocalWheelProductSessionOwner], tuple[_PayloadAttemptT, ...]
-    ]
-    current_attempts: Callable[..., tuple[_PayloadAttemptT, ...]]
+    histories: WindowsProductWorkerHistoryJournals[_PayloadAttemptT, Any, Any, Any, Any]
     inspect_payload: Callable[..., tuple[_PayloadStageName, ...]]
-    supervisor_journal: Callable[
-        [WindowsLocalWheelProductSessionOwner], WindowsSupervisorJournal
-    ]
-    admission: WindowsRecoveryAdmission[_PayloadAttemptT]
     limits: Callable[[], tuple[int, int]]
     marker_name: str
     error_type: type[RuntimeError]
@@ -1620,8 +1550,7 @@ class WindowsProductWorkerPayload(
             os.name != "nt"
             or type(receipt_owner) is not self.receipt_owner_type
             or type(receipt) is not ProductWorkerActivationReceiptV1
-            or type(attempt_id) is not str
-            or re.fullmatch(r"[0-9a-f]{32}\Z", attempt_id) is None
+            or not is_attempt_id(attempt_id)
         ):
             raise ValueError(message)
 
@@ -1657,7 +1586,7 @@ class WindowsProductWorkerPayload(
             if any(
                 (
                     item.attempt_id == attempt_id
-                    for item in self.inspect_inventory(product)
+                    for item in self.histories.inspect_inventory_under_guard(product)
                 )
             ):
                 raise self.error_type(self.error_prefix + "_attempt_reused")
@@ -1668,7 +1597,7 @@ class WindowsProductWorkerPayload(
                 supervisor_epoch=1,
                 session_nonce=secrets.token_hex(32),
             )
-            journal = self.supervisor_journal(product)
+            journal = self.histories.supervisor(product)
             if journal.status(attempt_id) is not None:
                 raise self.error_type(self.error_prefix + "_attempt_reused")
             epoch = journal.next_supervisor_epoch(identity)
@@ -1719,7 +1648,7 @@ class WindowsProductWorkerPayload(
                 or self.marker_name in parts
             ):
                 raise self.error_type(self.error_prefix + "_entrypoint_invalid")
-            retained = self.inspect_inventory(product)
+            retained = self.histories.inspect_inventory_under_guard(product)
             previous = next(
                 (item for item in retained if item.attempt_id == attempt_id), None
             )
@@ -1830,12 +1759,12 @@ class WindowsProductWorkerPayload(
                 product.assert_root_gc_authority_current()
                 if initial != (bound_request is None):
                     raise self.error_type(self.error_prefix + "_binding_mismatch")
-                inventory = self.inspect_inventory(product)
+                inventory = self.histories.inspect_inventory_under_guard(product)
                 try:
-                    inventory = self.current_attempts(
+                    inventory = self.histories.current_after_retirements(
                         product, inventory, attempt_id=payload_lease.attempt_id
                     )
-                    self.admission.require_current(
+                    self.histories.admission.require_current(
                         inventory,
                         attempt_id=payload_lease.attempt_id,
                         payload_directory_identity=payload_lease.stage_identity,
@@ -1848,7 +1777,7 @@ class WindowsProductWorkerPayload(
                         if bound_request is None
                         else bound_request.identity.fingerprint,
                     )
-                except self.admission.error_type as exc:
+                except self.histories.admission.error_type as exc:
                     raise self.error_type(cast(_CodedPayloadError, exc).code) from exc
                 selected, owner_id = receipt_owner.current_payload_and_worker_owner_id(
                     receipt
@@ -1881,7 +1810,7 @@ class WindowsProductWorkerPayload(
                     owner_id=payload_lease.owner_id,
                     attempt_id=payload_lease.attempt_id,
                     supervisor_epoch=supervisor_epoch,
-                    supervisor=partial(self.supervisor_journal, product),
+                    supervisor=partial(self.histories.supervisor, product),
                     error_type=self.error_type,
                     error_prefix=self.error_prefix,
                 )

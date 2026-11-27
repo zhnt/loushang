@@ -102,12 +102,10 @@ __all__ = [
 _INTENT_RECORDS = WindowsProductWorkerIntentRecords(
     _product_id="coding",
     _io=_receipt_io,
-    _record_type=CodingWindowsWorkerLaunchIntentV1,
+    record_type=CodingWindowsWorkerLaunchIntentV1,
     _maximum_bytes=_MAX_BYTES,
     _maximum_attempts=1024,
     _error_type=CodingWindowsWorkerLaunchIntentError,
     _error_prefix="coding_worker_launch_intent",
     _write_maximum_bytes=_MAX_RECEIPT_BYTES,
 )
-_inspect_intents_under_gc_guard = _INTENT_RECORDS.inspect_under_guard
-_read_intent_under_gc_guard = _INTENT_RECORDS.read_under_guard

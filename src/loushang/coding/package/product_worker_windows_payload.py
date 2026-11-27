@@ -40,13 +40,8 @@ from .product_worker_windows_payload_inventory import (
 )
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from .product_worker_windows_recovery_inventory import (
-    _RECOVERY_ADMISSION,
+    _HISTORY_INVENTORY,
     CodingWindowsWorkerRecoveryAttemptV1,
-    _current_after_verified_retirements_under_gc_guard,
-    _inspect_windows_worker_recovery_inventory_under_gc_guard,
-)
-from .product_worker_windows_supervisor_journal import (
-    open_coding_windows_product_worker_supervisor_journal,
 )
 
 _MAX_PAYLOAD_BYTES = 16 * 1024 * 1024
@@ -107,11 +102,8 @@ _PAYLOAD_PROGRAM: WindowsProductWorkerPayload[
     receipt_owner_type=CodingWindowsWorkerProductReceiptOwner,
     lease_type=CodingWindowsWorkerPayloadLeaseV1,
     pending_type=CodingWindowsProductWorkerPendingLaunchV1,
-    inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
-    current_attempts=_current_after_verified_retirements_under_gc_guard,
+    histories=_HISTORY_INVENTORY,
     inspect_payload=inspect_windows_worker_payload_stages,
-    supervisor_journal=open_coding_windows_product_worker_supervisor_journal,
-    admission=_RECOVERY_ADMISSION,
     limits=_payload_limits,
     marker_name=_MARKER,
     error_type=CodingWindowsWorkerPayloadMaterializationError,

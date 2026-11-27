@@ -62,10 +62,12 @@ from loushang.harness.worker.history._windows_product_journals import (
 )
 from loushang.harness.worker.history._windows_recovery import (
     WindowsLiveCleanupReview,
+    WindowsRecoveryAdmission,
     WindowsRecoveryAttemptV1,
     WindowsWorkerCleanupEvidence,
     _valid_crash_effect_history,
     _WindowsOrphanRuntimeReviewMethods,
+    project_windows_recovery_attempts,
     project_windows_worker_attempt_references,
     require_windows_worker_c5_gc_history,
 )
@@ -79,7 +81,6 @@ from loushang.harness.worker.history._windows_recovery import (
     windows_worker_crash_settled_history_matches as _crash_settled_history_matches,
 )
 from loushang.harness.worker.history._windows_semantic_contracts import (
-    _LaunchIntentFacts,
     _RecoveryFacts,
     find_unique_worker_attempt,
     launch_matches_intent,
@@ -123,16 +124,16 @@ from ._worker_product_authority import (
 )
 from ._worker_windows_attempt import (
     CapturedWindowsWorkerStage,
-    _AttemptFact,
+    WindowsProductWorkerIntentRecords,
     _ReceiptJournalFactory,
     _ReceiptJournalReader,
     capture_windows_product_worker_partial_stage,
     capture_windows_product_worker_reserved_stage,
     capture_windows_product_worker_stage,
     captured_stage_review_fields,
-    inspect_windows_product_worker_recovery_inventory,
     is_attempt_id,
     is_windows_product,
+    read_windows_product_worker_attempts,
     require_windows_worker_retirement_root,
     settle_windows_product_worker_native_cleanup,
     windows_product_worker_offline_write,
@@ -185,6 +186,11 @@ _ObservationT = TypeVar("_ObservationT")
 _OrphanReviewT = TypeVar("_OrphanReviewT", bound=_WindowsOrphanRuntimeReviewMethods)
 
 
+class _AttemptFact(Protocol):
+    @property
+    def attempt_id(self) -> str: ...
+
+
 @dataclass(frozen=True, slots=True)
 class WindowsProductWorkerHistoryJournals(
     Generic[_AttemptT, _SnapshotT, _ReferenceFactT, _ObservationT, _OrphanReviewT]
@@ -201,7 +207,7 @@ class WindowsProductWorkerHistoryJournals(
     orphan_review_type: Callable[[], type[_OrphanReviewT]]
 
     product_id: str
-    attempt_type: type[_AttemptT]
+    admission: WindowsRecoveryAdmission[_AttemptT]
     snapshot_type: Callable[..., _SnapshotT]
     reference_type: Callable[..., _ReferenceFactT]
     observation_type: Callable[..., _ObservationT]
@@ -211,16 +217,10 @@ class WindowsProductWorkerHistoryJournals(
     inspect_payloads: Callable[
         [WindowsLocalWheelProductSessionOwner], tuple[_AttemptFact, ...]
     ]
-    inspect_intents: Callable[
-        [WindowsLocalWheelProductSessionOwner], tuple[_LaunchIntentFacts, ...]
-    ]
-    inspect_native: Callable[
-        [WindowsLocalWheelProductSessionOwner],
-        tuple[WindowsWorkerProvisioningAttemptV1, ...],
-    ]
+    intent_records: WindowsProductWorkerIntentRecords[WindowsLaunchIntentMethods]
     observe_backup: ObserveWindowsWorkerBackup
-    error_type: type[RuntimeError]
     error_prefix: str
+    load_retirement_proofs: Callable[[], WindowsWorkerRetirementProofs]
 
     def _require_product(
         self,
@@ -383,15 +383,67 @@ class WindowsProductWorkerHistoryJournals(
             "Windows Worker recovery inventory requires a Product owner",
             check_product=False,
         )
-        return inspect_windows_product_worker_recovery_inventory(
+        product.assert_root_gc_authority_current()
+        retirement_attempts = self.inspect_retirements(product)
+        payloads = {item.attempt_id: item for item in self.inspect_payloads(product)}
+        intents = {item.attempt_id: item for item in self.intent_records.inspect_under_guard(product)}
+        native_source = self.inspect_native(product) if native_attempts is None else native_attempts
+        attempts = project_windows_recovery_attempts(
+            payloads,
+            intents,
+            {item.attempt_id: item for item in native_source},
+            {item.attempt_id: item for item in self._inspect_supervisor(product)},
+            retirement_attempts,
+            record_type=self.admission.attempt_type,
+        )
+        product.assert_root_gc_authority_current()
+        return attempts
+
+    def current_after_retirements(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        inventory: tuple[_AttemptT, ...],
+        *,
+        attempt_id: str | None,
+    ) -> tuple[_AttemptT, ...]:
+        """Verify completed retirements before treating an attempt as historical."""
+        product.assert_root_gc_authority_current()
+        proofs = self.load_retirement_proofs()
+        current: list[_AttemptT] = []
+        for attempt in inventory:
+            if attempt.attempt_id == attempt_id:
+                current.append(attempt)
+                continue
+            try:
+                if (
+                    attempt.launch_request_fingerprint is None
+                    and attempt.native_phase is None
+                    and attempt.supervisor_phase is None
+                ):
+                    proofs.partial(product, attempt)
+                elif (
+                    attempt.native_phase == "settled"
+                    and attempt.supervisor_phase in {None, "process_settled"}
+                    and _valid_crash_effect_history(attempt, settled=True)
+                ):
+                    proofs.crash(product, attempt)
+                elif attempt.native_phase == "settled" and attempt.supervisor_phase is None:
+                    proofs.unlaunched(product, attempt)
+                else:
+                    proofs.complete(product, attempt)
+            except (OSError, RuntimeError, ValueError) as exc:
+                raise self.admission.error_type(self.admission.required_code) from exc
+        product.assert_root_gc_authority_current()
+        return tuple(current)
+
+    def inspect_native(
+        self, product: WindowsLocalWheelProductSessionOwner
+    ) -> tuple[WindowsWorkerProvisioningAttemptV1, ...]:
+        return read_windows_product_worker_attempts(
             product,
-            inspect_retirements=self.inspect_retirements,
-            inspect_payloads=self.inspect_payloads,
-            inspect_intents=self.inspect_intents,
-            inspect_native=self.inspect_native,
-            inspect_supervisor=self._inspect_supervisor,
-            record_type=self.attempt_type,
-            native_attempts=native_attempts,
+            product_id=self.product_id,
+            unavailable="Windows Worker Product recovery inventory is unavailable",
+            inspect_attempts=inspect_windows_worker_provisioning_attempts,
         )
 
     def _inspect_supervisor(
@@ -426,7 +478,7 @@ class WindowsProductWorkerHistoryJournals(
             receipts,
             reference_type=self.reference_type,
             product_id=self.product_id,
-            error_type=self.error_type,
+            error_type=self.admission.error_type,
             error_prefix=self.error_prefix + "_attempt_reference_",
         )
         product.assert_root_gc_authority_current()
@@ -468,7 +520,7 @@ class WindowsProductWorkerHistoryJournals(
         )
         with windows_fenced_runtime_quiescence(
             product.epoch_runtime,
-            active_error=self.error_type,
+            active_error=self.admission.error_type,
             active_message=self.error_prefix + "_offline_recovery_runtime_active",
         ) as (registry, quiescence):
             with product.gc_gate.read_snapshot_guard() as gc_snapshot:
@@ -491,7 +543,7 @@ class WindowsProductWorkerHistoryJournals(
         product.assert_root_gc_authority_current()
         native_provisioning_attempts = self.inspect_native(product)
         attempts = self.inspect_inventory_under_guard(product, native_attempts=native_provisioning_attempts)
-        launch_intents = self.inspect_intents(product)
+        launch_intents = self.intent_records.inspect_under_guard(product)
         with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
             opt_in_decisions = self.opt_in_journal(product).history_read_only(directory_fd=root)
             receipt_records = self.receipt_journal(product).records(directory_fd=root)
@@ -551,33 +603,10 @@ def find_windows_product_worker_attempt_under_guard(
     )
 
 
-_AttemptT_co = TypeVar("_AttemptT_co", bound=WindowsRecoveryAttemptV1, covariant=True)
-
-
-class ReadWindowsRecoveryInventory(Protocol[_AttemptT_co]):
-    def __call__(
-        self,
-        product: WindowsLocalWheelProductSessionOwner,
-        *,
-        native_attempts: tuple[WindowsWorkerProvisioningAttemptV1, ...] | None = None,
-    ) -> tuple[_AttemptT_co, ...]: ...
-
-
-class _CurrentWindowsAttempts(Protocol[_AttemptT]):
-    def __call__(
-        self,
-        product: WindowsLocalWheelProductSessionOwner,
-        inventory: tuple[_AttemptT, ...],
-        *,
-        attempt_id: str | None,
-    ) -> tuple[_AttemptT, ...]: ...
-
-
 class WindowsProductWorkerGcHistoryAuthority:
     """Prove Windows Product Worker settlement under the caller's read locks."""
 
     _journals: WindowsProductWorkerHistoryJournals
-    _current_attempts: _CurrentWindowsAttempts
     _invalid_product: str
 
     def __init__(self, product: WindowsLocalWheelProductSessionOwner) -> None:
@@ -626,7 +655,7 @@ class WindowsProductWorkerGcHistoryAuthority:
                 raise ValueError("Windows Worker history preparation remains staged")
 
             inventory = journals.inspect_inventory_under_guard(product)
-            if self._current_attempts(product, inventory, attempt_id=None):
+            if journals.current_after_retirements(product, inventory, attempt_id=None):
                 raise ValueError("Windows Worker GC attempt is unsettled")
 
             receipts = journals.receipt_journal(product).records(directory_fd=root)
@@ -683,46 +712,6 @@ class WindowsWorkerRetirementProofs(NamedTuple):
     complete: _RequireCompleted
 
 
-def current_windows_worker_attempts_after_verified_retirements(
-    product: WindowsLocalWheelProductSessionOwner,
-    inventory: tuple[_AttemptT, ...],
-    *,
-    attempt_id: str | None,
-    load_proofs: Callable[[], WindowsWorkerRetirementProofs],
-    error_type: type[RuntimeError],
-    error_code: str,
-) -> tuple[_AttemptT, ...]:
-    """Verify completed retirements before treating an attempt as historical."""
-    product.assert_root_gc_authority_current()
-    proofs = load_proofs()
-    current: list[_AttemptT] = []
-    for attempt in inventory:
-        if attempt.attempt_id == attempt_id:
-            current.append(attempt)
-            continue
-        try:
-            if (
-                attempt.launch_request_fingerprint is None
-                and attempt.native_phase is None
-                and attempt.supervisor_phase is None
-            ):
-                proofs.partial(product, attempt)
-            elif (
-                attempt.native_phase == "settled"
-                and attempt.supervisor_phase in {None, "process_settled"}
-                and _valid_crash_effect_history(attempt, settled=True)
-            ):
-                proofs.crash(product, attempt)
-            elif attempt.native_phase == "settled" and attempt.supervisor_phase is None:
-                proofs.unlaunched(product, attempt)
-            else:
-                proofs.complete(product, attempt)
-        except (OSError, RuntimeError, ValueError) as exc:
-            raise error_type(error_code) from exc
-    product.assert_root_gc_authority_current()
-    return tuple(current)
-
-
 _FullReviewT = TypeVar(
     "_FullReviewT", bound=_WindowsCompleteStageReviewMethods, covariant=True
 )
@@ -759,16 +748,12 @@ class WindowsProductWorkerStageReviews(Generic[_FullReviewT]):
     """Review the same retained stage through the Product's read-only history."""
 
     histories: WindowsProductWorkerHistoryJournals
-    read_intent: Callable[
-        [WindowsLocalWheelProductSessionOwner, str], WindowsLaunchIntentMethods | None
-    ]
-    intent_type: type[WindowsLaunchIntentMethods]
     complete_type: type[_FullReviewT]
     complete_error_prefix: str
 
     def inspection(self) -> WindowsStageInspection:
         return WindowsStageInspection(
-            self.intent_type,
+            self.histories.intent_records.record_type,
             self.complete_type._record_error,
             self.complete_error_prefix,
             self.complete_type._payload_maximum(),
@@ -898,7 +883,7 @@ class WindowsProductWorkerStageReviews(Generic[_FullReviewT]):
             or attempt.payload_directory_identity is None
         ):
             raise record_type._record_error(error_prefix + "_settlement_unverified")
-        intent = self.read_intent(product, attempt_id)
+        intent = self.histories.intent_records.read_under_guard(product, attempt_id)
         if intent is None:
             raise record_type._record_error(error_prefix + "_intent_missing")
         captured = self.capture_complete(
@@ -974,7 +959,7 @@ class WindowsProductWorkerStageReviews(Generic[_FullReviewT]):
         role = "unlaunched" if settled else "reserved"
         history_error = f"{self.histories.error_prefix}_{role}_history_unverified"
         attempt = find_windows_product_worker_attempt_under_guard(self.histories, product, attempt_id)
-        intent = self.read_intent(product, attempt_id)
+        intent = self.histories.intent_records.read_under_guard(product, attempt_id)
         if (
             attempt is None
             or intent is None
@@ -1016,7 +1001,7 @@ class WindowsProductWorkerStageReviews(Generic[_FullReviewT]):
         repair_record = _require_repair_record(
             quiescence, runtime_id=receipt.receipt.policy.product_runtime_id
         )
-        intent = self.read_intent(product, attempt_id)
+        intent = self.histories.intent_records.read_under_guard(product, attempt_id)
         if intent is None or not launch_matches_intent(attempt, intent):
             raise ValueError("Windows Worker crash stage launch intent changed")
         native = native_attempts_for(self.histories.inspect_native(product), attempt_id)
@@ -1507,7 +1492,7 @@ class WindowsProductWorkerCrashRecovery:
             attempt = current.attempt
             assert attempt is not None
             assert attempt.native_job_name is not None
-            intent = self.stage_retirement.reviews.read_intent(product, attempt_id)
+            intent = self.histories.intent_records.read_under_guard(product, attempt_id)
             if (
                 intent is None
                 or intent.identity_fingerprint
@@ -1890,7 +1875,7 @@ def settle_windows_product_worker_reserved_no_effect(
         )
         if current_review != expected_review:
             raise error_type(error_prefix + "_review_stale")
-        intent = reviews.read_intent(product, expected_review.attempt_id)
+        intent = reviews.histories.intent_records.read_under_guard(product, expected_review.attempt_id)
         if intent is None or intent.fingerprint != expected_review.intent_fingerprint:
             raise error_type(error_prefix + "_intent_changed")
         with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
