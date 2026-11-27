@@ -9,6 +9,7 @@ from pathlib import Path
 
 from loushang.harness.package_product._linux_worker_native_release import (
     _InstalledLinuxWorkerReleaseReader,
+    _LinuxReleaseRootReadBinding,
     _LinuxWorkerNativeReleaseCustody,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -92,25 +93,15 @@ def read_coding_product_native_release_receipt(
     return _product_native_release_custody().read_receipt(target, product_owner)
 
 
-class CodingLinuxInstalledWorkerReleaseReader:
+class CodingLinuxInstalledWorkerReleaseReader(_LinuxReleaseRootReadBinding):
     """Reopen exact Wheel RECORD and native bytes under a private Product root."""
 
     def __init__(
         self, *, installation_root: Path, gc_gate: PluginPackageGcReservationJournal
     ) -> None:
-        if (
-            not isinstance(installation_root, Path)
-            or not installation_root.is_absolute()
-        ):
-            raise ValueError("Worker native installation root must be absolute")
-        if not isinstance(gc_gate, PluginPackageGcReservationJournal):
-            raise TypeError("Worker native installation requires a Product GC gate")
+        self._require_local_root(installation_root, gc_gate, label="Worker native installation")
         self._root = installation_root
         self._gc_gate = gc_gate
-
-    @property
-    def gc_gate(self) -> PluginPackageGcReservationJournal:
-        return self._gc_gate
 
     def current_closure(self) -> CodingWorkerNativeClosureV1:
         return _release_verifier().installed_closure(

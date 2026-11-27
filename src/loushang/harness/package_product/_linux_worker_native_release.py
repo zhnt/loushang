@@ -26,6 +26,7 @@ from loushang.harness.journal._io_loops import write_all
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
+from loushang.harness.resources.packages._file_consumption import closing_descriptor
 from loushang.harness.resources.packages.plugin_lifecycle.posix_materialization import (
     _rename_directory_noreplace,
 )
@@ -38,7 +39,9 @@ from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
 )
 from loushang.harness.worker._linux_native_release import (
     _PACKAGE,
+    _hold_linux_release_root,
     _LinuxNativeReleaseVerifier,
+    _require_private_linux_release_root,
 )
 from loushang.harness.worker.history._native_approval import (
     RootedNativeApprovalRecords,
@@ -312,14 +315,11 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
                     f"{self.product_label} Product Worker candidate owner is required"
                 )
             parent = product_owner.state_root
-            parent_fd = os.open(
-                parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
-            )
-            try:
-                self._require_private_root(parent_fd)
+            with _hold_linux_release_root(parent) as parent_fd:
+                _require_private_linux_release_root(
+                    parent_fd, lambda: self.error_type()("Worker Product state root is not private")
+                )
                 yield parent, parent_fd
-            finally:
-                os.close(parent_fd)
 
     def _publish_approved_stage(
         self,
@@ -330,12 +330,11 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
         approval_owner: _ApprovalOwner[A],
         approved: A,
     ) -> None:
-        stage_fd = os.open(
+        with closing_descriptor(os.open(
             stage_name,
             os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
             dir_fd=parent_fd,
-        )
-        try:
+        )) as stage_fd:
             closure, receipt = self.verify_descriptor(stage_fd, product_owner)
             self._require_approved_native_release(closure, receipt, approved)
             os.fsync(stage_fd)
@@ -348,8 +347,6 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
             )
             self._require_same_stage(parent_fd, _PRODUCT_NATIVE_RELEASE_ROOT, stage_fd)
             os.fsync(parent_fd)
-        finally:
-            os.close(stage_fd)
 
     def _require_approved_native_release(
         self, closure: C, receipt: dict[str, object], approved: A
@@ -438,15 +435,6 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
         except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
             raise ValueError("Worker native Wheel is invalid") from exc
 
-    def _require_private_root(self, descriptor: int) -> None:
-        metadata = os.fstat(descriptor)
-        if (
-            not stat.S_ISDIR(metadata.st_mode)
-            or metadata.st_uid != os.geteuid()
-            or stat.S_IMODE(metadata.st_mode) & 0o077
-        ):
-            raise self.error_type()("Worker Product state root is not private")
-
     def _write_stage(
         self,
         stage: Path,
@@ -481,19 +469,15 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
             stage / "loushang_h6_native",
             stage / f"loushang_h6_native-{self.wheel_version()}.dist-info",
         ):
-            descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
-            try:
+            with closing_descriptor(os.open(directory, os.O_RDONLY | os.O_DIRECTORY)) as descriptor:
                 os.fsync(descriptor)
-            finally:
-                os.close(descriptor)
 
     def _write_new(self, path: Path, body: bytes, *, mode: int) -> None:
-        descriptor = os.open(
+        with closing_descriptor(os.open(
             path,
             os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
             mode,
-        )
-        try:
+        )) as descriptor:
             os.fchmod(descriptor, mode)
             write_all(
                 lambda view: os.write(descriptor, view),
@@ -501,8 +485,6 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
                 message="Worker native release write made no progress",
             )
             os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
 
     def open_reader(self, product_owner: PosixLocalWheelProductSessionOwner) -> R:
         """Bind the installed native catalog to one explicit Coding Product owner."""
@@ -533,53 +515,38 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
         """Verify one complete Product-staged or published native installation."""
         if not isinstance(root_path, Path) or not root_path.is_absolute():
             raise ValueError("Worker native Product root is invalid")
-        try:
-            with product_owner.gc_gate.guard():
-                product_owner.assert_root_gc_authority_current()
-                root = os.open(
-                    root_path,
-                    os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
-                )
-                try:
-                    return self.verify_descriptor(root, product_owner)
-                finally:
-                    os.close(root)
-        except (
-            OSError,
-            UnicodeError,
-            ValueError,
-            TypeError,
-            csv.Error,
-            PackageNotFoundError,
-            WorkerNativeExecutableFormatError,
-        ) as exc:
-            raise self.error_type()(
-                "Worker native Product source cannot be verified"
-            ) from exc
+        with self._map_verification_error(), product_owner.gc_gate.guard():
+            product_owner.assert_root_gc_authority_current()
+            with _hold_linux_release_root(root_path) as root:
+                return self.verify_descriptor(root, product_owner)
 
     def verify_descriptor(
         self, root: int, product_owner: PosixLocalWheelProductSessionOwner
     ) -> tuple[C, dict[str, object]]:
         """Verify all Product facts from the same opened installation directory."""
+        with self._map_verification_error(), product_owner.gc_gate.guard():
+            product_owner.assert_root_gc_authority_current()
+            closure = self.verifier().verify_installed_root_descriptor(
+                root, version_provider=self.installed_version
+            )
+            receipt = self._read_product_native_release_receipt(root, product_owner)
+            source = self.verifier().read_member(
+                root, _SOURCE_WHEEL_NAME, _MAX_SOURCE_WHEEL_BYTES
+            )
+            if (
+                sha256(source).hexdigest() != receipt["wheelSha256"]
+                or closure.native_profile_catalog_revision
+                != "h6-linux:" + str(receipt["catalogSha256"])
+                or closure.containment_launcher_digest != receipt["launcherSha256"]
+                or (closure.containment_profile_digest != receipt["profileSha256"])
+            ):
+                raise self.error_type()("Worker native Product source changed")
+            return (closure, receipt)
+
+    @contextmanager
+    def _map_verification_error(self) -> Iterator[None]:
         try:
-            with product_owner.gc_gate.guard():
-                product_owner.assert_root_gc_authority_current()
-                closure = self.verifier().verify_installed_root_descriptor(
-                    root, version_provider=self.installed_version
-                )
-                receipt = self._read_product_native_release_receipt(root, product_owner)
-                source = self.verifier().read_member(
-                    root, _SOURCE_WHEEL_NAME, _MAX_SOURCE_WHEEL_BYTES
-                )
-                if (
-                    sha256(source).hexdigest() != receipt["wheelSha256"]
-                    or closure.native_profile_catalog_revision
-                    != "h6-linux:" + str(receipt["catalogSha256"])
-                    or closure.containment_launcher_digest != receipt["launcherSha256"]
-                    or (closure.containment_profile_digest != receipt["profileSha256"])
-                ):
-                    raise self.error_type()("Worker native Product source changed")
-                return (closure, receipt)
+            yield
         except (
             OSError,
             UnicodeError,
@@ -597,13 +564,8 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
         self, target: Path, product_owner: PosixLocalWheelProductSessionOwner
     ) -> dict[str, object]:
         """Read one exact Product source receipt without following a replaced name."""
-        root = os.open(
-            target, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
-        )
-        try:
+        with _hold_linux_release_root(target) as root:
             return self._read_product_native_release_receipt(root, product_owner)
-        finally:
-            os.close(root)
 
     def _read_product_native_release_receipt(
         self, root: int, product_owner: PosixLocalWheelProductSessionOwner
@@ -682,6 +644,25 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
                     native_profile_catalog_revision=f"{closure.native_profile_catalog_revision}:g{decision.generation}",
                 ),
             )
+
+
+class _LinuxReleaseRootReadBinding:
+    """Bind an inert release path to the caller's existing GC identity."""
+
+    _gc_gate: PluginPackageGcReservationJournal
+
+    @staticmethod
+    def _require_local_root(
+        root: Path, gc_gate: PluginPackageGcReservationJournal, *, label: str
+    ) -> None:
+        if not isinstance(root, Path) or not root.is_absolute():
+            raise ValueError(f"{label} root must be absolute")
+        if not isinstance(gc_gate, PluginPackageGcReservationJournal):
+            raise TypeError(f"{label} requires a Product GC gate")
+
+    @property
+    def gc_gate(self) -> PluginPackageGcReservationJournal:
+        return self._gc_gate
 
 
 class _InstalledLinuxWorkerReleaseReader(Generic[M]):

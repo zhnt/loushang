@@ -8,6 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from loushang.harness.package_product._linux_worker_native_release import (
+    _LinuxReleaseRootReadBinding,
+)
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
@@ -28,7 +31,7 @@ class CodingWorkerNativeReleaseError(CodingWorkerNativeClosureReadError):
     """The generated release cannot supply exact native closure facts."""
 
 
-class CodingLinuxWorkerReleaseCatalogReader:
+class CodingLinuxWorkerReleaseCatalogReader(_LinuxReleaseRootReadBinding):
     """Reopen generated build bytes under the Product GC gate identity.
 
     This candidate accepts a caller-selected private release directory. A
@@ -41,16 +44,9 @@ class CodingLinuxWorkerReleaseCatalogReader:
         release_root: Path,
         gc_gate: PluginPackageGcReservationJournal,
     ) -> None:
-        if not isinstance(release_root, Path) or not release_root.is_absolute():
-            raise ValueError("Worker release root must be absolute")
-        if not isinstance(gc_gate, PluginPackageGcReservationJournal):
-            raise TypeError("Worker release requires a Product GC gate")
+        self._require_local_root(release_root, gc_gate, label="Worker release")
         self._release_root = release_root
         self._gc_gate = gc_gate
-
-    @property
-    def gc_gate(self) -> PluginPackageGcReservationJournal:
-        return self._gc_gate
 
     def current_closure(self) -> CodingWorkerNativeClosureV1:
         return _release_verifier().generated_closure(self._release_root)
