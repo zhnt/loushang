@@ -15,7 +15,6 @@ from loushang.harness.journal import (
 )
 from loushang.harness.journal import (
     FunctionalJournalRecordCodec,
-    JournalRecordCodec,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
@@ -90,6 +89,8 @@ class CodingWorkerOptInJournal(
 ):
     """Original Code value family over the shared opt-in history mechanism."""
 
+    _record_codec = _CODEC
+
     def __init__(
         self,
         path: Path,
@@ -109,10 +110,6 @@ class CodingWorkerOptInJournal(
             projection_type=CodingWorkerOptInRetentionProjectionV1,
             error_type=CodingWorkerOptInJournalError,
         )
-
-    @property
-    def _record_codec(self) -> JournalRecordCodec[CodingWorkerOptInDecisionV1]:
-        return _CODEC
 
     def _max_history_bytes(self) -> int:
         return _MAX_SEGMENT_BYTES

@@ -21,8 +21,8 @@ from loushang.harness.journal._rooted_io import RootedFile, bind_private_journal
 from .._segmented_history import (
     CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
+    _acquire_worker_history_stream_lock,
     append_coding_worker_active_record,
-    initialize_coding_worker_active_head,
     read_coding_worker_segmented_history,
 )
 from ..product_activation import (
@@ -257,27 +257,14 @@ class ReceiptHistory(Generic[_RecordT]):
             label="coding_worker_receipt_state_root",
             durable=True,
         ) as rooted:
-            if self._v2_owner_exists(rooted):
-                try:
-                    rooted.sibling(self._path.name + ".lock").acquire_lock(
-                        exclusive=True, suffix="", create=False
-                    )
-                except FileNotFoundError as exc:
-                    raise self._error_type(
-                        "coding_worker_receipt_lock_missing"
-                    ) from exc
-            else:
-                created = rooted.acquire_lock(
-                    exclusive=True,
-                    suffix=".lock",
-                    initialize_empty_target_if_new=True,
-                )
-                if created:
-                    initialize_coding_worker_active_head(
-                        rooted,
-                        stem="worker-activation-receipts",
-                        stream_id="worker-activation-receipts",
-                    )
+            _acquire_worker_history_stream_lock(
+                rooted,
+                v2_owned=self._v2_owner_exists(rooted),
+                journal_name=self._path.name,
+                stem="worker-activation-receipts",
+                error_type=self._error_type,
+                error_prefix="coding_worker_receipt_",
+            )
             yield rooted
 
     def _load(self, rooted: RootedFile) -> tuple[_RecordT, ...]:

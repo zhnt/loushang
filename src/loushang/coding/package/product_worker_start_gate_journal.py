@@ -16,7 +16,6 @@ from loushang.harness.journal import (
 )
 from loushang.harness.journal import (
     FunctionalJournalRecordCodec,
-    JournalRecordCodec,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -79,6 +78,9 @@ class CodingWorkerStartGateJournal(StartGateHistory[CodingWorkerStartGateRecordV
 
     _activation_missing_code = "coding_worker_start_gate_activation_history_missing"
 
+    _record_type = CodingWorkerStartGateRecordV1
+    _record_codec = _CODEC
+
     def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
         if (
             not isinstance(product, PosixLocalWheelProductSessionOwner)
@@ -95,14 +97,6 @@ class CodingWorkerStartGateJournal(StartGateHistory[CodingWorkerStartGateRecordV
             history_reader=_HISTORY_READER,
             error_type=CodingWorkerStartGateJournalError,
         )
-
-    @property
-    def _record_type(self) -> type[CodingWorkerStartGateRecordV1]:
-        return CodingWorkerStartGateRecordV1
-
-    @property
-    def _record_codec(self) -> JournalRecordCodec[CodingWorkerStartGateRecordV1]:
-        return _CODEC
 
     def _max_history_bytes(self) -> int:
         return _MAX_BYTES

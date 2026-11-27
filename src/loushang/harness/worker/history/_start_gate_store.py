@@ -26,8 +26,8 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 from .._segmented_history import (
     CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
+    _acquire_worker_history_stream_lock,
     append_coding_worker_active_record,
-    initialize_coding_worker_active_head,
     read_coding_worker_segmented_history,
 )
 from ..gated_start import WorkerNativeProcessIdentityV1
@@ -327,48 +327,15 @@ class StartGateHistory(Generic[_RecordT]):
             durable=True,
             reject_open=True,
         ) as rooted:
-            if self._v2_owner_exists(rooted):
-                try:
-                    rooted.sibling(self._path.name + ".lock").acquire_lock(
-                        exclusive=create_lock, suffix="", create=False
-                    )
-                except FileNotFoundError as exc:
-                    raise self._error_type(
-                        "coding_worker_start_gate_lock_missing"
-                    ) from exc
-            elif create_lock:
-                created = rooted.acquire_lock(
-                    exclusive=True,
-                    suffix=".lock",
-                    initialize_empty_target_if_new=True,
-                )
-                if created:
-                    initialize_coding_worker_active_head(
-                        rooted,
-                        stem="worker-start-gates",
-                        stream_id="worker-start-gates",
-                    )
-            else:
-                try:
-                    rooted.stat()
-                except FileNotFoundError:
-                    try:
-                        rooted.sibling(self._path.name + ".lock").stat()
-                    except FileNotFoundError:
-                        pass
-                    else:
-                        raise self._error_type(
-                            "coding_worker_start_gate_orphan_lock"
-                        ) from None
-                else:
-                    try:
-                        rooted.acquire_lock(
-                            exclusive=False, suffix=".lock", create=False
-                        )
-                    except FileNotFoundError as exc:
-                        raise self._error_type(
-                            "coding_worker_start_gate_lock_missing"
-                        ) from exc
+            _acquire_worker_history_stream_lock(
+                rooted,
+                v2_owned=self._v2_owner_exists(rooted),
+                journal_name=self._path.name,
+                stem="worker-start-gates",
+                error_type=self._error_type,
+                error_prefix="coding_worker_start_gate_",
+                create_lock=create_lock,
+            )
             yield rooted
 
     def _load(self, rooted: RootedFile) -> tuple[_RecordT, ...]:

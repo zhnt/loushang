@@ -17,7 +17,6 @@ from loushang.harness.journal import (
 )
 from loushang.harness.journal import (
     FunctionalJournalRecordCodec,
-    JournalRecordCodec,
 )
 from loushang.harness.package_product._worker_product_authority import (
     ProductNativeClosureReadPort,
@@ -112,6 +111,9 @@ _CODEC = FunctionalJournalRecordCodec.with_decode_error(
 
 
 class _CodingReceiptHistory(ReceiptHistory[CodingWorkerReceiptRecordV1]):
+    _record_type = CodingWorkerReceiptRecordV1
+    _record_codec = _CODEC
+
     def __init__(self, path: Path, *, access: _CodingHistoryAccess) -> None:
         from .product_worker_history_read_v2 import _HISTORY_READER
 
@@ -121,14 +123,6 @@ class _CodingReceiptHistory(ReceiptHistory[CodingWorkerReceiptRecordV1]):
             history_reader=_HISTORY_READER,
             error_type=CodingWorkerReceiptError,
         )
-
-    @property
-    def _record_type(self) -> type[CodingWorkerReceiptRecordV1]:
-        return CodingWorkerReceiptRecordV1
-
-    @property
-    def _record_codec(self) -> JournalRecordCodec[CodingWorkerReceiptRecordV1]:
-        return _CODEC
 
     def _max_history_records(self) -> int:
         return _MAX_RECEIPTS

@@ -244,6 +244,57 @@ def initialize_coding_worker_active_head(
     rooted.sibling(_head_name(stem, 0)).create_new(_head_bytes(stream_id, 0, b""))
 
 
+def _acquire_worker_history_stream_lock(
+    rooted: RootedFile,
+    *,
+    journal_name: str,
+    stem: str,
+    v2_owned: bool,
+    error_type: type[RuntimeError],
+    error_prefix: str,
+    create_lock: bool = True,
+    require_v1_pair: bool = False,
+) -> None:
+    """Open the existing V2 lock or initialize a head for a new V1 writer."""
+    lock_name = journal_name + ".lock"
+    missing = error_prefix + "lock_missing"
+    if v2_owned:
+        try:
+            rooted.sibling(lock_name).acquire_lock(
+                exclusive=create_lock, suffix="", create=False
+            )
+        except FileNotFoundError as exc:
+            raise error_type(missing) from exc
+        return
+
+    if not create_lock or require_v1_pair:
+        try:
+            rooted.stat()
+        except FileNotFoundError:
+            try:
+                rooted.sibling(lock_name).stat()
+            except FileNotFoundError:
+                pass
+            else:
+                raise error_type(error_prefix + "orphan_lock") from None
+            if not create_lock:
+                return
+        else:
+            try:
+                if not create_lock:
+                    rooted.acquire_lock(exclusive=False, suffix=".lock", create=False)
+                    return
+                rooted.sibling(lock_name).stat()
+            except FileNotFoundError as exc:
+                raise error_type(missing) from exc
+
+    created = rooted.acquire_lock(
+        exclusive=True, suffix=".lock", initialize_empty_target_if_new=True
+    )
+    if created:
+        initialize_coding_worker_active_head(rooted, stem=stem, stream_id=stem)
+
+
 def commit_coding_worker_active_segment(
     rooted: RootedFile,
     *,

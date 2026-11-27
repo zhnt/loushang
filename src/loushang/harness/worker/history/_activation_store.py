@@ -19,8 +19,8 @@ from loushang.harness.journal._rooted_io import RootedFile
 from .._segmented_history import (
     CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
+    _acquire_worker_history_stream_lock,
     append_coding_worker_active_record,
-    initialize_coding_worker_active_head,
     read_coding_worker_segmented_history,
 )
 from ..activation_state_journal import (
@@ -69,23 +69,14 @@ class SegmentedActivationJournal(WorkerActivationStateJournal):
         self._history_reader = history_reader
 
     def _acquire_journal_lock(self, rooted: RootedFile) -> None:
-        if self._v2_owner_exists(rooted):
-            try:
-                rooted.sibling(self.path.name + ".lock").acquire_lock(
-                    exclusive=True, suffix="", create=False
-                )
-            except FileNotFoundError as exc:
-                raise WorkerActivationStateJournalError(
-                    "worker_activation_state_lock_missing"
-                ) from exc
-            return
-        created = rooted.acquire_lock(
-            exclusive=True,
-            suffix=".lock",
-            initialize_empty_target_if_new=True,
+        _acquire_worker_history_stream_lock(
+            rooted,
+            v2_owned=self._v2_owner_exists(rooted),
+            journal_name=self.path.name,
+            stem=_STEM,
+            error_type=WorkerActivationStateJournalError,
+            error_prefix="worker_activation_state_",
         )
-        if created:
-            initialize_coding_worker_active_head(rooted, stem=_STEM, stream_id=_STEM)
 
     def _read_only_replacement_owner_exists(self, rooted: RootedFile) -> bool:
         return self._v2_owner_exists(rooted)

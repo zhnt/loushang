@@ -25,8 +25,8 @@ from loushang.harness.plugin_management.package_gc_reservation import (
 from .._segmented_history import (
     CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
+    _acquire_worker_history_stream_lock,
     append_coding_worker_active_record,
-    initialize_coding_worker_active_head,
     read_coding_worker_segmented_history,
 )
 from ._checkpoint import _CheckpointMethods
@@ -361,63 +361,16 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
             label="coding_worker_opt_in_state_root",
             durable=True,
         ) as rooted:
-            v2_owner = self._v2_owner_exists(rooted)
-            if v2_owner:
-                try:
-                    rooted.sibling(self._path.name + ".lock").acquire_lock(
-                        exclusive=create_lock, suffix="", create=False
-                    )
-                except FileNotFoundError as exc:
-                    raise self._error_type("coding_worker_opt_in_lock_missing") from exc
-            elif create_lock:
-                try:
-                    rooted.stat()
-                except FileNotFoundError:
-                    try:
-                        rooted.sibling(self._path.name + ".lock").stat()
-                    except FileNotFoundError:
-                        pass
-                    else:
-                        raise self._error_type(
-                            "coding_worker_opt_in_orphan_lock"
-                        ) from None
-                else:
-                    try:
-                        rooted.sibling(self._path.name + ".lock").stat()
-                    except FileNotFoundError as exc:
-                        raise self._error_type(
-                            "coding_worker_opt_in_lock_missing"
-                        ) from exc
-                created = rooted.acquire_lock(
-                    exclusive=True,
-                    suffix=".lock",
-                    initialize_empty_target_if_new=True,
-                )
-                if created:
-                    initialize_coding_worker_active_head(
-                        rooted, stem=_STEM, stream_id=_STEM
-                    )
-            else:
-                try:
-                    rooted.stat()
-                except FileNotFoundError:
-                    try:
-                        rooted.sibling(self._path.name + ".lock").stat()
-                    except FileNotFoundError:
-                        pass
-                    else:
-                        raise self._error_type(
-                            "coding_worker_opt_in_orphan_lock"
-                        ) from None
-                else:
-                    try:
-                        rooted.acquire_lock(
-                            exclusive=False, suffix=".lock", create=False
-                        )
-                    except FileNotFoundError as exc:
-                        raise self._error_type(
-                            "coding_worker_opt_in_lock_missing"
-                        ) from exc
+            _acquire_worker_history_stream_lock(
+                rooted,
+                v2_owned=self._v2_owner_exists(rooted),
+                journal_name=self._path.name,
+                stem=_STEM,
+                error_type=self._error_type,
+                error_prefix="coding_worker_opt_in_",
+                create_lock=create_lock,
+                require_v1_pair=True,
+            )
             yield rooted
 
     def _load(self, rooted: RootedFile) -> tuple[_DecisionT, ...]:
