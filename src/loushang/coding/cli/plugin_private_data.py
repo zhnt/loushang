@@ -41,6 +41,7 @@ from loushang.coding.package.private_data_restore import (
     CodingArchPrivateDataRestorePlanV1,
 )
 from loushang.coding.package.private_data_windows_backup_client import (
+    CodingWindowsArchBackupCandidateClientV1,
     open_coding_windows_arch_backup_candidate_client,
 )
 from loushang.coding.package.product_runtime import _open_installed_product
@@ -51,6 +52,7 @@ from loushang.coding.plugin_manager.lifecycle import (
 from loushang.harness.cli.package_lifecycle import (
     PRIVATE_DATA_ACCESS_ACTIONS,
     PackageOperatorRecordInput,
+    _PrivateDataAccess,
     add_private_data_operator_commands,
     run_package_operator_command,
     run_private_data_access,
@@ -105,14 +107,25 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     def execute(workspace: Path) -> dict[str, object]:
         layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
+        access: _PrivateDataAccess
         if os.name == "nt":
-            return _run_windows_action(workspace, layout, args)
-        if args.action in PRIVATE_DATA_ACCESS_ACTIONS or args.action in {
-            "restore-confirm",
-            "restore-confirm-verify",
-        }:
-            return _run_posix_backup_action(workspace, args)
-        return _run_posix_product_action(workspace, layout, args)
+            windows = open_coding_windows_arch_backup_candidate_client(
+                workspace, layout=layout, runtime_version=version("loushang")
+            )
+            if args.action not in PRIVATE_DATA_ACCESS_ACTIONS:
+                return _run_windows_action(windows, args)
+            access = windows
+        elif args.action in PRIVATE_DATA_ACCESS_ACTIONS:
+            access = open_coding_arch_private_data_backup_client(workspace)
+        elif args.action in {"restore-confirm", "restore-confirm-verify"}:
+            posix = open_coding_arch_private_data_backup_client(workspace)
+            return run_private_data_restore_confirmation(
+                args, target=args.backup_id, confirm=posix.confirm_restore,
+                verify=posix.verify_restore_confirmation,
+            )
+        else:
+            return _run_posix_product_action(workspace, layout, args)
+        return run_private_data_access(access, args)
 
     return run_package_operator_command(
         args.workspace,
@@ -157,31 +170,12 @@ def _run_posix_product_action(
         return _run_deletion(layout, product, args)
 
 
-def _run_posix_backup_action(
-    workspace: Path, args: argparse.Namespace
-) -> dict[str, object]:
-    client = open_coding_arch_private_data_backup_client(workspace)
-    if args.action in {"restore-confirm", "restore-confirm-verify"}:
-        return run_private_data_restore_confirmation(
-            args, target=args.backup_id, confirm=client.confirm_restore,
-            verify=client.verify_restore_confirmation,
-        )
-    return run_private_data_access(client, args)
-
-
 def _run_windows_action(
-    workspace: Path,
-    layout: CodingPluginLifecycleStateLayout,
+    client: CodingWindowsArchBackupCandidateClientV1,
     args: argparse.Namespace,
 ) -> dict[str, object]:
-    """Route one explicit command through the fenced Windows Product client."""
-
-    client = open_coding_windows_arch_backup_candidate_client(
-        workspace, layout=layout, runtime_version=version("loushang")
-    )
+    """Route commands that require Windows-specific Product admission."""
     action = args.action
-    if action in PRIVATE_DATA_ACCESS_ACTIONS:
-        return run_private_data_access(client, args)
     if action in {"restore-confirm", "restore-confirm-verify"}:
         return run_private_data_restore_confirmation(
             args, target=_read_windows_restore_plan(args),
