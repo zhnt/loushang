@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from typing import ClassVar, Self, cast
+from dataclasses import dataclass, fields
+from typing import TYPE_CHECKING, ClassVar, Self, TypeVar, cast, dataclass_transform
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordSchema,
@@ -17,8 +18,25 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
+
 _MAX_BASE_BYTES = 128 * 1024 * 1024
 _BASE_ERRORS = (KeyError, TypeError, ValueError, UnicodeError)
+
+
+_RecordT = TypeVar("_RecordT")
+
+
+@dataclass_transform(frozen_default=True)
+def history_record(record_type: type[_RecordT]) -> type[_RecordT]:
+    """Keep historical class-local field annotations when using a shared schema."""
+    record = dataclass(frozen=True, slots=True)(record_type)
+    record_fields = fields(cast("type[DataclassInstance]", record))
+    annotations = {field.name: field.type for field in record_fields}
+    annotations.update(record.__annotations__)
+    record.__annotations__ = annotations
+    return record
 
 
 def _unchanged(value: object) -> object:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Self, TypeVar, cast
 
@@ -18,6 +19,7 @@ _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _MAX_BYTES = 1024
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _AnchorMethods:
     __slots__ = ()
 

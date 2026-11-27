@@ -16,6 +16,7 @@ from loushang.harness.plugin_management.journal_codecs import (
     PluginDesiredStateJournalTransition,
 )
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._windows_sources import (
     WINDOWS_WORKER_BASE_STAGE_NAMES as WINDOWS_WORKER_BASE_STAGE_NAMES,
 )
@@ -36,18 +37,15 @@ _MAX_FILE_BYTES = 64 * 1024 * 1024
 _MAX_TOTAL_BYTES = 256 * 1024 * 1024
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWindowsWorkerHistorySourceFileV1(_WindowsHistorySourceFileMethods):
     @staticmethod
     def _file_limit() -> int:
         return _MAX_FILE_BYTES
 
-    name: str
-    size: int
-    sha256_digest: str
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWindowsWorkerHistorySourceSnapshotV1(_WindowsHistorySourceSnapshotMethods):
     _source_file_type = CodingWindowsWorkerHistorySourceFileV1
 
@@ -55,11 +53,7 @@ class CodingWindowsWorkerHistorySourceSnapshotV1(_WindowsHistorySourceSnapshotMe
     def _source_limits() -> tuple[int, int, int]:
         return _MAX_FILES, _MAX_FILE_BYTES, _MAX_TOTAL_BYTES
 
-    scope_id: str
-    store_id: str
-    lease_owner_revision: int
     files: tuple[CodingWindowsWorkerHistorySourceFileV1, ...]
-    snapshot_digest: str
 
 
 @dataclass(frozen=True, slots=True)

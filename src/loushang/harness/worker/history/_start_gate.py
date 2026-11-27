@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from hashlib import sha256
 from typing import TYPE_CHECKING, ClassVar, Literal, Self, TypeVar, cast
 
@@ -72,6 +72,7 @@ def _identity_from_dict(value: object) -> WorkerNativeProcessIdentityV1:
     )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _StartGateRecordMethods:
     __slots__ = ()
 
@@ -269,6 +270,7 @@ def parse_start_gate_segment(
     return tuple(records)
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _StartGateReplayFields:
     __slots__ = ()
 
@@ -277,6 +279,7 @@ class _StartGateReplayFields:
     retired_attempt_ids: frozenset[str]
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _StartGateBaseMethods(_BaseWireMethods):
     __slots__ = ()
 
@@ -435,6 +438,7 @@ _GATED_ACTIVE_PHASES = frozenset(
 _GATED_RECOVERABLE_PHASES = _GATED_ACTIVE_PHASES | {"failed", "fenced"}
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class GatedRecoveryReviewMethods:
     __slots__ = ()
     attempt_id: str

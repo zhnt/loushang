@@ -236,6 +236,7 @@ def windows_worker_history_names() -> WindowsHistoryNames:
     )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsHistorySourceFileMethods:
     __slots__ = ()
 
@@ -275,6 +276,7 @@ class _WindowsHistorySourceFileMethods:
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsHistorySourceSnapshotMethods:
     __slots__ = ()
     _source_file_type: ClassVar[type[_WindowsHistorySourceFileMethods]]

@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._opt_in import (
     _OptInBaseMethods,
     _OptInReplayFields,
@@ -15,22 +14,14 @@ from .product_worker_opt_in import (
 )
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerOptInReplayV2(_OptInReplayFields):
-    last_revision: int
     latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
-    operation_ids: frozenset[str]
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerOptInSemanticBaseV2(_OptInBaseMethods):
-    scope_id: str
-    first_retained_generation: int
-    cutoff_revision: int
-    retired_sealed_digest: str
     latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
-    retired_operation_ids: tuple[str, ...]
-    version: int = 2
 
     _decision_type = CodingWorkerOptInDecisionV1
     _error_type = CodingWorkerOptInJournalError

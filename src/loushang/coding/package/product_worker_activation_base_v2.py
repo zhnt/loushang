@@ -4,17 +4,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.harness.worker.activation_state_journal import _StateRecord
+from loushang.harness.worker.activation_state_journal import (
+    _StateRecord as _StateRecord,
+)
 from loushang.harness.worker.history._activation_base import (
     _ActivationBaseMethods,
     _ActivationReplayFields,
 )
+from loushang.harness.worker.history._base_codec import history_record
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerActivationReplayV2(_ActivationReplayFields):
-    last_record: _StateRecord
-    retired_attempt_ids: frozenset[str]
+    pass
 
 
 @dataclass(frozen=True, slots=True)

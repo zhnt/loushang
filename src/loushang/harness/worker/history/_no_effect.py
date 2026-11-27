@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import ClassVar, Self, cast
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
@@ -168,6 +169,7 @@ class _NoEffectProofMethods:
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _NoEffectArchiveMethods(_BaseWireMethods):
     __slots__ = ()
 

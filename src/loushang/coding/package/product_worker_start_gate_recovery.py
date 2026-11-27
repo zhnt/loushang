@@ -21,6 +21,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
     PackageEpochRuntimeLeaseV1,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._start_gate import (
     GatedRecoveryReviewMethods,
     OrphanGatedRecoveryReviewMethods,
@@ -49,12 +50,9 @@ class CodingWorkerGatedRecoveryError(WorkerOperationError):
     pass
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerGatedRecoveryReviewV1(GatedRecoveryReviewMethods):
-    attempt_id: str
     gate_record: CodingWorkerStartGateRecordV1 | None
-    attempt_record: WorkerAttemptRecordV1 | None
-    native_closure_current: bool
     group_status: GatedGroupStatus
 
 

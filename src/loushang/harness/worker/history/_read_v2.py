@@ -51,6 +51,7 @@ _V2Replay: TypeAlias = (
 )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _RetainedHistoryFields:
     __slots__ = ()
 

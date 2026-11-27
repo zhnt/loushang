@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from functools import partial
 from typing import cast
 
@@ -13,6 +12,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.worker._segmented_history import CodingWorkerSegmentedHistoryV1
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._read_v2 import RetainedHistoryReader
 from loushang.harness.worker.history._snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS as CODING_WORKER_HISTORY_STREAM_STEMS,
@@ -26,15 +26,9 @@ from loushang.harness.worker.history._snapshot import (
 from loushang.harness.worker.history._snapshot_io import SnapshotHistory
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerHistoryStreamSnapshotV1(_SnapshotMethods):
-    stem: str
-    active_generation: int
-    last_sealed_revision: int
-    total_revision: int
-    segment_byte_counts: tuple[int, ...]
-    segment_digests: tuple[str, ...]
-    fingerprint: str
+    pass
 
 
 CodingWorkerHistoryStreamSnapshotV1._snapshot_type = CodingWorkerHistoryStreamSnapshotV1

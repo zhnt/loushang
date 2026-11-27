@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TypeVar, cast
 
 from loushang.harness.worker.activation_state_journal import (
@@ -200,6 +201,7 @@ def decode_activation_history(
         ) from exc
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _RetainedAttemptFields:
     __slots__ = ()
 

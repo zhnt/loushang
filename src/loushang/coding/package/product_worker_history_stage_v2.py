@@ -6,7 +6,6 @@ or a named, resumable V1-only preparation. The Product owner index is separate.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import cast
 
 from loushang.harness.journal._rooted_io import RootedFile
@@ -14,6 +13,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._preparation import (
     PreparationHistory,
     _PreparationIntentMethods,
@@ -27,15 +27,8 @@ class CodingWorkerV2PreparationError(WorkerOperationError):
     pass
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerV2PreparationIntent(_PreparationIntentMethods):
-    scope_id: str
-    store_id: str
-    checkpoint_digest: str
-    index_digest: str
-    artifact_digests: tuple[tuple[str, str], ...]
-    record_digest: str
-    version: int = 2
 
     _prepared_type = CodingWorkerPreparedProductCutoverV2
 

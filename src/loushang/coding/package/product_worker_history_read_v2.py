@@ -6,11 +6,11 @@ index selects V2; missing retired files require an exact deletion ledger.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TypeAlias
 
 from loushang.harness.journal._rooted_io import RootedFile as RootedFile
 from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._publication import HistoryPublication
 from loushang.harness.worker.history._read_v2 import (
     RetainedHistoryReader,
@@ -42,13 +42,8 @@ class CodingWorkerV2ReadError(WorkerOperationError):
     pass
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerV2RetainedHistory(_RetainedHistoryFields):
-    stem: str
-    first_retained_generation: int
-    active_generation: int
-    segments: tuple[bytes, ...]
-    last_revision: int
     replay: CodingWorkerV2Replay
 
 

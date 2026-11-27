@@ -43,6 +43,7 @@ from loushang.harness.resources.plugins.declarations import (
 )
 from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntime
 from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._receipt_store import (
     ReceiptHistory,
 )
@@ -53,7 +54,7 @@ from loushang.harness.worker.history._receipts import (
     parse_receipt_segment,
 )
 from loushang.harness.worker.product_activation import (
-    ProductWorkerActivationReceiptV1,
+    ProductWorkerActivationReceiptV1 as ProductWorkerActivationReceiptV1,
 )
 
 from .product_worker_discovery import CodingWorkerTranscriptDiscoveryReader
@@ -92,14 +93,9 @@ class CodingWorkerSelectedPayloadV1(ProductWorkerSelectedPayloadFacts):
     """Fresh Product Store bytes for one receipt; no executable authority."""
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerReceiptRecordV1(_ReceiptRecordMethods):
-    journal_revision: int
-    scope_id: str
-    opt_in_decision_digest: str
-    receipt: ProductWorkerActivationReceiptV1
-    record_digest: str
-    record_version: int = 1
+    pass
 
 
 _CODEC = FunctionalJournalRecordCodec.with_decode_error(

@@ -58,6 +58,7 @@ class _OptInValue(Protocol):
     def from_dict(cls, value: object) -> Self: ...
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _OptInDecisionMethods:
     __slots__ = ()
 
@@ -359,6 +360,7 @@ def parse_opt_in_segment(
     return tuple(events)
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _OptInReplayFields:
     __slots__ = ()
 
@@ -367,6 +369,7 @@ class _OptInReplayFields:
     operation_ids: frozenset[str]
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _OptInBaseMethods(_BaseWireMethods):
     __slots__ = ()
 

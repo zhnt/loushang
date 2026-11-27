@@ -6,11 +6,10 @@ cannot replace the original journals, permit a fresh attempt, or delete bytes.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._windows_checkpoint import (
     _WindowsHistoryPreparationMethods,
 )
@@ -22,7 +21,7 @@ from .product_worker_windows_history_sources import (
 )
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWindowsWorkerHistoryPreparationV1(_WindowsHistoryPreparationMethods):
     """A no-authority commitment to exact source and semantic identities."""
 
@@ -30,9 +29,6 @@ class CodingWindowsWorkerHistoryPreparationV1(_WindowsHistoryPreparationMethods)
     _semantic_read_type = CodingWindowsWorkerHistorySemanticReadV1
 
     source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
-    semantic_digest: str
-    record_digest: str
-    record_version: int = 1
 
 
 CodingWindowsWorkerHistoryPreparationV1._bind_record_schema()

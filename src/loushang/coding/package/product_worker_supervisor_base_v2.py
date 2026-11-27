@@ -2,42 +2,30 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._supervisor import (
     _SupervisorBaseMethods,
     _SupervisorKeyMethods,
     _SupervisorReplayFields,
 )
-from loushang.harness.worker.journal import WorkerAttemptRecordV1
+from loushang.harness.worker.journal import (
+    WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
+)
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerSupervisorKeyBaseV2(_SupervisorKeyMethods):
-    supervisor_key: str
-    last_record: WorkerAttemptRecordV1
-    last_clean_stop_revision: int
-    claims_since_stop: int
+    pass
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerSupervisorReplayV2(_SupervisorReplayFields):
-    last_revision: int
-    current_attempts: tuple[WorkerAttemptRecordV1, ...]
     key_states: tuple[CodingWorkerSupervisorKeyBaseV2, ...]
-    retired_attempt_ids: frozenset[str]
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerSupervisorSemanticBaseV2(_SupervisorBaseMethods):
-    scope_id: str
-    first_retained_generation: int
-    cutoff_revision: int
-    retired_sealed_digest: str
-    current_attempts: tuple[WorkerAttemptRecordV1, ...]
     key_states: tuple[CodingWorkerSupervisorKeyBaseV2, ...]
-    retired_attempt_ids: tuple[str, ...]
-    version: int = 2
 
     _key_type = CodingWorkerSupervisorKeyBaseV2
     _replay_type = CodingWorkerSupervisorReplayV2

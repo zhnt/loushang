@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from typing import ClassVar, Generic, Literal, Protocol, Self, TypeVar, cast
@@ -53,6 +54,7 @@ def _require_native_approval_command(
         raise ValueError(invalid)
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _NativeApprovalMethods:
     __slots__ = ()
     wheel_sha256: str

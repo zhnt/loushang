@@ -24,6 +24,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._native_approval import (
     NATIVE_APPROVAL_JOURNAL_NAME,
     NATIVE_APPROVAL_MAX_EVENTS,
@@ -39,14 +40,10 @@ class CodingWorkerNativeApprovalError(WorkerOperationError):
     pass
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerNativeReleaseApprovalV1(_NativeApprovalMethods):
     """Exact release bytes accepted independently of the Worker package."""
 
-    wheel_sha256: str
-    catalog_sha256: str
-    launcher_sha256: str
-    profile_sha256: str
 
 
 @dataclass(frozen=True, slots=True)

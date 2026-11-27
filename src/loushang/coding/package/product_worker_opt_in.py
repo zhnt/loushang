@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal as Literal
 
 from loushang.harness.journal import (
     SORTED_UNICODE_JSONL_FORMAT as SORTED_UNICODE_JSONL_FORMAT,
@@ -20,6 +20,7 @@ from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._opt_in import (
     _DIGEST as _DIGEST,
 )
@@ -42,18 +43,9 @@ class CodingWorkerOptInJournalError(WorkerOperationError):
     pass
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerOptInDecisionV1(_OptInDecisionMethods):
-    journal_revision: int
-    scope_id: str
-    plugin_id: str
-    operation_id: str
-    generation: int
-    kill_switch_generation: int
-    action: Literal["allow", "revoke"]
     opt_in: CodingWorkerOptInV1 | None
-    decision_digest: str
-    record_version: int = 1
 
     _opt_in_type = CodingWorkerOptInV1
 

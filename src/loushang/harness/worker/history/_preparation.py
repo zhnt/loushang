@@ -40,6 +40,7 @@ _MAX_STREAM_BYTES = 1024 * 1024
 _MAX_INDEX_BYTES = 4096
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _PreparationIntentMethods(_BaseWireMethods):
     __slots__ = ()
 

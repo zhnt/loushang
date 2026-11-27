@@ -8,6 +8,7 @@ only implementation of each stream's reconstruction and decoding.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Self, cast
 
@@ -85,6 +86,7 @@ class _WindowsPersistedBasesMethods(_WindowsHistoryBaseFields):
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsHistoryCutoverMethods(_BaseWireMethods):
     __slots__ = ()
     _persisted_type: ClassVar[type[_WindowsPersistedBasesMethods]]

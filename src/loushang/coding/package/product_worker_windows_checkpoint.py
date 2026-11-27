@@ -6,14 +6,13 @@ Publication and an eventual owner switch must provide separate authority.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from loushang.harness.package_product._windows_worker_history import (
     WindowsProductWorkerHistoryCommands,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._windows_checkpoint import (
     _WindowsHistoryCheckpointMethods,
 )
@@ -39,7 +38,7 @@ from .product_worker_windows_package_references import (
 )
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWindowsWorkerHistoryCheckpointV1(_WindowsHistoryCheckpointMethods):
     _join_type = CodingWindowsWorkerHistorySemanticJoinV1
     """An exact pre-cutover commitment to six source-bound semantic bases."""
@@ -50,21 +49,6 @@ class CodingWindowsWorkerHistoryCheckpointV1(_WindowsHistoryCheckpointMethods):
     _backup_topology_prefix = "coding-product-backup-types:"
 
     source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
-    preparation_digest: str
-    package_reference_digest: str
-    desired_history_digest: str
-    backup_topology_revision: str
-    gc_reservation_revision: int
-    base_digests: tuple[tuple[str, str], ...]
-    native_approval_record_digests: tuple[str, ...]
-    native_approval_operation_ids: tuple[str, ...]
-    native_approval_generation: int
-    opt_in_operation_ids: tuple[str, ...]
-    receipt_fingerprints: tuple[str, ...]
-    attempt_ids: tuple[str, ...]
-    native_provisioning_attempt_ids: tuple[str, ...]
-    record_digest: str
-    record_version: int = 1
 
 
 CodingWindowsWorkerHistoryCheckpointV1._bind_record_schema()

@@ -7,9 +7,10 @@ until all five typed semantic bases and a durable cutover protocol exist.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-from loushang.harness.worker._segmented_history import CodingWorkerSealedSegmentV1
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerSealedSegmentV1 as CodingWorkerSealedSegmentV1,
+)
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._cutover import (
     _IndexMethods,
     _StreamCutoverMethods,
@@ -26,22 +27,8 @@ from .product_worker_start_gate_base_v2 import CodingWorkerStartGateSemanticBase
 from .product_worker_supervisor_base_v2 import CodingWorkerSupervisorSemanticBaseV2
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerStreamCutoverV2(_StreamCutoverMethods):
-    stem: str
-    checkpoint_revision: int
-    checkpoint_digest: str
-    source_fingerprint: str
-    first_retained_generation: int
-    first_retained_revision: int
-    active_generation: int
-    retired_sealed: tuple[CodingWorkerSealedSegmentV1, ...]
-    retained_sealed: tuple[CodingWorkerSealedSegmentV1, ...]
-    active_byte_count: int
-    active_digest: str
-    total_revision: int
-    semantic_base_digest: str
-    version: int = 2
     _activation_type = CodingWorkerActivationSemanticBaseV2
     _opt_in_type = CodingWorkerOptInSemanticBaseV2
     _receipt_type = CodingWorkerReceiptSemanticBaseV2
@@ -50,16 +37,8 @@ class CodingWorkerStreamCutoverV2(_StreamCutoverMethods):
     _supervisor_type = CodingWorkerSupervisorSemanticBaseV2
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerProductCutoverIndexV2(_IndexMethods):
-    scope_id: str
-    store_id: str
-    checkpoint_revision: int
-    checkpoint_digest: str
-    stream_digests: tuple[tuple[str, str], ...]
-    record_digest: str
-    no_effect_archive_digest: str | None = None
-    version: int = 2
     _archive_type = CodingWorkerNoEffectArchiveV2
     _stream_type = CodingWorkerStreamCutoverV2
 

@@ -677,6 +677,7 @@ def project_windows_worker_attempt_references(
     return tuple(references)
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsOrphanRuntimeReviewMethods:
     __slots__ = ()
     attempt_id: str

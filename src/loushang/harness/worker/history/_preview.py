@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Self, cast
 
@@ -21,6 +22,7 @@ from ._snapshot import CODING_WORKER_HISTORY_STREAM_STEMS
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _PreviewMethods:
     __slots__ = ()
 

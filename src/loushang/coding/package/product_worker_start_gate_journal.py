@@ -7,8 +7,7 @@ record alone authorizes recovery cleanup or third-party Worker admission.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Literal
+from typing import Literal as Literal
 
 from loushang.coding.package.worker_history_access import _CodingHistoryAccess
 from loushang.harness.journal import (
@@ -24,7 +23,10 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
     has_worker_candidate_binding,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.gated_start import WorkerNativeProcessIdentityV1
+from loushang.harness.worker.gated_start import (
+    WorkerNativeProcessIdentityV1 as WorkerNativeProcessIdentityV1,
+)
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._start_gate import (
     _DIGEST as _DIGEST,
 )
@@ -49,18 +51,9 @@ class CodingWorkerStartGateJournalError(WorkerOperationError):
     pass
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerStartGateRecordV1(_StartGateRecordMethods):
-    journal_revision: int
-    phase: Literal["intent", "bound"]
-    attempt_id: str
-    worker_identity_fingerprint: str
-    receipt_fingerprint: str
-    policy_fingerprint: str
-    scope_id: str
-    native_closure_digest: str
-    identity: WorkerNativeProcessIdentityV1 | None
-    record_digest: str
+    pass
 
 
 _CODEC = FunctionalJournalRecordCodec.with_decode_error(

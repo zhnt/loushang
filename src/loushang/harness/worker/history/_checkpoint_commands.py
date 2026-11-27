@@ -152,6 +152,16 @@ class CheckpointCommands(Generic[_CheckpointT, _AnchorT]):
                 return self._read_records(rooted, scope_id=scope_id, store_id=store_id)
             raise exc
 
+    def _require_source_prefix(
+        self,
+        access: CheckpointCommandAccess,
+        previous: tuple[_SnapshotMethods, ...],
+        *,
+        current: tuple[_SnapshotMethods, ...],
+    ) -> None:
+        if not self.snapshots.verify_extensions(access, previous=previous, current=current):
+            raise self.history.error_type("coding_worker_checkpoint_source_rewritten")
+
     def candidate(
         self,
         access: CheckpointCommandAccess,
@@ -162,14 +172,10 @@ class CheckpointCommands(Generic[_CheckpointT, _AnchorT]):
     ) -> _CheckpointT:
         if review.receipt_record is None or review.worker_backup_references is None:
             raise self.history.error_type("coding_worker_checkpoint_closure_unproven")
-        if records and (
-            not self.snapshots.verify_extensions(
-                access,
-                previous=records[-1].stream_snapshots,
-                current=review.history_stream_snapshots,
+        if records:
+            self._require_source_prefix(
+                access, records[-1].stream_snapshots, current=review.history_stream_snapshots
             )
-        ):
-            raise self.history.error_type("coding_worker_checkpoint_source_rewritten")
         seen_operations = {
             item for record in records for item in record.new_opt_in_operation_ids
         }
@@ -239,12 +245,7 @@ class CheckpointCommands(Generic[_CheckpointT, _AnchorT]):
         )
         if records:
             current = self.snapshots.capture(access)
-            if not self.snapshots.verify_extensions(
-                access, previous=records[-1].stream_snapshots, current=current
-            ):
-                raise self.history.error_type(
-                    "coding_worker_checkpoint_source_rewritten"
-                )
+            self._require_source_prefix(access, records[-1].stream_snapshots, current=current)
         return records
 
     def publish(
@@ -440,12 +441,7 @@ class CheckpointCommands(Generic[_CheckpointT, _AnchorT]):
             raise self.history.error_type("coding_worker_checkpoint_anchor_missing")
         if records:
             current = self.snapshots.capture(access)
-            if not self.snapshots.verify_extensions(
-                access, previous=records[-1].stream_snapshots, current=current
-            ):
-                raise self.history.error_type(
-                    "coding_worker_checkpoint_source_rewritten"
-                )
+            self._require_source_prefix(access, records[-1].stream_snapshots, current=current)
         rollback_coding_worker_uncommitted_active_tail(
             rooted,
             stem=_STEM,

@@ -5,12 +5,11 @@ This does not provide a semantic base, publish a manifest, or delete bytes.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from loushang.harness.worker._segmented_history import (
     CodingWorkerSegmentedHistoryV1 as CodingWorkerSegmentedHistoryV1,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._preview import _PreviewMethods
 
 from .product_worker_history_checkpoint import CodingWorkerHistoryCheckpointV1
@@ -21,18 +20,8 @@ class CodingWorkerRetirementPreviewError(WorkerOperationError):
     pass
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerStreamRetirementPreviewV2(_PreviewMethods):
-    stem: str
-    checkpoint_revision: int
-    checkpoint_digest: str
-    source_fingerprint: str
-    first_retained_generation: int
-    first_retained_revision: int
-    retired_sealed_digest: str
-    retired_generations: tuple[int, ...]
-    retained_generations: tuple[int, ...]
-    deletion_authorized: bool = False
     _anchor_type = CodingWorkerCheckpointAnchorV1
     _checkpoint_type = CodingWorkerHistoryCheckpointV1
     _error_type = CodingWorkerRetirementPreviewError

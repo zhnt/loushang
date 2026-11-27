@@ -31,6 +31,7 @@ _ATTEMPT = re.compile(r"[0-9a-f]{32}\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _ActivationReplayFields:
     __slots__ = ()
 

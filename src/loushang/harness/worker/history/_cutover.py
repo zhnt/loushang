@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Self, cast
 
@@ -38,6 +39,7 @@ _MAX_INDEX_BYTES = 4096
 _MAX_GENERATIONS = 65536
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _StreamCutoverMethods(_BaseWireMethods):
     __slots__ = ()
 
@@ -511,6 +513,7 @@ class _StreamCutoverMethods(_BaseWireMethods):
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _IndexMethods:
     __slots__ = ()
 

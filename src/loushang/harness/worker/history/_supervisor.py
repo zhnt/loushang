@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Self, cast
 
@@ -30,6 +31,7 @@ _MAX_BYTES = 16 * 1024 * 1024
 _MAX_RECORDS = 4096
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _SupervisorKeyMethods:
     __slots__ = ()
 
@@ -87,6 +89,7 @@ class _SupervisorKeyMethods:
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _SupervisorReplayFields:
     __slots__ = ()
 
@@ -96,6 +99,7 @@ class _SupervisorReplayFields:
     retired_attempt_ids: frozenset[str]
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _SupervisorBaseMethods(_BaseWireMethods):
     __slots__ = ()
 

@@ -8,7 +8,7 @@ it neither approves a Product operation nor publishes or switches journal owners
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from hashlib import sha256
 from typing import TYPE_CHECKING, ClassVar, Protocol, Self, cast
 
@@ -123,6 +123,7 @@ def _source_snapshot_schema(
     )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsHistoryPreparationMethods(_BaseWireMethods):
     __slots__ = ()
     _wire_label = "Windows Worker history preparation"
@@ -198,6 +199,7 @@ class _WindowsHistoryPreparationMethods(_BaseWireMethods):
             raise ValueError("Windows Worker history semantic read changed")
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsHistoryCheckpointMethods(_BaseWireMethods):
     __slots__ = ()
     _wire_label = "Windows Worker history checkpoint"

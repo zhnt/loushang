@@ -6,6 +6,7 @@ import json
 import re
 import secrets
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from typing import ClassVar, Self, TypeVar, cast
@@ -42,6 +43,7 @@ def is_receipt_fingerprint(value: object) -> bool:
     return type(value) is str and _DIGEST.fullmatch(value) is not None
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _ReceiptRecordMethods:
     __slots__ = ()
 
@@ -242,6 +244,7 @@ def parse_receipt_segment(
     return records
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _ReceiptReplayFields:
     __slots__ = ()
 
@@ -250,6 +253,7 @@ class _ReceiptReplayFields:
     receipt_fingerprints: frozenset[str]
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _ReceiptBaseMethods(_BaseWireMethods):
     __slots__ = ()
 
