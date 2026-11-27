@@ -1706,6 +1706,14 @@ POSIX SDK 的状态入口和 Windows Candidate 的备份 owner 复用 Harness Pa
 
 保留状态改动的 CLI、SDK 和兼容回归通过 150 项，最终 Journal、架构边界和 POSIX SDK 定向复验通过 89 项。44 组父提交对照的修订摘要、状态和原生调用轨迹一致。Ruff、包级依赖和文档检查通过。mypy 的 Windows Journal `_label` 声明诊断在父提交原样复现。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### Session 启动的 Base 和外部数据选择
+
+Harness Package Product 校验已选 Base 的 Installation、Source 信任与数据声明，并从刚核验过的 Manifest 读取声明对。Harness Resources 复用同一个选择计划构造器生成普通管理态 Base、围栏 Base 和外部数据计划，外部数据可扩展原 Base 或单独启动。Harness Session 在投影候选时同时检查声明集合是否完整，Coding 提供 CompositionSet、预期的产品身份与错误、工具选择和所有者配置。
+
+相对 `8c7812080`，Coding 净减 32 行至 65,901 行，Package 17,244 行。Harness 增加 84 行至 412,231 行，Hosting 14,577 行，其他生产 Python 163,373 行，系统增加 52 行至 656,082 行。增量包含跨三条路线的计划与准入绑定。测试源码持平。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 最终定向回归 65 项通过，另有 1 项实际 Product 围栏启动通过。41 组父提交计划与错误对照一致，其中 32 组正常 Base 计划各少一次 Manifest 重解析。48 组保管调用结果与父提交逐项一致，冻结探针的 39 项既有差异在父提交复现。Ruff、6 个改动模块的 mypy、包级依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

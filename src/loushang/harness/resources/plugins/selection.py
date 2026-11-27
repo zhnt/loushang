@@ -3,7 +3,7 @@ from __future__ import annotations
 import secrets
 import threading
 import weakref
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
@@ -2709,6 +2709,51 @@ def build_product_plugin_selection_plan(
         allowed_authority_ceiling=allowed_authority_ceiling,
         selected_contributions=selected_contributions,
     )
+
+
+def build_product_data_selection_plan(
+    contributions: Iterable[tuple[str, PluginContributionReservation]],
+    *,
+    product_id: str,
+    scope_id: str,
+    policy_revision: str,
+    plugin_ids: tuple[str, ...],
+    instance_refs: tuple[PluginInstanceRevisionRef, ...],
+    source_trust: Iterable[PluginSourceTrustSnapshotV1],
+    selected_ids: set[tuple[str, str]] | None = None,
+    incomplete: Callable[[], Exception] | None = None,
+    base: PluginSelectionPlanV2 | None = None,
+) -> PluginSelectionPlanV2:
+    """Compile captured data-only reservations for a new or extended Product."""
+    reservations = tuple(contributions)
+    plan = build_product_plugin_selection_plan(
+        product_id=product_id,
+        scope_id=scope_id,
+        policy_revision=policy_revision,
+        instance_refs=instance_refs,
+        plugin_ids=plugin_ids,
+        selected_contributions=(
+            tuple(
+                PluginContributionRef(plugin_id, item.contribution_id)
+                for plugin_id, item in reservations
+                if (plugin_id, item.contribution_id) in selected_ids
+            )
+            if selected_ids is not None else None
+        ),
+        source_trust=source_trust,
+        additions=(
+            PluginEffectiveConfigurationEntry(plugin_id, item.contribution_id, item.configuration)
+            for plugin_id, item in reservations
+        ),
+        allowed_authority_ceiling=base.allowed_authority_ceiling if base is not None else (),
+        base=base,
+        extend_base_selection=base is not None,
+    )
+    if incomplete is not None and {
+        (item.plugin_id, item.contribution_id) for item in plan.selected_contributions
+    } != selected_ids:
+        raise incomplete()
+    return plan
 
 
 def _build_execution_approval_subject(

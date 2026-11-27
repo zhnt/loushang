@@ -35,6 +35,7 @@ from loushang.harness.package_product.product_runtime import (
 from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
+from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
     resolve_installed_product_root,
 )
@@ -353,6 +354,43 @@ def open_selected_resolution(
         for package in packages:
             package.revision_handle.close()
         raise
+
+
+def capture_data_only_base_contributions(
+    selected: PackageProductSelectedPluginManifestV1,
+    *,
+    installation_key: PluginInstallationKeyV1,
+    product_id: str,
+    plugin_id: str,
+    trust_class: str,
+    require_requested_base: Callable[[], None],
+    untrusted: Callable[[], Exception],
+    mismatch: Callable[[], Exception],
+) -> tuple[PluginSourceTrustSnapshotV1, tuple[PluginContributionReservation, ...]]:
+    """Admit one exact data-only base using the Product's selection policy."""
+    manifest = selected.verified_manifest()
+    trust = selected.source_trust_snapshot
+    if not isinstance(trust, PluginSourceTrustSnapshotV1):
+        raise untrusted()
+    require_requested_base()
+    snapshot = selected.snapshot
+    if (
+        manifest.name != plugin_id
+        or snapshot.installation_key != installation_key
+        or snapshot.installation_key.product_id != product_id
+        or snapshot.instance_revision_ref.plugin_id != plugin_id
+        or trust.plugin_id != plugin_id
+        or trust.package_source_identity != snapshot.package_revision.package_source_identity
+        or trust.source_trust_class != trust_class
+        or not trust.trusted
+        or any(
+            item.contribution_execution_model != "data_only"
+            for item in manifest.contribution_index.items
+        )
+    ):
+        raise mismatch()
+    pairs = selected._data_only_declaration_pairs(manifest)
+    return trust, tuple(reservation for reservation, _ in pairs)
 
 
 def _validate_builtin_selection(

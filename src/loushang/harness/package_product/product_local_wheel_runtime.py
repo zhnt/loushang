@@ -332,7 +332,11 @@ class PackageProductSelectedPluginManifestV1:
     ) -> tuple[tuple[PluginContributionReservation, PluginDeclaration], ...]:
         """Return exact path-free reservation/declaration pairs from captured bytes."""
 
-        manifest = self.verified_manifest()
+        return self._data_only_declaration_pairs(self.verified_manifest())
+
+    def _data_only_declaration_pairs(
+        self, manifest: InertPluginFileManifest
+    ) -> tuple[tuple[PluginContributionReservation, PluginDeclaration], ...]:
         root = manifest.root_relative_path.as_posix()
         prefix = "" if root == "." else f"{root}/"
         documents = dict(self.declaration_documents)

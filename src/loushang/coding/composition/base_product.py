@@ -227,7 +227,6 @@ def compile_coding_base_product_selection(
         include_skill_contribution=include_skill_contribution,
         include_command_contribution=include_command_contribution,
     )
-    selected_refs = set(plan.selected_contributions)
     candidates = project_selected_product_data_candidates(
         plan,
         (
@@ -235,15 +234,11 @@ def compile_coding_base_product_selection(
             for reservation, declaration in selected.verified_data_only_declarations()
         ),
         prepare=_candidate,
+        incomplete=lambda: CodingBasePluginAssemblyError(
+            "Selected Coding base Product declarations are incomplete",
+            code="coding_base_product_selection_mismatch",
+        ),
     )
-    if {
-        PluginContributionRef(item.plugin_id, item.contribution_id)
-        for item in candidates
-    } != selected_refs:
-        raise CodingBasePluginAssemblyError(
-            'Selected Coding base Product declarations are incomplete',
-            code='coding_base_product_selection_mismatch',
-        )
     owner_bindings = _owner_bindings({item.owner_id for item in candidates})
     product_composition = assemble_agent_data_composition(
         plan, candidates, owner_bindings, evaluated_at=evaluated_at

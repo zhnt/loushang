@@ -31,6 +31,9 @@ from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
 )
 from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
+from loushang.harness.package_product._selected_plugin_revisions import (
+    capture_data_only_base_contributions,
+)
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
     _prepare_managed_plugin_runtime,
@@ -44,12 +47,10 @@ from loushang.harness.resources.plugins.declarations import (
     PluginContributionReservation,
 )
 from loushang.harness.resources.plugins.selection import (
-    PluginContributionRef,
-    PluginEffectiveConfigurationEntry,
     PluginInstanceRevisionRef,
     PluginSelectionPlanV2,
     PluginSourceTrustSnapshotV1,
-    build_product_plugin_selection_plan,
+    build_product_data_selection_plan,
 )
 from loushang.harness.resources.plugins.types import (
     PluginSource,
@@ -508,35 +509,21 @@ def prepare_coding_base_product_plan(
         raise TypeError("Coding base requires a host environment")
     if not isinstance(installation_key, PluginInstallationKeyV1):
         raise TypeError("Coding base requires an exact Product installation key")
-    manifest = selected.verified_manifest()
-    source_trust_snapshot = selected.source_trust_snapshot
-    if not isinstance(source_trust_snapshot, PluginSourceTrustSnapshotV1):
-        raise CodingBasePluginAssemblyError(
+    source_trust_snapshot, contributions = capture_data_only_base_contributions(
+        selected,
+        installation_key=installation_key,
+        product_id=CODING_PRODUCT_ID,
+        plugin_id=_PLUGIN_ID,
+        trust_class=_SOURCE_TRUST_CLASS,
+        require_requested_base=lambda: _validate_base_request(composition_set),
+        untrusted=lambda: CodingBasePluginAssemblyError(
             "Selected Coding base has no Product source trust decision",
             code="coding_base_product_source_untrusted",
-        )
-    _validate_base_request(composition_set)
-    if (
-        manifest.name != _PLUGIN_ID
-        or selected.snapshot.installation_key != installation_key
-        or selected.snapshot.installation_key.product_id != CODING_PRODUCT_ID
-        or selected.snapshot.instance_revision_ref.plugin_id != _PLUGIN_ID
-        or source_trust_snapshot.plugin_id != _PLUGIN_ID
-        or source_trust_snapshot.package_source_identity
-        != selected.snapshot.package_revision.package_source_identity
-        or source_trust_snapshot.source_trust_class != _SOURCE_TRUST_CLASS
-        or not source_trust_snapshot.trusted
-        or any(
-            item.contribution_execution_model != "data_only"
-            for item in manifest.contribution_index.items
-        )
-    ):
-        raise CodingBasePluginAssemblyError(
+        ),
+        mismatch=lambda: CodingBasePluginAssemblyError(
             "Selected Coding base Product evidence is not admissible",
             code="coding_base_product_selection_mismatch",
-        )
-    contributions = tuple(
-        reservation for reservation, _ in selected.verified_data_only_declarations()
+        ),
     )
     scope_id = f"session:{_normalized(session_id, name='Coding Session id')}"
     return _build_selection_plan_from_evidence(
@@ -581,12 +568,7 @@ def _build_selection_plan_from_evidence(
     require_complete: bool = False,
 ) -> tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]:
     owners = dict(selected_owners)
-    selected_ids = {item for contributions in owners.values() for item in contributions}
-    selected_contributions = tuple(
-        PluginContributionRef(_PLUGIN_ID, item.contribution_id)
-        for item in contributions
-        if item.contribution_id in selected_ids
-    )
+    selected_ids = {(_PLUGIN_ID, item) for ids in owners.values() for item in ids}
     selected_tool_names = (
         tuple(
             sorted(coding_workspace_tool_profile(host_environment).builtin_tool_names)
@@ -610,31 +592,22 @@ def _build_selection_plan_from_evidence(
             f"s{int(include_skill_contribution)}"
             f"c{int(include_command_contribution)}"
         )
-    plan = build_product_plugin_selection_plan(
+    plan = build_product_data_selection_plan(
+        ((_PLUGIN_ID, item) for item in contributions),
         product_id=CODING_PRODUCT_ID,
         scope_id=scope_id,
         policy_revision=policy_revision,
-        instance_refs=(instance_revision_ref,),
         plugin_ids=(_PLUGIN_ID,),
-        selected_contributions=selected_contributions,
+        instance_refs=(instance_revision_ref,),
         source_trust=(source_trust_snapshot,),
-        additions=(
-            PluginEffectiveConfigurationEntry(
-                plugin_id=_PLUGIN_ID,
-                contribution_id=item.contribution_id,
-                configuration=item.configuration,
+        selected_ids=selected_ids,
+        incomplete=(
+            lambda: CodingBasePluginAssemblyError(
+                "Selected Coding base Product contributions are incomplete",
+                code="coding_base_product_selection_mismatch",
             )
-            for item in contributions
-        ),
-        allowed_authority_ceiling=(),
+        ) if require_complete else None,
     )
-    if require_complete and {
-        item.contribution_id for item in plan.selected_contributions
-    } != selected_ids:
-        raise CodingBasePluginAssemblyError(
-            "Selected Coding base Product contributions are incomplete",
-            code="coding_base_product_selection_mismatch",
-        )
     return (
         plan,
         owners["tools.workspace"][0] if include_tool_contribution else None,

@@ -94,6 +94,7 @@ from loushang.harness.resources.plugins.selection import (
     PluginSelection,
     PluginSelectionPlanV2,
     PluginSourceTrustSnapshotV1,
+    build_product_data_selection_plan,
 )
 from loushang.harness.resources.plugins.selection import (
     build_product_plugin_selection_plan as build_product_plugin_selection_plan,
@@ -2846,15 +2847,22 @@ def project_selected_product_data_candidates(
     declarations: Iterable[SelectedProductDataDeclaration],
     *,
     prepare: SelectedProductDataCandidatePreparer,
+    incomplete: Callable[[], Exception] | None = None,
 ) -> tuple[OwnerContributionCandidateEnvelope, ...]:
     """Project precisely the plan's admitted declarations in capture order."""
     selected_refs = set(plan.selected_contributions)
-    return tuple(
+    candidates = tuple(
         prepare(item, plan, reservation, declaration)
         for item, reservation, declaration in declarations
         if PluginContributionRef(item.manifest.name, reservation.contribution_id)
         in selected_refs
     )
+    if incomplete is not None and {
+        PluginContributionRef(item.plugin_id, item.contribution_id)
+        for item in candidates
+    } != selected_refs:
+        raise incomplete()
+    return candidates
 
 
 @dataclass(frozen=True, slots=True)
@@ -2953,7 +2961,8 @@ class ProductDataResourcePolicy:
             base_context = base.plan.context
             product_id, scope_id = base_context.product_id, base_context.scope_id
             policy_revision = base_context.policy_revision
-        plan = build_product_plugin_selection_plan(
+        plan = build_product_data_selection_plan(
+            ((item.manifest.name, reservation) for item, reservation, _ in declarations),
             product_id=product_id,
             scope_id=scope_id,
             policy_revision=policy_revision,
@@ -2964,19 +2973,7 @@ class ProductDataResourcePolicy:
                 for item in external
                 if item.source_trust_snapshot is not None
             ),
-            additions=(
-                PluginEffectiveConfigurationEntry(
-                    plugin_id=item.manifest.name,
-                    contribution_id=reservation.contribution_id,
-                    configuration=reservation.configuration,
-                )
-                for item, reservation, _ in declarations
-            ),
             base=base.plan if base is not None else None,
-            extend_base_selection=True,
-            allowed_authority_ceiling=()
-            if base is None
-            else base.plan.allowed_authority_ceiling,
         )
         inputs: Iterable[SelectedProductDataDeclaration] = declarations
         if base is not None:
