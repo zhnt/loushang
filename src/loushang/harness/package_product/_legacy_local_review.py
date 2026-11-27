@@ -314,6 +314,7 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT, _WheelT]):
         read_inventory: Callable[[], LegacyInventoryEvidence],
     ) -> tuple[LegacyInventoryEvidence, int, _WheelT]:
         return reacquire_legacy_inventory_source(
+            read_inventory(),
             read_inventory,
             runtime,
             legacy_package_root=layout.package_root,

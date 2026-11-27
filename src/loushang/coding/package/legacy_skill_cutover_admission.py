@@ -35,7 +35,6 @@ from .legacy_local_wheel import (
     CodingLegacyLocalWheelCandidateV1,
     _new_wheel_candidate,
 )
-from .legacy_review import _LOCAL_REVIEWS
 from .legacy_snapshot_member import _snapshot_reader
 from .pre_b_snapshot import CodingPreBSnapshotPreparation
 from .source_snapshot import _PROJECTION_NAME
@@ -132,14 +131,14 @@ def require_coding_fenced_single_legacy_data(
 
     if resource_kind not in _RESOURCE_REFUSAL_CODES:
         raise ValueError("Unsupported legacy Resource type")
-    require_coding_fenced_single_legacy_skill_snapshot(
-        lifecycle, epoch_runtime, plugin_id=plugin_id
+    reader = _snapshot_reader(lifecycle, epoch_runtime)
+    _data_snapshot_admission(lifecycle).require_live_source(
+        reader,
+        legacy_package_root=lifecycle.package_root,
+        plugin_id=plugin_id,
+        required_kind=resource_kind,
+        result_factory=_new_wheel_candidate,
     )
-    _, _, wheel = _LOCAL_REVIEWS.reacquire(lifecycle, epoch_runtime, plugin_id=plugin_id)
-    inspected_kind, _ = _inspect_legacy_local_data_wheel(wheel)
-    if inspected_kind != resource_kind:
-        raise ValueError("Legacy data Resource type changed")
-    epoch_runtime.assert_current()
 
 
 def _data_snapshot_admission(

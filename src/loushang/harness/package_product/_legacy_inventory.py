@@ -966,6 +966,7 @@ def reacquire_legacy_bound_wheel(
 
 
 def reacquire_legacy_inventory_source(
+    inventory: LegacyInventoryEvidence,
     read_inventory: Callable[[], LegacyInventoryEvidence],
     epoch_runtime: _FencedRuntime,
     *,
@@ -975,8 +976,7 @@ def reacquire_legacy_inventory_source(
     label: str,
     result_factory: Callable[[_LegacyWheelValues], _WheelT],
 ) -> tuple[LegacyInventoryEvidence, int, _WheelT]:
-    """Rebuild a live Source against the same inventory before and after capture."""
-    inventory = read_inventory()
+    """Rebuild a live Source and revalidate the caller's authenticated inventory."""
     for position, (binding, _, _) in enumerate(inventory.inventory.active_local):
         if binding.plugin_id == plugin_id:
             break

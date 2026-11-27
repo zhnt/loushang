@@ -32,9 +32,11 @@ from ._legacy_binding_evidence import (
     LegacyLocalBindingEvidence,
 )
 from ._legacy_inventory import (
+    LegacyInventoryEvidence,
     LegacyInventoryFacts,
     LegacyInventoryReader,
     reacquire_legacy_bound_wheel,
+    reacquire_legacy_inventory_source,
     read_legacy_lock_and_desired,
 )
 from ._legacy_management_evidence import (
@@ -133,7 +135,9 @@ class LegacyDataSnapshotAdmission:
             result_factory=result_factory,
         )
 
-    def require_frozen_sources(self, reader: _LegacyFirstSnapshot, plugin_id: str) -> None:
+    def require_frozen_sources(
+        self, reader: _LegacyFirstSnapshot, plugin_id: str
+    ) -> LegacyInventoryEvidence:
         """Verify first-fence evidence for a reopen without accessing live bytes."""
         members = reader.list_members
         require_legacy_snapshot_members(
@@ -172,6 +176,36 @@ class LegacyDataSnapshotAdmission:
         self._require_configured_sources(
             inventory, removed_ids, source, plugin_id, before_fence=False
         )
+        reader.runtime.assert_current()
+        return evidence
+
+    def require_live_source(
+        self,
+        reader: _LegacyFirstSnapshot,
+        *,
+        legacy_package_root: Path,
+        plugin_id: str,
+        required_kind: str,
+        result_factory: Callable[[_LegacyWheelValues], _LegacyLocalWheelFields],
+    ) -> None:
+        """Admit an exact live Resource against the already verified frozen selection."""
+        evidence = self.require_frozen_sources(reader, plugin_id)
+        if not isinstance(plugin_id, str) or not plugin_id:
+            raise ValueError(f"{self.inventory_reader.label} legacy Plugin identity is required")
+        reader.assert_snapshot_current(evidence.snapshot_receipt_id)
+        _, _, wheel = reacquire_legacy_inventory_source(
+            evidence,
+            partial(self.inventory_reader.read, reader),
+            reader.runtime,
+            legacy_package_root=legacy_package_root,
+            plugin_id=plugin_id,
+            error_type=self.inventory_reader.inventory_error,
+            label=self.inventory_reader.label,
+            result_factory=result_factory,
+        )
+        inspected_kind, _ = _inspect_legacy_local_data_wheel(wheel)
+        if inspected_kind != required_kind:
+            raise ValueError("Legacy data Resource type changed")
         reader.runtime.assert_current()
 
     def _require_configured_sources(
