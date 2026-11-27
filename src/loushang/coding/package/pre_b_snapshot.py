@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -26,9 +25,14 @@ from loushang.coding.package.legacy_classification import (
     classify_coding_legacy_workspace as classify_coding_legacy_workspace,
 )
 from loushang.coding.package.product_runtime import (
-    _require_current_coding_product_admission,
-    bootstrap_coding_builtin_product_plugins,
+    _CODING_BUILTIN_BOOTSTRAP_POLICY,
+    CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+    _fresh_coding_product_namespace_id,
+    coding_product_inputs_need_compatibility,
+    is_coding_fresh_first_b_snapshot,
+    open_coding_fenced_product_application_owner,
     require_fresh_coding_product_inputs,
+    require_fresh_coding_product_inputs_without_writes,
 )
 from loushang.coding.package.source_snapshot import (
     _PROJECTION_NAME,
@@ -45,6 +49,7 @@ from loushang.harness.package_product._legacy_runtime import (
     prepare_legacy_product_cutover_roots,
     reopen_legacy_product_cutover,
 )
+from loushang.harness.package_product._plugin_bootstrap import FreshProductBootstrap
 from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
     PackageEpochCutoverSnapshotReceiptV1,
 )
@@ -141,33 +146,11 @@ def cutover_and_bootstrap_coding_package_product(
     admits the ordinary Session route.
     """
 
-    if type(windows_candidate) is not bool or os.name not in {"posix", "nt"}:
-        raise RuntimeError(
-            "Coding Product bootstrap requires a native Package runtime owner"
-        )
-    if os.name == "nt" and not windows_candidate:
-        raise RuntimeError("Coding Windows fresh Product bootstrap is not yet admitted")
-    _require_current_coding_product_admission(require_current_admission)
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
-        lifecycle,
-        settings_manager,
-        namespace_id=namespace_id,
-        minimum_runtime_version=runtime_version,
-        minimum_runtime_protocol_epoch=runtime_protocol_epoch,
-        fresh_only=True,
+    return _FRESH_BOOTSTRAP.first_cutover(
+        lifecycle, settings_manager, workspace=workspace, namespace_id=namespace_id,
+        runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
+        windows_candidate=windows_candidate, require_current_admission=require_current_admission,
     )
-    if cutover.attempt.result.disposition != "fenced":
-        raise RuntimeError("Coding Package Product cutover refused")
-    bootstrap_coding_builtin_product_plugins(
-        lifecycle,
-        settings_manager,
-        workspace=workspace,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        windows_candidate=windows_candidate,
-        require_current_admission=require_current_admission,
-    )
-    return cutover
 
 
 def reopen_coding_package_cutover(
@@ -253,6 +236,21 @@ def hold_coding_pre_b_snapshot_owner(
             source_configuration_root=source_root,
             legacy_classification=classification,
         )
+
+
+_FRESH_BOOTSTRAP = FreshProductBootstrap(
+    label="Coding",
+    policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
+    runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+    resolve_epoch=resolve_coding_package_epoch_layout,
+    namespace_id=_fresh_coding_product_namespace_id,
+    verify_snapshot=is_coding_fresh_first_b_snapshot,
+    needs_legacy=coding_product_inputs_need_compatibility,
+    require_fresh_unopened=require_fresh_coding_product_inputs_without_writes,
+    require_fresh_loaded=require_fresh_coding_product_inputs,
+    prepare=prepare_and_cutover_coding_package_store_from_legacy,
+    open_application=open_coding_fenced_product_application_owner,
+)
 
 
 __all__ = [

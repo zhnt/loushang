@@ -5,7 +5,6 @@ from __future__ import annotations
 import json as json
 import os as os
 from collections.abc import Callable
-from contextlib import closing
 from dataclasses import dataclass, field
 from functools import partial
 from hashlib import sha256
@@ -48,8 +47,6 @@ from loushang.harness.package_product._legacy_runtime import (
 from loushang.harness.package_product._plugin_bootstrap import (
     _PluginBootstrapPolicy,
     adopt_reviewed_product_plugins,
-    bootstrap_fresh_product_session,
-    bootstrap_product_plugins,
 )
 from loushang.harness.package_product._worker_history_access import (
     WORKER_OPT_IN_JOURNAL_NAME,
@@ -348,22 +345,18 @@ class CodingFencedProductApplicationSelection(
         ):
             return owner
         if owner is None:
+            from .pre_b_snapshot import _FRESH_BOOTSTRAP
+
             epoch = resolve_coding_package_epoch_layout(lifecycle)
-            legacy = self._prepare_workspace_storage(
+            legacy = _FRESH_BOOTSTRAP.prepare_session_workspace(
+                lifecycle, epoch,
                 LegacyProductWorkspace(epoch.control_root, lifecycle.root, lifecycle.package_root),
-                store_id=epoch.store_id,
+                workspace=workspace, settings_manager=settings_manager,
+                default_global_path=default_global_settings_path,
+                default_project_path=default_project_settings_path,
+                runtime_version=partial(version, "loushang"),
                 windows_candidate=self._windows_candidate,
                 require_current_admission=require_current_admission,
-                needs_legacy=partial(
-                    coding_product_inputs_need_compatibility, lifecycle,
-                    workspace=workspace, settings_manager=settings_manager,
-                ),
-                bootstrap=partial(
-                    _bootstrap_coding_product_for_session, lifecycle,
-                    workspace=workspace, settings_manager=settings_manager,
-                    windows_candidate=self._windows_candidate,
-                    require_current_admission=require_current_admission,
-                ),
             )
             if legacy is not None:
                 return legacy
@@ -571,23 +564,13 @@ def bootstrap_coding_builtin_product_plugins(
     never converted back into a default install.
     """
 
-    require_fresh_coding_product_inputs(lifecycle, settings_manager)
-    owner = open_coding_fenced_product_application_owner(
-        lifecycle,
-        workspace=workspace,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        windows_candidate=windows_candidate,
+    from .pre_b_snapshot import _FRESH_BOOTSTRAP
+
+    return _FRESH_BOOTSTRAP.install(
+        lifecycle, settings_manager, workspace=workspace, runtime_version=runtime_version,
+        runtime_protocol_epoch=runtime_protocol_epoch, windows_candidate=windows_candidate,
         require_current_admission=require_current_admission,
     )
-    with closing(owner):
-        return bootstrap_product_plugins(
-            owner.runtime_owner.product_owner,
-            policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
-            require_current_admission=partial(
-                _require_current_coding_product_admission, require_current_admission
-            ),
-        )
 
 
 def bootstrap_coding_accepted_disabled_only_product_plugins(
@@ -669,70 +652,6 @@ def coding_product_inputs_need_compatibility(
         (default_global_settings_path(), default_project_settings_path(workspace)),
         settings_manager,
     ) or _legacy_state_requires_migration(lifecycle, skip_missing=True)
-
-
-def _bootstrap_coding_product_for_session(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    initial: bool,
-    *,
-    workspace: Path,
-    settings_manager: SettingsManager | None,
-    windows_candidate: bool,
-    require_current_admission: Callable[[], None] | None,
-) -> None:
-    """Bind Coding's inputs and default packages to the shared startup route."""
-
-    def bootstrap() -> None:
-        global_path = default_global_settings_path()
-        project_path = default_project_settings_path(workspace)
-        if settings_manager is not None:
-            if initial:
-                require_fresh_coding_product_inputs(
-                    lifecycle, settings_manager, roots_may_be_absent=True
-                )
-            global_path = settings_manager.global_settings_path or global_path
-            project_path = settings_manager.project_settings_path or project_path
-        _require_current_coding_product_admission(require_current_admission)
-        settings = SettingsManager(
-            global_settings_path=global_path, project_settings_path=project_path
-        )
-        install: Callable[..., object] = bootstrap_coding_builtin_product_plugins
-        if initial:
-            epoch = resolve_coding_package_epoch_layout(lifecycle)
-            namespace_id = _fresh_coding_product_namespace_id(epoch.store_id)
-            from loushang.coding.package.pre_b_snapshot import (
-                cutover_and_bootstrap_coding_package_product,
-            )
-
-            install = partial(cutover_and_bootstrap_coding_package_product, namespace_id=namespace_id)
-        install(
-            lifecycle, settings, workspace=workspace,
-            runtime_version=version("loushang"),
-            runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-            windows_candidate=windows_candidate,
-            require_current_admission=require_current_admission,
-        )
-
-    bootstrap_fresh_product_session(
-        workspace,
-        initial=initial,
-        windows_candidate=windows_candidate,
-        product_label="Coding",
-        require_fresh_inputs=partial(
-            require_fresh_coding_product_inputs_without_writes,
-            lifecycle, workspace=workspace, settings_manager=settings_manager,
-        ),
-        resolve_roots=lambda: resolve_coding_package_epoch_layout(lifecycle).fenced_runtime_open_kwargs(),
-        verify_snapshot=partial(is_coding_fresh_first_b_snapshot, lifecycle),
-        open_application=partial(
-            _open_installed_product, lifecycle, workspace=workspace,
-            windows_candidate=windows_candidate,
-            require_current_admission=require_current_admission,
-        ),
-        require_current_admission=require_current_admission,
-        policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
-        bootstrap=bootstrap,
-    )
 
 
 def _fresh_coding_product_namespace_id(store_id: str) -> str:

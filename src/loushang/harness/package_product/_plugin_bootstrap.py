@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import NamedTuple, TypeVar
+from typing import Generic, NamedTuple, Protocol, TypeVar
 
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_management.journal_codecs import (
@@ -21,24 +21,37 @@ from loushang.harness.plugin_management.records import (
     PluginDesiredStateTransitionV1,
     PluginInstallationKeyV1,
 )
+from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
+    PackageEpochFenceJournal,
+)
 from loushang.harness.resources.packages.product_contract import (
     PackageProductEntrypoint,
     PackageProductLifecycleAction,
     PackageProductLifecycleIntentV1,
     PackageProductLifecycleOutcomeV1,
 )
+from loushang.harness.resources.packages.product_pre_b_snapshot import (
+    PackageProductPosixCutoverAttemptV1,
+)
+from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
+    PackageProductWindowsCutoverAttemptV1,
+)
 
 from ._application_runtime import (
     FencedOrdinaryProductApplication,
+    LegacyProductWorkspace,
     hold_accepted_product_adoption,
     require_current_product_admission,
 )
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
+    LegacyProductEpochLayout,
     _FencedRuntime,
     inspect_fresh_product_epoch,
+    legacy_product_fence_exists,
     native_product_session_blocked,
     open_native_fenced_product_epoch,
+    reopen_legacy_product_cutover,
 )
 from .product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -134,49 +147,226 @@ def product_bootstrap_completed(
     return True
 
 
-def bootstrap_fresh_product_session(
-    workspace: Path,
-    *,
-    initial: bool,
-    windows_candidate: bool,
-    product_label: str,
-    require_fresh_inputs: Callable[[], None],
-    resolve_roots: Callable[[], FencedRuntimeOpenKwargs],
-    verify_snapshot: Callable[[_FencedRuntime], bool],
-    open_application: Callable[[], FencedOrdinaryProductApplication],
-    require_current_admission: Callable[[], None] | None,
-    policy: _PluginBootstrapPolicy,
-    bootstrap: Callable[[], None],
-) -> None:
-    """Run first startup or replay only a verified interruption of that startup."""
-    if initial:
-        require_fresh_inputs()
-    windows = os.name == "nt"
-    if os.name not in {"posix", "nt"} or native_product_session_blocked(
-        windows_candidate=windows_candidate
-    ):
-        if initial:
-            raise RuntimeError(
-                f"{product_label} native automatic B Session route is not yet admitted"
-            )
-        return
+class _FreshCutover(Protocol):
+    @property
+    def attempt(self) -> PackageProductPosixCutoverAttemptV1 | PackageProductWindowsCutoverAttemptV1: ...
 
-    if initial:
-        if not workspace.is_dir():
-            raise ValueError(
-                f"{product_label} Product workspace must be an existing directory"
+
+_FreshLayoutT = TypeVar("_FreshLayoutT")
+_FreshCutoverT = TypeVar("_FreshCutoverT", bound=_FreshCutover)
+
+
+@dataclass(frozen=True, slots=True)
+class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT]):
+    """Share the native fence and builtin installation across Product entry points."""
+
+    label: str
+    policy: _PluginBootstrapPolicy
+    runtime_protocol_epoch: int
+    resolve_epoch: Callable[[_FreshLayoutT], LegacyProductEpochLayout]
+    namespace_id: Callable[[str], str]
+    verify_snapshot: Callable[[_FreshLayoutT, _FencedRuntime], bool]
+    needs_legacy: Callable[..., bool]
+    require_fresh_unopened: Callable[..., None]
+    require_fresh_loaded: Callable[..., None]
+    prepare: Callable[..., _FreshCutoverT]
+    open_application: Callable[..., FencedOrdinaryProductApplication]
+
+    def install(
+        self,
+        layout: _FreshLayoutT,
+        settings: SettingsManager,
+        *,
+        workspace: Path,
+        runtime_version: str,
+        runtime_protocol_epoch: int,
+        windows_candidate: bool,
+        require_current_admission: Callable[[], None] | None,
+    ) -> bool:
+        self.require_fresh_loaded(layout, settings)
+        with closing(self.open_application(
+            layout, workspace=workspace, runtime_version=runtime_version,
+            runtime_protocol_epoch=runtime_protocol_epoch, windows_candidate=windows_candidate,
+            require_current_admission=require_current_admission,
+        )) as application:
+            return bootstrap_product_plugins(
+                application.runtime_owner.product_owner,
+                policy=self.policy,
+                require_current_admission=partial(
+                    require_current_product_admission,
+                    require_current_admission,
+                    label=f"{self.label} Product",
+                ),
             )
-    else:
-        roots = resolve_roots()
+
+    def first_cutover(
+        self,
+        layout: _FreshLayoutT,
+        settings: SettingsManager,
+        *,
+        workspace: Path,
+        namespace_id: str,
+        runtime_version: str,
+        runtime_protocol_epoch: int,
+        windows_candidate: bool,
+        require_current_admission: Callable[[], None] | None = None,
+    ) -> _FreshCutoverT:
+        if type(windows_candidate) is not bool or os.name not in {"posix", "nt"}:
+            raise RuntimeError(f"{self.label} Product bootstrap requires a native Package runtime owner")
+        if os.name == "nt" and not windows_candidate:
+            raise RuntimeError(f"{self.label} Windows fresh Product bootstrap is not yet admitted")
         require_current_product_admission(
-            require_current_admission, label=f"{product_label} Product"
+            require_current_admission, label=f"{self.label} Product"
         )
-        if not inspect_fresh_product_epoch(roots, windows=windows, verify_snapshot=verify_snapshot):
-            return
-        with closing(open_application()) as application:
-            if product_bootstrap_completed(application, policy=policy):
-                return
-    bootstrap()
+        cutover = self.prepare(
+            layout, settings, namespace_id=namespace_id, minimum_runtime_version=runtime_version,
+            minimum_runtime_protocol_epoch=runtime_protocol_epoch, fresh_only=True,
+        )
+        if cutover.attempt.result.disposition != "fenced":
+            raise RuntimeError(f"{self.label} Package Product cutover refused")
+        self.install(
+            layout, settings, workspace=workspace, runtime_version=runtime_version,
+            runtime_protocol_epoch=runtime_protocol_epoch, windows_candidate=windows_candidate,
+            require_current_admission=require_current_admission,
+        )
+        return cutover
+
+    def prepare_session_workspace(
+        self,
+        layout: _FreshLayoutT,
+        epoch: LegacyProductEpochLayout,
+        legacy: LegacyProductWorkspace,
+        *,
+        workspace: Path,
+        settings_manager: SettingsManager | None,
+        default_global_path: Callable[[], Path],
+        default_project_path: Callable[[Path], Path],
+        runtime_version: Callable[[], str],
+        windows_candidate: bool,
+        require_current_admission: Callable[[], None] | None,
+    ) -> LegacyProductWorkspace | None:
+        """Select old storage or complete fresh startup under the selection lock."""
+        native_blocked = native_product_session_blocked(windows_candidate=windows_candidate)
+        initial = not legacy_product_fence_exists(legacy.control_root)
+        if initial:
+            if native_blocked or self.needs_legacy(
+                layout, workspace=workspace, settings_manager=settings_manager
+            ):
+                require_current_product_admission(
+                    require_current_admission, label=f"{self.label} Product"
+                )
+                return legacy
+            self.require_fresh_unopened(layout, workspace=workspace, settings_manager=settings_manager)
+        elif native_blocked:
+            PackageEpochFenceJournal(
+                legacy.control_root / "epoch.jsonl", read_only=True
+            ).current(epoch.store_id)
+            raise RuntimeError(f"{self.label} native B Session route is not yet admitted")
+        windows = os.name == "nt"
+        if os.name not in {"posix", "nt"}:
+            if initial:
+                raise RuntimeError(
+                    f"{self.label} native automatic B Session route is not yet admitted"
+                )
+            return None
+
+        if initial:
+            if not workspace.is_dir():
+                raise ValueError(f"{self.label} Product workspace must be an existing directory")
+        else:
+            roots = self.resolve_epoch(layout).fenced_runtime_open_kwargs()
+            require_current_product_admission(
+                require_current_admission, label=f"{self.label} Product"
+            )
+            if not inspect_fresh_product_epoch(
+                roots, windows=windows, verify_snapshot=partial(self.verify_snapshot, layout)
+            ):
+                return None
+            with closing(self.open_application(
+                layout, workspace=workspace, runtime_version=runtime_version(),
+                runtime_protocol_epoch=self.runtime_protocol_epoch,
+                windows_candidate=windows_candidate,
+                require_current_admission=require_current_admission,
+            )) as application:
+                if product_bootstrap_completed(application, policy=self.policy):
+                    return None
+
+        global_path, project_path = default_global_path(), default_project_path(workspace)
+        if settings_manager is not None:
+            if initial:
+                self.require_fresh_loaded(layout, settings_manager, roots_may_be_absent=True)
+            global_path = settings_manager.global_settings_path or global_path
+            project_path = settings_manager.project_settings_path or project_path
+        require_current_product_admission(
+            require_current_admission, label=f"{self.label} Product"
+        )
+        settings = SettingsManager(
+            global_settings_path=global_path, project_settings_path=project_path
+        )
+        install: Callable[..., object] = self.install
+        if initial:
+            namespace_id = self.namespace_id(self.resolve_epoch(layout).store_id)
+            install = partial(self.first_cutover, namespace_id=namespace_id)
+        install(
+            layout, settings, workspace=workspace, runtime_version=runtime_version(),
+            runtime_protocol_epoch=self.runtime_protocol_epoch, windows_candidate=windows_candidate,
+            require_current_admission=require_current_admission,
+        )
+        return None
+
+    def operator(
+        self,
+        layout: _FreshLayoutT,
+        epoch: LegacyProductEpochLayout,
+        *,
+        workspace: Path,
+        windows: bool,
+        runtime_version: Callable[[], str],
+        open_settings: Callable[[Path], SettingsManager],
+        replay_posix: Callable[..., None],
+    ) -> str:
+        """Fence a new workspace or continue the explicitly selected offline route."""
+        namespace_id = self.namespace_id(epoch.store_id)
+        has_fence = legacy_product_fence_exists(epoch.control_root)
+        if not has_fence:
+            self.require_fresh_unopened(layout, workspace=workspace)
+        settings = open_settings(workspace)
+        if not has_fence:
+            result = self.first_cutover(
+                layout, settings, workspace=workspace, namespace_id=namespace_id,
+                runtime_version=runtime_version(), runtime_protocol_epoch=self.runtime_protocol_epoch,
+                windows_candidate=windows,
+            ).attempt.result
+        else:
+            posix_version = None if windows else runtime_version()
+            result = reopen_legacy_product_cutover(
+                **self.resolve_epoch(layout).fenced_runtime_open_kwargs(),
+                read_only=False, expected_namespace=namespace_id, label=f"{self.label} Product",
+            )
+            if windows:
+                if not inspect_fresh_product_epoch(
+                    epoch.fenced_runtime_open_kwargs(), windows=True,
+                    verify_snapshot=partial(self.verify_snapshot, layout),
+                ):
+                    raise RuntimeError(f"{self.label} Product fence is not a fresh cutover")
+                self._require_committed(result.disposition)
+                self.install(
+                    layout, settings, workspace=workspace, runtime_version=runtime_version(),
+                    runtime_protocol_epoch=self.runtime_protocol_epoch, windows_candidate=True,
+                    require_current_admission=None,
+                )
+            else:
+                replay_posix(
+                    layout, lambda: settings, roots=epoch.fenced_runtime_open_kwargs(),
+                    workspace=workspace, runtime_version=posix_version,
+                    runtime_protocol_epoch=self.runtime_protocol_epoch,
+                )
+        self._require_committed(result.disposition)
+        return namespace_id
+
+    def _require_committed(self, disposition: str) -> None:
+        if disposition != "fenced":
+            raise RuntimeError(f"{self.label} Product fence was not committed")
 
 
 def bootstrap_product_plugins(

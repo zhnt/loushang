@@ -633,7 +633,11 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 ### Package 的 2,000 行优先目标
 
-当前 188 个 Python 文件共 19,310 行，距上限还需净减 17,310 行。按原清单分组，Worker 110 个文件共 8,718 行，旧版切换 33 个文件共 3,763 行，私有数据 30 个文件共 4,002 行，其余 15 个共 2,827 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+当前 188 个 Python 文件共 19,227 行，距上限还需净减 17,227 行。按原清单分组，Worker 110 个文件共 8,718 行，旧版切换 33 个文件共 3,761 行，私有数据 30 个文件共 4,002 行，其余 15 个共 2,746 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+
+普通 Session 与显式 Package 切换 CLI 共用 Harness 的首次围栏、已围栏验证及内置插件安装。Session 仍在选择锁内判断原存储或新围栏，已围栏重试先检查原快照和安装历史。CLI 延续 POSIX 的已接受旧状态重放和 Windows 的原快照准入。Coding 提供默认设置位置、内置插件与准入政策和原公开入口。
+
+相对 `edbf50ff8`，Package 净减 83 行，Coding 整体净减 136 行，Harness 增加 156 行，Hosting 和其他生产 Python 持平，系统增加 20 行至 656,350 行。这 20 行来自集中配置和原公开入口的兼容接线。原 Hosted 计时探针改为观察实际 owner，测试源码净减 2 行。核对 27 项公开导出及签名。Linux 主回归通过 52 项，补验通过 3 项，4 项原生 Windows 用例跳过。共享存储用例在父提交与本批均报 `transcript_writer:unsafe`。8 组 POSIX 和 Windows CLI 顺序模拟与父提交一致。原生 Windows、macOS 和宿主运行时专项待验证。
 
 旧版本地 Source 的审阅、接受、回执重开和绑定前复验共用一份 Harness Package Product 的审阅配置与库存查询。首次接受仍按原顺序复核未安装状态、现场 Wheel 类型和同一审阅身份，重开已接受的回执使用冻结证据。Coding 保留来源选择与内置插件策略、公开记录、原错误及入口。
 

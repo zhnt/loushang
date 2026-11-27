@@ -67,9 +67,6 @@ from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source 
     ExactProductSourceFiles,
     _ExactWheelSourceOperation,
 )
-from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
-    PackageEpochFenceJournal,
-)
 from loushang.harness.resources.packages.plugin_lifecycle.journal import (
     PackageLifecycleJournal,
 )
@@ -102,7 +99,6 @@ from ._legacy_runtime import (
     _FencedRuntime,
     legacy_product_fence_exists,
     matches_epoch_layout,
-    native_product_session_blocked,
     open_native_fenced_product_epoch,
     open_read_only_fenced_product,
 )
@@ -1381,36 +1377,6 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
     ) -> FencedOrdinaryProductApplication[_SessionManagerT] | LegacyProductWorkspace:
         """Apply Product compatibility and opening policy under the selection lock."""
         raise NotImplementedError
-
-    def _prepare_workspace_storage(
-        self,
-        legacy: LegacyProductWorkspace,
-        *,
-        store_id: str,
-        windows_candidate: bool,
-        require_current_admission: Callable[[], None] | None,
-        needs_legacy: Callable[[], bool],
-        bootstrap: Callable[[bool], None],
-    ) -> LegacyProductWorkspace | None:
-        """Select legacy or bootstrap a fenced workspace under the selection lock."""
-        label = self._application_label
-        native_blocked = native_product_session_blocked(windows_candidate=windows_candidate)
-        if not legacy_product_fence_exists(legacy.control_root):
-            if native_blocked or needs_legacy():
-                require_current_product_admission(
-                    require_current_admission, label=f"{label} Product"
-                )
-                return legacy
-            bootstrap(True)
-            return None
-        if native_blocked:
-            # Even a closed platform route must detect a corrupt existing fence.
-            PackageEpochFenceJournal(
-                legacy.control_root / "epoch.jsonl", read_only=True
-            ).current(store_id)
-            raise RuntimeError(f"{label} native B Session route is not yet admitted")
-        bootstrap(False)
-        return None
 
     def _select_workspace(
         self,

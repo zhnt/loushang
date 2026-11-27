@@ -50,20 +50,16 @@ from loushang.coding.package.legacy_skill_cutover_admission import (
 )
 from loushang.coding.package.legacy_snapshot_member import CodingFencedEpochRuntime
 from loushang.coding.package.pre_b_snapshot import (
+    _FRESH_BOOTSTRAP,
     CodingCutoverSnapshotAdmission,
-    cutover_and_bootstrap_coding_package_product,
     prepare_and_cutover_coding_package_store_from_legacy,
     prepare_coding_package_cutover_roots,
-    reopen_coding_package_cutover,
 )
 from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_POLICY_REVISION,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     _fresh_coding_product_namespace_id,
     bootstrap_coding_accepted_disabled_only_product_plugins,
-    bootstrap_coding_builtin_product_plugins,
-    is_coding_fresh_first_b_snapshot,
-    require_fresh_coding_product_inputs_without_writes,
 )
 from loushang.coding.package.source_snapshot import _LEGACY_DISABLE_SETTING
 from loushang.coding.plugin_manager.lifecycle import (
@@ -77,8 +73,6 @@ from loushang.harness.cli.package_lifecycle import (
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_runtime import (
     hold_legacy_product_cutover_review,
-    inspect_fresh_product_epoch,
-    legacy_product_fence_exists,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -318,59 +312,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                     ),
                 },
             )
-        namespace_id = _fresh_coding_product_namespace_id(epoch.store_id)
-        has_fence = legacy_product_fence_exists(epoch.control_root)
-        if not has_fence:
-            require_fresh_coding_product_inputs_without_writes(
-                lifecycle, workspace=workspace
-            )
-        settings = open_coding_workspace_settings(workspace)
-        if has_fence:
-            # Preserve the POSIX version lookup before opening the existing fence.
-            if not windows:
-                runtime_version = version("loushang")
-            result = reopen_coding_package_cutover(
-                lifecycle, expected_namespace=namespace_id
-            )
-        if has_fence and windows:
-            if not inspect_fresh_product_epoch(
-                epoch.fenced_runtime_open_kwargs(),
-                windows=True,
-                verify_snapshot=partial(is_coding_fresh_first_b_snapshot, lifecycle),
-            ):
-                raise RuntimeError("Coding Product fence is not a fresh cutover")
-            if result.disposition != "fenced":
-                raise RuntimeError("Coding Product fence was not committed")
-            bootstrap_coding_builtin_product_plugins(
-                lifecycle,
-                settings,
-                workspace=workspace,
-                runtime_version=version("loushang"),
-                runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-                windows_candidate=True,
-            )
-        elif has_fence:
-            replay_coding_posix_legacy_product_cutover(
-                lifecycle,
-                lambda: settings,
-                roots=epoch.fenced_runtime_open_kwargs(),
-                workspace=workspace,
-                runtime_version=runtime_version,
-                runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-            )
-        else:
-            cutover = cutover_and_bootstrap_coding_package_product(
-                lifecycle,
-                settings,
-                workspace=workspace,
-                namespace_id=namespace_id,
-                runtime_version=version("loushang"),
-                runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-                windows_candidate=windows,
-            )
-            result = cutover.attempt.result
-        if result.disposition != "fenced":
-            raise RuntimeError("Coding Product fence was not committed")
+        namespace_id = _FRESH_BOOTSTRAP.operator(
+            lifecycle, epoch, workspace=workspace, windows=windows,
+            runtime_version=partial(version, "loushang"),
+            open_settings=open_coding_workspace_settings,
+            replay_posix=replay_coding_posix_legacy_product_cutover,
+        )
         return {
             "disposition": "fenced",
             "namespaceId": namespace_id,
