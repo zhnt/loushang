@@ -58,6 +58,24 @@ def _require_session_locator(
     return discovery, locator
 
 
+def _read_worker_session_locator(
+    discovery: object,
+    session_id: str,
+    *,
+    fingerprint: Callable[[SessionDiscoveryMetadata], str],
+    reject: Callable[[str], NoReturn],
+    expected: tuple[str, str | None] | None = None,
+) -> tuple[str, str]:
+    """Read the pinned locator and verify its revision before hashing on reopen."""
+    current, locator = _require_session_locator(discovery, session_id, reject=reject)
+    if expected is not None and locator.revision != expected[0]:
+        reject("session_locator_changed")
+    digest = fingerprint(current)
+    if expected is not None and digest != expected[1]:
+        reject("session_locator_changed")
+    return (current.locator.revision if expected is None else expected[0]), digest
+
+
 class _AttachedDiscoveryMethods(Generic[_GateT, _SessionT]):
     """No second state or writer: use the original facade's borrowed owners."""
 

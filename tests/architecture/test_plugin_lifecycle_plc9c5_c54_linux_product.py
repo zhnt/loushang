@@ -585,12 +585,14 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
 
 def test_c54_default_is_current_and_selection_is_exact() -> None:
     binding = _function_source(CANARY, "bind_coding_product_worker_canary")
+    route = _function_source(CANARY_LIFECYCLE, "_classify_worker_attempt_route")
     selected = _function_source(CANARY_LIFECYCLE, "_bind_selected_worker_components")
     assert "policy: ProductWorkerActivationPolicyV1 | None = None" in binding
-    assert 'code="coding_worker_product_missing"' in binding
-    assert "policy.product_id != CODING_PRODUCT_ID" in binding
-    assert "policy.enabled" in binding
-    assert "receipt.policy != policy" in binding
+    assert "_classify_worker_attempt_route(" in binding
+    assert 'return "worker_product_missing", "current"' in route
+    assert "product_id=CODING_PRODUCT_ID" in binding and "policy.product_id != product_id" in route
+    assert "policy.enabled" in route
+    assert "receipt.policy != policy" in route
     assert "posix_profile_id=CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID" in binding
     assert "policy.native_profile_id not in (posix_profile_id, windows_profile_id)" in selected
     assert "ProductWorkerActivationCoordinator(" in selected
@@ -605,8 +607,9 @@ def test_c54_default_is_current_and_selection_is_exact() -> None:
 
 def test_c54_session_and_entrypoint_evidence_are_pathless_and_shared() -> None:
     session = _function_source(CANARY, "_validate_session")
+    locator_source = Path("src/loushang/harness/transcript/_attached_discovery.py")
     locator = _function_source(
-        Path("src/loushang/harness/transcript/_attached_discovery.py"),
+        locator_source,
         "_require_session_locator",
     )
     fingerprint = _function_source(
@@ -620,10 +623,12 @@ def test_c54_session_and_entrypoint_evidence_are_pathless_and_shared() -> None:
     )
     for token in (
         "validate_product_session",
-        "locator.revision",
         "coding_product_worker_session_fingerprint",
     ):
         assert token in session
+    assert "_read_worker_session_locator(" in session and "locator.revision" in (
+        _function_source(locator_source, "_read_worker_session_locator")
+    )
     for token in ("discovery.resumable", "discovery.conflicts", "locator.conversation_id"):
         assert token in locator
     assert "discovery.to_dict()" in fingerprint

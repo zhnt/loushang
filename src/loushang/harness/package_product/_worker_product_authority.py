@@ -68,7 +68,7 @@ from loushang.harness.resources.plugins.declarations import (
 from loushang.harness.resources.plugins.selection import PluginSelectionPlanV2
 from loushang.harness.transcript._attached_discovery import (
     _AttachedTranscriptReadPort,
-    _require_session_locator,
+    _read_worker_session_locator,
 )
 from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntime
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
@@ -274,12 +274,13 @@ def _derive_product_selected_worker_policy(
         def reject_session(_: str) -> NoReturn:
             raise error_type(error_prefix + "session_invalid")
 
-        session_discovery, _ = _require_session_locator(
-            session_discovery, session_id, reject=reject_session
+        locator_revision, locator_fingerprint = _read_worker_session_locator(
+            session_discovery,
+            session_id,
+            fingerprint=session_fingerprint,
+            reject=reject_session,
         )
         session_route = "selected"
-        locator_fingerprint = session_fingerprint(session_discovery)
-        locator_revision = session_discovery.locator.revision
     runtime.assert_selected_plugin_manifest_current(selected)
     native_profile_id = native_profiles[opt_in.native_platform]
     closure = ProductWorkerActivationPolicyV1.native_policy_closure_fingerprint(

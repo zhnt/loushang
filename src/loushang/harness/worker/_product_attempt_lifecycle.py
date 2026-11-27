@@ -158,6 +158,18 @@ class _StartGatePort(_ProductGatePort, Protocol):
     @property
     def start_gate_read_fd(self) -> int: ...
 
+    @property
+    def receipt_owner(self) -> object: ...
+
+    @property
+    def receipt_fingerprint(self) -> str: ...
+
+    @property
+    def attempt_id(self) -> str: ...
+
+    @property
+    def worker_identity_fingerprint(self) -> str: ...
+
 
 class _WorkerDomainPort(Protocol):
     """Capability-owner operations needed by the Product composition."""
@@ -241,6 +253,43 @@ def _require_worker_composition_digest(
         )
 
 
+def _unavailable_worker_attempt(required: bool) -> tuple[str, _WorkerReadiness]:
+    if required:
+        return "worker_required_unavailable", "unavailable"
+    return "worker_optional_degraded", "degraded"
+
+
+def _classify_worker_attempt_route(
+    policy: ProductWorkerActivationPolicyV1 | None,
+    receipt: ProductWorkerActivationReceiptV1 | None,
+    *,
+    product_id: str,
+    has_start_gate: bool,
+    reject: Callable[[str], NoReturn],
+    invalid_policy: str,
+) -> tuple[str, _WorkerReadiness] | None:
+    """Settle closed routes before validating or binding any attempt owners."""
+    if policy is None:
+        if receipt is not None or has_start_gate:
+            reject("product_missing")
+        return "worker_product_missing", "current"
+    if not isinstance(policy, ProductWorkerActivationPolicyV1):
+        raise TypeError(invalid_policy)
+    if policy.product_id != product_id:
+        reject("product_mismatch")
+    if not policy.enabled or policy.requested_owner == "current":
+        if receipt is not None or has_start_gate:
+            reject("disabled_receipt_present")
+        return "worker_disabled_by_policy", "current"
+    if receipt is None:
+        if has_start_gate:
+            reject("start_gate_receipt_missing")
+        return _unavailable_worker_attempt(policy.effective_required)
+    if not isinstance(receipt, ProductWorkerActivationReceiptV1) or receipt.policy != policy:
+        reject("receipt_mismatch")
+    return None
+
+
 def _bind_selected_worker_components(
     *,
     policy: ProductWorkerActivationPolicyV1,
@@ -250,7 +299,7 @@ def _bind_selected_worker_components(
     error_code_prefix: str,
     receipt: ProductWorkerActivationReceiptV1,
     start_gate: _StartGatePort | None,
-    require_start_gate: Callable[[ManagedWorkerLaunchRequestV1], None],
+    start_gate_type: type[_StartGatePort],
     start_gate_error: type[RuntimeError],
     authority: ProductWorkerActivationAuthorityPort | None,
     evidence_authority: object | None,
@@ -420,7 +469,15 @@ def _bind_selected_worker_components(
     ):
         reject("worker_capability_binding_mismatch")
 
-    require_start_gate(request)
+    if start_gate is not None and (
+        type(start_gate) is not start_gate_type
+        or policy.native_profile_id != posix_profile_id
+        or start_gate.receipt_owner is not authority
+        or start_gate.receipt_fingerprint != receipt.fingerprint
+        or start_gate.attempt_id != request.identity.attempt_id
+        or start_gate.worker_identity_fingerprint != request.identity.fingerprint
+    ):
+        reject("worker_start_gate_binding_mismatch")
     assert trusted_evidence_authority_id is not None
     assert trusted_evidence_authority_fingerprint is not None
     assert containment_launcher_sha256 is not None
@@ -656,14 +713,8 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
                     await self._reclaim_failed_attempt(
                         domain_publish_started=domain_publish_started
                     )
-                readiness: _WorkerReadiness = (
-                    "unavailable" if policy.effective_required else "degraded"
-                )
-                code = (
-                    self._lifecycle_code("worker_required_unavailable")
-                    if policy.effective_required
-                    else self._lifecycle_code("worker_optional_degraded")
-                )
+                reason, readiness = _unavailable_worker_attempt(policy.effective_required)
+                code = self._lifecycle_code(reason)
                 self._status = self._attempt_status(code=code, readiness=readiness)
                 await domain.settle_readiness(
                     required=policy.effective_required, ready=False, code=code
@@ -895,14 +946,8 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
     async def _settle_closed_decision(self, *, code: str) -> _StatusT:
         policy = cast(ProductWorkerActivationPolicyV1, self._policy)
         native_profile = cast(ProductWorkerNativeProfilePort, self._native_profile)
-        readiness: _WorkerReadiness = (
-            "unavailable" if policy.effective_required else "degraded"
-        )
-        stable_code = (
-            self._lifecycle_code("worker_required_unavailable")
-            if policy.effective_required
-            else self._lifecycle_code("worker_optional_degraded")
-        )
+        reason, readiness = _unavailable_worker_attempt(policy.effective_required)
+        stable_code = self._lifecycle_code(reason)
         domain = cast(_WorkerDomainPort, self._domain)
         await native_profile.close()
         await domain.settle_readiness(
