@@ -52,6 +52,16 @@ def read_legacy_binding_lock(
     return read_member(domain="binding_history", member_name=LEGACY_BINDING_LOCK_NAME, **limit)
 
 
+def read_legacy_local_binding_heads(
+    read_member: Callable[..., bytes | None], *, error_type: type[ValueError], label: str
+) -> tuple[LegacyLocalBindingEvidence, ...]:
+    """Read the required lock under the caller's authenticated snapshot authority."""
+    raw = read_legacy_binding_lock(read_member)
+    if raw is None:
+        raise error_type(f"{label} Package binding lock is missing")
+    return decode_legacy_local_binding_heads(raw, error_type=error_type, label=label)
+
+
 def decode_legacy_local_binding_heads(
     raw: bytes, *, error_type: type[ValueError], label: str
 ) -> tuple[LegacyLocalBindingEvidence, ...]:

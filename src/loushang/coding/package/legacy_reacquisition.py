@@ -49,7 +49,9 @@ def reacquire_coding_legacy_installed_local_source(
     )
     inventory = _project_inventory_evidence(evidence)
     return CodingLegacyReacquiredInstallationV1(
-        inventory, inventory.inventory.active_local[position], wheel
+        inventory,
+        inventory.inventory.active_local[position],
+        CodingLegacyLocalWheelCandidateV1._from_capture(wheel),
     )
 
 

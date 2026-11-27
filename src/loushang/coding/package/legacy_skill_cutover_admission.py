@@ -31,10 +31,7 @@ from .legacy_installation_inventory import (
     _MAX_REMOVAL_BINDINGS,
     _legacy_inventory_reader,
 )
-from .legacy_local_wheel import (
-    CodingLegacyLocalWheelCandidateV1,
-    _new_wheel_candidate,
-)
+from .legacy_local_wheel import CodingLegacyLocalWheelCandidateV1
 from .legacy_snapshot_member import _snapshot_reader
 from .pre_b_snapshot import CodingPreBSnapshotPreparation
 from .source_snapshot import _PROJECTION_NAME
@@ -88,7 +85,6 @@ def admit_coding_single_legacy_skill_snapshot(
             legacy_package_root=lifecycle.package_root,
             plugin_id=plugin_id,
             required_kind=resource_kind,
-            result_factory=_new_wheel_candidate,
         )
 
 
@@ -137,7 +133,6 @@ def require_coding_fenced_single_legacy_data(
         legacy_package_root=lifecycle.package_root,
         plugin_id=plugin_id,
         required_kind=resource_kind,
-        result_factory=_new_wheel_candidate,
     )
 
 

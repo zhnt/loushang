@@ -43,8 +43,7 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
-    _LegacyLocalWheelFields,
-    _LegacyWheelValues,
+    _LegacyWheelCapture,
     legacy_source_wheel_prefix,
 )
 
@@ -294,11 +293,10 @@ class _LegacyLocalLayout(Protocol):
 
 
 _LayoutT = TypeVar("_LayoutT", bound=_LegacyLocalLayout)
-_WheelT = TypeVar("_WheelT", bound=_LegacyLocalWheelFields, covariant=True)
 
 
 @dataclass(frozen=True, slots=True)
-class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT, _WheelT]):
+class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT]):
     """Read one Product's installed local Source for review and approval replay."""
 
     open_snapshot: Callable[[_LayoutT, PackageProductPosixFencedRuntimeOwner], _LegacyFirstSnapshot]
@@ -312,7 +310,6 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT, _WheelT]):
     review_type: type[_LocalReviewT]
     source_projection: _LegacySourceProjection
     maximum_sources: int
-    wheel_factory: Callable[[_LegacyWheelValues], _WheelT]
 
     def _read_selections(self, evidence: LegacyLocalReviewEvidence) -> LegacyLocalReviewSelections:
         projection = evidence.source_projection
@@ -337,7 +334,7 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT, _WheelT]):
 
     def reacquire(
         self, layout: _LayoutT, runtime: PackageProductPosixFencedRuntimeOwner, *, plugin_id: str
-    ) -> tuple[LegacyInventoryEvidence, int, _WheelT]:
+    ) -> tuple[LegacyInventoryEvidence, int, _LegacyWheelCapture]:
         if not isinstance(plugin_id, str) or not plugin_id:
             raise ValueError(f"{self.label} legacy Plugin identity is required")
         return self._reacquire(
@@ -350,7 +347,7 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT, _WheelT]):
         runtime: PackageProductPosixFencedRuntimeOwner,
         plugin_id: str,
         read_inventory: Callable[[], LegacyInventoryEvidence],
-    ) -> tuple[LegacyInventoryEvidence, int, _WheelT]:
+    ) -> tuple[LegacyInventoryEvidence, int, _LegacyWheelCapture]:
         return reacquire_legacy_inventory_source(
             read_inventory(),
             read_inventory,
@@ -359,7 +356,6 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT, _WheelT]):
             plugin_id=plugin_id,
             error_type=self.inventory_error,
             label=self.label,
-            result_factory=self.wheel_factory,
         )
 
     def read_live(

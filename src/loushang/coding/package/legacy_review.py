@@ -47,7 +47,6 @@ from .legacy_installation_inventory import (
 from .legacy_installation_inventory import (
     CodingLegacyInventoryError as CodingLegacyInventoryError,
 )
-from .legacy_local_wheel import _new_wheel_candidate
 from .legacy_snapshot_member import _snapshot_reader
 from .source_snapshot import _PROJECTION_NAME, _source_projection
 
@@ -147,7 +146,6 @@ _LOCAL_REVIEWS = LegacyLocalReviews(
     review_type=CodingLegacyLocalAdoptionReviewV1,
     source_projection=_source_projection,
     maximum_sources=_LEGACY_EVIDENCE_MAX_SOURCES,
-    wheel_factory=_new_wheel_candidate,
 )
 
 

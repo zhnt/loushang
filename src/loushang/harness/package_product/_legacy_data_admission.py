@@ -17,10 +17,6 @@ from loushang.harness.plugin_management.journal_codecs import (
 from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
     PackageEpochCutoverSnapshotReceiptV1,
 )
-from loushang.harness.resources.packages.product_legacy_source_wheel import (
-    _LegacyLocalWheelFields,
-    _LegacyWheelValues,
-)
 from loushang.harness.resources.packages.product_pre_b_snapshot import (
     PackageProductPreBSnapshotOwner,
 )
@@ -66,7 +62,6 @@ class LegacyDataSnapshotAdmission:
         legacy_package_root: Path,
         plugin_id: str,
         required_kind: str,
-        result_factory: Callable[[_LegacyWheelValues], _LegacyLocalWheelFields],
     ) -> None:
         """Join the frozen settings, Installation history and live Source bytes."""
         receipt = snapshot.receipt_id
@@ -132,7 +127,6 @@ class LegacyDataSnapshotAdmission:
             legacy_package_root=legacy_package_root,
             plugin_id=plugin_id,
             required_kind=required_kind,
-            result_factory=result_factory,
         )
 
     def require_frozen_sources(
@@ -186,7 +180,6 @@ class LegacyDataSnapshotAdmission:
         legacy_package_root: Path,
         plugin_id: str,
         required_kind: str,
-        result_factory: Callable[[_LegacyWheelValues], _LegacyLocalWheelFields],
     ) -> None:
         """Admit an exact live Resource against the already verified frozen selection."""
         evidence = self.require_frozen_sources(reader, plugin_id)
@@ -201,7 +194,6 @@ class LegacyDataSnapshotAdmission:
             plugin_id=plugin_id,
             error_type=self.inventory_reader.inventory_error,
             label=self.inventory_reader.label,
-            result_factory=result_factory,
         )
         inspected_kind, _ = _inspect_legacy_local_data_wheel(wheel)
         if inspected_kind != required_kind:
@@ -263,7 +255,6 @@ def _verify_legacy_data_wheels(
     legacy_package_root: Path,
     plugin_id: str,
     required_kind: str,
-    result_factory: Callable[[_LegacyWheelValues], _LegacyLocalWheelFields],
 ) -> None:
     names: set[tuple[str, str]] = set()
     for binding, _, _ in inventory.active_local:
@@ -273,10 +264,7 @@ def _verify_legacy_data_wheels(
             binding,
             legacy_package_root=legacy_package_root,
             staging_prefix="loushang-legacy-pre-fence-",
-            result_factory=result_factory,
         )
-        if not isinstance(wheel, _LegacyLocalWheelFields):
-            raise ValueError("Legacy data Wheel digest is invalid")
         identity = _inspect_legacy_local_data_wheel(wheel)
         if binding.plugin_id == plugin_id and identity[0] != required_kind:
             raise ValueError("Legacy data Resource type changed")

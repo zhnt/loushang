@@ -26,6 +26,7 @@ from loushang.harness.package_product._legacy_binding_evidence import (
     LegacyLocalBindingEvidence,
     decode_legacy_local_binding_heads,
     read_legacy_binding_lock,
+    read_legacy_local_binding_heads,
 )
 from loushang.harness.package_product._legacy_management_evidence import (
     LegacyManagementCapturePaths,
@@ -64,7 +65,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
-    _LegacyWheelValues,
+    _LegacyWheelCapture,
     _reacquire_legacy_local_plugin_wheel,
 )
 from loushang.harness.resources.packages.product_pre_b_snapshot import (
@@ -102,7 +103,6 @@ class _BindingHead(Protocol):
 
 
 _BindingT = TypeVar("_BindingT", bound=_BindingHead)
-_WheelT = TypeVar("_WheelT")
 _BuiltinIntentT = TypeVar("_BuiltinIntentT")
 
 
@@ -934,12 +934,12 @@ class LegacyInventoryReader:
             raise self.inventory_error(
                 f"{self.label} legacy state without a binding lock is unsupported"
             )
-        bindings: tuple[LegacyLocalBindingEvidence, ...] = ()
-        if binding_members:
-            lock_raw = read_legacy_binding_lock(reader.read_member)
-            if lock_raw is None:
-                raise self.lock_error(f"{self.label} legacy Package binding lock is missing")
-            bindings = self.decode_binding_heads(lock_raw)
+        bindings = (
+            read_legacy_local_binding_heads(
+                reader.read_member, error_type=self.lock_error, label=f"{self.label} legacy"
+            )
+            if binding_members else ()
+        )
 
         desired_members = reader.list_members(domain="desired_state")
         instance_members = reader.list_members(domain="instance_state")
@@ -1013,8 +1013,7 @@ def reacquire_legacy_bound_wheel(
     *,
     legacy_package_root: Path,
     staging_prefix: str,
-    result_factory: Callable[[_LegacyWheelValues], _WheelT],
-) -> _WheelT:
+) -> _LegacyWheelCapture:
     """Use disposable staging while the original Source is recaptured."""
     with TemporaryDirectory(prefix=staging_prefix) as staging:
         return _reacquire_legacy_local_plugin_wheel(
@@ -1026,7 +1025,6 @@ def reacquire_legacy_bound_wheel(
             expected_content_digest=binding.content_digest,
             expected_manifest_digest=binding.manifest_digest,
             expected_dependency_lock=binding.dependency_lock,
-            result_factory=result_factory,
         )
 
 
@@ -1039,8 +1037,7 @@ def reacquire_legacy_inventory_source(
     plugin_id: str,
     error_type: type[ValueError],
     label: str,
-    result_factory: Callable[[_LegacyWheelValues], _WheelT],
-) -> tuple[LegacyInventoryEvidence, int, _WheelT]:
+) -> tuple[LegacyInventoryEvidence, int, _LegacyWheelCapture]:
     """Rebuild a live Source and revalidate the caller's authenticated inventory."""
     for position, (binding, _, _) in enumerate(inventory.inventory.active_local):
         if binding.plugin_id == plugin_id:
@@ -1053,7 +1050,6 @@ def reacquire_legacy_inventory_source(
         binding,
         legacy_package_root=legacy_package_root,
         staging_prefix="loushang-legacy-review-",
-        result_factory=result_factory,
     )
     epoch_runtime.assert_current()
     if read_inventory() != inventory:

@@ -660,7 +660,7 @@ class _LocalAcceptanceProtocol(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRe
     product_id: str
     record_type: type[_LocalReceiptT]
     resolve_epoch: Callable[[], _LegacyEpoch]
-    reviews: LegacyLocalReviews[_LayoutT, _ApprovedLocalReviewT, _LegacyLocalWheelFields]
+    reviews: LegacyLocalReviews[_LayoutT, _ApprovedLocalReviewT]
     layout: _LayoutT
     plugin_id: str
     policy_revision: str
@@ -1654,7 +1654,7 @@ class LegacyLocalAdoptionBinding(Generic[_LocalReceiptT]):
         runtime_version: str,
         runtime_protocol_epoch: int,
         enable: bool,
-        resource_kind: _LegacyResourceKind | None,
+        resource_kind: _LegacyResourceKind | None = None,
         scope_id: str | None = None,
     ) -> _LegacyLocalInstallationResult:
         application = self.open_application(
@@ -1739,7 +1739,7 @@ def adopt_legacy_local_data(
         binding.replay_installation, scope_id=scope_id,
         runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
     )
-    installation = replay(enable=False, resource_kind=None)
+    installation = replay(enable=False)
     enablement = (
         replay(enable=True, resource_kind=resource_kind)
         if acceptance.review.desired_state == "installed_enabled" else None

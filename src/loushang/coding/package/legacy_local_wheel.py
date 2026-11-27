@@ -9,7 +9,6 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 )
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     _LegacyLocalWheelFields,
-    _LegacyWheelValues,
     _reacquire_legacy_local_plugin_wheel,
 )
 from loushang.harness.resources.plugins.dependencies import PluginDependencyClosureLock
@@ -19,12 +18,6 @@ from loushang.harness.resources.plugins.dependencies import PluginDependencyClos
 class CodingLegacyLocalWheelCandidateV1(_LegacyLocalWheelFields):
     """Inert bytes; only a later Product policy can authorize publication."""
 
-
-
-def _new_wheel_candidate(
-    values: _LegacyWheelValues,
-) -> CodingLegacyLocalWheelCandidateV1:
-    return CodingLegacyLocalWheelCandidateV1(*values)
 
 
 def reacquire_coding_legacy_local_plugin_wheel(
@@ -44,7 +37,7 @@ def reacquire_coding_legacy_local_plugin_wheel(
     not authorize the resulting Wheel or commit a Product transaction.
     """
 
-    return _reacquire_legacy_local_plugin_wheel(
+    capture = _reacquire_legacy_local_plugin_wheel(
         source_root,
         legacy_package_root=legacy_package_root,
         staging_parent=staging_parent,
@@ -53,8 +46,8 @@ def reacquire_coding_legacy_local_plugin_wheel(
         expected_content_digest=expected_content_digest,
         expected_manifest_digest=expected_manifest_digest,
         expected_dependency_lock=expected_dependency_lock,
-        result_factory=_new_wheel_candidate,
     )
+    return CodingLegacyLocalWheelCandidateV1._from_capture(capture)
 
 
 __all__ = [

@@ -12,10 +12,10 @@ import shutil
 import stat
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from hashlib import sha256
 from pathlib import Path
-from typing import TypeVar
+from typing import Self
 
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
     _pack_product_wheel_members,
@@ -33,8 +33,6 @@ _LEGACY_SOURCE_MAX_CONTENT_BYTES = 1024 * 1024
 _LEGACY_SOURCE_MAX_WHEEL_BYTES = 2 * 1024 * 1024
 _SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}\Z")
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
-_LegacyWheelT = TypeVar("_LegacyWheelT")
-_LegacyWheelValues = tuple[str, str, str, str, str, str, str, str, bytes]
 
 
 def legacy_source_wheel_prefix(plugin_id: str, content_digest: str) -> str:
@@ -52,8 +50,7 @@ def _reacquire_legacy_local_plugin_wheel(
     expected_content_digest: str,
     expected_manifest_digest: str,
     expected_dependency_lock: PluginDependencyClosureLock,
-    result_factory: Callable[[_LegacyWheelValues], _LegacyWheelT],
-) -> _LegacyWheelT:
+) -> _LegacyWheelCapture:
     """Recapture admitted original Source bytes; this grants no Product authority."""
     if os.name != "posix":
         raise RuntimeError("POSIX local Plugin Source reacquisition is required")
@@ -156,18 +153,16 @@ def _reacquire_legacy_local_plugin_wheel(
             if len(wheel) > _LEGACY_SOURCE_MAX_WHEEL_BYTES:
                 raise ValueError("Legacy Plugin Wheel exceeds byte budget")
             handle.verify()
-            return result_factory(
-                (
-                    plugin_id,
-                    original_source_identity,
-                    expected_content_digest,
-                    expected_manifest_digest,
-                    f"{distribution}==1",
-                    manifest_path,
-                    f"{prefix}-1-py3-none-any.whl",
-                    sha256(wheel).hexdigest(),
-                    wheel,
-                ),
+            return _LegacyWheelCapture(
+                plugin_id,
+                original_source_identity,
+                expected_content_digest,
+                expected_manifest_digest,
+                f"{distribution}==1",
+                manifest_path,
+                f"{prefix}-1-py3-none-any.whl",
+                sha256(wheel).hexdigest(),
+                wheel,
             )
         finally:
             handle.close()
@@ -272,3 +267,13 @@ class _LegacyLocalWheelFields:
     filename: str
     artifact_digest: str
     wheel_bytes: bytes
+
+    @classmethod
+    def _from_capture(cls, capture: _LegacyWheelCapture) -> Self:
+        constructor: Callable[..., Self] = cls
+        return constructor(*(getattr(capture, field.name) for field in fields(capture)))
+
+
+@dataclass(frozen=True, slots=True)
+class _LegacyWheelCapture(_LegacyLocalWheelFields):
+    """Recaptured Wheel bytes held by the shared review and admission paths."""

@@ -122,10 +122,8 @@ def install_coding_accepted_legacy_local_plugin(
 ) -> CodingLegacyLocalInstallReceiptV1:
     """Run one accepted data-only Wheel through the real B Package Product."""
 
-    result = _replay_accepted_installation(
-        lifecycle,
-        workspace=workspace,
-        plugin_id=plugin_id,
+    binding = _legacy_local_adoption_binding(lifecycle, workspace, plugin_id)
+    result = binding.replay_installation(
         runtime_version=runtime_version,
         runtime_protocol_epoch=runtime_protocol_epoch,
         enable=False,
@@ -164,34 +162,14 @@ def enable_coding_accepted_legacy_local_data_plugin(
 ) -> CodingLegacyLocalEnablementReceiptV1:
     """Enable one accepted, installed data Resource of the selected type."""
 
-    result = _replay_accepted_installation(
-        lifecycle,
-        workspace=workspace,
-        plugin_id=plugin_id,
+    binding = _legacy_local_adoption_binding(lifecycle, workspace, plugin_id)
+    result = binding.replay_installation(
         runtime_version=runtime_version,
         runtime_protocol_epoch=runtime_protocol_epoch,
         enable=True,
         resource_kind=resource_kind,
     )
     return CodingLegacyLocalEnablementReceiptV1._from_replay(result, plugin_id)
-
-
-def _replay_accepted_installation(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    workspace: Path,
-    plugin_id: str,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    enable: bool,
-    resource_kind: Literal["skill", "prompt", "theme"] | None = None,
-) -> _LegacyLocalInstallationResult:
-    return _legacy_local_adoption_binding(lifecycle, workspace, plugin_id).replay_installation(
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        enable=enable,
-        resource_kind=resource_kind,
-    )
 
 
 __all__ = [

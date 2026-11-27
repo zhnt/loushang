@@ -86,6 +86,7 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 )
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     _LegacyLocalWheelFields,
+    _LegacyWheelCapture,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelBindingV1,
@@ -1498,7 +1499,7 @@ class _LegacyLocalSourceCatalog(
         *,
         plugin_id: str,
         acceptance_reader: Callable[[str], LegacyAcceptanceT | None],
-        reacquire: Callable[[], tuple[LegacyInventoryEvidence, int, LegacyCandidateT]],
+        reacquire: Callable[[], tuple[LegacyInventoryEvidence, int, _LegacyWheelCapture]],
         epoch_runtime: PackageProductPosixFencedRuntimeOwner,
         resolve_epoch: Callable[[], _LegacyEpoch],
         read_scope_id: Callable[[], str],
@@ -1512,16 +1513,16 @@ class _LegacyLocalSourceCatalog(
         accepted = acceptance_reader(plugin_id)
         if accepted is None:
             raise cls._error_factory("Legacy local Source has no accepted review")
-        evidence, position, candidate = reacquire()
+        evidence, position, capture = reacquire()
         binding, desired_state, _ = evidence.inventory.active_local[position]
         try:
-            resource_kind, _ = _inspect_legacy_local_data_wheel(candidate)
+            resource_kind, _ = _inspect_legacy_local_data_wheel(capture)
         except (OSError, ValueError) as exc:
             raise cls._error_factory(
                 "Legacy local Source Resource type is unsupported"
             ) from exc
         return cls.publish_from_accepted_review(
-            candidate,
+            cls._candidate_type._from_capture(capture),
             accepted=accepted,
             binding=binding,
             desired_state=desired_state,
