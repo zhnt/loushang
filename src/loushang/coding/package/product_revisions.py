@@ -6,8 +6,6 @@ declaration machinery. It does not approve or execute a Definition itself.
 
 from __future__ import annotations
 
-from typing import cast
-
 from loushang.coding.composition.capability_specs import (
     CODING_CAPABILITY_PLUGIN_SPEC_BY_ID,
     ordered_coding_capability_plugin_specs,
@@ -19,6 +17,7 @@ from loushang.harness.package_product._selected_plugin_revisions import (
     ProductSelectedRevisionHandle,
     ProductSelectedRevisionPolicy,
     open_selected_resolution,
+    select_builtin_and_external_ids,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
@@ -37,19 +36,7 @@ _DEFINITION_ENTRYPOINT = "definition.py:declare"
 
 
 class _ProductSelectedRevisionHandle(ProductSelectedRevisionHandle):
-    """Read one immutable capture only while its live Product selection agrees.
-
-    The root is a diagnostic name, never a filesystem source. Every read
-    rechecks the Product selection; bytes come from the pinned, verified
-    capture, so neither a legacy root nor a stale Desired selection can
-    supply executable bytes.
-    """
-
-    def acquire(self) -> _ProductSelectedRevisionHandle:
-        return cast(_ProductSelectedRevisionHandle, super().acquire())
-
-
-_ProductSelectedRevisionHandle._handle_type = _ProductSelectedRevisionHandle
+    """Coding's original selected revision handle type."""
 
 
 def open_coding_product_capability_resolution(
@@ -92,18 +79,14 @@ def open_coding_product_builtin_resolution(
     """Reopen first-party and admitted data-only roots from one Product binding."""
 
     capability_ids = _checked_capability_plugin_ids(capability_plugin_ids)
-    if (
-        not isinstance(external_data_plugin_ids, tuple)
-        or tuple(sorted(set(external_data_plugin_ids))) != external_data_plugin_ids
-        or set(external_data_plugin_ids)
-        & {"coding.base", *capability_ids}
-        or external_data_plugin_ids != runtime.selected_external_data_plugin_ids()
-    ):
-        raise ValueError("Coding external data selection changed")
-    return _open_selected_resolution(
+    plugin_ids, external = select_builtin_and_external_ids(
         runtime,
-        tuple(sorted(("coding.base", *capability_ids, *external_data_plugin_ids))),
-        external_data_plugin_ids=frozenset(external_data_plugin_ids),
+        builtin_ids=("coding.base", *capability_ids),
+        external_ids=external_data_plugin_ids,
+        product_label="Coding",
+    )
+    return _open_selected_resolution(
+        runtime, plugin_ids, external_data_plugin_ids=external
     )
 
 

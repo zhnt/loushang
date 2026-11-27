@@ -17,10 +17,10 @@ from types import TracebackType
 from typing import (
     TYPE_CHECKING,
     BinaryIO,
-    ClassVar,
     Generic,
     Literal,
     Protocol,
+    Self,
     TypeVar,
 )
 
@@ -136,8 +136,6 @@ class ProductSelectedRevisionHandle(VerifiedRevisionHandle):
     supply executable bytes.
     """
 
-    _handle_type: ClassVar[Callable[..., ProductSelectedRevisionHandle]]
-
     def __init__(
         self,
         runtime: PackageProductRuntimeBindingV1,
@@ -215,9 +213,9 @@ class ProductSelectedRevisionHandle(VerifiedRevisionHandle):
             raise self._invalid_path(key) from exc
         return (sha256(body).hexdigest(), len(body))
 
-    def acquire(self) -> ProductSelectedRevisionHandle:
+    def acquire(self) -> Self:
         self.verify()
-        return self._handle_type(self._runtime, self._selected)
+        return type(self)(self._runtime, self._selected)
 
     def close(self) -> None:
         self._closed = True
@@ -237,7 +235,24 @@ class ProductSelectedRevisionHandle(VerifiedRevisionHandle):
     open_file: Callable[..., BinaryIO] = _snapshot_open_file
 
 
-ProductSelectedRevisionHandle._handle_type = ProductSelectedRevisionHandle
+def select_builtin_and_external_ids(
+    runtime: PackageProductRuntimeBindingV1,
+    *,
+    builtin_ids: tuple[str, ...],
+    external_ids: tuple[str, ...],
+    product_label: str,
+) -> tuple[tuple[str, ...], frozenset[str]]:
+    """Match the declared external selection before capturing any revision."""
+    if not isinstance(external_ids, tuple):
+        raise ValueError(f"{product_label} external data selection changed")
+    external = frozenset(external_ids)
+    if (
+        tuple(sorted(external)) != external_ids
+        or external.intersection(builtin_ids)
+        or external_ids != runtime.selected_external_data_plugin_ids()
+    ):
+        raise ValueError(f"{product_label} external data selection changed")
+    return tuple(sorted((*builtin_ids, *external_ids))), external
 
 
 def open_selected_resolution(
@@ -347,19 +362,24 @@ def _validate_builtin_selection(
 ) -> None:
     manifest = selected.verified_manifest()
     trust = selected.source_trust_snapshot
-    if plugin_id == policy.base_plugin_id:
-        if (
+
+    def identity_matches(expected_root: Callable[[], str]) -> bool:
+        return not (
             selected.snapshot.installation_key.product_id != policy.product_id
             or manifest.name != plugin_id
             or manifest.version != policy.plugin_version
-            or (not manifest.enabled)
-            or (manifest.root_relative_path.as_posix() != policy.base_root_relative)
-            or (manifest.package_root_relative_path != PurePosixPath("."))
-            or (trust is None)
-            or (trust.source_trust_class != policy.source_trust_class)
-            or not policy.matches_wheel_digest(
-                plugin_id, selected.snapshot.root_ref.artifact_digest
-            )
+            or not manifest.enabled
+            or manifest.root_relative_path.as_posix() != expected_root()
+            or manifest.package_root_relative_path != PurePosixPath(".")
+            or trust is None
+            or trust.source_trust_class != policy.source_trust_class
+        )
+
+    if plugin_id == policy.base_plugin_id:
+        if not identity_matches(
+            lambda: policy.base_root_relative
+        ) or not policy.matches_wheel_digest(
+            plugin_id, selected.snapshot.root_ref.artifact_digest
         ):
             raise ValueError(
                 f"{policy.product_label} Product base selection is not first-party"
@@ -373,17 +393,7 @@ def _validate_builtin_selection(
     provider = reservations.get(spec.provider_contribution_id)
     tool = reservations.get(spec.tool_contribution_id)
     if (
-        selected.snapshot.installation_key.product_id != policy.product_id
-        or manifest.name != plugin_id
-        or manifest.version != policy.plugin_version
-        or (not manifest.enabled)
-        or (
-            manifest.root_relative_path.as_posix()
-            != _capability_root(policy, plugin_id).name
-        )
-        or (manifest.package_root_relative_path != PurePosixPath("."))
-        or (trust is None)
-        or (trust.source_trust_class != policy.source_trust_class)
+        not identity_matches(lambda: _capability_root(policy, plugin_id).name)
         or (
             set(reservations)
             != {spec.provider_contribution_id, spec.tool_contribution_id}
