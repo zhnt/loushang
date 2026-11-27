@@ -548,6 +548,14 @@ Harness Plugin Management 持有恢复计划、开始／完成事件、恢复确
 
 Linux 上最终记录、原生事务合同与回放定向回归通过 142 项。另通过 3 项 Windows CLI 与依赖边界检查，以及 1 项 Linux CLI 预览、确认、删除与重放。该 Linux 用例在较早运行中读到了编辑中的混合源码，固定最终代码后复跑通过。9 组父提交对照核实名义类型、字段顺序、构造类型、slots、wire 字典、摘要和 pickle。原生 Windows 与 macOS 待验证。
 
+#### 固定字段的记录编解码
+
+备份回执、恢复计划、恢复事件、恢复确认、Windows 恢复发布和三种归档过期记录直接继承 Harness Plugin Management 已有 `RecordSchema` 的字段表。字段表在定义字段的地方初始化一次，解码仍构造原公开类型。过期事件按平台绑定其嵌套记录类型，继续沿用已有的事件编解码。职责复核采用本地架构方法 `0f9bd3f`。
+
+相对 `d09df27d0`，Coding 和 Package 各减少 39 行，分别为 66,573 和 17,408 行。Harness 增加 1 行至 411,615 行。Hosting 为 14,577 行，其他生产 Python 为 163,364 行。系统净减 38 行至 656,129 行，测试源码持平。
+
+Linux 上 59 项既有 CLI、SDK、历史记录、事务回放和依赖边界测试通过。与父提交对照的 8 种记录保持构造签名、字段与顺序、slots、wire 字典及 pickle。Ruff、定向 mypy、包级依赖事实和文档检查通过。原生 Windows、macOS 和宿主运行时待验证。
+
 ### 私有数据归档拓扑与保管
 
 Harness Package Product 统一保管备份拓扑版本、发布、写入准入和两平台的只读 Worker 观察。Windows 恢复事务由原有 Harness Plugin Management owner 校验和复制归档，归档过期统一解码，快照与 Windows 根谱系共用路径指纹。Coding 保留拓扑允许的类型、观察后的产品策略和旧启动函数的签名及 pickle 路径。

@@ -5,9 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.plugin_management._private_data_records import (
-    PRIVATE_DATA_INSTALLATION_KEY_FIELD,
-)
 from loushang.harness.plugin_management.private_data_backup import (
     PrivateArchiveManifestCodec,
     PrivateDataBackupReceiptWire,
@@ -62,10 +59,6 @@ def backup_manifest_codec(
 _RETENTION_REVISION_DOMAIN = b"loushang.coding-arch-backup-retention/v1\0"
 _RETENTION_REVISION_PREFIX = "coding-arch-backup:"
 
-
-_SCHEMA_BACKUP_RECEIPT_V1 = CodingArchPrivateDataBackupReceiptV1._bind_wire_schema(
-    PRIVATE_DATA_INSTALLATION_KEY_FIELD,
-)
 
 __all__ = [
     "CodingArchPrivateDataBackupReceiptV1",

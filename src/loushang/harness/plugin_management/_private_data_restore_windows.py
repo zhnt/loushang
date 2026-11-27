@@ -29,7 +29,6 @@ from loushang.harness.resources.packages._tree_observation import (
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
-    RecordSchema,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
@@ -144,12 +143,11 @@ class WindowsRestorePublication(PrivateDataRecordWire):
             raise ValueError(f"{cls._label} restore publication identity changed")
         return cls._wire_schema.decode(cls, document)
 
-    @classmethod
-    def _bind_publication_schema(cls) -> RecordSchema:
-        return cls._bind_wire_schema(
-            RecordField("stage_identity", decoder=tuple, encoder=list),
-            RecordField("parent_identity", decoder=tuple, encoder=list),
-        )
+
+WindowsRestorePublication._bind_wire_schema(
+    RecordField("stage_identity", decoder=tuple, encoder=list),
+    RecordField("parent_identity", decoder=tuple, encoder=list),
+)
 
 
 _PlanT = TypeVar("_PlanT", bound=_RestorePlan)

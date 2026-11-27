@@ -80,13 +80,6 @@ class ExpiryPlan(PrivateDataRecordWire):
         return private_data_identity_digest(self._fingerprint_domain, self.to_dict())
 
     @classmethod
-    def _bind_expiry_plan_schema(cls) -> RecordSchema:
-        return cls._bind_wire_schema(
-            PRIVATE_DATA_INSTALLATION_KEY_FIELD,
-            RecordField("archive_root_identity", decoder=tuple, encoder=list),
-        )
-
-    @classmethod
     def from_dict(cls, value: object) -> Self:
         document = cls._wire_document(value)
         if type(document["archiveRootIdentity"]) is not list:
@@ -191,6 +184,14 @@ class PrivateDataBackupExpiryReceiptWire(PrivateDataRecordWire):
             confirmation_id=confirmation.confirmation_id,
             receipt_id=cls._receipt_id(plan.fingerprint, confirmation.confirmation_id),
         )
+
+
+ExpiryPlan._bind_wire_schema(
+    PRIVATE_DATA_INSTALLATION_KEY_FIELD,
+    RecordField("archive_root_identity", decoder=tuple, encoder=list),
+)
+PrivateDataBackupExpiryConfirmationWire._bind_wire_schema()
+PrivateDataBackupExpiryReceiptWire._bind_wire_schema(PRIVATE_DATA_INSTALLATION_KEY_FIELD)
 
 
 def expiry_confirmation_digest(

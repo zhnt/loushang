@@ -51,10 +51,6 @@ class CodingArchPrivateDataRestoreConfirmationJournal(
         )
 
 
-_SCHEMA_RESTORE_CONFIRMATION_V1 = (
-    CodingArchPrivateDataRestoreConfirmationV1._bind_restore_wire_schema()
-)
-
 __all__ = [
     "CodingArchPrivateDataRestoreConfirmationJournal",
     "CodingArchPrivateDataRestoreConfirmationV1",

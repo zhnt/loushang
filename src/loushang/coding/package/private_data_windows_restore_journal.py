@@ -65,9 +65,6 @@ class CodingWindowsArchRestorePublicationV1(WindowsRestorePublication):
     _invalid_fields = "Windows Coding Arch restore publication fields changed"
 
 
-_PUBLICATION_SCHEMA = CodingWindowsArchRestorePublicationV1._bind_publication_schema()
-
-
 @dataclass(frozen=True, slots=True)
 class CodingWindowsArchPrivateDataRestoreJournal:
     layout: CodingPluginLifecycleStateLayout

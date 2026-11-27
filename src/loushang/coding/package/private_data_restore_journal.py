@@ -60,10 +60,6 @@ class CodingArchPrivateDataRestoreJournal(
         )
 
 
-_SCHEMA_RESTORE_EVENT_V1 = (
-    CodingArchPrivateDataRestoreEventV1._bind_restore_wire_schema()
-)
-
 __all__ = [
     "CodingArchPrivateDataRestoreEventV1",
     "CodingArchPrivateDataRestoreJournal",

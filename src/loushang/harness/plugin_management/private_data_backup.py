@@ -38,6 +38,7 @@ from ._private_data_expiry import (
     require_expiry_restore_history,
 )
 from ._private_data_records import (
+    PRIVATE_DATA_INSTALLATION_KEY_FIELD,
     PrivateDataRecordWire,
     _valid_digest,
     private_data_identity_digest,
@@ -131,6 +132,9 @@ class PrivateDataBackupReceiptWire(PrivateDataRecordWire):
             ),
             receipt_id=cls._receipt_prefix + identity,
         )
+
+
+PrivateDataBackupReceiptWire._bind_wire_schema(PRIVATE_DATA_INSTALLATION_KEY_FIELD)
 
 
 S = TypeVar("S", bound=PrivateBackupSource)

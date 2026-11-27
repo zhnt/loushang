@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from loushang.harness.plugin_management._private_data_records import (
-    PRIVATE_DATA_INSTALLATION_KEY_FIELD,
     PrivateDataRestorePlanWire,
 )
 
@@ -26,9 +25,5 @@ class CodingArchPrivateDataRestoreResultV1:
     disposition: str
     restore_id: str
 
-
-_SCHEMA_RESTORE_PLAN_V1 = CodingArchPrivateDataRestorePlanV1._bind_wire_schema(
-    PRIVATE_DATA_INSTALLATION_KEY_FIELD,
-)
 
 __all__ = ["CodingArchPrivateDataRestorePlanV1", "CodingArchPrivateDataRestoreResultV1"]

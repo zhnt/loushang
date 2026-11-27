@@ -16,6 +16,7 @@ from loushang.harness.journal import JournalRecordCodec
 
 from ._private_data_journal import _PrivateDataJournalStorage
 from ._private_data_records import (
+    PRIVATE_DATA_INSTALLATION_KEY_FIELD,
     PrivateDataRestoreRecordWire,
     _matches_restore_source,
     _valid_digest,
@@ -200,6 +201,10 @@ class PrivateDataRestoreConfirmation(PrivateDataRestoreRecordWire):
         return cls._confirmation_prefix + private_data_identity_digest(
             cls._confirmation_domain, facts
         )
+
+
+PrivateDataRestoreEvent._bind_wire_schema(PRIVATE_DATA_INSTALLATION_KEY_FIELD)
+PrivateDataRestoreConfirmation._bind_wire_schema(PRIVATE_DATA_INSTALLATION_KEY_FIELD)
 
 
 _EventT = TypeVar("_EventT", bound=PrivateDataRestoreEvent)

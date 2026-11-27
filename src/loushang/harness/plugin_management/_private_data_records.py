@@ -179,6 +179,9 @@ class PrivateDataRestorePlanWire(PrivateDataRecordWire):
         return private_data_identity_digest(self._fingerprint_domain, self.to_dict())
 
 
+PrivateDataRestorePlanWire._bind_wire_schema(PRIVATE_DATA_INSTALLATION_KEY_FIELD)
+
+
 class PrivateDataRestoreRecordWire(PrivateDataRecordWire):
     """Seal restore evidence with the same fields used to decode its history."""
 
@@ -200,16 +203,6 @@ class PrivateDataRestoreRecordWire(PrivateDataRecordWire):
             prefix=cls._restore_id_prefix,
             domain=cls._restore_id_domain,
             label=cls._label,
-        )
-
-    @classmethod
-    def _bind_restore_wire_schema(cls) -> RecordSchema:
-        return cls._bind_wire_schema(
-            RecordField(
-                "installation_key",
-                decoder=PluginInstallationKeyV1.from_dict,
-                encoder=lambda key: key.to_dict(),
-            )
         )
 
     @classmethod

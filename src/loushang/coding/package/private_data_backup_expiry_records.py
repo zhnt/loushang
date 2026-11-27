@@ -11,9 +11,6 @@ from loushang.harness.plugin_management._private_data_expiry import (
     expiry_acceptance_matches,
     expiry_confirmation_digest,
 )
-from loushang.harness.plugin_management._private_data_records import (
-    PRIVATE_DATA_INSTALLATION_KEY_FIELD,
-)
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .private_data_backup_records import _PLUGIN_ID, _RECEIPT_PREFIX
@@ -74,19 +71,6 @@ def require_expiry_acceptance(
         confirmation_type=CodingArchPrivateDataBackupExpiryConfirmationV1,
     ):
         raise ValueError(f"{label} backup expiry acceptance is invalid")
-
-
-_SCHEMA_BACKUP_EXPIRY_PLAN_V1 = (
-    CodingArchPrivateDataBackupExpiryPlanV1._bind_expiry_plan_schema()
-)
-_SCHEMA_BACKUP_EXPIRY_CONFIRMATION_V1 = (
-    CodingArchPrivateDataBackupExpiryConfirmationV1._bind_wire_schema()
-)
-_SCHEMA_BACKUP_EXPIRY_RECEIPT_V1 = (
-    CodingArchPrivateDataBackupExpiryReceiptV1._bind_wire_schema(
-        PRIVATE_DATA_INSTALLATION_KEY_FIELD,
-    )
-)
 
 
 def _tombstone_name(
