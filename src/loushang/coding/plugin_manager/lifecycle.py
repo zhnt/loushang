@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json as json
-import os
 import secrets
 import sys as sys
 from collections.abc import Iterator
@@ -21,7 +20,7 @@ from loushang.coding.plugin_manager.owner_generations import (
     CodingOwnerGenerationEvidenceLedger,
     CodingOwnerGenerationFamilyEvidence,
 )
-from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
+from loushang.foundation.platform_paths import PlatformPaths
 from loushang.harness.journal import (
     JournalLoadPolicy as JournalLoadPolicy,
 )
@@ -73,6 +72,9 @@ from loushang.harness.plugin_management.security_acceptance import (
     PluginInstanceSecurityRetirementJournal,
 )
 from loushang.harness.resources.packages import _private_directory as _private_state_io
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 from loushang.harness.resources.plugins import PluginInstanceRevisionRef
 from loushang.harness.session._plugin_retirement import (
     OwnerRetirementReportPolicy,
@@ -217,51 +219,15 @@ _MEMBERSHIP_POLICY = _MembershipPolicy(
 )
 
 
-@dataclass(frozen=True, slots=True)
-class CodingPluginLifecycleStateLayout:
+@compatibility_record
+class CodingPluginLifecycleStateLayout(_legacy_runtime.LegacyPluginLifecycleLayout):
     """One workspace namespace for every Coding Plugin Installation."""
 
-    root: Path
-    private_state_base: Path
-    package_root: Path
-    private_data_base: Path
-    scope_id: str
-    desired_state: Path
-    management_operations: Path
-    retirement_intents: Path
-    retirement_sets: Path
-    instance_runtime: Path
-    package_lifecycle: Path
-
-    historical_origin: Path | None = None
-
-    @property
-    def package_install_root(self) -> Path:
-        return self.package_root / "installed"
-
-    @property
-    def package_lockfile(self) -> Path:
-        return self.package_root / "package-lock.json"
-
-    @property
-    def plugin_revision_root(self) -> Path:
-        return self.package_root / "plugin-revisions"
-
-    @property
-    def owner_generation_evidence(self) -> Path:
-        return self.root / "owner-generation-evidence.jsonl"
-
-    @property
-    def enablement_migration(self) -> Path:
-        return self.root / "enablement-migration.jsonl"
-
-    @property
-    def coordination_lock(self) -> Path:
-        return self.root / "lifecycle-coordination"
-
-    @property
-    def package_gc_reservations(self) -> Path:
-        return self.root / "package-gc-reservations.jsonl"
+    # Keep the deployed Continuity namespace so existing journals stay reachable.
+    _workspace_digest_domain = b"loushang.coding-continuity-workspace/v1\0"
+    _state_workspace_path = ("plugins", "coding", "continuity", "workspaces")
+    _data_workspace_path = ("plugins", "coding", "workspaces")
+    _session_namespace = "coding-lifecycle"
 
 
 def _startup_lease_path(
@@ -436,15 +402,8 @@ class CodingPluginManagementChange:
         }
 
 
-def _workspace_digest(workspace: Path) -> str:
-    # Keep the deployed Continuity namespace so existing journals stay reachable.
-    return hashlib.sha256(
-        b"loushang.coding-continuity-workspace/v1\0" + os.fsencode(str(workspace))
-    ).hexdigest()
-
-
 def _workspace_scope_id(workspace: Path) -> str:
-    return f"workspace:{_workspace_digest(workspace)}"
+    return f"workspace:{CodingPluginLifecycleStateLayout._workspace_digest(workspace)}"
 
 
 def resolve_coding_plugin_lifecycle_state_layout(
@@ -453,38 +412,9 @@ def resolve_coding_plugin_lifecycle_state_layout(
     platform_paths: PlatformPaths | None = None,
     historical_origin: Path | None = None,
 ) -> CodingPluginLifecycleStateLayout:
-    # A legacy catalog already admitted this exact canonical spelling. A link
-    # that later replaces it must never direct old Plugin state to another root.
-    if historical_origin is not None and (
-        not historical_origin.is_absolute() or os.path.normpath(historical_origin) != str(historical_origin)
-    ):
-        raise ValueError("invalid historical Plugin workspace")
-    workspace = historical_origin if historical_origin is not None else Path(cwd).expanduser().resolve(strict=False)
-    digest = _workspace_digest(workspace)
-    paths = platform_paths or resolve_platform_paths()
-    root = paths.state / "plugins" / "coding" / "continuity" / "workspaces" / digest
-    package_root = paths.data / "plugins" / "coding" / "workspaces" / digest
-    private_state_base = (
-        paths.home
-        if paths.state == paths.home or paths.home in paths.state.parents
-        else paths.state
-    )
-    return CodingPluginLifecycleStateLayout(
-        root=root,
-        private_state_base=private_state_base,
-        package_root=package_root,
-        private_data_base=(
-            paths.home
-            if paths.data == paths.home or paths.home in paths.data.parents
-            else paths.data
-        ),
-        scope_id=f"workspace:{digest}",
-        desired_state=root / "desired-state.jsonl",
-        management_operations=root / "management-operations.jsonl",
-        retirement_intents=root / "retirement-intents.jsonl",
-        retirement_sets=root / "retirement-sets.jsonl",
-        instance_runtime=root / "instance-runtime.jsonl",
-        package_lifecycle=root / "package-lifecycle.jsonl",
+    return CodingPluginLifecycleStateLayout._for_workspace(
+        cwd,
+        platform_paths=platform_paths,
         historical_origin=historical_origin,
     )
 
@@ -507,23 +437,7 @@ def resolve_ephemeral_coding_plugin_lifecycle_state_layout(
 ) -> CodingPluginLifecycleStateLayout:
     """Bind non-persistent Sessions to disposable management evidence."""
 
-    base = Path(session_dir).expanduser().resolve(strict=False)
-    root = base / "plugin-state" / "coding-lifecycle"
-    workspace = Path(cwd).expanduser().resolve(strict=False)
-    scope_id = _workspace_scope_id(workspace)
-    return CodingPluginLifecycleStateLayout(
-        root=root,
-        private_state_base=base,
-        package_root=base / "plugin-packages" / "coding-lifecycle",
-        private_data_base=base,
-        scope_id=scope_id,
-        desired_state=root / "desired-state.jsonl",
-        management_operations=root / "management-operations.jsonl",
-        retirement_intents=root / "retirement-intents.jsonl",
-        retirement_sets=root / "retirement-sets.jsonl",
-        instance_runtime=root / "instance-runtime.jsonl",
-        package_lifecycle=root / "package-lifecycle.jsonl",
-    )
+    return CodingPluginLifecycleStateLayout._for_disposable_session(session_dir, cwd=cwd)
 
 
 def build_coding_plugin_lifecycle(

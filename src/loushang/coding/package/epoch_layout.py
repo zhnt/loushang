@@ -47,20 +47,7 @@ def resolve_coding_lifecycle_pre_b_members(
     """Account for every old lifecycle-root member or refuse the cutover."""
 
     resolve_coding_package_epoch_layout(lifecycle)
-    return CodingLifecyclePreBMembersV1.observe(
-        lifecycle.root,
-        journal_paths=(
-            lifecycle.desired_state,
-            lifecycle.management_operations,
-            lifecycle.retirement_intents,
-            lifecycle.retirement_sets,
-            lifecycle.instance_runtime,
-            lifecycle.package_lifecycle,
-            lifecycle.owner_generation_evidence,
-            lifecycle.enablement_migration,
-            lifecycle.package_gc_reservations,
-        ),
-    )
+    return CodingLifecyclePreBMembersV1.observe_lifecycle(lifecycle)
 
 
 def resolve_coding_package_pre_b_store_members(
@@ -79,12 +66,7 @@ def resolve_coding_package_epoch_layout(
 
     if not isinstance(lifecycle, CodingPluginLifecycleStateLayout):
         raise TypeError("Coding Plugin lifecycle layout is required")
-    return CodingPackageEpochLayoutV1.for_legacy_roots(
-        state_root=lifecycle.root,
-        package_root=lifecycle.package_root,
-        scope=lifecycle.scope_id.removeprefix("workspace:"),
-        shared_root_name="coding-lifecycle",
-    )
+    return CodingPackageEpochLayoutV1.for_lifecycle(lifecycle)
 
 
 __all__ = [

@@ -10,9 +10,20 @@ import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
-from typing import Literal, Protocol, Self, TypedDict, TypeVar, Unpack
+from typing import (
+    TYPE_CHECKING,
+    ClassVar,
+    Literal,
+    Protocol,
+    Self,
+    TypedDict,
+    TypeVar,
+    Unpack,
+)
 
+from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
 from loushang.harness.journal import JournalLockUnavailable, journal_file_lock
 from loushang.harness.resources.packages._private_directory import (
     prepare_private_directory_tree,
@@ -103,6 +114,125 @@ def _absolute_root(path: Path) -> bool:
 
 
 @dataclass(frozen=True, init=False, repr=False, eq=False)
+class LegacyPluginLifecycleLayout:
+    """Derive the legacy ledger and Package paths for either Session scope."""
+
+    __slots__ = ()
+    if TYPE_CHECKING:
+        _workspace_digest_domain: ClassVar[bytes]
+        _state_workspace_path: ClassVar[tuple[str, ...]]
+        _data_workspace_path: ClassVar[tuple[str, ...]]
+        _session_namespace: ClassVar[str]
+
+    root: Path
+    private_state_base: Path
+    package_root: Path
+    private_data_base: Path
+    scope_id: str
+    desired_state: Path
+    management_operations: Path
+    retirement_intents: Path
+    retirement_sets: Path
+    instance_runtime: Path
+    package_lifecycle: Path
+    historical_origin: Path | None = None
+
+    @classmethod
+    def _workspace_digest(cls, workspace: Path) -> str:
+        return sha256(cls._workspace_digest_domain + os.fsencode(str(workspace))).hexdigest()
+
+    @classmethod
+    def _for_workspace(
+        cls,
+        cwd: str | Path,
+        *,
+        platform_paths: PlatformPaths | None,
+        historical_origin: Path | None,
+    ) -> Self:
+        # A catalog already admitted the historical spelling. Do not follow a replacement link.
+        if historical_origin is None:
+            workspace = Path(cwd).expanduser().resolve(strict=False)
+        else:
+            if (
+                not historical_origin.is_absolute()
+                or os.path.normpath(historical_origin) != str(historical_origin)
+            ):
+                raise ValueError("invalid historical Plugin workspace")
+            workspace = historical_origin
+        digest = cls._workspace_digest(workspace)
+        paths = platform_paths or resolve_platform_paths()
+        return cls._for_roots(
+            root=paths.state.joinpath(*cls._state_workspace_path, digest),
+            private_state_base=paths.home if paths.state.is_relative_to(paths.home) else paths.state,
+            package_root=paths.data.joinpath(*cls._data_workspace_path, digest),
+            private_data_base=paths.home if paths.data.is_relative_to(paths.home) else paths.data,
+            digest=digest,
+            historical_origin=historical_origin,
+        )
+
+    @classmethod
+    def _for_disposable_session(cls, session_dir: str | Path, *, cwd: str | Path) -> Self:
+        base = Path(session_dir).expanduser().resolve(strict=False)
+        workspace = Path(cwd).expanduser().resolve(strict=False)
+        return cls._for_roots(
+            root=base / "plugin-state" / cls._session_namespace,
+            private_state_base=base,
+            package_root=base / "plugin-packages" / cls._session_namespace,
+            private_data_base=base,
+            digest=cls._workspace_digest(workspace),
+        )
+
+    @classmethod
+    def _for_roots(
+        cls, *, root: Path, private_state_base: Path, package_root: Path,
+        private_data_base: Path, digest: str, historical_origin: Path | None = None,
+    ) -> Self:
+        create: Callable[..., Self] = cls
+        return create(
+            root=root,
+            private_state_base=private_state_base,
+            package_root=package_root,
+            private_data_base=private_data_base,
+            scope_id=f"workspace:{digest}",
+            desired_state=root / "desired-state.jsonl",
+            management_operations=root / "management-operations.jsonl",
+            retirement_intents=root / "retirement-intents.jsonl",
+            retirement_sets=root / "retirement-sets.jsonl",
+            instance_runtime=root / "instance-runtime.jsonl",
+            package_lifecycle=root / "package-lifecycle.jsonl",
+            historical_origin=historical_origin,
+        )
+
+    @property
+    def package_install_root(self) -> Path:
+        return self.package_root / "installed"
+
+    @property
+    def package_lockfile(self) -> Path:
+        return self.package_root / "package-lock.json"
+
+    @property
+    def plugin_revision_root(self) -> Path:
+        return self.package_root / "plugin-revisions"
+
+    @property
+    def owner_generation_evidence(self) -> Path:
+        return self.root / "owner-generation-evidence.jsonl"
+
+    @property
+    def enablement_migration(self) -> Path:
+        return self.root / "enablement-migration.jsonl"
+
+    @property
+    def coordination_lock(self) -> Path:
+        return self.root / "lifecycle-coordination"
+
+    @property
+    def package_gc_reservations(self) -> Path:
+        return self.root / "package-gc-reservations.jsonl"
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class LegacyProductEpochLayout:
     """Validate and derive the file-backed Package epoch's authority boundaries."""
 
@@ -115,6 +245,15 @@ class LegacyProductEpochLayout:
     epochs_root_name: str
     control_root: Path
     snapshot_root: Path
+
+    @classmethod
+    def for_lifecycle(cls, lifecycle: LegacyPluginLifecycleLayout) -> Self:
+        return cls.for_legacy_roots(
+            state_root=lifecycle.root,
+            package_root=lifecycle.package_root,
+            scope=lifecycle.scope_id.removeprefix("workspace:"),
+            shared_root_name=lifecycle._session_namespace,
+        )
 
     @classmethod
     def for_legacy_roots(
@@ -288,6 +427,23 @@ class LegacyLifecyclePreBMembers:
     enablement_state: tuple[str, ...]
     instance_state: tuple[str, ...]
     mapping_version: int
+
+    @classmethod
+    def observe_lifecycle(cls, lifecycle: LegacyPluginLifecycleLayout) -> Self:
+        return cls.observe(
+            lifecycle.root,
+            journal_paths=(
+                lifecycle.desired_state,
+                lifecycle.management_operations,
+                lifecycle.retirement_intents,
+                lifecycle.retirement_sets,
+                lifecycle.instance_runtime,
+                lifecycle.package_lifecycle,
+                lifecycle.owner_generation_evidence,
+                lifecycle.enablement_migration,
+                lifecycle.package_gc_reservations,
+            ),
+        )
 
     @classmethod
     def observe(cls, root: Path, *, journal_paths: tuple[Path, ...]) -> Self:
