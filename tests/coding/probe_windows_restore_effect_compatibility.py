@@ -298,11 +298,14 @@ def _observe(case, base, monkeypatch):
         "__post_init__",
         lambda self: None,
     )
-    for module in {owner_module, adapter}:
-        monkeypatch.setattr(
-            module, "coding_arch_installation_private_data_root", lambda *_: root
-        )
-    monkeypatch.setattr(adapter, "backup_parent", lambda *_: backup)
+    monkeypatch.setattr(owner_module, "coding_arch_installation_private_data_root", lambda *_: root)
+    targets = getattr(cls, "_targets", None)
+    if targets is not None:
+        monkeypatch.setattr(type(targets.roots), "installation_root", lambda *_: root)
+        monkeypatch.setattr(cls, "_archive_parent_for", staticmethod(lambda *_: backup))
+    else:
+        monkeypatch.setattr(adapter, "coding_arch_installation_private_data_root", lambda *_: root)
+        monkeypatch.setattr(adapter, "backup_parent", lambda *_: backup)
     if not migrated:
         monkeypatch.setattr(owner_module, "backup_parent", lambda *_: backup)
     for module in {phase_owner, archive_owner, native_owner}:
@@ -344,12 +347,17 @@ def _observe(case, base, monkeypatch):
     ):
         monkeypatch.setattr(cls, method, value)
     if migrated:
-        monkeypatch.setattr(adapter, "_capture_windows_target_snapshot", capture)
+        if targets is not None:
+            monkeypatch.setattr(cls, "_targets", replace(targets, capture=capture))
+            archive_owner_type, archive_attribute = cls, "_restore_archive_io"
+        else:
+            monkeypatch.setattr(adapter, "_capture_windows_target_snapshot", capture)
+            archive_owner_type, archive_attribute = adapter, "_archive_io"
         monkeypatch.setattr(
-            adapter,
-            "_archive_io",
+            archive_owner_type,
+            archive_attribute,
             replace(
-                adapter._archive_io,
+                getattr(archive_owner_type, archive_attribute),
                 capture=lambda path, expected: capture(path, expected_root=expected),
             ),
         )

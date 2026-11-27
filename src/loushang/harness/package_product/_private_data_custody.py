@@ -9,15 +9,25 @@ from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar
 
 from loushang.harness.plugin_management._installation_root_windows import (
     _RootDeletionTarget,
     _WindowsInstallationRootLineage,
     read_windows_private_target,
 )
+from loushang.harness.plugin_management._private_data_backup_windows import (
+    WindowsPrivateArchiveIO,
+)
+from loushang.harness.plugin_management._private_data_restore_windows import (
+    WindowsPrivateRestoreEvidence,
+    _RestorePlan,
+)
 from loushang.harness.plugin_management.private_data_deletion import (
+    PluginPrivateDataDeletionEventV1,
     PluginPrivateDataDeletionPlanV1,
+    _DeletionHistoryView,
+    read_windows_deletion_history,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
@@ -405,6 +415,70 @@ class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
             return self.read_target(
                 layout, key, root, state_root=lambda: state_root,
                 changed=f"{self.label} private-data root changed",
+            )
+
+
+_RestorePlanT = TypeVar("_RestorePlanT", bound=_RestorePlan)
+
+
+class WindowsProductRestoreEvidence(
+    WindowsPrivateRestoreEvidence[_RestorePlanT, _TargetT],
+    Generic[_SessionLayoutT, _RestorePlanT, _TargetT],
+):
+    """Use one bound Product for archive, deletion and Installation evidence."""
+
+    __slots__ = ()
+    layout: _SessionLayoutT
+    product: WindowsLocalWheelProductSessionOwner
+    _targets: WindowsPrivateDataTargetAccess[_SessionLayoutT, _TargetT]
+    _restore_archive_io: WindowsPrivateArchiveIO[_TargetT, Any]
+    _archive_parent_for: Callable[[_SessionLayoutT, PluginInstallationKeyV1], Path]
+    _deletion_journal: Callable[
+        [Path, int], _DeletionHistoryView[PluginPrivateDataDeletionEventV1[_TargetT]]
+    ]
+
+    @property
+    def _desired_state(self) -> PluginDesiredStateLedger:
+        return self.product.desired_state
+
+    @property
+    def _state_root(self) -> Path:
+        return self.product.state_root
+
+    def _root_for(self, key: PluginInstallationKeyV1) -> Path:
+        return self._targets.roots.installation_root(self.layout, key)
+
+    def _inspect_bound_root(self, key: PluginInstallationKeyV1) -> tuple[int, int] | None:
+        return self._targets.inspect_root(self.layout, key, state_root=self._state_root)
+
+    def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
+        return self._archive_parent_for(self.layout, key)
+
+    def _read_deletions(self, fd: int) -> tuple[PluginPrivateDataDeletionEventV1[_TargetT], ...]:
+        return read_windows_deletion_history(self._deletion_journal, self._state_root, fd)
+
+    def _capture_root(self, root: Path, *, expected_root: tuple[int, int]) -> _TargetT:
+        return self._targets.capture(root, expected_root=expected_root)
+
+    def _root_generation_paths(
+        self, key: PluginInstallationKeyV1, *, state_root: Path
+    ) -> tuple[Path, Path]:
+        roots = self._targets.roots
+        root = roots.require_windows_state_root(
+            self.layout, key, state_root, changed=f"{roots.label} restore Product state root changed"
+        )
+        return root, self.layout.package_root
+
+    def _preview_installation(self, key: PluginInstallationKeyV1, backup_id: str) -> _RestorePlanT:
+        root = self._root_for(key)
+        if len(backup_id) != 64 or any(character not in "0123456789abcdef" for character in backup_id):
+            raise ValueError(f"{self._label} restore backup ID is invalid")
+        with self._targets.hold_read(self.layout, self.product):
+            return self._preview_restore(
+                root,
+                key,
+                backup_id,
+                borrow_state=self.product.epoch_runtime.borrow_product_state_root_descriptor,
             )
 
 

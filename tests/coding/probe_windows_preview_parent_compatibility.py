@@ -7,6 +7,7 @@ native facts and Product port do not establish authority or native validation.
 import importlib
 import json
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -234,7 +235,13 @@ def observe(kind, case, patch):
     )
     shared_expiry = expiry_type is not None
     expiry_owns_preview = shared_expiry and "_preview_plan" not in vars(expiry_type)
-    if expiry_owns_preview:
+    restore_type = getattr(code, "CodingWindowsArchPrivateDataRestorePreview", None)
+    targets = getattr(restore_type, "_targets", None) if kind == "restore" else None
+    if targets is not None:
+        patch.setattr(type(targets.roots), "installation_root", lambda *a: root)
+        patch.setattr(restore_type, "_archive_parent_for", staticmethod(lambda *a: parent))
+        patch.setattr(restore_type, "_deletion_journal", staticmethod(Deletion))
+    elif expiry_owns_preview:
         patch.setattr(bindings, "backup_parent", lambda *a: parent)
     else:
         patch.setattr(bindings, "coding_arch_installation_private_data_root", lambda *a: root)
@@ -298,11 +305,13 @@ def observe(kind, case, patch):
             )
         if not shared_restore:
             patch.setattr(code, "_verify_archive", verify)
-        patch.setattr(
-            bindings,
-            "inspect_coding_windows_arch_installation_root",
-            lambda *a, **k: (1, 2) if case == "root_present" else None,
-        )
+        def inspect_root(*args, **kwargs):
+            return (1, 2) if case == "root_present" else None
+
+        if targets is not None:
+            patch.setattr(cls, "_targets", replace(targets, inspect_root=inspect_root))
+        else:
+            patch.setattr(bindings, "inspect_coding_windows_arch_installation_root", inspect_root)
         if shared_restore_evidence:
             def inspect_restore_parent(path):
                 assert path == root.parent and not opened

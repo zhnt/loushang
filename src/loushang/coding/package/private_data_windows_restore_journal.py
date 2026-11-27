@@ -9,45 +9,27 @@ from __future__ import annotations
 import re
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import ClassVar
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._private_data_custody import (
+    WindowsProductRestoreEvidence,
     windows_private_data_mutation_transaction,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.plugin_management._private_data_backup_windows import (
-    WindowsPrivateArchiveIO,
-)
 from loushang.harness.plugin_management._private_data_restore_windows import (
-    WindowsPrivateRestoreEvidence,
     WindowsPrivateRestoreTransaction,
     WindowsRestorePublication,
 )
-from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
-from loushang.harness.plugin_management.private_data_deletion import (
-    read_windows_deletion_history,
-)
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
 )
 
-from .installation_private_data import (
-    _require_windows_state_root,
-    _windows_root_lineage,
-    coding_arch_installation_private_data_root,
-    inspect_coding_windows_arch_installation_root,
-)
+from .installation_private_data import _windows_root_lineage
 from .legacy_windows_receipt import _MAX_RECEIPT_BYTES, _receipt_io
-from .private_data_backup_records import (
-    CodingArchPrivateDataBackupReceiptV1,
-    backup_parent,
-)
-from .private_data_deletion_journal import CodingArchPrivateDataDeletionEventV1
+from .private_data_backup_records import backup_parent
 from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_restore_confirmation import (
     CodingArchPrivateDataRestoreConfirmationV1,
@@ -56,11 +38,11 @@ from .private_data_restore_journal import CodingArchPrivateDataRestoreEventV1
 from .private_data_restore_records import CodingArchPrivateDataRestorePlanV1
 from .private_data_windows_backup import _archive_io
 from .private_data_windows_deletion_journal import (
-    CodingWindowsArchPrivateDataDeletionTransaction as CodingWindowsArchPrivateDataDeletionTransaction,
+    CodingWindowsArchPrivateDataDeletionTransaction,
 )
 from .private_data_windows_preview import (
+    _ARCH_TARGET_ACCESS,
     _bind_arch_private_data_product,
-    _capture_windows_target_snapshot,
     _native_io,
 )
 
@@ -105,50 +87,21 @@ class CodingWindowsArchPrivateDataRestoreJournal:
 
 
 class _CodingWindowsRestoreEvidence(
-    WindowsPrivateRestoreEvidence[
-        CodingArchPrivateDataRestorePlanV1, CodingArchPrivateDataTargetSnapshotV1
+    WindowsProductRestoreEvidence[
+        CodingPluginLifecycleStateLayout,
+        CodingArchPrivateDataRestorePlanV1,
+        CodingArchPrivateDataTargetSnapshotV1,
     ]
 ):
     __slots__ = ()
-    layout: CodingPluginLifecycleStateLayout
-    product: WindowsLocalWheelProductSessionOwner
-
     _label = "Windows Coding Arch"
     _plan_type = CodingArchPrivateDataRestorePlanV1
     _restore_stage_prefix = _RESTORE_STAGE_PREFIX
     _tree_io = _native_io
-
-    def _root_for(self, key: PluginInstallationKeyV1) -> Path:
-        return coding_arch_installation_private_data_root(self.layout, key)
-
-    def _inspect_bound_root(
-        self, key: PluginInstallationKeyV1
-    ) -> tuple[int, int] | None:
-        return inspect_coding_windows_arch_installation_root(
-            self.layout, key, state_root=self.product.state_root
-        )
-
-    @property
-    def _desired_state(self) -> PluginDesiredStateLedger:
-        return self.product.desired_state
-
-    def _read_deletions(self, fd: int) -> tuple[CodingArchPrivateDataDeletionEventV1, ...]:
-        return read_windows_deletion_history(
-            CodingWindowsArchPrivateDataDeletionTransaction,
-            self.product.state_root,
-            fd,
-        )
-
-    def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
-        return backup_parent(self.layout, key)
-
-    @property
-    def _restore_archive_io(
-        self,
-    ) -> WindowsPrivateArchiveIO[
-        CodingArchPrivateDataTargetSnapshotV1, CodingArchPrivateDataBackupReceiptV1
-    ]:
-        return _archive_io
+    _targets = _ARCH_TARGET_ACCESS
+    _restore_archive_io = _archive_io
+    _archive_parent_for = staticmethod(backup_parent)
+    _deletion_journal = staticmethod(CodingWindowsArchPrivateDataDeletionTransaction)
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,27 +132,10 @@ class CodingWindowsArchPrivateDataRestoreTransaction(
     _receipt_io: ClassVar[WindowsPrivateReceiptIO] = _receipt_io
     _root_lineage = _windows_root_lineage
 
-    @property
-    def _state_root(self) -> Path:
-        return self.product.state_root
-
     _event_type = CodingArchPrivateDataRestoreEventV1
     _confirmation_type = CodingArchPrivateDataRestoreConfirmationV1
     _source_type = CodingArchPrivateDataTargetSnapshotV1
     _publication_type = CodingWindowsArchRestorePublicationV1
-
-    def _capture_root(
-        self, root: Path, *, expected_root: tuple[int, int]
-    ) -> CodingArchPrivateDataTargetSnapshotV1:
-        return _capture_windows_target_snapshot(root, expected_root=expected_root)
-
-    def _root_generation_paths(
-        self, key: PluginInstallationKeyV1, *, state_root: Path
-    ) -> tuple[Path, Path]:
-        root = _require_windows_state_root(
-            self.layout, key, state_root, changed="Coding Arch restore Product state root changed"
-        )
-        return root, self.layout.package_root
 
 __all__ = [
     "CodingWindowsArchPrivateDataRestoreJournal",

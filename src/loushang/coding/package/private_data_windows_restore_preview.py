@@ -30,17 +30,7 @@ class CodingWindowsArchPrivateDataRestorePreview(_CodingWindowsRestoreEvidence):
     def preview(
         self, key: PluginInstallationKeyV1, backup_id: str
     ) -> CodingArchPrivateDataRestorePlanV1:
-        root = self._root_for(key)
-        if len(backup_id) != 64 or any(
-            character not in "0123456789abcdef" for character in backup_id
-        ):
-            raise ValueError("Windows Coding Arch restore backup ID is invalid")
-
-        with _ARCH_TARGET_ACCESS.hold_read(self.layout, self.product):
-            return self._preview_restore(
-                root, key, backup_id,
-                borrow_state=self.product.epoch_runtime.borrow_product_state_root_descriptor,
-            )
+        return self._preview_installation(key, backup_id)
 
 
 __all__ = ["CodingWindowsArchPrivateDataRestorePreview"]
