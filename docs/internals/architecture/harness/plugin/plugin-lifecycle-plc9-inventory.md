@@ -1397,7 +1397,7 @@ The listed scopes track the corresponding Product settings references.
 | `src/loushang/coding/package/legacy_builtin_review.py::admit_coding_builtin_only_snapshot` | `src/loushang/coding/package/legacy_builtin_review.py::admit_coding_builtin_only_snapshot` | 1 |
 | `src/loushang/coding/package/legacy_builtin_review.py::review_coding_first_b_builtin_only` | `src/loushang/coding/package/legacy_builtin_review.py::review_coding_first_b_builtin_only` | 2 |
 | `src/loushang/coding/package/legacy_review.py::review_coding_legacy_installed_local_source` | `src/loushang/harness/package_product/_legacy_local_review.py::LegacyLocalReviews.read_live` | 2 |
-| Live local selection values | `src/loushang/coding/package/legacy_review.py::_review_selections` and `src/loushang/harness/package_product/_legacy_local_review.py::LegacyLocalReviewSelections` | 2 |
+| Live local selection values | `src/loushang/harness/package_product/_legacy_local_review.py::LegacyLocalReviewSelections` | 1 |
 | `src/loushang/coding/package/legacy_disabled_review.py::review_coding_first_b_disabled_only` | `src/loushang/coding/package/legacy_disabled_review.py::review_coding_first_b_disabled_only` and `src/loushang/harness/package_product/_legacy_inventory.py::LegacySnapshotReview.disabled_only` | 3 |
 | Shared frozen settings configuration | `src/loushang/harness/package_product/_legacy_inventory.py::_LegacyReviewConfiguration.disabled_plugins` | 1 |
 | `src/loushang/coding/package/legacy_local_acceptance.py::reopen_coding_legacy_installed_local_acceptance` | `src/loushang/harness/package_product/_legacy_local_review.py::LegacyLocalReviews.require_frozen` | 2 |

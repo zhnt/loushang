@@ -48,6 +48,9 @@ from loushang.harness.resources.packages.product_legacy_source_wheel import (
     legacy_source_wheel_prefix,
 )
 
+if TYPE_CHECKING:
+    from ._legacy_local_migration import _LegacySourceProjection
+
 
 class LegacyLocalReviewIdentity(TypedDict):
     store_id: str
@@ -306,9 +309,31 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT, _WheelT]):
     source_member: str
     inventory_error: type[ValueError]
     label: str
-    create: Callable[..., _LocalReviewT]
-    read_selections: Callable[[LegacyLocalReviewEvidence], LegacyLocalReviewSelections]
+    review_type: type[_LocalReviewT]
+    source_projection: _LegacySourceProjection
+    maximum_sources: int
     wheel_factory: Callable[[_LegacyWheelValues], _WheelT]
+
+    def _read_selections(self, evidence: LegacyLocalReviewEvidence) -> LegacyLocalReviewSelections:
+        projection = evidence.source_projection
+        disabled_items, configured_keys = self.source_projection.classify(projection)
+        disabled = tuple(self.review_type._disable_type(*item) for item in disabled_items)
+        identity = evidence.identity["legacy_source_identity"]
+        inventory = evidence.inventory.inventory
+        installed = inventory.active_source_identities()
+        if type(identity) is not str:
+            raise ValueError("Legacy local data Source set is invalid")
+        builtin_ids = self.review_type._builtin_ids
+        configured = self.source_projection.index_configured_local_sources(
+            projection, installed, required_identity=identity,
+            max_sources=self.maximum_sources, builtin_ids=builtin_ids,
+            _classified=(disabled_items, configured_keys),
+        )
+        scope = configured.get(identity.removeprefix("local:"))
+        intent, removed = inventory.reviewed_builtin_selections(
+            self.review_type._builtin_intent_type, builtin_ids
+        )
+        return LegacyLocalReviewSelections(disabled, intent, removed, scope)
 
     def reacquire(
         self, layout: _LayoutT, runtime: PackageProductPosixFencedRuntimeOwner, *, plugin_id: str
@@ -395,9 +420,10 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT, _WheelT]):
             ),
         )
         artifact_digest = wheel.artifact_digest
-        selections = self.read_selections(evidence)
+        selections = self._read_selections(evidence)
         runtime.assert_current()
-        return self.create(
+        create: Callable[..., _LocalReviewT] = self.review_type
+        return create(
             **evidence.identity,
             scope_id=layout.scope_id,
             legacy_desired_journal_digest=digest,
@@ -450,7 +476,7 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT, _WheelT]):
             source_member=self.source_member,
             missing_source=error_type(f"{label} acceptance lost its Source configuration"),
         )
-        selections = self.read_selections(evidence)
+        selections = self._read_selections(evidence)
         if (
             not review.matches_frozen_history(
                 evidence, scope_id=layout.scope_id, policy_revision=policy_revision

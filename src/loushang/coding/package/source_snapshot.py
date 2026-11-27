@@ -36,6 +36,8 @@ _source_projection = _LegacySourceProjection(
     projection_name=_PROJECTION_NAME,
     prefix="coding-pre-b-sources-",
     maximum_bytes=_MAX_SETTINGS_BYTES,
+    disabled_setting=_LEGACY_DISABLE_SETTING,
+    configured_source_keys=("plugin_sources", "package_roots", "package_sources", "packages"),
     loaded_fields=(
         _LEGACY_DISABLE_SETTING,
         "plugin_sources",

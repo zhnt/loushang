@@ -6,13 +6,12 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .epoch_layout import CodingLifecyclePreBMembersV1, CodingPackagePreBStoreMembersV1
-from .source_snapshot import _LEGACY_DISABLE_SETTING, _source_projection
+from .source_snapshot import _source_projection
 
 CodingLegacyWorkspaceKindV1 = Literal[
     "fresh", "disabled_only", "configured_source", "legacy_state"
 ]
 CodingSourceScopeV1 = Literal["global", "project"]
-_CONFIGURED_SOURCE_KEYS = ("plugin_sources", "package_roots", "package_sources", "packages")
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,11 +89,7 @@ def classify_coding_legacy_source_configuration(
 ) -> CodingLegacySourceConfigurationV1:
     """Validate the frozen settings projection without reading mutable state."""
 
-    disabled, sources = _source_projection.classify(
-        source_projection,
-        disabled_setting=_LEGACY_DISABLE_SETTING,
-        configured_source_keys=_CONFIGURED_SOURCE_KEYS,
-    )
+    disabled, sources = _source_projection.classify(source_projection)
     return CodingLegacySourceConfigurationV1(
         disabled_plugins=tuple(
             CodingScopedLegacyDisableV1(scope, plugin_id) for scope, plugin_id in disabled

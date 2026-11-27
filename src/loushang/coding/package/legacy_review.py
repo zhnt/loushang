@@ -12,10 +12,8 @@ from loushang.harness.package_product._legacy_inventory import (
     legacy_review_scalar_schema,
 )
 from loushang.harness.package_product._legacy_local_review import (
-    LegacyLocalReviewEvidence,
     LegacyLocalReviewRecord,
     LegacyLocalReviews,
-    LegacyLocalReviewSelections,
 )
 from loushang.harness.package_product._plugin_bootstrap import ReviewedPluginChoices
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
@@ -34,6 +32,7 @@ from .legacy_classification import (
 from .legacy_classification import (
     classify_coding_legacy_source_configuration as classify_coding_legacy_source_configuration,
 )
+from .legacy_configured_source import _LEGACY_EVIDENCE_MAX_SOURCES
 from .legacy_configured_source import (
     match_coding_legacy_local_skill_configured_source as match_coding_legacy_local_skill_configured_source,
 )
@@ -50,7 +49,7 @@ from .legacy_installation_inventory import (
 )
 from .legacy_local_wheel import _new_wheel_candidate
 from .legacy_snapshot_member import _snapshot_reader
-from .source_snapshot import _PROJECTION_NAME
+from .source_snapshot import _PROJECTION_NAME, _source_projection
 
 if TYPE_CHECKING:
     from .legacy_builtin_review import CodingLegacyBuiltinOnlyReviewV1
@@ -129,25 +128,6 @@ def review_coding_legacy_installed_local_source(
     )
 
 
-def _review_selections(
-    evidence: LegacyLocalReviewEvidence,
-) -> LegacyLocalReviewSelections:
-    projection = evidence.source_projection
-    source = classify_coding_legacy_source_configuration(projection)
-    configured = match_coding_legacy_local_skill_configured_source(
-        projection,
-        source_identity=evidence.identity["legacy_source_identity"],
-        installed_source_identities=evidence.inventory.inventory.active_source_identities(),
-    )
-    intent, removed = evidence.inventory.inventory.reviewed_builtin_selections(
-        CodingLegacyBuiltinIntentV1, _BUILTINS
-    )
-    return LegacyLocalReviewSelections(
-        source.disabled_plugins, intent, removed,
-        None if configured is None else configured.scope,
-    )
-
-
 def _reviewed_local_builtin_choices(
     review: CodingLegacyLocalAdoptionReviewV1 | CodingLegacyBuiltinOnlyReviewV1,
 ) -> ReviewedPluginChoices:
@@ -164,8 +144,9 @@ _LOCAL_REVIEWS = LegacyLocalReviews(
     source_member=_PROJECTION_NAME,
     inventory_error=CodingLegacyInventoryError,
     label="Coding",
-    create=CodingLegacyLocalAdoptionReviewV1,
-    read_selections=_review_selections,
+    review_type=CodingLegacyLocalAdoptionReviewV1,
+    source_projection=_source_projection,
+    maximum_sources=_LEGACY_EVIDENCE_MAX_SOURCES,
     wheel_factory=_new_wheel_candidate,
 )
 

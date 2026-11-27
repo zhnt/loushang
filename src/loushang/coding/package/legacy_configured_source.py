@@ -5,9 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from .legacy_classification import _CONFIGURED_SOURCE_KEYS
 from .legacy_installation_inventory import _BUILTINS
-from .source_snapshot import _LEGACY_DISABLE_SETTING, _source_projection
+from .source_snapshot import _source_projection
 
 CodingLegacySourceScope = Literal["global", "project"]
 
@@ -61,8 +60,6 @@ def _index_configured_sources(
         required_identity=required_identity,
         max_sources=_LEGACY_EVIDENCE_MAX_SOURCES,
         builtin_ids=_BUILTINS,
-        disabled_setting=_LEGACY_DISABLE_SETTING,
-        configured_source_keys=_CONFIGURED_SOURCE_KEYS,
     )
 
 

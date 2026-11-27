@@ -111,9 +111,6 @@ from .legacy_binding_catalog import (
     CodingLegacyLocalBindingCatalog as CodingLegacyLocalBindingCatalog,
 )
 from .legacy_classification import (
-    _CONFIGURED_SOURCE_KEYS,
-)
-from .legacy_classification import (
     classify_coding_legacy_source_configuration as classify_coding_legacy_source_configuration,
 )
 from .legacy_data_trust import (
@@ -134,7 +131,7 @@ from .product_backup_types import (
     ensure_coding_product_backup_types as ensure_coding_product_backup_types,
 )
 from .product_worker_opt_in import CodingWorkerOptInJournal
-from .source_snapshot import _LEGACY_DISABLE_SETTING, _source_projection
+from .source_snapshot import _source_projection
 
 CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH = 2
 CODING_PACKAGE_PRODUCT_POLICY_REVISION = "coding-product-package-policy:1"
@@ -557,8 +554,6 @@ _FRESH_INPUTS = FreshProductInputs(
     ),
     snapshot_reader=partial(_snapshot_reader, fresh=True),
     namespace_domain=b"loushang.coding-fresh-product-epoch/v1\0",
-    disabled_setting=_LEGACY_DISABLE_SETTING,
-    configured_source_keys=_CONFIGURED_SOURCE_KEYS,
 )
 coding_product_inputs_need_compatibility = _FRESH_INPUTS.needs_legacy
 is_coding_fresh_first_b_snapshot = _FRESH_INPUTS.verify_snapshot

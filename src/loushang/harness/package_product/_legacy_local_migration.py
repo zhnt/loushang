@@ -2069,8 +2069,6 @@ class FreshProductInputs(Generic[_FreshLayoutT]):
     ]
     snapshot_reader: Callable[[_FreshLayoutT, _FencedRuntime], _LegacyFirstSnapshot]
     namespace_domain: bytes
-    disabled_setting: str
-    configured_source_keys: Collection[str]
 
     def namespace_id(self, store_id: str) -> str:
         return sha256(self.namespace_domain + store_id.encode()).hexdigest()
@@ -2125,12 +2123,13 @@ class FreshProductInputs(Generic[_FreshLayoutT]):
         self, lifecycle: _FreshLayoutT, settings: SettingsManager
     ) -> None:
         """Admit a disabled-only review before committing its first fence."""
-        label = self.projection.label
+        projection = self.projection
+        label = projection.label
         with settings.transaction():
             patches = settings.get_global_settings(), settings.get_project_settings()
-            if not any(patch.get(self.disabled_setting) for patch in patches):
+            if not any(patch.get(projection.disabled_setting) for patch in patches):
                 raise RuntimeError(f"{label} workspace has no legacy disabled Plugins")
-            if any(patch.get(key) for patch in patches for key in self.configured_source_keys):
+            if any(patch.get(key) for patch in patches for key in projection.configured_source_keys):
                 raise RuntimeError(f"{label} configured Sources need a separate migration")
             if settings.get_session_settings():
                 raise RuntimeError(f"{label} session settings cannot enter offline cutover")
@@ -2149,11 +2148,7 @@ class FreshProductInputs(Generic[_FreshLayoutT]):
         )
         if raw is None:
             return False
-        disabled, sources = self.projection.classify(
-            json.loads(raw),
-            disabled_setting=self.disabled_setting,
-            configured_source_keys=self.configured_source_keys,
-        )
+        disabled, sources = self.projection.classify(json.loads(raw))
         return not (disabled or sources)
 
 
@@ -2172,6 +2167,8 @@ class _LegacySourceProjection:
     projection_name: str
     prefix: str
     maximum_bytes: int
+    disabled_setting: str
+    configured_source_keys: Collection[str]
     loaded_fields: tuple[str, ...] = ()
 
     def prepare_cutover(
@@ -2364,9 +2361,6 @@ class _LegacySourceProjection:
     def classify(
         self,
         projection: object,
-        *,
-        disabled_setting: str,
-        configured_source_keys: Collection[str],
     ) -> tuple[tuple[tuple[_LegacySourceScope, str], ...], tuple[str, ...]]:
         """Check the frozen settings wire and report its scoped source choices."""
         if not isinstance(projection, dict) or set(projection) != {
@@ -2424,7 +2418,7 @@ class _LegacySourceProjection:
             for key, value in patch.items():
                 if not isinstance(value, list):
                     raise ValueError(f"{self.label} legacy Source setting is invalid")
-                if key == disabled_setting:
+                if key == self.disabled_setting:
                     if any(not isinstance(item, str) or not item for item in value):
                         raise ValueError(f"{self.label} legacy disabled Plugin is invalid")
                     if len(value) != len(set(value)):
@@ -2435,7 +2429,7 @@ class _LegacySourceProjection:
                         raise ValueError(f"{self.label} legacy Package Source is invalid")
                 elif any(not isinstance(item, str) or not item for item in value):
                     raise ValueError(f"{self.label} legacy Source setting is invalid")
-                if key in configured_source_keys and value:
+                if key in self.configured_source_keys and value:
                     sources.append(f"{scope}:{key}")
 
         return tuple(disabled), tuple(sources)
@@ -2448,10 +2442,14 @@ class _LegacySourceProjection:
         required_identity: str | None,
         max_sources: int,
         builtin_ids: frozenset[str],
-        disabled_setting: str,
-        configured_source_keys: Collection[str],
+        _classified: tuple[
+            tuple[tuple[_LegacySourceScope, str], ...], tuple[str, ...]
+        ] | None = None,
     ) -> dict[str, _LegacySourceScope]:
-        """Match each approved configured Source against the frozen installed set."""
+        """Match each configured Source against the frozen installed set.
+
+        Review may supply classification already verified for this projection.
+        """
         if (
             type(identities) is not tuple
             or not 0 < len(identities) <= max_sources
@@ -2463,10 +2461,8 @@ class _LegacySourceProjection:
             or (required_identity is not None and required_identity not in identities)
         ):
             raise ValueError("Legacy local data Source set is invalid")
-        disabled, configured_keys = self.classify(
-            projection,
-            disabled_setting=disabled_setting,
-            configured_source_keys=configured_source_keys,
+        disabled, configured_keys = (
+            self.classify(projection) if _classified is None else _classified
         )
         if any(plugin_id not in builtin_ids for _, plugin_id in disabled):
             raise ValueError("Legacy local data settings need a separate migration")
@@ -2476,7 +2472,7 @@ class _LegacySourceProjection:
         configured_scopes = 0
         for scope in _LEGACY_SOURCE_SCOPES:
             patch = scopes[scope]["sourcePatch"]
-            if set(patch) - {disabled_setting, "plugin_sources"}:
+            if set(patch) - {self.disabled_setting, "plugin_sources"}:
                 raise ValueError("Legacy local data settings need a separate migration")
             if "plugin_sources" not in patch:
                 continue

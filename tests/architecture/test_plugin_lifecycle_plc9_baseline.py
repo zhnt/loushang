@@ -348,10 +348,6 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
             Path("src/loushang/coding/package/legacy_review.py"),
             "CodingLegacyLocalAdoptionReviewV1",
         ): 1,
-        (
-            Path("src/loushang/coding/package/legacy_review.py"),
-            "_review_selections",
-        ): 1,
     }
 )
 MANIFEST_ENABLED_SCOPE_COUNTS = Counter(
