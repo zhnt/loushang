@@ -6,6 +6,7 @@ import os as os
 from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import replace as replace
+from functools import partial
 from pathlib import Path
 
 from loushang.coding.composition.plan import CODING_PRODUCT_ID as CODING_PRODUCT_ID
@@ -22,6 +23,9 @@ from loushang.coding.plugin_manager.operation_guidance import (
 )
 from loushang.coding.plugin_manager.operation_guidance import (
     project_coding_plugin_operation_guidance as project_coding_plugin_operation_guidance,
+)
+from loushang.harness.package_product._application_runtime import (
+    read_scoped_fenced_plugin_operation,
 )
 from loushang.harness.plugin_management.operation_explanation import (
     PluginOperationExplanationRequestV1,
@@ -47,31 +51,15 @@ class CodingPluginOperationExplanationQuery:
     def explain_plugin_operation(
         self, request: PluginOperationExplanationRequestV1
     ) -> PluginOperationExplanationV1:
-        with WorkspaceOperationGuard(self.workspace_guard):
-            if not isinstance(request, PluginOperationExplanationRequestV1):
-                raise TypeError('Plugin operation explanation requires a typed request')
-            if (
-                request.product_id != CODING_PRODUCT_ID
-                or request.scope_id != self.layout.scope_id
-            ):
-                raise CodingPluginOperationExplanationError(
-                    code='plugin_explanation_scope_mismatch'
-                )
-            if os.name != "posix":
-                raise CodingPluginOperationExplanationError(
-                    code='plugin_explanation_platform_unsupported'
-                )
-            if not coding_fenced_product_exists(self.layout):
-                raise CodingPluginOperationExplanationError(
-                    code='plugin_explanation_product_not_fenced'
-                )
-            explanation = _ProductCliOwner(
-                self.layout, self.workspace_guard,
-            ).explain_plugin_operation(
-                operation_id=request.operation_id,
-                correlation_id=request.correlation_id,
-                partial_handoff_from=_ProductCliOwner(self.layout),
-            )
+        explanation = read_scoped_fenced_plugin_operation(
+            request,
+            layout=self.layout,
+            product_id=CODING_PRODUCT_ID,
+            workspace_guard=self.workspace_guard,
+            fence_exists=partial(coding_fenced_product_exists, self.layout),
+            bind_owner=partial(_ProductCliOwner, self.layout),
+            error=lambda code: CodingPluginOperationExplanationError(code=code),
+        )
         return replace(
             explanation,
             repair_command=_coding_operation_repair_command(explanation.to_dict()),

@@ -47,6 +47,7 @@ from loushang.harness.plugin_management.journal_codecs import (
 from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
 from loushang.harness.plugin_management.operation_explanation import (
     PluginOperationExplanationProjector,
+    PluginOperationExplanationRequestV1,
     PluginOperationExplanationV1,
     observe_partial_handoff_desired_commit,
 )
@@ -99,9 +100,13 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
 )
 from loushang.harness.worker.package_candidate import WorkerPackageCandidateV1
-from loushang.harness.workspace.paths import assert_workspace_directory_identity
+from loushang.harness.workspace.paths import (
+    WorkspaceOperationGuard,
+    assert_workspace_directory_identity,
+)
 
 from ._legacy_runtime import (
+    LegacyPluginLifecycleLayout,
     LegacyProductEpochLayout,
     _FencedRuntime,
     handoff_product_open,
@@ -586,6 +591,33 @@ class PackageRemovalFailureEvidence(NamedTuple):
     actor_id: str | None
     pending_operation: bool
     committed_revision: int | None
+
+
+def read_scoped_fenced_plugin_operation(
+    request: PluginOperationExplanationRequestV1,
+    *,
+    layout: LegacyPluginLifecycleLayout,
+    product_id: str,
+    workspace_guard: Callable[[], None] | None,
+    fence_exists: Callable[[], bool],
+    bind_owner: Callable[[Callable[[], None] | None], FencedProductManagementApplication],
+    error: Callable[[str], RuntimeError],
+) -> PluginOperationExplanationV1:
+    """Read the existing operation and partial handoff under the workspace guard."""
+    with WorkspaceOperationGuard(workspace_guard):
+        if not isinstance(request, PluginOperationExplanationRequestV1):
+            raise TypeError("Plugin operation explanation requires a typed request")
+        if request.product_id != product_id or request.scope_id != layout.scope_id:
+            raise error("plugin_explanation_scope_mismatch")
+        if os.name != "posix":
+            raise error("plugin_explanation_platform_unsupported")
+        if not fence_exists():
+            raise error("plugin_explanation_product_not_fenced")
+        return bind_owner(workspace_guard).explain_plugin_operation(
+            operation_id=request.operation_id,
+            correlation_id=request.correlation_id,
+            partial_handoff_from=bind_owner(None),
+        )
 
 
 class FencedProductManagementApplication(ABC):
