@@ -1362,6 +1362,10 @@ Harness Session 在 Workspace 绑定完成时接收未发布 Capability 的清�
 
 相对 `3673b9cf7`，Coding 减少 6 行，Harness 增加 20 行，Hosting 和其他生产 Python 均保持原量，系统增加 14 行。该变化修复交接缺口，继续作为 C01 后续删减的基线。Linux 的两条实际启动路径注入相同构造前故障，修改前均遗漏清理，修改后均执行一次并确认关闭。五项既有启动和回滚用例通过，原生 Windows 待验证。仓库测试源码与 PR 门禁维持原有范围。
 
+普通管理态和已围栏态共用 Harness Session 现有的 Workspace Provider 绑定事务。对应的 Coding 程序集构造成功后，事务才标记移交。程序集构造失败时，准备对象依次尝试回收 runtime、租约、管理连接、状态目录和私有目录。若回收失败，保留首个构造异常及回收诊断，调用方可再次关闭准备对象。Coding 提供产品工具接线及两种程序集类型。
+
+相对 `e2d4d72b8`，Coding 和系统生产 Python 各增加 20 行，Harness、Hosting、其他生产 Python 和测试源码行数无变化。两条成功路径与父提交的调用顺序一致。四项 Linux 故障探针覆盖两条路径的程序集构造异常和首次回收失败，确认两条路径各自保留错误身份及可重试的清理权。40 项既有 Linux 回归通过，覆盖插件装配、生命周期、Hosted 和 SDK。原生 Windows、macOS 和 Host Runtime 未执行。
+
 ### 旧管理态插件的精确复开与租约
 
 Harness Plugin Management 以同一条链处理 Base 和 Capability 的包发布、精确历史复开、旧启用状态迁移、选中版本复核和租约获取。Base 保留首次发布时的退休复核顺序及本地回收。Capability 将已保管的包与租约交给原分组失败回收，继续保留组内顺序和历史错误。Continuity 共享同一份迁移指纹构造。

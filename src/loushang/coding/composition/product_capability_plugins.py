@@ -76,6 +76,7 @@ from loushang.harness.resources.plugins.selection import (
 from loushang.harness.resources.plugins.types import PublishedPluginPackage
 from loushang.harness.session.product_composition_assembly import (
     ProductDataBaseSelection,
+    ProductPluginCompositionAssembly,
     ProductPluginPlanSeed,
     project_product_owner_candidates,
 )
@@ -144,19 +145,32 @@ class CodingBuiltinProductCompositionPreparation:
         tool_modes: Mapping[str, CapabilityMountMode],
         clock: Callable[[], int],
     ) -> CodingBuiltinProductSessionAssembly:
-        capability_assembly = self.capability_preparation.bind_workspace(
+        preparation = self.capability_preparation
+
+        def complete(
+            plugin_assembly: ProductPluginCompositionAssembly,
+        ) -> CodingBuiltinProductSessionAssembly:
+            capability_assembly = preparation._assemble_workspace(
+                plugin_assembly,
+                host_boot_id=host_boot_id,
+                tool_modes=tool_modes,
+                clock=clock,
+            )
+            return CodingBuiltinProductSessionAssembly(
+                base_session=CodingBaseProductSessionAssembly(
+                    compilation=self.base_compilation,
+                    workspace_binding=workspace_binding,
+                    session_inputs=capability_assembly.session_inputs,
+                ),
+                capability_assembly=capability_assembly,
+            )
+
+        return preparation._bind_workspace_provider(
             workspace_binding,
             host_boot_id=host_boot_id,
             tool_modes=tool_modes,
             clock=clock,
-        )
-        return CodingBuiltinProductSessionAssembly(
-            base_session=CodingBaseProductSessionAssembly(
-                compilation=self.base_compilation,
-                workspace_binding=workspace_binding,
-                session_inputs=capability_assembly.session_inputs,
-            ),
-            capability_assembly=capability_assembly,
+            complete=complete,
         )
 
     def close(self) -> None:

@@ -1953,7 +1953,7 @@ class _PreparedCapabilityComposition(_PreparedCompositionCleanup):
         tool_modes: Mapping[str, CapabilityMountMode],
         clock: Callable[[], int],
         complete: Callable[[ProductPluginCompositionAssembly], _WorkspaceBindingResultT],
-    ) -> tuple[ProductPluginCompositionAssembly, _WorkspaceBindingResultT]:
+    ) -> _WorkspaceBindingResultT:
         if self._closed or self._transferred:
             raise RuntimeError(
                 f"{self._cleanup_label} Plugin preparation is no longer available"
@@ -1991,7 +1991,7 @@ class _PreparedCapabilityComposition(_PreparedCompositionCleanup):
             raise
         # The concrete preparation owns this slot.
         setattr(self, "_transferred", True)
-        return assembly, result
+        return result
 
 
 def project_product_owner_candidates(

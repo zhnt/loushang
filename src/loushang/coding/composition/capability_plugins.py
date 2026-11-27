@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 
@@ -593,51 +594,56 @@ class CodingCapabilityPluginCompositionPreparation(_PreparedCapabilityCompositio
         tool_modes: Mapping[str, CapabilityMountMode],
         clock: Callable[[], int],
     ) -> CodingCapabilityPluginCompositionAssembly:
-        def complete(plugin_assembly: ProductPluginCompositionAssembly) -> tuple[
-            CapabilityComponentHost,
-            SessionCapabilityCompositionInputs,
-            Mapping[str, CodingCapabilityToolOwner],
-        ]:
-            component_host, session_inputs = _approve_activation_and_bind_inputs(
-                self.selection,
-                plugin_assembly,
-                request=self.request,
-                provider_authorities=self.provider_owner_authorities,
-                scope_id=self.scope_id,
-                state_root=self.state_root,
+        return self._bind_workspace_provider(
+            workspace_binding,
+            host_boot_id=host_boot_id,
+            tool_modes=tool_modes,
+            clock=clock,
+            complete=partial(
+                self._assemble_workspace,
                 host_boot_id=host_boot_id,
-                clock=clock,
-                resume_parents=self.resume_parents,
-            )
-            tool_owners = plugin_assembly.bind_tool_pack_owners(
-                self.selection,
-                (
-                    (
-                        spec.plugin_id,
-                        spec.tool_contribution_id,
-                        spec.capability.capability_id,
-                        spec.tool_owner_factory,
-                    )
-                    for spec in CODING_CAPABILITY_PLUGIN_SPECS
-                ),
-                authority=self.tool_owner_authority,
-                owner_id=_TOOL_OWNER_ID,
-                product_id=CODING_PRODUCT_ID,
-                scope_id=self.scope_id,
                 tool_modes=tool_modes,
                 clock=clock,
-                label="Coding Tool owner",
-            )
-            return component_host, session_inputs, tool_owners
+            ),
+        )
 
-        plugin_assembly, (component_host, session_inputs, tool_owners) = (
-            self._bind_workspace_provider(
-                workspace_binding,
-                host_boot_id=host_boot_id,
-                tool_modes=tool_modes,
-                clock=clock,
-                complete=complete,
-            )
+    def _assemble_workspace(
+        self,
+        plugin_assembly: ProductPluginCompositionAssembly,
+        *,
+        host_boot_id: str,
+        tool_modes: Mapping[str, CapabilityMountMode],
+        clock: Callable[[], int],
+    ) -> CodingCapabilityPluginCompositionAssembly:
+        component_host, session_inputs = _approve_activation_and_bind_inputs(
+            self.selection,
+            plugin_assembly,
+            request=self.request,
+            provider_authorities=self.provider_owner_authorities,
+            scope_id=self.scope_id,
+            state_root=self.state_root,
+            host_boot_id=host_boot_id,
+            clock=clock,
+            resume_parents=self.resume_parents,
+        )
+        tool_owners = plugin_assembly.bind_tool_pack_owners(
+            self.selection,
+            (
+                (
+                    spec.plugin_id,
+                    spec.tool_contribution_id,
+                    spec.capability.capability_id,
+                    spec.tool_owner_factory,
+                )
+                for spec in CODING_CAPABILITY_PLUGIN_SPECS
+            ),
+            authority=self.tool_owner_authority,
+            owner_id=_TOOL_OWNER_ID,
+            product_id=CODING_PRODUCT_ID,
+            scope_id=self.scope_id,
+            tool_modes=tool_modes,
+            clock=clock,
+            label="Coding Tool owner",
         )
         return CodingCapabilityPluginCompositionAssembly(
             runtime=self.runtime,
