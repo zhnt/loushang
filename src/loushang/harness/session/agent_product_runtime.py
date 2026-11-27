@@ -959,11 +959,8 @@ class AgentProductSessionRuntime(
                 raise RuntimeError(f"{prefix}_active_session_changed")
             prepared_value = await prepare(admit)
             session = cast("_ResumeCleanupSession", prepared_value[0])
-            try:
+            async with cleanup_error.guard_candidate_handoff(session):
                 session.set_extension_runtime_host(self)
-            except BaseException as error:
-                await cleanup_error.discard_candidate(session, error)
-                raise
             return prepared_value[0]
 
         def bind_operation(

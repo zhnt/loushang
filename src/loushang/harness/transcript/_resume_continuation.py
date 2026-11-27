@@ -517,6 +517,14 @@ class _ResumeContinuationTranscript(
             raise self._resume_recovery_error("runtime.intent_changed") from error
         return attempt
 
+    def _require_committed_resume_plan(self, attempt_id: str) -> tuple[IntentT, PlanT]:
+        """Require both the definite intent and its original Writer Plan."""
+        attempt = self._require_resume_runtime_preparation(attempt_id)
+        plan = self._resume_committed_plan
+        if plan is None or plan.plan_id != attempt.plan_fingerprint:
+            raise self._resume_recovery_error("runtime.plan_unverified")
+        return attempt, plan
+
     async def append_message(
         self,
         message: object,

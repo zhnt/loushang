@@ -826,6 +826,14 @@ AppHost 的会话控制统一处理独立 Hosted resolver 的请求校验、构�
 
 Linux 定向回归 43 项通过，覆盖实际 Hosted 流式会话、Resume 绑定、构造失败回收、审批、附加资源访问及 AppHost 架构边界。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows、macOS 与宿主运行时专项待验证。
 
+#### Resume 启动准入与候选交接
+
+Harness Session 接管对原始 Writer 和组合的启动绑定，在选择工厂之前、构造之前和交接之前复核准入。Transcript 的现有 Resume 所有者验证确定提交的意图及对应 Plan。工厂未移交时沿用 Package Product 的释放机制。交接拒绝及 Runtime 扩展宿主绑定失败复用原候选回收，清理失败仍可重试原对象。Coding 保留组合是否匹配、原错误身份和原生工厂的产品选择。
+
+相对 `d2277f47b`，Coding 净减 23 行至 66,612，Package 为 17,447 行。Harness 增加 82 行至 411,614，Hosting 14,577 行，其他生产 Python 163,364 行，两者持平。系统净增 59 行至 656,167，成本来自准入的类型合同和候选交接能力。测试源码持平。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上 122 项现有回归通过，覆盖普通工厂释放、Embedded 与 Hosted Resume、撤销、原候选回收失败后的重试和首条输入发布。120 组原实现对照核对 Writer 复核、错误优先级、三次准入和资源释放顺序。Ruff、定向 mypy、包级依赖与文档检查通过。原生 Windows、macOS 与宿主运行时专项待验证。
+
 ### 已选 Capability 与资源的 Session 启动计划
 
 Harness 现有 ProductPluginPlanSeed 直接从已核验的运行时和 manifest 装配 Capability 计划，统一关联包、实例修订、固定的来源信任及配置。混合 Base 与外部资源时，复用已有 ProductDataResourcePolicy 扩展同一组资源 owner。Coding 保留产品配置、准入策略和错误契约。

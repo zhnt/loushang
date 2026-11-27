@@ -402,10 +402,7 @@ class SessionManager(
     ) -> CodingActivationAttemptV1:
         """Match the current candidate to this Writer's definitely committed Plan."""
 
-        attempt = self._require_resume_runtime_preparation(attempt_id)
-        plan = self._resume_committed_plan
-        if plan is None or plan.plan_id != attempt.plan_fingerprint:
-            raise CodingResumeRecoveryRequired("runtime.plan_unverified")
+        attempt, plan = self._require_committed_resume_plan(attempt_id)
         if (
             not isinstance(composition, CodingCompositionSetPlan)
             or resolve_coding_composition_set(composition.set_id) != composition

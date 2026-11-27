@@ -6,9 +6,8 @@ import sys
 import time
 from collections.abc import Callable, Iterable, Mapping
 from contextlib import AbstractContextManager
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from functools import partial
-from inspect import iscoroutinefunction
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -148,7 +147,7 @@ from loushang.coding.resources.tool_authority import (
     CODING_LSP_EXACT_OWNER_TOOL_NAMES,
 )
 from loushang.coding.resources.tool_pack import coding_default_active_tool_names
-from loushang.coding.resume._cleanup import discard_candidate
+from loushang.coding.resume._cleanup import CodingResumeContinuationCleanupFailure
 from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 from loushang.coding.runtime import AgentSessionRuntime
 from loushang.coding.session import AgentSession
@@ -172,7 +171,6 @@ from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
 from loushang.harness.package_product._application_runtime import (
-    invoke_current_admission,
     is_explicit_worker_plugin_id,
     select_resume_worker_candidates,
 )
@@ -231,6 +229,9 @@ from loushang.harness.session._cleanup import (
 )
 from loushang.harness.session._cleanup import (
     guard_session_construction_handoff,
+)
+from loushang.harness.session._resume_continuation import (
+    ResumeBootstrapAdmission,
 )
 from loushang.harness.session.bootstrap_construction import (
     AgentProductSessionCompletion,
@@ -479,27 +480,11 @@ class CodingPackageProductLegacyPathError(RuntimeError):
     code = "coding_package_product_legacy_plugin_path"
 
 
-@dataclass(frozen=True, slots=True)
-class _CodingResumeBootstrapAdmission:
-    manager: SessionManager
-    attempt_id: str
-    composition: CodingCompositionSetPlan
-    current_admission: Callable[[CodingActivationAttemptV1], None]
-
-    def require(
-        self, manager: SessionManager, composition: CodingCompositionSetPlan,
-    ) -> CodingCompositionSetPlan:
-        if manager is not self.manager or composition != self.composition:
-            raise ValueError("Coding Resume bootstrap admission belongs to another candidate")
-        with manager._lifecycle_session.sync_operation_scope():
-            attempt = manager._require_resume_bootstrap_composition(self.attempt_id, composition)
-            if not callable(self.current_admission) or iscoroutinefunction(self.current_admission):
-                raise TypeError("Coding Resume bootstrap admission must be synchronous")
-            invoke_current_admission(
-                lambda: self.current_admission(attempt),
-                invalid_return="Coding Resume bootstrap admission must return None",
-            )
-        return composition
+class _CodingResumeBootstrapAdmission(
+    ResumeBootstrapAdmission[CodingCompositionSetPlan, CodingActivationAttemptV1],
+):
+    __slots__ = ()
+    _bootstrap_label = "Coding Resume"
 
 
 def _create_agent_session(
@@ -1706,21 +1691,22 @@ async def _create_resume_agent_session(
     admission = _CodingResumeBootstrapAdmission(
         session_manager, attempt_id, composition, require_current_admission,
     )
-    admission.require(session_manager, composition)
-    selected_factory = (
-        product_owner_selection.borrow_factory_for_session(
-            session_manager,
-            settings_manager=None if services is None else services.settings_manager,
-            worker_factory=(
-                CodingApplicationWorkerProductRuntimeFactory if include_worker_candidates else None
-            ),
-        ) if product_owner_selection is not None else _select_direct_coding_product_factory(
-            session_manager, services=services, windows_candidate=sys.platform == "win32",
-        )
-    )
-    with guard_unbound_factory(selected_factory):
-        admission.require(session_manager, composition)
-        session = _create_agent_session(
+    return await admission.construct(
+        acquire_factory=lambda: (
+            product_owner_selection.borrow_factory_for_session(
+                session_manager,
+                settings_manager=None if services is None else services.settings_manager,
+                worker_factory=(
+                    CodingApplicationWorkerProductRuntimeFactory
+                    if include_worker_candidates else None
+                ),
+            )
+            if product_owner_selection is not None
+            else _select_direct_coding_product_factory(
+                session_manager, services=services, windows_candidate=sys.platform == "win32",
+            )
+        ),
+        build=lambda selected_factory: _create_agent_session(
             session_manager=session_manager, composition_set=composition,
             composition_set_explicit=True, services=services, model=model,
             stream_fn=stream_fn, thinking_level=thinking_level, tools=tools,
@@ -1734,15 +1720,9 @@ async def _create_resume_agent_session(
             _resume_plugin_parents=resume_plugin_parents,
             _resume_worker_parent=resume_worker_parent,
             _resume_effect_owner_ids=resume_effect_owner_ids,
-        )
-    try:
-        admission.require(session_manager, composition)
-    except BaseException as error:
-        await discard_candidate(
-            session, error, cleanup_note="Coding Resume candidate cleanup also failed: "
-        )
-        raise
-    return session
+        ),
+        cleanup_error=CodingResumeContinuationCleanupFailure,
+    )
 
 
 def create_agent_session(

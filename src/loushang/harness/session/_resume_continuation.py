@@ -9,8 +9,8 @@ from __future__ import annotations
 import asyncio
 import inspect
 import os
-from collections.abc import Awaitable, Callable, Mapping, Sequence
-from contextlib import AbstractContextManager
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from contextlib import AbstractContextManager, asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
 from hashlib import sha256
@@ -37,6 +37,10 @@ from loushang.harness.authorization import (
 )
 from loushang.harness.package_product._application_runtime import (
     invoke_current_admission,
+)
+from loushang.harness.package_product.product_runtime import (
+    PackageProductRuntimeFactoryPort,
+    guard_unbound_factory,
 )
 from loushang.harness.resources._catalog_records import fingerprint_catalog_value
 from loushang.harness.resume_effects import is_resume_digest, is_resume_identifier
@@ -337,6 +341,64 @@ class _ResumeRuntimePublication(Generic[IntentT]):
 
 class _ResumeTranscriptLifecycle(Protocol):
     def sync_operation_scope(self) -> AbstractContextManager[None]: ...
+
+
+_ResumeCompositionT = TypeVar("_ResumeCompositionT")
+_ResumeCompositionContra = TypeVar("_ResumeCompositionContra", contravariant=True)
+
+
+class _ResumeBootstrapWriter(Protocol[_ResumeCompositionContra, IntentCo]):
+    @property
+    def _lifecycle_session(self) -> _ResumeTranscriptLifecycle: ...
+    def _require_resume_bootstrap_composition(
+        self, attempt_id: str, composition: _ResumeCompositionContra,
+    ) -> IntentCo: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
+    """Bind the original Writer and composition through an undelivered bootstrap."""
+
+    manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT]
+    attempt_id: str
+    composition: _ResumeCompositionT
+    current_admission: Callable[[IntentT], None]
+    _bootstrap_label: ClassVar[str]
+
+    def require(
+        self, manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
+        composition: _ResumeCompositionT,
+    ) -> _ResumeCompositionT:
+        label = self._bootstrap_label
+        if manager is not self.manager or composition != self.composition:
+            raise ValueError(f"{label} bootstrap admission belongs to another candidate")
+        with manager._lifecycle_session.sync_operation_scope():
+            attempt = manager._require_resume_bootstrap_composition(self.attempt_id, composition)
+            if not callable(self.current_admission) or inspect.iscoroutinefunction(self.current_admission):
+                raise TypeError(f"{label} bootstrap admission must be synchronous")
+            invoke_current_admission(
+                lambda: self.current_admission(attempt),
+                invalid_return=f"{label} bootstrap admission must return None",
+            )
+        return composition
+
+    async def construct(
+        self,
+        *,
+        acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
+        build: Callable[[PackageProductRuntimeFactoryPort | None], _SessionT],
+        cleanup_error: type[ResumeContinuationCleanupFailure],
+    ) -> _SessionT:
+        self.require(self.manager, self.composition)
+        factory = acquire_factory()
+        with guard_unbound_factory(factory):
+            self.require(self.manager, self.composition)
+            candidate = build(factory)
+        async with cleanup_error.guard_candidate_handoff(
+            candidate, cleanup_note=f"{self._bootstrap_label} candidate cleanup also failed: "
+        ):
+            self.require(self.manager, self.composition)
+        return candidate
 
 
 class _ResumeTranscript(Protocol[IntentCo]):
@@ -909,6 +971,21 @@ class ResumeContinuationCleanupFailure(RuntimeError):
                 original_error=original_error,
                 cleanup_error=cleanup_error,
             ) from original_error
+
+    @classmethod
+    @asynccontextmanager
+    async def guard_candidate_handoff(
+        cls,
+        candidate: _ResumeCleanupSession,
+        *,
+        cleanup_note: str | None = None,
+    ) -> AsyncIterator[None]:
+        """Keep the exact undelivered candidate reachable if its handoff fails."""
+        try:
+            yield
+        except BaseException as error:
+            await cls.discard_candidate(candidate, error, cleanup_note=cleanup_note)
+            raise
 
 
 async def prepare_resume_continuation(
