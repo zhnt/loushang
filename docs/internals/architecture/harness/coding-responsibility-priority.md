@@ -1798,6 +1798,16 @@ Linux 定向回归通过 367 项，跳过 1 项，按原选择器排除 7 项。
 
 在 `coding.package` 中，50 个 `product_worker_windows_*` 文件合计 3,202 物理行。去除函数文档字符串和重叠的嵌套跨度后，函数体跨度共 265 行，仍含名义记录校验和接线。检查点发布、历史读写与四条退休路线已走 Harness，这 3,202 行是兼容与产品绑定审查范围。更大的净删减需要按完整入口核实记录及绑定能否退出，也需要复核 Coding 启动装配、Hosted 和其他组件里仍实际执行的通用程序。
 
+### Hosted 的 Product 注册与仓库审阅材料
+
+前台 Hosted 和显式 Worker AppHost 两条启动路线共用 `ProductRegistrationV1` 的注册构造。依据同一 Product ID 构造描述符和代际准入身份，原有工厂类型校验、Profile 绑定与 AppHost catalog 的准入和失败清理顺序仍由原入口执行。Hosted 仓库 Goal 的审阅材料使用 HarnessWork Goal 记录的已有冻结逻辑，沿用原 canonical JSON 顺序和大小限制。Coding 继续负责审阅材料选择和仓库验收政策。
+
+相对 `59cd0021b`，Coding 与 Hosted 各减少 25 行，分别为 65,561 和 8,324 行。Package 17,211 行。Harness 412,612 行，Hosting 14,577 行，其他生产 Python 163,451 行，其中 AppHost 增加 29 行至 27,175 行。系统生产 Python 增加 4 行至 656,201 行。测试源码行数持平。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 定向回归通过 102 项，覆盖前台应用、Worker Product 注册、Continuity 启动交接和仓库 Goal 审阅。G11 产品桥和 A0 的两项导入清单断言在隔离父提交快照中同位置复现。Ruff、四文件 mypy、包级依赖事实与文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
+复核后，Coding 全部函数与方法的去重体跨度为 27,450 行，函数体外仍有 38,111 物理行。Package 的 188 个文件只有 3,021 行函数体跨度。Composition 的 4,129 行函数体跨度中，`bootstrap.py` 占 1,585 行，Hosted 的 4,092 行中，`canary.py` 和 `resume.py` 分别占 418 和 351 行。跨度包含产品逻辑和接线。接下来从 Bootstrap 的插件选择到 Catalog 发布、Hosted 的进程探针到关闭两条完整路线复核；复用已由 Session Startup Custody 与 AppHost 管理的阶段，优先退出仍在 Coding 重复执行的机制。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

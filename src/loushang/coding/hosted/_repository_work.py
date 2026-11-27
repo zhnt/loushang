@@ -3,19 +3,10 @@
 from __future__ import annotations
 
 import json
-from types import MappingProxyType
 
 from loushang.appservice.execution_contract import ExecutionOutcomeV1, ExecutionStatusV1
 from loushang.coding.adapters._goal_repository_review import review_value
-from loushang.harnesswork.goal.records import canonical
-
-
-def _frozen(value):
-    if isinstance(value, dict):
-        return MappingProxyType({k: _frozen(v) for k, v in value.items()})
-    if isinstance(value, list):
-        return tuple(_frozen(v) for v in value)
-    return value
+from loushang.harnesswork.goal.records import canonical, freeze
 
 
 def review_material(owner, goal_id):
@@ -52,7 +43,7 @@ def review_material(owner, goal_id):
     encoded = canonical(material).encode()
     if len(encoded) > 4 * 1024 * 1024:
         raise ValueError("review material exceeds limit")
-    return json.loads(canonical(identity)), _frozen(json.loads(encoded))
+    return json.loads(canonical(identity)), freeze(json.loads(encoded))
 
 
 async def drive_repository(invocation):

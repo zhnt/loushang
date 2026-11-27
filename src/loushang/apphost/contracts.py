@@ -546,6 +546,35 @@ class ProductRegistrationV1:
     admission_source: AdmissionGenerationSourceV1 = field(repr=False)
     importer: ProductCompatibilityImporterV1 | None = field(default=None, repr=False)
 
+    @classmethod
+    def for_generation(
+        cls,
+        *,
+        generation_id: str,
+        product_id: str,
+        product_version: str,
+        compatibility_id: str,
+        supported_profile_ids: tuple[str, ...],
+        factory: ProductFactoryV1,
+        candidate_validator: ProductCandidateValidatorV1,
+        admission_source: AdmissionGenerationSourceV1,
+    ) -> ProductRegistrationV1:
+        """Use the same Product identity for its descriptor and admission subject."""
+        return cls(
+            descriptor=ProductDescriptorV1(
+                product_id=product_id,
+                product_version=product_version,
+                compatibility_id=compatibility_id,
+                supported_profile_ids=supported_profile_ids,
+            ),
+            factory=factory,
+            candidate_validator=candidate_validator,
+            admission_identity=AdmissionIdentityV1(
+                generation_id, AppHostAdmissionSubjectKind.PRODUCT, product_id
+            ),
+            admission_source=admission_source,
+        )
+
     def __post_init__(self) -> None:
         _instance("descriptor", self.descriptor, ProductDescriptorV1)
         _async_port_method("factory", self.factory, "create_runtime")

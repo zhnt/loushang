@@ -18,7 +18,6 @@ from loushang.apphost import (
     AppHostRuntimeV1,
     AppHostShutdownBudgetV1,
     ProductCandidateValidatorV1,
-    ProductDescriptorV1,
     ProductProfileBindingV1,
     ProductRegistrationV1,
     ProfileDescriptorV1,
@@ -484,20 +483,14 @@ def _coding_hosted_catalog_input(
     request: CodingForegroundHostedApplicationRequestV1,
     product_factory: CodingForegroundProductFactoryV1,
 ) -> AppHostCatalogInputV1:
-    product = ProductRegistrationV1(
-        descriptor=ProductDescriptorV1(
-            product_id=CODING_PRODUCT_ID,
-            product_version=request.product_version,
-            compatibility_id=request.compatibility_id,
-            supported_profile_ids=(request.profile_id,),
-        ),
+    product = ProductRegistrationV1.for_generation(
+        generation_id=request.generation_id,
+        product_id=CODING_PRODUCT_ID,
+        product_version=request.product_version,
+        compatibility_id=request.compatibility_id,
+        supported_profile_ids=(request.profile_id,),
         factory=product_factory,
         candidate_validator=request.candidate_validator,
-        admission_identity=AdmissionIdentityV1(
-            request.generation_id,
-            AppHostAdmissionSubjectKind.PRODUCT,
-            CODING_PRODUCT_ID,
-        ),
         admission_source=request.product_admission_source,
     )
     profile = ProfileRegistrationV1(

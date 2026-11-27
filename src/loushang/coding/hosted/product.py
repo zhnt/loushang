@@ -12,11 +12,8 @@ from typing import Literal, Protocol, cast
 
 from loushang.apphost import (
     AdmissionGenerationSourceV1,
-    AdmissionIdentityV1,
-    AppHostAdmissionSubjectKind,
     OpenedProductCandidateV1,
     ProductCandidateValidatorV1,
-    ProductDescriptorV1,
     ProductProfileBindingV1,
     ProductRegistrationV1,
     ScopedProductRuntimeV1,
@@ -272,20 +269,14 @@ def coding_apphost_product_registration(
 
     if type(product_factory) is not CodingAppHostProductFactoryV1:
         raise TypeError("Coding AppHost Product factory is invalid")
-    return ProductRegistrationV1(
-        descriptor=ProductDescriptorV1(
-            product_id=CODING_PRODUCT_ID,
-            product_version=product_version,
-            compatibility_id=compatibility_id,
-            supported_profile_ids=supported_profile_ids,
-        ),
+    return ProductRegistrationV1.for_generation(
+        generation_id=generation_id,
+        product_id=CODING_PRODUCT_ID,
+        product_version=product_version,
+        compatibility_id=compatibility_id,
+        supported_profile_ids=supported_profile_ids,
         factory=product_factory,
         candidate_validator=candidate_validator,
-        admission_identity=AdmissionIdentityV1(
-            generation_id=generation_id,
-            subject_kind=AppHostAdmissionSubjectKind.PRODUCT,
-            subject_id=CODING_PRODUCT_ID,
-        ),
         admission_source=admission_source,
     )
 
