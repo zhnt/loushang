@@ -52,7 +52,6 @@ from loushang.harness.worker.history._receipts import (
     _MAX_RECEIPTS,
     _ReceiptRecordMethods,
     parse_receipt_segment,
-    receipt_line,
 )
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationReceiptV1,
@@ -220,9 +219,6 @@ def read_coding_product_worker_receipt_records(
     return CodingWorkerProductReceiptOwner._history_for_product(product).read_records(
         retained_only=retained_only
     )
-
-
-_linux_receipt_line = receipt_line
 
 
 def _receipt_decode_limits() -> tuple[int, int]:

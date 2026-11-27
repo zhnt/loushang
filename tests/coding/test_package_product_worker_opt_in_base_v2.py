@@ -6,6 +6,11 @@ from dataclasses import replace
 from hashlib import sha256
 
 import pytest
+from loushang.coding.package.product_worker_history_segments import (
+    CodingWorkerSealedSegmentV1,
+    CodingWorkerSegmentedHistoryV1,
+    CodingWorkerSegmentManifestV1,
+)
 
 from loushang.coding.package.product_worker_history_checkpoint import (
     CodingWorkerHistoryCheckpointV1,
@@ -19,24 +24,19 @@ from loushang.coding.package.product_worker_history_cutover_v2 import (
 from loushang.coding.package.product_worker_history_retirement_preview import (
     preview_first_coding_worker_stream_retirement_v2,
 )
-from loushang.coding.package.product_worker_history_segments import (
-    CodingWorkerSealedSegmentV1,
-    CodingWorkerSegmentedHistoryV1,
-    CodingWorkerSegmentManifestV1,
-)
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
 )
 from loushang.coding.package.product_worker_opt_in import (
     CodingWorkerOptInDecisionV1,
-    _fold_opt_in_events,
-    _opt_in_line,
+    CodingWorkerOptInJournalError,
 )
 from loushang.coding.package.product_worker_opt_in_base_v2 import (
     CodingWorkerOptInSemanticBaseV2,
 )
 from loushang.coding.package.product_worker_policy import CodingWorkerOptInV1
+from loushang.harness.worker.history._opt_in import fold_opt_in_events, opt_in_line
 
 
 def _allow(
@@ -87,8 +87,8 @@ def _history() -> tuple[
             plugin_id="plugin-b", revision=4, generation=1, kill=0, operation="allow-b1"
         ),
     )
-    old = b"".join(_opt_in_line(event) for event in events[:2])
-    active = b"".join(_opt_in_line(event) for event in events[2:])
+    old = b"".join(opt_in_line(event) for event in events[:2])
+    active = b"".join(opt_in_line(event) for event in events[2:])
     seal = CodingWorkerSealedSegmentV1(
         generation=0,
         first_revision=1,
@@ -117,7 +117,9 @@ def test_opt_in_base_replays_retained_events_and_binds_cutover() -> None:
     assert base.latest_decisions == (events[1],)
     assert CodingWorkerOptInSemanticBaseV2.from_bytes(base.to_bytes()) == base
 
-    full_latest, full_operations = _fold_opt_in_events(events, scope_id="scope")
+    full_latest, full_operations = fold_opt_in_events(
+        events, scope_id="scope", error_type=CodingWorkerOptInJournalError
+    )
     replay = base.replay_retained((history.active_raw,))
     assert replay.last_revision == len(events)
     assert replay.latest_decisions == tuple(
@@ -209,7 +211,7 @@ def test_opt_in_base_rejects_changed_prefix_and_retained_identity_reuse() -> Non
         operation="revoke-a2",
     )
     with pytest.raises(ValueError, match="retained replay"):
-        base.replay_retained((_opt_in_line(reused),))
+        base.replay_retained((opt_in_line(reused),))
 
     stale_generation = _allow(
         plugin_id="plugin-a",
@@ -219,6 +221,6 @@ def test_opt_in_base_rejects_changed_prefix_and_retained_identity_reuse() -> Non
         operation="allow-a3",
     )
     with pytest.raises(ValueError, match="retained replay"):
-        base.replay_retained((_opt_in_line(stale_generation),))
+        base.replay_retained((opt_in_line(stale_generation),))
     with pytest.raises(ValueError, match="bytes are invalid"):
         CodingWorkerOptInSemanticBaseV2.from_bytes(base.to_bytes() + b" ")

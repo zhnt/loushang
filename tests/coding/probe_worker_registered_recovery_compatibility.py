@@ -41,14 +41,12 @@ from loushang.coding.package.product_worker_installed_native import (
 from loushang.coding.package.product_worker_native_release import (
     CodingWorkerNativeReleaseError,
 )
-from loushang.coding.package.product_worker_opt_in import _opt_in_line
 from loushang.coding.package.product_worker_payload import (
     _STORAGE,
     CodingWorkerPayloadDebtPlanV1,
 )
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerReceiptRecordV1,
-    _linux_receipt_line,
 )
 from loushang.coding.package.product_worker_start_gate_journal import (
     CodingWorkerStartGateJournal,
@@ -75,6 +73,8 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 from loushang.harness.worker.gated_start import WorkerNativeProcessIdentityV1
+from loushang.harness.worker.history._opt_in import opt_in_line
+from loushang.harness.worker.history._receipts import receipt_line
 from loushang.harness.worker.payload._repair import RepairJournal
 from loushang.harness.worker.product_activation import _AttemptKey, _initial_state
 from tests.coding.test_package_product_worker_activation_segments import (
@@ -539,8 +539,8 @@ def observe(name, base, patch):
             target.sibling(_head_name(stem, 0)).create_new(_head_bytes(stem, 0, raw))
         (root / (stem + ".jsonl.lock")).touch(mode=0o600)
 
-    write_stream("worker-opt-in", _opt_in_line(decision))
-    write_stream("worker-activation-receipts", _linux_receipt_line(recorded))
+    write_stream("worker-opt-in", opt_in_line(decision))
+    write_stream("worker-activation-receipts", receipt_line(recorded))
     identity = dataclasses.replace(
         _identity(attempt="a", epoch=1),
         plugin_id=policy.plugin_id,

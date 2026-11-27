@@ -301,7 +301,7 @@ def test_orphan_join_retains_read_order_and_native_error(
         if case == "native-error":
             assert caught.value is native_error
             assert events == prefix + ["current", "native"]
-            assert recovery._observe_native_job_absence("job") is None
+            assert recovery._HISTORY_INVENTORY.observe_job_absence("job") is None
         elif case == "stale":
             assert caught.value is stale_error
             assert events == prefix + ["current"]

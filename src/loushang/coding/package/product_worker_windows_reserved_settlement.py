@@ -10,7 +10,6 @@ only advances that native journal; payload retirement is separate.
 from __future__ import annotations
 
 import os
-from functools import partial
 
 from loushang.harness.package_product._windows_worker_recovery import (
     settle_windows_product_worker_reserved_no_effect,
@@ -20,9 +19,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history._windows_stage_review_wire import (
-    windows_worker_reserved_settled_document,
-)
 
 from .product_worker_windows_launch_intent import _read_intent_under_gc_guard
 from .product_worker_windows_reserved_review import (
@@ -34,13 +30,6 @@ from .product_worker_windows_stage_review import _inspection
 
 class CodingWindowsWorkerReservedSettlementError(WorkerOperationError):
     pass
-
-
-_settled_document = partial(
-    windows_worker_reserved_settled_document,
-    error_type=CodingWindowsWorkerReservedSettlementError,
-    history_error="coding_worker_reserved_settlement_history_changed",
-)
 
 
 def settle_coding_windows_product_worker_reserved_no_effect(

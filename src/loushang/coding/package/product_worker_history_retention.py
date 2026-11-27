@@ -20,7 +20,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 from loushang.harness.worker.history._retention import (
     RetentionReviewMethods,
-    matching_attempt_gc_refs,
 )
 from loushang.harness.worker.journal import WorkerAttemptRecordV1
 
@@ -61,9 +60,6 @@ class CodingWorkerAttemptReferenceV1:
     native_platform: Literal["linux"]
     gate_revision: int
     gate_phase: Literal["intent", "bound"]
-
-
-_matching_gc_revision_refs = matching_attempt_gc_refs
 
 
 @dataclass(frozen=True, slots=True)

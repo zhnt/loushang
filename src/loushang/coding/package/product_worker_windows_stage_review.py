@@ -15,9 +15,6 @@ from loushang.foundation.windows_private_acl import (
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerStageReviews,
 )
-from loushang.harness.package_product._worker_windows_attempt import (
-    CapturedWindowsWorkerStage as _CapturedStageBytesV1,  # noqa: F401
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -70,7 +67,6 @@ _STAGE_REVIEWS = WindowsProductWorkerStageReviews(
     complete_error_prefix="coding_worker_stage_review",
 )
 _inspection = _STAGE_REVIEWS.inspection
-_capture_stage_bytes = _STAGE_REVIEWS.capture_complete
 _review_complete_stage_under_gc_guard = _STAGE_REVIEWS.review_complete_under_guard
 
 CodingWindowsWorkerStageReviewV1._bind_record_schema()

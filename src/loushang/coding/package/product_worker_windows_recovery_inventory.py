@@ -219,7 +219,6 @@ _HISTORY_INVENTORY = WindowsProductWorkerHistoryJournals[
 )
 
 
-_observe_native_job_absence = _HISTORY_INVENTORY.observe_job_absence
 inspect_coding_windows_product_worker_recovery_inventory = (
     _HISTORY_INVENTORY.inspect_inventory
 )

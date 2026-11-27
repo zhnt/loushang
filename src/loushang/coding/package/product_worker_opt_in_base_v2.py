@@ -7,17 +7,12 @@ from dataclasses import dataclass
 from loushang.harness.worker.history._opt_in import (
     _OptInBaseMethods,
     _OptInReplayFields,
-    parse_opt_in_segment,
 )
 
 from .product_worker_opt_in import (
     CodingWorkerOptInDecisionV1,
     CodingWorkerOptInJournalError,
 )
-
-
-def _parse_opt_in_segment(raw: bytes) -> tuple[CodingWorkerOptInDecisionV1, ...]:
-    return parse_opt_in_segment(raw, decision_type=CodingWorkerOptInDecisionV1)
 
 
 @dataclass(frozen=True, slots=True)

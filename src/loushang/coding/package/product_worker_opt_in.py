@@ -7,7 +7,6 @@ selection, activation receipt, native launch, or Capability publication.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from typing import Literal
 
@@ -29,8 +28,6 @@ from loushang.harness.worker.history._opt_in import (
     _MAX_EVENTS,
     _MAX_SEGMENT_BYTES,
     _OptInDecisionMethods,
-    fold_opt_in_events,
-    opt_in_line,
 )
 from loushang.harness.worker.history._opt_in import (
     _OPAQUE as _OPAQUE,
@@ -72,11 +69,6 @@ _CODEC = FunctionalJournalRecordCodec.with_decode_error(
 
 def _opt_in_decode_limits() -> tuple[int, int]:
     return _MAX_EVENTS, _MAX_SEGMENT_BYTES
-
-
-_fold_opt_in_events = partial(
-    fold_opt_in_events, error_type=CodingWorkerOptInJournalError
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,9 +119,6 @@ class CodingWorkerOptInJournal(
 
     def _max_history_records(self) -> int:
         return _MAX_EVENTS
-
-
-_opt_in_line = opt_in_line
 
 
 __all__ = [
