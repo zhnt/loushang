@@ -299,35 +299,6 @@ _BaseWheelT = TypeVar("_BaseWheelT")
 _CapabilityWheelsT = TypeVar("_CapabilityWheelsT")
 
 
-def collect_fenced_first_party_sources(
-    runtime: _FencedRuntime,
-    source_root: Path,
-    *,
-    files: ExactProductSourceFiles,
-    base_wheel: Callable[[Path, _ExactWheelSourceOperation], _BaseWheelT],
-    capability_wheels: Callable[[Path, _ExactWheelSourceOperation], _CapabilityWheelsT],
-    include_capabilities: bool,
-    read_only: bool,
-    max_transport_bytes: int,
-) -> tuple[_BaseWheelT, _CapabilityWheelsT | None, PosixLocalWheelProductHostInputs, str]:
-    """Inspect the fenced preview or publish the first-party native inventory."""
-    if read_only:
-        operation = files.inspect_posix
-    elif isinstance(runtime, PackageProductWindowsFencedRuntimeOwner):
-        operation = files.publish_windows
-    else:
-        operation = files.publish_posix
-    base = base_wheel(source_root, operation)
-    # Preview verifies the whole requested inventory before observing the host.
-    capabilities = capability_wheels(source_root, operation) if read_only and include_capabilities else None
-    host = PosixLocalWheelProductHostInputs.current_host(max_transport_bytes=max_transport_bytes)
-    fingerprint = host.environment.fingerprint
-    # A writer can publish Capability wheels only after the host probe succeeds.
-    if not read_only and include_capabilities:
-        capabilities = capability_wheels(source_root, operation)
-    return base, capabilities, host, fingerprint
-
-
 @dataclass(frozen=True, slots=True)
 class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
     """Use the same local Source authorities for capture, replay and cache checks."""
@@ -380,30 +351,64 @@ class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
             owner_revision_prefix,
         )
 
-    def extend_policy(
+    def compose_policy(
         self,
         runtime: _FencedRuntime,
         roots: FencedSourceCatalogRoots,
-        base: PackageProductLocalWheelPolicy,
         *,
+        files: ExactProductSourceFiles,
+        base_wheel: Callable[[Path, _ExactWheelSourceOperation], _BaseWheelT],
+        capability_wheels: Callable[[Path, _ExactWheelSourceOperation], _CapabilityWheelsT],
+        base_policy: Callable[..., PackageProductLocalWheelPolicy],
+        builtin_policy: Callable[..., PackageProductLocalWheelPolicy],
+        policy_revision: str,
+        quota_profile_revision: str,
+        authority_id: str,
         read_legacy_acceptance: Callable[..., LegacyAcceptanceT | None],
+        include_capabilities: bool,
         include_worker_candidates: bool,
         read_only: bool,
-    ) -> PackageProductLocalWheelPolicy:
-        """Verify controlled bytes using the same order as Product Source admission."""
-        policy_revision = base.policy_revision
+        max_transport_bytes: int,
+    ) -> tuple[PackageProductLocalWheelPolicy, PosixLocalWheelProductHostInputs]:
+        """Bind the first-party inventory and then the fenced local Source catalogs."""
+        if read_only:
+            operation = files.inspect_posix
+        elif isinstance(runtime, PackageProductWindowsFencedRuntimeOwner):
+            operation = files.publish_windows
+        else:
+            operation = files.publish_posix
+        source_root = roots.identity["source_root"]
+        base = base_wheel(source_root, operation)
+        # Preview verifies all requested Wheels before observing the host.
+        capabilities = capability_wheels(source_root, operation) if read_only and include_capabilities else None
+        host = PosixLocalWheelProductHostInputs.current_host(max_transport_bytes=max_transport_bytes)
+        fingerprint = host.environment.fingerprint
+        if not read_only and include_capabilities:
+            capabilities = capability_wheels(source_root, operation)
+        options = dict(
+            project_scope_id=roots.identity["scope_id"],
+            resolution_environment_fingerprint=fingerprint,
+            policy_revision=policy_revision,
+            quota_profile_revision=quota_profile_revision,
+            authority_id=authority_id,
+        )
+        if capabilities is None:
+            policy = base_policy(base, **options)
+        else:
+            policy = builtin_policy(base, capabilities, **options)
+        selected_revision = policy.policy_revision
 
         def acceptance_reader(plugin_id: str) -> LegacyAcceptanceT | None:
             if isinstance(runtime, PackageProductWindowsFencedRuntimeOwner):
                 return None
             return read_legacy_acceptance(
-                runtime, plugin_id=plugin_id, policy_revision=policy_revision
+                runtime, plugin_id=plugin_id, policy_revision=selected_revision
             )
 
         legacy = self.legacy.for_roots(
-            roots, policy_revision=policy_revision, acceptance_reader=acceptance_reader
+            roots, policy_revision=selected_revision, acceptance_reader=acceptance_reader
         )
-        policy = legacy.read_extend_policy(base) if read_only else legacy.extend_policy(base)
+        policy = legacy.read_extend_policy(policy) if read_only else legacy.extend_policy(policy)
         policy = self.data.for_roots(roots, read_only=read_only).extend_policy(policy)
         if isinstance(runtime, PackageProductPosixFencedRuntimeOwner):
             policy = self.dependency.for_roots(roots, read_only=read_only).extend_policy(policy)
@@ -412,9 +417,10 @@ class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
                 worker = self.windows_worker(
                     epoch_runtime=runtime, state_root=roots.state_root, **roots.identity
                 )
-                return worker.extend_policy(policy)
-            return self.posix_worker.for_roots(roots, read_only=read_only).extend_policy(policy)
-        return policy
+                policy = worker.extend_policy(policy)
+            else:
+                policy = self.posix_worker.for_roots(roots, read_only=read_only).extend_policy(policy)
+        return policy, host
 
     def capture_worker(
         self,

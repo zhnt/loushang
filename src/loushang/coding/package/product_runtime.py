@@ -33,7 +33,6 @@ from loushang.harness.package_product._application_runtime import (
     OrdinaryProductSessionOwner,
     bind_fenced_product_session_owner,
     capture_fenced_posix_source,
-    collect_fenced_first_party_sources,
     open_fenced_product_application,
     open_fenced_product_management_state,
     require_current_product_admission,
@@ -793,39 +792,23 @@ def _compose_coding_product_source_policy(
     read_only: bool = False,
 ) -> tuple[PackageProductLocalWheelPolicy, PosixLocalWheelProductHostInputs]:
     """Assemble the same first-party Sources without promoting a read to a writer."""
-    base, capabilities, host, environment_fingerprint = collect_fenced_first_party_sources(
+    return _SOURCE_CATALOGS.compose_policy(
         epoch_runtime,
-        roots.identity["source_root"],
+        roots,
         files=_product_source_files,
         base_wheel=_access_base_wheel,
         capability_wheels=_access_capability_wheels,
-        include_capabilities=include_capabilities,
-        read_only=read_only,
-        max_transport_bytes=2 * 1024 * 1024,
-    )
-    policy_options = dict(
-        project_scope_id=roots.identity["scope_id"],
-        resolution_environment_fingerprint=environment_fingerprint,
+        base_policy=coding_base_product_local_wheel_policy,
+        builtin_policy=coding_builtin_product_local_wheel_policy,
         policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
         quota_profile_revision="coding-product-package-quota:1",
         authority_id="coding-product-local-source",
-    )
-    policy = (
-        coding_base_product_local_wheel_policy(base, **policy_options)
-        if capabilities is None
-        else coding_builtin_product_local_wheel_policy(base, capabilities, **policy_options)
-    )
-    policy = _SOURCE_CATALOGS.extend_policy(
-        epoch_runtime,
-        roots,
-        policy,
-        read_legacy_acceptance=partial(
-            reopen_coding_legacy_installed_local_acceptance, lifecycle
-        ),
+        read_legacy_acceptance=partial(reopen_coding_legacy_installed_local_acceptance, lifecycle),
+        include_capabilities=include_capabilities,
         include_worker_candidates=include_worker_candidates,
         read_only=read_only,
+        max_transport_bytes=2 * 1024 * 1024,
     )
-    return policy, host
 
 
 def _legacy_state_requires_migration(
