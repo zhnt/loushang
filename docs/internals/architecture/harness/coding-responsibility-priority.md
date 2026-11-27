@@ -633,7 +633,13 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 ### Package 的 2,000 行优先目标
 
-当前 188 个 Python 文件共 19,056 行，距上限还需净减 17,056 行。按原清单分组，Worker 110 个文件共 8,649 行，旧版切换 33 个文件共 3,735 行，私有数据 30 个文件共 3,943 行，其余 15 个共 2,729 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+当前 188 个 Python 文件共 18,997 行，距上限还需净减 16,997 行。按原清单分组，Worker 110 个文件共 8,649 行，旧版切换 33 个文件共 3,735 行，私有数据 30 个文件共 3,884 行，其余 15 个共 2,729 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+
+Arch 会话私有目录的 Installation、已选清单、Product Source 校验和原生目录创建在 Harness Package Product 内完成。Windows 只读预览与 Session 创建共用路径绑定和 Epoch 配置。Coding 提供插件标识、历史摘要域和原生目录政策。Windows 创建后仍重读已选清单，预览继续通过原只读围栏。
+
+相对 `d8de838f0`，Package 与 Coding 各净减 59 行，Coding 为 68,879 行。Harness 增加 96 行至 409,704。Hosting 与其他生产 Python 分别为 14,577 与 163,178 行，差值均为 0。系统生产 Python 增加 37 行至 656,338，主要来自共享路径绑定和产品输入类型。测试源码持平。两平台 154 组受控父提交对照覆盖外来作用域、来源变化、原生目录创建、Windows 重读和各阶段失败。5 项公开导出的签名和旧 pickle 查找保持一致。
+
+Linux 定向回归通过 180 项，覆盖真实 POSIX Session 缓存、跨工作区拒绝、备份与删除预览，以及 Windows 根世代和确认回执的受控用例。Ruff、mypy、包级依赖事实和文档检查通过。原生 Windows 与 macOS 待验证。
 
 POSIX Worker 的载荷与 marker 写入、空目录验证、未标记载荷读取及三类清理均已由 Harness PayloadStorage 执行。Coding 原七个私有转发只用于测试造数和故障探针，此批让相关测试直接调用同一个 Storage 实例并删除转发。冻结错误和故障注入仍走原路径。对父提交去掉七个私有名称后检查 AST，生产调用与原名义类型声明一致。
 

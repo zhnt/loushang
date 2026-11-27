@@ -31,7 +31,7 @@ from loushang.harness.resources.packages._private_tree_windows_observation impor
     capture_private_windows_tree,
 )
 
-from .epoch_layout import resolve_coding_package_epoch_layout
+from .installation_private_data import _ROOTS
 from .installation_private_data import (
     coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
 )
@@ -115,11 +115,8 @@ def _capture_windows_target_snapshot(
 
 
 _ARCH_TARGET_ACCESS = WindowsPrivateDataTargetAccess(
-    layout_type=CodingPluginLifecycleStateLayout,
-    product_id="coding",
+    roots=_ROOTS,
     label="Windows Coding Arch",
-    epoch_for=resolve_coding_package_epoch_layout,
-    root_for=coding_arch_installation_private_data_root,
     inspect_root=inspect_coding_windows_arch_installation_root,
     capture=_capture_windows_target_snapshot,
     absent=_absent_windows_target_snapshot,
