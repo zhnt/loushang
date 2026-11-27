@@ -29,6 +29,7 @@ from ._resume_records import _HistoricalBinding, select_input_record
 from .committer import CommitResult, PrebuiltUserMessageLookupResult
 from .interaction import require_model_history_compatibility
 from .product_session import BindingInputT, ProductBindingT, ProductTranscriptSession
+from .session_catalog import _ResumeHistoryHeader as _ResumeHistoryHeader
 from .session_factory import AgentTranscriptSessionFactory
 from .types import AgentTranscriptContext, AgentTranscriptRecord, ExtensionData
 
@@ -81,11 +82,6 @@ def resume_intent_matches_plan(attempt: _ResumeIntentRead, plan: _ResumePlanRead
         and attempt.ancestry_digest == plan.ancestry_digest
         and attempt.plan_fingerprint == plan.plan_id
     )
-
-
-class _ResumeHistoryHeader(Protocol):
-    @property
-    def header(self) -> ConversationHeader: ...
 
 
 class _ResumeWriterHistory(Protocol):

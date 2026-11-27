@@ -428,6 +428,12 @@ CLI 的恢复配置、Continuity 的后台规划和提交前的前台重新核�
 
 Linux 上 199 项既有回归通过，覆盖原历史预览、Embedded 批准、保留候选、首条输入与依赖边界。最终规划实现另通过 53 项规划、历史读结算及历史契约回放检查，含与前一组重叠的规划用例。35 组父提交对照保留了配置拒绝、视图撤销、跨 Root 拒绝和失败顺序，并检查无效协程返回的清理。Ruff、mypy、生成依赖事实与文档检查通过。原生 Windows 与 macOS 未执行。
 
+Harness Transcript 的既有 Catalog 持有连续性预览的证据核对。先核对独立读取的头部是否属于所选会话，再读取完整历史或现有的有界尾页，比较头部与来源指纹。空尾页只保留头部。Coding 沿用原 Runtime 或独立读取器，决定历史文字、后续恢复规划和产品提示。取消时仍等待原生读取结算，尾页只用于展示。
+
+相对 `e5ed808e3`，Coding 减少 43 行至 67,117，Package 为 17,675 行。Harness 增加 45 行至 411,040，包含证据核对和两个共用的只读类型约束。Hosting 14,577 行，其他生产 Python 163,265 行，系统增加 2 行至 655,999。测试源码持平。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上 75 项既有回归通过，覆盖 Continuity、Embedded 历史读取和 Hosted Catalog。剪贴板预览用例在创建临时 Product 时遇到 `/tmp` 配额，保持受管测试目录不变，单次改用已批准的私有磁盘 `TMPDIR` 后通过。24 组父提交对照覆盖读取顺序、来源变化、尾页、显示和失败。原生 Windows、macOS 与宿主运行时待验证。
+
 ### Linux 与 Windows Worker 命令注册
 
 Linux Worker Native 和 Windows Worker Candidate 使用同一处 Harness CLI 参数注册，沿用现有制品、放行、审批和恢复命令的执行 owner。保留平台各自的公开命令顺序、参数要求、帮助、退出码与候选准入。Linux 的 `candidate-status` 仍走无修复权限的只读投影。Coding 继续绑定产品批准、资料来源和平台进入条件。
