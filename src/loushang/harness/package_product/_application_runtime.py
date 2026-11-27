@@ -70,8 +70,7 @@ from loushang.harness.plugin_management.private_data_deletion_journal import (
 )
 from loushang.harness.plugin_management.service import PluginManagementService
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
-    ExactProductSourceFiles,
-    _ExactWheelSourceOperation,
+    InstalledProductWheelInventory,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.journal import (
     PackageLifecycleJournal,
@@ -305,10 +304,6 @@ def capture_fenced_posix_source(
         return catalog(bound).capture(source, epoch_runtime=runtime)
 
 
-_BaseWheelT = TypeVar("_BaseWheelT")
-_CapabilityWheelsT = TypeVar("_CapabilityWheelsT")
-
-
 @dataclass(frozen=True, slots=True)
 class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
     """Use the same local Source authorities for capture, replay and cache checks."""
@@ -320,6 +315,11 @@ class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
     windows_worker: type[_WindowsWorkerSourceCatalog[WindowsRecordT]]
     data_trust_class: str
     legacy_trust_classes: frozenset[str]
+    installed_wheels: InstalledProductWheelInventory
+    policy_revision: str
+    quota_profile_revision: str
+    authority_id: str
+    max_transport_bytes: int
 
     def matches_selected_product(
         self,
@@ -366,21 +366,14 @@ class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
         runtime: _FencedRuntime,
         roots: FencedSourceCatalogRoots,
         *,
-        files: ExactProductSourceFiles,
-        base_wheel: Callable[[Path, _ExactWheelSourceOperation], _BaseWheelT],
-        capability_wheels: Callable[[Path, _ExactWheelSourceOperation], _CapabilityWheelsT],
-        base_policy: Callable[..., PackageProductLocalWheelPolicy],
-        builtin_policy: Callable[..., PackageProductLocalWheelPolicy],
-        policy_revision: str,
-        quota_profile_revision: str,
-        authority_id: str,
         read_legacy_acceptance: Callable[..., LegacyAcceptanceT | None],
         include_capabilities: bool,
         include_worker_candidates: bool,
         read_only: bool,
-        max_transport_bytes: int,
     ) -> tuple[PackageProductLocalWheelPolicy, PosixLocalWheelProductHostInputs]:
         """Bind the first-party inventory and then the fenced local Source catalogs."""
+        installed_wheels = self.installed_wheels
+        files = installed_wheels.files
         if read_only:
             operation = files.inspect_posix
         elif isinstance(runtime, PackageProductWindowsFencedRuntimeOwner):
@@ -388,24 +381,28 @@ class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
         else:
             operation = files.publish_posix
         source_root = roots.identity["source_root"]
-        base = base_wheel(source_root, operation)
+        base = installed_wheels.access_base(source_root, operation)
         # Preview verifies all requested Wheels before observing the host.
-        capabilities = capability_wheels(source_root, operation) if read_only and include_capabilities else None
-        host = PosixLocalWheelProductHostInputs.current_host(max_transport_bytes=max_transport_bytes)
+        capabilities = (
+            installed_wheels.access_capabilities(source_root, operation)
+            if read_only and include_capabilities else ()
+        )
+        host = PosixLocalWheelProductHostInputs.current_host(
+            max_transport_bytes=self.max_transport_bytes
+        )
         fingerprint = host.environment.fingerprint
         if not read_only and include_capabilities:
-            capabilities = capability_wheels(source_root, operation)
-        options = dict(
+            capabilities = installed_wheels.access_capabilities(source_root, operation)
+        policy = installed_wheels.bind_base(
+            base,
             project_scope_id=roots.identity["scope_id"],
             resolution_environment_fingerprint=fingerprint,
-            policy_revision=policy_revision,
-            quota_profile_revision=quota_profile_revision,
-            authority_id=authority_id,
+            policy_revision=self.policy_revision,
+            quota_profile_revision=self.quota_profile_revision,
+            authority_id=self.authority_id,
         )
-        if capabilities is None:
-            policy = base_policy(base, **options)
-        else:
-            policy = builtin_policy(base, capabilities, **options)
+        if include_capabilities:
+            policy = installed_wheels.extend_policy(policy, capabilities)
         selected_revision = policy.policy_revision
 
         def acceptance_reader(plugin_id: str) -> LegacyAcceptanceT | None:
@@ -954,9 +951,9 @@ def open_fenced_product_manifest_reader(
     identity_prefix: str,
     product_label: str,
     workspace_guard: Callable[[], None] | None,
-    read_source_policy: Callable[
+    compose_sources: Callable[
         [PackageProductPosixFencedRuntimeOwner, FencedSourceCatalogRoots],
-        PackageProductLocalWheelPolicy,
+        tuple[PackageProductLocalWheelPolicy, PosixLocalWheelProductHostInputs],
     ],
 ) -> Iterator[tuple[
     PackageProductPosixFencedRuntimeOwner,
@@ -974,7 +971,7 @@ def open_fenced_product_manifest_reader(
             no_namespace=f"{product_label} Package Product root is not fenced",
             read_only=True,
         )
-        policy = read_source_policy(runtime, source_roots)
+        policy, _host = compose_sources(runtime, source_roots)
         selected, gate = bind_read_only_local_wheel_manifests(
             runtime,
             policy=policy,

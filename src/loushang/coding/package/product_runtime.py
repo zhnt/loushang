@@ -27,7 +27,6 @@ from loushang.harness.package_product._application_runtime import (
     FencedOrdinaryProductApplication,
     FencedProductApplicationSelection,
     FencedProductSourceCatalogs,
-    FencedSourceCatalogRoots,
     LegacyProductWorkspace,
     OrdinaryProductSessionOwner,
     bind_fenced_product_session_owner,
@@ -72,7 +71,6 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
-    PackageProductLocalWheelPolicy,
     PackageProductLocalWorkerAdmissionV1,
 )
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
@@ -83,13 +81,7 @@ from ..control.settings_store import (
     default_global_settings_path,
     default_project_settings_path,
 )
-from .builtin_wheel import (
-    _access_base_wheel,
-    _access_capability_wheels,
-    _product_source_files,
-    coding_base_product_local_wheel_policy,
-    coding_builtin_product_local_wheel_policy,
-)
+from .builtin_wheel import _INSTALLED_WHEELS
 from .epoch_layout import (
     resolve_coding_lifecycle_pre_b_members,
     resolve_coding_package_pre_b_store_members,
@@ -158,6 +150,11 @@ _SOURCE_CATALOGS = FencedProductSourceCatalogs(
     windows_worker=CodingWindowsExternalWorkerWheelCatalog,
     data_trust_class="local-data-only",
     legacy_trust_classes=LEGACY_LOCAL_DATA_TRUST_CLASSES,
+    installed_wheels=_INSTALLED_WHEELS,
+    policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
+    quota_profile_revision="coding-product-package-quota:1",
+    authority_id="coding-product-local-source",
+    max_transport_bytes=2 * 1024 * 1024,
 )
 
 _CODING_BUILTIN_BOOTSTRAP_POLICY = _PluginBootstrapPolicy(
@@ -686,11 +683,12 @@ def _open_coding_product_runtime(
         workspace_scope=lambda path: _workspace_scope_id(lifecycle.historical_origin or path),
         resolve_epoch=partial(resolve_coding_package_epoch_layout, lifecycle),
         compose_sources=partial(
-            _compose_coding_product_source_policy,
-            lifecycle,
+            _SOURCE_CATALOGS.compose_policy,
             epoch_runtime,
+            read_legacy_acceptance=partial(reopen_coding_legacy_installed_local_acceptance, lifecycle),
             include_capabilities=include_capabilities,
             include_worker_candidates=include_worker_candidates,
+            read_only=False,
         ),
         identity_prefix="coding-product",
         product_label="Coding",
@@ -700,35 +698,6 @@ def _open_coding_product_runtime(
         runtime_protocol_epoch=runtime_protocol_epoch,
     )
     return CodingPosixLocalWheelProductRuntimeOwner(product_owner=session_owner)
-
-
-def _compose_coding_product_source_policy(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner,
-    roots: FencedSourceCatalogRoots,
-    *,
-    include_capabilities: bool = True,
-    include_worker_candidates: bool,
-    read_only: bool = False,
-) -> tuple[PackageProductLocalWheelPolicy, PosixLocalWheelProductHostInputs]:
-    """Assemble the same first-party Sources without promoting a read to a writer."""
-    return _SOURCE_CATALOGS.compose_policy(
-        epoch_runtime,
-        roots,
-        files=_product_source_files,
-        base_wheel=_access_base_wheel,
-        capability_wheels=_access_capability_wheels,
-        base_policy=coding_base_product_local_wheel_policy,
-        builtin_policy=coding_builtin_product_local_wheel_policy,
-        policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
-        quota_profile_revision="coding-product-package-quota:1",
-        authority_id="coding-product-local-source",
-        read_legacy_acceptance=partial(reopen_coding_legacy_installed_local_acceptance, lifecycle),
-        include_capabilities=include_capabilities,
-        include_worker_candidates=include_worker_candidates,
-        read_only=read_only,
-        max_transport_bytes=2 * 1024 * 1024,
-    )
 
 
 __all__ = [

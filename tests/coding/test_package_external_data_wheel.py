@@ -6852,7 +6852,9 @@ def test_management_read_sdk_preview_refuses_workspace_replaced_after_epoch_open
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import loushang.coding.package.product_preview as preview_module
-    import loushang.coding.package.product_runtime as runtime_module
+    from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
+        InstalledProductWheelInventory,
+    )
 
     workspace, _layout, _settings = _p2_workspace(tmp_path, monkeypatch)
     client = open_coding_plugin_management_read_client(workspace)
@@ -6868,7 +6870,9 @@ def test_management_read_sdk_preview_refuses_workspace_replaced_after_epoch_open
         swapped = True
         return runtime
 
-    def forbid_product_source_read(_source_root: Path, _operation: object):
+    def forbid_product_source_read(
+        _inventory: InstalledProductWheelInventory, _source_root: Path, _operation: object
+    ):
         pytest.fail("Product Source read crossed a replaced workspace")
 
     monkeypatch.setattr(
@@ -6877,8 +6881,8 @@ def test_management_read_sdk_preview_refuses_workspace_replaced_after_epoch_open
         classmethod(replace_after_epoch_open),
     )
     monkeypatch.setattr(
-        runtime_module,
-        "_access_base_wheel",
+        InstalledProductWheelInventory,
+        "access_base",
         forbid_product_source_read,
     )
     with pytest.raises(CodingCurrentPreviewError) as changed:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import time as time
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from types import TracebackType
 
@@ -73,7 +74,8 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 from .epoch_layout import (
     resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
 )
-from .product_runtime import _compose_coding_product_source_policy
+from .legacy_local_acceptance import reopen_coding_legacy_installed_local_acceptance
+from .product_runtime import _SOURCE_CATALOGS
 from .product_worker_opt_in import CodingWorkerOptInDecisionV1, CodingWorkerOptInJournal
 
 CodingDataResourceAdmissionPreviewV1 = PluginCurrentResourceAdmissionV1
@@ -215,13 +217,13 @@ class CodingFencedProductReadOnlyPreviewOwner:
             identity_prefix="coding-product",
             product_label="Coding",
             workspace_guard=workspace_guard,
-            read_source_policy=lambda runtime, roots: _compose_coding_product_source_policy(
-                layout,
-                runtime,
-                roots,
+            compose_sources=partial(
+                _SOURCE_CATALOGS.compose_policy,
+                read_legacy_acceptance=partial(reopen_coding_legacy_installed_local_acceptance, layout),
+                include_capabilities=True,
                 include_worker_candidates=worker_candidates,
                 read_only=True,
-            )[0],
+            ),
         ) as (runtime, policy, selected_manifests, gc_gate):
             return cls(
                 epoch_runtime=runtime,

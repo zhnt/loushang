@@ -13,11 +13,11 @@ import os
 import stat
 import zipfile
 from base64 import urlsafe_b64encode
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Protocol
+from typing import TYPE_CHECKING, ClassVar, NamedTuple, Protocol
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._io_loops import write_all
@@ -33,6 +33,7 @@ from .windows_quarantine import (
 if TYPE_CHECKING:
     from loushang.harness.resources.packages.product_local_wheel_policy import (
         PackageProductLocalWheelBindingV1,
+        PackageProductLocalWheelPolicy,
     )
 
 
@@ -71,6 +72,12 @@ class _InstalledWheelArtifact(Protocol):
     def artifact_digest(self) -> str: ...
     @property
     def byte_count(self) -> int: ...
+
+
+class InstalledProductWheelArtifact(NamedTuple):
+    path: Path
+    artifact_digest: str
+    byte_count: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -304,12 +311,12 @@ class ExactProductSourceFiles:
         recipe: InstalledProductWheelRecipe,
         operation: _ExactWheelSourceOperation,
         label: str,
-    ) -> tuple[Path, str, int]:
+    ) -> InstalledProductWheelArtifact:
         """Build exact installed bytes before invoking the selected native route."""
-        return operation(
+        return InstalledProductWheelArtifact(*operation(
             source_root, filename=spec.filename,
             body=self.build_installed_wheel(spec, recipe=recipe), label=label,
-        )
+        ))
 
     def matches_installed_wheel_digest(
         self,
@@ -429,6 +436,74 @@ class ExactProductSourceFiles:
                 f"Installed {self._product} base Product member changed during read"
             )
         return body
+
+
+@dataclass(frozen=True, slots=True)
+class InstalledProductWheelInventory:
+    """Bind a Product's installed base and ordered Capability Sources."""
+
+    files: ExactProductSourceFiles
+    recipe: InstalledProductWheelRecipe
+    base: InstalledProductWheelSpec
+    capabilities: tuple[InstalledProductWheelSpec, ...]
+    product_id: str
+    trust_class: str
+
+    def access_base(
+        self, source_root: Path, operation: _ExactWheelSourceOperation
+    ) -> InstalledProductWheelArtifact:
+        return self.files.access_installed_wheel(
+            source_root, self.base, recipe=self.recipe, operation=operation, label="base"
+        )
+
+    def access_capabilities(
+        self, source_root: Path, operation: _ExactWheelSourceOperation
+    ) -> tuple[tuple[InstalledProductWheelSpec, InstalledProductWheelArtifact], ...]:
+        return tuple(
+            (spec, self.files.access_installed_wheel(
+                source_root, spec, recipe=self.recipe, operation=operation, label="Capability"
+            ))
+            for spec in self.capabilities
+        )
+
+    def bind_base(
+        self, artifact: _InstalledWheelArtifact, *,
+        project_scope_id: str,
+        resolution_environment_fingerprint: str,
+        policy_revision: str,
+        quota_profile_revision: str,
+        authority_id: str,
+    ) -> PackageProductLocalWheelPolicy:
+        from loushang.harness.resources.packages.product_local_wheel_policy import (
+            PackageProductLocalWheelPolicy,
+        )
+
+        binding = self.files.bind_installed_wheel(
+            self.base, artifact, source_root=None, trust_class=self.trust_class, label="base"
+        )
+        return PackageProductLocalWheelPolicy(
+            product_id=self.product_id,
+            project_scope_id=project_scope_id,
+            source_root=artifact.path.parent,
+            bindings=(binding,),
+            policy_revision=policy_revision,
+            quota_profile_revision=quota_profile_revision,
+            resolution_environment_fingerprint=resolution_environment_fingerprint,
+            authority_id=authority_id,
+        )
+
+    def extend_policy(
+        self,
+        policy: PackageProductLocalWheelPolicy,
+        artifacts: Iterable[tuple[InstalledProductWheelSpec, _InstalledWheelArtifact]],
+    ) -> PackageProductLocalWheelPolicy:
+        return policy.extend_bindings(
+            self.files.bind_installed_wheel(
+                spec, artifact, source_root=policy.source_root,
+                trust_class=self.trust_class, label="Capability",
+            )
+            for spec, artifact in artifacts
+        )
 
 
 def _installed_member_is_reparse(metadata: os.stat_result) -> bool:

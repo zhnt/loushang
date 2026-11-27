@@ -7,12 +7,12 @@ from pathlib import Path
 
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
     ExactProductSourceFiles,
+    InstalledProductWheelInventory,
     InstalledProductWheelRecipe,
     InstalledProductWheelSpec,
     _ExactWheelSourceOperation,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
-    PackageProductLocalWheelBindingV1,
     PackageProductLocalWheelPolicy,
 )
 
@@ -40,19 +40,6 @@ class _BuiltinWheelSpec(InstalledProductWheelSpec):
     plugin_id: str
     package_name: str
     members: tuple[str, ...]
-
-    def bind(
-        self,
-        artifact: CodingBaseProductWheelArtifactV1 | CodingCapabilityProductWheelArtifactV1,
-        *,
-        source_root: Path | None = None,
-    ) -> PackageProductLocalWheelBindingV1:
-        return _product_source_files.bind_installed_wheel(
-            self, artifact, source_root=source_root,
-            trust_class="host-equivalent-local",
-            label="base" if source_root is None else "Capability",
-        )
-
 
 
 _BASE_SPEC = _BuiltinWheelSpec("coding.base", _PACKAGE_NAME, _MEMBERS)
@@ -85,22 +72,15 @@ class CodingCapabilityProductWheelArtifactV1:
 def _access_base_wheel(
     source_root: Path, operation: _ExactWheelSourceOperation
 ) -> CodingBaseProductWheelArtifactV1:
-    return CodingBaseProductWheelArtifactV1(*_product_source_files.access_installed_wheel(
-        source_root, _BASE_SPEC, recipe=_PRODUCT_WHEEL_RECIPE, operation=operation, label="base"
-    ))
+    return CodingBaseProductWheelArtifactV1(*_INSTALLED_WHEELS.access_base(source_root, operation))
 
 
 def _access_capability_wheels(
     source_root: Path, operation: _ExactWheelSourceOperation
 ) -> tuple[CodingCapabilityProductWheelArtifactV1, ...]:
     return tuple(
-        CodingCapabilityProductWheelArtifactV1(
-            plugin_id, *_product_source_files.access_installed_wheel(
-                source_root, spec, recipe=_PRODUCT_WHEEL_RECIPE,
-                operation=operation, label="Capability",
-            )
-        )
-        for plugin_id, spec in _CAPABILITY_SPECS.items()
+        CodingCapabilityProductWheelArtifactV1(spec.plugin_id, *artifact)
+        for spec, artifact in _INSTALLED_WHEELS.access_capabilities(source_root, operation)
     )
 
 
@@ -117,12 +97,9 @@ def coding_base_product_local_wheel_policy(
 
     if not isinstance(artifact, CodingBaseProductWheelArtifactV1):
         raise ValueError("Coding base Product Wheel evidence is invalid")
-    binding = _BASE_SPEC.bind(artifact)
-    return PackageProductLocalWheelPolicy(
-        product_id="coding",
+    return _INSTALLED_WHEELS.bind_base(
+        artifact,
         project_scope_id=project_scope_id,
-        source_root=artifact.path.parent,
-        bindings=(binding,),
         policy_revision=policy_revision,
         quota_profile_revision=quota_profile_revision,
         resolution_environment_fingerprint=resolution_environment_fingerprint,
@@ -159,9 +136,8 @@ def coding_builtin_product_local_wheel_policy(
         or tuple(item.plugin_id for item in capabilities) != tuple(_CAPABILITY_SPECS)
     ):
         raise ValueError("Coding Capability Product Wheel set is incomplete")
-    return base_policy.extend_bindings(
-        _CAPABILITY_SPECS[artifact.plugin_id].bind(artifact, source_root=base_policy.source_root)
-        for artifact in capabilities
+    return _INSTALLED_WHEELS.extend_policy(
+        base_policy, ((_CAPABILITY_SPECS[item.plugin_id], item) for item in capabilities)
     )
 
 
@@ -265,6 +241,15 @@ _PRODUCT_WHEEL_RECIPE = InstalledProductWheelRecipe(
         b"Tag: py3-none-any\n\n"
     ),
     maximum_member_bytes=lambda: _MAX_MEMBER_BYTES,
+)
+
+_INSTALLED_WHEELS = InstalledProductWheelInventory(
+    files=_product_source_files,
+    recipe=_PRODUCT_WHEEL_RECIPE,
+    base=_BASE_SPEC,
+    capabilities=tuple(_CAPABILITY_SPECS.values()),
+    product_id="coding",
+    trust_class="host-equivalent-local",
 )
 
 
