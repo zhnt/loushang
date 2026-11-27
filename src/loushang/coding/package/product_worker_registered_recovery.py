@@ -111,7 +111,6 @@ def _recovery_bindings() -> RecoveryBindings[CodingWorkerHistoryRetentionReviewV
         CodingWorkerRegisteredC5SettlementError,
     )
     from .product_worker_registered_payload_repair import (
-        CodingWorkerRegisteredPayloadRepairError,
         CodingWorkerRegisteredPayloadRepairIntentV1,
     )
 
@@ -120,7 +119,6 @@ def _recovery_bindings() -> RecoveryBindings[CodingWorkerHistoryRetentionReviewV
         registered_review=CodingWorkerRegisteredOrphanReviewV1,
         intent=CodingWorkerRegisteredPayloadRepairIntentV1,
         recovery_error=CodingWorkerRegisteredRecoveryError,
-        payload_error=CodingWorkerRegisteredPayloadRepairError,
         registered_c5_error=CodingWorkerRegisteredC5SettlementError,
         crash_c5_error=CodingWorkerCrashC5SettlementError,
         cleanup_type=CodingPosixWorkerCleanupEvidenceAuthority,

@@ -13,7 +13,6 @@ from loushang.harness.package_product._linux_worker_recovery import (
     ProductActivationStateStore,
 )
 from loushang.harness.package_product._worker_history_access import (
-    bind_posix_product_worker_activation_journal,
     require_current_worker_activation_product,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -32,20 +31,13 @@ from .product_worker_windows_activation_state_journal import (
 class CodingProductWorkerActivationStateStore(ProductActivationStateStore):
     """Epoch-checked Product binding around one private durable C5 journal."""
 
+    _product_id = "coding"
+    _journal_type = CodingProductWorkerActivationStateJournal
+    _invalid_product = "Coding Worker activation state requires a Product owner"
+    _candidate_required = "Coding Worker candidate owner is required"
+
     def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
-        if not isinstance(product, PosixLocalWheelProductSessionOwner):
-            raise TypeError("Coding Worker activation state requires a Product owner")
-        require_current_worker_activation_product(
-            product, product_id="coding", candidate_required="Coding Worker candidate owner is required"
-        )
-        super().__init__(
-            product,
-            bind_posix_product_worker_activation_journal(
-                CodingProductWorkerActivationStateJournal,
-                product,
-                store_id=product.epoch_runtime.registry.store_id,
-            ),
-        )
+        super().__init__(product)
 
 
 def open_coding_product_worker_activation_state_store(
