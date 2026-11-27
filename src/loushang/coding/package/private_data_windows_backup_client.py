@@ -132,10 +132,9 @@ class CodingWindowsArchBackupCandidateClientV1:
         """Read the conservative Product backup projection."""
 
         with self._owner(CodingWindowsArchPrivateDataBackupOwner) as owner:
-            [record] = owner.snapshot().records
-            if record.installation_key != self.installation_key:
-                raise ValueError("Windows Coding Arch backup status changed")
-            return record
+            return owner.snapshot().require_only_installation(
+                self.installation_key, foreign="Windows Coding Arch backup status changed"
+            )
 
     def deletion_preview(self) -> PluginPrivateDataDeletionPlanV1:
         """Read one exact Arch deletion target through the fenced Product."""

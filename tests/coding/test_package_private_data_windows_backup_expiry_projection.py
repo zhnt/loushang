@@ -107,7 +107,9 @@ def test_windows_backup_status_requires_terminal_receipt_for_expired(
     monkeypatch.setattr(
         type(backup_module._native_io), "directory_identity", lambda self, fd: (1, 4)
     )
-    monkeypatch.setattr(backup_module, "_retained_receipts", lambda *args, **kwargs: ())
+    monkeypatch.setattr(backup_module, "backup_parent", lambda *_: tmp_path / "archives")
+    archive_io_type = type(backup_module._archive_io)
+    monkeypatch.setattr(archive_io_type, "retained_receipts", lambda *args, **kwargs: ())
 
     record = owner.snapshot().records[0]
     assert record.status == "expired"
@@ -126,8 +128,8 @@ def test_windows_backup_status_requires_terminal_receipt_for_expired(
 
     latest.receipt = SimpleNamespace(receipt_id="arch-backup-expiry:proof")
     monkeypatch.setattr(
-        backup_module,
-        "_retained_receipts",
+        archive_io_type,
+        "retained_receipts",
         lambda *args, **kwargs: (SimpleNamespace(backup_id=latest.plan.backup_id),),
     )
     assert owner.snapshot().records[0].status == "unknown"

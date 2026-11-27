@@ -76,6 +76,8 @@ def observe(platform, case, monkeypatch):
     parent = ProbePath("/package/backups/installation")
 
     class Layout:
+        scope_id = "workspace:probe"
+
         @property
         def private_data_base(self):
             trace.append("private-base")
@@ -205,13 +207,27 @@ def observe(platform, case, monkeypatch):
 
         monkeypatch.setattr(native, "read_private_archive", shared_read)
         monkeypatch.setattr(native, "verify_private_archive", shared_verify)
-    options = {
-        "allowed_tombstone": tombstone if case in {"tombstone", "collision"} else None
-    }
+    allowed_tombstone = tombstone if case in {"tombstone", "collision"} else None
+    monkeypatch.setattr(code, "coding_arch_workspace_installation_key", lambda _: key)
     if platform == "windows":
-        options["pending_backup_id"] = backup if case == "collision" else None
+        pending = backup if case == "collision" else None
+
+        def read_retention(_product, _key, *, retained_receipts, **_):
+            return retained_receipts(allowed_tombstone, pending)
+
+        monkeypatch.setattr(code, "read_windows_private_backup_retention", read_retention)
+        snapshot = code.CodingWindowsArchPrivateDataBackupOwner.snapshot
+        owner = SimpleNamespace(layout=Layout(), product=object())
+    else:
+        def read_retention(_epoch, _key, *, retained_receipts, **_):
+            return retained_receipts(allowed_tombstone)
+
+        monkeypatch.setattr(code, "read_posix_private_backup_retention", read_retention)
+        snapshot = code.CodingArchPrivateDataBackupReadSource.snapshot
+        epoch = SimpleNamespace(assert_current=lambda: None)
+        owner = SimpleNamespace(layout=Layout(), epoch_runtime=epoch)
     try:
-        result = code._retained_receipts(Layout(), key, **options)
+        result = snapshot(owner)
         outcome = {"backups": [r.backup_id for r in result]}
     except Exception as error:
         outcome = {

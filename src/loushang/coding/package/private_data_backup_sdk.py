@@ -14,16 +14,13 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.coding.package.epoch_layout import (
-    coding_fenced_product_exists,
-    resolve_coding_package_epoch_layout,
-)
+from loushang.coding.package.epoch_layout import coding_fenced_product_exists
 from loushang.coding.package.installation_private_data import (
     coding_arch_workspace_installation_key,
 )
+from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.package.private_data_backup import (
     CodingArchPrivateDataBackupOwner,
-    CodingArchPrivateDataBackupReadSource,
     CodingArchPrivateDataBackupReceiptV1,
 )
 from loushang.coding.package.private_data_backup_expiry import (
@@ -67,9 +64,6 @@ from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionPlanV1,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
-)
 from loushang.harness.workspace.paths import (
     assert_workspace_directory_identity,
     is_workspace_directory_identity,
@@ -203,18 +197,12 @@ class CodingArchPrivateDataBackupClientV1:
 
         self._assert_workspace_identity()
         _require_backup_product_route(self.layout)
-        layout = resolve_coding_package_epoch_layout(self.layout)
-        with PackageProductPosixFencedRuntimeOwner.open(
-            **layout.fenced_runtime_open_kwargs(), read_only=True
-        ) as epoch:
-            self._assert_workspace_identity()
-            [record] = CodingArchPrivateDataBackupReadSource(
-                self.layout, epoch
-            ).snapshot().records
-            if record.installation_key != self.installation_key:
-                raise ValueError("Coding Arch backup status changed Installation")
-            self._assert_workspace_identity()
-            return record
+        owner = _ProductCliOwner(self.layout, self._assert_workspace_identity)
+        with owner.read_backup_retention() as snapshot:
+            return snapshot.require_only_installation(
+                self.installation_key,
+                foreign="Coding Arch backup status changed Installation",
+            )
 
     def _assert_workspace_identity(self) -> None:
         assert_workspace_directory_identity(

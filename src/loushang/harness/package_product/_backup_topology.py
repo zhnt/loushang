@@ -328,7 +328,7 @@ def read_windows_private_backup_retention(
     read_expiry: Callable[[Path, int], tuple[tuple[_EventT, ...], int | None]],
     tombstone_name: Callable[[_EventT], str],
     retained_receipts: Callable[
-        [PluginInstallationKeyV1, str | None, str | None], tuple[PrivateDataBackupReceiptWire, ...]
+        [str | None, str | None], tuple[PrivateDataBackupReceiptWire, ...]
     ],
     revision_domain: bytes,
     revision_prefix: str,
@@ -378,7 +378,6 @@ def read_windows_private_backup_retention(
             )
             if state.latest_instance_revision_ref is not None:
                 receipts = retained_receipts(
-                    key,
                     allowed_tombstone,
                     latest.plan.backup_id if pending and latest is not None else None,
                 )

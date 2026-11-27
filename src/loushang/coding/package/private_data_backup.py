@@ -149,8 +149,15 @@ class CodingArchPrivateDataBackupReadSource:
             read_expiry=lambda: CodingArchPrivateDataBackupExpiryJournal(
                 self.epoch_runtime.control_root / "product-state"
             ).events(),
-            retained_receipts=lambda tombstone: _retained_receipts(
-                self.layout, key, allowed_tombstone=tombstone
+            retained_receipts=lambda tombstone: enumerate_private_archives(
+                parent=_backup_parent(self.layout, key),
+                private_base=self.layout.private_data_base,
+                key=key,
+                io=_private_io,
+                codec=_archive_codec,
+                is_archive_name=_digest,
+                staging_suffix=".staging",
+                allowed_tombstone=tombstone,
             ),
             tombstone_name=lambda item: _tombstone_name(item.plan, item.confirmation),
             revision_domain=_RETENTION_REVISION_DOMAIN,
@@ -170,25 +177,6 @@ def _verify_retained_archive(
         io=_private_io,
         codec=_archive_codec,
         installation_error="Coding Arch backup Installation changed",
-    )
-
-
-def _retained_receipts(
-    layout: CodingPluginLifecycleStateLayout,
-    key: PluginInstallationKeyV1,
-    *,
-    allowed_tombstone: str | None = None,
-) -> tuple[CodingArchPrivateDataBackupReceiptV1, ...]:
-    parent = _backup_parent(layout, key)
-    return enumerate_private_archives(
-        layout.private_data_base,
-        parent,
-        key,
-        io=_private_io,
-        codec=_archive_codec,
-        is_archive_name=_digest,
-        staging_suffix=".staging",
-        allowed_tombstone=allowed_tombstone,
     )
 
 

@@ -118,9 +118,10 @@ class CodingWindowsArchPrivateDataBackupOwner:
             tombstone_name=lambda latest: _tombstone_name(
                 latest.plan, latest.confirmation
             ),
-            retained_receipts=lambda key, tombstone, pending: _retained_receipts(
-                self.layout,
-                key,
+            retained_receipts=lambda tombstone, pending: _archive_io.retained_receipts(
+                backup_parent(self.layout, key), key,
+                package_root=lambda: self.layout.package_root,
+                is_archive_name=_digest,
                 allowed_tombstone=tombstone,
                 pending_backup_id=pending,
             ),
@@ -128,23 +129,6 @@ class CodingWindowsArchPrivateDataBackupOwner:
             revision_prefix=_RETENTION_REVISION_PREFIX,
             label="Windows Coding Arch",
         )
-
-
-def _retained_receipts(
-    layout: CodingPluginLifecycleStateLayout,
-    key: PluginInstallationKeyV1,
-    *,
-    allowed_tombstone: str | None = None,
-    pending_backup_id: str | None = None,
-) -> tuple[CodingArchPrivateDataBackupReceiptV1, ...]:
-    return _archive_io.retained_receipts(
-        backup_parent(layout, key),
-        key,
-        package_root=lambda: layout.package_root,
-        is_archive_name=_digest,
-        allowed_tombstone=allowed_tombstone,
-        pending_backup_id=pending_backup_id,
-    )
 
 
 __all__ = ["CodingWindowsArchPrivateDataBackupOwner"]
