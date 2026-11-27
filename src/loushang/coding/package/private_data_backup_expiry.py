@@ -9,6 +9,9 @@ from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateL
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.plugin_management._private_data_expiry import (
+    require_current_expiry_plan,
+)
 from loushang.harness.plugin_management.private_data_backup import (
     execute_posix_expiry,
 )
@@ -81,11 +84,7 @@ class CodingArchPrivateDataBackupExpiryOwner:
 
         if not isinstance(plan, CodingArchPrivateDataBackupExpiryPlanV1):
             raise TypeError("Coding Arch backup expiry plan is required")
-        current = self.preview(
-            plan.installation_key, plan.backup_id, plan.confirmation_id
-        )
-        if current != plan:
-            raise ValueError("Coding Arch backup expiry plan changed")
+        require_current_expiry_plan(plan, self.preview, label="Coding Arch")
         return CodingArchPrivateDataBackupExpiryJournal(
             self.product.state_root
         ).confirm(plan, actor_id=actor_id, policy_revision=policy_revision)

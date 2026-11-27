@@ -311,6 +311,16 @@ def matches_expiry_archive(archive: _ArchiveReference, plan: ExpiryPlan) -> bool
     )
 
 
+def require_current_expiry_plan(
+    plan: ExpiryPlan,
+    preview: Callable[[PluginInstallationKeyV1, str, str], ExpiryPlan],
+    *,
+    label: str,
+) -> None:
+    if preview(plan.installation_key, plan.backup_id, plan.confirmation_id) != plan:
+        raise ValueError(f"{label} backup expiry plan changed")
+
+
 @dataclass(frozen=True, init=False, repr=False, eq=False)
 class PrivateDataBackupExpiryEventWire(PrivateDataRecordWire):
     __slots__ = ()

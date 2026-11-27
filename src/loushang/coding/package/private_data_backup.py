@@ -10,7 +10,6 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from functools import partial
-from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
@@ -67,6 +66,12 @@ _private_io = PrivatePosixTreeIO("Coding Arch", _MAX_READ_BYTES)
 
 
 _archive_codec = backup_manifest_codec(windows=False)
+_verify_retained_archive = partial(
+    verify_retained_private_archive,
+    io=_private_io,
+    codec=_archive_codec,
+    installation_error="Coding Arch backup Installation changed",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,7 +120,7 @@ class CodingArchPrivateDataBackupOwner:
         parent = _backup_parent(self.layout, key)
         with _hold_posix_arch_private_data(self.layout, self.product):
             return _verify_retained_archive(
-                self.layout.private_data_base, parent, key, backup_id
+                self.layout.private_data_base, parent, backup_id, key
             )
 
 
@@ -164,20 +169,6 @@ class CodingArchPrivateDataBackupReadSource:
             revision_prefix=_RETENTION_REVISION_PREFIX,
             label="Coding Arch",
         )
-
-
-def _verify_retained_archive(
-    private_base: Path, parent: Path, key: PluginInstallationKeyV1, backup_id: str
-) -> CodingArchPrivateDataBackupReceiptV1:
-    return verify_retained_private_archive(
-        private_base,
-        parent,
-        backup_id,
-        key,
-        io=_private_io,
-        codec=_archive_codec,
-        installation_error="Coding Arch backup Installation changed",
-    )
 
 
 __all__ = [

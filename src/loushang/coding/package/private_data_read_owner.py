@@ -111,8 +111,8 @@ class CodingArchPrivateDataReadOwner(PosixPrivateDataReadCustody):
             return _verify_retained_archive(
                 self.layout.private_data_base,
                 _backup_parent(self.layout, key),
-                key,
                 backup_id,
+                key,
             )
 
     def deletion_preview(

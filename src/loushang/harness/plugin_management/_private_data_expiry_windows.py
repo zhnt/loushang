@@ -47,6 +47,7 @@ from ._private_data_expiry import (
     expiry_acceptance_matches,
     matches_expiry_archive,
     plan_verified_backup_expiry,
+    require_current_expiry_plan,
     validate_expiry_history,
 )
 from ._private_data_journal import _WindowsPrivateEventHistory
@@ -105,11 +106,7 @@ class WindowsPrivateExpiryTransaction(
 
     def _require_current_plan(self, plan: _PlanT) -> None:
         self._require_preview_binding()
-        current = self._preview_plan(
-            plan.installation_key, plan.backup_id, plan.confirmation_id
-        )
-        if current != plan:
-            raise ValueError(f"{self._label} backup expiry plan changed")
+        require_current_expiry_plan(plan, self._preview_plan, label=self._label)
 
     def _require_preview_binding(self) -> None:
         raise NotImplementedError
