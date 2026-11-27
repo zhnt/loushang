@@ -87,7 +87,6 @@ from loushang.harness.resources.packages._private_directory import (
     prepare_private_directory_tree,
 )
 from loushang.harness.resources.packages.materializer import (
-    GitPackageMaterializerBackend,
     PackageMaterializer,
 )
 from loushang.harness.resources.plugins import (
@@ -534,11 +533,7 @@ def _bootstrap_request_fingerprint(
 def _require_continuity_package_authority(
     layout: CodingContinuityStateLayout, materializer: PackageMaterializer
 ) -> None:
-    if not materializer.uses_storage_authority(
-        install_root=layout.package_root / "installed",
-        lockfile_path=layout.package_root / "package-lock.json",
-        plugin_revision_root=layout.package_root / "plugin-revisions",
-    ):
+    if not _common_lifecycle_layout(layout).matches_package_materializer(materializer):
         raise CodingContinuityBootstrapError(
             code="coding_continuity_package_authority_mismatch",
             retryable=False,
@@ -548,12 +543,7 @@ def _require_continuity_package_authority(
 def _coding_continuity_materializer(
     layout: CodingContinuityStateLayout,
 ) -> CodingPackageMaterializer:
-    return CodingPackageMaterializer(
-        install_root=layout.package_root / "installed",
-        lockfile_path=layout.package_root / "package-lock.json",
-        plugin_revision_root=layout.package_root / "plugin-revisions",
-        backend=GitPackageMaterializerBackend(),
-    )
+    return _common_lifecycle_layout(layout).open_package_materializer(CodingPackageMaterializer)
 
 
 def _build_lifecycle(layout: CodingContinuityStateLayout) -> InstalledContinuityLifecycle:

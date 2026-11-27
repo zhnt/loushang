@@ -78,6 +78,11 @@ from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
     reopen_windows_product_cutover,
 )
 
+if TYPE_CHECKING:
+    from loushang.harness.resources.packages.materializer import PackageMaterializer
+
+_MaterializerT = TypeVar("_MaterializerT", bound="PackageMaterializer")
+
 _FencedRuntime = (
     PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
 )
@@ -214,6 +219,27 @@ class LegacyPluginLifecycleLayout:
     @property
     def plugin_revision_root(self) -> Path:
         return self.package_root / "plugin-revisions"
+
+    def matches_package_materializer(self, materializer: PackageMaterializer) -> bool:
+        """Check all three paths before letting a caller-supplied owner write."""
+        return materializer.uses_storage_authority(
+            install_root=self.package_install_root,
+            lockfile_path=self.package_lockfile,
+            plugin_revision_root=self.plugin_revision_root,
+        )
+
+    def open_package_materializer(self, materializer_type: type[_MaterializerT]) -> _MaterializerT:
+        """Open the original package and revision owner with Product source policy."""
+        from loushang.harness.resources.packages.materializer import (
+            GitPackageMaterializerBackend,
+        )
+
+        return materializer_type(
+            install_root=self.package_install_root,
+            lockfile_path=self.package_lockfile,
+            plugin_revision_root=self.plugin_revision_root,
+            backend=GitPackageMaterializerBackend(),
+        )
 
     @property
     def owner_generation_evidence(self) -> Path:

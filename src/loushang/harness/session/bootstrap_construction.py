@@ -73,7 +73,6 @@ from loushang.harness.resources.packages.catalog_diagnostics import (
     record_package_lockfile_diagnostics,
 )
 from loushang.harness.resources.packages.materializer import (
-    GitPackageMaterializerBackend,
     PackageMaterializer,
 )
 from loushang.harness.resources.packages.product_contract import (
@@ -1069,12 +1068,8 @@ def bind_workspace_execution(
 
 
 class _ManagedStartupLayout(Protocol):
-    @property
-    def package_install_root(self) -> Path: ...
-    @property
-    def package_lockfile(self) -> Path: ...
-    @property
-    def plugin_revision_root(self) -> Path: ...
+    def matches_package_materializer(self, materializer: PackageMaterializer) -> bool: ...
+    def open_package_materializer(self, materializer_type: type[_MaterializerT]) -> _MaterializerT: ...
 
 
 class _ManagedStartupLifecycle(Protocol):
@@ -1122,20 +1117,11 @@ def prepare_managed_plugin_startup(
         if (
             ephemeral is None
             and package_materializer is not None
-            and not package_materializer.uses_storage_authority(
-                install_root=layout.package_install_root,
-                lockfile_path=layout.package_lockfile,
-                plugin_revision_root=layout.plugin_revision_root,
-            )
+            and not layout.matches_package_materializer(package_materializer)
         ):
             raise authority_mismatch()
         lifecycle = build_lifecycle(layout)
-        materializer = package_materializer or materializer_type(
-            install_root=layout.package_install_root,
-            lockfile_path=layout.package_lockfile,
-            plugin_revision_root=layout.plugin_revision_root,
-            backend=GitPackageMaterializerBackend(),
-        )
+        materializer = package_materializer or layout.open_package_materializer(materializer_type)
         if materializer is not resolved_package_materializer:
             recorded_diagnostics = materializer.get_lockfile_diagnostics()
             record_diagnostics(recorded_diagnostics)
