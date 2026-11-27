@@ -44,6 +44,7 @@ from loushang.coding.resources.tool_authority import (
     CODING_LSP_EXACT_OWNER_TOOL_NAMES,
 )
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.cli import plugin_preview
 from loushang.harness.config.agent import (
     ControlConfig,
     PermissionSettings,
@@ -140,7 +141,7 @@ def test_preview_uses_start_precedence_and_separates_requested_plan(
         application, "bind_coding_current_preview_query", lambda *_a, **_k: Query()
     )
     monkeypatch.setattr(
-        application,
+        plugin_preview,
         "project_plugin_current_preview",
         lambda _query, request: {
             "compositionSetId": request.composition_set_id,
@@ -180,7 +181,7 @@ def test_preview_rejects_settings_drift_before_publishing(
         application, "bind_coding_current_preview_query", lambda *_a, **_k: Query()
     )
     monkeypatch.setattr(
-        application,
+        plugin_preview,
         "project_plugin_current_preview",
         lambda _query, _request: {"compiledPluginIds": []},
     )

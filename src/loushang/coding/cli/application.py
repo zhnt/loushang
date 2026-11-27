@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import platform
 import sys
@@ -100,6 +99,7 @@ from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationError,
 )
 from loushang.coding.plugin_manager.lifecycle import (
+    CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.plugin_manager.local_discovery import (
@@ -109,6 +109,7 @@ from loushang.coding.plugin_manager.local_discovery import (
 )
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewError,
+    CodingCurrentPreviewQuery,
     bind_coding_current_preview_query,
 )
 from loushang.coding.plugin_manager.read_sdk import (
@@ -170,7 +171,7 @@ from loushang.harness.cli import (
 from loushang.harness.cli.agent_args import prepare_agent_cli_runtime_options
 from loushang.harness.cli.application import (
     cli_options_match_defaults,
-    run_guarded_cli_operation,
+    run_plugin_current_preview,
     run_standalone_plugin_management,
 )
 from loushang.harness.cli.package_listing import run_session_package_listing_operation
@@ -193,10 +194,6 @@ from loushang.harness.host.product_host import (
     stream_is_tty,
 )
 from loushang.harness.host.rpc import run_rpc_host
-from loushang.harness.plugin_management.current_preview import (
-    PluginCurrentPreviewRequestV1,
-    project_plugin_current_preview,
-)
 from loushang.harness.plugin_management.desired_command import (
     PluginDesiredRepairResultV1,
 )
@@ -868,55 +865,33 @@ def _run_coding_current_preview_cli(
         stderr.write("Error: plugin_preview_operation_conflict\n")
         return 2
 
-    def project() -> CliPhaseResult[str]:
+    def bind_query() -> tuple[CodingPluginLifecycleStateLayout, CodingCurrentPreviewQuery]:
         layout = resolve_coding_plugin_lifecycle_state_layout(project_root)
-        query = bind_coding_current_preview_query(
+        return layout, bind_coding_current_preview_query(
             project_root, workspace_guard=workspace_guard
         )
-        configured_capabilities = query.configured_capabilities()
-        if (
-            args.preview_composition_set is not None
-            and args.composition_set is not None
-            and args.preview_composition_set != args.composition_set
-        ):
-            stderr.write("Error: plugin_preview_composition_conflict\n")
-            return CliPhaseResult.exit(2)
-        selected_set = resolve_cli_composition_choice(
-            args.preview_composition_set or args.composition_set,
-            configured_capabilities,
-        )
-        projected = project_plugin_current_preview(
-            query,
-            PluginCurrentPreviewRequestV1(
-                correlation_id="cli:preview-current-plugins",
-                product_id=CODING_PRODUCT_ID,
-                scope_id=layout.scope_id,
-                composition_set_id=selected_set,
-            ),
-        )
+
+    def describe_composition(selected_set: str) -> dict[str, object]:
         plan = resolve_coding_composition_set(selected_set)
-        projected["requestedComposition"] = {
+        return {
             "setId": plan.set_id,
             "planFingerprint": plan.fingerprint,
             "pluginRequests": [item.to_dict() for item in plan.plugin_requests],
         }
-        document = json.dumps(projected, ensure_ascii=False, sort_keys=True) + "\n"
-        if query.configured_capabilities() != configured_capabilities:
-            raise CodingCurrentPreviewError(code="plugin_preview_settings_stale")
-        return CliPhaseResult.continue_with(document)
 
-    result = run_guarded_cli_operation(
-        project,
+    return run_plugin_current_preview(
+        bind_query=bind_query,
+        product_id=CODING_PRODUCT_ID,
+        composition_set=args.composition_set,
+        preview_composition_set=args.preview_composition_set,
+        choose_composition=resolve_cli_composition_choice,
+        describe_composition=describe_composition,
         workspace_guard=workspace_guard,
-        stderr=stderr,
         coded_errors=(CodingPluginManagementReadSdkError, CodingCurrentPreviewError),
-        unavailable_code="plugin_preview_unavailable",
+        settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
+        stdout=stdout,
+        stderr=stderr,
     )
-    if result.exit_code is not None:
-        return result.exit_code
-    assert result.value is not None
-    stdout.write(result.value)
-    return 0
 
 
 def _repair_coding_plugin_desired_cli(

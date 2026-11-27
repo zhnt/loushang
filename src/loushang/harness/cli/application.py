@@ -11,7 +11,7 @@ from contextlib import AbstractContextManager, redirect_stderr
 from dataclasses import dataclass, replace
 from io import StringIO
 from pathlib import Path
-from typing import Generic, Protocol, TextIO, TypeAlias, TypeVar, cast
+from typing import TYPE_CHECKING, Generic, Protocol, TextIO, TypeAlias, TypeVar, cast
 
 from loushang.foundation._owned_tasks import _join_failure_first
 from loushang.harness.cli.agent_args import (
@@ -52,6 +52,13 @@ from loushang.harness.tools.workspace import (
     workspace_tool_runtime_settings,
 )
 from loushang.harness.workspace.paths import resolve_workspace_directory_identity
+
+if TYPE_CHECKING:
+    from loushang.harness.cli.plugin_preview import _ConfigurablePreviewQuery
+    from loushang.harness.package_product._legacy_runtime import (
+        LegacyPluginLifecycleLayout,
+    )
+
 
 ArgsT = TypeVar("ArgsT")
 StateT = TypeVar("StateT")
@@ -125,6 +132,65 @@ def run_guarded_cli_operation(
                     code = message
         stderr.write(f"Error: {code}\n")
         return CliPhaseResult.exit(1)
+
+
+def run_plugin_current_preview(
+    *,
+    bind_query: Callable[[], tuple[LegacyPluginLifecycleLayout, _ConfigurablePreviewQuery]],
+    product_id: str,
+    composition_set: str | None,
+    preview_composition_set: str | None,
+    choose_composition: Callable[[str | None, Mapping[str, str]], str],
+    describe_composition: Callable[[str], Mapping[str, object]],
+    workspace_guard: Callable[[], None],
+    coded_errors: tuple[type[Exception], ...],
+    settings_stale: Callable[[], Exception],
+    stdout: TextIO,
+    stderr: TextIO,
+) -> int:
+    """Publish a read-only preview under the original workspace and settings."""
+    from loushang.harness.cli.plugin_preview import format_plugin_current_preview
+    from loushang.harness.plugin_management.current_preview import (
+        PluginCurrentPreviewRequestV1,
+    )
+
+    def project() -> CliPhaseResult[str]:
+        layout, query = bind_query()
+        configured = query.configured_capabilities()
+        if (
+            preview_composition_set is not None
+            and composition_set is not None
+            and preview_composition_set != composition_set
+        ):
+            stderr.write("Error: plugin_preview_composition_conflict\n")
+            return CliPhaseResult.exit(2)
+        selected = choose_composition(preview_composition_set or composition_set, configured)
+        document = format_plugin_current_preview(
+            query,
+            PluginCurrentPreviewRequestV1(
+                correlation_id="cli:preview-current-plugins",
+                product_id=product_id,
+                scope_id=layout.scope_id,
+                composition_set_id=selected,
+            ),
+            requested_composition=lambda: describe_composition(selected),
+        )
+        if query.configured_capabilities() != configured:
+            raise settings_stale()
+        return CliPhaseResult.continue_with(document)
+
+    result = run_guarded_cli_operation(
+        project,
+        workspace_guard=workspace_guard,
+        stderr=stderr,
+        coded_errors=coded_errors,
+        unavailable_code="plugin_preview_unavailable",
+    )
+    if result.exit_code is not None:
+        return result.exit_code
+    assert result.value is not None
+    stdout.write(result.value)
+    return 0
 
 
 class _StandalonePluginArgs(Protocol):
