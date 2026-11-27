@@ -146,6 +146,17 @@ def read_workspace_directory_identity(workspace: Path) -> tuple[int, int] | None
     return metadata.st_dev, metadata.st_ino
 
 
+def resolve_workspace_directory_identity(
+    path: str | Path, *, unavailable: Callable[[], Exception]
+) -> tuple[Path, tuple[int, int]]:
+    """Resolve the caller's path, then pin the directory itself without following it again."""
+    root = Path(path).expanduser().resolve(strict=True)
+    identity = read_workspace_directory_identity(root)
+    if identity is None:
+        raise unavailable()
+    return root, identity
+
+
 def is_workspace_directory_identity(identity: object) -> bool:
     return (
         type(identity) is tuple
@@ -192,3 +203,29 @@ class WorkspaceOperationGuard:
     ) -> None:
         if exc_type is None and self._check is not None:
             self._check()
+
+
+def bind_workspace_directory_guard(
+    workspace: Path,
+    *,
+    changed: str,
+    workspace_guard: Callable[[], None] | None = None,
+) -> Callable[[], None]:
+    """Capture a canonical root and recheck it inside an outer authority, if any."""
+    identity = capture_workspace_directory_identity(workspace, unavailable=changed)
+    if workspace.resolve(strict=True) != workspace:
+        raise ValueError(changed)
+
+    def require_current() -> None:
+        with WorkspaceOperationGuard(workspace_guard):
+            try:
+                current = workspace.lstat()
+                if (
+                    (current.st_dev, current.st_ino) != identity
+                    or workspace.resolve(strict=True) != workspace
+                ):
+                    raise ValueError(changed)
+            except OSError as error:
+                raise ValueError(changed) from error
+
+    return require_current

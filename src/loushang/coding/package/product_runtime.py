@@ -31,6 +31,7 @@ from loushang.harness.package_product._application_runtime import (
     LegacyProductWorkspace,
     OrdinaryProductSessionOwner,
     bind_fenced_product_session_owner,
+    bind_product_workspace_witness,
     capture_fenced_posix_source,
     open_fenced_product_application,
     open_fenced_product_management_state,
@@ -426,17 +427,9 @@ def bind_coding_product_workspace_witness(
         factory = factory.factory
     if isinstance(factory, CodingApplicationWorkerProductRuntimeFactory):
         factory = factory.factory
-    if not isinstance(
-        factory,
-        (PosixLocalWheelProductRuntimeFactory, WindowsLocalWheelProductRuntimeFactory),
-    ):
-        return None
-    return CodingProductWorkspaceWitnessV1(
-        session_id=session_id,
-        workspace=factory.admit_session_workspace(
-            session_id, changed="Coding Product Session workspace witness changed Session"
-        ),
-        _assert_current=factory.assert_workspace_current,
+    return bind_product_workspace_witness(
+        factory, session_id=session_id, witness=CodingProductWorkspaceWitnessV1,
+        product_label="Coding",
     )
 
 

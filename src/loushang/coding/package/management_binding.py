@@ -64,10 +64,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.retention_handoff impo
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
-from loushang.harness.workspace.paths import (
-    WorkspaceOperationGuard,
-    capture_workspace_directory_identity,
-)
+from loushang.harness.workspace.paths import bind_workspace_directory_guard
 
 from .epoch_layout import CodingPackageEpochLayoutV1
 from .epoch_layout import (
@@ -210,23 +207,10 @@ def repair_coding_fenced_cli_desired_operation(
         workspace_guard()
     if not coding_fenced_product_exists(layout):
         raise ValueError("coding_product_not_fenced")
-    changed = "coding_management_workspace_changed"
-    identity = capture_workspace_directory_identity(workspace, unavailable=changed)
-    if workspace.resolve(strict=True) != workspace:
-        raise ValueError(changed)
-
-    def assert_workspace_current() -> None:
-        with WorkspaceOperationGuard(workspace_guard):
-            try:
-                current = workspace.lstat()
-                if (
-                    (current.st_dev, current.st_ino) != identity
-                    or workspace.resolve(strict=True) != workspace
-                ):
-                    raise ValueError(changed)
-            except OSError as error:
-                raise ValueError(changed) from error
-
+    assert_workspace_current = bind_workspace_directory_guard(
+        workspace, workspace_guard=workspace_guard,
+        changed="coding_management_workspace_changed",
+    )
     return resume_plugin_desired_operation(
         build_coding_fenced_product_management_cli_ports(
             layout, workspace_guard=assert_workspace_current

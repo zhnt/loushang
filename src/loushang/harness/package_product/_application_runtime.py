@@ -1109,6 +1109,31 @@ def require_product_owner_for_factory(
     return matching[0]
 
 
+_WorkspaceWitnessT = TypeVar("_WorkspaceWitnessT")
+
+
+def bind_product_workspace_witness(
+    factory: object,
+    *,
+    session_id: str,
+    witness: Callable[..., _WorkspaceWitnessT],
+    product_label: str,
+) -> _WorkspaceWitnessT | None:
+    """Pin the admitted Session workspace through the selected native factory."""
+    if not isinstance(
+        factory,
+        (PosixLocalWheelProductRuntimeFactory, WindowsLocalWheelProductRuntimeFactory),
+    ):
+        return None
+    return witness(
+        session_id=session_id,
+        workspace=factory.admit_session_workspace(
+            session_id, changed=f"{product_label} Product Session workspace witness changed Session"
+        ),
+        _assert_current=factory.assert_workspace_current,
+    )
+
+
 class _FencedProductApplication(Protocol):
     @property
     def epoch_runtime(self) -> _FencedRuntime: ...

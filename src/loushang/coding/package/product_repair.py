@@ -35,7 +35,7 @@ from loushang.harness.resources.packages.product_contract import (
 from loushang.harness.resources.packages.product_contract import (
     package_repair_result_document,
 )
-from loushang.harness.workspace.paths import read_workspace_directory_identity
+from loushang.harness.workspace.paths import resolve_workspace_directory_identity
 
 from .product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH as CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
@@ -101,10 +101,9 @@ def open_coding_package_repair_client(
 ) -> CodingPackageRepairClientV1:
     if os.name != "posix":
         raise CodingPackageRepairError("package_repair_posix_only")
-    root = Path(workspace).expanduser().resolve(strict=True)
-    identity = read_workspace_directory_identity(root)
-    if identity is None:
-        raise CodingPackageRepairError("package_repair_workspace_not_directory")
+    root, identity = resolve_workspace_directory_identity(
+        workspace, unavailable=lambda: CodingPackageRepairError("package_repair_workspace_not_directory")
+    )
     return CodingPackageRepairClientV1(
         workspace=root,
         layout=resolve_coding_plugin_lifecycle_state_layout(root),

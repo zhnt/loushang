@@ -43,8 +43,8 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
 )
 from loushang.harness.workspace.paths import (
-    capture_workspace_directory_identity,
     read_workspace_directory_identity,
+    resolve_workspace_directory_identity,
 )
 
 from .installation_private_data import coding_arch_workspace_installation_key
@@ -304,9 +304,8 @@ def open_coding_windows_arch_backup_candidate_client(
     runtime_version: str | None = None,
     runtime_protocol_epoch: int = CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
 ) -> CodingWindowsArchBackupCandidateClientV1:
-    root = Path(workspace).expanduser().resolve(strict=True)
-    identity = capture_workspace_directory_identity(
-        root, unavailable="Windows Coding Arch backup workspace is unavailable"
+    root, identity = resolve_workspace_directory_identity(
+        workspace, unavailable=lambda: ValueError("Windows Coding Arch backup workspace is unavailable")
     )
     return CodingWindowsArchBackupCandidateClientV1(
         workspace=root,

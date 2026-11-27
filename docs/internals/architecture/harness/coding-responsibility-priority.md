@@ -633,7 +633,13 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 ### Package 的 2,000 行优先目标
 
-当前 188 个 Python 文件共 18,876 行，距上限还需净减 16,876 行。按原清单分组，Worker 110 个文件共 8,606 行，旧版切换 33 个文件共 3,728 行，私有数据 30 个文件共 3,862 行，其余 15 个共 2,680 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+当前 188 个 Python 文件共 18,850 行，距上限还需净减 16,850 行。按原清单分组，Worker 110 个文件共 8,606 行，旧版切换 33 个文件共 3,728 行，私有数据 30 个文件共 3,860 行，其余 15 个共 2,656 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+
+POSIX 备份、Windows 备份候选和 Package 修复客户端直接复用 Harness Workspace 的路径解析和目录身份捕获。CLI Desired 修复通过 Workspace 记录原目录身份，并保留围栏、首次采集、重复复核和原错误的先后次序。普通和 Worker Session 由原原生 Product 工厂发出工作区凭证，Coding 保留工厂的产品包裹类型和公开凭证类型。
+
+相对 `43e8916b4`，Package 与 Coding 各净减 26 行，Coding 为 68,732 行。Harness 增加 62 行至 409,891。Hosting 和其他生产 Python 分别为 14,577 与 163,178 行，差值均为 0。系统生产 Python 增加 36 行至 656,378，测试源码持平。210 组父提交对照覆盖客户端参数与路径拒绝、CLI 修复的守卫与错误链、Session 凭证分发。
+
+Linux 定向回归通过 26 项，覆盖 Package 修复与失败释放、CLI/RPC Desired 重放、工作区换代、备份 SDK 和公开 SDK。33 个导出定义的构造签名、名义类型及旧 pickle 查找保持一致。Ruff、定向 mypy、包级依赖检查和文档验证通过。原生 Windows 与 macOS 待验证。
 
 退出十个已经没有生产调用方的 Worker 历史与恢复转发。测试数据使用 Harness 的回执和 opt-in 编码器，故障探针使用生产路径实际调用的保留历史、原生阶段观测和恢复结算实现。保留公开入口、名义记录类型和历史 pickle 兼容绑定。移除这些转发及所需导入后，本批八个生产文件的其余 AST 与父提交一致。
 

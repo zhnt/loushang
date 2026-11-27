@@ -72,8 +72,8 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 )
 from loushang.harness.workspace.paths import (
     assert_workspace_directory_identity,
-    capture_workspace_directory_identity,
     is_workspace_directory_identity,
+    resolve_workspace_directory_identity,
 )
 
 _EXPIRY_POLICY_REVISION = "coding-arch-backup-expiry-sdk:1"
@@ -266,9 +266,8 @@ def _require_backup_product_route(layout: CodingPluginLifecycleStateLayout) -> N
 def open_coding_arch_private_data_backup_client(
     workspace: str | Path,
 ) -> CodingArchPrivateDataBackupClientV1:
-    root = Path(workspace).expanduser().resolve(strict=True)
-    identity = capture_workspace_directory_identity(
-        root, unavailable="Coding Arch backup workspace is unavailable"
+    root, identity = resolve_workspace_directory_identity(
+        workspace, unavailable=lambda: ValueError("Coding Arch backup workspace is unavailable")
     )
     return CodingArchPrivateDataBackupClientV1(
         workspace=root,
