@@ -18,6 +18,9 @@ from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.plugin_manager.operation_guidance import (
+    _coding_operation_repair_command,
+)
+from loushang.coding.plugin_manager.operation_guidance import (
     project_coding_plugin_operation_guidance as project_coding_plugin_operation_guidance,
 )
 from loushang.harness.plugin_management.operation_explanation import (
@@ -69,10 +72,10 @@ class CodingPluginOperationExplanationQuery:
                 correlation_id=request.correlation_id,
                 partial_handoff_from=_ProductCliOwner(self.layout),
             )
-        guidance = project_coding_plugin_operation_guidance(explanation.to_dict())
-        repair = guidance["repairCommand"]
-        assert repair is None or isinstance(repair, str)
-        return replace(explanation, repair_command=repair)
+        return replace(
+            explanation,
+            repair_command=_coding_operation_repair_command(explanation.to_dict()),
+        )
 
 
 def bind_coding_plugin_operation_explanation_query(

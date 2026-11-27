@@ -1158,7 +1158,7 @@ def test_portable_compatibility_capture_supports_existing_state_tree(
 
 
 @pytest.mark.skipif(
-    lifecycle_module.os.name != "nt",
+    os.name != "nt",
     reason="requires native Windows directory sharing semantics",
 )
 def test_windows_private_directory_handle_anchors_child_reads(
@@ -1196,7 +1196,7 @@ def test_windows_private_directory_handle_anchors_child_reads(
 
 
 @pytest.mark.skipif(
-    lifecycle_module.os.name != "nt",
+    os.name != "nt",
     reason="requires native Windows reparse-point semantics",
 )
 def test_windows_descriptor_relative_read_rejects_reparse_child(
@@ -1222,7 +1222,7 @@ def test_windows_descriptor_relative_read_rejects_reparse_child(
 
 
 @pytest.mark.skipif(
-    lifecycle_module.os.name != "nt",
+    os.name != "nt",
     reason="requires native Windows rooted-handle ABA semantics",
 )
 def test_windows_compatibility_reconcile_survives_full_root_aba(
@@ -1305,7 +1305,7 @@ def test_windows_compatibility_reconcile_survives_full_root_aba(
 
 
 @pytest.mark.skipif(
-    lifecycle_module.os.name != "nt",
+    os.name != "nt",
     reason="requires native Windows rooted-handle I/O",
 )
 def test_windows_portable_compatibility_existing_root_uses_anchored_io(
@@ -1342,7 +1342,7 @@ def test_windows_portable_compatibility_existing_root_uses_anchored_io(
 
 
 @pytest.mark.skipif(
-    lifecycle_module.os.name != "nt",
+    os.name != "nt",
     reason="requires native Windows rooted-handle I/O",
 )
 def test_windows_portable_compatibility_absent_root_is_noop(
@@ -1449,7 +1449,7 @@ def test_portable_compatibility_capture_leaves_absent_state_root_absent(
 
 
 @pytest.mark.skipif(
-    lifecycle_module.os.name != "posix",
+    os.name != "posix",
     reason="requires POSIX descriptor-relative private-state I/O",
 )
 def test_posix_compatibility_absent_root_does_not_claim_shared_home(

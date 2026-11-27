@@ -475,6 +475,53 @@ def _management_command_matches_handoff(
     return False
 
 
+def is_repair_operation_id(operation_id: str) -> bool:
+    return bool(operation_id) and operation_id.isascii() and operation_id.isprintable()
+
+
+def resolve_plugin_operation_repair_command(
+    document: dict[str, object],
+    *,
+    desired_command: Callable[[str, str], str | None],
+    package_actor_id: str,
+    handoff_command: Callable[[str], str],
+    invalid_identity: str,
+) -> str | None:
+    """Offer an operator command only when the original owner evidence permits it."""
+    operation_id = document.get("operationId")
+    kind = document.get("operationKind")
+    actor_id = document.get("managementActorId")
+    if (
+        not isinstance(operation_id, str)
+        or not is_repair_operation_id(operation_id)
+        or kind not in {"a1_desired", "a2_package", "unknown"}
+        or (actor_id is not None and not isinstance(actor_id, str))
+    ):
+        raise ValueError(invalid_identity)
+    package = document.get("package")
+    if (
+        kind == "a1_desired"
+        and actor_id is not None
+        and document.get("managementStatus") == "observed"
+        and document.get("managementDisposition") is None
+        and document.get("managementProgressCode")
+        in {"command_accepted", "desired_state_committing"}
+    ):
+        return desired_command(actor_id, operation_id)
+    if (
+        kind == "a2_package"
+        and actor_id == package_actor_id
+        and document.get("joinStatus") == "same_identity"
+        and document.get("handoffEvidence") == "incomplete"
+        and document.get("desiredCommitEvidence")
+        in {"owner_receipt", "verified_transition"}
+        and isinstance(package, dict)
+        and package.get("disposition") == "committed"
+    ):
+        return handoff_command(operation_id)
+    return None
+
+
 def project_plugin_operation_explanation(
     query: PluginOperationExplanationQueryPort,
     request: PluginOperationExplanationRequestV1,
