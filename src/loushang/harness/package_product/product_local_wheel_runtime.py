@@ -2130,6 +2130,24 @@ class WindowsLocalWheelProductSessionOwner:
         return _settled_install_command_id(self, operation_id=operation_id, plugin_id=plugin_id)
 
 
+@contextmanager
+def hold_offline_product_gc_guard(
+    product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
+    *,
+    active_error: Callable[[], Exception],
+    require_write: bool,
+) -> Iterator[None]:
+    """Hold runtime quiescence and the GC guard in their original lock order."""
+    registry = product.epoch_runtime.registry
+    with registry.exclusive_runtime_quiescence(store_id=registry.store_id) as quiescence:
+        if quiescence.active_runtime_lease_ids:
+            raise active_error()
+        product.assert_root_gc_authority_current()
+        with product.gc_gate.guard(require_write=require_write):
+            yield
+        product.assert_root_gc_authority_current()
+
+
 def local_wheel_product_desired_command(
     product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
     *,

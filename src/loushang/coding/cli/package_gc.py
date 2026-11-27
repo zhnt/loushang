@@ -6,7 +6,6 @@ import argparse
 import os
 import sys
 from collections.abc import Sequence
-from contextlib import closing
 from pathlib import Path
 
 from loushang.coding.package.product_runtime import (
@@ -23,13 +22,6 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.harness.cli.package_gc import PackageGcOperator, add_package_gc_commands
 from loushang.harness.cli.package_lifecycle import run_package_operator_command
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
-)
-from loushang.harness.package_product.product_root_gc_runtime import (
-    open_posix_local_wheel_product_root_gc,
-    open_windows_local_wheel_product_root_gc,
-)
 
 _WINDOWS_CANDIDATE_ROUTE_ADMITTED = True
 _GC_OPERATOR = PackageGcOperator(
@@ -39,7 +31,6 @@ _GC_OPERATOR = PackageGcOperator(
     operation_prefix="coding-package-gc",
 )
 _operation_identity = _GC_OPERATOR.operation_identity
-_run = _GC_OPERATOR.execute
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -76,26 +67,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             windows_candidate=args.windows_candidate,
             worker_candidates=args.worker_candidates,
         )
-        with closing(application) as owner:
-            product = owner.runtime_owner.product_owner
-            gc = (
-                open_windows_local_wheel_product_root_gc(
-                    product,
-                    repair_authority=_GC_OPERATOR,
-                    worker_history_authority=CodingWindowsWorkerGcHistoryAuthority(
-                        product
-                    ),
-                )
-                if isinstance(product, WindowsLocalWheelProductSessionOwner)
-                else open_posix_local_wheel_product_root_gc(
-                    product,
-                    repair_authority=_GC_OPERATOR,
-                    worker_history_authority=CodingPosixWorkerGcHistoryAuthority(
-                        product
-                    ),
-                )
-            )
-            return _run(gc, args)
+        return _GC_OPERATOR.execute_in_application(
+            application,
+            args,
+            posix_history=CodingPosixWorkerGcHistoryAuthority,
+            windows_history=CodingWindowsWorkerGcHistoryAuthority,
+        )
 
     return run_package_operator_command(
         args.workspace,

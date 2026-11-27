@@ -7,12 +7,14 @@ import platform
 import sys
 from argparse import SUPPRESS, ArgumentParser, Namespace, _SubParsersAction
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import closing
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, TypeVar, cast
 
+from loushang.harness.package_product._application_runtime import (
+    hold_fenced_application_product,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
@@ -449,16 +451,13 @@ class NativeWorkerCandidateOperator:
             if args.action == "candidate-status" and observe_status is not None:
                 return observe_status(layout, args.plugin_id)
             if args.action != "candidate-capture":
-                with closing(open_application(layout, workspace)) as application:
-                    product = application.runtime_owner.product_owner
-                    matches_type = (
-                        type(product) is product_type
-                        if self.native_platform == "windows-amd64"
-                        else isinstance(product, product_type)
-                    )
-                    if not matches_type:
-                        raise ValueError(product_unavailable)
-                    return execute(cast(_ProductT, product), args)
+                with hold_fenced_application_product(
+                    open_application(layout, workspace),
+                    product_type,
+                    exact_type=self.native_platform == "windows-amd64",
+                    error=product_unavailable,
+                ) as product:
+                    return execute(product, args)
             binding = admit(
                 layout,
                 source=Path(args.wheel).expanduser().absolute(),

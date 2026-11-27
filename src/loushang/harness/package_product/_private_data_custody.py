@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, closing, contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
@@ -47,12 +47,14 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 )
 from loushang.harness.workspace.paths import assert_workspace_directory_identity
 
+from ._application_runtime import (
+    hold_fenced_application_product as hold_private_data_product,
+)
 from ._application_runtime import private_product_state_identity
 from ._backup_topology import require_private_backup_installation_history
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
     LegacyProductEpochLayout,
-    handoff_product_open,
     matches_epoch_layout,
     open_read_only_fenced_product,
     windows_fenced_runtime_quiescence,
@@ -62,6 +64,7 @@ from .product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
     bind_read_only_product_desired_state,
+    hold_offline_product_gc_guard,
 )
 from .product_runtime import PackageProductRuntimeBindingV1
 
@@ -74,64 +77,12 @@ if TYPE_CHECKING:
         PluginPackageGcReservationJournal,
     )
 
-    from ._application_runtime import FencedOrdinaryProductApplication
-    from ._legacy_runtime import _FencedRuntime
-
-
-NativeProductT = TypeVar(
-    "NativeProductT",
-    bound="PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner",
-)
-
-
-@contextmanager
-def hold_private_data_product(
-    application: FencedOrdinaryProductApplication,
-    product_type: type[NativeProductT],
-    epoch_type: type[_FencedRuntime],
-    *,
-    error: str,
-    check_opened: Callable[[], None] | None = None,
-    cleanup_note: str = "Private-data Product cleanup also failed",
-) -> Iterator[NativeProductT]:
-    """Recheck admission before transferring the Product to the operation."""
-    if check_opened is not None:
-        with handoff_product_open(application, cleanup_note=cleanup_note):
-            check_opened()
-    with closing(application):
-        product = application.runtime_owner.product_owner
-        if not isinstance(product, product_type) or not isinstance(
-            application.epoch_runtime, epoch_type
-        ):
-            raise ValueError(error)
-        yield product
-
 
 hold_posix_private_data_product = partial(
     hold_private_data_product,
     product_type=PosixLocalWheelProductSessionOwner,
     epoch_type=PackageProductPosixFencedRuntimeOwner,
 )
-
-
-@contextmanager
-def private_data_mutation_fence(
-    product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
-    *,
-    active_message: str,
-    require_write: bool,
-) -> Iterator[None]:
-    """Hold quiescence and the exclusive GC gate through a Product operation."""
-    registry = product.epoch_runtime.registry
-    with registry.exclusive_runtime_quiescence(
-        store_id=registry.store_id
-    ) as quiescence:
-        if quiescence.active_runtime_lease_ids:
-            raise ValueError(active_message)
-        product.assert_root_gc_authority_current()
-        with product.gc_gate.guard(require_write=require_write):
-            yield
-        product.assert_root_gc_authority_current()
 
 
 class _NativePrivateDataTransaction(Protocol):
@@ -150,8 +101,8 @@ def windows_private_data_mutation_transaction(
 ) -> Iterator[TransactionT]:
     """Keep the state descriptor and write fence until the transaction is closed."""
     with (
-        private_data_mutation_fence(
-            product, active_message=active_message, require_write=True
+        hold_offline_product_gc_guard(
+            product, active_error=partial(ValueError, active_message), require_write=True
         ),
         product.epoch_runtime.borrow_product_state_root_descriptor() as fd,
     ):
@@ -259,8 +210,11 @@ class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
     def hold_bound_posix_product(
         self, product: PosixLocalWheelProductSessionOwner
     ) -> AbstractContextManager[None]:
-        return private_data_mutation_fence(
-            product, active_message=f"{self.label} private-data Product runtime is active",
+        return hold_offline_product_gc_guard(
+            product,
+            active_error=partial(
+                ValueError, f"{self.label} private-data Product runtime is active"
+            ),
             require_write=False,
         )
 

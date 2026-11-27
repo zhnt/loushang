@@ -1381,6 +1381,36 @@ class FencedOrdinaryProductApplication(Generic[_SessionManagerT]):
         )
 
 
+_NativeProductT = TypeVar("_NativeProductT", bound=_ProductSessionOwner)
+
+
+@contextmanager
+def hold_fenced_application_product(
+    application: FencedOrdinaryProductApplication,
+    product_type: type[_NativeProductT],
+    epoch_type: type[_FencedRuntime] | None = None,
+    *,
+    error: str,
+    exact_type: bool = False,
+    check_opened: Callable[[], None] | None = None,
+    cleanup_note: str = "Private-data Product cleanup also failed",
+) -> Iterator[_NativeProductT]:
+    """Hold the original application while a command uses its admitted Product."""
+    if check_opened is not None:
+        with handoff_product_open(application, cleanup_note=cleanup_note):
+            check_opened()
+    with closing(application):
+        product = application.runtime_owner.product_owner
+        matches = (
+            type(product) is product_type if exact_type else isinstance(product, product_type)
+        )
+        if not matches or (
+            epoch_type is not None and not isinstance(application.epoch_runtime, epoch_type)
+        ):
+            raise ValueError(error)
+        yield cast(_NativeProductT, product)
+
+
 async def run_fenced_package_repair(
     action: PackageRepairActionV1,
     operation_id: str,

@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, ClassVar, Generic, Literal, NamedTuple, TypeVa
 import loushang.harness.worker.payload._recovery as _recovery
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
+    hold_offline_product_gc_guard,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationSnapshotV1,
@@ -1733,16 +1734,12 @@ class PosixProductWorkerPayloadCustody(
     ) -> Iterator[None]:
         if not isinstance(product, PosixLocalWheelProductSessionOwner):
             raise TypeError(self.product_required_message)
-        registry = product.epoch_runtime.registry
-        with registry.exclusive_runtime_quiescence(
-            store_id=registry.store_id
-        ) as quiescence:
-            if quiescence.active_runtime_lease_ids:
-                raise self.storage.error_type(self.error_prefix + "_runtime_active")
-            product.assert_root_gc_authority_current()
-            with product.gc_gate.guard(require_write=require_write):
-                yield
-            product.assert_root_gc_authority_current()
+        with hold_offline_product_gc_guard(
+            product,
+            active_error=lambda: self.storage.error_type(self.error_prefix + "_runtime_active"),
+            require_write=require_write,
+        ):
+            yield
 
     def _under_payload_root(
         self,
