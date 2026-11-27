@@ -39,7 +39,9 @@ from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
 
 from ._application_runtime import (
     FencedOrdinaryProductApplication,
+    FencedProductSourceCatalogs,
     LegacyProductWorkspace,
+    _SessionManagerT,
     hold_accepted_product_adoption,
     require_current_product_admission,
 )
@@ -166,7 +168,7 @@ _FreshCutoverT = TypeVar("_FreshCutoverT", bound=_FreshCutover)
 
 
 @dataclass(frozen=True, slots=True)
-class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT]):
+class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManagerT]):
     """Share the native fence and builtin installation across Product entry points."""
 
     label: str
@@ -175,7 +177,40 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT]):
     resolve_epoch: Callable[[_FreshLayoutT], LegacyProductEpochLayout]
     inputs: FreshProductInputs[_FreshLayoutT]
     prepare: Callable[..., _FreshCutoverT]
-    open_application: Callable[..., FencedOrdinaryProductApplication]
+    open_application: Callable[..., FencedOrdinaryProductApplication[_SessionManagerT]]
+
+    def select_session_workspace(
+        self,
+        layout: _FreshLayoutT,
+        owner: FencedOrdinaryProductApplication[_SessionManagerT] | None,
+        *,
+        workspace: Path,
+        scope_id: str,
+        catalogs: FencedProductSourceCatalogs,
+        settings_manager: SettingsManager | None,
+        runtime_version: Callable[[], str],
+        windows_candidate: bool,
+        worker_candidates: bool,
+        require_current_admission: Callable[[], None] | None,
+    ) -> FencedOrdinaryProductApplication[_SessionManagerT] | LegacyProductWorkspace:
+        """Reuse exact Source evidence or settle startup before opening its owner."""
+        if owner is not None:
+            if catalogs.matches_selected_product(owner, scope_id=scope_id):
+                return owner
+        else:
+            legacy = self.prepare_session_workspace(
+                layout, workspace=workspace, settings_manager=settings_manager,
+                runtime_version=runtime_version, windows_candidate=windows_candidate,
+                require_current_admission=require_current_admission,
+            )
+            if legacy is not None:
+                return legacy
+        return self.open_application(
+            layout, workspace=workspace, runtime_version=runtime_version(),
+            runtime_protocol_epoch=self.runtime_protocol_epoch,
+            windows_candidate=windows_candidate, worker_candidates=worker_candidates,
+            require_current_admission=require_current_admission,
+        )
 
     def install(
         self,

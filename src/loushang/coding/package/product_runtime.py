@@ -307,31 +307,17 @@ class CodingFencedProductApplicationSelection(
         require_current_admission: Callable[[], None] | None,
         historical_origin: Path | None = None,
     ) -> FencedOrdinaryProductApplication[SessionManager] | LegacyProductWorkspace:
+        from .pre_b_snapshot import _FRESH_BOOTSTRAP
+
         lifecycle = resolve_coding_plugin_lifecycle_state_layout(
             workspace, historical_origin=historical_origin,
         )
-        if owner is not None and _SOURCE_CATALOGS.matches_selected_product(
-            owner, scope_id=lifecycle.scope_id
-        ):
-            return owner
-        if owner is None:
-            from .pre_b_snapshot import _FRESH_BOOTSTRAP
-
-            legacy = _FRESH_BOOTSTRAP.prepare_session_workspace(
-                lifecycle,
-                workspace=workspace, settings_manager=settings_manager,
-                runtime_version=partial(version, "loushang"),
-                windows_candidate=self._windows_candidate,
-                require_current_admission=require_current_admission,
-            )
-            if legacy is not None:
-                return legacy
-
-        return _open_installed_product(
-            lifecycle,
-            workspace=workspace,
-            worker_candidates=self._worker_candidates,
+        return _FRESH_BOOTSTRAP.select_session_workspace(
+            lifecycle, owner, workspace=workspace, scope_id=lifecycle.scope_id,
+            catalogs=_SOURCE_CATALOGS, settings_manager=settings_manager,
+            runtime_version=partial(version, "loushang"),
             windows_candidate=self._windows_candidate,
+            worker_candidates=self._worker_candidates,
             require_current_admission=require_current_admission,
         )
 
