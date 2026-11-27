@@ -275,7 +275,7 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
         ): 1,
         (
             Path("src/loushang/harness/package_product/_legacy_local_review.py"),
-            "require_frozen_legacy_local_review",
+            "LegacyLocalReviews.require_frozen",
         ): 2,
         (
             Path("src/loushang/harness/package_product/_legacy_inventory.py"),
@@ -331,7 +331,7 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS.update(
         ): 1,
         (
             Path("src/loushang/harness/package_product/_legacy_local_review.py"),
-            "read_live_legacy_local_review",
+            "LegacyLocalReviews.read_live",
         ): 2,
         (
             Path("src/loushang/harness/package_product/_legacy_removed_review.py"),

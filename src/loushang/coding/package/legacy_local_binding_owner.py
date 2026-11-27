@@ -21,7 +21,7 @@ from .legacy_binding_catalog import (
 from .legacy_local_acceptance import (
     reopen_coding_legacy_installed_local_acceptance as reopen_coding_legacy_installed_local_acceptance,
 )
-from .legacy_reacquisition import _reacquire_source
+from .legacy_review import _LOCAL_REVIEWS
 
 
 def bind_coding_accepted_legacy_local_source(
@@ -40,7 +40,7 @@ def bind_coding_accepted_legacy_local_source(
                 lifecycle, epoch_runtime, plugin_id=selected, policy_revision=policy_revision
             )
         ),
-        reacquire=partial(_reacquire_source, lifecycle, epoch_runtime, plugin_id=plugin_id),
+        reacquire=partial(_LOCAL_REVIEWS.reacquire, lifecycle, epoch_runtime, plugin_id=plugin_id),
         epoch_runtime=epoch_runtime,
         resolve_epoch=partial(resolve_coding_package_epoch_layout, lifecycle),
         read_scope_id=lambda: lifecycle.scope_id,

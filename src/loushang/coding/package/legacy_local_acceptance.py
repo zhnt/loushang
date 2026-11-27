@@ -16,30 +16,23 @@ from loushang.harness.package_product._legacy_local_migration import (
     _FirstAcceptanceEnvelope,
     _LocalAcceptanceProtocol,
 )
-from loushang.harness.package_product._legacy_local_review import (
-    require_frozen_legacy_local_review,
-)
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 
-from . import legacy_reacquisition
 from .epoch_layout import (
     resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
 )
-from .legacy_installation_inventory import _legacy_inventory_query
 from .legacy_review import (
     _BUILTINS as _BUILTINS,
 )
 from .legacy_review import (
+    _LOCAL_REVIEWS,
     CodingLegacyLocalAdoptionReviewV1,
-    _review_selections,
 )
 from .legacy_review import (
     review_coding_legacy_installed_local_source as review_coding_legacy_installed_local_source,
 )
-from .legacy_snapshot_member import _snapshot_reader
-from .source_snapshot import _PROJECTION_NAME
 
 _MAX_ACCEPTANCE_BYTES = 1024 * 1024
 _MAX_DESIRED_BYTES = 32 * 1024 * 1024
@@ -92,15 +85,7 @@ def accept_coding_legacy_installed_local_review(
 
     return _acceptance_protocol(
         lifecycle, epoch_runtime, plugin_id=plugin_id, policy_revision=policy_revision
-    ).accept_review(
-        accepted_review_id,
-        resource_kind,
-        reacquire_source=lambda: legacy_reacquisition._reacquire_source(
-            lifecycle,
-            epoch_runtime,
-            plugin_id=plugin_id,
-        ),
-    )
+    ).accept_review(accepted_review_id, resource_kind)
 
 
 def reopen_coding_legacy_installed_local_acceptance(
@@ -114,7 +99,7 @@ def reopen_coding_legacy_installed_local_acceptance(
 
     return _acceptance_protocol(
         lifecycle, epoch_runtime, plugin_id=plugin_id, policy_revision=policy_revision
-    ).read_acceptance(plugin_id)
+    ).read_acceptance()
 
 
 def read_coding_legacy_installed_local_acceptance(
@@ -128,7 +113,7 @@ def read_coding_legacy_installed_local_acceptance(
 
     return _acceptance_protocol(
         lifecycle, epoch_runtime, plugin_id=plugin_id, policy_revision=policy_revision
-    ).read_acceptance(plugin_id, check_live=True)
+    ).read_acceptance(check_live=True)
 
 
 def _acceptance_protocol(
@@ -138,7 +123,7 @@ def _acceptance_protocol(
     plugin_id: str,
     policy_revision: str,
 ) -> _LocalAcceptanceProtocol[
-    CodingLegacyLocalAdoptionReviewV1, CodingLegacyLocalAcceptanceV1
+    CodingPluginLifecycleStateLayout, CodingLegacyLocalAdoptionReviewV1, CodingLegacyLocalAcceptanceV1
 ]:
     return _LocalAcceptanceProtocol(
         epoch_runtime,
@@ -149,42 +134,9 @@ def _acceptance_protocol(
         product_id=_PRODUCT_ID,
         record_type=CodingLegacyLocalAcceptanceV1,
         resolve_epoch=partial(resolve_coding_package_epoch_layout, lifecycle),
-        review_live=partial(
-            review_coding_legacy_installed_local_source,
-            lifecycle,
-            epoch_runtime,
-            plugin_id=plugin_id,
-            policy_revision=policy_revision,
-        ),
-        require_frozen_review=partial(
-            _require_frozen_review,
-            lifecycle,
-            epoch_runtime,
-            plugin_id=plugin_id,
-            policy_revision=policy_revision,
-        ),
-    )
-
-
-def _require_frozen_review(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner,
-    review: CodingLegacyLocalAdoptionReviewV1,
-    *,
-    plugin_id: str,
-    policy_revision: str,
-) -> None:
-    query = _legacy_inventory_query(lifecycle, epoch_runtime)
-    require_frozen_legacy_local_review(
-        _snapshot_reader(lifecycle, epoch_runtime),
-        query,
-        review=review,
+        reviews=_LOCAL_REVIEWS,
+        layout=lifecycle,
         plugin_id=plugin_id,
-        source_member=_PROJECTION_NAME,
-        error_type=CodingLegacyLocalAcceptanceError,
-        label=_ACCEPTANCE_LABEL,
-        read_selections=_review_selections,
-        read_scope_id=lambda: lifecycle.scope_id,
         policy_revision=policy_revision,
     )
 

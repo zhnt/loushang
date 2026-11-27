@@ -111,6 +111,7 @@ from ._legacy_inventory import (
     _LegacyReviewSource,
     legacy_record_digest,
 )
+from ._legacy_local_review import LegacyLocalReviewRecord, LegacyLocalReviews, _LayoutT
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
     _FencedRuntime,
@@ -634,8 +635,11 @@ def _bind_legacy_posix_receipt(
         os.close(descriptor)
 
 
+_ApprovedLocalReviewT = TypeVar("_ApprovedLocalReviewT", bound=LegacyLocalReviewRecord)
+
+
 @dataclass(frozen=True)
-class _LocalAcceptanceProtocol(Generic[_LocalReviewT, _LocalReceiptT]):
+class _LocalAcceptanceProtocol(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]):
     epoch_runtime: PackageProductPosixFencedRuntimeOwner
     error_type: type[Exception]
     label: str
@@ -644,19 +648,23 @@ class _LocalAcceptanceProtocol(Generic[_LocalReviewT, _LocalReceiptT]):
     product_id: str
     record_type: type[_LocalReceiptT]
     resolve_epoch: Callable[[], _LegacyEpoch]
-    review_live: Callable[[], _LocalReviewT]
-    require_frozen_review: Callable[[_LocalReviewT], None]
+    reviews: LegacyLocalReviews[_LayoutT, _ApprovedLocalReviewT, _LegacyLocalWheelFields]
+    layout: _LayoutT
+    plugin_id: str
+    policy_revision: str
+
+    def _review_live(self) -> _ApprovedLocalReviewT:
+        return self.reviews.read_live(
+            self.layout,
+            self.epoch_runtime,
+            plugin_id=self.plugin_id,
+            policy_revision=self.policy_revision,
+        )
 
     def accept_review(
-        self,
-        accepted_review_id: str,
-        resource_kind: _LegacyResourceKind,
-        *,
-        reacquire_source: Callable[
-            [], tuple[LegacyInventoryEvidence, int, _LegacyLocalWheelFields]
-        ],
+        self, accepted_review_id: str, resource_kind: _LegacyResourceKind
     ) -> _LocalReceiptT:
-        review = self.review_live()
+        review = self._review_live()
         if accepted_review_id != review.review_id:
             raise self.error_type(f"{self.label} review ID changed")
         self._require_epoch()
@@ -682,8 +690,8 @@ class _LocalAcceptanceProtocol(Generic[_LocalReviewT, _LocalReceiptT]):
                 self._require_unseen_installation(
                     desired, state_root / "desired-state.jsonl", review
                 )
-                self._require_live_resource_kind(reacquire_source, resource_kind)
-                if self.review_live() != review:
+                self._require_live_resource_kind(resource_kind)
+                if self._review_live() != review:
                     raise self.error_type(
                         f"{self.label} review changed before acceptance"
                     )
@@ -696,18 +704,14 @@ class _LocalAcceptanceProtocol(Generic[_LocalReviewT, _LocalReceiptT]):
                 epoch_runtime.assert_current()
         return proposed
 
-    def _require_live_resource_kind(
-        self,
-        reacquire_source: Callable[
-            [], tuple[LegacyInventoryEvidence, int, _LegacyLocalWheelFields]
-        ],
-        resource_kind: _LegacyResourceKind,
-    ) -> None:
+    def _require_live_resource_kind(self, resource_kind: _LegacyResourceKind) -> None:
         from loushang.harness.plugin_authoring.resource_item import (
             _inspect_legacy_local_data_wheel,
         )
 
-        _, _, wheel = reacquire_source()
+        _, _, wheel = self.reviews.reacquire(
+            self.layout, self.epoch_runtime, plugin_id=self.plugin_id
+        )
         try:
             inspected_kind, _ = _inspect_legacy_local_data_wheel(wheel)
         except (OSError, ValueError) as exc:
@@ -715,9 +719,8 @@ class _LocalAcceptanceProtocol(Generic[_LocalReviewT, _LocalReceiptT]):
         if inspected_kind != resource_kind:
             raise self.error_type(f"{self.label} Resource type differs from accepted route")
 
-    def read_acceptance(
-        self, plugin_id: str, *, check_live: bool = False
-    ) -> _LocalReceiptT | None:
+    def read_acceptance(self, *, check_live: bool = False) -> _LocalReceiptT | None:
+        plugin_id = self.plugin_id
         if not isinstance(plugin_id, str) or not plugin_id:
             raise ValueError(f"{self.label} Plugin identity is required")
         self._require_epoch()
@@ -733,11 +736,19 @@ class _LocalAcceptanceProtocol(Generic[_LocalReviewT, _LocalReceiptT]):
         if len(records) != 1:
             raise self.error_type(f"{self.label} acceptance has multiple records")
         record = records[0]
-        self.require_frozen_review(record.review)
+        self.reviews.require_frozen(
+            self.layout,
+            epoch_runtime,
+            record.review,
+            plugin_id=plugin_id,
+            error_type=self.error_type,
+            label=self.label,
+            policy_revision=self.policy_revision,
+        )
         epoch_runtime.assert_current()
         if check_live:
             if record != self.record_type.create(
-                self.review_live(), resource_kind=record.resource_kind
+                self._review_live(), resource_kind=record.resource_kind
             ):
                 raise self.error_type(
                     f"{self.label} acceptance conflicts with current review"
@@ -778,7 +789,7 @@ class _LocalAcceptanceProtocol(Generic[_LocalReviewT, _LocalReceiptT]):
         self,
         desired: RootedFile,
         path: Path,
-        review: _LocalReviewT,
+        review: _ApprovedLocalReviewT,
     ) -> None:
         try:
             raw = desired.read_bytes(max_bytes=self.max_desired_bytes)

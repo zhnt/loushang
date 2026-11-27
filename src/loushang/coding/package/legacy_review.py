@@ -3,21 +3,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from functools import partial
 from hashlib import sha256
 from typing import TYPE_CHECKING
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_inventory import (
     LEGACY_REVIEW_DIGEST,
-    LEGACY_REVIEW_ID,
     legacy_review_scalar_schema,
 )
 from loushang.harness.package_product._legacy_local_review import (
     LegacyLocalReviewEvidence,
     LegacyLocalReviewRecord,
+    LegacyLocalReviews,
     LegacyLocalReviewSelections,
-    read_live_legacy_local_review,
 )
 from loushang.harness.package_product._plugin_bootstrap import ReviewedPluginChoices
 from loushang.harness.resources.packages.product_epoch_guard import (
@@ -47,7 +45,7 @@ from .legacy_installation_inventory import (
 from .legacy_installation_inventory import (
     CodingLegacyInventoryError as CodingLegacyInventoryError,
 )
-from .legacy_reacquisition import _reacquire_review_wheel
+from .legacy_local_wheel import _new_wheel_candidate
 from .legacy_snapshot_member import _snapshot_reader
 from .source_snapshot import _PROJECTION_NAME
 
@@ -144,31 +142,8 @@ def review_coding_legacy_installed_local_source(
 ) -> CodingLegacyLocalAdoptionReviewV1:
     """Fetch the original Source again before producing a review identity."""
 
-    if (
-        not isinstance(policy_revision, str)
-        or LEGACY_REVIEW_ID.fullmatch(policy_revision) is None
-    ):
-        raise ValueError("Coding Product policy revision is required")
-    epoch_runtime.assert_current()
-    if not isinstance(plugin_id, str) or not plugin_id:
-        raise ValueError("Coding legacy Plugin identity is required")
-    query = _legacy_inventory_query(lifecycle, epoch_runtime)
-    return read_live_legacy_local_review(
-        _snapshot_reader(lifecycle, epoch_runtime),
-        query,
-        reacquire_source=partial(
-            _reacquire_review_wheel,
-            epoch_runtime=epoch_runtime,
-            legacy_package_root=lifecycle.package_root,
-            plugin_id=plugin_id,
-        ),
-        source_member=_PROJECTION_NAME,
-        inventory_error=CodingLegacyInventoryError,
-        label="Coding",
-        create=CodingLegacyLocalAdoptionReviewV1,
-        read_selections=_review_selections,
-        read_scope_id=lambda: lifecycle.scope_id,
-        policy_revision=policy_revision,
+    return _LOCAL_REVIEWS.read_live(
+        lifecycle, epoch_runtime, plugin_id=plugin_id, policy_revision=policy_revision
     )
 
 
@@ -202,6 +177,18 @@ def _reviewed_local_builtin_choices(
         removed_ids=review.removed_builtin_ids,
         operation_id_for=review.removed_builtin_operation_id,
     )
+
+
+_LOCAL_REVIEWS = LegacyLocalReviews(
+    open_snapshot=_snapshot_reader,
+    inventory_query=_legacy_inventory_query,
+    source_member=_PROJECTION_NAME,
+    inventory_error=CodingLegacyInventoryError,
+    label="Coding",
+    create=CodingLegacyLocalAdoptionReviewV1,
+    read_selections=_review_selections,
+    wheel_factory=_new_wheel_candidate,
+)
 
 
 __all__ = [

@@ -4,9 +4,20 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
+from pathlib import Path
 from re import Pattern
-from typing import TYPE_CHECKING, ClassVar, NamedTuple, Self, TypedDict, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    ClassVar,
+    Generic,
+    NamedTuple,
+    Protocol,
+    Self,
+    TypedDict,
+    TypeVar,
+)
 
 from loushang.harness.package_product._legacy_binding_evidence import (
     LegacyLocalBindingEvidence,
@@ -20,6 +31,7 @@ from loushang.harness.package_product._legacy_inventory import (
     _LegacyBuiltinIntent,
     _LegacyFencedReviewRecord,
     _LegacyScopedDisable,
+    reacquire_legacy_inventory_source,
     valid_legacy_builtin_intent,
     valid_legacy_disable_selections,
 )
@@ -27,8 +39,12 @@ from loushang.harness.package_product._legacy_runtime import _LegacyFirstSnapsho
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
     PackageEpochFenceReceiptV1,
 )
+from loushang.harness.resources.packages.product_epoch_guard import (
+    PackageProductPosixFencedRuntimeOwner,
+)
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     _LegacyLocalWheelFields,
+    _LegacyWheelValues,
     legacy_source_wheel_prefix,
 )
 
@@ -253,128 +269,181 @@ def _read_evidence(
 _LocalReviewT = TypeVar("_LocalReviewT", bound=LegacyLocalReviewRecord)
 
 
-def read_live_legacy_local_review(
-    reader: _LegacyFirstSnapshot,
-    read_inventory: Callable[[], LegacyInventoryEvidence],
-    *,
-    reacquire_source: Callable[
-        [Callable[[], LegacyInventoryEvidence]],
-        tuple[LegacyInventoryEvidence, int, _LegacyLocalWheelFields],
-    ],
-    source_member: str,
-    inventory_error: type[ValueError],
-    label: str,
-    create: Callable[..., _LocalReviewT],
-    read_selections: Callable[[LegacyLocalReviewEvidence], LegacyLocalReviewSelections],
-    read_scope_id: Callable[[], str],
-    policy_revision: str,
-) -> _LocalReviewT:
-    """Recapture the Wheel and verify it against the frozen Installation."""
-    runtime = reader.runtime
-    captured, index, wheel = reacquire_source(read_inventory)
-    fence = runtime.cutover_result.fence
-    switch = runtime.cutover_result.switch_receipt
-    runtime.assert_current()
-    inventory = read_inventory()
-    binding, desired_state, _ = captured.inventory.active_local[index]
-    digest = inventory.desired_journal_digest
-    if (
-        fence is None
-        or switch is None
-        or inventory != captured
-        or inventory.first_fence_id != fence.fence_id
-        or inventory.snapshot_receipt_id != fence.request.snapshot_receipt_id
-        or wheel.plugin_id != binding.plugin_id
-        or wheel.original_source_identity != binding.source_identity
-        or wheel.source_content_digest != binding.content_digest
-        or wheel.manifest_digest != binding.manifest_digest
-        or sha256(wheel.wheel_bytes).hexdigest() != wheel.artifact_digest
-        or inventory.inventory.lockfile_digest != binding.lockfile_digest
-        or digest is None
-    ):
-        raise inventory_error(
-            f"{label} legacy review inputs differ from the first-B Installation"
-        )
-    evidence = _read_evidence(
-        reader,
-        fence,
-        inventory,
-        binding,
-        store_id=runtime.registry.store_id,
-        namespace_id=switch.namespace_id,
-        desired_state=desired_state,
-        wheel_filename=wheel.filename,
-        source_member=source_member,
-        missing_source=inventory_error(
-            f"{label} legacy Source configuration is missing from first B"
-        ),
-    )
-    artifact_digest = wheel.artifact_digest
-    selections = read_selections(evidence)
-    runtime.assert_current()
-    return create(
-        **evidence.identity,
-        scope_id=read_scope_id(),
-        legacy_desired_journal_digest=digest,
-        wheel_artifact_digest=artifact_digest,
-        policy_revision=policy_revision,
-        disabled_plugins=selections.disabled_plugins,
-        builtin_intent=selections.builtin_intent,
-        removed_builtin_ids=selections.removed_builtin_ids,
-        configured_plugin_source_scope=selections.configured_plugin_source_scope,
-    )
+class _LegacyLocalLayout(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+    @property
+    def package_root(self) -> Path: ...
 
 
-def require_frozen_legacy_local_review(
-    reader: _LegacyFirstSnapshot,
-    read_inventory: Callable[[], LegacyInventoryEvidence],
-    *,
-    review: LegacyLocalReviewRecord,
-    plugin_id: str,
-    source_member: str,
-    error_type: type[Exception],
-    label: str,
-    read_selections: Callable[[LegacyLocalReviewEvidence], LegacyLocalReviewSelections],
-    read_scope_id: Callable[[], str],
-    policy_revision: str,
-) -> None:
-    """Reopen the authenticated approval evidence without consulting live Source."""
-    runtime = reader.runtime
-    fence = runtime.cutover_result.fence
-    switch = runtime.cutover_result.switch_receipt
-    inventory = read_inventory()
-    selected = next(
-        (
-            item
-            for item in inventory.inventory.active_local
-            if item[0].plugin_id == plugin_id
-        ),
-        None,
-    )
-    if fence is None or switch is None or selected is None:
-        raise error_type(f"{label} acceptance lost its first-B Installation")
-    binding, desired_state, _ = selected
-    prefix = legacy_source_wheel_prefix(plugin_id, binding.content_digest)
-    evidence = _read_evidence(
-        reader,
-        fence,
-        inventory,
-        binding,
-        store_id=fence.store_id,
-        namespace_id=switch.namespace_id,
-        desired_state=desired_state,
-        wheel_filename=f"{prefix}-1-py3-none-any.whl",
-        source_member=source_member,
-        missing_source=error_type(f"{label} acceptance lost its Source configuration"),
-    )
-    selections = read_selections(evidence)
-    if (
-        not review.matches_frozen_history(
-            evidence, scope_id=read_scope_id(), policy_revision=policy_revision
+_LayoutT = TypeVar("_LayoutT", bound=_LegacyLocalLayout)
+_WheelT = TypeVar("_WheelT", bound=_LegacyLocalWheelFields, covariant=True)
+
+
+@dataclass(frozen=True, slots=True)
+class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT, _WheelT]):
+    """Read one Product's installed local Source for review and approval replay."""
+
+    open_snapshot: Callable[[_LayoutT, PackageProductPosixFencedRuntimeOwner], _LegacyFirstSnapshot]
+    inventory_query: Callable[
+        [_LayoutT, PackageProductPosixFencedRuntimeOwner],
+        Callable[[], LegacyInventoryEvidence],
+    ]
+    source_member: str
+    inventory_error: type[ValueError]
+    label: str
+    create: Callable[..., _LocalReviewT]
+    read_selections: Callable[[LegacyLocalReviewEvidence], LegacyLocalReviewSelections]
+    wheel_factory: Callable[[_LegacyWheelValues], _WheelT]
+
+    def reacquire(
+        self, layout: _LayoutT, runtime: PackageProductPosixFencedRuntimeOwner, *, plugin_id: str
+    ) -> tuple[LegacyInventoryEvidence, int, _WheelT]:
+        if not isinstance(plugin_id, str) or not plugin_id:
+            raise ValueError(f"{self.label} legacy Plugin identity is required")
+        return self._reacquire(
+            layout, runtime, plugin_id, self.inventory_query(layout, runtime)
         )
-        or review.disabled_plugins != selections.disabled_plugins
-        or review.builtin_intent != selections.builtin_intent
-        or review.removed_builtin_ids != selections.removed_builtin_ids
-        or review.configured_plugin_source_scope != selections.configured_plugin_source_scope
-    ):
-        raise error_type(f"{label} acceptance changed first-B evidence")
+
+    def _reacquire(
+        self,
+        layout: _LayoutT,
+        runtime: PackageProductPosixFencedRuntimeOwner,
+        plugin_id: str,
+        read_inventory: Callable[[], LegacyInventoryEvidence],
+    ) -> tuple[LegacyInventoryEvidence, int, _WheelT]:
+        return reacquire_legacy_inventory_source(
+            read_inventory,
+            runtime,
+            legacy_package_root=layout.package_root,
+            plugin_id=plugin_id,
+            error_type=self.inventory_error,
+            label=self.label,
+            result_factory=self.wheel_factory,
+        )
+
+    def read_live(
+        self,
+        layout: _LayoutT,
+        runtime: PackageProductPosixFencedRuntimeOwner,
+        *,
+        plugin_id: str,
+        policy_revision: str,
+    ) -> _LocalReviewT:
+        """Recapture the Wheel and verify it against the frozen Installation."""
+        if (
+            not isinstance(policy_revision, str)
+            or LEGACY_REVIEW_ID.fullmatch(policy_revision) is None
+        ):
+            raise ValueError(f"{self.label} Product policy revision is required")
+        runtime.assert_current()
+        if not isinstance(plugin_id, str) or not plugin_id:
+            raise ValueError(f"{self.label} legacy Plugin identity is required")
+        read_inventory = self.inventory_query(layout, runtime)
+        reader = self.open_snapshot(layout, runtime)
+        captured, index, wheel = self._reacquire(layout, runtime, plugin_id, read_inventory)
+        fence = runtime.cutover_result.fence
+        switch = runtime.cutover_result.switch_receipt
+        runtime.assert_current()
+        inventory = read_inventory()
+        binding, desired_state, _ = captured.inventory.active_local[index]
+        digest = inventory.desired_journal_digest
+        if (
+            fence is None
+            or switch is None
+            or inventory != captured
+            or inventory.first_fence_id != fence.fence_id
+            or inventory.snapshot_receipt_id != fence.request.snapshot_receipt_id
+            or wheel.plugin_id != binding.plugin_id
+            or wheel.original_source_identity != binding.source_identity
+            or wheel.source_content_digest != binding.content_digest
+            or wheel.manifest_digest != binding.manifest_digest
+            or sha256(wheel.wheel_bytes).hexdigest() != wheel.artifact_digest
+            or inventory.inventory.lockfile_digest != binding.lockfile_digest
+            or digest is None
+        ):
+            raise self.inventory_error(
+                f"{self.label} legacy review inputs differ from the first-B Installation"
+            )
+        evidence = _read_evidence(
+            reader,
+            fence,
+            inventory,
+            binding,
+            store_id=runtime.registry.store_id,
+            namespace_id=switch.namespace_id,
+            desired_state=desired_state,
+            wheel_filename=wheel.filename,
+            source_member=self.source_member,
+            missing_source=self.inventory_error(
+                f"{self.label} legacy Source configuration is missing from first B"
+            ),
+        )
+        artifact_digest = wheel.artifact_digest
+        selections = self.read_selections(evidence)
+        runtime.assert_current()
+        return self.create(
+            **evidence.identity,
+            scope_id=layout.scope_id,
+            legacy_desired_journal_digest=digest,
+            wheel_artifact_digest=artifact_digest,
+            policy_revision=policy_revision,
+            disabled_plugins=selections.disabled_plugins,
+            builtin_intent=selections.builtin_intent,
+            removed_builtin_ids=selections.removed_builtin_ids,
+            configured_plugin_source_scope=selections.configured_plugin_source_scope,
+        )
+
+    def require_frozen(
+        self,
+        layout: _LayoutT,
+        runtime: PackageProductPosixFencedRuntimeOwner,
+        review: _LocalReviewT,
+        *,
+        plugin_id: str,
+        error_type: type[Exception],
+        label: str,
+        policy_revision: str,
+    ) -> None:
+        """Reopen the authenticated approval evidence without consulting live Source."""
+        read_inventory = self.inventory_query(layout, runtime)
+        reader = self.open_snapshot(layout, runtime)
+        fence = runtime.cutover_result.fence
+        switch = runtime.cutover_result.switch_receipt
+        inventory = read_inventory()
+        selected = next(
+            (
+                item
+                for item in inventory.inventory.active_local
+                if item[0].plugin_id == plugin_id
+            ),
+            None,
+        )
+        if fence is None or switch is None or selected is None:
+            raise error_type(f"{label} acceptance lost its first-B Installation")
+        binding, desired_state, _ = selected
+        prefix = legacy_source_wheel_prefix(plugin_id, binding.content_digest)
+        evidence = _read_evidence(
+            reader,
+            fence,
+            inventory,
+            binding,
+            store_id=fence.store_id,
+            namespace_id=switch.namespace_id,
+            desired_state=desired_state,
+            wheel_filename=f"{prefix}-1-py3-none-any.whl",
+            source_member=self.source_member,
+            missing_source=error_type(f"{label} acceptance lost its Source configuration"),
+        )
+        selections = self.read_selections(evidence)
+        if (
+            not review.matches_frozen_history(
+                evidence, scope_id=layout.scope_id, policy_revision=policy_revision
+            )
+            or review.disabled_plugins != selections.disabled_plugins
+            or review.builtin_intent != selections.builtin_intent
+            or review.removed_builtin_ids != selections.removed_builtin_ids
+            or review.configured_plugin_source_scope != selections.configured_plugin_source_scope
+        ):
+            raise error_type(f"{label} acceptance changed first-B evidence")

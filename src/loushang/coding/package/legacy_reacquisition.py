@@ -3,13 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.package_product._legacy_inventory import (
-    LegacyInventoryEvidence,
-    reacquire_legacy_inventory_source,
-)
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
@@ -17,7 +12,6 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 from .legacy_installation_inventory import (
     CodingLegacyInstallationInventoryEvidenceV1,
     CodingLegacyLocalInstallationV1,
-    _legacy_inventory_query,
     _project_inventory_evidence,
 )
 from .legacy_installation_inventory import (
@@ -25,15 +19,8 @@ from .legacy_installation_inventory import (
 )
 from .legacy_local_wheel import (
     CodingLegacyLocalWheelCandidateV1,
-    _new_wheel_candidate,
 )
-
-_reacquire_review_wheel = partial(
-    reacquire_legacy_inventory_source,
-    error_type=CodingLegacyInventoryError,
-    label="Coding",
-    result_factory=_new_wheel_candidate,
-)
+from .legacy_review import _LOCAL_REVIEWS
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,28 +44,12 @@ def reacquire_coding_legacy_installed_local_source(
     the Wheel. An operator approval and Product transaction remain separate.
     """
 
-    evidence, position, wheel = _reacquire_source(
+    evidence, position, wheel = _LOCAL_REVIEWS.reacquire(
         lifecycle, epoch_runtime, plugin_id=plugin_id
     )
     inventory = _project_inventory_evidence(evidence)
     return CodingLegacyReacquiredInstallationV1(
         inventory, inventory.inventory.active_local[position], wheel
-    )
-
-
-def _reacquire_source(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner,
-    *,
-    plugin_id: str,
-) -> tuple[LegacyInventoryEvidence, int, CodingLegacyLocalWheelCandidateV1]:
-    if not isinstance(plugin_id, str) or not plugin_id:
-        raise ValueError("Coding legacy Plugin identity is required")
-    return _reacquire_review_wheel(
-        _legacy_inventory_query(lifecycle, epoch_runtime),
-        epoch_runtime,
-        legacy_package_root=lifecycle.package_root,
-        plugin_id=plugin_id,
     )
 
 
