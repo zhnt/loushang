@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import field
+from functools import partial
 from hashlib import sha256
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_inventory import (
     LegacyBuiltinReviewRecord,
+    admit_legacy_builtin_snapshot,
     legacy_review_scalar_schema,
-)
-from loushang.harness.package_product._legacy_runtime import (
-    guard_legacy_snapshot_admission,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
@@ -36,15 +35,6 @@ from .legacy_source_evidence import (
 from .pre_b_snapshot import CodingPreBSnapshotPreparation
 from .source_snapshot import _PROJECTION_NAME
 
-_REMOVABLE = _BUILTINS
-_EXPECTED = {
-    "binding_history": (),
-    "source_configuration": (_PROJECTION_NAME,),
-    "enablement_state": (),
-    "lock_history": (),
-    "store_bytes": (),
-}
-
 
 class CodingLegacyBuiltinOnlyReviewError(ValueError):
     """The frozen old snapshot cannot become a builtin-only Product review."""
@@ -61,7 +51,7 @@ class CodingLegacyBuiltinOnlyReviewV1(LegacyBuiltinReviewRecord):
     _disable_type = CodingScopedLegacyDisableV1
     _error_type = CodingLegacyBuiltinOnlyReviewError
     _builtin_ids = _BUILTINS
-    _removable_builtin_ids = _REMOVABLE
+    _removable_builtin_ids = _BUILTINS
     _builtin_intent_type = CodingLegacyBuiltinIntentV1
 
     def removed_builtin_operation_id(self, plugin_id: str) -> str:
@@ -92,29 +82,12 @@ def admit_coding_builtin_only_snapshot(
 ) -> None:
     """Refuse unsupported old state before the irreversible first fence."""
 
-    with guard_legacy_snapshot_admission(
-        "Coding builtin-only snapshot cannot be admitted before first fence",
-        code="coding_legacy_builtin_snapshot_refused",
-    ):
-        classification = prepared.legacy_classification
-        if (
-            classification.kind != "legacy_state"
-            or classification.configured_source_keys
-            or any(
-                item.plugin_id not in _BUILTINS
-                for item in classification.disabled_plugins
-            )
-        ):
-            raise CodingLegacyBuiltinOnlyReviewError(
-                "Coding old snapshot is not builtin-only"
-            )
-        _legacy_inventory_reader(lifecycle).read_builtin_admission(
-            prepared.owner,
-            snapshot,
-            expected=_EXPECTED,
-            removable_ids=_REMOVABLE,
-            review_error=CodingLegacyBuiltinOnlyReviewError,
-        )
+    admit_legacy_builtin_snapshot(
+        prepared, snapshot, label="Coding", source_member=_PROJECTION_NAME,
+        inventory_reader=partial(_legacy_inventory_reader, lifecycle),
+        review_type=CodingLegacyBuiltinOnlyReviewV1,
+        refusal_code="coding_legacy_builtin_snapshot_refused",
+    )
 
 
 def review_coding_first_b_builtin_only(
@@ -125,20 +98,14 @@ def review_coding_first_b_builtin_only(
 ) -> CodingLegacyBuiltinOnlyReviewV1:
     """Review only the authenticated snapshot and exact old builtin intent."""
 
-    identity, source, evidence = _legacy_snapshot_review(
+    return _legacy_snapshot_review(
         lifecycle, epoch_runtime, settings_manager
     ).builtin_only(
-        label="Coding", expected=_EXPECTED, removable_ids=_REMOVABLE,
-        review_error=CodingLegacyBuiltinOnlyReviewError,
+        label="Coding", source_member=_PROJECTION_NAME,
+        review_type=CodingLegacyBuiltinOnlyReviewV1,
         operation_error=CodingLegacyOperationEvidenceError,
         read_inventory=lambda: _legacy_inventory_query(lifecycle, epoch_runtime)(),
-    )
-    return CodingLegacyBuiltinOnlyReviewV1._from_verified_inventory(
-        identity,
-        evidence,
-        scope_id=lifecycle.scope_id,
-        source_projection_digest=source.projection_digest,
-        disables=source.classification.disabled_plugins,
+        read_scope_id=lambda: lifecycle.scope_id,
     )
 
 

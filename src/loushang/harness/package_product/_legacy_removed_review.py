@@ -6,7 +6,7 @@ import json
 from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING, ClassVar, NamedTuple, Protocol, Self, cast
+from typing import TYPE_CHECKING, ClassVar, NamedTuple, Protocol, Self, TypeVar, cast
 
 from loushang.harness.package_product._legacy_binding_evidence import (
     LegacyLocalBindingEvidence,
@@ -17,6 +17,7 @@ from loushang.harness.package_product._legacy_inventory import (
     LegacyInventoryFacts,
     LegacyInventoryReader,
     LegacyRemovedBinding,
+    LegacyReviewPreparation,
     LegacyReviewWireSelections,
     LegacySnapshotReview,
     LegacySourceReviewRecord,
@@ -36,6 +37,7 @@ from loushang.harness.package_product._legacy_management_evidence import (
 from loushang.harness.package_product._legacy_runtime import (
     LegacyReviewFenceIdentity,
     _LegacyFirstSnapshot,
+    guard_legacy_snapshot_admission,
     legacy_review_fence_identity,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
@@ -449,18 +451,56 @@ class LegacyRemovalFacts(NamedTuple):
     operation_digest: str | None
 
 
+_RemovalReviewT = TypeVar("_RemovalReviewT", bound=LegacyRemovalReviewRecord)
+
+
+def admit_legacy_removed_snapshot(
+    prepared: LegacyReviewPreparation,
+    snapshot: PackageEpochCutoverSnapshotReceiptV1,
+    *,
+    label: str,
+    source_member: str,
+    review_type: type[LegacyRemovalReviewRecord],
+    operation_error: type[ValueError],
+    inventory_reader: Callable[[], LegacyInventoryReader],
+    refusal_code: str,
+) -> None:
+    """Verify a removal-only preparation before publishing the first fence."""
+    with guard_legacy_snapshot_admission(
+        f"{label} removed local snapshot cannot be admitted before first fence",
+        code=refusal_code,
+    ):
+        classification = prepared.legacy_classification
+        capture = LegacyRemovalSnapshot.before_fence(
+            prepared.owner, snapshot,
+            eligible=classification.kind == "legacy_state"
+            and not classification.configured_source_keys,
+            source_member=source_member,
+            review_error=review_type._error_type,
+            operation_error=operation_error, label=label,
+        )
+        facts = capture.prove(
+            inventory_reader=inventory_reader(),
+            maximum_bindings=review_type._maximum_entries,
+        )
+        capture.require_supported_disables(
+            classification.disabled_plugins, facts, builtin_ids=review_type._builtin_ids,
+        )
+
+
 def review_legacy_removed_snapshot(
     review: LegacySnapshotReview[_LegacySourceT],
     *,
     label: str,
     source_member: str,
-    review_error: type[ValueError],
+    review_type: type[_RemovalReviewT],
     operation_error: type[ValueError],
     inventory_reader: Callable[[], LegacyInventoryReader],
-    maximum_bindings: int,
+    read_scope_id: Callable[[], str],
     verify_sources: Callable[[object, tuple[str, ...]], object],
-) -> tuple[LegacyReviewFenceIdentity, _LegacySourceT, LegacyRemovalFacts, int, tuple[str, ...]]:
+) -> _RemovalReviewT:
     """Read the original removal proof and check all active Source bindings."""
+    review_error = review_type._error_type
     identity = legacy_review_fence_identity(
         review.epoch, missing=review_error(f"{label} first-B fence is missing")
     )
@@ -473,7 +513,9 @@ def review_legacy_removed_snapshot(
     )
     source = review.source_for(paths)
     reader = inventory_reader()
-    facts = capture.prove(inventory_reader=reader, maximum_bindings=maximum_bindings)
+    facts = capture.prove(
+        inventory_reader=reader, maximum_bindings=review_type._maximum_entries,
+    )
     active = facts.inventory.active_source_identities()
     if active:
         verify_sources(json.loads(source.projection_bytes), active)
@@ -486,7 +528,13 @@ def review_legacy_removed_snapshot(
         2 if capture.has_operations or any(item.head_transition_kind == "update" for item in facts.removed) else 1
     )
     review.epoch.assert_current()
-    return identity, source, facts, review_version, capture.retained_store_roots
+    return review_type._from_verified_removals(
+        identity, facts, scope_id=read_scope_id(),
+        source_projection_digest=source.projection_digest,
+        disables=source.classification.disabled_plugins,
+        review_version=review_version,
+        retained_store_roots=capture.retained_store_roots,
+    )
 
 
 @dataclass(frozen=True, slots=True)

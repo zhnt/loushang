@@ -40,6 +40,8 @@ from loushang.harness.package_product._legacy_runtime import (
     LegacyReviewFenceIdentity,
     _FencedRuntime,
     _LegacyFirstSnapshot,
+    _SnapshotPreparation,
+    guard_legacy_snapshot_admission,
     legacy_review_fence_identity,
     require_legacy_snapshot_members,
 )
@@ -172,6 +174,16 @@ class _LegacyReviewConfiguration(Protocol):
     def configured_source_keys(self) -> tuple[str, ...]: ...
 
 
+class _LegacyReviewWorkspaceConfiguration(_LegacyReviewConfiguration, Protocol):
+    @property
+    def kind(self) -> str: ...
+
+
+class LegacyReviewPreparation(_SnapshotPreparation, Protocol):
+    @property
+    def legacy_classification(self) -> _LegacyReviewWorkspaceConfiguration: ...
+
+
 class _LegacyReviewSource(Protocol):
     @property
     def classification(self) -> _LegacyReviewConfiguration: ...
@@ -182,6 +194,7 @@ class _LegacyReviewSource(Protocol):
 
 
 _LegacySourceT = TypeVar("_LegacySourceT", bound=_LegacyReviewSource)
+_BuiltinReviewT = TypeVar("_BuiltinReviewT", bound="LegacyBuiltinReviewRecord")
 
 
 class _LegacyReviewSettings(Protocol):
@@ -239,12 +252,13 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
         self,
         *,
         label: str,
-        expected: Mapping[str, tuple[str, ...]],
-        removable_ids: Set[str],
-        review_error: type[ValueError],
+        source_member: str,
+        review_type: type[_BuiltinReviewT],
         operation_error: type[ValueError],
         read_inventory: Callable[[], LegacyInventoryEvidence],
-    ) -> tuple[LegacyReviewFenceIdentity, _LegacySourceT, LegacyInventoryEvidence]:
+        read_scope_id: Callable[[], str],
+    ) -> _BuiltinReviewT:
+        review_error = review_type._error_type
         paths = self.settings_paths()
         identity = legacy_review_fence_identity(
             self.epoch, missing=review_error(f"{label} first-B fence is missing")
@@ -254,7 +268,7 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
         )
         classify_legacy_builtin_snapshot(
             self.open_snapshot().list_members,
-            expected,
+            _builtin_snapshot_members(source_member),
             shape_error=review_error(f"{label} first-B snapshot is not builtin-only"),
             operation_error=operation_error,
             label=label,
@@ -265,11 +279,15 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
         evidence = read_inventory()
         evidence.inventory.require_builtin_only(
             desired_digest=evidence.desired_journal_digest,
-            removable_ids=removable_ids,
+            removable_ids=review_type._removable_builtin_ids,
             error=review_error(f"{label} old Desired State is not builtin-only"),
         )
         self.epoch.assert_current()
-        return identity, source, evidence
+        return review_type._from_verified_inventory(
+            identity, evidence, scope_id=read_scope_id(),
+            source_projection_digest=source.projection_digest,
+            disables=source.classification.disabled_plugins,
+        )
 
 
 class _LegacyBuiltinIntent(Protocol):
@@ -675,6 +693,50 @@ class LegacyBuiltinReviewRecord(LegacySourceReviewRecord):
         if review.review_id != value["reviewId"]:
             raise cls._error_type("Builtin-only review identity changed")
         return review
+
+
+def _builtin_snapshot_members(source_member: str) -> dict[str, tuple[str, ...]]:
+    return {
+        "binding_history": (),
+        "source_configuration": (source_member,),
+        "enablement_state": (),
+        "lock_history": (),
+        "store_bytes": (),
+    }
+
+
+def admit_legacy_builtin_snapshot(
+    prepared: LegacyReviewPreparation,
+    snapshot: PackageEpochCutoverSnapshotReceiptV1,
+    *,
+    label: str,
+    source_member: str,
+    inventory_reader: Callable[[], LegacyInventoryReader],
+    review_type: type[LegacyBuiltinReviewRecord],
+    refusal_code: str,
+) -> None:
+    """Check frozen builtin-only evidence before publishing the first fence."""
+    with guard_legacy_snapshot_admission(
+        f"{label} builtin-only snapshot cannot be admitted before first fence",
+        code=refusal_code,
+    ):
+        classification = prepared.legacy_classification
+        if (
+            classification.kind != "legacy_state"
+            or classification.configured_source_keys
+            or any(
+                item.plugin_id not in review_type._builtin_ids
+                for item in classification.disabled_plugins
+            )
+        ):
+            raise review_type._error_type(f"{label} old snapshot is not builtin-only")
+        inventory_reader().read_builtin_admission(
+            prepared.owner,
+            snapshot,
+            expected=_builtin_snapshot_members(source_member),
+            removable_ids=review_type._removable_builtin_ids,
+            review_error=review_type._error_type,
+        )
 
 
 def classify_legacy_builtin_snapshot(

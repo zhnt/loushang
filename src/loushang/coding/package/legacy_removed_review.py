@@ -10,11 +10,8 @@ from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_removed_review import (
     LegacyRemovalEntryRecord,
     LegacyRemovalReviewRecord,
-    LegacyRemovalSnapshot,
+    admit_legacy_removed_snapshot,
     review_legacy_removed_snapshot,
-)
-from loushang.harness.package_product._legacy_runtime import (
-    guard_legacy_snapshot_admission,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
@@ -89,26 +86,13 @@ def admit_coding_removed_local_snapshot(
 ) -> None:
     """Check the entire old removal set before the first irreversible fence."""
 
-    with guard_legacy_snapshot_admission(
-        "Coding removed local snapshot cannot be admitted before first fence",
-        code="coding_legacy_removed_snapshot_refused",
-    ):
-        classification = prepared.legacy_classification
-        capture = LegacyRemovalSnapshot.before_fence(
-            prepared.owner,
-            snapshot,
-            eligible=classification.kind == "legacy_state"
-            and not classification.configured_source_keys,
-            source_member=_PROJECTION_NAME,
-            review_error=CodingLegacyRemovedReviewError,
-            operation_error=CodingLegacyOperationEvidenceError,
-            label="Coding",
-        )
-        facts = capture.prove(
-            inventory_reader=_legacy_inventory_reader(lifecycle),
-            maximum_bindings=_MAX_REMOVAL_BINDINGS,
-        )
-        capture.require_supported_disables(classification.disabled_plugins, facts, builtin_ids=_BUILTINS)
+    admit_legacy_removed_snapshot(
+        prepared, snapshot, label="Coding", source_member=_PROJECTION_NAME,
+        review_type=CodingLegacyRemovedReviewV1,
+        operation_error=CodingLegacyOperationEvidenceError,
+        inventory_reader=partial(_legacy_inventory_reader, lifecycle),
+        refusal_code="coding_legacy_removed_snapshot_refused",
+    )
 
 
 def review_coding_first_b_removed_local(
@@ -119,23 +103,14 @@ def review_coding_first_b_removed_local(
 ) -> CodingLegacyRemovedReviewV1:
     """Project one authenticated old removal set without Product mutation."""
 
-    identity, source, facts, review_version, retained_roots = review_legacy_removed_snapshot(
+    return review_legacy_removed_snapshot(
         _legacy_snapshot_review(lifecycle, epoch_runtime, settings_manager),
         label="Coding", source_member=_PROJECTION_NAME,
-        review_error=CodingLegacyRemovedReviewError,
+        review_type=CodingLegacyRemovedReviewV1,
         operation_error=CodingLegacyOperationEvidenceError,
         inventory_reader=partial(_legacy_inventory_reader, lifecycle),
-        maximum_bindings=_MAX_REMOVAL_BINDINGS,
+        read_scope_id=lambda: lifecycle.scope_id,
         verify_sources=_index_configured_sources,
-    )
-    return CodingLegacyRemovedReviewV1._from_verified_removals(
-        identity,
-        facts,
-        scope_id=lifecycle.scope_id,
-        source_projection_digest=source.projection_digest,
-        disables=source.classification.disabled_plugins,
-        review_version=review_version,
-        retained_store_roots=retained_roots,
     )
 
 
