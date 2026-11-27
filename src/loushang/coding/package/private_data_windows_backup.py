@@ -21,6 +21,9 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.plugin_management._private_data_backup_windows import (
     WindowsPrivateArchiveIO,
 )
+from loushang.harness.plugin_management._private_data_records import (
+    _valid_digest as _digest,
+)
 from loushang.harness.plugin_management.application import (
     PluginBackupRetentionSnapshotV1,
 )
@@ -33,9 +36,9 @@ from .installation_private_data import (
     inspect_coding_windows_arch_installation_root,
 )
 from .private_data_backup_records import (
+    _RETENTION_REVISION_DOMAIN,
+    _RETENTION_REVISION_PREFIX,
     CodingArchPrivateDataBackupReceiptV1,
-    _backup_retention_revision,
-    _digest,
     backup_manifest_codec,
     backup_parent,
 )
@@ -132,8 +135,8 @@ class CodingWindowsArchPrivateDataBackupOwner:
                 allowed_tombstone=tombstone,
                 pending_backup_id=pending,
             ),
-            revision_for=_backup_retention_revision,
-            revision_prefix="coding-arch-backup:",
+            revision_domain=_RETENTION_REVISION_DOMAIN,
+            revision_prefix=_RETENTION_REVISION_PREFIX,
             label="Windows Coding Arch",
         )
 

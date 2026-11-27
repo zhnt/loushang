@@ -22,13 +22,18 @@ if TYPE_CHECKING:
         PluginBackupRetentionSnapshotV1,
         PluginBackupRetentionStatus,
     )
-    from loushang.harness.plugin_management.private_data_backup import R
+    from loushang.harness.plugin_management.private_data_backup import (
+        PrivateDataBackupReceiptWire,
+    )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
     from loushang.harness.resources.packages._private_tree_windows import (
         PrivateWindowsTreeIO,
     )
 
 from loushang.harness.journal._rooted_io import RootedFileIO
+from loushang.harness.plugin_management._private_data_records import (
+    private_data_identity_digest,
+)
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
@@ -258,7 +263,7 @@ def _retention_status(
     key: PluginInstallationKeyV1,
     latest: _ExpiryRetentionEvent | None,
     pending: bool,
-    receipts: tuple[R, ...],
+    receipts: tuple[PrivateDataBackupReceiptWire, ...],
     *,
     closed_archive_phases: tuple[str, ...],
     reappeared_error: str,
@@ -287,10 +292,8 @@ def read_posix_private_backup_retention(
     *,
     read_expiry: Callable[[], tuple[_EventT, ...]],
     tombstone_name: Callable[[_EventT], str],
-    retained_receipts: Callable[[str | None], tuple[R, ...]],
-    revision_for: Callable[
-        [PluginBackupRetentionStatus, str | None, tuple[R, ...], str], str
-    ],
+    retained_receipts: Callable[[str | None], tuple[PrivateDataBackupReceiptWire, ...]],
+    revision_domain: bytes,
     revision_prefix: str,
     label: str,
 ) -> PluginBackupRetentionSnapshotV1:
@@ -316,7 +319,9 @@ def read_posix_private_backup_retention(
         status, receipt_id, receipts, trust = "unknown", None, (), "untrusted"
     epoch.assert_current()
     return _retention_snapshot(
-        key, status, receipt_id, revision_prefix + revision_for(status, receipt_id, receipts, trust)
+        key, status, receipt_id, revision_prefix + _retention_revision(
+            status, receipt_id, receipts, trust, domain=revision_domain
+        )
     )
 
 
@@ -329,11 +334,9 @@ def read_windows_private_backup_retention(
     scan_expiry: Callable[[_RestoreT], tuple[tuple[_EventT, ...], int | None]],
     tombstone_name: Callable[[_EventT], str],
     retained_receipts: Callable[
-        [PluginInstallationKeyV1, str | None, str | None], tuple[R, ...]
+        [PluginInstallationKeyV1, str | None, str | None], tuple[PrivateDataBackupReceiptWire, ...]
     ],
-    revision_for: Callable[
-        [PluginBackupRetentionStatus, str | None, tuple[R, ...], str], str
-    ],
+    revision_domain: bytes,
     revision_prefix: str,
     label: str,
 ) -> PluginBackupRetentionSnapshotV1:
@@ -346,7 +349,7 @@ def read_windows_private_backup_retention(
     status: PluginBackupRetentionStatus = "unknown"
     expiry_receipt_id: str | None = None
     trust = "verified"
-    receipts: tuple[R, ...] = ()
+    receipts: tuple[PrivateDataBackupReceiptWire, ...] = ()
     product.assert_private_data_read_authority_current()
     with product.gc_gate.read_guard():
         try:
@@ -403,9 +406,30 @@ def read_windows_private_backup_retention(
             receipts = ()
             status = "unknown"
             expiry_receipt_id = None
-        revision = revision_for(status, expiry_receipt_id, receipts, trust)
+        revision = _retention_revision(
+            status, expiry_receipt_id, receipts, trust, domain=revision_domain
+        )
     product.assert_private_data_read_authority_current()
     return _retention_snapshot(key, status, expiry_receipt_id, revision_prefix + revision)
+
+
+def _retention_revision(
+    status: PluginBackupRetentionStatus,
+    expiry_receipt_id: str | None,
+    receipts: tuple[PrivateDataBackupReceiptWire, ...],
+    trust: str,
+    *,
+    domain: bytes,
+) -> str:
+    return private_data_identity_digest(
+        domain,
+        {
+            "expiryPhase": status,
+            "expiryReceiptId": expiry_receipt_id,
+            "receipts": [item.to_dict() for item in receipts],
+            "trust": trust,
+        },
+    )
 
 
 def _retention_snapshot(

@@ -7,7 +7,7 @@ import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic, Literal, Protocol, Self, TypeVar
+from typing import ClassVar, Generic, Literal, Protocol, Self, TypeVar
 
 from loushang.foundation.json import _unique_json_object_hook
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
@@ -37,7 +37,11 @@ from ._private_data_expiry import (
     plan_verified_backup_expiry,
     require_expiry_restore_history,
 )
-from ._private_data_records import _valid_digest
+from ._private_data_records import (
+    PrivateDataRecordWire,
+    _valid_digest,
+    private_data_identity_digest,
+)
 from .ledger import PluginDesiredStateSnapshotV1
 from .private_data_deletion import (
     PluginPrivateDataDeletionEventV1,
@@ -66,6 +70,66 @@ class PrivateBackupReceipt(Protocol):
 
     @property
     def receipt_id(self) -> str: ...
+
+
+class PrivateDataBackupReceiptWire(PrivateDataRecordWire):
+    """Validate and issue receipts for exact archived Installation data."""
+
+    __slots__ = ()
+    _plugin_id: ClassVar[str]
+    _label: ClassVar[str]
+    _backup_domain: ClassVar[bytes]
+    _receipt_prefix: ClassVar[str]
+
+    installation_key: PluginInstallationKeyV1
+    source_target_id: str
+    backup_id: str
+    file_count: int
+    byte_count: int
+    receipt_id: str
+    receipt_version: int = 1
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.installation_key, PluginInstallationKeyV1)
+            or self.installation_key.plugin_id != self._plugin_id
+            or not isinstance(self.source_target_id, str)
+            or not self.source_target_id.startswith("present:")
+            or not _valid_digest(self.backup_id)
+            or type(self.file_count) is not int
+            or self.file_count < 0
+            or type(self.byte_count) is not int
+            or self.byte_count < 0
+            or self.receipt_id != self._receipt_prefix + self.backup_id
+            or self.receipt_version != 1
+        ):
+            raise ValueError(f"{self._label} backup receipt is invalid")
+
+    @classmethod
+    def _backup_id_for(
+        cls, key: PluginInstallationKeyV1, source: PrivateDataDeletionTarget
+    ) -> str:
+        return private_data_identity_digest(
+            cls._backup_domain,
+            {"installationKey": key.to_dict(), "sourceTargetId": source.target_id},
+        )
+
+    @classmethod
+    def _create(
+        cls, key: PluginInstallationKeyV1, source: PrivateDataDeletionTarget
+    ) -> Self:
+        identity = cls._backup_id_for(key, source)
+        create: Callable[..., Self] = cls
+        return create(
+            installation_key=key,
+            source_target_id=source.target_id,
+            backup_id=identity,
+            file_count=sum(item.kind == "file" for item in source.members),
+            byte_count=sum(
+                item.identity[3] for item in source.members if item.kind == "file"
+            ),
+            receipt_id=cls._receipt_prefix + identity,
+        )
 
 
 S = TypeVar("S", bound=PrivateBackupSource)
@@ -99,14 +163,8 @@ class _ManifestSource(PrivateDataDeletionTarget, Protocol):
     def to_dict(self) -> dict[str, object]: ...
 
 
-class _ManifestReceipt(PrivateBackupReceipt, Protocol):
-    @classmethod
-    def from_dict(cls, value: object) -> Self: ...
-    def to_dict(self) -> dict[str, object]: ...
-
-
 _ManifestSourceT = TypeVar("_ManifestSourceT", bound=_ManifestSource)
-_ManifestReceiptT = TypeVar("_ManifestReceiptT", bound=_ManifestReceipt)
+_ManifestReceiptT = TypeVar("_ManifestReceiptT", bound=PrivateDataBackupReceiptWire)
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,15 +173,16 @@ class PrivateArchiveManifestCodec(Generic[_ManifestSourceT, _ManifestReceiptT]):
 
     source_type: type[_ManifestSourceT]
     receipt_type: type[_ManifestReceiptT]
-    backup_id_for: Callable[[PluginInstallationKeyV1, _ManifestSourceT], str]
-    receipt_for: Callable[[PluginInstallationKeyV1, _ManifestSourceT], _ManifestReceiptT]
-    label: str
     windows: bool
 
     max_manifest_bytes = 4 * 1024 * 1024
     files_name = "files"
     manifest_name = "manifest.json"
     stage_suffix = ".staging"
+
+    @property
+    def receipt_for(self) -> Callable[[PluginInstallationKeyV1, _ManifestSourceT], _ManifestReceiptT]:
+        return self.receipt_type._create
 
     def encode(
         self,
@@ -132,12 +191,13 @@ class PrivateArchiveManifestCodec(Generic[_ManifestSourceT, _ManifestReceiptT]):
         receipt: _ManifestReceiptT,
     ) -> bytes:
         if not self.windows and receipt.installation_key != key:
-            raise ValueError(f"{self.label} backup Installation changed")
+            raise ValueError(f"{self.receipt_type._label} backup Installation changed")
         return canonical_json_bytes(
             {"receipt": receipt.to_dict(), "source": source.to_dict()}
         ) + b"\n"
 
     def decode(self, raw: bytes) -> tuple[_ManifestReceiptT, _ManifestSourceT]:
+        label = self.receipt_type._label
         duplicate_error = (
             "has duplicate fields" if self.windows else "has a duplicate JSON key"
         )
@@ -145,24 +205,24 @@ class PrivateArchiveManifestCodec(Generic[_ManifestSourceT, _ManifestReceiptT]):
             document = json.loads(
                 (bytes(raw) if self.windows else raw).decode("utf-8"),
                 object_pairs_hook=_unique_json_object_hook(
-                    lambda: f"{self.label} backup manifest {duplicate_error}"
+                    lambda: f"{label} backup manifest {duplicate_error}"
                 ),
             )
         except (UnicodeError, json.JSONDecodeError) as exc:
             if not self.windows:
                 raise
-            raise ValueError(f"{self.label} backup manifest is invalid") from exc
+            raise ValueError(f"{label} backup manifest is invalid") from exc
         if type(document) is not dict or set(document) != {"receipt", "source"}:
-            raise ValueError(f"{self.label} backup manifest fields are invalid")
+            raise ValueError(f"{label} backup manifest fields are invalid")
         source = self.source_type.from_dict(document["source"])
         receipt = self.receipt_type.from_dict(document["receipt"])
         if (
             receipt.source_target_id != source.target_id
-            or receipt.backup_id != self.backup_id_for(receipt.installation_key, source)
+            or receipt.backup_id != self.receipt_type._backup_id_for(receipt.installation_key, source)
             or (self.windows and bytes(raw) != canonical_json_bytes(document) + b"\n")
         ):
             changed = "identity" if self.windows else "target"
-            raise ValueError(f"{self.label} backup manifest {changed} changed")
+            raise ValueError(f"{label} backup manifest {changed} changed")
         return receipt, source
 
 

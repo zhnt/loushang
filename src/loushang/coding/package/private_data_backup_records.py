@@ -4,38 +4,26 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.plugin_management._private_data_records import (
     PRIVATE_DATA_INSTALLATION_KEY_FIELD,
-    PrivateDataRecordWire,
-    private_data_identity_digest,
-)
-from loushang.harness.plugin_management._private_data_records import (
-    _valid_digest as _digest,
 )
 from loushang.harness.plugin_management.private_data_backup import (
     PrivateArchiveManifestCodec,
+    PrivateDataBackupReceiptWire,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .installation_private_data import coding_arch_installation_private_data_root
 from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 
-if TYPE_CHECKING:
-    from loushang.harness.plugin_management.application import (
-        PluginBackupRetentionStatus,
-    )
-
 _PLUGIN_ID = "coding.arch.default"
-
-
 _RECEIPT_PREFIX = "arch-backup:"
 
 
 @dataclass(frozen=True, slots=True)
-class CodingArchPrivateDataBackupReceiptV1(PrivateDataRecordWire):
+class CodingArchPrivateDataBackupReceiptV1(PrivateDataBackupReceiptWire):
     installation_key: PluginInstallationKeyV1
     source_target_id: str
     backup_id: str
@@ -44,22 +32,10 @@ class CodingArchPrivateDataBackupReceiptV1(PrivateDataRecordWire):
     receipt_id: str
     receipt_version: int = 1
 
-    def __post_init__(self) -> None:
-        if (
-            not isinstance(self.installation_key, PluginInstallationKeyV1)
-            or self.installation_key.plugin_id != _PLUGIN_ID
-            or not isinstance(self.source_target_id, str)
-            or not self.source_target_id.startswith("present:")
-            or not _digest(self.backup_id)
-            or type(self.file_count) is not int
-            or self.file_count < 0
-            or type(self.byte_count) is not int
-            or self.byte_count < 0
-            or self.receipt_id != _RECEIPT_PREFIX + self.backup_id
-            or self.receipt_version != 1
-        ):
-            raise ValueError("Coding Arch backup receipt is invalid")
-
+    _plugin_id = _PLUGIN_ID
+    _label = "Coding Arch"
+    _backup_domain = b"loushang.coding-arch-private-data-backup/v1\0"
+    _receipt_prefix = _RECEIPT_PREFIX
     _invalid_fields = "Coding Arch backup receipt fields are invalid"
 
 
@@ -73,26 +49,7 @@ def backup_parent(
 def backup_id(
     key: PluginInstallationKeyV1, target: CodingArchPrivateDataTargetSnapshotV1
 ) -> str:
-    return private_data_identity_digest(
-        b"loushang.coding-arch-private-data-backup/v1\0",
-        {"installationKey": key.to_dict(), "sourceTargetId": target.target_id},
-    )
-
-
-def make_backup_receipt(
-    key: PluginInstallationKeyV1, source: CodingArchPrivateDataTargetSnapshotV1
-) -> CodingArchPrivateDataBackupReceiptV1:
-    identity = backup_id(key, source)
-    return CodingArchPrivateDataBackupReceiptV1(
-        installation_key=key,
-        source_target_id=source.target_id,
-        backup_id=identity,
-        file_count=sum(item.kind == "file" for item in source.members),
-        byte_count=sum(
-            item.identity[3] for item in source.members if item.kind == "file"
-        ),
-        receipt_id=_RECEIPT_PREFIX + identity,
-    )
+    return CodingArchPrivateDataBackupReceiptV1._backup_id_for(key, target)
 
 
 def backup_manifest_codec(
@@ -103,28 +60,12 @@ def backup_manifest_codec(
     return PrivateArchiveManifestCodec(
         CodingArchPrivateDataTargetSnapshotV1,
         CodingArchPrivateDataBackupReceiptV1,
-        backup_id,
-        receipt_for=make_backup_receipt,
-        label="Coding Arch",
         windows=windows,
     )
 
 
-def _backup_retention_revision(
-    status: PluginBackupRetentionStatus,
-    expiry_receipt_id: str | None,
-    receipts: tuple[CodingArchPrivateDataBackupReceiptV1, ...],
-    trust: str,
-) -> str:
-    facts = {
-        "expiryPhase": status,
-        "expiryReceiptId": expiry_receipt_id,
-        "receipts": [item.to_dict() for item in receipts],
-        "trust": trust,
-    }
-    return private_data_identity_digest(
-        b"loushang.coding-arch-backup-retention/v1\0", facts
-    )
+_RETENTION_REVISION_DOMAIN = b"loushang.coding-arch-backup-retention/v1\0"
+_RETENTION_REVISION_PREFIX = "coding-arch-backup:"
 
 
 _SCHEMA_BACKUP_RECEIPT_V1 = CodingArchPrivateDataBackupReceiptV1._bind_wire_schema(

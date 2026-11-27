@@ -51,11 +51,10 @@ from .installation_private_data import (
     coding_arch_workspace_installation_key,
 )
 from .private_data_backup_records import (
+    _RETENTION_REVISION_DOMAIN,
+    _RETENTION_REVISION_PREFIX,
     CodingArchPrivateDataBackupReceiptV1,
     backup_manifest_codec,
-)
-from .private_data_backup_records import (
-    _backup_retention_revision as _backup_retention_revision,
 )
 from .private_data_backup_records import backup_parent as _backup_parent
 from .private_data_deletion_preview import _MAX_TOTAL_BYTES as _MAX_READ_BYTES
@@ -154,8 +153,8 @@ class CodingArchPrivateDataBackupReadSource:
                 self.layout, key, allowed_tombstone=tombstone
             ),
             tombstone_name=lambda item: _tombstone_name(item.plan, item.confirmation),
-            revision_for=_backup_retention_revision,
-            revision_prefix="coding-arch-backup:",
+            revision_domain=_RETENTION_REVISION_DOMAIN,
+            revision_prefix=_RETENTION_REVISION_PREFIX,
             label="Coding Arch",
         )
 
