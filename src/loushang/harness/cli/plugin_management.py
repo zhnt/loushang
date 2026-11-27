@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import re
-import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
@@ -14,9 +13,7 @@ from pathlib import Path
 from typing import (
     Literal,
     Protocol,
-    TextIO,
     TypeGuard,
-    TypeVar,
     cast,
     runtime_checkable,
 )
@@ -39,82 +36,6 @@ from loushang.harness.plugin_management.read_binding import (
     empty_management_read_ports,
     read_only_management_ports,
 )
-from loushang.harness.workspace.paths import resolve_workspace_directory_identity
-
-
-class _StandalonePluginArgs(Protocol):
-    @property
-    def cwd(self) -> str | None: ...
-    @property
-    def discover_local_plugins(self) -> bool: ...
-    @property
-    def explain_plugin_operation(self) -> str | None: ...
-    @property
-    def repair_plugin_desired_operation(self) -> str | None: ...
-
-
-class _PluginWorkspaceClient(Protocol):
-    def assert_workspace_current(self) -> None: ...
-
-
-_PluginArgsT = TypeVar("_PluginArgsT", bound=_StandalonePluginArgs)
-_PluginClientT = TypeVar("_PluginClientT", bound=_PluginWorkspaceClient)
-
-
-def run_standalone_plugin_management(
-    args: _PluginArgsT,
-    *,
-    cwd: str | Path | None,
-    stdout: TextIO | None,
-    stderr: TextIO,
-    open_client: Callable[..., _PluginClientT],
-    workspace_unavailable: str,
-    client_error: type[Exception],
-    render_blocked_discovery: Callable[[_PluginArgsT, str], str],
-    discover: Callable[..., int],
-    explain: Callable[..., int],
-    repair: Callable[..., int],
-    preview: Callable[..., int],
-) -> int:
-    """Resolve and bind the original workspace before dispatching an operator command."""
-    try:
-        root, identity = resolve_workspace_directory_identity(
-            cwd or args.cwd or Path.cwd(),
-            unavailable=lambda: ValueError(workspace_unavailable),
-        )
-        client = open_client(root, expected_workspace_identity=identity)
-    except (OSError, RuntimeError, ValueError) as error:
-        if isinstance(error, client_error):
-            code = getattr(error, "code")
-        elif args.discover_local_plugins:
-            code = "local_discovery_workspace_unavailable"
-        elif args.repair_plugin_desired_operation is not None:
-            code = "plugin_repair_workspace_unavailable"
-        elif args.explain_plugin_operation is not None:
-            code = "plugin_explanation_workspace_unavailable"
-        else:
-            code = "plugin_preview_workspace_unavailable"
-        if args.discover_local_plugins:
-            (stdout or sys.stdout).write(render_blocked_discovery(args, code))
-        else:
-            stderr.write(f"Error: {code}\n")
-        return 1
-
-    if args.repair_plugin_desired_operation is not None:
-        workspace_operation = repair
-    elif args.discover_local_plugins:
-        return discover(args, client=client, stdout=stdout or sys.stdout, stderr=stderr)
-    elif args.explain_plugin_operation is not None:
-        return explain(args, client=client, stdout=stdout or sys.stdout, stderr=stderr)
-    else:
-        workspace_operation = preview
-    return workspace_operation(
-        args,
-        project_root=root,
-        workspace_guard=client.assert_workspace_current,
-        stdout=stdout or sys.stdout,
-        stderr=stderr,
-    )
 
 
 def _validate_profile_identity(
@@ -566,6 +487,5 @@ __all__ = [
     "is_plugin_terminal_error_code",
     "is_plugin_terminal_string_list",
     "PluginTerminalCommandClient",
-    "run_standalone_plugin_management",
     "valid_plugin_terminal_identifier",
 ]

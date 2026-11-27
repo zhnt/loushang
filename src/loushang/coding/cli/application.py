@@ -173,15 +173,12 @@ from loushang.harness.cli.agent_args import prepare_agent_cli_runtime_options
 from loushang.harness.cli.application import (
     cli_options_match_defaults,
     run_guarded_cli_operation,
-)
-from loushang.harness.cli.plugin_explanation import (
-    format_plugin_operation_explanation,
+    run_standalone_plugin_management,
 )
 from loushang.harness.cli.plugin_listing import (
     format_plugin_records,
     list_plugin_records,
 )
-from loushang.harness.cli.plugin_management import run_standalone_plugin_management
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery,
     resolve_agent_cli_continuity_session,
@@ -202,7 +199,6 @@ from loushang.harness.plugin_management.current_preview import (
     project_plugin_current_preview,
 )
 from loushang.harness.plugin_management.desired_command import (
-    PluginDesiredCommandRepairError,
     PluginDesiredRepairResultV1,
 )
 from loushang.harness.policy_engine import PolicyEngine
@@ -515,8 +511,14 @@ async def run_cli(
             client_error=CodingPluginManagementReadSdkError,
             render_blocked_discovery=_render_blocked_local_discovery,
             discover=_run_coding_local_discovery_cli,
-            explain=_run_coding_plugin_operation_explanation_cli,
-            repair=_run_coding_plugin_desired_repair_cli,
+            options_match=lambda parsed, field: cli_options_match_defaults(
+                parsed, parse_args([]), "cwd", field
+            ),
+            explanation_error=CodingPluginOperationExplanationError,
+            repair=_repair_coding_plugin_desired_cli,
+            repair_value_error_codes=(
+                "coding_product_not_fenced", "coding_management_workspace_changed",
+            ),
             preview=_run_coding_current_preview_cli,
         )
     no_options: dict[str, object] = {}
@@ -918,84 +920,17 @@ def _run_coding_current_preview_cli(
     return 0
 
 
-def _run_coding_plugin_operation_explanation_cli(
-    args: CliArgs,
-    *,
-    client: CodingPluginManagementReadClientV1,
-    stdout: TextIO,
-    stderr: TextIO,
-) -> int:
-    if not cli_options_match_defaults(args, parse_args([]), "cwd", "explain_plugin_operation"):
-        stderr.write("Error: plugin_explanation_operation_conflict\n")
-        return 2
-    operation_id = args.explain_plugin_operation
-    if operation_id is None or not operation_id or operation_id != operation_id.strip():
-        stderr.write("Error: plugin_explanation_invalid_operation\n")
-        return 2
-    try:
-        document = client.explain_operation(
-            operation_id, correlation_id="cli:explain-plugin-operation"
-        )
-    except (CodingPluginManagementReadSdkError, CodingPluginOperationExplanationError) as error:
-        stderr.write(f"Error: {error.code}\n")
-        return 1
-    except Exception:
-        stderr.write("Error: plugin_explanation_unavailable\n")
-        return 1
-    stdout.write(format_plugin_operation_explanation(document))
-    return 0
-
-
-def _run_coding_plugin_desired_repair_cli(
-    args: CliArgs,
-    *,
+def _repair_coding_plugin_desired_cli(
     project_root: Path,
+    operation_id: str,
     workspace_guard: Callable[[], None],
-    stdout: TextIO,
-    stderr: TextIO,
-) -> int:
-    if not cli_options_match_defaults(
-        args, parse_args([]), "cwd", "repair_plugin_desired_operation"
-    ):
-        stderr.write("Error: plugin_repair_operation_conflict\n")
-        return 2
-    operation_id = args.repair_plugin_desired_operation
-    if operation_id is None or not operation_id or operation_id != operation_id.strip():
-        stderr.write("Error: plugin_repair_invalid_operation\n")
-        return 2
-
-    def repair() -> CliPhaseResult[PluginDesiredRepairResultV1]:
-        layout = resolve_coding_plugin_lifecycle_state_layout(project_root)
-        return CliPhaseResult.continue_with(
-            repair_coding_fenced_cli_desired_operation(
-                layout,
-                operation_id,
-                workspace=project_root,
-                workspace_guard=workspace_guard,
-                correlation_id="cli:repair-plugin-desired-operation",
-            )
-        )
-
-    outcome = run_guarded_cli_operation(
-        repair,
+) -> PluginDesiredRepairResultV1:
+    return repair_coding_fenced_cli_desired_operation(
+        resolve_coding_plugin_lifecycle_state_layout(project_root),
+        operation_id,
+        workspace=project_root,
         workspace_guard=workspace_guard,
-        stderr=stderr,
-        coded_errors=(CodingPluginManagementReadSdkError, PluginDesiredCommandRepairError),
-        unavailable_code="plugin_repair_unavailable",
-        value_error_codes=("coding_product_not_fenced", "coding_management_workspace_changed"),
-    )
-    if outcome.exit_code is not None:
-        return outcome.exit_code
-    result = outcome.value
-    assert result is not None
-    stdout.write(json.dumps(result.to_dict(), sort_keys=True) + "\n")
-    if result.result is None:
-        return 1
-    operation_result = result.result.operation.result
-    return (
-        0
-        if operation_result is not None and operation_result.disposition == "succeeded"
-        else 1
+        correlation_id="cli:repair-plugin-desired-operation",
     )
 
 

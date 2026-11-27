@@ -50,6 +50,7 @@ from loushang.coding.plugin_manager.preview import (
     bind_coding_current_preview_query,
 )
 from loushang.coding.plugin_manager.read_sdk import (
+    CodingPluginManagementReadClientV1,
     open_coding_plugin_management_read_client,
 )
 from loushang.harness.cli.plugin_listing import list_plugin_records
@@ -231,36 +232,34 @@ def test_management_read_binding_does_not_create_absent_workspace_state(
 
 
 @pytest.mark.parametrize(
-    ("argv", "entrypoint"),
+    "argv",
     (
-        (("--preview-current-plugins",), "_run_coding_current_preview_cli"),
-        (
-            ("--explain-plugin-operation", "test:operation"),
-            "_run_coding_plugin_operation_explanation_cli",
-        ),
-        (
-            ("--repair-plugin-desired-operation", "test:operation"),
-            "_run_coding_plugin_desired_repair_cli",
-        ),
+        ("--preview-current-plugins",),
+        ("--explain-plugin-operation", "test:operation"),
+        ("--repair-plugin-desired-operation", "test:operation"),
     ),
 )
 def test_cli_product_operation_refuses_replaced_original_workspace(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     argv: tuple[str, ...],
-    entrypoint: str,
 ) -> None:
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
     workspace = tmp_path / "workspace"
     workspace.mkdir()
-    original = getattr(application_module, entrypoint)
+    original = application_module.open_coding_plugin_management_read_client
 
-    def replace_before_operation(*args: object, **kwargs: object) -> int:
+    def replace_after_binding(
+        path: str | Path, *, expected_workspace_identity: tuple[int, int] | None = None,
+    ) -> CodingPluginManagementReadClientV1:
+        client = original(path, expected_workspace_identity=expected_workspace_identity)
         workspace.rename(tmp_path / "retired")
         workspace.mkdir()
-        return original(*args, **kwargs)
+        return client
 
-    monkeypatch.setattr(application_module, entrypoint, replace_before_operation)
+    monkeypatch.setattr(
+        application_module, "open_coding_plugin_management_read_client", replace_after_binding
+    )
     stdout = StringIO()
     stderr = StringIO()
     assert (

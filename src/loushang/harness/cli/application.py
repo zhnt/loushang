@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import json
+import sys
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager, redirect_stderr
 from dataclasses import dataclass, replace
 from io import StringIO
 from pathlib import Path
-from typing import Generic, TextIO, TypeAlias, TypeVar, cast
+from typing import Generic, Protocol, TextIO, TypeAlias, TypeVar, cast
 
 from loushang.foundation._owned_tasks import _join_failure_first
 from loushang.harness.cli.agent_args import (
@@ -29,6 +31,7 @@ from loushang.harness.cli.launch import (
     cli_output_guard_enabled,
     cli_static_error,
 )
+from loushang.harness.cli.plugin_explanation import format_plugin_operation_explanation
 from loushang.harness.cli.plugin_management import PluginManagementCliBinding
 from loushang.harness.cli.resource_toggles import (
     agent_resource_toggle_request,
@@ -39,11 +42,16 @@ from loushang.harness.cli.session_resolution import (
     resolve_agent_cli_session,
 )
 from loushang.harness.host.product_host import ProductHostLifecycle
+from loushang.harness.plugin_management.desired_command import (
+    PluginDesiredCommandRepairError,
+    PluginDesiredRepairResultV1,
+)
 from loushang.harness.tools.workspace import (
     ToolPolicyEvaluator,
     WorkspaceToolRuntimeSettings,
     workspace_tool_runtime_settings,
 )
+from loushang.harness.workspace.paths import resolve_workspace_directory_identity
 
 ArgsT = TypeVar("ArgsT")
 StateT = TypeVar("StateT")
@@ -117,6 +125,126 @@ def run_guarded_cli_operation(
                     code = message
         stderr.write(f"Error: {code}\n")
         return CliPhaseResult.exit(1)
+
+
+class _StandalonePluginArgs(Protocol):
+    @property
+    def cwd(self) -> str | None: ...
+    @property
+    def discover_local_plugins(self) -> bool: ...
+    @property
+    def explain_plugin_operation(self) -> str | None: ...
+    @property
+    def repair_plugin_desired_operation(self) -> str | None: ...
+
+
+class _PluginWorkspaceClient(Protocol):
+    def assert_workspace_current(self) -> None: ...
+
+    def explain_operation(
+        self, operation_id: str, *, correlation_id: str,
+    ) -> dict[str, object]: ...
+
+
+_PluginArgsT = TypeVar("_PluginArgsT", bound=_StandalonePluginArgs)
+_PluginClientT = TypeVar("_PluginClientT", bound=_PluginWorkspaceClient)
+
+
+def run_standalone_plugin_management(
+    args: _PluginArgsT,
+    *,
+    cwd: str | Path | None,
+    stdout: TextIO | None,
+    stderr: TextIO,
+    open_client: Callable[..., _PluginClientT],
+    workspace_unavailable: str,
+    client_error: type[Exception],
+    render_blocked_discovery: Callable[[_PluginArgsT, str], str],
+    discover: Callable[..., int],
+    options_match: Callable[[_PluginArgsT, str], bool],
+    explanation_error: type[Exception],
+    repair: Callable[[Path, str, Callable[[], None]], PluginDesiredRepairResultV1],
+    repair_value_error_codes: tuple[str, ...],
+    preview: Callable[..., int],
+) -> int:
+    """Resolve and bind the original workspace before dispatching an operator command."""
+    try:
+        root, identity = resolve_workspace_directory_identity(
+            cwd or args.cwd or Path.cwd(),
+            unavailable=lambda: ValueError(workspace_unavailable),
+        )
+        client = open_client(root, expected_workspace_identity=identity)
+    except (OSError, RuntimeError, ValueError) as error:
+        if isinstance(error, client_error):
+            code = getattr(error, "code")
+        elif args.discover_local_plugins:
+            code = "local_discovery_workspace_unavailable"
+        elif args.repair_plugin_desired_operation is not None:
+            code = "plugin_repair_workspace_unavailable"
+        elif args.explain_plugin_operation is not None:
+            code = "plugin_explanation_workspace_unavailable"
+        else:
+            code = "plugin_preview_workspace_unavailable"
+        if args.discover_local_plugins:
+            (stdout or sys.stdout).write(render_blocked_discovery(args, code))
+        else:
+            stderr.write(f"Error: {code}\n")
+        return 1
+
+    output = stdout or sys.stdout
+    repair_id = args.repair_plugin_desired_operation
+    if repair_id is None and args.discover_local_plugins:
+        return discover(args, client=client, stdout=output, stderr=stderr)
+    explanation_id = args.explain_plugin_operation
+    if repair_id is None and explanation_id is None:
+        return preview(
+            args, project_root=root, workspace_guard=client.assert_workspace_current,
+            stdout=output, stderr=stderr,
+        )
+
+    repair_requested = repair_id is not None
+    label, field = (
+        ("plugin_repair", "repair_plugin_desired_operation") if repair_requested
+        else ("plugin_explanation", "explain_plugin_operation")
+    )
+    if not options_match(args, field):
+        stderr.write(f"Error: {label}_operation_conflict\n")
+        return 2
+    operation_id = repair_id if repair_requested else explanation_id
+    if not operation_id or operation_id != operation_id.strip():
+        stderr.write(f"Error: {label}_invalid_operation\n")
+        return 2
+
+    if not repair_requested:
+        try:
+            document = client.explain_operation(
+                operation_id, correlation_id="cli:explain-plugin-operation"
+            )
+        except (client_error, explanation_error) as error:
+            stderr.write(f"Error: {getattr(error, 'code')}\n")
+            return 1
+        except Exception:
+            stderr.write("Error: plugin_explanation_unavailable\n")
+            return 1
+        output.write(format_plugin_operation_explanation(document))
+        return 0
+
+    guard = client.assert_workspace_current
+    repair_result = run_guarded_cli_operation(
+        lambda: CliPhaseResult.continue_with(repair(root, operation_id, guard)),
+        workspace_guard=guard,
+        stderr=stderr,
+        coded_errors=(client_error, PluginDesiredCommandRepairError),
+        unavailable_code="plugin_repair_unavailable",
+        value_error_codes=repair_value_error_codes,
+    )
+    if repair_result.exit_code is not None:
+        return repair_result.exit_code
+    receipt = repair_result.value
+    assert receipt is not None
+    output.write(json.dumps(receipt.to_dict(), sort_keys=True) + "\n")
+    operation = None if receipt.result is None else receipt.result.operation.result
+    return 0 if operation is not None and operation.disposition == "succeeded" else 1
 
 
 @dataclass(frozen=True, slots=True)
