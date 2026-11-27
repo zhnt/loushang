@@ -633,7 +633,13 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 ### Package 的 2,000 行优先目标
 
-当前 188 个 Python 文件共 18,850 行，距上限还需净减 16,850 行。按原清单分组，Worker 110 个文件共 8,606 行，旧版切换 33 个文件共 3,728 行，私有数据 30 个文件共 3,860 行，其余 15 个共 2,656 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+当前 188 个 Python 文件共 18,818 行，距上限还需净减 16,818 行。按原清单分组，Worker 110 个文件共 8,606 行，旧版切换 33 个文件共 3,728 行，私有数据 30 个文件共 3,865 行，其余 15 个共 2,619 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+
+Harness Package Product 的围栏启动流程现在在原生 epoch 打开、管理日志恢复、私有日志绑定和 Session 发布之间统一验证准入。Worker opt-in、删除确认和删除事件日志绑定在同一个持久状态根下。CLI 删除使用同一对私有日志的构造入口，Session 工厂复核这组状态的实际日志路径。Coding 保留批准和备份拓扑策略、历史布局以及同名公开状态和 Session 类型。
+
+相对 `ea5a9f923`，Package 净减 32 行，Coding 净减 34 行至 68,698。Harness 增加 72 行至 409,963。Hosting 和其他生产 Python 分别为 14,577 与 163,178 行，差值均为 0。系统生产 Python 增加 38 行至 656,416，增加来自通用状态装配、路径合同和共享私有日志构造。测试源码持平。84 组父提交对照涵盖恢复顺序、准入失效、失败关闭、旧日志路径和 Session 绑定。
+
+Linux 定向回归通过 63 项，覆盖首次启动、公开状态路径、CLI 删除重放、Worker opt-in、Resume 准入撤销与交接、唯一 Desired State 写入者。受影响的五项公开定义保持签名、状态字段与历史 pickle 查找。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows 与 macOS 待验证。
 
 POSIX 备份、Windows 备份候选和 Package 修复客户端直接复用 Harness Workspace 的路径解析和目录身份捕获。CLI Desired 修复通过 Workspace 记录原目录身份，并保留围栏、首次采集、重复复核和原错误的先后次序。普通和 Worker Session 由原原生 Product 工厂发出工作区凭证，Coding 保留工厂的产品包裹类型和公开凭证类型。
 

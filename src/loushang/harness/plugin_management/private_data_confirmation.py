@@ -32,6 +32,7 @@ from ._private_data_journal import _PrivateDataJournalStorage
 from .records import PluginInstallationKeyV1
 
 PRIVATE_DATA_CONFIRMATION_RECORD_VERSION = 1
+PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME = "private-data-confirmations.jsonl"
 
 
 @dataclass(frozen=True, slots=True)

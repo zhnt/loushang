@@ -35,22 +35,16 @@ from loushang.harness.package_product._application_runtime import (
     capture_fenced_posix_source,
     open_fenced_product_application,
     open_fenced_product_management_state,
-    require_current_product_admission,
 )
 from loushang.harness.package_product._legacy_local_migration import (
     FreshProductInputs,
 )
 from loushang.harness.package_product._legacy_runtime import (
     matches_epoch_layout,
-    open_native_fenced_product_epoch,
 )
 from loushang.harness.package_product._plugin_bootstrap import (
     _PluginBootstrapPolicy,
     adopt_reviewed_product_plugins,
-)
-from loushang.harness.package_product._worker_history_access import (
-    WORKER_OPT_IN_JOURNAL_NAME,
-    bind_product_worker_opt_in_journal,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductHostInputs as PosixLocalWheelProductHostInputs,
@@ -191,11 +185,6 @@ class CodingPackageProductStateOwners:
     private_data_deletion: CodingArchPrivateDataDeletionJournal
 
 
-_require_current_coding_product_admission = partial(
-    require_current_product_admission, label="Coding Product"
-)
-
-
 def _require_runtime_owner(lifecycle: object, epoch_runtime: object) -> None:
     if not isinstance(lifecycle, CodingPluginLifecycleStateLayout):
         raise TypeError("Coding Package lifecycle layout is required")
@@ -224,8 +213,12 @@ def open_coding_package_product_state(
     epoch = resolve_coding_package_epoch_layout(lifecycle)
     if not matches_epoch_layout(epoch_runtime, epoch):
         raise ValueError("Coding Package Product workspace authority changed")
-    management_state = open_fenced_product_management_state(
+    return open_fenced_product_management_state(
         epoch_runtime,
+        scope_id=lifecycle.scope_id,
+        worker_opt_in_journal=CodingWorkerOptInJournal,
+        deletion_journal=CodingArchPrivateDataDeletionJournal,
+        state_type=CodingPackageProductStateOwners,
         validate_topology=partial(
             ensure_coding_product_backup_types,
             scope_id=lifecycle.scope_id,
@@ -236,24 +229,6 @@ def open_coding_package_product_state(
         before_recovery=before_recovery,
         require_current_admission=require_current_admission,
         label="Coding Product",
-    )
-    worker_opt_in = bind_product_worker_opt_in_journal(
-        CodingWorkerOptInJournal,
-        management_state.state_root,
-        scope_id=lifecycle.scope_id,
-        gc_gate=management_state.gc_gate,
-        store_id=epoch_runtime.registry.store_id,
-    )
-    private_data_confirmation = PluginPrivateDataConfirmationJournal(
-        management_state.state_root / "private-data-confirmations.jsonl"
-    )
-    private_data_deletion = CodingArchPrivateDataDeletionJournal(management_state.state_root)
-    epoch_runtime.assert_current()
-    return CodingPackageProductStateOwners(
-        *management_state,
-        worker_opt_in=worker_opt_in,
-        private_data_confirmation=private_data_confirmation,
-        private_data_deletion=private_data_deletion,
     )
 
 
@@ -453,7 +428,7 @@ def open_coding_fenced_product_application_owner(
         raise RuntimeError("Coding Windows Product Session route is not yet admitted")
     epoch = resolve_coding_package_epoch_layout(lifecycle)
     return open_fenced_product_application(
-        open_epoch=lambda: open_native_fenced_product_epoch(**epoch.fenced_runtime_open_kwargs()),
+        epoch,
         open_state=partial(
             open_coding_package_product_state, lifecycle,
             require_current_admission=require_current_admission,
@@ -464,7 +439,7 @@ def open_coding_fenced_product_application_owner(
             runtime_protocol_epoch=runtime_protocol_epoch, worker_candidates=worker_candidates,
         ),
         bind_application=CodingFencedProductApplicationOwner,
-        check_admission=partial(_require_current_coding_product_admission, require_current_admission),
+        require_current_admission=require_current_admission,
         product_label="Coding",
     )
 
@@ -706,19 +681,11 @@ def _open_coding_product_runtime(
         raise TypeError("Coding Package Product state owners are required")
     session_owner = bind_fenced_product_session_owner(
         epoch_runtime,
+        state=state,
         workspace=workspace,
-        state_root=state.state_root,
         scope_id=lifecycle.scope_id,
         workspace_scope=lambda path: _workspace_scope_id(lifecycle.historical_origin or path),
         resolve_epoch=partial(resolve_coding_package_epoch_layout, lifecycle),
-        additional_state_paths=(
-            (journal.path, name)
-            for journal, name in (
-                (state.worker_opt_in, WORKER_OPT_IN_JOURNAL_NAME),
-                (state.private_data_confirmation, "private-data-confirmations.jsonl"),
-                (state.private_data_deletion, "private-data-deletions.jsonl"),
-            )
-        ),
         compose_sources=partial(
             _compose_coding_product_source_policy,
             lifecycle,
@@ -728,10 +695,6 @@ def _open_coding_product_runtime(
         ),
         identity_prefix="coding-product",
         product_label="Coding",
-        management=state.management,
-        desired_state=state.desired_state,
-        gc_bindings=state.gc_bindings,
-        gc_gate=state.gc_gate,
         actor_id="product:coding",
         desired_policy_revision="coding-product-desired-policy:1",
         runtime_version=runtime_version,

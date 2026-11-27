@@ -16,6 +16,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management.private_data_confirmation import (
+    PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME,
     PluginPrivateDataConfirmationJournal,
 )
 from loushang.harness.plugin_management.private_data_deletion import (
@@ -23,6 +24,9 @@ from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionPlanV1,
     PluginPrivateDataDeletionReceiptV1,
     require_confirmed_deletion_command,
+)
+from loushang.harness.plugin_management.private_data_deletion_journal import (
+    PRIVATE_DATA_DELETION_JOURNAL_NAME,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
@@ -55,9 +59,9 @@ class CodingArchPrivateDataDeletionOwner:
             not isinstance(self.confirmations, PluginPrivateDataConfirmationJournal)
             or not isinstance(self.journal, CodingArchPrivateDataDeletionJournal)
             or self.confirmations.path
-            != self.product.state_root / "private-data-confirmations.jsonl"
+            != self.product.state_root / PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME
             or self.journal.path
-            != self.product.state_root / "private-data-deletions.jsonl"
+            != self.product.state_root / PRIVATE_DATA_DELETION_JOURNAL_NAME
         ):
             raise ValueError("Coding Arch private-data owners are not bound")
 

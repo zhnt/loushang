@@ -22,7 +22,6 @@ from typing import (
     Self,
     TypedDict,
     TypeVar,
-    Unpack,
     cast,
 )
 
@@ -61,6 +60,13 @@ from loushang.harness.plugin_management.package_gc_reservation import (
 from loushang.harness.plugin_management.package_operation_explanation import (
     PackageOperationExplanationProjector,
     PackageOperationExplanationV1,
+)
+from loushang.harness.plugin_management.private_data_confirmation import (
+    PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME,
+)
+from loushang.harness.plugin_management.private_data_deletion_journal import (
+    PRIVATE_DATA_DELETION_JOURNAL_NAME,
+    bind_private_data_journals,
 )
 from loushang.harness.plugin_management.service import PluginManagementService
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
@@ -110,6 +116,10 @@ from ._local_source_catalog import (
     _LegacyLocalSourceCatalog,
     _PosixWorkerSourceCatalog,
     _WindowsWorkerSourceCatalog,
+)
+from ._worker_history_access import (
+    WORKER_OPT_IN_JOURNAL_NAME,
+    bind_product_worker_opt_in_journal,
 )
 from .product_local_wheel_runtime import (
     READ_ONLY_PRODUCT_JOURNAL_POLICY,
@@ -457,14 +467,6 @@ class _ManagementDataSourceProjection:
         )
 
 
-class FencedProductManagementState(NamedTuple):
-    state_root: Path
-    gc_gate: PluginPackageGcReservationJournal
-    desired_state: PluginDesiredStateLedger
-    management: PluginManagementService
-    gc_bindings: PluginPackageGcBindingJournal
-
-
 class _ValidateProductTopology(Protocol):
     def __call__(self, *, state_root: Path, gc_gate: PluginPackageGcReservationJournal) -> None: ...
 
@@ -472,12 +474,16 @@ class _ValidateProductTopology(Protocol):
 def open_fenced_product_management_state(
     epoch: _FencedRuntime,
     *,
+    scope_id: str,
+    worker_opt_in_journal: Callable[..., object],
+    deletion_journal: Callable[[Path], object],
+    state_type: Callable[..., _ApplicationStateT],
     validate_topology: _ValidateProductTopology,
     before_recovery: Callable[[], None] | None,
     require_current_admission: Callable[[], None] | None,
     label: str,
-) -> FencedProductManagementState:
-    """Establish private state and verify its topology before management replay."""
+) -> _ApplicationStateT:
+    """Recover fenced management state and bind its private Product journals."""
     require_current_product_admission(require_current_admission, label=label)
     if before_recovery is not None:
         before_recovery()
@@ -501,12 +507,22 @@ def open_fenced_product_management_state(
         before_replay=before_recovery,
         require_current_admission=require_current_admission,
     )
-    return FencedProductManagementState(
+    gc_bindings = PluginPackageGcBindingJournal(state_root / _GC_BINDINGS_NAME)
+    opt_in = bind_product_worker_opt_in_journal(
+        worker_opt_in_journal, state_root, scope_id=scope_id, gc_gate=gate,
+        store_id=epoch.registry.store_id,
+    )
+    confirmation, deletion = bind_private_data_journals(state_root, deletion_journal)
+    epoch.assert_current()
+    return state_type(
         state_root,
         gate,
         desired,
         management,
-        PluginPackageGcBindingJournal(state_root / _GC_BINDINGS_NAME),
+        gc_bindings,
+        worker_opt_in=opt_in,
+        private_data_confirmation=confirmation,
+        private_data_deletion=deletion,
     )
 
 
@@ -894,6 +910,11 @@ def product_management_paths_match(
     )
 
 
+class _JournalPath(Protocol):
+    @property
+    def path(self) -> Path: ...
+
+
 class _SessionOwnerFields(TypedDict):
     workspace: Path
     management: PluginManagementService
@@ -904,6 +925,25 @@ class _SessionOwnerFields(TypedDict):
     desired_policy_revision: str
     runtime_version: str
     runtime_protocol_epoch: int
+
+
+class _FencedSessionState(Protocol):
+    @property
+    def state_root(self) -> Path: ...
+    @property
+    def management(self) -> PluginManagementService: ...
+    @property
+    def desired_state(self) -> PluginDesiredStateLedger: ...
+    @property
+    def gc_bindings(self) -> PluginPackageGcBindingJournal: ...
+    @property
+    def gc_gate(self) -> PluginPackageGcReservationJournal: ...
+    @property
+    def worker_opt_in(self) -> _JournalPath: ...
+    @property
+    def private_data_confirmation(self) -> _JournalPath: ...
+    @property
+    def private_data_deletion(self) -> _JournalPath: ...
 
 
 @contextmanager
@@ -950,23 +990,37 @@ def open_fenced_product_manifest_reader(
 def bind_fenced_product_session_owner(
     epoch_runtime: _FencedRuntime,
     *,
-    state_root: Path,
+    state: _FencedSessionState,
+    workspace: Path,
+    runtime_version: str,
+    runtime_protocol_epoch: int,
+    actor_id: str,
+    desired_policy_revision: str,
     scope_id: str,
     workspace_scope: Callable[[Path], str],
     resolve_epoch: Callable[[], LegacyProductEpochLayout],
-    additional_state_paths: Iterable[tuple[Path, str]],
     compose_sources: Callable[
         [FencedSourceCatalogRoots],
         tuple[PackageProductLocalWheelPolicy, PosixLocalWheelProductHostInputs],
     ],
     identity_prefix: str,
     product_label: str,
-    **fields: Unpack[_SessionOwnerFields],
 ) -> _ProductSessionOwner:
     """Validate one fenced workspace before publishing and binding its Sources."""
     label = f"{product_label} Product"
     package_label = f"{product_label} Package Product"
-    workspace = fields["workspace"]
+    state_root = state.state_root
+    journals = (
+        (state.worker_opt_in, WORKER_OPT_IN_JOURNAL_NAME),
+        (state.private_data_confirmation, PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME),
+        (state.private_data_deletion, PRIVATE_DATA_DELETION_JOURNAL_NAME),
+    )
+    fields = _SessionOwnerFields(
+        workspace=workspace, management=state.management, desired_state=state.desired_state,
+        gc_bindings=state.gc_bindings, gc_gate=state.gc_gate, actor_id=actor_id,
+        desired_policy_revision=desired_policy_revision, runtime_version=runtime_version,
+        runtime_protocol_epoch=runtime_protocol_epoch,
+    )
     if (
         not isinstance(workspace, Path)
         or not workspace.is_absolute()
@@ -976,11 +1030,9 @@ def bind_fenced_product_session_owner(
         raise ValueError(f"{label} workspace is not canonical")
     if workspace_scope(workspace) != scope_id:
         raise ValueError(f"{label} workspace scope changed")
-    runtime_version = fields["runtime_version"]
     if not isinstance(runtime_version, str) or not runtime_version:
         raise ValueError(f"{label} runtime version is required")
-    protocol_epoch = fields["runtime_protocol_epoch"]
-    if type(protocol_epoch) is not int or protocol_epoch < 1:
+    if type(runtime_protocol_epoch) is not int or runtime_protocol_epoch < 1:
         raise ValueError(f"{label} runtime protocol epoch is invalid")
     epoch = resolve_epoch()
     if not matches_epoch_layout(epoch_runtime, epoch):
@@ -995,7 +1047,7 @@ def bind_fenced_product_session_owner(
             management=fields["management"],
             gc_bindings=fields["gc_bindings"],
         )
-        or any(path != current_root / name for path, name in additional_state_paths)
+        or any(journal.path != current_root / name for journal, name in journals)
     ):
         raise ValueError(f"{package_label} state authority changed")
     roots = fenced_source_catalog_roots(
@@ -1318,22 +1370,23 @@ def handoff_product_open(owner: _Closeable, *, cleanup_note: str) -> Iterator[No
 
 
 def open_fenced_product_application(
+    layout: LegacyProductEpochLayout,
     *,
-    open_epoch: Callable[[], _FencedRuntime],
     open_state: Callable[[_FencedRuntime], _ApplicationStateT],
     bind_runtime: Callable[[_FencedRuntime, _ApplicationStateT], _ApplicationRuntimeT],
     bind_application: Callable[[_FencedRuntime, _ApplicationRuntimeT], _ApplicationT],
-    check_admission: Callable[[], None],
+    require_current_admission: Callable[[], None] | None,
     product_label: str,
 ) -> _ApplicationT:
     """Admit an epoch and publish its application only after runtime binding."""
-    check_admission()
-    epoch = open_epoch()
+    label = f"{product_label} Product"
+    require_current_product_admission(require_current_admission, label=label)
+    epoch = open_native_fenced_product_epoch(**layout.fenced_runtime_open_kwargs())
     with handoff_product_open(
-        epoch, cleanup_note=f"{product_label} Product epoch cleanup also failed"
+        epoch, cleanup_note=f"{label} epoch cleanup also failed"
     ):
         state = open_state(epoch)
-        check_admission()
+        require_current_product_admission(require_current_admission, label=label)
         return bind_application(epoch, bind_runtime(epoch, state))
 
 

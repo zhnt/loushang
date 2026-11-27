@@ -65,11 +65,11 @@ from loushang.harness.package_product._private_data_custody import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
-from loushang.harness.plugin_management.private_data_confirmation import (
-    PluginPrivateDataConfirmationJournal,
-)
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionCoordinator,
+)
+from loushang.harness.plugin_management.private_data_deletion_journal import (
+    bind_private_data_journals,
 )
 
 _POLICY_REVISION = "coding-arch-private-data-cli:1"
@@ -231,12 +231,10 @@ def _run_deletion(
     args: argparse.Namespace,
 ) -> dict[str, object]:
     product.assert_root_gc_authority_current()
-    confirmations = PluginPrivateDataConfirmationJournal(
-        product.state_root / "private-data-confirmations.jsonl"
+    confirmations, deletion = bind_private_data_journals(
+        product.state_root, CodingArchPrivateDataDeletionJournal,
     )
-    domain_owner = CodingArchPrivateDataDeletionOwner(
-        layout, product, confirmations, CodingArchPrivateDataDeletionJournal(product.state_root)
-    )
+    domain_owner = CodingArchPrivateDataDeletionOwner(layout, product, confirmations, deletion)
     coordinator = PluginPrivateDataDeletionCoordinator(
         domain_owner, confirmation_authority=confirmations
     )

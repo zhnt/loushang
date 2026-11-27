@@ -19,6 +19,9 @@ from loushang.harness.plugin_management.private_data_deletion import (
     confirmed_deletion_digest,
 )
 from loushang.harness.plugin_management.private_data_deletion_journal import (
+    PRIVATE_DATA_DELETION_JOURNAL_NAME as _JOURNAL_NAME,
+)
+from loushang.harness.plugin_management.private_data_deletion_journal import (
     PrivateDataDeletionJournal,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
@@ -31,8 +34,6 @@ from .private_data_deletion_preview import (
     CodingArchPrivateDataTargetSnapshotV1,
     _capture_target_snapshot,
 )
-
-_JOURNAL_NAME = "private-data-deletions.jsonl"
 
 
 @dataclass(frozen=True, slots=True)

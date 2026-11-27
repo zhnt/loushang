@@ -20,6 +20,10 @@ from loushang.harness.resources.packages._private_tree_posix import PrivatePosix
 
 from ._private_data_journal import _PrivateDataJournalStorage
 from .ledger import PluginDesiredStateSnapshotV1
+from .private_data_confirmation import (
+    PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME,
+    PluginPrivateDataConfirmationJournal,
+)
 from .private_data_deletion import (
     PluginPrivateDataConfirmationAuthorityPort,
     PluginPrivateDataDeletionConfirmationV1,
@@ -34,6 +38,20 @@ from .private_data_deletion import (
     remove_started_private_tree,
 )
 from .records import PluginInstallationKeyV1
+
+PRIVATE_DATA_DELETION_JOURNAL_NAME = "private-data-deletions.jsonl"
+_DeletionJournalT = TypeVar("_DeletionJournalT")
+
+
+def bind_private_data_journals(
+    state_root: Path, deletion_journal: Callable[[Path], _DeletionJournalT],
+) -> tuple[PluginPrivateDataConfirmationJournal, _DeletionJournalT]:
+    """Bind the confirmation and deletion histories to the same Product state root."""
+    return (
+        PluginPrivateDataConfirmationJournal(state_root / PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME),
+        deletion_journal(state_root),
+    )
+
 
 _TargetT = TypeVar("_TargetT", bound=PrivateDataDeletionTarget)
 _EventT = TypeVar(
