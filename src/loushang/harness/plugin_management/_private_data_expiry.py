@@ -6,7 +6,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Protocol, Self, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    ClassVar,
+    Generic,
+    Literal,
+    Protocol,
+    Self,
+    TypeVar,
+    cast,
+)
 
 from loushang.harness.journal import (
     JournalLoadPolicy,
@@ -456,7 +465,7 @@ def validate_expiry_history(
 
 
 _AdvanceEventT = TypeVar("_AdvanceEventT", bound=ExpiryHistoryEvent)
-_ConfirmationT = TypeVar("_ConfirmationT")
+_ConfirmationT = TypeVar("_ConfirmationT", bound=PrivateDataBackupExpiryConfirmationWire)
 _ArchiveT = TypeVar("_ArchiveT")
 _EventT = TypeVar("_EventT", bound=ExpiryHistoryEvent)
 
@@ -472,9 +481,15 @@ class ExpiryJournalTransitions(Generic[_AdvanceEventT]):
     def _event_factory(self) -> Callable[..., _AdvanceEventT]:
         raise NotImplementedError
 
-    @property
-    def _receipt_factory(self) -> Callable[..., object]:
-        raise NotImplementedError
+    def _wire_event(self) -> type[PrivateDataBackupExpiryEventWire]:
+        return cast(type[PrivateDataBackupExpiryEventWire], self._event_factory)
+
+    def _new_confirmation(
+        self, plan: ExpiryPlan, *, actor_id: str, policy_revision: str
+    ) -> PrivateDataBackupExpiryConfirmationWire:
+        return self._wire_event()._confirmation_type.create(
+            plan, actor_id=actor_id, policy_revision=policy_revision
+        )
 
     def _scan(self) -> tuple[tuple[_AdvanceEventT, ...], int | None]:
         raise NotImplementedError
@@ -559,7 +574,9 @@ class ExpiryJournalTransitions(Generic[_AdvanceEventT]):
             confirmation=prior.confirmation,
             archive=prior.archive,
             receipt=(
-                self._receipt_factory(prior.plan, prior.confirmation)
+                self._wire_event()._receipt_type.create(
+                    prior.plan, cast(PrivateDataBackupExpiryConfirmationWire, prior.confirmation)
+                )
                 if phase == "completed"
                 else None
             ),
@@ -594,8 +611,9 @@ class PrivateDataExpiryJournal(
         actor_id: str,
         policy_revision: str,
     ) -> _ConfirmationT:
-        confirmation = self._confirmation_factory(
-            plan, actor_id=actor_id, policy_revision=policy_revision
+        confirmation = cast(
+            _ConfirmationT,
+            self._new_confirmation(plan, actor_id=actor_id, policy_revision=policy_revision),
         )
         with self._write_lock():
             self._record_confirmation(plan, confirmation)
@@ -629,10 +647,6 @@ class PrivateDataExpiryJournal(
         )
         validate_expiry_history(events, label=self._label)
         return events
-
-    @property
-    def _confirmation_factory(self) -> Callable[..., _ConfirmationT]:
-        raise NotImplementedError
 
     @property
     def _max_records(self) -> int:

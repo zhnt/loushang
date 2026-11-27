@@ -6,7 +6,6 @@ the exact reviewed plan, original archive tree, rename checkpoint, and receipt.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -70,21 +69,14 @@ class CodingArchPrivateDataBackupExpiryJournal(
 
     _label = "Coding Arch"
 
+    _event_wire_type = CodingArchPrivateDataBackupExpiryEventV1
+
+    def _wire_event(self) -> type[CodingArchPrivateDataBackupExpiryEventV1]:
+        return self._event_wire_type
+
     @property
     def _event_factory(self) -> type[CodingArchPrivateDataBackupExpiryEventV1]:
         return CodingArchPrivateDataBackupExpiryEventV1
-
-    @property
-    def _confirmation_factory(
-        self,
-    ) -> Callable[..., CodingArchPrivateDataBackupExpiryConfirmationV1]:
-        return CodingArchPrivateDataBackupExpiryConfirmationV1.create
-
-    @property
-    def _receipt_factory(
-        self,
-    ) -> Callable[..., CodingArchPrivateDataBackupExpiryReceiptV1]:
-        return CodingArchPrivateDataBackupExpiryReceiptV1.create
 
     @property
     def _max_records(self) -> int:

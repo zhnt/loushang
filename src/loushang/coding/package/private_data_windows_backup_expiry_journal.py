@@ -140,10 +140,6 @@ class CodingWindowsArchBackupExpiryTransaction(
     _confirmation_type = CodingArchPrivateDataBackupExpiryConfirmationV1
     _archive_type = CodingWindowsArchBackupArchiveSnapshotV1
     _event_factory = CodingWindowsArchBackupExpiryEventV1
-    _confirmation_factory = staticmethod(
-        CodingArchPrivateDataBackupExpiryConfirmationV1.create
-    )
-    _receipt_factory = staticmethod(CodingArchPrivateDataBackupExpiryReceiptV1.create)
     _event_prefix: ClassVar[str] = _EVENT_PREFIX
     _max_events: ClassVar[int] = _MAX_EVENTS
     _max_event_bytes: ClassVar[int] = _MAX_EVENT_BYTES

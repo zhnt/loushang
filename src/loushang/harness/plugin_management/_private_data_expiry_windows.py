@@ -6,10 +6,9 @@ Journal/receipts and native Archive/Tree IO remain their original authorities.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, ClassVar, Generic, Literal, Protocol, Self, TypeVar
+from typing import Any, ClassVar, Generic, Literal, Protocol, Self, TypeVar, cast
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal.codec import decode_json_record
@@ -43,7 +42,7 @@ from ._private_data_expiry import (
     ExpiryHistoryEvent,
     ExpiryJournalTransitions,
     ExpiryPlan,
-    _ExpiryConfirmation,
+    PrivateDataBackupExpiryConfirmationWire,
     expiry_acceptance_matches,
     matches_expiry_archive,
     plan_verified_backup_expiry,
@@ -71,7 +70,7 @@ class _ExpiryEvent(ExpiryHistoryEvent, Protocol):
 
 _SourceT = TypeVar("_SourceT", bound=PrivateDataDeletionTarget)
 _PlanT = TypeVar("_PlanT", bound=ExpiryPlan)
-_ConfirmationT = TypeVar("_ConfirmationT", bound=_ExpiryConfirmation)
+_ConfirmationT = TypeVar("_ConfirmationT", bound=PrivateDataBackupExpiryConfirmationWire)
 _ArchiveT = TypeVar("_ArchiveT", bound=WindowsPrivateArchiveSnapshotRecord[Any])
 _EventT = TypeVar("_EventT", bound=_ExpiryEvent)
 
@@ -98,8 +97,9 @@ class WindowsPrivateExpiryTransaction(
         if not isinstance(plan, self._plan_type):
             raise ValueError(f"{self._label} backup expiry plan is invalid")
         self._require_current_plan(plan)
-        confirmation = self._confirmation_factory(
-            plan, actor_id=actor_id, policy_revision=policy_revision
+        confirmation = cast(
+            _ConfirmationT,
+            self._new_confirmation(plan, actor_id=actor_id, policy_revision=policy_revision),
         )
         self._record_confirmation(plan, confirmation)
         return confirmation
@@ -345,8 +345,6 @@ class WindowsPrivateExpiryTransaction(
         return self.advance(started, "renamed")
 
     _event_factory: type[_EventT]
-    _confirmation_factory: Callable[..., _ConfirmationT]
-    _receipt_factory: Callable[..., object]
     restore: WindowsPrivateRestoreTransaction[Any, Any, Any, _SourceT, Any]
 
     @property

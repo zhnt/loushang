@@ -254,31 +254,46 @@ class _ExpiryRetentionEvent(Protocol):
 _EventT = TypeVar("_EventT", bound=_ExpiryRetentionEvent)
 
 
-def _retention_status(
+def _observe_retention(
     key: PluginInstallationKeyV1,
-    latest: _ExpiryRetentionEvent | None,
-    pending: bool,
-    receipts: tuple[PrivateDataBackupReceiptWire, ...],
     *,
+    read_latest: Callable[[], tuple[_EventT | None, bool]],
+    retained_receipts: Callable[
+        [str | None, _EventT | None], tuple[PrivateDataBackupReceiptWire, ...]
+    ],
+    tombstone_name: Callable[[_EventT], str],
     closed_archive_phases: tuple[str, ...],
     reappeared_error: str,
     receipt_error: str,
-) -> tuple[PluginBackupRetentionStatus, str | None]:
-    if (
-        latest is not None
-        and latest.phase in closed_archive_phases
-        and any(item.backup_id == latest.plan.backup_id for item in receipts)
-    ):
-        raise ValueError(reappeared_error)
-    if pending:
-        return "expiry_pending", None
-    if receipts:
-        return "retained", None
-    if latest is not None and latest.phase == "completed":
-        if latest.receipt is None or latest.plan.installation_key != key:
-            raise ValueError(receipt_error)
-        return "expired", latest.receipt.receipt_id
-    return "unknown", None
+) -> tuple[
+    PluginBackupRetentionStatus, str | None, tuple[PrivateDataBackupReceiptWire, ...], str
+]:
+    try:
+        latest, inspect_archives = read_latest()
+        pending = (
+            latest
+            if latest is not None and latest.phase in {"started", "renamed"}
+            else None
+        )
+        tombstone = tombstone_name(pending) if pending is not None else None
+        receipts = retained_receipts(tombstone, pending) if inspect_archives else ()
+        if (
+            latest is not None
+            and latest.phase in closed_archive_phases
+            and any(item.backup_id == latest.plan.backup_id for item in receipts)
+        ):
+            raise ValueError(reappeared_error)
+        if pending is not None:
+            return "expiry_pending", None, receipts, "verified"
+        if receipts:
+            return "retained", None, receipts, "verified"
+        if latest is not None and latest.phase == "completed":
+            if latest.receipt is None or latest.plan.installation_key != key:
+                raise ValueError(receipt_error)
+            return "expired", latest.receipt.receipt_id, receipts, "verified"
+    except (OSError, ValueError):
+        return "unknown", None, (), "untrusted"
+    return "unknown", None, (), "verified"
 
 
 def read_posix_private_backup_retention(
@@ -293,25 +308,19 @@ def read_posix_private_backup_retention(
     label: str,
 ) -> PluginBackupRetentionSnapshotV1:
     """Project expiry and archive evidence under an already checked Product epoch."""
-    try:
+    def read_latest() -> tuple[_EventT | None, bool]:
         events = read_expiry()
-        latest = events[-1] if events else None
-        pending = latest is not None and latest.phase in {"started", "renamed"}
-        receipts = retained_receipts(
-            tombstone_name(latest) if pending and latest is not None else None
-        )
-        status, receipt_id = _retention_status(
-            key,
-            latest,
-            pending,
-            receipts,
-            closed_archive_phases=("completed",),
-            reappeared_error=f"{label} expired backup reappeared",
-            receipt_error=f"{label} backup expiry receipt changed",
-        )
-        trust = "verified"
-    except (OSError, ValueError):
-        status, receipt_id, receipts, trust = "unknown", None, (), "untrusted"
+        return (events[-1] if events else None), True
+
+    status, receipt_id, receipts, trust = _observe_retention(
+        key,
+        read_latest=read_latest,
+        retained_receipts=lambda tombstone, _: retained_receipts(tombstone),
+        tombstone_name=tombstone_name,
+        closed_archive_phases=("completed",),
+        reappeared_error=f"{label} expired backup reappeared",
+        receipt_error=f"{label} backup expiry receipt changed",
+    )
     epoch.assert_current()
     return _retention_snapshot(
         key, status, receipt_id, revision_prefix + _retention_revision(
@@ -340,61 +349,41 @@ def read_windows_private_backup_retention(
         private_windows_directory,
     )
 
-    status: PluginBackupRetentionStatus = "unknown"
-    expiry_receipt_id: str | None = None
-    trust = "verified"
-    receipts: tuple[PrivateDataBackupReceiptWire, ...] = ()
+    def read_latest() -> tuple[_EventT | None, bool]:
+        state = product.desired_state.snapshot().installation(key)
+        state_identity = inspect_windows_product_private_directory_identity(product.state_root)
+        with (
+            WindowsPrivateDirectoryAcl() as acl,
+            private_windows_directory(product.state_root, acl=acl) as fd,
+        ):
+            if tree_io.directory_identity(fd) != state_identity:
+                raise ValueError(f"{label} expiry state changed")
+            events, staged = read_expiry(product.state_root, fd)
+        current_identity = inspect_windows_product_private_directory_identity(product.state_root)
+        if current_identity != state_identity:
+            raise ValueError(f"{label} expiry state changed")
+        if staged is not None:
+            raise ValueError(f"{label} expiry event needs recovery")
+        latest = events[-1] if events else None
+        if latest is not None and latest.plan.installation_key != key:
+            raise ValueError(f"{label} expiry Installation changed")
+        if latest is not None and state.latest_instance_revision_ref is None:
+            raise ValueError(f"{label} expiry Product history changed")
+        return latest, state.latest_instance_revision_ref is not None
+
     product.assert_private_data_read_authority_current()
     with product.gc_gate.read_guard():
-        try:
-            state = product.desired_state.snapshot().installation(key)
-            state_identity = inspect_windows_product_private_directory_identity(
-                product.state_root
-            )
-            with WindowsPrivateDirectoryAcl() as state_acl:
-                with private_windows_directory(
-                    product.state_root, acl=state_acl
-                ) as fd:
-                    if tree_io.directory_identity(fd) != state_identity:
-                        raise ValueError(f"{label} expiry state changed")
-                    events, staged = read_expiry(product.state_root, fd)
-            if (
-                inspect_windows_product_private_directory_identity(
-                    product.state_root
-                )
-                != state_identity
-            ):
-                raise ValueError(f"{label} expiry state changed")
-            if staged is not None:
-                raise ValueError(f"{label} expiry event needs recovery")
-            latest = events[-1] if events else None
-            if latest is not None and latest.plan.installation_key != key:
-                raise ValueError(f"{label} expiry Installation changed")
-            if latest is not None and state.latest_instance_revision_ref is None:
-                raise ValueError(f"{label} expiry Product history changed")
-            pending = latest is not None and latest.phase in {"started", "renamed"}
-            allowed_tombstone = (
-                tombstone_name(latest) if pending and latest is not None else None
-            )
-            if state.latest_instance_revision_ref is not None:
-                receipts = retained_receipts(
-                    allowed_tombstone,
-                    latest.plan.backup_id if pending and latest is not None else None,
-                )
-            status, expiry_receipt_id = _retention_status(
-                key,
-                latest,
-                pending,
-                receipts,
-                closed_archive_phases=("renamed", "completed"),
-                reappeared_error=f"{label} expired archive reappeared",
-                receipt_error=f"{label} expiry receipt changed",
-            )
-        except (OSError, ValueError):
-            trust = "untrusted"
-            receipts = ()
-            status = "unknown"
-            expiry_receipt_id = None
+        status, expiry_receipt_id, receipts, trust = _observe_retention(
+            key,
+            read_latest=read_latest,
+            retained_receipts=lambda tombstone, pending: retained_receipts(
+                tombstone, pending.plan.backup_id if pending is not None else None
+            ),
+            tombstone_name=tombstone_name,
+            closed_archive_phases=("renamed", "completed"),
+            reappeared_error=f"{label} expired archive reappeared",
+            receipt_error=f"{label} expiry receipt changed",
+        )
         revision = _retention_revision(
             status, expiry_receipt_id, receipts, trust, domain=revision_domain
         )
