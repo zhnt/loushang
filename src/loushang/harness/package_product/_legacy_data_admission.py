@@ -29,6 +29,7 @@ from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
 )
 
 from ._legacy_binding_evidence import (
+    LEGACY_BINDING_LOCK_NAME,
     LegacyLocalBindingEvidence,
 )
 from ._legacy_inventory import (
@@ -45,7 +46,6 @@ from ._legacy_management_evidence import (
 )
 from ._legacy_runtime import _LegacyFirstSnapshot, require_legacy_snapshot_members
 
-_BINDING_LOCK = "package-lock.json"
 _PACKAGE_LOCK_MARKER = "package-lock.json.lock"
 
 
@@ -237,7 +237,7 @@ class LegacyDataSnapshotAdmission:
 
     def _expected(self) -> dict[str, tuple[str, ...]]:
         return {
-            "binding_history": (_BINDING_LOCK,),
+            "binding_history": (LEGACY_BINDING_LOCK_NAME,),
             "source_configuration": (self.source_member,),
             "enablement_state": (),
         }

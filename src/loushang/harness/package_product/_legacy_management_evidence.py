@@ -25,6 +25,7 @@ from loushang.harness.plugin_management.service import (
     inspect_settled_management_capture,
 )
 
+_DESIRED_JOURNAL = "desired-state.jsonl"
 _MANAGEMENT_OPERATIONS = "management-operations.jsonl"
 _INSTANCE_RUNTIME = "instance-runtime.jsonl"
 _RETIREMENT_INTENTS = "retirement-intents.jsonl"
@@ -32,9 +33,9 @@ _RETIREMENT_SETS = "retirement-sets.jsonl"
 LEGACY_DESIRED_CAPTURE_MAX_BYTES = 2 * 1024 * 1024
 LEGACY_MANAGEMENT_CAPTURE_MAX_BYTES = 2 * 1024 * 1024
 
-_SIMPLE_DESIRED_MEMBERS = ("desired-state.jsonl",)
+_SIMPLE_DESIRED_MEMBERS = (_DESIRED_JOURNAL,)
 _SERVICE_DESIRED_MEMBERS = (
-    "desired-state.jsonl",
+    _DESIRED_JOURNAL,
     "desired-state.jsonl.lock",
     _MANAGEMENT_OPERATIONS,
     "management-operations.jsonl.lock",
@@ -108,20 +109,26 @@ def classify_management_members(
     raise error_type(f"{label} management journal shape is unsupported")
 
 
+def read_legacy_desired_journal(
+    read_member: Callable[..., bytes | None], *, bounded: bool = True,
+) -> bytes | None:
+    limit = {"maximum_bytes": LEGACY_DESIRED_CAPTURE_MAX_BYTES} if bounded else {}
+    return read_member(domain="desired_state", member_name=_DESIRED_JOURNAL, **limit)
+
+
 def decode_legacy_desired_evidence(
     raw: bytes,
     *,
     path: Path,
     product_id: str,
     scope_id: str,
-    maximum_bytes: int,
     error_type: type[ValueError],
     label: str,
 ) -> tuple[
     PluginDesiredStateSnapshotV1, str, tuple[PluginDesiredStateJournalTransition, ...]
 ]:
     """Decode complete committed history and check its Installation scope."""
-    if not isinstance(raw, bytes) or len(raw) > maximum_bytes:
+    if not isinstance(raw, bytes) or len(raw) > LEGACY_DESIRED_CAPTURE_MAX_BYTES:
         raise error_type(f"{label} desired journal exceeds budget")
     reject_duplicate_keys = _unique_json_object_hook(
         lambda: f"{label} desired state has duplicate JSON keys",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from hashlib import sha256
 from typing import NamedTuple
 
@@ -15,6 +16,7 @@ from loushang.harness.resources.plugins.dependencies import PluginDependencyClos
 from loushang.harness.resources.plugins.types import PluginSourceBinding
 
 LEGACY_BINDING_CAPTURE_MAX_BYTES = 2 * 1024 * 1024
+LEGACY_BINDING_LOCK_NAME = "package-lock.json"
 
 _TOP_LEVEL_KEYS = frozenset(
     {"version", "trustedSources", "packages", "pluginBindings", "pluginBindingHeads"}
@@ -43,8 +45,15 @@ class LegacyLocalBindingEvidence(NamedTuple):
     lockfile_digest: str
 
 
+def read_legacy_binding_lock(
+    read_member: Callable[..., bytes | None], *, bounded: bool = True,
+) -> bytes | None:
+    limit = {"maximum_bytes": LEGACY_BINDING_CAPTURE_MAX_BYTES} if bounded else {}
+    return read_member(domain="binding_history", member_name=LEGACY_BINDING_LOCK_NAME, **limit)
+
+
 def decode_legacy_local_binding_heads(
-    raw: bytes, *, maximum_bytes: int, error_type: type[ValueError], label: str
+    raw: bytes, *, error_type: type[ValueError], label: str
 ) -> tuple[LegacyLocalBindingEvidence, ...]:
     """Accept exact v4 local heads; old Store bytes grant no Source authority.
 
@@ -53,7 +62,7 @@ def decode_legacy_local_binding_heads(
     operator decision, and Product transaction before adoption.
     """
 
-    if not isinstance(raw, bytes) or not raw or len(raw) > maximum_bytes:
+    if not isinstance(raw, bytes) or not raw or len(raw) > LEGACY_BINDING_CAPTURE_MAX_BYTES:
         raise error_type(f"{label} Package lock exceeds budget")
     try:
         document = json.loads(

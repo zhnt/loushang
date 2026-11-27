@@ -6,8 +6,8 @@ from dataclasses import dataclass
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_binding_evidence import (
-    LEGACY_BINDING_CAPTURE_MAX_BYTES,
     decode_legacy_local_binding_heads,
+    read_legacy_binding_lock,
 )
 from loushang.harness.resources.plugins.dependencies import PluginDependencyClosureLock
 
@@ -15,8 +15,6 @@ from .legacy_snapshot_member import (
     CodingFencedEpochRuntime,
     _snapshot_reader,
 )
-
-_MAX_LOCK_BYTES = LEGACY_BINDING_CAPTURE_MAX_BYTES
 
 
 class CodingLegacyLockError(ValueError):
@@ -40,12 +38,9 @@ def read_coding_legacy_local_binding_heads(
 ) -> tuple[CodingLegacyLocalBindingEvidenceV1, ...]:
     """Project only exact first-fence snapshot binding heads for later review."""
 
-    raw = _snapshot_reader(lifecycle, epoch_runtime).read_required_member(
-        domain="binding_history",
-        member_name="package-lock.json",
-        maximum_bytes=_MAX_LOCK_BYTES,
-        missing=lambda: CodingLegacyLockError("Coding legacy Package binding lock is missing"),
-    )
+    raw = read_legacy_binding_lock(_snapshot_reader(lifecycle, epoch_runtime).read_member)
+    if raw is None:
+        raise CodingLegacyLockError("Coding legacy Package binding lock is missing")
     return parse_coding_legacy_local_binding_heads(raw)
 
 
@@ -63,7 +58,6 @@ def parse_coding_legacy_local_binding_heads(
         CodingLegacyLocalBindingEvidenceV1(*evidence)
         for evidence in decode_legacy_local_binding_heads(
             raw,
-            maximum_bytes=_MAX_LOCK_BYTES,
             error_type=CodingLegacyLockError,
             label="Coding legacy",
         )
