@@ -29,8 +29,8 @@ from loushang.harness.resources.packages._private_tree_posix import (
 )
 
 from .installation_private_data import (
+    _ROOTS,
     _bind_posix_arch_private_data,
-    _posix_arch_private_data_fence,
     coding_arch_installation_private_data_root,
 )
 
@@ -88,7 +88,7 @@ class CodingArchPrivateDataDeletionPreview:
             )
 
     def _offline(self) -> AbstractContextManager[None]:
-        return _posix_arch_private_data_fence(self.product)
+        return _ROOTS.hold_bound_posix_product(self.product)
 
 
 def _capture_target_snapshot(

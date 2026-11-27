@@ -188,7 +188,10 @@ def observe(name, base, patch):
     parent_id = (3, 4)
     first_id = (5, 6)
     root_id = (7, 8)
-    patch.setattr(code, "coding_arch_installation_private_data_root", lambda *_: root)
+    if hasattr(getattr(code, "_ROOTS", None), "inspect_windows_installation_root"):
+        patch.setattr(type(code._ROOTS), "installation_root", lambda *_: root)
+    else:
+        patch.setattr(code, "coding_arch_installation_private_data_root", lambda *_: root)
     patch.setattr(
         code,
         "resolve_coding_package_epoch_layout",

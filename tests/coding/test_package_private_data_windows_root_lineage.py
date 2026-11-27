@@ -287,7 +287,7 @@ def test_windows_restore_publishes_only_the_retired_successor(
     deletion = _completed_deletion(key, root, first_identity, revision=3)
     assert deletion.receipt is not None
     monkeypatch.setattr(
-        root_module, "coding_arch_installation_private_data_root", lambda _layout, _key: root
+        type(root_module._ROOTS), "installation_root", lambda _owner, _layout, _key: root
     )
     monkeypatch.setattr(
         root_module,

@@ -403,13 +403,17 @@ def observe(case):
                 lambda *_: source_path,
             )
         )
-        stack.enter_context(
-            patch.object(
-                coding,
-                "resolve_coding_package_epoch_layout",
-                lambda _: SimpleNamespace(control_root=base),
-            )
-        )
+        def resolve_epoch(_layout):
+            return SimpleNamespace(control_root=base)
+
+        if hasattr(coding, "_ROOTS"):
+            stack.enter_context(patch.object(
+                coding, "_ROOTS", replace(coding._ROOTS, epoch_for=resolve_epoch)
+            ))
+        else:
+            stack.enter_context(patch.object(
+                coding, "resolve_coding_package_epoch_layout", resolve_epoch
+            ))
         stack.enter_context(
             patch.object(
                 coding, "inspect_coding_windows_arch_installation_root", inspect_source

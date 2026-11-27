@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import (
@@ -16,10 +14,6 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.harness.package_product._private_data_custody import (
     PrivateDataInstallationRoots,
-    private_data_mutation_fence,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
@@ -44,7 +38,9 @@ _ROOTS = PrivateDataInstallationRoots(
     product_id="coding",
     plugin_id=_ARCH_PLUGIN_ID,
     label="Coding Arch",
-    epoch_for=resolve_coding_package_epoch_layout,
+    epoch_for=lambda layout: resolve_coding_package_epoch_layout(layout),
+    layout_for_workspace=lambda workspace: resolve_coding_plugin_lifecycle_state_layout(workspace),
+    windows_lineage=lambda: _windows_root_lineage,
     installation_domain=b"loushang.coding-installation-private-data/v1\x00",
     session_domain=b"loushang.coding-installation-private-session/v1\x00",
 )
@@ -86,53 +82,13 @@ def prepare_coding_product_arch_private_data_root(
     """Prepare a private per-Session cache beneath the exact Installation."""
     return _ROOTS.prepare_session(
         layout, runtime, session_id=session_id,
-        windows_lineage=_windows_root_lineage,
         prepare_posix_tree=_prepare_private_tree,
     )
 
 
-def _bind_posix_arch_private_data(
-    layout: CodingPluginLifecycleStateLayout, product: PosixLocalWheelProductSessionOwner,
-) -> None:
-    if (
-        not isinstance(layout, CodingPluginLifecycleStateLayout)
-        or not isinstance(product, PosixLocalWheelProductSessionOwner)
-        or product.policy.product_id != "coding"
-        or layout
-        != resolve_coding_plugin_lifecycle_state_layout(product.workspace)
-        or product.policy.project_scope_id != layout.scope_id
-        or product.epoch_runtime.registry.store_id
-        != resolve_coding_package_epoch_layout(layout).store_id
-    ):
-        raise ValueError("Coding Arch private-data Product owner is not bound")
-
-
-def _hold_posix_arch_private_data(
-    layout: CodingPluginLifecycleStateLayout, product: PosixLocalWheelProductSessionOwner,
-) -> AbstractContextManager[None]:
-    _bind_posix_arch_private_data(layout, product)
-    return _posix_arch_private_data_fence(product)
-
-
-_posix_arch_private_data_fence = partial(
-    private_data_mutation_fence,
-    active_message="Coding Arch private-data Product runtime is active",
-    require_write=False,
-)
-
-
-def _require_windows_state_root(
-    layout: CodingPluginLifecycleStateLayout,
-    key: PluginInstallationKeyV1,
-    state_root: Path,
-    *,
-    changed: str,
-) -> Path:
-    root = coding_arch_installation_private_data_root(layout, key)
-    epoch = resolve_coding_package_epoch_layout(layout)
-    if state_root != epoch.control_root / "product-state":
-        raise ValueError(changed)
-    return root
+_bind_posix_arch_private_data = _ROOTS.require_posix_product
+_hold_posix_arch_private_data = _ROOTS.hold_posix_product
+_require_windows_state_root = _ROOTS.require_windows_state_root
 
 
 def inspect_coding_windows_arch_installation_root(
@@ -142,12 +98,7 @@ def inspect_coding_windows_arch_installation_root(
     state_root: Path,
 ) -> tuple[int, int] | None:
     """Read one bound Windows Installation root without creating or repairing it."""
-    installation_root = _require_windows_state_root(
-        layout, key, state_root, changed="Coding Arch private-data Product state root changed"
-    )
-    return _windows_root_lineage.inspect(
-        key, installation_root, state_root=state_root, package_root=layout.package_root
-    )
+    return _ROOTS.inspect_windows_installation_root(layout, key, state_root=state_root)
 
 
 __all__ = [
@@ -167,7 +118,7 @@ def _windows_deletion_records_type() -> type[_DeletionRecords]:
     return CodingWindowsArchPrivateDataDeletionTransaction
 
 
-_windows_root_lineage = _WindowsInstallationRootLineage(
+_windows_root_lineage: _WindowsInstallationRootLineage = _WindowsInstallationRootLineage(
     label="Coding Arch",
     receipt_prefix="arch-private-root-",
     maximum_receipt_bytes=_WINDOWS_ROOT_RECEIPT_MAX_BYTES,

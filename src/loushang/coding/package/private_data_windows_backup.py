@@ -29,8 +29,8 @@ from loushang.harness.plugin_management.application import (
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
-from .epoch_layout import resolve_coding_package_epoch_layout
 from .installation_private_data import (
+    _ROOTS,
     coding_arch_installation_private_data_root,
     coding_arch_workspace_installation_key,
     inspect_coding_windows_arch_installation_root,
@@ -72,10 +72,7 @@ class CodingWindowsArchPrivateDataBackupOwner:
     ) -> CodingArchPrivateDataBackupReceiptV1:
         preview = CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
         source_root = coding_arch_installation_private_data_root(self.layout, key)
-        state_root = (
-            resolve_coding_package_epoch_layout(self.layout).control_root
-            / "product-state"
-        )
+        state_root = _ROOTS.windows_state_root(self.layout)
         with preview._offline():
             require_private_backup_installation_history(self.product, key, label="Coding Arch")
             return _archive_io.retain(

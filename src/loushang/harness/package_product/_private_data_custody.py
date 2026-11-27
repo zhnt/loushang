@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Iterator
-from contextlib import closing, contextmanager
+from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
@@ -175,22 +175,31 @@ class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
     plugin_id: str
     label: str
     epoch_for: Callable[[_SessionLayoutT], LegacyProductEpochLayout]
+    layout_for_workspace: Callable[[Path], _SessionLayoutT]
+    windows_lineage: Callable[[], _WindowsInstallationRootLineage]
     installation_domain: bytes
     session_domain: bytes
 
     def installation_key(self, scope_id: str) -> PluginInstallationKeyV1:
         return PluginInstallationKeyV1.workspace(self.product_id, scope_id, self.plugin_id)
 
-    def installation_root(self, layout: _SessionLayoutT, key: PluginInstallationKeyV1) -> Path:
+    def require_key(
+        self, layout: _SessionLayoutT, key: PluginInstallationKeyV1, *, changed: str
+    ) -> None:
         if (
-            not isinstance(layout, self.layout_type)
-            or not isinstance(key, PluginInstallationKeyV1)
+            not isinstance(key, PluginInstallationKeyV1)
             or key.product_id != self.product_id
             or key.installation_scope != "workspace"
             or key.scope_id != layout.scope_id
             or key.plugin_id != self.plugin_id
         ):
-            raise ValueError(f"{self.label} private-data Installation key changed")
+            raise ValueError(changed)
+
+    def installation_root(self, layout: _SessionLayoutT, key: PluginInstallationKeyV1) -> Path:
+        changed = f"{self.label} private-data Installation key changed"
+        if not isinstance(layout, self.layout_type):
+            raise ValueError(changed)
+        self.require_key(layout, key, changed=changed)
         installation_id = sha256(
             self.installation_domain + canonical_json_bytes(key.to_dict())
         ).hexdigest()
@@ -204,13 +213,62 @@ class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
         digest = sha256(self.session_domain + session_id.encode("utf-8")).hexdigest()
         return self.installation_root(layout, key) / "sessions" / digest
 
+    def require_posix_product(
+        self, layout: _SessionLayoutT, product: PosixLocalWheelProductSessionOwner
+    ) -> None:
+        if (
+            not isinstance(layout, self.layout_type)
+            or not isinstance(product, PosixLocalWheelProductSessionOwner)
+            or product.policy.product_id != self.product_id
+            or layout != self.layout_for_workspace(product.workspace)
+            or product.policy.project_scope_id != layout.scope_id
+            or product.epoch_runtime.registry.store_id != self.epoch_for(layout).store_id
+        ):
+            raise ValueError(f"{self.label} private-data Product owner is not bound")
+
+    def hold_posix_product(
+        self, layout: _SessionLayoutT, product: PosixLocalWheelProductSessionOwner
+    ) -> AbstractContextManager[None]:
+        self.require_posix_product(layout, product)
+        return self.hold_bound_posix_product(product)
+
+    def hold_bound_posix_product(
+        self, product: PosixLocalWheelProductSessionOwner
+    ) -> AbstractContextManager[None]:
+        return private_data_mutation_fence(
+            product, active_message=f"{self.label} private-data Product runtime is active",
+            require_write=False,
+        )
+
+    def windows_state_root(self, layout: _SessionLayoutT) -> Path:
+        return self.epoch_for(layout).control_root / "product-state"
+
+    def require_windows_state_root(
+        self, layout: _SessionLayoutT, key: PluginInstallationKeyV1, state_root: Path,
+        *, changed: str,
+    ) -> Path:
+        root = self.installation_root(layout, key)
+        if state_root != self.windows_state_root(layout):
+            raise ValueError(changed)
+        return root
+
+    def inspect_windows_installation_root(
+        self, layout: _SessionLayoutT, key: PluginInstallationKeyV1, *, state_root: Path
+    ) -> tuple[int, int] | None:
+        root = self.require_windows_state_root(
+            layout, key, state_root,
+            changed=f"{self.label} private-data Product state root changed",
+        )
+        return self.windows_lineage().inspect(
+            key, root, state_root=state_root, package_root=layout.package_root
+        )
+
     def prepare_session(
         self,
         layout: _SessionLayoutT,
         runtime: PackageProductRuntimeBindingV1,
         *,
         session_id: str,
-        windows_lineage: _WindowsInstallationRootLineage,
         prepare_posix_tree: Callable[..., None],
     ) -> Path:
         if (
@@ -239,7 +297,7 @@ class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
             raise ValueError(f"{self.label} private-data Product authority changed")
         root = self.session_root(layout, key, session_id=session_id)
         if os.name == "nt":
-            windows_lineage.prepare_child(
+            self.windows_lineage().prepare_child(
                 key, self.installation_root(layout, key), root,
                 state_root=epoch.control_root / "product-state", package_root=layout.package_root,
             )
@@ -311,7 +369,7 @@ class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
         key: PluginInstallationKeyV1,
     ) -> _TargetT:
         root = self.roots.installation_root(layout, key)
-        state_root = self.roots.epoch_for(layout).control_root / "product-state"
+        state_root = self.roots.windows_state_root(layout)
         with windows_private_data_read_fence(product, label=self.label):
             return self.read_target(
                 layout, key, root, state_root=lambda: state_root,

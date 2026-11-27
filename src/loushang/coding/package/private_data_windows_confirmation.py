@@ -28,6 +28,7 @@ from loushang.harness.plugin_management.private_data_deletion import (
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
+from .installation_private_data import _ROOTS
 from .installation_private_data import (
     coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
 )
@@ -99,13 +100,9 @@ class CodingWindowsArchPrivateDataConfirmationOwner(WindowsPrivateDataConfirmati
         return self.product.state_root / f"private-data-confirmation-{digest}.json"
 
     def _require_key(self, key: PluginInstallationKeyV1) -> None:
-        if (
-            not isinstance(key, PluginInstallationKeyV1)
-            or key.product_id != "coding"
-            or key.installation_scope != "workspace"
-            or key.scope_id != self.layout.scope_id
-            or key.plugin_id != "coding.arch.default"
-        ):
-            raise ValueError("Windows Coding Arch confirmation Installation is foreign")
+        _ROOTS.require_key(
+            self.layout, key, changed="Windows Coding Arch confirmation Installation is foreign"
+        )
+
 
 __all__ = ["CodingWindowsArchPrivateDataConfirmationOwner"]
