@@ -15,7 +15,6 @@ from loushang.harness.journal import (
     JournalLoadPolicy,
     JournalRecordCodec,
     append_jsonl_record,
-    decode_jsonl,
 )
 from loushang.harness.journal._rooted_io import RootedFile, bind_private_journal
 from loushang.harness.plugin_management.package_gc_reservation import (
@@ -26,6 +25,7 @@ from .._segmented_history import (
     CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
     _acquire_worker_history_stream_lock,
+    _decode_numbered_worker_history,
     append_coding_worker_active_record,
     read_coding_worker_segmented_history,
 )
@@ -421,34 +421,15 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
             )
         except CodingWorkerHistorySegmentError as exc:
             raise self._error_type(cast(_CodedFailure, exc).code) from exc
-        events: list[_DecisionT] = []
-        for generation, raw in enumerate(history.segments):
-            segment = decode_jsonl(
-                raw.decode("utf-8"),
-                target=self._path,
-                record_codec=self._record_codec,
-                load_policy=JournalLoadPolicy(partial_tail="raise", create_lock=False),
-            ).records
-            lines = raw.splitlines(keepends=True)
-            if (
-                len(segment) > self._max_history_records()
-                or len(segment) != len(lines)
-                or any(
-                    event.journal_revision != revision or line != opt_in_line(event)
-                    for revision, (event, line) in enumerate(
-                        zip(segment, lines, strict=True), len(events) + 1
-                    )
-                )
-            ):
-                raise self._error_type("coding_worker_opt_in_corrupt")
-            events.extend(segment)
-            if (
-                history.manifest is not None
-                and generation < history.active_generation
-                and len(events) != history.manifest.sealed[generation].last_revision
-            ):
-                raise self._error_type("coding_worker_opt_in_corrupt")
-        result = tuple(events)
+
+        result = _decode_numbered_worker_history(
+            history,
+            path=self._path, record_codec=self._record_codec,
+            load_policy=JournalLoadPolicy(partial_tail="raise", create_lock=False),
+            max_records=self._max_history_records,
+            encode_line=opt_in_line,
+            segment_error=lambda: self._error_type("coding_worker_opt_in_corrupt"),
+        )
         fold_opt_in_events(result, scope_id=self._scope_id, error_type=self._error_type)
         return result, history
 

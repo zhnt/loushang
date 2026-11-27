@@ -124,12 +124,6 @@ class _CodingReceiptHistory(ReceiptHistory[CodingWorkerReceiptRecordV1]):
             error_type=CodingWorkerReceiptError,
         )
 
-    def _max_history_records(self) -> int:
-        return _MAX_RECEIPTS
-
-    def _max_history_bytes(self) -> int:
-        return _MAX_RECEIPT_SEGMENT_BYTES
-
 
 class _CodingWorkerReceiptAuthority(
     _ProductWorkerReceiptAuthority[CodingWorkerSelectedPayloadV1]

@@ -23,13 +23,13 @@ from loushang.harness.journal import (
     JournalCodecError,
     JournalLoadPolicy,
     append_jsonl_record,
-    decode_jsonl,
 )
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
 
 from .._segmented_history import (
     CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
+    _decode_numbered_worker_history,
     append_coding_worker_active_record,
     initialize_coding_worker_active_head,
     read_coding_worker_segmented_history,
@@ -52,6 +52,10 @@ _DIR_FLAGS = (
     if os.name == "posix"
     else -1
 )
+
+
+def _supervisor_record_line(record: WorkerAttemptRecordV1) -> bytes:
+    return json.dumps(record.to_dict(), ensure_ascii=False, sort_keys=True).encode("utf-8") + b"\n"
 
 
 class WorkerHistoryAccess(Protocol):
@@ -208,40 +212,17 @@ class RootedSupervisorJournal(WorkerSupervisorJournal):
                 stream_id=_STEM,
                 max_segment_bytes=self._max_history_bytes(),
             )
-            records: list[WorkerAttemptRecordV1] = []
-            for generation, raw in enumerate(history.segments):
-                segment = decode_jsonl(
-                    raw.decode("utf-8"),
-                    target=self.path,
-                    record_codec=WORKER_ATTEMPT_JOURNAL_CODEC,
-                    load_policy=self._strict_load,
-                ).records
-                lines = raw.splitlines(keepends=True)
-                if (
-                    len(segment) > self._max_history_records()
-                    or len(segment) != len(lines)
-                    or any(
-                        record.record_revision != revision
-                        or line
-                        != json.dumps(
-                            record.to_dict(), ensure_ascii=False, sort_keys=True
-                        ).encode("utf-8")
-                        + b"\n"
-                        for revision, (record, line) in enumerate(
-                            zip(segment, lines, strict=True), len(records) + 1
-                        )
-                    )
-                ):
-                    raise ValueError("Worker Supervisor segment changed")
-                records.extend(segment)
-                if (
-                    history.manifest is not None
-                    and generation < history.active_generation
-                    and len(records)
-                    != history.manifest.sealed[generation].last_revision
-                ):
-                    raise ValueError("Worker Supervisor sealed revision changed")
-            result = tuple(records)
+
+            result = _decode_numbered_worker_history(
+                history,
+                path=self.path, record_codec=WORKER_ATTEMPT_JOURNAL_CODEC,
+                load_policy=self._strict_load,
+                max_records=self._max_history_records,
+                encode_line=_supervisor_record_line,
+                segment_error=lambda: ValueError("Worker Supervisor segment changed"),
+                sealed_revision_error=lambda: ValueError("Worker Supervisor sealed revision changed"),
+                revision_of=lambda record: record.record_revision,
+            )
             _validate_history(result)
             self._active_history = history
             return result
@@ -350,12 +331,7 @@ class RootedSupervisorJournal(WorkerSupervisorJournal):
             )
         checkpoints = self._checkpoint_writer_fence(rooted)
         self._assert_checkpoint_write(checkpoints, history, record)
-        line = (
-            json.dumps(record.to_dict(), ensure_ascii=False, sort_keys=True).encode(
-                "utf-8"
-            )
-            + b"\n"
-        )
+        line = _supervisor_record_line(record)
         if len(line) > self._max_history_bytes():
             raise self._error(
                 "Worker Supervisor record exceeds capacity",

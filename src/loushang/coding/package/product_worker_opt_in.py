@@ -111,12 +111,6 @@ class CodingWorkerOptInJournal(
             error_type=CodingWorkerOptInJournalError,
         )
 
-    def _max_history_bytes(self) -> int:
-        return _MAX_SEGMENT_BYTES
-
-    def _max_history_records(self) -> int:
-        return _MAX_EVENTS
-
 
 __all__ = [
     "CodingWorkerOptInDecisionV1",

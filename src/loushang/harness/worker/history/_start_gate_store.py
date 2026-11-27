@@ -16,7 +16,6 @@ from loushang.harness.journal import (
     JournalLoadPolicy,
     JournalRecordCodec,
     append_jsonl_record,
-    decode_jsonl,
 )
 from loushang.harness.journal._rooted_io import RootedFile, bind_private_journal
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
@@ -27,6 +26,7 @@ from .._segmented_history import (
     CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
     _acquire_worker_history_stream_lock,
+    _decode_numbered_worker_history,
     append_coding_worker_active_record,
     read_coding_worker_segmented_history,
 )
@@ -376,37 +376,15 @@ class StartGateHistory(Generic[_RecordT]):
         except CodingWorkerHistorySegmentError as exc:
             raise self._error_type(cast(_CodedFailure, exc).code) from exc
         try:
-            all_records: list[_RecordT] = []
-            for generation, raw in enumerate(history.segments):
-                segment_records: tuple[_RecordT, ...] = decode_jsonl(
-                    raw.decode("utf-8"),
-                    target=self._path,
-                    record_codec=self._record_codec,
-                    load_policy=self._load_policy,
-                ).records
-                lines = raw.splitlines(keepends=True)
-                first_revision = len(all_records) + 1
-                if (
-                    len(segment_records) > self._max_history_records()
-                    or len(lines) != len(segment_records)
-                    or any(
-                        record.journal_revision != index
-                        or line != canonical_json_bytes(record.to_dict()) + b"\n"
-                        for index, (record, line) in enumerate(
-                            zip(segment_records, lines, strict=True), first_revision
-                        )
-                    )
-                ):
-                    raise ValueError("Worker gate history changed")
-                all_records.extend(segment_records)
-                if (
-                    history.manifest is not None
-                    and generation < history.active_generation
-                    and len(all_records)
-                    != history.manifest.sealed[generation].last_revision
-                ):
-                    raise ValueError("Worker gate sealed revision changed")
-            records = tuple(all_records)
+            records = _decode_numbered_worker_history(
+                history,
+                path=self._path, record_codec=self._record_codec,
+                load_policy=self._load_policy,
+                max_records=self._max_history_records,
+                encode_line=lambda record: canonical_json_bytes(record.to_dict()) + b"\n",
+                segment_error=lambda: ValueError("Worker gate history changed"),
+                sealed_revision_error=lambda: ValueError("Worker gate sealed revision changed"),
+            )
             fold_start_gate_records(records)
             return records, history
         except (JournalCodecError, UnicodeError, ValueError) as exc:

@@ -22,6 +22,7 @@ from .._segmented_history import (
     CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
     _acquire_worker_history_stream_lock,
+    _replay_worker_history_segments,
     append_coding_worker_active_record,
     read_coding_worker_segmented_history,
 )
@@ -399,15 +400,16 @@ class ReceiptHistory(Generic[_RecordT]):
             )
         except CodingWorkerHistorySegmentError as exc:
             raise self._error_type(cast(_CodedFailure, exc).code) from exc
-        records: list[_RecordT] = []
+
         seen_receipts: set[str] = set()
-        for generation, raw in enumerate(history.segments):
+
+        def read_segment(raw: bytes, first_revision: int) -> tuple[_RecordT, ...]:
             segment_records = decode_receipt_history(
                 raw,
                 path=path,
                 scope_id=scope_id,
                 load_policy=load_policy,
-                first_revision=len(records) + 1,
+                first_revision=first_revision,
                 record_codec=self._record_codec,
                 error_type=self._error_type,
                 max_receipts=self._max_history_records(),
@@ -423,11 +425,10 @@ class ReceiptHistory(Generic[_RecordT]):
                 if record.receipt.fingerprint in seen_receipts:
                     raise self._error_type("coding_worker_receipt_corrupt")
                 seen_receipts.add(record.receipt.fingerprint)
-            records.extend(segment_records)
-            if (
-                history.manifest is not None
-                and generation < history.active_generation
-                and len(records) != history.manifest.sealed[generation].last_revision
-            ):
-                raise self._error_type("coding_worker_receipt_corrupt")
-        return tuple(records), history
+            return segment_records
+
+        result = _replay_worker_history_segments(
+            history, read_segment,
+            sealed_revision_error=lambda: self._error_type("coding_worker_receipt_corrupt"),
+        )
+        return result, history

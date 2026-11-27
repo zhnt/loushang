@@ -29,12 +29,10 @@ from loushang.harness.worker.history._start_gate import (
     _DIGEST as _DIGEST,
 )
 from loushang.harness.worker.history._start_gate import (
-    _MAX_BYTES,
-    _MAX_EVENTS,
-    _StartGateRecordMethods,
+    _identity_dict as _identity_dict,
 )
 from loushang.harness.worker.history._start_gate import (
-    _identity_dict as _identity_dict,
+    _StartGateRecordMethods,
 )
 from loushang.harness.worker.history._start_gate_store import (
     StartGateHistory,
@@ -97,12 +95,6 @@ class CodingWorkerStartGateJournal(StartGateHistory[CodingWorkerStartGateRecordV
             history_reader=_HISTORY_READER,
             error_type=CodingWorkerStartGateJournalError,
         )
-
-    def _max_history_bytes(self) -> int:
-        return _MAX_BYTES
-
-    def _max_history_records(self) -> int:
-        return _MAX_EVENTS
 
     def _require_append_admission(self) -> None:
         if not has_worker_candidate_binding(self._product.policy):

@@ -13,7 +13,6 @@ from loushang.coding.package.product_worker_history_segments import (
     initialize_coding_worker_active_head,
 )
 
-import loushang.coding.package.product_worker_opt_in as opt_in_module
 from loushang.coding.package.product_worker_history_checkpoint import (
     CodingWorkerHistoryCheckpointV1,
 )
@@ -388,7 +387,7 @@ def test_worker_opt_in_rotates_without_resetting_generation_or_operation_id(
         scope_id="workspace:" + "a" * 64,
         gc_gate=gate,
     )
-    monkeypatch.setattr(opt_in_module, "_MAX_EVENTS", 1)
+    monkeypatch.setattr(CodingWorkerOptInJournal, "_max_history_records", lambda self: 1)
     opt_in = CodingWorkerOptInV1(
         plugin_id="example.worker",
         contribution_id="query-provider",
@@ -459,7 +458,7 @@ def test_worker_opt_in_refuses_lost_active_revocation(
         scope_id="workspace:" + "a" * 64,
         gc_gate=gate,
     )
-    monkeypatch.setattr(opt_in_module, "_MAX_EVENTS", 1)
+    monkeypatch.setattr(CodingWorkerOptInJournal, "_max_history_records", lambda self: 1)
     opt_in = CodingWorkerOptInV1(
         plugin_id="example.worker",
         contribution_id="query-provider",
@@ -551,7 +550,7 @@ def test_worker_opt_in_recovers_after_manifest_publish_interruption(
         scope_id="workspace:" + "a" * 64,
         gc_gate=gate,
     )
-    monkeypatch.setattr(opt_in_module, "_MAX_EVENTS", 1)
+    monkeypatch.setattr(CodingWorkerOptInJournal, "_max_history_records", lambda self: 1)
     opt_in = CodingWorkerOptInV1(
         plugin_id="example.worker",
         contribution_id="query-provider",

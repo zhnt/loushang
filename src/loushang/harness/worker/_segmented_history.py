@@ -12,7 +12,11 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
+from operator import attrgetter
+from pathlib import Path
+from typing import TypeVar
 
+from loushang.harness.journal import JournalLoadPolicy, JournalRecordCodec, decode_jsonl
 from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
@@ -182,6 +186,66 @@ class CodingWorkerSegmentedHistoryV1:
 class CodingWorkerUncommittedActiveAppendV1:
     committed_history: CodingWorkerSegmentedHistoryV1
     appended_line: bytes
+
+
+_RecordT = TypeVar("_RecordT")
+
+
+def _replay_worker_history_segments(
+    history: CodingWorkerSegmentedHistoryV1,
+    read_segment: Callable[[bytes, int], tuple[_RecordT, ...]],
+    *,
+    sealed_revision_error: Callable[[], Exception],
+) -> tuple[_RecordT, ...]:
+    """Validate the committed boundary before decoding the next generation."""
+    records: list[_RecordT] = []
+    for generation, raw in enumerate(history.segments):
+        records.extend(read_segment(raw, len(records) + 1))
+        if (
+            history.manifest is not None
+            and generation < history.active_generation
+            and len(records) != history.manifest.sealed[generation].last_revision
+        ):
+            raise sealed_revision_error()
+    return tuple(records)
+
+
+def _decode_numbered_worker_history(
+    history: CodingWorkerSegmentedHistoryV1,
+    *,
+    path: Path,
+    record_codec: JournalRecordCodec[_RecordT],
+    load_policy: JournalLoadPolicy,
+    max_records: Callable[[], int],
+    encode_line: Callable[[_RecordT], bytes],
+    segment_error: Callable[[], Exception],
+    sealed_revision_error: Callable[[], Exception] | None = None,
+    revision_of: Callable[[_RecordT], int] = attrgetter("journal_revision"),
+) -> tuple[_RecordT, ...]:
+    """Reopen the original codec with exact committed lines and revision order."""
+    def read_segment(raw: bytes, first_revision: int) -> tuple[_RecordT, ...]:
+        records = decode_jsonl(
+            raw.decode("utf-8"), target=path,
+            record_codec=record_codec, load_policy=load_policy,
+        ).records
+        lines = raw.splitlines(keepends=True)
+        if (
+            len(records) > max_records()
+            or len(records) != len(lines)
+            or any(
+                revision_of(record) != revision or line != encode_line(record)
+                for revision, (record, line) in enumerate(
+                    zip(records, lines, strict=True), first_revision
+                )
+            )
+        ):
+            raise segment_error()
+        return records
+
+    return _replay_worker_history_segments(
+        history, read_segment,
+        sealed_revision_error=sealed_revision_error or segment_error,
+    )
 
 
 def _segment_name(stem: str, generation: int) -> str:

@@ -12,7 +12,6 @@ from loushang.harness.journal import (
     JournalFormatProfile,
     JournalRecordCodec,
     append_jsonl_record,
-    decode_jsonl,
 )
 from loushang.harness.journal._rooted_io import RootedFile
 
@@ -20,6 +19,7 @@ from .._segmented_history import (
     CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
     _acquire_worker_history_stream_lock,
+    _decode_numbered_worker_history,
     append_coding_worker_active_record,
     read_coding_worker_segmented_history,
 )
@@ -376,36 +376,16 @@ class SegmentedActivationJournal(WorkerActivationStateJournal):
                 stream_id=_STEM,
                 max_segment_bytes=self._max_history_bytes(),
             )
-            records: list[_StateRecord] = []
-            for generation, raw in enumerate(history.segments):
-                segment = decode_jsonl(
-                    raw.decode("utf-8"),
-                    target=self.path,
-                    record_codec=self._record_codec,
-                    load_policy=self._load_policy,
-                ).records
-                lines = raw.splitlines(keepends=True)
-                if (
-                    len(segment) > self._max_history_records()
-                    or len(segment) != len(lines)
-                    or any(
-                        record.journal_revision != revision
-                        or line != _canonical_json_bytes(record.to_dict()) + b"\n"
-                        for revision, (record, line) in enumerate(
-                            zip(segment, lines, strict=True), len(records) + 1
-                        )
-                    )
-                ):
-                    raise ValueError("Worker activation state segment changed")
-                records.extend(segment)
-                if (
-                    history.manifest is not None
-                    and generation < history.active_generation
-                    and len(records)
-                    != history.manifest.sealed[generation].last_revision
-                ):
-                    raise ValueError("Worker activation state sealed revision changed")
-            result = tuple(records)
+
+            result = _decode_numbered_worker_history(
+                history,
+                path=self.path, record_codec=self._record_codec,
+                load_policy=self._load_policy,
+                max_records=self._max_history_records,
+                encode_line=lambda record: _canonical_json_bytes(record.to_dict()) + b"\n",
+                segment_error=lambda: ValueError("Worker activation state segment changed"),
+                sealed_revision_error=lambda: ValueError("Worker activation state sealed revision changed"),
+            )
             validate_activation_attempt_history(result)
             return result, history
         except (

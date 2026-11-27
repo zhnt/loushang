@@ -11,7 +11,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.worker.history._rooted_supervisor import RootedSupervisorJournal
-from loushang.harness.worker.history._supervisor import _MAX_BYTES, _MAX_RECORDS
 
 
 class CodingProductWorkerSupervisorJournal(RootedSupervisorJournal):
@@ -32,12 +31,6 @@ class CodingProductWorkerSupervisorJournal(RootedSupervisorJournal):
         super().__init__(
             path, access=_CodingHistoryAccess(product), history_reader=_HISTORY_READER
         )
-
-    def _max_history_bytes(self) -> int:
-        return _MAX_BYTES
-
-    def _max_history_records(self) -> int:
-        return _MAX_RECORDS
 
 
 __all__ = ["CodingProductWorkerSupervisorJournal"]

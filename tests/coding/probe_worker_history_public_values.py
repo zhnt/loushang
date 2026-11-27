@@ -324,7 +324,10 @@ def test_receipt_base_preserves_call_time_codec_capacity(
 def test_v2_parsers_preserve_import_time_capacity(stream, observations, monkeypatch):
     suffix = "opt_in" if stream == "opt_in" else "start_gate_journal"
     module = importlib.import_module(f"loushang.coding.package_product_worker_{suffix}")
-    monkeypatch.setattr(module, "_MAX_EVENTS", 0)
+    owner = importlib.import_module(
+        f"loushang.harness.worker.history._{stream}_store"
+    )
+    monkeypatch.setattr(owner, "_MAX_EVENTS", 0)
     segments = observations["values"][f"{stream}_replay"]["recipe"]["segments"]
     raw = bytes.fromhex(segments[0])
     if stream == "opt_in":

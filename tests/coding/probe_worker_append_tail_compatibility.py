@@ -236,24 +236,10 @@ def observe(kind, case, patch):
             )
 
         def _max_history_bytes(self):
-            return (
-                value_module._MAX_BYTES
-                if hasattr(value_module, "_MAX_BYTES")
-                else value_module._MAX_SEGMENT_BYTES
-                if hasattr(value_module, "_MAX_SEGMENT_BYTES")
-                else value_module._MAX_RECEIPT_SEGMENT_BYTES
-            )
+            return size
 
         def _max_history_records(self):
-            for name in (
-                "_MAX_RECORDS",
-                "_MAX_REVISIONS",
-                "_MAX_EVENTS",
-                "_MAX_RECEIPTS",
-            ):
-                if hasattr(value_module, name):
-                    return getattr(value_module, name)
-            raise AssertionError("original capacity not found")
+            return cap
 
     owner = Owner()
 

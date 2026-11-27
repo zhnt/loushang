@@ -1915,7 +1915,8 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 )
                 assert reopened_coordinator.snapshot() == initial_state
                 monkeypatch.setattr(
-                    activation_state_journal_module, "_MAX_REVISIONS", 1
+                    activation_state_journal_module.CodingProductWorkerActivationStateJournal,
+                    "_max_history_records", lambda self: 1,
                 )
                 second_state = dict(initial_state)
                 second_state["stateRevision"] = 2
@@ -2058,7 +2059,11 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     asyncio.run(exercise_native_capture())
                     if native_mode in {"installed-release", "repaired-release"}:
                         if native_mode == "installed-release":
-                            monkeypatch.setattr(gate_journal_module, "_MAX_EVENTS", 1)
+                            monkeypatch.setattr(
+                                gate_journal_module.CodingWorkerStartGateJournal,
+                                "_max_history_records",
+                                lambda self: 1,
+                            )
                         gate = CodingProductWorkerStartGate(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
@@ -8611,7 +8616,11 @@ def test_explicit_worker_wheel_reaches_real_product_transaction(
                 assert receipt_owner.issue() is None
                 assert not receipt_owner.path.exists()
                 if shape == "valid":
-                    monkeypatch.setattr(opt_in_journal_module, "_MAX_EVENTS", 1)
+                    monkeypatch.setattr(
+                        opt_in_journal_module.CodingWorkerOptInJournal,
+                        "_max_history_records",
+                        lambda self: 1,
+                    )
                 allowed = opt_in_journal.change(
                     plugin_id=_PLUGIN,
                     operation_id="worker-candidate-opt-in",
@@ -8680,7 +8689,11 @@ def test_explicit_worker_wheel_reaches_real_product_transaction(
                 )
                 receipt = receipt_owner.issue()
                 if shape == "valid":
-                    monkeypatch.setattr(receipt_journal_module, "_MAX_RECEIPTS", 1)
+                    monkeypatch.setattr(
+                        receipt_journal_module._CodingReceiptHistory,
+                        "_max_history_records",
+                        lambda self: 1,
+                    )
                 assert receipt is not None
                 assert receipt.policy == worker_policy
                 assert receipt_owner.issue() == receipt
