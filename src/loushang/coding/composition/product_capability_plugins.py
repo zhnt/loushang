@@ -255,6 +255,10 @@ def _prepare_fenced_capabilities(
     CodingCapabilityPluginCompositionPreparation
     | CodingBuiltinProductCompositionPreparation
 ):
+    if base_compilation is not None and not isinstance(
+        base_compilation, CodingBaseProductCompilation
+    ):
+        raise TypeError("Coding Product base compilation is invalid")
     if not isinstance(session_id, str) or not session_id.strip():
         if base_compilation is None:
             raise ValueError("Coding Product Capability Session id is invalid")

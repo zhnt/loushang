@@ -1808,6 +1808,16 @@ Linux 定向回归通过 102 项，覆盖前台应用、Worker Product 注册、
 
 复核后，Coding 全部函数与方法的去重体跨度为 27,450 行，函数体外仍有 38,111 物理行。Package 的 188 个文件只有 3,021 行函数体跨度。Composition 的 4,129 行函数体跨度中，`bootstrap.py` 占 1,585 行，Hosted 的 4,092 行中，`canary.py` 和 `resume.py` 分别占 418 和 351 行。跨度包含产品逻辑和接线。接下来从 Bootstrap 的插件选择到 Catalog 发布、Hosted 的进程探针到关闭两条完整路线复核；复用已由 Session Startup Custody 与 AppHost 管理的阶段，优先退出仍在 Coding 重复执行的机制。
 
+### 围栏 Capability 准备与所选 Manifest 读取
+
+在已围栏的 Session 启动中，有 Base 和无 Base 的 Capability 路线直接调用同一个现有编译入口。只有有 Base 的路线读取外部数据 Plugin ID 并构造组合结果。无 Base 路线失败时逐个清理临时根，有 Base 路线继续随原故障记录清理异常。公开编译入口保留原有调用合同。只读 Catalog 预览与 Session 启动复用 Package Product 的所选 Manifest 捕获函数，各入口沿用原 Manifest 顺序、容量限制和源权威。
+
+相对 `48d9a1eeb`，Coding 与 Composition 各净减 2 行，分别为 65,559 和 7,878 行。Package 17,211 行。Harness 净减 2 行至 412,610 行，Hosting 14,577 行，其他生产 Python 163,451 行。系统净减 4 行至 656,197 行。测试调整了两处 Hosted 计时探针，测试源码行数持平。
+
+Linux 定向回归 168 项通过，覆盖普通启动、Hosted、Resume 与带外部数据的已围栏 Catalog。三项 Catalog 架构导入清单断言在隔离父提交快照中同位置复现。两条 Capability 路线的 14 条执行与故障轨迹同父提交一致，覆盖外部数据枚举、编译失败、准备交接和发布失败。Ruff、三个生产文件的 mypy、包级依赖和文档检查通过。原生 Windows、macOS 与宿主运行时专项未执行。职责复核采用本地架构方法 `0f9bd3f`。
+
+Package 兼容库存的 188 个 Python 文件中，182 个在历史模块名注册表中，合计 16,659 行。157 个文件的 `__all__` 包含本地定义的公开类，共 285 个。按文件归组，`product_*` 为 9,215 行，`private_data_*` 为 3,182 行，`legacy_*` 为 3,064 行。后续以实际入口逐项区分可替换的通用实现和需要保持导入或类型身份的合同。已有旧名映射可为通用模块退出保留导入路径，产品声明继续按使用者核实。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

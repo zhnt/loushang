@@ -29,8 +29,7 @@ from loushang.coding.composition.external_data import (
 )
 from loushang.coding.composition.product_capability_plugins import (
     CodingBuiltinProductCompositionPreparation,
-    prepare_coding_builtin_product_composition,
-    prepare_coding_product_capability_plugin_composition,
+    _prepare_fenced_capabilities,
 )
 from loushang.coding.composition.sets import CodingCompositionSetPlan
 from loushang.coding.resources.catalog import (
@@ -135,37 +134,32 @@ class InitialCatalogHandoff(
         ) -> tuple[CodingBaseProductCompilation | None, CodingCapabilityPluginCompositionPreparation]:
             nonlocal builtin
             state_root, configurations = prepare_capability_inputs(enabled)
-            if base is None:
-                try:
-                    return None, prepare_coding_product_capability_plugin_composition(
-                        runtime,
-                        session_id=self.session_id,
-                        configurations=configurations,
-                        state_root=state_root,
-                        clock=self.clock,
-                        resume_parents=resume_parents,
-                    )
-                except BaseException:
-                    self.cleanup_roots_sequentially()
-                    raise
             try:
-                builtin = prepare_coding_builtin_product_composition(
+                prepared = _prepare_fenced_capabilities(
                     runtime,
                     base_compilation=base,
                     session_id=self.session_id,
                     configurations=configurations,
-                    external_data_plugin_ids=runtime.selected_external_data_plugin_ids(),
+                    external_data_plugin_ids=(
+                        runtime.selected_external_data_plugin_ids() if base is not None else ()
+                    ),
                     state_root=state_root,
                     clock=self.clock,
                     resume_parents=resume_parents,
                 )
             except BaseException as error:
-                self.cleanup_roots_with_notes(
-                    error,
-                    state_label="Coding Product Capability state cleanup",
-                    private_label="Coding Product Arch private-state cleanup",
-                )
+                if base is None:
+                    self.cleanup_roots_sequentially()
+                else:
+                    self.cleanup_roots_with_notes(
+                        error,
+                        state_label="Coding Product Capability state cleanup",
+                        private_label="Coding Product Arch private-state cleanup",
+                    )
                 raise
+            if isinstance(prepared, CodingCapabilityPluginCompositionPreparation):
+                return None, prepared
+            builtin = prepared
             return builtin.base_compilation, builtin.capability_preparation
 
         bundle, self.base, self.external = self.prepare_fenced_catalog(

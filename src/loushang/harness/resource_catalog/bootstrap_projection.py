@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, TypeVar, cast
 
@@ -159,6 +160,10 @@ def preview_fenced_product_resources(
     composition_errors: tuple[type[Exception], ...],
 ) -> PluginCurrentCompositionPreviewV1:
     """Project exact installed Resources using the caller's read-only Product authority."""
+    from loushang.harness.package_product._selected_plugin_revisions import (
+        capture_selected_manifests,
+    )
+
     epoch.assert_current()
     if (
         not isinstance(workspace, Path)
@@ -182,17 +187,10 @@ def preview_fenced_product_resources(
     base_state = before.installation(base_key).selection.desired_state
     external_ids = manifests.selected_external_data_plugin_ids()
     evaluated_at = int(evaluation_clock())
-    read_manifest = manifests.capture_selected_manifest_for_plugin
-
-    def capture(
-        ids: tuple[str, ...],
-    ) -> tuple[PackageProductSelectedPluginManifestV1, ...]:
-        return tuple(
-            read_manifest(
-                plugin_id, max_files=max_files, max_total_bytes=max_total_bytes
-            )
-            for plugin_id in ids
-        )
+    capture = partial(
+        capture_selected_manifests, manifests.capture_selected_manifest_for_plugin,
+        max_files=max_files, max_total_bytes=max_total_bytes,
+    )
 
     def project(
         bundle: ResourceBundle | None = None,

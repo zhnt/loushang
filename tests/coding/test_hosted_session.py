@@ -656,10 +656,10 @@ def test_G14_PRODUCT_real_agent_session_streams_and_persists_messages(
     )
     monkeypatch.setattr(
         package_catalog_module,
-        "prepare_coding_builtin_product_composition",
+        "_prepare_fenced_capabilities",
         timed_sync(
             "product-catalog-composition",
-            package_catalog_module.prepare_coding_builtin_product_composition,
+            package_catalog_module._prepare_fenced_capabilities,
         ),
     )
     monkeypatch.setattr(
@@ -1099,10 +1099,10 @@ def test_G14_OWNERSHIP_failed_session_construction_retains_cleanup_for_retry(
     )
     monkeypatch.setattr(
         package_catalog_module,
-        "prepare_coding_builtin_product_composition",
+        "_prepare_fenced_capabilities",
         timed_sync(
             "product-catalog-composition",
-            package_catalog_module.prepare_coding_builtin_product_composition,
+            package_catalog_module._prepare_fenced_capabilities,
         ),
     )
 
