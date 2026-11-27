@@ -7,7 +7,7 @@ import json
 import re
 import secrets
 import sys
-from argparse import ArgumentParser, Namespace
+from argparse import SUPPRESS, Action, ArgumentParser, Namespace
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass
@@ -15,7 +15,16 @@ from functools import partial
 from importlib.metadata import PackageNotFoundError
 from operator import attrgetter
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol, TextIO, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Literal,
+    NamedTuple,
+    Protocol,
+    TextIO,
+    TypeVar,
+    cast,
+)
 from uuid import uuid4
 
 from loushang.foundation.json import _unique_json_object_hook
@@ -36,11 +45,25 @@ from loushang.harness.resources.packages.product_contract import (
 from loushang.harness.workspace.paths import require_workspace_directory
 
 if TYPE_CHECKING:
+    from loushang.harness.config.agent import SettingsManager
     from loushang.harness.package_product._application_runtime import (
         FencedOrdinaryProductApplication,
         FencedProductManagementApplication,
         PackageChangeFailureEvidence,
         PackageRemovalFailureEvidence,
+        _SessionManagerT,
+    )
+    from loushang.harness.package_product._legacy_local_migration import (
+        _FirstAcceptanceRecord,
+    )
+    from loushang.harness.package_product._legacy_runtime import (
+        _FencedRuntime,
+        _LegacyStateRoots,
+    )
+    from loushang.harness.package_product._plugin_bootstrap import (
+        FreshProductBootstrap,
+        _CutoverReview,
+        _FreshCutoverT,
     )
     from loushang.harness.plugin_management.application import (
         PluginManagementInstallationViewV1,
@@ -52,6 +75,166 @@ if TYPE_CHECKING:
 
 _OPERATOR_ERROR_CODE = re.compile(r"[a-z][a-z0-9_]{1,127}\Z")
 _RecordT = TypeVar("_RecordT")
+_CutoverLayoutT = TypeVar("_CutoverLayoutT", bound="_LegacyStateRoots")
+
+
+class PackageCutoverReviewRoute(NamedTuple):
+    help_text: tuple[str, str, str]
+    read: Callable[..., _CutoverReview]
+    admit: Callable[..., None] | None
+    adopt: Callable[..., _FirstAcceptanceRecord[Any]]
+
+
+class _SelectCutoverAction(Action):
+    def __call__(
+        self, parser: ArgumentParser, namespace: Namespace,
+        values: str | Sequence[str] | None, option_string: str | None = None,
+    ) -> None:
+        action, kind = self.const
+        setattr(namespace, self.dest, (action, kind, values))
+
+
+def run_package_cutover_operator(
+    argv: Sequence[str] | None,
+    *,
+    program: str,
+    label: str,
+    bootstrap: FreshProductBootstrap[_CutoverLayoutT, _FreshCutoverT, _SessionManagerT],
+    resolve_layout: Callable[[Path], _CutoverLayoutT],
+    open_settings: Callable[[Path], SettingsManager],
+    runtime_version: Callable[[], str],
+    review_routes: Mapping[str, PackageCutoverReviewRoute],
+    resource_kinds: tuple[tuple[str, str], ...],
+    require_platform: Callable[[bool, str, str | None], bool],
+    inspect_backup: Callable[[_CutoverLayoutT], _CutoverReview],
+    read_local: Callable[..., _CutoverReview],
+    require_local: Callable[..., None],
+    admit_local: Callable[..., None],
+    adopt_local: Callable[..., dict[str, object]],
+    replay_posix: Callable[..., None],
+) -> int:
+    """Dispatch offline review and adoption through the Product bootstrap owner."""
+    parser = ArgumentParser(prog=program)
+    parser.add_argument("--workspace", default=".", help=f"existing {label} workspace")
+    parser.add_argument("--windows-candidate", action="store_true", help=SUPPRESS)
+    actions = parser.add_mutually_exclusive_group()
+    add_action = partial(
+        actions.add_argument, dest="cutover_action", action=_SelectCutoverAction
+    )
+    add_action(
+        "--backup-status", nargs=0, const=("backup", None),
+        help="read the current cutover snapshot owner's verified status",
+    )
+    for kind, route in review_routes.items():
+        add_action(
+            f"--review-legacy-{kind}-only", nargs=0,
+            const=("review", kind), help=route.help_text[0],
+        )
+    add_action(
+        "--review-legacy-local-plugin", const=("review_local", None),
+        metavar="PLUGIN_ID",
+        help="read one installed local Plugin review under an existing first-B fence",
+    )
+    for kind, route in review_routes.items():
+        add_action(
+            f"--prepare-legacy-{kind}-review", nargs=0,
+            const=("prepare", kind), help=route.help_text[1],
+        )
+    for kind, title in resource_kinds:
+        add_action(
+            f"--prepare-legacy-local-{kind}-review", const=("prepare_local", kind),
+            metavar="PLUGIN_ID", help=f"fence eligible old local {title}s and review one Plugin",
+        )
+    for kind, route in review_routes.items():
+        add_action(
+            f"--adopt-legacy-{kind}-review", const=("adopt", kind),
+            metavar="REVIEW_ID", help=route.help_text[2],
+        )
+    for kind, title in resource_kinds:
+        add_action(
+            f"--adopt-legacy-local-{kind}-review", nargs=2, const=("adopt_local", kind),
+            metavar=("PLUGIN_ID", "REVIEW_ID"),
+            help=f"accept a reviewed old local {title} and complete its Product adoption",
+        )
+    args = parser.parse_args(argv)
+    action, selected_kind, value = cast(
+        "tuple[str, str | None, str | list[str] | None]",
+        args.cutover_action or ("fresh", None, None),
+    )
+
+    def execute(workspace: Path) -> dict[str, object] | int:
+        layout = resolve_layout(workspace)
+        epoch = bootstrap.resolve_epoch(layout)
+        if action == "backup":
+            return write_package_operator_result(inspect_backup(layout).to_dict())
+        windows = require_platform(args.windows_candidate, action, selected_kind)
+        if action in {"review", "prepare"}:
+            route = review_routes[cast(str, selected_kind)]
+            settings = open_settings(workspace)
+            return write_package_operator_result(bootstrap.review_cutover(
+                layout, epoch, windows=windows,
+                read_review=partial(
+                    route.read, layout, settings_manager=settings,
+                ),
+                first_settings=settings if action == "prepare" else None,
+                runtime_version=runtime_version,
+                snapshot_admission=(
+                    partial(route.admit, layout)
+                    if action == "prepare" and route.admit is not None else None
+                ),
+                disabled_only=route.admit is None,
+            ))
+        if action in {"review_local", "prepare_local"} and value:
+            plugin_id = cast(str, value)
+            prepare_kind = selected_kind
+
+            def read_local_review(owner: _FencedRuntime) -> _CutoverReview:
+                if prepare_kind is not None:
+                    require_local(layout, owner, plugin_id=plugin_id, resource_kind=prepare_kind)
+                return read_local(layout, owner, plugin_id=plugin_id)
+
+            return write_package_operator_result(bootstrap.review_cutover(
+                layout, epoch, windows=windows, read_review=read_local_review,
+                first_settings=open_settings(workspace) if prepare_kind is not None else None,
+                runtime_version=runtime_version,
+                snapshot_admission=(
+                    partial(admit_local, layout, plugin_id=plugin_id, resource_kind=prepare_kind)
+                    if prepare_kind is not None else None
+                ),
+            ))
+        if action == "adopt" and (windows or value):
+            adopt = review_routes[cast(str, selected_kind)].adopt
+            if windows:
+                adopt = partial(adopt, windows_candidate=True)
+            receipt = adopt(
+                layout, open_settings(workspace), workspace=workspace,
+                accepted_review_id=cast(str, value), runtime_version=runtime_version(),
+                runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
+            )
+            return write_package_operator_result({
+                "disposition": "adopted",
+                "acceptanceId": receipt.acceptance_id,
+                "reviewId": receipt.review.review_id,
+            })
+        if action == "adopt_local":
+            local_id, review_id = cast("list[str]", value)
+            return write_package_operator_result(adopt_local(
+                layout, workspace=workspace, plugin_id=local_id,
+                accepted_review_id=review_id, resource_kind=selected_kind,
+                runtime_version=runtime_version(),
+                runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
+            ))
+        namespace_id = bootstrap.operator(
+            layout, epoch, workspace=workspace, windows=windows,
+            runtime_version=runtime_version, open_settings=open_settings,
+            replay_posix=replay_posix,
+        )
+        return {"disposition": "fenced", "namespaceId": namespace_id, "storeId": epoch.store_id}
+
+    return run_package_operator_command(
+        args.workspace, execute, not_directory=f"{label} workspace must be a directory",
+        refused=f"{label} Package Product cutover refused",
+    )
 
 PRIVATE_DATA_ACCESS_ACTIONS = frozenset({
     "preview", "backup", "backup-status", "backup-verify",
