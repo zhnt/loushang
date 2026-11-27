@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 from collections.abc import Sequence
-from functools import partial
 from pathlib import Path
 
 from loushang.coding.package.product_preview import (
@@ -78,33 +77,30 @@ _CANDIDATE_OPERATOR = NativeWorkerCandidateOperator(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = _CANDIDATE_OPERATOR.operator_parser(
-        program="loushang-worker-native", workspace_help="fenced Coding workspace"
-    )
     return _CANDIDATE_OPERATOR.run(
-        parser.parse_args(argv),
+        argv,
+        program="loushang-worker-native",
+        workspace_help="fenced Coding workspace",
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        admit=lambda layout: partial(admit_coding_external_worker_wheel, layout),
-        execute=_run_product_action,
+        admit=admit_coding_external_worker_wheel,
+        open_application=lambda layout, workspace: _open_installed_product(
+            layout, workspace=workspace, worker_candidates=True
+        ),
+        product_type=PosixLocalWheelProductSessionOwner,
+        execute=_execute,
         platform_unavailable="platform_unsupported",
+        product_unavailable="Coding Worker native Product owner is unsupported",
+        observe_status=_observe_candidate_status,
     )
 
 
-def _run_product_action(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    workspace: Path,
-    args: argparse.Namespace,
+def _observe_candidate_status(
+    lifecycle: CodingPluginLifecycleStateLayout, plugin_id: str,
 ) -> dict[str, object]:
-    if args.action == "candidate-status":
-        with CodingFencedProductReadOnlyPreviewOwner.open(
-            lifecycle, worker_candidates=True
-        ) as read_owner:
-            return _read_candidate_status_document(read_owner, args.plugin_id)
-    return _CANDIDATE_OPERATOR.execute_installed_product(
-        _open_installed_product(lifecycle, workspace=workspace, worker_candidates=True),
-        PosixLocalWheelProductSessionOwner, args, _execute,
-        unavailable="Coding Worker native Product owner is unsupported",
-    )
+    with CodingFencedProductReadOnlyPreviewOwner.open(
+        lifecycle, worker_candidates=True
+    ) as read_owner:
+        return _read_candidate_status_document(read_owner, plugin_id)
 
 
 def _read_candidate_status_document(

@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from functools import partial
-from pathlib import Path
 
 from loushang.coding.package.product_runtime import (
     _open_installed_product,
@@ -37,7 +36,6 @@ from loushang.coding.package.product_worker_windows_stage_review import (
     review_coding_windows_product_worker_complete_stage,
 )
 from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.cli.worker_candidate import (
@@ -80,27 +78,19 @@ _CANDIDATE_OPERATOR = NativeWorkerCandidateOperator(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = _CANDIDATE_OPERATOR.operator_parser(
-        program="loushang-worker-windows-candidate", workspace_help="fenced Coding workspace"
-    )
     return _CANDIDATE_OPERATOR.run(
-        parser.parse_args(argv),
+        argv,
+        program="loushang-worker-windows-candidate",
+        workspace_help="fenced Coding workspace",
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        admit=lambda layout: partial(admit_coding_external_worker_wheel, layout),
-        execute=_run_product_action,
+        admit=admit_coding_external_worker_wheel,
+        open_application=lambda layout, workspace: _open_installed_product(
+            layout, workspace=workspace, windows_candidate=True, worker_candidates=True
+        ),
+        product_type=WindowsLocalWheelProductSessionOwner,
+        execute=_execute,
         platform_unavailable="windows_worker_candidate_platform_closed",
-    )
-
-
-def _run_product_action(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    workspace: Path,
-    args: argparse.Namespace,
-) -> dict[str, object]:
-    return _CANDIDATE_OPERATOR.execute_installed_product(
-        _open_installed_product(lifecycle, workspace=workspace, windows_candidate=True, worker_candidates=True),
-        WindowsLocalWheelProductSessionOwner, args, _execute,
-        unavailable="Windows Worker candidate Product is unavailable",
+        product_unavailable="Windows Worker candidate Product is unavailable",
     )
 
 

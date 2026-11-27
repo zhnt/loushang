@@ -6,7 +6,7 @@ import os
 import platform
 import sys
 from argparse import SUPPRESS, ArgumentParser, Namespace, _SubParsersAction
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from functools import partial
@@ -305,9 +305,13 @@ def execute_windows_worker_release_action(
     }
 
 
-class _CaptureWorkerCandidate(Protocol):
+_LayoutContraT = TypeVar("_LayoutContraT", contravariant=True)
+
+
+class _CaptureWorkerCandidate(Protocol[_LayoutContraT]):
     def __call__(
-        self, *, source: Path, admission: PackageProductLocalWorkerAdmissionV1
+        self, layout: _LayoutContraT, /, *,
+        source: Path, admission: PackageProductLocalWorkerAdmissionV1,
     ) -> _WorkerCandidateRecord: ...
 
 
@@ -414,29 +418,49 @@ class NativeWorkerCandidateOperator:
 
     def run(
         self,
-        args: Namespace,
+        argv: Sequence[str] | None,
         *,
+        program: str,
+        workspace_help: str,
         resolve_layout: Callable[[Path], _LayoutT],
-        admit: Callable[[_LayoutT], _CaptureWorkerCandidate],
-        execute: Callable[[_LayoutT, Path, Namespace], dict[str, object]],
-        platform_unavailable: str | None = None,
+        admit: _CaptureWorkerCandidate[_LayoutT],
+        open_application: Callable[[_LayoutT, Path], FencedOrdinaryProductApplication],
+        product_type: type[_ProductT],
+        execute: Callable[[_ProductT, Namespace], dict[str, object]],
+        platform_unavailable: str,
+        product_unavailable: str,
+        observe_status: Callable[[_LayoutT, str], dict[str, object]] | None = None,
     ) -> int:
-        """Keep inert capture outside the native Product application lifetime."""
-        if platform_unavailable is not None:
-            admitted = (
-                os.name == "nt" and platform.machine().lower() in {"x86_64", "amd64"}
-                if self.native_platform == "windows-amd64"
-                else os.name == "posix" and sys.platform.startswith("linux")
-            )
-            if not admitted:
-                sys.stderr.write(f"{self.refused}: {platform_unavailable}\n")
-                return 1
+        """Keep inert capture and read-only inspection outside Product write custody."""
+        args = self.operator_parser(
+            program=program, workspace_help=workspace_help
+        ).parse_args(argv)
+        admitted = (
+            os.name == "nt" and platform.machine().lower() in {"x86_64", "amd64"}
+            if self.native_platform == "windows-amd64"
+            else os.name == "posix" and sys.platform.startswith("linux")
+        )
+        if not admitted:
+            sys.stderr.write(f"{self.refused}: {platform_unavailable}\n")
+            return 1
 
         def dispatch(workspace: Path) -> dict[str, object]:
             layout = resolve_layout(workspace)
+            if args.action == "candidate-status" and observe_status is not None:
+                return observe_status(layout, args.plugin_id)
             if args.action != "candidate-capture":
-                return execute(layout, workspace, args)
-            binding = admit(layout)(
+                with closing(open_application(layout, workspace)) as application:
+                    product = application.runtime_owner.product_owner
+                    matches_type = (
+                        type(product) is product_type
+                        if self.native_platform == "windows-amd64"
+                        else isinstance(product, product_type)
+                    )
+                    if not matches_type:
+                        raise ValueError(product_unavailable)
+                    return execute(cast(_ProductT, product), args)
+            binding = admit(
+                layout,
                 source=Path(args.wheel).expanduser().absolute(),
                 admission=PackageProductLocalWorkerAdmissionV1(
                     contribution_id=args.contribution_id,
@@ -458,27 +482,6 @@ class NativeWorkerCandidateOperator:
             failure_reason=partial(package_operator_error_code, fallback=self.failure_code),
             compact=self.compact,
         )
-
-    def execute_installed_product(
-        self,
-        application: FencedOrdinaryProductApplication,
-        product_type: type[_ProductT],
-        args: Namespace,
-        execute: Callable[[_ProductT, Namespace], dict[str, object]],
-        *,
-        unavailable: str,
-    ) -> dict[str, object]:
-        """Dispatch under the native Product lease and settle the owner on exit."""
-        with closing(application):
-            product = application.runtime_owner.product_owner
-            matches_type = (
-                type(product) is product_type
-                if self.native_platform == "windows-amd64"
-                else isinstance(product, product_type)
-            )
-            if not matches_type:
-                raise ValueError(unavailable)
-            return execute(cast(_ProductT, product), args)
 
     def execute_candidate_action(
         self,

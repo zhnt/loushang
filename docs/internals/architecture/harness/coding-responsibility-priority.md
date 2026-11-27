@@ -1550,6 +1550,14 @@ Linux 历史审阅、准备、GC 检查和恢复直接使用 Harness 持有的�
 
 Linux 上 262 项既有用例通过，涵盖已安装原生 CLI、发布修复、准备与 GC 关联、固定历史和批准记录。Windows 平台关闭和错误优先级由既有测试在 Linux 验证，1 项原生 Windows 用例跳过。
 
+### Worker 操作命令的 Product 保管
+
+Linux 原生命令和 Windows 候选命令直接接入 Harness 既有的 Worker CLI 操作器。操作器统一解析参数、核对原生平台和工作区、持有 Product 并在退出时关闭。捕获候选保持在 Product 打开之前，Linux 查询候选状态继续使用只读入口，Windows 继续要求精确的 Product 类型。Coding 提供实际 Product 工厂、各平台的授权动作与原命令错误。职责复核采用本地架构方法 `0f9bd3f`。
+
+相对 `0ae34ca8d`，Coding 净减 14 行至 66,450 行，Package 维持 17,380 行。Harness 增加 3 行至 411,735 行，Hosting 与其他生产 Python 各维持 14,577 和 163,364 行，系统净减 11 行至 656,126 行。既有 Windows 命令测试在 Product 打开和关闭边界注入替身，测试源码增加 10 行。
+
+36 组父提交对照的退出状态、输出和操作顺序一致，涵盖参数错误、平台拒绝、候选捕获、Product 类型差异及打开、执行和关闭失败。Linux 上 47 项既有回归通过，含实际命令的载荷修复和幂等重放，1 项跳过、16 项按原选择器排除。最终 Windows 命令测试替身复验 4 项通过、1 项跳过。Ruff、mypy、导入边界和文档检查通过。原生 Windows、macOS 和 Linux host-runtime 发布路线待验证。
+
 ### Worker 制品发布命令
 
 Linux 原生命令与 Windows 候选命令在 Harness Worker CLI 共用状态读取、撤销、制品审阅、批准和安装的调用顺序。Linux 安装前仍比对当下批准，修复继续走原生保管。Windows 保留显式审阅 ID、批准 owner 独立复核及原生安装回执的批准代次。Windows 候选选择由既有 Operator 复用安装制品读和选择投影。Coding 提供两平台实际 Product owner 与命令配置。
