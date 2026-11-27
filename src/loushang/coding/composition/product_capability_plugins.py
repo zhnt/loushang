@@ -47,9 +47,6 @@ from loushang.coding.package.product_revisions import (
 from loushang.coding.package.product_revisions import (
     open_coding_product_capability_resolution as open_coding_product_capability_resolution,
 )
-from loushang.harness.capabilities.contribution_admission import (
-    OwnerContributionCandidateEnvelope,
-)
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
 )
@@ -70,15 +67,11 @@ from loushang.harness.resources.packages._private_tree_windows import (
     prepare_private_windows_directory_chain,
 )
 from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
-from loushang.harness.resources.plugins.selection import (
-    PluginSelection,
-)
 from loushang.harness.resources.plugins.types import PublishedPluginPackage
 from loushang.harness.session.product_composition_assembly import (
     ProductDataBaseSelection,
     ProductPluginCompositionAssembly,
     ProductPluginPlanSeed,
-    project_product_owner_candidates,
 )
 
 _MAX_FILES = 64
@@ -374,17 +367,6 @@ def _prepare_fenced_capabilities(
             if base is not None
             else ()
         )
-        def project_store_owners(
-            selection: PluginSelection,
-        ) -> tuple[OwnerContributionCandidateEnvelope, ...] | None:
-            if base is None:
-                return None
-            return project_product_owner_candidates(
-                selection,
-                selected_manifests=(base, *external_selected),
-                selection_changed="Coding Product base owner changed Store selection",
-            )
-
         capability_preparation = _prepare_capability_plugin_plan(
             request,
             seed,
@@ -394,7 +376,7 @@ def _prepare_fenced_capabilities(
             state_root=root,
             clock=clock,
             resume_parents=resume_parents,
-            project_store_owners=project_store_owners,
+            fenced_owner_manifests=() if base is None else (base, *external_selected),
         )
         capability_preparation.selection_recheck = selected_runtime_recheck(runtime)
         if base_compilation is None:

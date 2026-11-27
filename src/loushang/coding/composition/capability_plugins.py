@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from loushang.coding.composition.base_plugin import CodingBasePluginAssembly
 from loushang.coding.composition.capability_specs import (
@@ -65,7 +65,6 @@ from loushang.harness.capabilities.component_host import (
 )
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAuthority,
-    OwnerContributionCandidateEnvelope,
 )
 from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderOwnerAuthority,
@@ -108,6 +107,11 @@ from loushang.harness.session.product_composition_assembly import (
     _PreparedCapabilityComposition,
     prepare_selected_agent_capabilities,
 )
+
+if TYPE_CHECKING:
+    from loushang.harness.package_product.product_local_wheel_runtime import (
+        PackageProductSelectedPluginManifestV1,
+    )
 
 _BASE_PLUGIN_ID = "coding.base"
 _TOOL_OWNER_ID = "coding.tools"
@@ -868,9 +872,7 @@ def _prepare_capability_plugin_plan(
     state_root: Path,
     clock: Callable[[], int],
     resume_parents: CodingResumePluginParents | None = None,
-    project_store_owners: Callable[
-        [PluginSelection], tuple[OwnerContributionCandidateEnvelope, ...] | None
-    ] | None = None,
+    fenced_owner_manifests: tuple[PackageProductSelectedPluginManifestV1, ...] | None = None,
 ) -> CodingCapabilityPluginCompositionPreparation:
     request = _bind_default_approval_request_to_plan(request, seed)
     scope_id = seed.plan.context.scope_id
@@ -894,7 +896,7 @@ def _prepare_capability_plugin_plan(
             for spec in ordered_coding_capability_plugin_specs(selected_ids & _PLUGIN_IDS)
         ),
         evaluated_at=lambda: _read_clock(clock),
-        project_store_owners=project_store_owners,
+        fenced_owner_manifests=fenced_owner_manifests,
     )
     return CodingCapabilityPluginCompositionPreparation(
         request=request,

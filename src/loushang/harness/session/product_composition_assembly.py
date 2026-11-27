@@ -2300,15 +2300,13 @@ def prepare_selected_agent_capabilities(
     provider_authorities: Callable[[], Mapping[str, CapabilityProviderOwnerAuthority]],
     provider_definitions: Callable[[frozenset[str]], Iterable[CapabilityDefinition]],
     evaluated_at: Callable[[], int],
-    project_store_owners: Callable[
-        [PluginSelection], tuple[OwnerContributionCandidateEnvelope, ...] | None
-    ] | None = None,
+    fenced_owner_manifests: tuple[PackageProductSelectedPluginManifestV1, ...] | None = None,
 ) -> tuple[
     ProductPluginCompositionPreparation, Mapping[str, CapabilityProviderOwnerAuthority]
 ]:
     """Join an approved selection to Catalog owners and declared primary Providers."""
-    # Fenced selections validate Provider policy before attaching Catalog owners.
-    authorities = provider_authorities() if project_store_owners is not None else None
+    # An empty tuple is a fenced selection without pinned base or data owners.
+    authorities = provider_authorities() if fenced_owner_manifests is not None else None
     selected_seed = _complete_catalog_plugin_selection_seed(
         seed, selection=selection, owner_policy=catalog_policy,
         reject=reject_catalog, product_label=product_label,
@@ -2316,7 +2314,12 @@ def prepare_selected_agent_capabilities(
     if authorities is None:
         authorities = provider_authorities()
     owner_candidates = (
-        project_store_owners(selection) if project_store_owners is not None else None
+        project_product_owner_candidates(
+            selection,
+            selected_manifests=fenced_owner_manifests,
+            selection_changed=f"{product_label} Product base owner changed Store selection",
+        )
+        if fenced_owner_manifests else None
     )
     selected_authorities = authorities
 

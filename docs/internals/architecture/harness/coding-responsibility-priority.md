@@ -818,6 +818,14 @@ Harness 现有 ProductPluginPlanSeed 直接从已核验的运行时和 manifest 
 
 最终源码的 4 项 Linux 回归通过，覆盖纯 Capability 和混合 Base 启动计划、外部数据 Catalog、构造失败后重试收尾及 Hosted 流式会话。Hosted 用例首轮触及既有 20 秒超时，单独复跑在 10.65 秒内通过。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows 与 macOS 待验证。
 
+#### Store 贡献的启动装配
+
+Harness Session 将已经捕获的 Base 与外部数据 manifest 直接交给现有的贡献投影，在同一装配点复核 Store 身份并附加依赖锁摘要。Coding 交付对应的 manifest 及原产品政策，退出投影回调。旧管理态先完成 Catalog 核验，带围栏路径先取得 Provider 权威。纯 Capability 路径保持后者的顺序。
+
+相对 `96f213a80`，Coding 净减 16 行至 66,706，Package 持平于 17,503 行，Harness 增加 3 行至 411,442。Hosting 14,577 行，其他生产 Python 163,364 行，均持平。系统净减 13 行至 656,089，测试源码持平。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上 73 项现有回归通过，覆盖 Session 启动、Resume、外部数据与冲突拒绝。1,024 组父提交对照核对了调用顺序、Store 投影参数和异常身份。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows 与 macOS 待验证。
+
 ### Windows Worker 审阅、恢复和退休的共用证据
 
 正常、部分、未启动、崩溃退休以及无副作用结算直接从同一个 Harness Package Product 审阅对象取得历史、启动意图和目录复核。崩溃恢复的 Supervisor、原生结算、租约修复及 C5 沿退休事务的同一绑定读取证据。原审阅仍在各事务的锁范围内重做，目录扫描、墓碑与回执的读写顺序沿用。Coding 保留名义类型、准入及每条入口的稳定错误。职责复核采用本地架构方法 `0f9bd3f`。
