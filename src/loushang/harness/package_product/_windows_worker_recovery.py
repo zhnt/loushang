@@ -12,7 +12,7 @@ import os
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Generic, Protocol, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Generic, NamedTuple, Protocol, Self, TypeVar, cast
 
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -424,6 +424,16 @@ class WindowsProductWorkerHistoryJournals(
         )
 
 
+def find_windows_product_worker_attempt_under_guard(
+    histories: WindowsProductWorkerHistoryJournals,
+    product: WindowsLocalWheelProductSessionOwner,
+    attempt_id: str,
+) -> WindowsRecoveryAttemptV1 | None:
+    return find_unique_worker_attempt(
+        histories.inspect_inventory_under_guard(product), attempt_id
+    )
+
+
 _AttemptT_co = TypeVar("_AttemptT_co", bound=WindowsRecoveryAttemptV1, covariant=True)
 _ReferenceT = TypeVar("_ReferenceT")
 
@@ -662,26 +672,30 @@ def read_windows_product_worker_offline_recovery(
             )
 
 
+_RequireCompleted = Callable[
+    [WindowsLocalWheelProductSessionOwner, WindowsRecoveryAttemptV1], None
+]
+
+
+class WindowsWorkerRetirementProofs(NamedTuple):
+    partial: _RequireCompleted
+    crash: _RequireCompleted
+    unlaunched: _RequireCompleted
+    complete: _RequireCompleted
+
+
 def current_windows_worker_attempts_after_verified_retirements(
     product: WindowsLocalWheelProductSessionOwner,
     inventory: tuple[_AttemptT, ...],
     *,
     attempt_id: str | None,
-    require_partial: Callable[[WindowsLocalWheelProductSessionOwner, _AttemptT], None],
-    require_crash: Callable[[WindowsLocalWheelProductSessionOwner, _AttemptT], None],
-    require_unlaunched: Callable[
-        [WindowsLocalWheelProductSessionOwner, _AttemptT], None
-    ],
-    require_complete: Callable[[WindowsLocalWheelProductSessionOwner, _AttemptT], None],
+    load_proofs: Callable[[], WindowsWorkerRetirementProofs],
     error_type: type[RuntimeError],
     error_code: str,
 ) -> tuple[_AttemptT, ...]:
-    """Exclude only fully proved retirements; no selection or cleanup effects.
-
-    The adapter performs its original currentness check before cycle-breaking
-    owner resolution. These are four complete historical validators, never
-    stage callbacks or permission to finish a partial retirement.
-    """
+    """Verify completed retirements before treating an attempt as historical."""
+    product.assert_root_gc_authority_current()
+    proofs = load_proofs()
     current: list[_AttemptT] = []
     for attempt in inventory:
         if attempt.attempt_id == attempt_id:
@@ -693,17 +707,17 @@ def current_windows_worker_attempts_after_verified_retirements(
                 and attempt.native_phase is None
                 and attempt.supervisor_phase is None
             ):
-                require_partial(product, attempt)
+                proofs.partial(product, attempt)
             elif (
                 attempt.native_phase == "settled"
                 and attempt.supervisor_phase in {None, "process_settled"}
                 and _valid_crash_effect_history(attempt, settled=True)
             ):
-                require_crash(product, attempt)
+                proofs.crash(product, attempt)
             elif attempt.native_phase == "settled" and attempt.supervisor_phase is None:
-                require_unlaunched(product, attempt)
+                proofs.unlaunched(product, attempt)
             else:
-                require_complete(product, attempt)
+                proofs.complete(product, attempt)
         except (OSError, RuntimeError, ValueError) as exc:
             raise error_type(error_code) from exc
     product.assert_root_gc_authority_current()
@@ -839,9 +853,7 @@ def review_windows_product_worker_complete_stage_under_guard(
     error_prefix: str,
 ) -> _FullReviewT:
     product.assert_root_gc_authority_current()
-    attempt = find_unique_worker_attempt(
-        histories.inspect_inventory_under_guard(product), attempt_id
-    )
+    attempt = find_windows_product_worker_attempt_under_guard(histories, product, attempt_id)
     if attempt is None:
         raise record_type._record_error(error_prefix + "_attempt_unavailable")
     if (
@@ -891,9 +903,7 @@ def review_windows_product_worker_partial_stage(
         lease_owner_revision: int,
     ) -> _PartialReviewT:
         product.assert_root_gc_authority_current()
-        attempt = find_unique_worker_attempt(
-            histories.inspect_inventory_under_guard(product), attempt_id
-        )
+        attempt = find_windows_product_worker_attempt_under_guard(histories, product, attempt_id)
         if (
             attempt is None
             or attempt.observed_debts != _PARTIAL_STAGE_DEBTS
@@ -941,9 +951,7 @@ def review_windows_product_worker_no_effect_under_guard(
     history_error: str,
 ) -> _ReservedReviewT:
     product.assert_root_gc_authority_current()
-    attempt = find_unique_worker_attempt(
-        histories.inspect_inventory_under_guard(product), attempt_id
-    )
+    attempt = find_windows_product_worker_attempt_under_guard(histories, product, attempt_id)
     intent = read_intent(product, attempt_id)
     if (
         attempt is None

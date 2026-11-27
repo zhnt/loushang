@@ -33,7 +33,6 @@ from loushang.harness.worker.history._windows_recovery import (
 )
 from loushang.harness.worker.history._windows_semantic_contracts import (
     _LaunchIntentFacts,
-    find_unique_worker_attempt,
     launch_matches_intent,
     native_attempt_history_matches,
     native_attempt_identity_matches,
@@ -65,6 +64,7 @@ from ._windows_worker_recovery import (
     WindowsProductWorkerHistoryJournals,
     _CapturePartialReview,
     _CaptureReservedReview,
+    find_windows_product_worker_attempt_under_guard,
 )
 from ._worker_windows_attempt import (
     WindowsWorkerRetirementRecords,
@@ -72,6 +72,7 @@ from ._worker_windows_attempt import (
     _RuntimeReview,
     _StageCaptureIntent,
     inspect_windows_product_worker_retirement_ids,
+    is_windows_product,
     list_windows_worker_state_root_names,
     require_windows_worker_retirement_root,
     windows_product_worker_offline_write,
@@ -89,9 +90,7 @@ def _require_retirement_entry(
     required_native_revision: int | None = None,
 ) -> None:
     if product_id is not None and (
-        os.name != "nt"
-        or type(product) is not WindowsLocalWheelProductSessionOwner
-        or product.policy.product_id != product_id
+        not is_windows_product(product, product_id, os.name)
         or type(review) is not review_type
         or (
             required_native_revision is not None
@@ -107,9 +106,16 @@ class _RetirementLaunchIntent(_LaunchIntentFacts, _StageCaptureIntent, Protocol)
 
 
 _ReviewT = TypeVar("_ReviewT", bound=_WindowsCompleteStageReviewMethods)
+_PartialT = TypeVar("_PartialT", bound=_WindowsPartialStageReviewMethods)
+_ReservedT = TypeVar("_ReservedT", bound=_WindowsReservedStageReviewMethods)
+_CrashT = TypeVar("_CrashT", bound=_WindowsCrashStageReviewMethods)
 _ReceiptT = TypeVar("_ReceiptT", bound=_WindowsStageRetirementReceiptMethods)
 _IntentT = TypeVar("_IntentT", bound=_RetirementLaunchIntent)
 _ReviewRecordT = TypeVar("_ReviewRecordT", bound=_IntentRecord)
+_NoEffectT = TypeVar(
+    "_NoEffectT",
+    bound=_WindowsPartialStageReviewMethods | _WindowsReservedStageReviewMethods,
+)
 
 
 def windows_worker_stage_exists(root: int, attempt_id: str) -> bool:
@@ -266,6 +272,87 @@ class WindowsProductWorkerCompleteStageRetirement(
             self.inspection(), self.records.error_type, self.error_prefix
         )
 
+    def _no_effect_records(
+        self,
+        role: str,
+        review_type: type[_NoEffectT],
+        error_type: type[Exception],
+        error_prefix: str,
+    ) -> WindowsWorkerRetirementRecords[_NoEffectT, _ReceiptT]:
+        return WindowsWorkerRetirementRecords(
+            stem=f"worker-{role}-stage",
+            review_type=review_type,
+            receipt_type=self.records.receipt_type,
+            io=self.records.io,
+            error_type=error_type,
+            start_invalid=error_prefix + "_start_invalid",
+            receipt_invalid=error_prefix + "_receipt_invalid",
+        )
+
+    def partial_stage(
+        self,
+        review_type: type[_PartialT],
+        capture: _CapturePartialReview[_PartialT],
+        *,
+        error_type: type[Exception],
+        error_prefix: str,
+    ) -> WindowsProductWorkerPartialStageRetirement[_PartialT, _ReceiptT]:
+        return WindowsProductWorkerPartialStageRetirement(
+            records=self._no_effect_records("partial", review_type, error_type, error_prefix),
+            histories=self.histories,
+            inspection=self.inspection,
+            physical=self.physical,
+            capture_partial=capture,
+            error_prefix=error_prefix,
+            entry_product_id=self.entry_product_id,
+            entry_required_message="Windows Worker partial retirement requires a Product review",
+        )
+
+    def unlaunched_stage(
+        self,
+        review_type: type[_ReservedT],
+        capture: _CaptureReservedReview[_IntentT, _ReservedT],
+        *,
+        error_type: type[Exception],
+        error_prefix: str,
+    ) -> WindowsProductWorkerUnlaunchedStageRetirement[_ReservedT, _ReceiptT, _IntentT]:
+        return WindowsProductWorkerUnlaunchedStageRetirement(
+            records=self._no_effect_records("unlaunched", review_type, error_type, error_prefix),
+            histories=self.histories,
+            inspection=self.inspection,
+            physical=self.physical,
+            read_intent=self.read_intent,
+            capture_reserved=capture,
+            error_prefix=error_prefix,
+            entry_product_id=self.entry_product_id,
+            entry_required_message="Windows Worker unlaunched retirement requires a Product review",
+        )
+
+    def crash_stage(
+        self,
+        review_type: type[_CrashT],
+        review_stage: _ReviewCrashStage[_CrashT],
+        review_runtime: _RuntimeReview[_WindowsOrphanRuntimeReviewMethods],
+    ) -> WindowsProductWorkerCrashStageRetirement[_CrashT, _ReceiptT, _IntentT]:
+        return WindowsProductWorkerCrashStageRetirement(
+            records=WindowsWorkerRetirementRecords(
+                stem="worker-crash-stage",
+                review_type=review_type,
+                receipt_type=self.records.receipt_type,
+                io=self.records.io,
+                error_type=ValueError,
+                start_invalid="Windows Worker crash stage start changed",
+                root_intent_invalid="Windows Worker crash stage root intent changed",
+                receipt_invalid="Windows Worker crash stage receipt changed",
+            ),
+            inspection=self.inspection,
+            review_stage=review_stage,
+            review_runtime=review_runtime,
+            histories=self.histories,
+            read_intent=self.read_intent,
+            remove_complete=self.remove_remaining,
+        )
+
     def retire_with_review_id(
         self,
         product: WindowsLocalWheelProductSessionOwner,
@@ -378,8 +465,8 @@ class WindowsProductWorkerCompleteStageRetirement(
     def require_history(
         self, product: WindowsLocalWheelProductSessionOwner, review: _ReviewT
     ) -> None:
-        attempt = find_unique_worker_attempt(
-            self.histories.inspect_inventory_under_guard(product), review.attempt_id
+        attempt = find_windows_product_worker_attempt_under_guard(
+            self.histories, product, review.attempt_id
         )
         intent = self.read_intent(product, review.attempt_id)
         if (
@@ -472,9 +559,6 @@ class WindowsProductWorkerCompleteStageRetirement(
         )
 
 
-_PartialT = TypeVar("_PartialT", bound=_WindowsPartialStageReviewMethods)
-_ReservedT = TypeVar("_ReservedT", bound=_WindowsReservedStageReviewMethods)
-_CrashT = TypeVar("_CrashT", bound=_WindowsCrashStageReviewMethods)
 _CrashCo = TypeVar("_CrashCo", bound=_WindowsCrashStageReviewMethods, covariant=True)
 _IntentContra = TypeVar(
     "_IntentContra", bound=_RetirementLaunchIntent, contravariant=True
@@ -516,18 +600,14 @@ _UNLAUNCHED_RETIRED_DEBTS = (
 )
 
 
-_NoEffectT = TypeVar(
-    "_NoEffectT",
-    bound=_WindowsPartialStageReviewMethods | _WindowsReservedStageReviewMethods,
-)
-
-
 @dataclass(frozen=True, slots=True, kw_only=True)
 class _NoEffectStageRetirement(Generic[_NoEffectT, _ReceiptT], ABC):
     """Hold the retirement transaction for stages that never started an effect."""
 
     records: WindowsWorkerRetirementRecords[_NoEffectT, _ReceiptT]
     inspection: Callable[[], WindowsStageInspection]
+    histories: WindowsProductWorkerHistoryJournals
+    physical: Callable[[], WindowsStageRetirement]
     error_prefix: str
     entry_product_id: str | None = None
     entry_required_message: str = ""
@@ -664,9 +744,7 @@ class _NoEffectStageRetirement(Generic[_NoEffectT, _ReceiptT], ABC):
 class WindowsProductWorkerPartialStageRetirement(
     _NoEffectStageRetirement[_PartialT, _ReceiptT]
 ):
-    histories: WindowsProductWorkerHistoryJournals
     capture_partial: _CapturePartialReview[_PartialT]
-    physical: Callable[[], WindowsStageRetirement]
 
     def _capture_current(
         self,
@@ -698,8 +776,8 @@ class WindowsProductWorkerPartialStageRetirement(
         *,
         stage_present: bool,
     ) -> None:
-        attempt = find_unique_worker_attempt(
-            self.histories.inspect_inventory_under_guard(product), review.attempt_id
+        attempt = find_windows_product_worker_attempt_under_guard(
+            self.histories, product, review.attempt_id
         )
         expected_debts = _PARTIAL_STAGE_DEBTS if stage_present else _PARTIAL_RETIRED_DEBTS
         if (
@@ -745,10 +823,8 @@ class WindowsProductWorkerUnlaunchedStageRetirement(
     _NoEffectStageRetirement[_ReservedT, _ReceiptT],
     Generic[_ReservedT, _ReceiptT, _IntentT],
 ):
-    histories: WindowsProductWorkerHistoryJournals
     read_intent: Callable[[WindowsLocalWheelProductSessionOwner, str], _IntentT | None]
     capture_reserved: _CaptureReservedReview[_IntentT, _ReservedT]
-    physical: Callable[[], WindowsStageRetirement]
 
     required_native_revision = 2
 
@@ -783,8 +859,8 @@ class WindowsProductWorkerUnlaunchedStageRetirement(
         *,
         stage_present: bool,
     ) -> None:
-        attempt = find_unique_worker_attempt(
-            self.histories.inspect_inventory_under_guard(product), review.attempt_id
+        attempt = find_windows_product_worker_attempt_under_guard(
+            self.histories, product, review.attempt_id
         )
         intent = self.require_intent(product, review)
         if (

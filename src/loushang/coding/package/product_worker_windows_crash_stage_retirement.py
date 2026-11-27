@@ -4,29 +4,21 @@ from __future__ import annotations
 
 from typing import cast
 
-from loushang.harness.package_product._windows_worker_retirement import (
-    WindowsProductWorkerCrashStageRetirement,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 
-from .legacy_windows_receipt import _receipt_io
 from .product_worker_windows_crash_stage_review import (
     CodingWindowsWorkerCrashStageReviewV1,
     _review_crash_stage_under_gc_guard,
 )
-from .product_worker_windows_launch_intent import _read_intent_under_gc_guard
 from .product_worker_windows_orphan_review import _review_under_gc_guard
-from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 from .product_worker_windows_stage_retirement import (
     CodingWindowsWorkerStageRetirementReceiptV1,
-    WindowsWorkerRetirementRecords,
 )
 from .product_worker_windows_stage_retirement import (
     _operations as _complete_stage_retirement,
 )
-from .product_worker_windows_stage_review import _inspection
 
 
 def retire_coding_windows_product_worker_crash_stage(
@@ -43,27 +35,11 @@ def retire_coding_windows_product_worker_crash_stage(
     )
 
 
-_records = WindowsWorkerRetirementRecords(
-    stem="worker-crash-stage",
-    review_type=CodingWindowsWorkerCrashStageReviewV1,
-    receipt_type=CodingWindowsWorkerStageRetirementReceiptV1,
-    io=_receipt_io,
-    error_type=ValueError,
-    start_invalid="Windows Worker crash stage start changed",
-    root_intent_invalid="Windows Worker crash stage root intent changed",
-    receipt_invalid="Windows Worker crash stage receipt changed",
+_operations = _complete_stage_retirement.crash_stage(
+    CodingWindowsWorkerCrashStageReviewV1,
+    _review_crash_stage_under_gc_guard,
+    _review_under_gc_guard,
 )
 
 
 __all__ = ["retire_coding_windows_product_worker_crash_stage"]
-
-
-_operations = WindowsProductWorkerCrashStageRetirement(
-    records=_records,
-    inspection=_inspection,
-    review_stage=_review_crash_stage_under_gc_guard,
-    review_runtime=_review_under_gc_guard,
-    histories=_HISTORY_INVENTORY,
-    read_intent=_read_intent_under_gc_guard,
-    remove_complete=_complete_stage_retirement.remove_remaining,
-)

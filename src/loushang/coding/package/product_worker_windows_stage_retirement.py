@@ -45,18 +45,6 @@ class CodingWindowsWorkerStageRetirementReceiptV1(
 CodingWindowsWorkerStageRetirementReceiptV1._bind_record_schema()
 
 
-_records = WindowsWorkerRetirementRecords(
-    stem="worker-stage",
-    review_type=CodingWindowsWorkerStageReviewV1,
-    receipt_type=CodingWindowsWorkerStageRetirementReceiptV1,
-    io=_receipt_io,
-    error_type=CodingWindowsWorkerStageRetirementError,
-    start_invalid="coding_worker_stage_retirement_start_invalid",
-    root_intent_invalid="coding_worker_stage_retirement_root_intent_invalid",
-    receipt_invalid="coding_worker_stage_retirement_receipt_invalid",
-)
-
-
 __all__ = [
     "CodingWindowsWorkerStageRetirementError",
     "CodingWindowsWorkerStageRetirementReceiptV1",
@@ -65,7 +53,16 @@ __all__ = [
 
 
 _operations = WindowsProductWorkerCompleteStageRetirement(
-    records=_records,
+    records=WindowsWorkerRetirementRecords(
+        stem="worker-stage",
+        review_type=CodingWindowsWorkerStageReviewV1,
+        receipt_type=CodingWindowsWorkerStageRetirementReceiptV1,
+        io=_receipt_io,
+        error_type=CodingWindowsWorkerStageRetirementError,
+        start_invalid="coding_worker_stage_retirement_start_invalid",
+        root_intent_invalid="coding_worker_stage_retirement_root_intent_invalid",
+        receipt_invalid="coding_worker_stage_retirement_receipt_invalid",
+    ),
     histories=_HISTORY_INVENTORY,
     read_intent=_read_intent_under_gc_guard,
     review_stage=_review_complete_stage_under_gc_guard,

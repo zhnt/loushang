@@ -262,12 +262,12 @@ def test_windows_crash_stage_retirement_resumes_after_root_delete(
         ),
     )
     monkeypatch.setattr(
-        type(retirement._receipt_io),
+        type(retirement._operations.records.io),
         "read_private_receipt",
         lambda _io, path, **_k: stored.get(path),
     )
     monkeypatch.setattr(
-        type(retirement._receipt_io),
+        type(retirement._operations.records.io),
         "write_private_receipt",
         lambda _io, *args, **kwargs: write_receipt(*args, **kwargs),
     )

@@ -7,10 +7,12 @@ delete a payload, release a Package lease, or admit a fresh Worker attempt.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from typing import Literal
 
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerHistoryJournals,
+    WindowsWorkerRetirementProofs,
     current_windows_worker_attempts_after_verified_retirements,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -124,18 +126,7 @@ class CodingWindowsWorkerRecoveryAdmissionError(WorkerOperationError):
     pass
 
 
-def _current_after_verified_retirements_under_gc_guard(
-    product: WindowsLocalWheelProductSessionOwner,
-    inventory: tuple[CodingWindowsWorkerRecoveryAttemptV1, ...],
-    *,
-    attempt_id: str | None,
-) -> tuple[CodingWindowsWorkerRecoveryAttemptV1, ...]:
-    """Exclude only completed, independently checked historical attempts.
-
-    Passing no current attempt requires every observed attempt to be retired.
-    """
-
-    product.assert_root_gc_authority_current()
+def _load_retirement_proofs() -> WindowsWorkerRetirementProofs:
     from .product_worker_windows_crash_stage_retirement import (
         _operations as crash_retirement,
     )
@@ -149,23 +140,25 @@ def _current_after_verified_retirements_under_gc_guard(
         _operations as unlaunched_retirement,
     )
 
-    return current_windows_worker_attempts_after_verified_retirements(
-        product,
-        inventory,
-        attempt_id=attempt_id,
-        require_partial=partial_retirement.require_completed,
-        require_crash=crash_retirement.require_completed,
-        require_unlaunched=unlaunched_retirement.require_completed,
-        require_complete=complete_retirement.require_completed,
-        error_type=CodingWindowsWorkerRecoveryAdmissionError,
-        error_code="coding_worker_payload_recovery_required",
+    return WindowsWorkerRetirementProofs(
+        partial=partial_retirement.require_completed,
+        crash=crash_retirement.require_completed,
+        unlaunched=unlaunched_retirement.require_completed,
+        complete=complete_retirement.require_completed,
     )
+
+
+_current_after_verified_retirements_under_gc_guard = partial(
+    current_windows_worker_attempts_after_verified_retirements,
+    load_proofs=_load_retirement_proofs,
+    error_type=CodingWindowsWorkerRecoveryAdmissionError,
+    error_code="coding_worker_payload_recovery_required",
+)
 
 
 def _recovery_retirement_attempt_ids(
     product: WindowsLocalWheelProductSessionOwner,
 ) -> frozenset[str]:
-    # Keep the original cycle-breaking import after the first currentness check.
     from .product_worker_windows_stage_retirement import _operations
 
     return _operations.inspect_attempt_ids(product)

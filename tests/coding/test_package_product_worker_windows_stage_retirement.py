@@ -217,10 +217,10 @@ def test_windows_worker_retired_history_requires_all_owner_fingerprints(
         launch_identity_fingerprint=intent.identity_fingerprint,
         launch_stage_identity=intent.stage_identity,
     )
-    monkeypatch.setattr(type(retirement._records), "read_start", lambda *_: review)
-    monkeypatch.setattr(type(retirement._records), "read_receipt", lambda *_: receipt)
+    monkeypatch.setattr(type(retirement._operations.records), "read_start", lambda *_: review)
+    monkeypatch.setattr(type(retirement._operations.records), "read_receipt", lambda *_: receipt)
     monkeypatch.setattr(
-        type(retirement._records), "read_root_intent", lambda *_: receipt
+        type(retirement._operations.records), "read_root_intent", lambda *_: receipt
     )
     operations = replace(retirement._operations, read_intent=lambda *_: intent)
     monkeypatch.setattr(
@@ -236,6 +236,6 @@ def test_windows_worker_retired_history_requires_all_owner_fingerprints(
         operations.require_completed(  # type: ignore[arg-type]
             None, replace(attempt, native_receipt_fingerprint="0" * 64)
         )
-    monkeypatch.setattr(type(retirement._records), "read_root_intent", lambda *_: None)
+    monkeypatch.setattr(type(retirement._operations.records), "read_root_intent", lambda *_: None)
     with pytest.raises(CodingWindowsWorkerStageRetirementError):
         operations.require_completed(None, attempt)  # type: ignore[arg-type]

@@ -97,10 +97,10 @@ def test_completed_unlaunched_retirement_requires_exact_history(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     intent, review, receipt, attempt = _history()
-    monkeypatch.setattr(type(retirement._records), "read_start", lambda *_: review)
-    monkeypatch.setattr(type(retirement._records), "read_receipt", lambda *_: receipt)
+    monkeypatch.setattr(type(retirement._operations.records), "read_start", lambda *_: review)
+    monkeypatch.setattr(type(retirement._operations.records), "read_receipt", lambda *_: receipt)
     monkeypatch.setattr(
-        type(retirement._records), "read_root_intent", lambda *_: receipt
+        type(retirement._operations.records), "read_root_intent", lambda *_: receipt
     )
     operations = replace(retirement._operations, read_intent=lambda *_: intent)
     monkeypatch.setattr(
@@ -123,7 +123,7 @@ def test_completed_unlaunched_retirement_requires_exact_history(
                 None,
                 replace(attempt, **changed),  # type: ignore[arg-type]
             )
-    monkeypatch.setattr(type(retirement._records), "read_root_intent", lambda *_: None)
+    monkeypatch.setattr(type(retirement._operations.records), "read_root_intent", lambda *_: None)
     with pytest.raises(retirement.CodingWindowsWorkerUnlaunchedRetirementError):
         operations.require_completed(
             None,
@@ -142,7 +142,7 @@ def test_unlaunched_retirement_replays_after_root_deletion(
         state_root=tmp_path,
         assert_root_gc_authority_current=lambda: rechecks.append(True),
     )
-    records = retirement._records
+    records = retirement._operations.records
     start_path = records.start_path(product, review.attempt_id)
     intent_path = records.root_intent_path(product, review.attempt_id)
     receipt_path = records.receipt_path(product, review.attempt_id)
