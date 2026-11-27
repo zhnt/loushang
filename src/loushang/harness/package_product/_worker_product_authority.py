@@ -65,6 +65,7 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 from loushang.harness.resources.plugins.declarations import (
     PluginLocalWorkerConfiguration,
 )
+from loushang.harness.resources.plugins.selection import PluginSelectionPlanV2
 from loushang.harness.transcript._attached_discovery import (
     _AttachedTranscriptReadPort,
     _require_session_locator,
@@ -551,14 +552,13 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         definition: CapabilityDefinition,
         provider: CapabilityBundleProvider,
         base_policy_binding: _ProductWorkerBasePolicyGuard | None = None,
-        error_type: type[RuntimeError],
-        error_prefix: str,
+        failure: Callable[[str], RuntimeError],
     ) -> CapabilityProviderCandidateEnvelope:
         with self.serialized_admission():
             if base_policy_binding is not None:
                 base_policy_binding.assert_current()
             if self.current_witness(receipt) != receipt.authority_witness:
-                raise error_type(error_prefix + "_receipt_stale")
+                raise failure("receipt_stale")
             selected = self.current_selected_manifest(receipt)
             payload = self.current_selected_payload(receipt)
             native_platform = type(self)._provider_native_platform
@@ -595,7 +595,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
                 or provider.required_authorities
                 or (len(selected.declaration_documents) != 1)
             ):
-                raise error_type(error_prefix + "_selection_mismatch")
+                raise failure("selection_mismatch")
             spec = CapabilityWorkerProviderBindingSpec(
                 plugin_id=candidate.plugin_id,
                 contribution_id=candidate.contribution_id,
@@ -634,7 +634,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
                 allowed_authority_ceiling=(),
             )
             if self.current_witness(receipt) != receipt.authority_witness:
-                raise error_type(error_prefix + "_receipt_stale")
+                raise failure("receipt_stale")
             return result
 
     def _make_payload(
@@ -860,6 +860,9 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
 
 class _WorkerBaseCompilationFacts(Protocol):
     @property
+    def plan(self) -> PluginSelectionPlanV2: ...
+
+    @property
     def selected_manifest(self) -> PackageProductSelectedPluginManifestV1: ...
     @property
     def selected_capability_manifests(
@@ -878,6 +881,63 @@ class _ProductWorkerBaseCompositionPolicyMethods(Generic[PayloadT]):
     base: _WorkerBaseCompilationFacts
     receipt_owner: _ProductWorkerReceiptAuthority[PayloadT]
     receipt: ProductWorkerActivationReceiptV1
+    _base_type: ClassVar[type[_WorkerBaseCompilationFacts]]
+    _base_receipt_owner_types: ClassVar[tuple[type[object], ...]]
+    _base_product_id: ClassVar[str]
+    _base_plugin_id: ClassVar[str]
+    _base_label: ClassVar[str]
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.base, self._base_type)
+            or type(self.receipt_owner) not in self._base_receipt_owner_types
+            or not isinstance(self.receipt, ProductWorkerActivationReceiptV1)
+            or self.base.plan.context.product_id != self._base_product_id
+            or self.base.plan.context.scope_id != f"session:{self.receipt.policy.session_id}"
+            or self.base.selected_manifest.manifest.name != self._base_plugin_id
+            or self.receipt.policy.session_id != self.receipt_owner.product_runtime.session_id
+            or self.receipt.policy.product_runtime_id
+            != self.receipt_owner.product_runtime.product_runtime_id
+        ):
+            raise ValueError(f"{self._base_label} base Product policy owners changed")
+        self.assert_current()
+
+    @property
+    def policy_revision(self) -> str:
+        return self.base.plan.context.policy_revision
+
+    @classmethod
+    def _prepare_candidate(
+        cls,
+        *,
+        receipt_owner: _ProductWorkerReceiptAuthority[PayloadT],
+        receipt: ProductWorkerActivationReceiptV1,
+        definition: CapabilityDefinition,
+        provider: CapabilityBundleProvider,
+        base_policy_binding: Self | None = None,
+    ) -> CapabilityProviderCandidateEnvelope:
+        if (
+            type(receipt_owner) not in cls._base_receipt_owner_types
+            or not isinstance(receipt, ProductWorkerActivationReceiptV1)
+            or not isinstance(definition, CapabilityDefinition)
+            or not isinstance(provider, CapabilityBundleProvider)
+            or (
+                base_policy_binding is not None
+                and (
+                    not isinstance(base_policy_binding, cls)
+                    or base_policy_binding.receipt_owner is not receipt_owner
+                    or base_policy_binding.receipt != receipt
+                )
+            )
+        ):
+            raise TypeError(f"{cls._base_label} Provider candidate inputs are invalid")
+        return receipt_owner.prepare_provider_candidate(
+            receipt=receipt,
+            definition=definition,
+            provider=provider,
+            base_policy_binding=base_policy_binding,
+            failure=cls._base_policy_failure,
+        )
 
     @staticmethod
     def _base_policy_failure(code: str) -> RuntimeError:

@@ -37,26 +37,16 @@ def require_prepared_worker(
     if worker is not None:
         from loushang.coding.package.product_worker_session_composition import (
             CodingProductWorkerOrdinarySessionBinding,
-            validate_coding_product_worker_ordinary_session_inputs,
         )
 
-        if (
-            not isinstance(worker, CodingProductWorkerOrdinarySessionBinding)
-            or base is None
-            or worker.ordinary is not base.session_inputs
-            or workspace_binding is not base.workspace_binding
-            or worker.workspace_binding is not workspace_binding
-        ):
-            raise ValueError("Coding Product Worker ordinary Session changed")
-        validate_coding_product_worker_ordinary_session_inputs(
-            ordinary=worker.ordinary,
-            combined=worker.combined,
+        CodingProductWorkerOrdinarySessionBinding._require_prepared(
+            base=base,
+            worker=worker,
             workspace_binding=workspace_binding,
+            needs_worker_receipt=needs_worker_receipt,
         )
-    if needs_worker_receipt and (worker is None or worker.activation_receipt is None):
-        raise ValueError(
-            "Coding Worker turn Tool requires a selected Worker receipt"
-        )
+    elif needs_worker_receipt:
+        raise ValueError("Coding Worker turn Tool requires a selected Worker receipt")
 
 
 def require_current_selection(session: AgentSession, failure: SelectionFailure) -> None:

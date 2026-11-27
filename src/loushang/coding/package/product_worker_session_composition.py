@@ -29,6 +29,7 @@ from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityCompositionInputs,
 )
 from loushang.harness.session.product_composition_assembly import (
+    _WorkerOrdinarySessionBindingMethods,
     _WorkerSessionComposition,
 )
 from loushang.harness.worker.capability_query import (
@@ -147,7 +148,7 @@ validate_coding_product_worker_ordinary_session_inputs = (
 
 
 @dataclass(frozen=True, slots=True)
-class CodingProductWorkerOrdinarySessionBinding:
+class CodingProductWorkerOrdinarySessionBinding(_WorkerOrdinarySessionBindingMethods):
     """Exact ordinary and Worker graph facts accepted by one Coding Session."""
 
     ordinary: SessionCapabilityCompositionInputs
@@ -157,28 +158,8 @@ class CodingProductWorkerOrdinarySessionBinding:
     activation_receipt: ProductWorkerActivationReceiptV1 | None = None
     resume_settlement: CodingWorkerResumeSettlementBinding | None = None
 
-    def __post_init__(self) -> None:
-        validate_coding_product_worker_ordinary_session_inputs(
-            ordinary=self.ordinary,
-            combined=self.combined,
-            workspace_binding=self.workspace_binding,
-        )
-        selected = self.selected_worker_manifest
-        receipt = self.activation_receipt
-        if (selected is None) != (receipt is None):
-            raise ValueError("Coding Worker selection evidence is incomplete")
-        if self.resume_settlement is not None and receipt is None:
-            raise ValueError("Coding Worker Resume settlement lacks a receipt")
-        if (
-            selected is not None
-            and receipt is not None
-            and (
-                selected.snapshot.installation_key.plugin_id != receipt.policy.plugin_id
-                or selected.snapshot.root_ref.artifact_digest
-                != receipt.policy.plugin_revision_digest
-            )
-        ):
-            raise ValueError("Coding Worker selection evidence changed")
+    _composition = _WORKER_SESSION_COMPOSITION
+    _worker_session_label = "Coding"
 
 
 __all__ = [

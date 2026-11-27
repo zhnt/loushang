@@ -7,7 +7,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from itertools import chain
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar, cast
 
 from loushang.harness.capabilities import (
     MODEL_INPUT_CAPABILITY_DEFINITION,
@@ -993,6 +993,64 @@ class _WorkerSessionComposition:
             host_capability_ids=_AGENT_HOST_CAPABILITY_IDS,
             host_providers=(workspace_binding.provider,),
         )
+
+
+class _WorkerOrdinarySessionBindingMethods:
+    """Readmit a Product's existing ordinary graph with its selected Worker."""
+
+    __slots__ = ()
+    _composition: ClassVar[_WorkerSessionComposition]
+    _worker_session_label: ClassVar[str]
+    ordinary: SessionCapabilityCompositionInputs
+    combined: SessionCapabilityCompositionInputs
+    workspace_binding: CapabilityBundleProviderBinding
+    selected_worker_manifest: PackageProductSelectedPluginManifestV1 | None
+    activation_receipt: ProductWorkerActivationReceiptV1 | None
+    resume_settlement: _WorkerResumeSettlementMethods | None
+
+    def __post_init__(self) -> None:
+        """Check that the graph and its selected Worker evidence agree."""
+        self._composition.validate(
+            ordinary=self.ordinary, combined=self.combined,
+            workspace_binding=self.workspace_binding,
+        )
+        selected, receipt = self.selected_worker_manifest, self.activation_receipt
+        label = self._worker_session_label
+        if (selected is None) != (receipt is None):
+            raise ValueError(f"{label} Worker selection evidence is incomplete")
+        if self.resume_settlement is not None and receipt is None:
+            raise ValueError(f"{label} Worker Resume settlement lacks a receipt")
+        if selected is not None and receipt is not None and (
+            selected.snapshot.installation_key.plugin_id != receipt.policy.plugin_id
+            or selected.snapshot.root_ref.artifact_digest != receipt.policy.plugin_revision_digest
+        ):
+            raise ValueError(f"{label} Worker selection evidence changed")
+
+    @classmethod
+    def _require_prepared(
+        cls,
+        *,
+        base: _PreparedBaseSession | None,
+        worker: Self,
+        workspace_binding: CapabilityBundleProviderBinding | None,
+        needs_worker_receipt: bool,
+    ) -> None:
+        """Readmit the original ordinary and Worker graph at Session construction."""
+        label = cls._worker_session_label
+        if (
+            not isinstance(worker, cls)
+            or base is None
+            or worker.ordinary is not base.session_inputs
+            or workspace_binding is not base.workspace_binding
+            or worker.workspace_binding is not workspace_binding
+        ):
+            raise ValueError(f"{label} Product Worker ordinary Session changed")
+        cls._composition.validate(
+            ordinary=worker.ordinary, combined=worker.combined,
+            workspace_binding=cast(CapabilityBundleProviderBinding, workspace_binding),
+        )
+        if needs_worker_receipt and worker.activation_receipt is None:
+            raise ValueError(f"{label} Worker turn Tool requires a selected Worker receipt")
 
 
 class ProductCompositionAssemblyError(RuntimeError):

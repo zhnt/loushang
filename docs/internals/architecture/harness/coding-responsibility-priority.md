@@ -1690,6 +1690,14 @@ Linux 定向回归 100 项通过、1 项跳过，覆盖真实 Product 候选、�
 
 Linux 定向回归通过 66 项，包含真实 POSIX 进程组的 canary 启用和运行、历史探针、锁冲突及导入边界。历史探针的注入点改为现有 AppHost 执行入口。Ruff、mypy、包级依赖事实和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### Worker 候选与已准备 Session 的交接
+
+现有 Harness Package Product 在两平台共用同一套 Base Policy 与回执绑定检查，并按原顺序在准入锁内重读已选事实。候选生成沿用同一个错误工厂。Harness Session 从同一个组合 owner 校验普通图、Workspace 身份、选中清单和回执，再接入 Agent Session 构造。Coding 提供精确的回执 owner 类型、Base Plugin ID、错误身份和公开入口。原本由 Harness 持有的启动、图发布与失败回收计入基线。
+
+相对 `bd73498e1`，Coding 净减 66 行至 65,945 行，其中 Package 净减 56 行至 17,256 行。Harness 增加 118 行至 412,146 行，Hosting 为 14,577 行，其他生产 Python 为 163,373 行。系统增加 52 行至 656,041 行，增量来自名义类型与跨 owner 输入的显式绑定。测试源码持平。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 最终定向回归 71 项通过，覆盖已安装候选读取、普通会话构造、失败交接、Resume 结算和导入约束。父提交对照在两平台事实输入上验证了 44 组结果与 6 项接口形状。Ruff、5 个改动模块的 mypy、包级依赖与文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
