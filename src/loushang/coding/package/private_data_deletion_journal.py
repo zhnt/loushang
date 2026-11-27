@@ -8,6 +8,7 @@ must hold Product quiescence around execution.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from loushang.harness.journal._path_admission import private_journal_path
@@ -20,11 +21,16 @@ from loushang.harness.plugin_management.private_data_deletion import (
 from loushang.harness.plugin_management.private_data_deletion_journal import (
     PrivateDataDeletionJournal,
 )
+from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
 )
 
-from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
+from .private_data_deletion_preview import (
+    _OWNER_ID,
+    CodingArchPrivateDataTargetSnapshotV1,
+    _capture_target_snapshot,
+)
 
 _JOURNAL_NAME = "private-data-deletions.jsonl"
 
@@ -75,6 +81,14 @@ class CodingArchPrivateDataDeletionJournal(
             event_type=CodingArchPrivateDataDeletionEventV1,
             codec=_CODEC,
             label="Coding Arch deletion",
+        )
+
+    def preview_target(
+        self, key: PluginInstallationKeyV1, root: Path, *, private_base: Path
+    ) -> PluginPrivateDataDeletionPlanV1:
+        return self.preview_plan(
+            key, owner_id=_OWNER_ID,
+            capture_target=partial(_capture_target_snapshot, root, private_base=private_base),
         )
 
 

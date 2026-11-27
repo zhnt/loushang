@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from pathlib import Path
+from functools import partial
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -22,8 +22,6 @@ from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,
     PluginPrivateDataDeletionReceiptV1,
-    PrivateDataDeletionDisposition,
-    remove_started_private_tree,
     require_confirmed_deletion_command,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
@@ -35,14 +33,11 @@ from .installation_private_data import (
 )
 from .private_data_backup import _private_io
 from .private_data_deletion_journal import (
-    CodingArchPrivateDataDeletionEventV1,
     CodingArchPrivateDataDeletionJournal,
     _receipt_id,
 )
 from .private_data_deletion_journal import _tombstone_name as _tombstone_name
-from .private_data_deletion_preview import _capture_target_snapshot
-
-_OWNER_ID = "coding.arch.private-data:posix-v1"
+from .private_data_deletion_preview import _OWNER_ID, _capture_target_snapshot
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,12 +64,8 @@ class CodingArchPrivateDataDeletionOwner:
     def plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
         root = coding_arch_installation_private_data_root(self.layout, key)
         with _hold_posix_arch_private_data(self.layout, self.product):
-            return self.journal.preview_plan(
-                key,
-                owner_id=_OWNER_ID,
-                capture_target=lambda: _capture_target_snapshot(
-                    root, private_base=self.layout.private_data_base
-                ),
+            return self.journal.preview_target(
+                key, root, private_base=self.layout.private_data_base,
             )
 
     def receipt_for(
@@ -97,42 +88,19 @@ class CodingArchPrivateDataDeletionOwner:
         )
         root = coding_arch_installation_private_data_root(self.layout, plan.installation_key)
         with _hold_posix_arch_private_data(self.layout, self.product):
-            if not self.confirmations.is_confirmed(plan, confirmation):
-                raise ValueError("Coding Arch private-data confirmation is missing")
-            installation = self.product.desired_state.snapshot().installation(
-                plan.installation_key
-            )
-            if installation.selection.desired_state != "absent":
-                raise ValueError("Coding Arch Installation must be removed first")
-            return self.journal.execute_deletion(
+            return self.journal.execute_confirmed_posix(
                 plan,
                 confirmation,
-                capture_target=lambda: _capture_target_snapshot(
-                    root, private_base=self.layout.private_data_base
+                root=root,
+                io=_private_io,
+                capture=partial(
+                    _capture_target_snapshot, private_base=self.layout.private_data_base
                 ),
-                remove_started=lambda started: _delete_started(
-                    root, started, self.layout.private_data_base, self.journal
-                ),
-                receipt_id=lambda: _receipt_id(plan, confirmation),
-                stale_message="Coding Arch private-data deletion plan is stale",
-                unfinished_message="Another private-data deletion is unfinished",
+                confirmations=self.confirmations,
+                desired_snapshot=lambda: self.product.desired_state.snapshot(),
+                tombstone_name=_tombstone_name,
+                receipt_id=partial(_receipt_id, plan, confirmation),
             )
-
-
-def _delete_started(
-    root: Path,
-    started: CodingArchPrivateDataDeletionEventV1,
-    private_base: Path,
-    journal: CodingArchPrivateDataDeletionJournal,
-) -> tuple[PrivateDataDeletionDisposition, CodingArchPrivateDataDeletionEventV1]:
-    return remove_started_private_tree(
-        root,
-        started,
-        io=_private_io,
-        capture=lambda path: _capture_target_snapshot(path, private_base=private_base),
-        make_tombstone_name=lambda: _tombstone_name(started),
-        record_renamed=journal.record_renamed,
-    )
 
 
 __all__ = ["CodingArchPrivateDataDeletionOwner"]

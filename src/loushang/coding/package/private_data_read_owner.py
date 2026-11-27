@@ -120,12 +120,8 @@ class CodingArchPrivateDataReadOwner(PosixPrivateDataReadCustody):
     ) -> PluginPrivateDataDeletionPlanV1:
         root = coding_arch_installation_private_data_root(self.layout, key)
         with self.offline():
-            return CodingArchPrivateDataDeletionJournal(self.state_root).preview_plan(
-                key,
-                owner_id=_OWNER_ID,
-                capture_target=lambda: _capture_target_snapshot(
-                    root, private_base=self.layout.private_data_base
-                ),
+            return CodingArchPrivateDataDeletionJournal(self.state_root).preview_target(
+                key, root, private_base=self.layout.private_data_base,
             )
 
     def restore_preview(

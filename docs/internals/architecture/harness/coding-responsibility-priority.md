@@ -633,7 +633,13 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 ### Package 的 2,000 行优先目标
 
-当前 188 个 Python 文件共 18,997 行，距上限还需净减 16,997 行。按原清单分组，Worker 110 个文件共 8,649 行，旧版切换 33 个文件共 3,735 行，私有数据 30 个文件共 3,884 行，其余 15 个共 2,729 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+当前 188 个 Python 文件共 18,975 行，距上限还需净减 16,975 行。按原清单分组，Worker 110 个文件共 8,649 行，旧版切换 33 个文件共 3,735 行，私有数据 30 个文件共 3,862 行，其余 15 个共 2,729 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+
+POSIX 私有数据删除的确认复核和 Desired 移除核对由原 Harness 删除 Journal 接管。真实调用仍先核对 Coding 删除命令、Installation 路径和 Product 离线围栏。随后由同一 Journal 重放回执，处理开始与重命名阶段，调用原目录删除，提交最终回执。Coding 提供历史摘要、目标观测规则和独立授权记录。读写入口共用待续删除和新目标的预览，分别保留原围栏。
+
+相对 `ddfb1be36`，Package 与 Coding 各净减 22 行，Coding 为 68,857 行。Harness 增加 41 行至 409,745。Hosting 和其他生产 Python 分别为 14,577 与 163,178 行，差值均为 0。系统生产 Python 增加 19 行至 656,357，增量来自集中确认与续跑的调用入口。原检查点和目录操作早已共享，其行数不计入本批收益。测试源码持平。18 组父提交和当前版本的执行对照覆盖成功、重放、续跑及各阶段失败顺序。
+
+Linux 定向回归通过 65 项，覆盖真实删除、崩溃续跑、CLI/SDK 生命周期、只读预览和历史记录。旧模块路径、删除 owner 类型与字段、pickle 查找保持一致。Ruff、变更文件定向 mypy、包级依赖和文档检查通过。跟随导入的 mypy 在三个未修改的 Agent 文件仍报告 229 条错误，单独检查这三个文件结果相同。原生 Windows 与 macOS 待验证。
 
 Arch 会话私有目录的 Installation、已选清单、Product Source 校验和原生目录创建在 Harness Package Product 内完成。Windows 只读预览与 Session 创建共用路径绑定和 Epoch 配置。Coding 提供插件标识、历史摘要域和原生目录政策。Windows 创建后仍重读已选清单，预览继续通过原只读围栏。
 
