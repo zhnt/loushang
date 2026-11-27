@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal, TextIO, cast
+from typing import Any, TextIO, cast
 
 from loushang.ai.model import (
     model_selection_ref,
@@ -159,7 +159,6 @@ from loushang.harness.cli import (
     resolve_agent_prompt_input,
     resolve_effective_tui,
     run_agent_cli_application,
-    run_diagnostics_export_operation,
     run_machine_resource_command,
     run_method_listing,
     run_resource_toggle_operation,
@@ -174,11 +173,8 @@ from loushang.harness.cli.application import (
     run_plugin_current_preview,
     run_standalone_plugin_management,
 )
+from loushang.harness.cli.host_operations import run_agent_cli_pre_runtime_operations
 from loushang.harness.cli.package_listing import run_session_package_listing_operation
-from loushang.harness.cli.plugin_listing import (
-    format_plugin_records,
-    list_plugin_records,
-)
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery,
     resolve_agent_cli_continuity_session,
@@ -203,7 +199,6 @@ from loushang.harness.resources.packages import (
 )
 from loushang.harness.resources.packages.security import PackageSecurityPolicy
 from loushang.harness.resources.plugins import is_remote_plugin_source
-from loushang.harness.scenario import run_fake_workflow_cli
 from loushang.harness.tools import AGENT_DELEGATE_TOOL_NAME
 from loushang.harness.tools.workspace import (
     WorkspaceToolRuntimeSettings,
@@ -913,79 +908,25 @@ async def _run_coding_pre_runtime_operation(
     *,
     workflow_runner: Any,
 ) -> int | None:
-    args = context.args
     layout = resolve_coding_plugin_lifecycle_state_layout(context.project_root)
-    if args.list_plugins and args.export is None:
-        try:
-            records = list_plugin_records(
-                build_coding_plugin_management_cli_read_binding(
-                    context.project_root,
-                    getattr(context.services, "settings_manager", None),
-                )
-            )
-            context.stdout.write(
-                format_plugin_records(records, args.list_plugins_format)
-            )
-            return 0
-        except (OSError, RuntimeError, ValueError) as error:
-            context.stderr.write(f"Error: {error}\n")
-            return 1
-    if coding_fenced_product_exists(layout):
-        changes: tuple[tuple[Literal["install", "update"], Sequence[str]], ...] = (
-            ("install", args.install_packages),
-            ("update", args.update_packages),
-        )
-        for action, sources in changes:
-            if sources:
-                return route_coding_fenced_data_wheels(
-                    layout,
-                    action=action,
-                    workspace=context.project_root,
-                    sources=sources,
-                    scope=args.package_scope,
-                    stdout=context.stdout,
-                    stderr=context.stderr,
-                )
-        if args.uninstall_packages:
-            return uninstall_coding_fenced_data_wheels(
-                layout,
-                workspace=context.project_root,
-                plugin_ids=args.uninstall_packages,
-                scope=args.package_scope,
-                stdout=context.stdout,
-                stderr=context.stderr,
-            )
-    if args.capability_modes:
-        settings_manager = getattr(context.services, "settings_manager", None)
-        apply_overrides = getattr(settings_manager, "apply_overrides", None)
-        if callable(apply_overrides):
-            apply_overrides({"capabilities": dict(args.capability_modes)})
-    diagnostics_result = run_diagnostics_export_operation(
-        requested=args.diag_export,
-        project_root=context.project_root,
-        session_dir=context.session_dir,
-        output=args.diag_output,
-        diagnostics_service=getattr(
-            context.services,
-            "diagnostics_service",
-            None,
+    return await run_agent_cli_pre_runtime_operations(
+        context,
+        open_plugin_management=lambda: build_coding_plugin_management_cli_read_binding(
+            context.project_root,
+            getattr(context.services, "settings_manager", None),
         ),
-        debug_latest_path=args.debug_file,
-        trace_latest_path=args.trace_file,
-        stdout=context.stdout,
-        stderr=context.stderr,
-        format_error=_format_cli_error,
-    )
-    if diagnostics_result is not None or args.prompt_steps is None:
-        return diagnostics_result
-    return await run_fake_workflow_cli(
-        args.prompt_steps,
-        project_root=context.project_root,
-        runner=workflow_runner,
-        stdout=context.stdout,
-        stderr=context.stderr,
-        verbose=args.verbose,
-        output_mode=agent_cli_output_mode(args),
+        package_fenced=partial(coding_fenced_product_exists, layout),
+        change_packages=lambda action, sources: route_coding_fenced_data_wheels(
+            layout, action=action, sources=sources, workspace=context.project_root,
+            scope=context.args.package_scope, stdout=context.stdout, stderr=context.stderr,
+        ),
+        uninstall_packages=lambda plugin_ids: uninstall_coding_fenced_data_wheels(
+            layout, plugin_ids=plugin_ids, workspace=context.project_root,
+            scope=context.args.package_scope, stdout=context.stdout, stderr=context.stderr,
+        ),
+        capability_modes=context.args.capability_modes,
+        workflow_path=context.args.prompt_steps,
+        workflow_runner=workflow_runner,
         format_error=_format_cli_error,
     )
 

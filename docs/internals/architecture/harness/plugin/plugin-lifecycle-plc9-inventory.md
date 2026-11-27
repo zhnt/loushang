@@ -793,7 +793,7 @@ materializes packages.
 
 PLC9B.0 began with the pre-runtime-migration snapshot at parent `4bd71d63`; A2
 revised the original snapshot. The current accepted source-wide inventories have
-119 ingress/declaration rows with 173 occurrences and 153 effect/capability rows
+119 ingress/declaration rows with 172 occurrences and 153 effect/capability rows
 with 171 occurrences. The executable
 guard parses Python syntax across `src/loushang`, including module/class/function
 scope, imports/renamed imports, names, attributes, and exact dynamic strings.
@@ -826,8 +826,8 @@ forwarding calls, module-level transport specifications, and dynamic strings.
 
 <!-- plc9b-entrypoint-inventory:start -->
 ```text
-src/loushang/coding/cli/application.py::_run_coding_pre_runtime_operation::update_packages = 1
-src/loushang/harness/cli/package_listing.py::run_session_package_listing_operation::get_packages = 2
+src/loushang/harness/cli/host_operations.py::run_agent_cli_pre_runtime_operations::update_packages = 1
+src/loushang/harness/cli/package_listing.py::run_session_package_listing_operation::get_packages = 4
 src/loushang/coding/cli/application.py::run_cli::update_packages = 1
 src/loushang/harness/cli/agent_args.py::AgentCliArgs::check_package_updates = 1
 src/loushang/harness/cli/agent_args.py::AgentCliArgs::update_packages = 1
