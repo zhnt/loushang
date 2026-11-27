@@ -10,13 +10,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import partial
 
-from loushang.harness.package_product._windows_worker_recovery import (
-    review_windows_product_worker_no_effect_under_guard,
-    review_windows_product_worker_stage_offline,
-)
-from loushang.harness.package_product._worker_windows_attempt import (
-    capture_windows_product_worker_reserved_stage,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -27,14 +20,12 @@ from loushang.harness.worker.history._windows_stage_review_wire import (
 
 from .product_worker_windows_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
-    _read_intent_under_gc_guard,
 )
 from .product_worker_windows_recovery_inventory import (
-    _HISTORY_INVENTORY,
     CodingWindowsWorkerRecoveryAttemptV1,
 )
+from .product_worker_windows_stage_review import _STAGE_REVIEWS
 from .product_worker_windows_stage_review import FileIdentity as FileIdentity
-from .product_worker_windows_stage_review import _inspection
 
 
 class CodingWindowsWorkerReservedReviewError(WorkerOperationError):
@@ -66,45 +57,21 @@ def review_coding_windows_product_worker_settled_unlaunched(
     return _review_no_effect(product, attempt_id=attempt_id, settled=True)
 
 
-def _review_no_effect(
-    product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str, settled: bool
-) -> CodingWindowsWorkerReservedNoEffectReviewV1:
-    role = "unlaunched" if settled else "reserved"
-    return review_windows_product_worker_stage_offline(
-        product,
-        product_id="coding",
-        attempt_id=attempt_id,
-        role=role,
-        error_type=CodingWindowsWorkerReservedReviewError,
-        error_prefix=f"coding_worker_{role}",
-        review=_review_unlaunched_under_gc_guard if settled else _review_reserved_under_gc_guard,
-    )
-
-
-_capture_reserved_stage = partial(
-    capture_windows_product_worker_reserved_stage,
+_review_no_effect = partial(
+    _STAGE_REVIEWS.review_no_effect,
     record_type=CodingWindowsWorkerReservedNoEffectReviewV1,
-    inspection=_inspection,
+)
+_capture_reserved_stage = partial(
+    _STAGE_REVIEWS.capture_reserved,
+    record_type=CodingWindowsWorkerReservedNoEffectReviewV1,
     error_prefix="coding_worker_reserved",
 )
 
 
-_review_no_effect_under_gc_guard = partial(
-    review_windows_product_worker_no_effect_under_guard,
-    record_type=CodingWindowsWorkerReservedNoEffectReviewV1,
-    histories=_HISTORY_INVENTORY,
-    read_intent=_read_intent_under_gc_guard,
-    capture_reserved=_capture_reserved_stage,
-)
 _review_reserved_under_gc_guard = partial(
-    _review_no_effect_under_gc_guard,
+    _STAGE_REVIEWS.review_no_effect_under_guard,
     settled=False,
-    history_error="coding_worker_reserved_history_unverified",
-)
-_review_unlaunched_under_gc_guard = partial(
-    _review_no_effect_under_gc_guard,
-    settled=True,
-    history_error="coding_worker_unlaunched_history_unverified",
+    record_type=CodingWindowsWorkerReservedNoEffectReviewV1,
 )
 
 

@@ -10,12 +10,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import partial
 
-from loushang.harness.package_product._windows_worker_recovery import (
-    review_windows_product_worker_partial_stage,
-)
-from loushang.harness.package_product._worker_windows_attempt import (
-    capture_windows_product_worker_partial_stage,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -24,9 +18,8 @@ from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsPartialStageReviewMethods,
 )
 
-from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
+from .product_worker_windows_stage_review import _STAGE_REVIEWS
 from .product_worker_windows_stage_review import FileIdentity as FileIdentity
-from .product_worker_windows_stage_review import _inspection
 
 
 class CodingWindowsWorkerPartialStageReviewError(WorkerOperationError):
@@ -45,20 +38,17 @@ def review_coding_windows_product_worker_partial_stage(
 ) -> CodingWindowsWorkerPartialStageReviewV1:
     """Review a marker-absent stage under exclusive Package quiescence."""
 
-    return review_windows_product_worker_partial_stage(
+    return _STAGE_REVIEWS.review_partial(
         product,
         attempt_id=attempt_id,
         record_type=CodingWindowsWorkerPartialStageReviewV1,
-        histories=_HISTORY_INVENTORY,
-        capture_partial=_review_partial_tree,
         error_prefix="coding_worker_partial_stage",
     )
 
 
 _review_partial_tree = partial(
-    capture_windows_product_worker_partial_stage,
+    _STAGE_REVIEWS.capture_partial,
     record_type=CodingWindowsWorkerPartialStageReviewV1,
-    inspect=_inspection,
     error_prefix="coding_worker_partial_stage",
 )
 

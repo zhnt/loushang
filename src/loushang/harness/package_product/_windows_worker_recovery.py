@@ -12,6 +12,7 @@ import os
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Generic, NamedTuple, Protocol, Self, TypeVar, cast
 
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -51,6 +52,9 @@ from loushang.harness.worker.history._retention import (
     AttemptReference,
     gc_revision_refs,
     matching_gc_revision_refs,
+)
+from loushang.harness.worker.history._windows_launch_intent_base import (
+    WindowsLaunchIntentMethods,
 )
 from loushang.harness.worker.history._windows_product_journals import (
     WindowsSupervisorJournal,
@@ -111,10 +115,7 @@ from loushang.hosting.windows_backend_material import (
 )
 
 from ._legacy_runtime import windows_fenced_runtime_quiescence
-from ._windows_worker_history import (
-    ObserveWindowsWorkerBackup,
-    ReadWindowsOfflineRecovery,
-)
+from ._windows_worker_history import ObserveWindowsWorkerBackup
 from ._worker_history_access import WORKER_OPT_IN_JOURNAL_NAME
 from ._worker_product_authority import (
     ClosedProductWorkerCrashRecoveryAuthority,
@@ -126,6 +127,9 @@ from ._worker_windows_attempt import (
     _ReceiptJournalFactory,
     _ReceiptJournalReader,
     _RuntimeReview,
+    capture_windows_product_worker_partial_stage,
+    capture_windows_product_worker_reserved_stage,
+    capture_windows_product_worker_stage,
     captured_stage_review_fields,
     inspect_windows_product_worker_recovery_inventory,
     is_attempt_id,
@@ -359,15 +363,20 @@ class WindowsProductWorkerHistoryJournals(
     def inspect_references_under_guard(
         self, product: WindowsLocalWheelProductSessionOwner
     ) -> tuple[_ReferenceFactT, ...]:
-        return read_windows_product_worker_attempt_references_under_guard(
-            product,
-            journals=self,
-            inspect_inventory=self.inspect_inventory_under_guard,
+        product.assert_root_gc_authority_current()
+        attempts = self.inspect_inventory_under_guard(product)
+        with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
+            receipts = self.receipt_journal(product).records(directory_fd=root)
+        references = project_windows_worker_attempt_references(
+            attempts,
+            receipts,
             reference_type=self.reference_type,
             product_id=self.product_id,
             error_type=self.error_type,
             error_prefix=self.error_prefix + "_attempt_reference_",
         )
+        product.assert_root_gc_authority_current()
+        return references
 
     def inspect_gc_observations(
         self, product: WindowsLocalWheelProductSessionOwner
@@ -376,12 +385,25 @@ class WindowsProductWorkerHistoryJournals(
         self._require_product(
             product, "Windows Worker GC observations require a Product owner"
         )
-        return read_windows_product_worker_attempt_gc_observations(
-            product,
-            read_references=self.inspect_references_under_guard,
-            observe_backup=self.observe_backup,
-            observation_type=self.observation_type,
-        )
+        with product.gc_gate.read_snapshot_guard() as gc_snapshot:
+            reservations = gc_revision_refs(gc_snapshot)
+            references = self.inspect_references_under_guard(product)
+            return tuple(
+                self.observation_type(
+                    attempt_reference=reference,
+                    active_gc_reservation_count=len(reservations),
+                    gc_reservation_revision=gc_snapshot.journal_revision,
+                    matching_revision_refs=matching_gc_revision_refs(
+                        plugin_id=reference.plugin_id,
+                        package_content_digest=reference.selected_package_revision_digest,
+                        reservations=reservations,
+                    ),
+                    worker_backup_references=self.observe_backup(
+                        product, attempt_id=reference.attempt_id
+                    ),
+                )
+                for reference in references
+            )
 
     def inspect_offline(
         self, product: WindowsLocalWheelProductSessionOwner
@@ -390,15 +412,18 @@ class WindowsProductWorkerHistoryJournals(
         self._require_product(
             product, "Windows Worker offline recovery requires a Product owner"
         )
-        return cast(
-            _SnapshotT,
-            read_windows_product_worker_offline_recovery(
-                product,
-                read_under_guard=self.inspect_offline_under_guard,
-                active_error=self.error_type,
-                active_code=self.error_prefix + "_offline_recovery_runtime_active",
-            ),
-        )
+        with windows_fenced_runtime_quiescence(
+            product.epoch_runtime,
+            active_error=self.error_type,
+            active_message=self.error_prefix + "_offline_recovery_runtime_active",
+        ) as (registry, quiescence):
+            with product.gc_gate.read_snapshot_guard() as gc_snapshot:
+                return self.inspect_offline_under_guard(
+                    product,
+                    store_id=registry.store_id,
+                    lease_owner_revision=quiescence.owner_revision,
+                    gc_snapshot=gc_snapshot,
+                )
 
     def inspect_offline_under_guard(
         self,
@@ -409,18 +434,56 @@ class WindowsProductWorkerHistoryJournals(
         gc_snapshot: PluginPackageGcReservationSnapshotV1,
     ) -> _SnapshotT:
         """Join semantic histories under an already held Product quiescence/gate."""
-        return capture_windows_product_worker_offline_recovery_under_guard(
-            product,
-            journals=self,
-            snapshot_type=self.snapshot_type,
-            inspect_native=self.inspect_native,
-            inspect_inventory=self.inspect_inventory_under_guard,
-            inspect_intents=self.inspect_intents,
-            observe_job_absence=self.observe_job_absence,
-            observe_backup=self.observe_backup,
+        product.assert_root_gc_authority_current()
+        native_provisioning_attempts = self.inspect_native(product)
+        attempts = self.inspect_inventory_under_guard(product, native_attempts=native_provisioning_attempts)
+        launch_intents = self.inspect_intents(product)
+        with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
+            opt_in_decisions = self.opt_in_journal(product).history_read_only(directory_fd=root)
+            receipt_records = self.receipt_journal(product).records(directory_fd=root)
+        supervisor_records = self.supervisor(product).inspect_records()
+        activation_journal = self.activation(product)
+        activation_owner_present, activation_state_records = (
+            activation_journal.records_with_presence_read_only()
+        )
+        activation_state = (
+            None if not activation_state_records else activation_state_records[-1].document
+        )
+        retained_activation_attempts = project_retained_attempts(
+            activation_state_records, record_type=self.retained_type
+        )
+        native_job_absence = tuple(
+            (
+                attempt.attempt_id,
+                self.observe_job_absence(attempt.native_job_name),
+            )
+            for attempt in attempts
+        )
+        worker_backup_observations = tuple(
+            self.observe_backup(product, attempt_id=attempt.attempt_id) for attempt in attempts
+        )
+        product.assert_root_gc_authority_current()
+        return self.snapshot_type(
             store_id=store_id,
             lease_owner_revision=lease_owner_revision,
-            gc_snapshot=gc_snapshot,
+            attempts=attempts,
+            opt_in_decisions=opt_in_decisions,
+            receipt_records=receipt_records,
+            supervisor_records=supervisor_records,
+            activation_state_owner_present=activation_owner_present,
+            activation_state_revision=(
+                0
+                if activation_state is None
+                else cast(int, activation_state["stateRevision"])
+            ),
+            retained_activation_attempts=retained_activation_attempts,
+            native_job_absence=native_job_absence,
+            gc_reservation_revision=gc_snapshot.journal_revision,
+            gc_revision_refs=gc_revision_refs(gc_snapshot),
+            worker_backup_observations=worker_backup_observations,
+            activation_state_records=activation_state_records,
+            launch_intents=launch_intents,
+            native_provisioning_attempts=native_provisioning_attempts,
         )
 
 
@@ -435,7 +498,6 @@ def find_windows_product_worker_attempt_under_guard(
 
 
 _AttemptT_co = TypeVar("_AttemptT_co", bound=WindowsRecoveryAttemptV1, covariant=True)
-_ReferenceT = TypeVar("_ReferenceT")
 
 
 class ReadWindowsRecoveryInventory(Protocol[_AttemptT_co]):
@@ -555,123 +617,6 @@ class WindowsProductWorkerGcHistoryAuthority:
         product.assert_root_gc_authority_current()
 
 
-def capture_windows_product_worker_offline_recovery_under_guard(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    journals: WindowsProductWorkerHistoryJournals,
-    snapshot_type: Callable[..., _SnapshotT],
-    inspect_native: Callable[
-        [WindowsLocalWheelProductSessionOwner],
-        tuple[WindowsWorkerProvisioningAttemptV1, ...],
-    ],
-    inspect_inventory: ReadWindowsRecoveryInventory[WindowsRecoveryAttemptV1],
-    inspect_intents: Callable[
-        [WindowsLocalWheelProductSessionOwner], tuple[_LaunchIntentFacts, ...]
-    ],
-    observe_job_absence: Callable[[str | None], bool | None],
-    observe_backup: ObserveWindowsWorkerBackup,
-    store_id: str,
-    lease_owner_revision: int,
-    gc_snapshot: PluginPackageGcReservationSnapshotV1,
-) -> _SnapshotT:
-    product.assert_root_gc_authority_current()
-    native_provisioning_attempts = inspect_native(product)
-    attempts = inspect_inventory(product, native_attempts=native_provisioning_attempts)
-    launch_intents = inspect_intents(product)
-    with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-        opt_in_decisions = journals.opt_in_journal(product).history_read_only(directory_fd=root)
-        receipt_records = journals.receipt_journal(product).records(directory_fd=root)
-    supervisor_records = journals.supervisor(product).inspect_records()
-    activation_journal = journals.activation(product)
-    activation_owner_present, activation_state_records = (
-        activation_journal.records_with_presence_read_only()
-    )
-    activation_state = (
-        None if not activation_state_records else activation_state_records[-1].document
-    )
-    retained_activation_attempts = project_retained_attempts(
-        activation_state_records, record_type=journals.retained_type
-    )
-    native_job_absence = tuple(
-        (
-            attempt.attempt_id,
-            observe_job_absence(attempt.native_job_name),
-        )
-        for attempt in attempts
-    )
-    worker_backup_observations = tuple(
-        observe_backup(product, attempt_id=attempt.attempt_id) for attempt in attempts
-    )
-    product.assert_root_gc_authority_current()
-    return snapshot_type(
-        store_id=store_id,
-        lease_owner_revision=lease_owner_revision,
-        attempts=attempts,
-        opt_in_decisions=opt_in_decisions,
-        receipt_records=receipt_records,
-        supervisor_records=supervisor_records,
-        activation_state_owner_present=activation_owner_present,
-        activation_state_revision=(
-            0
-            if activation_state is None
-            else cast(int, activation_state["stateRevision"])
-        ),
-        retained_activation_attempts=retained_activation_attempts,
-        native_job_absence=native_job_absence,
-        gc_reservation_revision=gc_snapshot.journal_revision,
-        gc_revision_refs=gc_revision_refs(gc_snapshot),
-        worker_backup_observations=worker_backup_observations,
-        activation_state_records=activation_state_records,
-        launch_intents=launch_intents,
-        native_provisioning_attempts=native_provisioning_attempts,
-    )
-
-
-def read_windows_product_worker_attempt_references_under_guard(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    journals: WindowsProductWorkerHistoryJournals,
-    inspect_inventory: ReadWindowsRecoveryInventory[WindowsRecoveryAttemptV1],
-    reference_type: Callable[..., _ReferenceT],
-    product_id: str,
-    error_type: type[RuntimeError],
-    error_prefix: str,
-) -> tuple[_ReferenceT, ...]:
-    product.assert_root_gc_authority_current()
-    attempts = inspect_inventory(product)
-    with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-        receipts = journals.receipt_journal(product).records(directory_fd=root)
-    references = project_windows_worker_attempt_references(
-        attempts,
-        receipts,
-        reference_type=reference_type,
-        product_id=product_id,
-        error_type=error_type,
-        error_prefix=error_prefix,
-    )
-    product.assert_root_gc_authority_current()
-    return references
-
-
-def read_windows_product_worker_offline_recovery(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    read_under_guard: ReadWindowsOfflineRecovery,
-    active_error: type[RuntimeError],
-    active_code: str,
-) -> _RecoveryFacts:
-    with windows_fenced_runtime_quiescence(
-        product.epoch_runtime, active_error=active_error, active_message=active_code
-    ) as (registry, quiescence):
-        with product.gc_gate.read_snapshot_guard() as gc_snapshot:
-            return read_under_guard(
-                product,
-                store_id=registry.store_id,
-                lease_owner_revision=quiescence.owner_revision,
-                gc_snapshot=gc_snapshot,
-            )
-
-
 _RequireCompleted = Callable[
     [WindowsLocalWheelProductSessionOwner, WindowsRecoveryAttemptV1], None
 ]
@@ -724,36 +669,6 @@ def current_windows_worker_attempts_after_verified_retirements(
     return tuple(current)
 
 
-def read_windows_product_worker_attempt_gc_observations(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    read_references: Callable[
-        [WindowsLocalWheelProductSessionOwner], tuple[_ReferenceFactT, ...]
-    ],
-    observe_backup: ObserveWindowsWorkerBackup,
-    observation_type: Callable[..., _ObservationT],
-) -> tuple[_ObservationT, ...]:
-    with product.gc_gate.read_snapshot_guard() as gc_snapshot:
-        reservations = gc_revision_refs(gc_snapshot)
-        references = read_references(product)
-        return tuple(
-            observation_type(
-                attempt_reference=reference,
-                active_gc_reservation_count=len(reservations),
-                gc_reservation_revision=gc_snapshot.journal_revision,
-                matching_revision_refs=matching_gc_revision_refs(
-                    plugin_id=reference.plugin_id,
-                    package_content_digest=reference.selected_package_revision_digest,
-                    reservations=reservations,
-                ),
-                worker_backup_references=observe_backup(
-                    product, attempt_id=reference.attempt_id
-                ),
-            )
-            for reference in references
-        )
-
-
 _IntentT = TypeVar("_IntentT", bound=_LaunchIntentFacts)
 _IntentContra = TypeVar("_IntentContra", bound=_LaunchIntentFacts, contravariant=True)
 _FullReviewT = TypeVar("_FullReviewT", bound=_WindowsCompleteStageReviewMethods)
@@ -765,17 +680,6 @@ _ReservedReviewT = TypeVar("_ReservedReviewT", bound=_WindowsReservedStageReview
 _ReservedReviewCo = TypeVar(
     "_ReservedReviewCo", bound=_WindowsReservedStageReviewMethods, covariant=True
 )
-
-
-class _CaptureCompleteStage(Protocol[_IntentContra]):
-    def __call__(
-        self,
-        product: WindowsLocalWheelProductSessionOwner,
-        *,
-        attempt_id: str,
-        expected_stage: tuple[int, int],
-        intent: _IntentContra,
-    ) -> CapturedWindowsWorkerStage: ...
 
 
 class _CapturePartialReview(Protocol[_PartialReviewCo]):
@@ -813,123 +717,6 @@ class ReadWindowsStageUnderGuard(Protocol[_StageReviewT]):
     ) -> _StageReviewT: ...
 
 
-def review_windows_product_worker_stage_offline(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    product_id: str,
-    attempt_id: str,
-    role: str,
-    error_type: type[Exception],
-    error_prefix: str,
-    review: ReadWindowsStageUnderGuard[_StageReviewT],
-) -> _StageReviewT:
-    """Admit one exact stage review through the existing read-only Product gate."""
-    if not is_windows_product(product, product_id, os.name) or not is_attempt_id(attempt_id):
-        raise OSError(f"Windows Worker {role} review requires a Product owner")
-    with (
-        windows_fenced_runtime_quiescence(
-            product.epoch_runtime,
-            active_message=error_prefix + "_runtime_active",
-            active_error=error_type,
-        ) as (_, quiescence),
-        product.gc_gate.read_guard(),
-    ):
-        return review(
-            product,
-            attempt_id=attempt_id,
-            lease_owner_revision=quiescence.owner_revision,
-        )
-
-
-def review_windows_product_worker_complete_stage_under_guard(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    lease_owner_revision: int,
-    record_type: type[_FullReviewT],
-    histories: WindowsProductWorkerHistoryJournals,
-    read_intent: Callable[[WindowsLocalWheelProductSessionOwner, str], _IntentT | None],
-    capture_stage: _CaptureCompleteStage[_IntentT],
-    error_prefix: str,
-) -> _FullReviewT:
-    product.assert_root_gc_authority_current()
-    attempt = find_windows_product_worker_attempt_under_guard(histories, product, attempt_id)
-    if attempt is None:
-        raise record_type._record_error(error_prefix + "_attempt_unavailable")
-    if (
-        attempt.observed_debts != ("payload_retained", "launch_intent_retained")
-        or attempt.native_phase != "settled"
-        or attempt.supervisor_phase != "stopped"
-        or attempt.native_revision is None
-        or attempt.supervisor_revision is None
-        or attempt.payload_directory_identity is None
-    ):
-        raise record_type._record_error(error_prefix + "_settlement_unverified")
-    intent = read_intent(product, attempt_id)
-    if intent is None:
-        raise record_type._record_error(error_prefix + "_intent_missing")
-    captured = capture_stage(
-        product,
-        attempt_id=attempt_id,
-        expected_stage=attempt.payload_directory_identity,
-        intent=intent,
-    )
-    review = cast(Callable[..., _FullReviewT], record_type)(
-        attempt_id=attempt_id,
-        intent_fingerprint=intent.fingerprint,
-        lease_owner_revision=lease_owner_revision,
-        native_revision=attempt.native_revision,
-        supervisor_revision=attempt.supervisor_revision,
-        entrypoint=captured.entrypoint,
-        **captured_stage_review_fields(captured),
-    )
-    product.assert_root_gc_authority_current()
-    return review
-
-
-def review_windows_product_worker_partial_stage(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    record_type: type[_PartialReviewT],
-    histories: WindowsProductWorkerHistoryJournals,
-    capture_partial: _CapturePartialReview[_PartialReviewT],
-    error_prefix: str,
-) -> _PartialReviewT:
-    def capture(
-        product: WindowsLocalWheelProductSessionOwner,
-        *,
-        attempt_id: str,
-        lease_owner_revision: int,
-    ) -> _PartialReviewT:
-        product.assert_root_gc_authority_current()
-        attempt = find_windows_product_worker_attempt_under_guard(histories, product, attempt_id)
-        if (
-            attempt is None
-            or attempt.observed_debts != _PARTIAL_STAGE_DEBTS
-            or attempt_id in histories.inspect_retirements(product)
-        ):
-            raise record_type._record_error(error_prefix + "_history_unverified")
-        review = capture_partial(
-            product,
-            attempt_id=attempt_id,
-            expected_stage=attempt.payload_directory_identity,
-            lease_owner_revision=lease_owner_revision,
-        )
-        product.assert_root_gc_authority_current()
-        return review
-
-    return review_windows_product_worker_stage_offline(
-        product,
-        product_id=histories.product_id,
-        attempt_id=attempt_id,
-        role="partial-stage",
-        error_type=record_type._record_error,
-        error_prefix=error_prefix,
-        review=capture,
-    )
-
-
 _PARTIAL_STAGE_DEBTS = (
     "payload_retained",
     "launch_intent_missing",
@@ -938,42 +725,311 @@ _PARTIAL_STAGE_DEBTS = (
 )
 
 
-def review_windows_product_worker_no_effect_under_guard(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    lease_owner_revision: int,
-    settled: bool,
-    record_type: type[_ReservedReviewT],
-    histories: WindowsProductWorkerHistoryJournals,
-    read_intent: Callable[[WindowsLocalWheelProductSessionOwner, str], _IntentT | None],
-    capture_reserved: _CaptureReservedReview[_IntentT, _ReservedReviewT],
-    history_error: str,
-) -> _ReservedReviewT:
-    product.assert_root_gc_authority_current()
-    attempt = find_windows_product_worker_attempt_under_guard(histories, product, attempt_id)
-    intent = read_intent(product, attempt_id)
-    if (
-        attempt is None
-        or intent is None
-        or attempt_id in histories.inspect_retirements(product)
-    ):
-        raise record_type._record_error(history_error)
-    record_type._require_no_effect_candidate(
-        attempt, intent, settled=settled, history_error=history_error
-    )
-    review = capture_reserved(
-        product,
-        intent=intent,
-        native_revision=attempt.native_revision,
-        lease_owner_revision=lease_owner_revision,
-    )
-    product.assert_root_gc_authority_current()
-    return review
-
-
 _OrphanReviewT = TypeVar("_OrphanReviewT", bound=_WindowsOrphanRuntimeReviewMethods)
 _CrashReviewT = TypeVar("_CrashReviewT", bound=_WindowsCrashStageReviewMethods)
+
+
+@dataclass(frozen=True, slots=True)
+class WindowsProductWorkerStageReviews(Generic[_FullReviewT]):
+    """Review the same retained stage through the Product's read-only history."""
+
+    histories: WindowsProductWorkerHistoryJournals
+    read_intent: Callable[
+        [WindowsLocalWheelProductSessionOwner, str], WindowsLaunchIntentMethods | None
+    ]
+    intent_type: type[WindowsLaunchIntentMethods]
+    complete_type: type[_FullReviewT]
+    complete_error_prefix: str
+
+    def inspection(self) -> WindowsStageInspection:
+        return WindowsStageInspection(
+            self.intent_type,
+            self.complete_type._record_error,
+            self.complete_error_prefix,
+            self.complete_type._payload_maximum(),
+        )
+
+    def capture_complete(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        attempt_id: str,
+        expected_stage: tuple[int, int],
+        intent: WindowsLaunchIntentMethods,
+    ) -> CapturedWindowsWorkerStage:
+        return capture_windows_product_worker_stage(
+            product, attempt_id=attempt_id, expected_stage=expected_stage,
+            intent=intent, inspect=self.inspection,
+        )
+
+    def capture_partial(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        attempt_id: str,
+        expected_stage: tuple[int, int] | None,
+        lease_owner_revision: int,
+        record_type: type[_PartialReviewT],
+        error_prefix: str,
+    ) -> _PartialReviewT:
+        return capture_windows_product_worker_partial_stage(
+            product, attempt_id=attempt_id, expected_stage=expected_stage,
+            lease_owner_revision=lease_owner_revision, record_type=record_type,
+            inspect=self.inspection, error_prefix=error_prefix,
+        )
+
+    def capture_reserved(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        intent: WindowsLaunchIntentMethods,
+        native_revision: int | None,
+        lease_owner_revision: int,
+        record_type: type[_ReservedReviewT],
+        error_prefix: str,
+    ) -> _ReservedReviewT:
+        return capture_windows_product_worker_reserved_stage(
+            product, intent=intent, native_revision=native_revision,
+            lease_owner_revision=lease_owner_revision, record_type=record_type,
+            inspection=self.inspection, error_prefix=error_prefix,
+        )
+
+    def _review_offline(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        attempt_id: str,
+        role: str,
+        error_type: type[Exception],
+        error_prefix: str,
+        review: ReadWindowsStageUnderGuard[_StageReviewT],
+    ) -> _StageReviewT:
+        if not is_windows_product(
+            product, self.histories.product_id, os.name
+        ) or not is_attempt_id(attempt_id):
+            raise OSError(f"Windows Worker {role} review requires a Product owner")
+        with (
+            windows_fenced_runtime_quiescence(
+                product.epoch_runtime,
+                active_message=error_prefix + "_runtime_active",
+                active_error=error_type,
+            ) as (_, quiescence),
+            product.gc_gate.read_guard(),
+        ):
+            return review(
+                product,
+                attempt_id=attempt_id,
+                lease_owner_revision=quiescence.owner_revision,
+            )
+
+    def review_complete(
+        self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
+    ) -> _FullReviewT:
+        return self._review_offline(
+            product, attempt_id=attempt_id,
+            role="stage", error_type=self.complete_type._record_error,
+            error_prefix=self.complete_error_prefix, review=self.review_complete_under_guard,
+        )
+
+    def review_no_effect(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        attempt_id: str,
+        settled: bool,
+        record_type: type[_ReservedReviewT],
+    ) -> _ReservedReviewT:
+        role = "unlaunched" if settled else "reserved"
+
+        review = partial(
+            self.review_no_effect_under_guard,
+            settled=settled,
+            record_type=record_type,
+        )
+
+        return self._review_offline(
+            product, attempt_id=attempt_id,
+            role=role, error_type=record_type._record_error,
+            error_prefix=f"{self.histories.error_prefix}_{role}", review=review,
+        )
+
+    def review_complete_under_guard(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        attempt_id: str,
+        lease_owner_revision: int,
+    ) -> _FullReviewT:
+        product.assert_root_gc_authority_current()
+        record_type = self.complete_type
+        error_prefix = self.complete_error_prefix
+        attempt = find_windows_product_worker_attempt_under_guard(self.histories, product, attempt_id)
+        if attempt is None:
+            raise record_type._record_error(error_prefix + "_attempt_unavailable")
+        if (
+            attempt.observed_debts != ("payload_retained", "launch_intent_retained")
+            or attempt.native_phase != "settled"
+            or attempt.supervisor_phase != "stopped"
+            or attempt.native_revision is None
+            or attempt.supervisor_revision is None
+            or attempt.payload_directory_identity is None
+        ):
+            raise record_type._record_error(error_prefix + "_settlement_unverified")
+        intent = self.read_intent(product, attempt_id)
+        if intent is None:
+            raise record_type._record_error(error_prefix + "_intent_missing")
+        captured = self.capture_complete(
+            product,
+            attempt_id=attempt_id,
+            expected_stage=attempt.payload_directory_identity,
+            intent=intent,
+        )
+        review = cast(Callable[..., _FullReviewT], record_type)(
+            attempt_id=attempt_id,
+            intent_fingerprint=intent.fingerprint,
+            lease_owner_revision=lease_owner_revision,
+            native_revision=attempt.native_revision,
+            supervisor_revision=attempt.supervisor_revision,
+            entrypoint=captured.entrypoint,
+            **captured_stage_review_fields(captured),
+        )
+        product.assert_root_gc_authority_current()
+        return review
+
+    def review_partial(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        attempt_id: str,
+        record_type: type[_PartialReviewT],
+        error_prefix: str,
+    ) -> _PartialReviewT:
+        def capture(
+            product: WindowsLocalWheelProductSessionOwner,
+            *,
+            attempt_id: str,
+            lease_owner_revision: int,
+        ) -> _PartialReviewT:
+            product.assert_root_gc_authority_current()
+            attempt = find_windows_product_worker_attempt_under_guard(self.histories, product, attempt_id)
+            if (
+                attempt is None
+                or attempt.observed_debts != _PARTIAL_STAGE_DEBTS
+                or attempt_id in self.histories.inspect_retirements(product)
+            ):
+                raise record_type._record_error(error_prefix + "_history_unverified")
+            review = self.capture_partial(
+                product,
+                attempt_id=attempt_id,
+                expected_stage=attempt.payload_directory_identity,
+                lease_owner_revision=lease_owner_revision,
+                record_type=record_type,
+                error_prefix=error_prefix,
+            )
+            product.assert_root_gc_authority_current()
+            return review
+
+        return self._review_offline(
+            product,
+            attempt_id=attempt_id,
+            role="partial-stage",
+            error_type=record_type._record_error,
+            error_prefix=error_prefix,
+            review=capture,
+        )
+
+    def review_no_effect_under_guard(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        attempt_id: str,
+        lease_owner_revision: int,
+        settled: bool,
+        record_type: type[_ReservedReviewT],
+    ) -> _ReservedReviewT:
+        product.assert_root_gc_authority_current()
+        role = "unlaunched" if settled else "reserved"
+        history_error = f"{self.histories.error_prefix}_{role}_history_unverified"
+        attempt = find_windows_product_worker_attempt_under_guard(self.histories, product, attempt_id)
+        intent = self.read_intent(product, attempt_id)
+        if (
+            attempt is None
+            or intent is None
+            or attempt_id in self.histories.inspect_retirements(product)
+        ):
+            raise record_type._record_error(history_error)
+        record_type._require_no_effect_candidate(
+            attempt, intent, settled=settled, history_error=history_error
+        )
+        review = self.capture_reserved(
+            product,
+            intent=intent,
+            native_revision=attempt.native_revision,
+            lease_owner_revision=lease_owner_revision,
+            record_type=record_type,
+            error_prefix=f"{self.histories.error_prefix}_reserved",
+        )
+        product.assert_root_gc_authority_current()
+        return review
+
+    def review_crash_under_guard(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        attempt_id: str,
+        quiescence: PackageWindowsRuntimeQuiescenceV1,
+        record_type: type[_CrashReviewT],
+        review_runtime: _RuntimeReview[_WindowsOrphanRuntimeReviewMethods],
+    ) -> _CrashReviewT:
+        product.assert_root_gc_authority_current()
+        joined = review_runtime(product, attempt_id=attempt_id, orphans=())
+        if not _crash_settled_history_matches(joined, repaired_lease=True):
+            raise ValueError("Windows Worker crash stage history is unverified")
+        attempt = joined.attempt
+        receipt = joined.receipt_record
+        assert attempt is not None and receipt is not None
+        assert attempt.native_revision is not None
+        assert attempt.payload_directory_identity is not None
+        repair_record = _require_repair_record(
+            quiescence, runtime_id=receipt.receipt.policy.product_runtime_id
+        )
+        intent = self.read_intent(product, attempt_id)
+        if intent is None or not launch_matches_intent(attempt, intent):
+            raise ValueError("Windows Worker crash stage launch intent changed")
+        native = native_attempts_for(self.histories.inspect_native(product), attempt_id)
+        identity = _require_crash_native_identity(
+            native, attempt, receipt,
+            phase="settled",
+            request_fingerprint=intent.request_fingerprint,
+            failure=ValueError,
+            missing="Windows Worker crash stage native history is unverified",
+            changed="Windows Worker crash stage native identity changed",
+        )
+        _rebuild_windows_lpac_cleanup_spec(
+            identity=identity,
+            runtime_root=product.state_root / f"worker-payload-{attempt_id}",
+            platform_imports=WINDOWS_LPAC_PLATFORM_IMPORTS,
+            owner_private_ancestors=True,
+        )
+        captured = self.capture_complete(
+            product,
+            attempt_id=attempt_id,
+            expected_stage=attempt.payload_directory_identity,
+            intent=intent,
+        )
+        product.assert_root_gc_authority_current()
+        return cast(Callable[..., _CrashReviewT], record_type)(
+            attempt_id=attempt_id,
+            intent_fingerprint=intent.fingerprint,
+            lease_owner_revision=quiescence.owner_revision,
+            repaired_lease_id=repair_record.lease.lease_id,
+            lease_repair_revision=repair_record.record_revision,
+            native_revision=attempt.native_revision,
+            supervisor_revision=attempt.supervisor_revision,
+            native_spec_fingerprint=cast(str, identity["specFingerprint"]),
+            entrypoint=captured.entrypoint,
+            **captured_stage_review_fields(captured),
+        )
 
 
 _CleanupReceiptOwnerT = TypeVar(
@@ -1195,68 +1251,6 @@ def _require_crash_native_identity(
     ):
         raise failure(changed)
     return identity
-
-
-def review_windows_product_worker_crash_stage_under_guard(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    quiescence: PackageWindowsRuntimeQuiescenceV1,
-    record_type: type[_CrashReviewT],
-    review_runtime: _RuntimeReview[_WindowsOrphanRuntimeReviewMethods],
-    histories: WindowsProductWorkerHistoryJournals,
-    read_intent: Callable[[WindowsLocalWheelProductSessionOwner, str], _IntentT | None],
-    capture_stage: _CaptureCompleteStage[_IntentT],
-) -> _CrashReviewT:
-    product.assert_root_gc_authority_current()
-    joined = review_runtime(product, attempt_id=attempt_id, orphans=())
-    if not _crash_settled_history_matches(joined, repaired_lease=True):
-        raise ValueError("Windows Worker crash stage history is unverified")
-    attempt = joined.attempt
-    receipt = joined.receipt_record
-    assert attempt is not None and receipt is not None
-    assert attempt.native_revision is not None
-    assert attempt.payload_directory_identity is not None
-    repair_record = _require_repair_record(
-        quiescence, runtime_id=receipt.receipt.policy.product_runtime_id
-    )
-    intent = read_intent(product, attempt_id)
-    if intent is None or not launch_matches_intent(attempt, intent):
-        raise ValueError("Windows Worker crash stage launch intent changed")
-    native = native_attempts_for(histories.inspect_native(product), attempt_id)
-    identity = _require_crash_native_identity(
-        native, attempt, receipt,
-        phase="settled",
-        request_fingerprint=intent.request_fingerprint,
-        failure=ValueError,
-        missing="Windows Worker crash stage native history is unverified",
-        changed="Windows Worker crash stage native identity changed",
-    )
-    _rebuild_windows_lpac_cleanup_spec(
-        identity=identity,
-        runtime_root=product.state_root / f"worker-payload-{attempt_id}",
-        platform_imports=WINDOWS_LPAC_PLATFORM_IMPORTS,
-        owner_private_ancestors=True,
-    )
-    captured = capture_stage(
-        product,
-        attempt_id=attempt_id,
-        expected_stage=attempt.payload_directory_identity,
-        intent=intent,
-    )
-    product.assert_root_gc_authority_current()
-    return cast(Callable[..., _CrashReviewT], record_type)(
-        attempt_id=attempt_id,
-        intent_fingerprint=intent.fingerprint,
-        lease_owner_revision=quiescence.owner_revision,
-        repaired_lease_id=repair_record.lease.lease_id,
-        lease_repair_revision=repair_record.record_revision,
-        native_revision=attempt.native_revision,
-        supervisor_revision=attempt.supervisor_revision,
-        native_spec_fingerprint=cast(str, identity["specFingerprint"]),
-        entrypoint=captured.entrypoint,
-        **captured_stage_review_fields(captured),
-    )
 
 
 class _SupervisorLaunchIntent(_LaunchIntentFacts, Protocol):

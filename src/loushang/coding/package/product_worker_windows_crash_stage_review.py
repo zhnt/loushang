@@ -5,9 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import cast
 
-from loushang.harness.package_product._windows_worker_recovery import (
-    review_windows_product_worker_crash_stage_under_guard,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -18,11 +15,9 @@ from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsCrashStageReviewMethods,
 )
 
-from .product_worker_windows_launch_intent import _read_intent_under_gc_guard
 from .product_worker_windows_orphan_review import _review_under_gc_guard
-from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
+from .product_worker_windows_stage_review import _STAGE_REVIEWS
 from .product_worker_windows_stage_review import FileIdentity as FileIdentity
-from .product_worker_windows_stage_review import _capture_stage_bytes
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,15 +43,12 @@ def _review_crash_stage_under_gc_guard(
     attempt_id: str,
     quiescence: PackageWindowsRuntimeQuiescenceV1,
 ) -> CodingWindowsWorkerCrashStageReviewV1:
-    return review_windows_product_worker_crash_stage_under_guard(
+    return _STAGE_REVIEWS.review_crash_under_guard(
         product,
         attempt_id=attempt_id,
         quiescence=quiescence,
         record_type=CodingWindowsWorkerCrashStageReviewV1,
         review_runtime=_review_under_gc_guard,
-        histories=_HISTORY_INVENTORY,
-        read_intent=_read_intent_under_gc_guard,
-        capture_stage=_capture_stage_bytes,
     )
 
 

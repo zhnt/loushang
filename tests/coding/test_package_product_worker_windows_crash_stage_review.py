@@ -156,11 +156,15 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
         "_crash_settled_history_matches",
         lambda _r, *, repaired_lease: repaired_lease,
     )
-    monkeypatch.setattr(stage_review, "_read_intent_under_gc_guard", lambda *_a: intent)
+    reviews = stage_review._STAGE_REVIEWS
     monkeypatch.setattr(
         stage_review,
-        "_HISTORY_INVENTORY",
-        replace(stage_review._HISTORY_INVENTORY, inspect_native=lambda _p: (state["native"],)),
+        "_STAGE_REVIEWS",
+        replace(
+            reviews,
+            read_intent=lambda *_a: intent,
+            histories=replace(reviews.histories, inspect_native=lambda _p: (state["native"],)),
+        ),
     )
     monkeypatch.setattr(
         recovery_owner,
@@ -168,8 +172,8 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
         lambda **_k: events.append("spec.check"),
     )
     monkeypatch.setattr(
-        stage_review,
-        "_capture_stage_bytes",
+        recovery_owner,
+        "capture_windows_product_worker_stage",
         lambda *_a, **_k: (
             events.append("stage.capture")
             or SimpleNamespace(

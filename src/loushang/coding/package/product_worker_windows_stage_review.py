@@ -8,20 +8,15 @@ occurred, and it grants no filesystem mutation authority by itself.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 
 from loushang.foundation.windows_private_acl import (
     WindowsPrivateDirectoryAcl as WindowsPrivateDirectoryAcl,
 )
 from loushang.harness.package_product._windows_worker_recovery import (
-    review_windows_product_worker_complete_stage_under_guard,
-    review_windows_product_worker_stage_offline,
+    WindowsProductWorkerStageReviews,
 )
 from loushang.harness.package_product._worker_windows_attempt import (
     CapturedWindowsWorkerStage as _CapturedStageBytesV1,  # noqa: F401
-)
-from loushang.harness.package_product._worker_windows_attempt import (
-    capture_windows_product_worker_stage,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -33,7 +28,6 @@ from loushang.harness.worker.history._windows_stage_review_wire import (
 from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsCompleteStageReviewMethods,
 )
-from loushang.harness.worker.payload._windows_stage_io import WindowsStageInspection
 
 from .product_worker_windows_launch_intent import (
     CodingWindowsWorkerLaunchIntentV1,
@@ -58,15 +52,7 @@ def review_coding_windows_product_worker_complete_stage(
 ) -> CodingWindowsWorkerStageReviewV1:
     """Review one retained, cleanly stopped stage under offline Product locks."""
 
-    return review_windows_product_worker_stage_offline(
-        product,
-        product_id="coding",
-        attempt_id=attempt_id,
-        role="stage",
-        error_type=CodingWindowsWorkerStageReviewError,
-        error_prefix="coding_worker_stage_review",
-        review=_review_complete_stage_under_gc_guard,
-    )
+    return _STAGE_REVIEWS.review_complete(product, attempt_id=attempt_id)
 
 
 __all__ = [
@@ -76,22 +62,15 @@ __all__ = [
 ]
 
 
-def _inspection() -> WindowsStageInspection:
-    return WindowsStageInspection(
-        CodingWindowsWorkerLaunchIntentV1,
-        CodingWindowsWorkerStageReviewError,
-        "coding_worker_stage_review",
-        CodingWindowsWorkerStageReviewV1._payload_maximum(),
-    )
-
-
-_capture_stage_bytes = partial(capture_windows_product_worker_stage, inspect=_inspection)
-_review_complete_stage_under_gc_guard = partial(
-    review_windows_product_worker_complete_stage_under_guard,
-    record_type=CodingWindowsWorkerStageReviewV1,
+_STAGE_REVIEWS = WindowsProductWorkerStageReviews(
     histories=_HISTORY_INVENTORY,
     read_intent=_read_intent_under_gc_guard,
-    capture_stage=_capture_stage_bytes,
-    error_prefix="coding_worker_stage_review",
+    intent_type=CodingWindowsWorkerLaunchIntentV1,
+    complete_type=CodingWindowsWorkerStageReviewV1,
+    complete_error_prefix="coding_worker_stage_review",
 )
+_inspection = _STAGE_REVIEWS.inspection
+_capture_stage_bytes = _STAGE_REVIEWS.capture_complete
+_review_complete_stage_under_gc_guard = _STAGE_REVIEWS.review_complete_under_guard
+
 CodingWindowsWorkerStageReviewV1._bind_record_schema()
