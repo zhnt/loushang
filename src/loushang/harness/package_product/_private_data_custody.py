@@ -47,11 +47,12 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 )
 from loushang.harness.workspace.paths import assert_workspace_directory_identity
 
-from ._application_runtime import handoff_product_open, private_product_state_identity
+from ._application_runtime import private_product_state_identity
 from ._backup_topology import require_private_backup_installation_history
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
     LegacyProductEpochLayout,
+    handoff_product_open,
     matches_epoch_layout,
     open_read_only_fenced_product,
     windows_fenced_runtime_quiescence,

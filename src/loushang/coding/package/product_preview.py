@@ -44,6 +44,7 @@ from loushang.harness.environment.probe import (
 from loushang.harness.package_product._application_runtime import (
     open_fenced_product_manifest_reader,
 )
+from loushang.harness.package_product._legacy_runtime import handoff_product_open
 from loushang.harness.package_product._worker_history_access import (
     read_posix_product_worker_opt_in_decision,
 )
@@ -233,7 +234,10 @@ class CodingFencedProductReadOnlyPreviewOwner:
         self.epoch_runtime.close()
 
     def __enter__(self) -> CodingFencedProductReadOnlyPreviewOwner:
-        self.epoch_runtime.assert_current()
+        with handoff_product_open(
+            self, cleanup_note="Coding Product preview epoch cleanup also failed"
+        ):
+            self.epoch_runtime.assert_current()
         return self
 
     def __exit__(

@@ -103,6 +103,7 @@ from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
     LegacyProductEpochLayout,
     _FencedRuntime,
+    handoff_product_open,
     legacy_product_fence_exists,
     matches_epoch_layout,
     open_native_fenced_product_epoch,
@@ -1372,23 +1373,6 @@ _ReceiptT = TypeVar("_ReceiptT")
 _SettingsT = TypeVar("_SettingsT")
 _ApplicationStateT = TypeVar("_ApplicationStateT")
 _ApplicationRuntimeT = TypeVar("_ApplicationRuntimeT")
-
-
-class _Closeable(Protocol):
-    def close(self) -> None: ...
-
-
-@contextmanager
-def handoff_product_open(owner: _Closeable, *, cleanup_note: str) -> Iterator[None]:
-    """Transfer the original owner only when its admission or assembly succeeds."""
-    try:
-        yield
-    except BaseException as error:
-        try:
-            owner.close()
-        except BaseException:
-            error.add_note(cleanup_note)
-        raise
 
 
 def open_fenced_product_application(

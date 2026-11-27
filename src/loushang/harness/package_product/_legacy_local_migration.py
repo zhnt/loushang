@@ -100,7 +100,6 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 
 from ._application_runtime import (
     FencedOrdinaryProductApplication,
-    handoff_product_open,
     hold_accepted_product_adoption,
 )
 from ._legacy_inventory import (
@@ -119,6 +118,7 @@ from ._legacy_runtime import (
     _LegacyFirstSnapshot,
     _LegacyPreBMembers,
     _LegacyStateRoots,
+    handoff_product_open,
     legacy_product_projection_parent,
     legacy_product_state_has_inputs,
     matches_epoch_layout,

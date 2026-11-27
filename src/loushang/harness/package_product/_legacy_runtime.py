@@ -527,17 +527,33 @@ def open_native_fenced_product_epoch(
     return PackageProductPosixFencedRuntimeOwner.open(**roots, read_only=posix_read_only)
 
 
+class _Closeable(Protocol):
+    def close(self) -> None: ...
+
+
+@contextmanager
+def handoff_product_open(owner: _Closeable, *, cleanup_note: str) -> Iterator[None]:
+    """Transfer the original owner only when its admission or assembly succeeds."""
+    try:
+        yield
+    except BaseException as error:
+        try:
+            owner.close()
+        except BaseException:
+            error.add_note(cleanup_note)
+        raise
+
+
 @contextmanager
 def open_read_only_fenced_product(
     **roots: Unpack[FencedRuntimeOpenKwargs],
 ) -> Iterator[PackageProductPosixFencedRuntimeOwner]:
     """Transfer a POSIX read authority only after assembly succeeds."""
     runtime = PackageProductPosixFencedRuntimeOwner.open(**roots, read_only=True)
-    try:
+    with handoff_product_open(
+        runtime, cleanup_note="Package Product read-only epoch cleanup also failed"
+    ):
         yield runtime
-    except BaseException:
-        runtime.close()
-        raise
 
 
 def inspect_fresh_product_epoch(
