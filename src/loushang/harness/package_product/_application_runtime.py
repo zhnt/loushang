@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from threading import RLock
+from types import TracebackType
 from typing import (
     Any,
     Generic,
@@ -97,6 +98,7 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
 )
+from loushang.harness.worker.package_candidate import WorkerPackageCandidateV1
 from loushang.harness.workspace.paths import assert_workspace_directory_identity
 
 from ._legacy_runtime import (
@@ -120,7 +122,9 @@ from ._local_source_catalog import (
 )
 from ._worker_history_access import (
     WORKER_OPT_IN_JOURNAL_NAME,
+    _ReadOnlyOptIn,
     bind_product_worker_opt_in_journal,
+    read_posix_product_worker_opt_in_decision,
 )
 from .product_local_wheel_runtime import (
     READ_ONLY_PRODUCT_JOURNAL_POLICY,
@@ -963,7 +967,72 @@ class _FencedSessionState(Protocol):
     def private_data_deletion(self) -> _JournalPath: ...
 
 
-@contextmanager
+class _WorkerCandidateReadEvidence(Protocol):
+    @property
+    def candidate(self) -> WorkerPackageCandidateV1: ...
+
+
+_CandidateEvidenceT = TypeVar("_CandidateEvidenceT", bound=_WorkerCandidateReadEvidence)
+_OptInDecisionT = TypeVar("_OptInDecisionT")
+
+
+class FencedProductManifestPreview(Generic[_CandidateEvidenceT, _OptInDecisionT]):
+    """Own one read-only epoch and observe selected manifests under that lease."""
+
+    __slots__ = ()
+    epoch_runtime: PackageProductPosixFencedRuntimeOwner
+    policy: PackageProductLocalWheelPolicy
+    selected_manifests: _LocalWheelSelectedManifestReader
+    gc_gate: PluginPackageGcReservationJournal
+    worker_candidates: bool
+    _preview_label: str
+    _candidate_evidence_type: type[_CandidateEvidenceT]
+    _opt_in_journal: Callable[..., _ReadOnlyOptIn[_OptInDecisionT]]
+
+    def selected_worker_candidate(self, plugin_id: str) -> WorkerPackageCandidateV1:
+        """Verify inert bytes of one currently selected Worker."""
+        return self.selected_worker_candidate_evidence(plugin_id).candidate
+
+    def selected_worker_candidate_evidence(self, plugin_id: str) -> _CandidateEvidenceT:
+        if not self.worker_candidates:
+            raise PermissionError("Worker candidate read was not selected")
+        from .product_worker_candidate import read_selected_worker_candidate
+
+        candidate, digest, platform = read_selected_worker_candidate(
+            self.epoch_runtime, self.selected_manifests, self.policy, plugin_id,
+        )
+        project = cast(Callable[..., _CandidateEvidenceT], self._candidate_evidence_type)
+        return project(candidate=candidate, artifact_digest=digest, native_platform=platform)
+
+    def worker_opt_in_decision(self, plugin_id: str) -> _OptInDecisionT | None:
+        """Read a retained decision under the existing read-only GC guard."""
+        return read_posix_product_worker_opt_in_decision(
+            self.epoch_runtime, plugin_id, journal=self._opt_in_journal,
+            policy=self.policy, gc_gate=self.gc_gate,
+        )
+
+    def close(self) -> None:
+        self.epoch_runtime.close()
+
+    def __enter__(self) -> Self:
+        with handoff_product_open(
+            self, cleanup_note=f"{self._preview_label} Product preview epoch cleanup also failed"
+        ):
+            self.epoch_runtime.assert_current()
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
+
+
+_ManifestPreviewT = TypeVar("_ManifestPreviewT", bound=FencedProductManifestPreview)
+
+
 def open_fenced_product_manifest_reader(
     epoch: LegacyProductEpochLayout,
     *,
@@ -974,12 +1043,8 @@ def open_fenced_product_manifest_reader(
     source_catalogs: FencedProductSourceCatalogs[WindowsRecordT, LegacyAcceptanceT],
     read_legacy_acceptance: Callable[..., LegacyAcceptanceT | None],
     include_worker_candidates: bool,
-) -> Iterator[tuple[
-    PackageProductPosixFencedRuntimeOwner,
-    PackageProductLocalWheelPolicy,
-    _LocalWheelSelectedManifestReader,
-    PluginPackageGcReservationJournal,
-]]:
+    preview_type: Callable[..., _ManifestPreviewT],
+) -> _ManifestPreviewT:
     """Transfer an admitted read-only epoch with its exact selected manifests."""
     with open_read_only_fenced_product(**epoch.fenced_runtime_open_kwargs()) as runtime:
         if workspace_guard is not None:
@@ -1004,7 +1069,13 @@ def open_fenced_product_manifest_reader(
         runtime.assert_current()
         if workspace_guard is not None:
             workspace_guard()
-        yield runtime, policy, selected, gate
+        return preview_type(
+            epoch_runtime=runtime,
+            policy=policy,
+            selected_manifests=selected,
+            gc_gate=gate,
+            worker_candidates=include_worker_candidates,
+        )
 
 
 def bind_fenced_product_session_owner(

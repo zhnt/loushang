@@ -7,7 +7,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from types import TracebackType
 
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssemblyError as CodingBasePluginAssemblyError,
@@ -42,18 +41,14 @@ from loushang.harness.environment.probe import (
     LocalHostEnvironmentProbe as LocalHostEnvironmentProbe,
 )
 from loushang.harness.package_product._application_runtime import (
+    FencedProductManifestPreview,
     open_fenced_product_manifest_reader,
-)
-from loushang.harness.package_product._legacy_runtime import handoff_product_open
-from loushang.harness.package_product._worker_history_access import (
-    read_posix_product_worker_opt_in_decision,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     _LocalWheelSelectedManifestReader,
 )
 from loushang.harness.package_product.product_worker_candidate import (
     WorkerPackageCandidateV1,
-    read_selected_worker_candidate,
 )
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentCompositionPreviewV1,
@@ -98,7 +93,9 @@ class CodingWorkerCandidateReadEvidenceV1:
 
 
 @dataclass(slots=True)
-class CodingFencedProductReadOnlyPreviewOwner:
+class CodingFencedProductReadOnlyPreviewOwner(
+    FencedProductManifestPreview[CodingWorkerCandidateReadEvidenceV1, CodingWorkerOptInDecisionV1]
+):
     """Hold the existing Product epoch while inspecting exact selected bytes."""
 
     epoch_runtime: PackageProductPosixFencedRuntimeOwner
@@ -107,39 +104,9 @@ class CodingFencedProductReadOnlyPreviewOwner:
     gc_gate: PluginPackageGcReservationJournal
     worker_candidates: bool = False
 
-    def selected_worker_candidate(self, plugin_id: str) -> WorkerPackageCandidateV1:
-        """Verify inert bytes of one currently selected Worker; grant no execution."""
-
-        return self.selected_worker_candidate_evidence(plugin_id).candidate
-
-    def selected_worker_candidate_evidence(
-        self, plugin_id: str
-    ) -> CodingWorkerCandidateReadEvidenceV1:
-        """Preserve the Product-selected artifact and native profile identity."""
-
-        if not self.worker_candidates:
-            raise PermissionError("Worker candidate read was not selected")
-        candidate, artifact_digest, native_platform = read_selected_worker_candidate(
-            self.epoch_runtime,
-            self.selected_manifests,
-            self.policy,
-            plugin_id,
-        )
-        return CodingWorkerCandidateReadEvidenceV1(
-            candidate=candidate,
-            artifact_digest=artifact_digest,
-            native_platform=native_platform,
-        )
-
-    def worker_opt_in_decision(
-        self, plugin_id: str
-    ) -> CodingWorkerOptInDecisionV1 | None:
-        """Read one existing Worker decision without conferring selection or use."""
-
-        return read_posix_product_worker_opt_in_decision(
-            self.epoch_runtime, plugin_id, journal=CodingWorkerOptInJournal,
-            policy=self.policy, gc_gate=self.gc_gate,
-        )
+    _preview_label = "Coding"
+    _candidate_evidence_type = CodingWorkerCandidateReadEvidenceV1
+    _opt_in_journal = CodingWorkerOptInJournal
 
     def preview_current_data_resources(
         self,
@@ -212,7 +179,7 @@ class CodingFencedProductReadOnlyPreviewOwner:
         if not isinstance(layout, CodingPluginLifecycleStateLayout):
             raise TypeError("Coding Plugin lifecycle layout is required")
         epoch = resolve_coding_package_epoch_layout(layout)
-        with open_fenced_product_manifest_reader(
+        return open_fenced_product_manifest_reader(
             epoch,
             scope_id=layout.scope_id,
             identity_prefix="coding-product",
@@ -221,33 +188,8 @@ class CodingFencedProductReadOnlyPreviewOwner:
             source_catalogs=_SOURCE_CATALOGS,
             read_legacy_acceptance=partial(reopen_coding_legacy_installed_local_acceptance, layout),
             include_worker_candidates=worker_candidates,
-        ) as (runtime, policy, selected_manifests, gc_gate):
-            return cls(
-                epoch_runtime=runtime,
-                policy=policy,
-                selected_manifests=selected_manifests,
-                gc_gate=gc_gate,
-                worker_candidates=worker_candidates,
-            )
-
-    def close(self) -> None:
-        self.epoch_runtime.close()
-
-    def __enter__(self) -> CodingFencedProductReadOnlyPreviewOwner:
-        with handoff_product_open(
-            self, cleanup_note="Coding Product preview epoch cleanup also failed"
-        ):
-            self.epoch_runtime.assert_current()
-        return self
-
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc_value: BaseException | None,
-        traceback: TracebackType | None,
-    ) -> None:
-        del exc_type, exc_value, traceback
-        self.close()
+            preview_type=cls,
+        )
 
 
 __all__ = [
