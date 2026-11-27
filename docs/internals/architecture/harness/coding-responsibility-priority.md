@@ -1850,6 +1850,14 @@ Linux 环境下 26 项既有用例通过，包含 POSIX 实际 CLI、只读拒�
 
 Linux 环境下 84 项既有用例通过，覆盖来源发布、旧管理态和已围栏的 Base、LSP 和 Arch，以及启动失败回收。128 组父提交对照验证完整计划、owner、工具选择和错误结果一致，另有来源迭代、检查和发布的故障顺序对照。Ruff、mypy、包级依赖事实和文档检查通过。原生 Windows、macOS 待验证。职责复核采用本地架构方法 `0f9bd3f`。
 
+### Windows 私有数据删除命令的准入
+
+Windows 候选 SDK 的确认和执行入口复用 Plugin Management 的 `require_confirmed_deletion_command`。同一处校验删除计划与确认的类型、owner 和指纹。SDK 在原先的围栏前位置绑定当前 Installation，并沿用自己的错误；Harness 保留该路径与直接 owner 路径各自的失败优先级。
+
+相对 `86edccb8e`，Coding 65,451 行，Package 17,211 行，Harness 增加 7 行至 412,667 行，Hosting 14,577 行，其他生产 Python 163,451 行。系统增加 7 行至 656,146 行。本次复用的收益是收敛一份准入校验，成本是兼容两条路径原有的校验顺序。
+
+Linux 环境下 186 项既有用例通过，覆盖 Windows 命令合同、POSIX 删除、Harness 删除与依赖边界。125 组父提交对照验证合法计划、异域计划、失配指纹和 Installation 读取失败的原有结果与调用次序。42 项用例跳过，另有 7 项被选择器排除。原生 Windows 待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

@@ -37,6 +37,7 @@ from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,
     PluginPrivateDataDeletionReceiptV1,
+    require_confirmed_deletion_command,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
@@ -240,14 +241,13 @@ class CodingWindowsArchBackupCandidateClientV1:
         plan: PluginPrivateDataDeletionPlanV1,
         confirmation: PluginPrivateDataDeletionConfirmationV1,
     ) -> None:
-        if (
-            not isinstance(plan, PluginPrivateDataDeletionPlanV1)
-            or plan.installation_key != self.installation_key
-            or plan.owner_id != _OWNER_ID
-            or not isinstance(confirmation, PluginPrivateDataDeletionConfirmationV1)
-            or confirmation.plan_fingerprint != plan.fingerprint
-        ):
-            raise ValueError("Windows Coding Arch deletion command is foreign")
+        require_confirmed_deletion_command(
+            plan,
+            confirmation,
+            owner_id=_OWNER_ID,
+            invalid="Windows Coding Arch deletion command is foreign",
+            expected_installation=lambda: self.installation_key,
+        )
 
     def _require_restore_plan(self, plan: CodingArchPrivateDataRestorePlanV1) -> None:
         if (

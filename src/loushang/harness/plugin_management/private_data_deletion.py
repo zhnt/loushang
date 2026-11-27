@@ -231,11 +231,18 @@ def require_confirmed_deletion_command(
     *,
     owner_id: str,
     invalid: str,
+    expected_installation: Callable[[], PluginInstallationKeyV1] | None = None,
 ) -> None:
+    """Validate a confirmed command, with optional pre-fence Installation admission."""
+    if not isinstance(plan, PluginPrivateDataDeletionPlanV1):
+        raise ValueError(invalid)
+    if expected_installation is not None and (
+        plan.installation_key != expected_installation() or plan.owner_id != owner_id
+    ):
+        raise ValueError(invalid)
     if (
-        not isinstance(plan, PluginPrivateDataDeletionPlanV1)
-        or not isinstance(confirmation, PluginPrivateDataDeletionConfirmationV1)
-        or plan.owner_id != owner_id
+        not isinstance(confirmation, PluginPrivateDataDeletionConfirmationV1)
+        or (expected_installation is None and plan.owner_id != owner_id)
         or confirmation.plan_fingerprint != plan.fingerprint
     ):
         raise ValueError(invalid)
