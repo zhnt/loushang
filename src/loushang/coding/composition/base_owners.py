@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from functools import partial
 from typing import ClassVar, Protocol
 
 from loushang.coding.resources.tool_pack import (
@@ -13,33 +12,21 @@ from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAdmissionRecord,
 )
 from loushang.harness.session.capability_composition_inputs import (
-    RegistrationScopeGeneration,
-    SessionCapabilityConsumerCapture,
     SessionCapabilityOwnerAuthorityGate,
-    SessionCapabilityOwnerGenerationBinding,
-    bind_owner_registration_scope,
-)
-from loushang.harness.session.command_controller import (
-    SessionCommandGenerationRegistry,
 )
 from loushang.harness.session.tool_owner_binding import (
     DeferredToolRegistrationSlot,
     SessionToolRegistrationPort,
+    _StandardCommandPackOwner,
     _WorkspaceToolPackOwner,
-    require_owner_scope,
-    require_reserved_owner_admission,
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.factory import ToolsOptions
 
 _PLUGIN_ID = "coding.base"
 _REGISTRATION_LABEL = "Coding base"
-_COMMAND_LABEL = f"{_REGISTRATION_LABEL} Command"
 _TOOL_GENERATION = object()
 _COMMAND_GENERATION = object()
-_INACTIVE_RETIREMENT_MESSAGE = (
-    "Coding base retirement evidence requires a live generation"
-)
 _TOOL_OWNER_ID = "tools.workspace"
 _TOOL_CATALOG_ID = "harness.workspace.core"
 _COMMAND_CONTRIBUTION_ID = "coding.standard"
@@ -119,80 +106,26 @@ class CodingBaseToolOwner(_WorkspaceToolPackOwner):
 
 
 @dataclass(slots=True)
-class CodingBaseCommandOwner:
+class CodingBaseCommandOwner(_StandardCommandPackOwner):
+    _owner_id = _COMMAND_OWNER_ID
+    _plugin_id = _PLUGIN_ID
+    _contribution_id = _COMMAND_CONTRIBUTION_ID
+    _catalog_id = _COMMAND_CATALOG_ID
+    _command_names = _COMMAND_NAMES
+    _label = _REGISTRATION_LABEL
+    _generation_family = _COMMAND_GENERATION
+    _disposal_error = staticmethod(lambda: _generation_disposal_error("command"))
+
     admission: OwnerContributionAdmissionRecord
     authority_gate: SessionCapabilityOwnerAuthorityGate = field(repr=False)
     scope_id: str
     _bound: bool = field(default=False, init=False, repr=False)
-
-    def __post_init__(self) -> None:
-        require_reserved_owner_admission(
-            self.admission,
-            owner_id=_COMMAND_OWNER_ID,
-            plugin_id=_PLUGIN_ID,
-            kind="command_pack",
-            contribution_id=_COMMAND_CONTRIBUTION_ID,
-            collection_id=_COMMAND_CATALOG_ID,
-            identities=_COMMAND_NAMES,
-            requirements=(),
-            label=_REGISTRATION_LABEL,
-        )
-        _validate_owner_common(self.admission, self.authority_gate, self.scope_id)
-
-    def bind(
-        self,
-        registry: SessionCommandGenerationRegistry,
-    ) -> SessionCapabilityOwnerGenerationBinding:
-        if self._bound:
-            raise RuntimeError("Coding base Command owner was already bound")
-        if not isinstance(registry, SessionCommandGenerationRegistry):
-            raise TypeError("Coding base Command registration port is invalid")
-        self._bound = True
-        return bind_owner_registration_scope(
-            self.admission,
-            self.authority_gate,
-            stage=partial(self._stage, registry=registry),
-            generation_family=_COMMAND_GENERATION,
-            label=_REGISTRATION_LABEL,
-            disposal_label=_COMMAND_LABEL,
-            disposal_error=partial(_generation_disposal_error, "command"),
-            inactive_retirement_message=_INACTIVE_RETIREMENT_MESSAGE,
-        )
-
-    def _stage(
-        self,
-        captures: tuple[SessionCapabilityConsumerCapture, ...],
-        *,
-        registry: SessionCommandGenerationRegistry,
-    ) -> RegistrationScopeGeneration:
-        if captures:
-            raise ValueError(f"{_COMMAND_LABEL} owner declares no Consumers")
-        scope = registry.stage_standard_pack_scope(
-            self.admission,
-            scope_id=self.scope_id,
-            pack_id=_COMMAND_CATALOG_ID,
-            expected_names=_COMMAND_NAMES,
-            label=_COMMAND_LABEL,
-        )
-        return RegistrationScopeGeneration(scope, _COMMAND_GENERATION)
-
 
 def _generation_disposal_error(kind: str) -> CodingBaseOwnerError:
     return CodingBaseOwnerError(
         f"Coding base {kind} generation disposal remains incomplete",
         code=f"coding_base_{kind}_generation_disposal_failed",
     )
-
-
-def _validate_owner_common(
-    admission: OwnerContributionAdmissionRecord,
-    authority_gate: SessionCapabilityOwnerAuthorityGate,
-    scope_id: str,
-) -> None:
-    if not isinstance(authority_gate, SessionCapabilityOwnerAuthorityGate):
-        raise TypeError("Coding base owner requires an authority gate")
-    require_owner_scope(admission, scope_id, label=_REGISTRATION_LABEL)
-
 
 __all__ = [
     "CodingBaseCommandOwner",

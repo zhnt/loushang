@@ -71,6 +71,7 @@ from loushang.harness.session.product_composition_assembly import (
     ProductPluginSelectionSeed,
     bind_compiled_registration_authority,
     prepare_product_plugin_composition,
+    require_compiled_registration_packs,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
 
@@ -443,33 +444,18 @@ def _build_coding_base_owners_from_admissions(
         raise TypeError("Coding base owner clock is invalid")
     if not isinstance(tool_options, ToolsOptions):
         raise TypeError("Coding base Tool options are invalid")
-    admissions = {
-        (item.owner_id, item.contribution_kind, item.contribution_id): item
-        for item in product_composition.catalog_admissions
-        if item.plugin_id == _PLUGIN_ID
-    }
-    tool_admission = (
-        admissions.get(("tools.workspace", "tool_pack", tool_contribution_id))
-        if tool_contribution_id is not None
-        else None
+    tool_admission, command_admission = require_compiled_registration_packs(
+        plan,
+        product_composition,
+        plugin_id=_PLUGIN_ID,
+        tool_key=(
+            ("tools.workspace", "tool_pack", tool_contribution_id)
+            if tool_contribution_id is not None
+            else None
+        ),
+        command_key=("commands.session", "command_pack", "coding.standard"),
+        missing="Coding base requires exact Tool and Command admissions",
     )
-    command_admission = admissions.get(
-        ("commands.session", "command_pack", "coding.standard")
-    )
-    selected_contribution_ids = {
-        item.contribution_id
-        for item in plan.selected_contributions
-        if item.plugin_id == _PLUGIN_ID
-    }
-    command_selected = "coding.standard" in selected_contribution_ids
-    expected_admissions = int(tool_contribution_id is not None) + int(command_selected)
-    if (
-        len(admissions) != expected_admissions
-        or (command_selected and command_admission is None)
-        or (not command_selected and command_admission is not None)
-        or (tool_contribution_id is not None and tool_admission is None)
-    ):
-        raise ValueError("Coding base requires exact Tool and Command admissions")
     gate = bind_compiled_registration_authority(
         product_composition, owner_bindings, clock=clock, label="Coding base owner"
     )

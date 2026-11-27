@@ -2182,6 +2182,38 @@ def _assemble_product_contribution_candidates(
     )
 
 
+def require_compiled_registration_packs(
+    plan: PluginSelectionPlanV2,
+    compilation: ProductCompositionCompilation,
+    *,
+    plugin_id: str,
+    tool_key: tuple[str, OwnerContributionKind, str] | None,
+    command_key: tuple[str, OwnerContributionKind, str],
+    missing: str,
+) -> tuple[
+    OwnerContributionAdmissionRecord | None, OwnerContributionAdmissionRecord | None
+]:
+    """Join compiled registration packs to their exact Product selections."""
+    admissions = {
+        (item.owner_id, item.contribution_kind, item.contribution_id): item
+        for item in compilation.catalog_admissions
+        if item.plugin_id == plugin_id
+    }
+    tool = admissions.get(tool_key) if tool_key is not None else None
+    command = admissions.get(command_key)
+    selected_ids = {
+        item.contribution_id
+        for item in plan.selected_contributions
+        if item.plugin_id == plugin_id
+    }
+    expected = {tool_key} if tool_key is not None else set()
+    if command_key[2] in selected_ids:
+        expected.add(command_key)
+    if admissions.keys() != expected:
+        raise ValueError(missing)
+    return tool, command
+
+
 def bind_compiled_registration_authority(
     compilation: ProductCompositionCompilation,
     owner_bindings: tuple[ProductContributionOwnerBinding, ...],
