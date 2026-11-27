@@ -217,13 +217,9 @@ class CodingFencedProductReadOnlyPreviewOwner:
             identity_prefix="coding-product",
             product_label="Coding",
             workspace_guard=workspace_guard,
-            compose_sources=partial(
-                _SOURCE_CATALOGS.compose_policy,
-                read_legacy_acceptance=partial(reopen_coding_legacy_installed_local_acceptance, layout),
-                include_capabilities=True,
-                include_worker_candidates=worker_candidates,
-                read_only=True,
-            ),
+            source_catalogs=_SOURCE_CATALOGS,
+            read_legacy_acceptance=partial(reopen_coding_legacy_installed_local_acceptance, layout),
+            include_worker_candidates=worker_candidates,
         ) as (runtime, policy, selected_manifests, gc_gate):
             return cls(
                 epoch_runtime=runtime,

@@ -468,8 +468,16 @@ class _ValidateProductTopology(Protocol):
     def __call__(self, *, state_root: Path, gc_gate: PluginPackageGcReservationJournal) -> None: ...
 
 
+def _require_fenced_workspace_authority(
+    runtime: _FencedRuntime, layout: LegacyProductEpochLayout, *, product_label: str
+) -> None:
+    if not matches_epoch_layout(runtime, layout):
+        raise ValueError(f"{product_label} Package Product workspace authority changed")
+
+
 def open_fenced_product_management_state(
     epoch: _FencedRuntime,
+    layout: LegacyProductEpochLayout,
     *,
     scope_id: str,
     worker_opt_in_journal: Callable[..., object],
@@ -478,9 +486,11 @@ def open_fenced_product_management_state(
     validate_topology: _ValidateProductTopology,
     before_recovery: Callable[[], None] | None,
     require_current_admission: Callable[[], None] | None,
-    label: str,
+    product_label: str,
 ) -> _ApplicationStateT:
     """Recover fenced management state and bind its private Product journals."""
+    _require_fenced_workspace_authority(epoch, layout, product_label=product_label)
+    label = f"{product_label} Product"
     require_current_product_admission(require_current_admission, label=label)
     if before_recovery is not None:
         before_recovery()
@@ -951,10 +961,9 @@ def open_fenced_product_manifest_reader(
     identity_prefix: str,
     product_label: str,
     workspace_guard: Callable[[], None] | None,
-    compose_sources: Callable[
-        [PackageProductPosixFencedRuntimeOwner, FencedSourceCatalogRoots],
-        tuple[PackageProductLocalWheelPolicy, PosixLocalWheelProductHostInputs],
-    ],
+    source_catalogs: FencedProductSourceCatalogs[WindowsRecordT, LegacyAcceptanceT],
+    read_legacy_acceptance: Callable[..., LegacyAcceptanceT | None],
+    include_worker_candidates: bool,
 ) -> Iterator[tuple[
     PackageProductPosixFencedRuntimeOwner,
     PackageProductLocalWheelPolicy,
@@ -971,7 +980,11 @@ def open_fenced_product_manifest_reader(
             no_namespace=f"{product_label} Package Product root is not fenced",
             read_only=True,
         )
-        policy, _host = compose_sources(runtime, source_roots)
+        policy, _host = source_catalogs.compose_policy(
+            runtime, source_roots, read_legacy_acceptance=read_legacy_acceptance,
+            include_capabilities=True, include_worker_candidates=include_worker_candidates,
+            read_only=True,
+        )
         selected, gate = bind_read_only_local_wheel_manifests(
             runtime,
             policy=policy,
@@ -996,10 +1009,10 @@ def bind_fenced_product_session_owner(
     scope_id: str,
     workspace_scope: Callable[[Path], str],
     resolve_epoch: Callable[[], LegacyProductEpochLayout],
-    compose_sources: Callable[
-        [FencedSourceCatalogRoots],
-        tuple[PackageProductLocalWheelPolicy, PosixLocalWheelProductHostInputs],
-    ],
+    source_catalogs: FencedProductSourceCatalogs[WindowsRecordT, LegacyAcceptanceT],
+    read_legacy_acceptance: Callable[..., LegacyAcceptanceT | None],
+    include_capabilities: bool,
+    include_worker_candidates: bool,
     identity_prefix: str,
     product_label: str,
 ) -> _ProductSessionOwner:
@@ -1032,8 +1045,7 @@ def bind_fenced_product_session_owner(
     if type(runtime_protocol_epoch) is not int or runtime_protocol_epoch < 1:
         raise ValueError(f"{label} runtime protocol epoch is invalid")
     epoch = resolve_epoch()
-    if not matches_epoch_layout(epoch_runtime, epoch):
-        raise ValueError(f"{package_label} workspace authority changed")
+    _require_fenced_workspace_authority(epoch_runtime, epoch, product_label=product_label)
     current_root = epoch_runtime.prepare_product_state_root()
     if (
         state_root != current_root
@@ -1053,7 +1065,11 @@ def bind_fenced_product_session_owner(
         no_namespace=f"{package_label} root is not fenced",
         state_root=current_root,
     )
-    policy, host_inputs = compose_sources(roots)
+    policy, host_inputs = source_catalogs.compose_policy(
+        epoch_runtime, roots, read_legacy_acceptance=read_legacy_acceptance,
+        include_capabilities=include_capabilities, include_worker_candidates=include_worker_candidates,
+        read_only=False,
+    )
     root_store_identity = f"{identity_prefix}-root-store:{epoch.store_id}"
     dependency_store_identity = f"{identity_prefix}-dependency-store:{epoch.store_id}"
     recovery_identity = f"{identity_prefix}-recovery:{epoch.store_id}"

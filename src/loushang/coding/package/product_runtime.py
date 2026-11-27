@@ -38,9 +38,6 @@ from loushang.harness.package_product._application_runtime import (
 from loushang.harness.package_product._legacy_local_migration import (
     FreshProductInputs,
 )
-from loushang.harness.package_product._legacy_runtime import (
-    matches_epoch_layout,
-)
 from loushang.harness.package_product._plugin_bootstrap import (
     _PluginBootstrapPolicy,
     adopt_reviewed_product_plugins,
@@ -207,11 +204,9 @@ def open_coding_package_product_state(
     """Open durable Product owners only for this workspace's fenced Store."""
 
     _require_runtime_owner(lifecycle, epoch_runtime)
-    epoch = resolve_coding_package_epoch_layout(lifecycle)
-    if not matches_epoch_layout(epoch_runtime, epoch):
-        raise ValueError("Coding Package Product workspace authority changed")
     return open_fenced_product_management_state(
         epoch_runtime,
+        resolve_coding_package_epoch_layout(lifecycle),
         scope_id=lifecycle.scope_id,
         worker_opt_in_journal=CodingWorkerOptInJournal,
         deletion_journal=CodingArchPrivateDataDeletionJournal,
@@ -225,7 +220,7 @@ def open_coding_package_product_state(
         ),
         before_recovery=before_recovery,
         require_current_admission=require_current_admission,
-        label="Coding Product",
+        product_label="Coding",
     )
 
 
@@ -682,14 +677,10 @@ def _open_coding_product_runtime(
         scope_id=lifecycle.scope_id,
         workspace_scope=lambda path: _workspace_scope_id(lifecycle.historical_origin or path),
         resolve_epoch=partial(resolve_coding_package_epoch_layout, lifecycle),
-        compose_sources=partial(
-            _SOURCE_CATALOGS.compose_policy,
-            epoch_runtime,
-            read_legacy_acceptance=partial(reopen_coding_legacy_installed_local_acceptance, lifecycle),
-            include_capabilities=include_capabilities,
-            include_worker_candidates=include_worker_candidates,
-            read_only=False,
-        ),
+        source_catalogs=_SOURCE_CATALOGS,
+        read_legacy_acceptance=partial(reopen_coding_legacy_installed_local_acceptance, lifecycle),
+        include_capabilities=include_capabilities,
+        include_worker_candidates=include_worker_candidates,
         identity_prefix="coding-product",
         product_label="Coding",
         actor_id="product:coding",
