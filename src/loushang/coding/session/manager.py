@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
-from functools import partial
 from pathlib import Path
 from threading import Event
 from typing import Self
@@ -102,10 +101,6 @@ from loushang.harness.transcript._resume_continuation import (
     _ResumeContinuationTranscript,
     _ResumePendingInput,
     _ResumeProjector,
-)
-from loushang.harness.transcript.jsonl_file import (
-    load_agent_transcript_file,
-    load_agent_transcript_header,
 )
 from loushang.harness.transcript.product_session import (
     _ApplicationProductTranscriptSession,
@@ -573,19 +568,13 @@ def _create_owned_session_factory(
     RuntimeProfileBinding,
 ]:
     """Create an application-owned factory; never replace the legacy singleton."""
-    lifecycle = AgentTranscriptLifecycle(
-        bind_runtime=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle,
-        bind_runtime_owned=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle_owned,
-    )
-    if session_file_factory is None:
-        session_file_factory = lifecycle.default_jsonl_session_file
-    return AgentTranscriptSessionFactory(
-        lifecycle=lifecycle,
-        resolve_binding_input=_resolve_coding_binding_input,
-        header_metadata=_coding_header_metadata,
-        validate_restored_header=_validate_coding_restored_header,
-        session_file_factory=session_file_factory,
+    return _FACTORY._for_layout(
+        lifecycle=AgentTranscriptLifecycle(
+            bind_runtime=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle,
+            bind_runtime_owned=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle_owned,
+        ),
         owned_product_id=CODING_PRODUCT_ID,
+        session_file_factory=session_file_factory,
         store_state_root=store_state_root,
         store_root_observed=store_root_observed,
         enroll_legacy_shared_store=enroll_legacy_shared_store,
@@ -598,17 +587,7 @@ def _bind_owned_session_manager(
     ],
 ) -> type[SessionManager]:
     """Reference the runtime's factory, with non-mutating disk preview loaders."""
-    transient = AgentTranscriptSessionFactory(
-        lifecycle=AgentTranscriptLifecycle(
-            bind_runtime=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle,
-            header_loader=partial(load_agent_transcript_header, read_only=True),
-            snapshot_loader=partial(load_agent_transcript_file, read_only=True),
-        ),
-        index_writable=False,
-        resolve_binding_input=_resolve_coding_binding_input,
-        header_metadata=_coding_header_metadata,
-        validate_restored_header=_validate_coding_restored_header,
-    )
+    transient = _FACTORY._for_read_only_transients()
 
     class ApplicationSessionManager(
         _ApplicationProductTranscriptSession[
@@ -627,6 +606,7 @@ __all__ = ["SessionManager"]
 
 # Component entry names borrow the existing operations and retain old identities.
 CODING_SESSION_TRANSCRIPT_LIFECYCLE = _LIFECYCLE
+CODING_SESSION_TRANSCRIPT_FACTORY = _FACTORY
 coding_session_header_metadata = _coding_header_metadata
 resolve_coding_session_binding_input = _resolve_coding_binding_input
 validate_coding_session_restored_header = _validate_coding_restored_header

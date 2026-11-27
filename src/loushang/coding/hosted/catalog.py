@@ -63,20 +63,9 @@ from loushang.coding.resume.model_outcome import (
     observe_coding_resume_model_outcome,
 )
 from loushang.coding.session.manager import (
-    CODING_SESSION_TRANSCRIPT_LIFECYCLE as _LIFECYCLE,
-)
-from loushang.coding.session.manager import (
+    CODING_SESSION_TRANSCRIPT_FACTORY,
     SessionManager,
     create_owned_coding_session_factory,
-)
-from loushang.coding.session.manager import (
-    coding_session_header_metadata as _coding_header_metadata,
-)
-from loushang.coding.session.manager import (
-    resolve_coding_session_binding_input as _resolve_coding_binding_input,
-)
-from loushang.coding.session.manager import (
-    validate_coding_session_restored_header as _validate_coding_restored_header,
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.conversation import ConversationHeader
@@ -159,11 +148,7 @@ def _hosted_session_path(root: Path, session_id: str) -> Path:
     return root / f"hosted-{session_id}.jsonl"
 
 
-_HOSTED_FACTORY = AgentTranscriptSessionFactory(
-    lifecycle=_LIFECYCLE,
-    resolve_binding_input=_resolve_coding_binding_input,
-    header_metadata=_coding_header_metadata,
-    validate_restored_header=_validate_coding_restored_header,
+_HOSTED_FACTORY = CODING_SESSION_TRANSCRIPT_FACTORY._for_layout(
     session_file_factory=_session_path,
 )
 
