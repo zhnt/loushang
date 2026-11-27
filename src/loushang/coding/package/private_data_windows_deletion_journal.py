@@ -21,13 +21,11 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 )
 from loushang.harness.plugin_management._private_data_deletion_windows import (
     WindowsPrivateDeletionTransaction,
-    require_windows_private_data_removal,
 )
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
 )
@@ -35,11 +33,7 @@ from loushang.harness.resources.packages._private_tree_windows import (
     PrivateWindowsTreeIO,
 )
 
-from .installation_private_data import (
-    _windows_root_lineage,
-    coding_arch_installation_private_data_root,
-    inspect_coding_windows_arch_installation_root,
-)
+from .installation_private_data import _windows_root_lineage
 from .legacy_windows_receipt import _receipt_io
 from .private_data_deletion_journal import (
     CodingArchPrivateDataDeletionEventV1,
@@ -117,11 +111,11 @@ class CodingWindowsArchPrivateDataDeletionTransaction(
     ) -> CodingArchPrivateDataTargetSnapshotV1:
         return _capture_windows_target_snapshot(root, expected_root=expected_root)
 
-    def _domain(self) -> _CodingWindowsDeletionDomain:
+    def _domain(self) -> CodingWindowsArchPrivateDataConfirmationOwner:
         owner = self.confirmations
         if owner is None:
             raise ValueError("Windows Coding Arch deletion Product owner is absent")
-        return _CodingWindowsDeletionDomain(owner)
+        return owner
 
     def _receipt_id(
         self,
@@ -138,33 +132,6 @@ class CodingWindowsArchPrivateDataDeletionTransaction(
         owner = self.confirmations
         if owner is None or owner.is_confirmed(plan, confirmation) is not True:
             raise ValueError("Windows Coding Arch deletion confirmation is missing")
-
-
-@dataclass(frozen=True, slots=True)
-class _CodingWindowsDeletionDomain:
-    owner: CodingWindowsArchPrivateDataConfirmationOwner
-
-    def require_removed(self, key: PluginInstallationKeyV1) -> None:
-        require_windows_private_data_removal(
-            self.owner.product.desired_state.snapshot(), key,
-            error="Windows Coding Arch deletion requires Product removal",
-        )
-
-    def root_for(self, key: PluginInstallationKeyV1) -> Path:
-        return coding_arch_installation_private_data_root(self.owner.layout, key)
-
-    @property
-    def state_root(self) -> Path:
-        return self.owner.product.state_root
-
-    @property
-    def package_root(self) -> Path:
-        return self.owner.layout.package_root
-
-    def inspect_bound_root(self, key: PluginInstallationKeyV1) -> tuple[int, int] | None:
-        return inspect_coding_windows_arch_installation_root(
-            self.owner.layout, key, state_root=self.state_root
-        )
 
 
 def windows_arch_deletion_receipt_id(

@@ -10,12 +10,14 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package.private_data_windows_deletion_journal as journal_module
 from loushang.coding.package.private_data_deletion_journal import (
     CodingArchPrivateDataDeletionEventV1,
 )
 from loushang.coding.package.private_data_deletion_preview import (
     CodingArchPrivateDataTargetSnapshotV1,
+)
+from loushang.coding.package.private_data_windows_confirmation import (
+    CodingWindowsArchPrivateDataConfirmationOwner,
 )
 from loushang.coding.package.private_data_windows_deletion_journal import (
     CodingWindowsArchPrivateDataDeletionTransaction,
@@ -146,16 +148,15 @@ def test_windows_deletion_rechecks_absence_during_pending_replay(
     root = tmp_path / "installation"
     state_root = tmp_path / "product-state"
     package_root = tmp_path / "packages"
-    confirmation_owner = SimpleNamespace(
-        layout=SimpleNamespace(package_root=package_root),
-        product=SimpleNamespace(state_root=state_root),
-    )
+    confirmation_owner = object.__new__(CodingWindowsArchPrivateDataConfirmationOwner)
+    object.__setattr__(confirmation_owner, "layout", SimpleNamespace(package_root=package_root))
+    object.__setattr__(confirmation_owner, "product", SimpleNamespace(state_root=state_root))
     transaction = CodingWindowsArchPrivateDataDeletionTransaction(
         tmp_path / "transaction-state", -1, confirmation_owner
     )
     monkeypatch.setattr(
-        journal_module, "coding_arch_installation_private_data_root",
-        lambda _layout, _key: root,
+        type(confirmation_owner._targets.roots), "installation_root",
+        lambda _roots, _layout, _key: root,
     )
     replies = iter((None, (1, 2)))
 
@@ -175,10 +176,13 @@ def test_windows_present_deletion_completes_after_rename(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     started, renamed, completed = _events(present=True)
+    confirmation_owner = object.__new__(CodingWindowsArchPrivateDataConfirmationOwner)
+    object.__setattr__(confirmation_owner, "layout", object())
+    object.__setattr__(confirmation_owner, "product", object())
     transaction = CodingWindowsArchPrivateDataDeletionTransaction(
         tmp_path,
         -1,
-        SimpleNamespace(layout=object(), product=object()),  # type: ignore[arg-type]
+        confirmation_owner,
     )
     monkeypatch.setattr(
         transaction.__class__, "_scan", lambda _self: ((started, renamed), None)
@@ -192,9 +196,9 @@ def test_windows_present_deletion_completes_after_rename(
         transaction.__class__, "_append", lambda _self, _before, _staged, event: event
     )
     monkeypatch.setattr(
-        journal_module,
-        "coding_arch_installation_private_data_root",
-        lambda _layout, _key: tmp_path / "absent-root",
+        type(confirmation_owner._targets.roots),
+        "installation_root",
+        lambda _roots, _layout, _key: tmp_path / "absent-root",
     )
     monkeypatch.setattr(
         transaction.__class__,

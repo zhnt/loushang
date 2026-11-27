@@ -142,11 +142,18 @@ def observe(case, directory):
         trace.append("confirmation")
         return case != "authority_missing"
 
-    proof_owner = SimpleNamespace(
-        layout=object(),
-        product=SimpleNamespace(desired_state=State()),
-        is_confirmed=is_confirmed,
-    )
+    confirmation_type = journal.CodingWindowsArchPrivateDataConfirmationOwner
+    targets = getattr(confirmation_type, "_targets", None)
+    proof_layout = object()
+    proof_product = SimpleNamespace(desired_state=State(), state_root=state_root)
+    if targets is None:
+        proof_owner = SimpleNamespace(
+            layout=proof_layout, product=proof_product, is_confirmed=is_confirmed,
+        )
+    else:
+        proof_owner = object.__new__(confirmation_type)
+        object.__setattr__(proof_owner, "layout", proof_layout)
+        object.__setattr__(proof_owner, "product", proof_product)
 
     def tombstone_proof(_owner, event, *, present):
         assert _owner is proof_owner and live == 1 and event.target == target
@@ -254,14 +261,18 @@ def observe(case, directory):
 
     transaction_type = journal.CodingWindowsArchPrivateDataDeletionTransaction
     with ExitStack() as stack:
+        if targets is None:
+            stack.enter_context(patch.object(
+                journal, "coding_arch_installation_private_data_root", lambda _layout, _key: root,
+            ))
+        else:
+            stack.enter_context(patch.object(
+                type(targets.roots), "installation_root", lambda _roots, _layout, _key: root,
+            ))
+            stack.enter_context(patch.object(confirmation_type, "is_confirmed", staticmethod(is_confirmed)))
         for target_module, attr, value in (
             (
                 module,
-                "coding_arch_installation_private_data_root",
-                lambda _layout, _key: root,
-            ),
-            (
-                journal,
                 "coding_arch_installation_private_data_root",
                 lambda _layout, _key: root,
             ),

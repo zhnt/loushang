@@ -220,12 +220,19 @@ def observe(case):
 
     with ExitStack() as stack:
         if hasattr(module, "_ARCH_TARGET_ACCESS"):
+            targets = getattr(type(owner), "_targets", None)
             access = replace(
                 module._ARCH_TARGET_ACCESS,
-                roots=SimpleNamespace(installation_root=selected_root),
+                roots=SimpleNamespace(
+                    installation_root=selected_root,
+                    require_key=module._ARCH_TARGET_ACCESS.roots.require_key,
+                ),
                 inspect_root=generation,
             )
-            stack.enter_context(patch.object(module, "_ARCH_TARGET_ACCESS", access))
+            if targets is None:
+                stack.enter_context(patch.object(module, "_ARCH_TARGET_ACCESS", access))
+            else:
+                stack.enter_context(patch.object(type(owner), "_targets", access))
             stack.enter_context(patch.object(
                 type(access), "hold_read", lambda _, layout, product: preview(layout, product)._offline()
             ))

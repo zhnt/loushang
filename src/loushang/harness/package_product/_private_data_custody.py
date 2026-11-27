@@ -19,11 +19,18 @@ from loushang.harness.plugin_management._installation_root_windows import (
 from loushang.harness.plugin_management._private_data_backup_windows import (
     WindowsPrivateArchiveIO,
 )
+from loushang.harness.plugin_management._private_data_deletion_windows import (
+    require_windows_private_data_removal,
+)
 from loushang.harness.plugin_management._private_data_restore_windows import (
     WindowsPrivateRestoreEvidence,
     _RestorePlan,
 )
+from loushang.harness.plugin_management.private_data_confirmation import (
+    WindowsPrivateDataConfirmationCustody,
+)
 from loushang.harness.plugin_management.private_data_deletion import (
+    PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionEventV1,
     PluginPrivateDataDeletionPlanV1,
     _DeletionHistoryView,
@@ -418,24 +425,11 @@ class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
             )
 
 
-_RestorePlanT = TypeVar("_RestorePlanT", bound=_RestorePlan)
-
-
-class WindowsProductRestoreEvidence(
-    WindowsPrivateRestoreEvidence[_RestorePlanT, _TargetT],
-    Generic[_SessionLayoutT, _RestorePlanT, _TargetT],
-):
-    """Use one bound Product for archive, deletion and Installation evidence."""
-
+class _WindowsProductPrivateData(Generic[_SessionLayoutT, _TargetT]):
     __slots__ = ()
     layout: _SessionLayoutT
     product: WindowsLocalWheelProductSessionOwner
     _targets: WindowsPrivateDataTargetAccess[_SessionLayoutT, _TargetT]
-    _restore_archive_io: WindowsPrivateArchiveIO[_TargetT, Any]
-    _archive_parent_for: Callable[[_SessionLayoutT, PluginInstallationKeyV1], Path]
-    _deletion_journal: Callable[
-        [Path, int], _DeletionHistoryView[PluginPrivateDataDeletionEventV1[_TargetT]]
-    ]
 
     @property
     def _desired_state(self) -> PluginDesiredStateLedger:
@@ -450,6 +444,71 @@ class WindowsProductRestoreEvidence(
 
     def _inspect_bound_root(self, key: PluginInstallationKeyV1) -> tuple[int, int] | None:
         return self._targets.inspect_root(self.layout, key, state_root=self._state_root)
+
+
+class WindowsProductDeletionConfirmation(
+    _WindowsProductPrivateData[_SessionLayoutT, _TargetT],
+    WindowsPrivateDataConfirmationCustody,
+):
+    """Bind deletion planning, confirmation receipts and execution to one Product."""
+
+    __slots__ = ()
+    _confirmation_domain: ClassVar[bytes]
+
+    state_root = _WindowsProductPrivateData._state_root
+    root_for = _WindowsProductPrivateData._root_for
+    inspect_bound_root = _WindowsProductPrivateData._inspect_bound_root
+
+    @property
+    def package_root(self) -> Path:
+        return self.layout.package_root
+
+    def require_removed(self, key: PluginInstallationKeyV1) -> None:
+        require_windows_private_data_removal(
+            self._desired_state.snapshot(), key,
+            error=f"{self._confirmation_label} deletion requires Product removal",
+        )
+
+    def _plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
+        self._require_key(key)
+        self._targets.require_bound(self.layout, self.product)
+        target = self._targets.preview(self.layout, self.product, key)
+        return PluginPrivateDataDeletionPlanV1(key, self._confirmation_owner_id, target.target_id)
+
+    def _require_key(self, key: PluginInstallationKeyV1) -> None:
+        self._targets.roots.require_key(
+            self.layout, key, changed=f"{self._confirmation_label} confirmation Installation is foreign"
+        )
+
+    def _hold_current_target(self, plan: PluginPrivateDataDeletionPlanV1) -> AbstractContextManager[None]:
+        return self._targets.hold_confirmation_target(self.layout, self.product, plan)
+
+    def _confirmation_descriptor(self, *, read_only: bool) -> AbstractContextManager[object]:
+        if read_only:
+            return windows_private_data_read_descriptor(self.product)
+        return self.product.epoch_runtime.borrow_product_state_root_descriptor()
+
+    def _record_path(self, confirmation: PluginPrivateDataDeletionConfirmationV1) -> Path:
+        digest = sha256(self._confirmation_domain + confirmation.confirmation_id.encode("utf-8")).hexdigest()
+        return self._state_root / f"private-data-confirmation-{digest}.json"
+
+
+_RestorePlanT = TypeVar("_RestorePlanT", bound=_RestorePlan)
+
+
+class WindowsProductRestoreEvidence(
+    _WindowsProductPrivateData[_SessionLayoutT, _TargetT],
+    WindowsPrivateRestoreEvidence[_RestorePlanT, _TargetT],
+    Generic[_SessionLayoutT, _RestorePlanT, _TargetT],
+):
+    """Use one bound Product for archive, deletion and Installation evidence."""
+
+    __slots__ = ()
+    _restore_archive_io: WindowsPrivateArchiveIO[_TargetT, Any]
+    _archive_parent_for: Callable[[_SessionLayoutT, PluginInstallationKeyV1], Path]
+    _deletion_journal: Callable[
+        [Path, int], _DeletionHistoryView[PluginPrivateDataDeletionEventV1[_TargetT]]
+    ]
 
     def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
         return self._archive_parent_for(self.layout, key)

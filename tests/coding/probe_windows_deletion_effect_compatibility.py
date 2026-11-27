@@ -347,11 +347,12 @@ def observe(case, directory, monkeypatch):
                     if hasattr(module, name):
                         patch.setattr(module, name, value)
             patch = stack.enter_context(monkeypatch.context())
-            patch.setattr(
-                journal,
-                "coding_arch_installation_private_data_root",
-                lambda _layout, _key: root,
-            )
+            confirmation_type = journal.CodingWindowsArchPrivateDataConfirmationOwner
+            targets = getattr(confirmation_type, "_targets", None)
+            if targets is None:
+                patch.setattr(journal, "coding_arch_installation_private_data_root", lambda *_: root)
+            else:
+                patch.setattr(type(targets.roots), "installation_root", lambda *_: root)
             lineage_type = type(journal._windows_root_lineage)
             patch.setattr(lineage_type, "_deletion_events", lambda _self, _state: ())
             patch.setattr(lineage_type, "_require_no_future_generations", lambda *_args: None)
@@ -371,10 +372,14 @@ def observe(case, directory, monkeypatch):
                 trace.append(["attempt", attempt])
                 try:
                     if case in PROOF_CASES:
-                        proof_owner = SimpleNamespace(
-                            layout=SimpleNamespace(package_root=directory),
-                            product=SimpleNamespace(state_root=directory / "state"),
-                        )
+                        layout = SimpleNamespace(package_root=directory)
+                        product = SimpleNamespace(state_root=directory / "state")
+                        if targets is None:
+                            proof_owner = SimpleNamespace(layout=layout, product=product)
+                        else:
+                            proof_owner = object.__new__(confirmation_type)
+                            object.__setattr__(proof_owner, "layout", layout)
+                            object.__setattr__(proof_owner, "product", product)
                         transaction = journal.CodingWindowsArchPrivateDataDeletionTransaction(
                             directory / "state", -1, proof_owner
                         )
