@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import cast
 
 from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.package_product._linux_worker_history import (
-    read_product_worker_history_checkpoints,
-    rollback_product_worker_history_checkpoint_tail,
-    write_product_worker_history_checkpoint,
+    PosixProductWorkerCheckpoints,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -72,9 +69,7 @@ def read_coding_product_worker_history_checkpoints_under_gc_guard(
     product: PosixLocalWheelProductSessionOwner,
 ) -> tuple[CodingWorkerHistoryCheckpointV1, ...]:
     """Strictly replay Product checkpoints; this grants no pruning authority."""
-    return read_product_worker_history_checkpoints(
-        product, commands=_checkpoint_commands, product_id="coding", product_label="Coding"
-    )
+    return _PRODUCT_CHECKPOINTS.read(product)
 
 
 def read_coding_worker_checkpoint_writer_fence(
@@ -82,59 +77,28 @@ def read_coding_worker_checkpoint_writer_fence(
 ) -> tuple[CodingWorkerHistoryCheckpointV1, ...]:
     "Read the anchored tip while the Product GC write gate excludes publishers.\n\n    The caller owns a pinned Product state root and the GC write gate. This\n    check never repairs an anchor or grants history-retirement authority.\n"
 
-    return _CHECKPOINT_HISTORY.read_writer_fence(
-        rooted,
-        scope_id=scope_id,
-        store_id=store_id,
-        max_record_bytes=_MAX_RECORD_BYTES,
-        max_segment_bytes=_MAX_SEGMENT_BYTES,
-        max_active_records=_MAX_ACTIVE_RECORDS,
-    )
+    return _checkpoint_commands().read_writer_fence(rooted, scope_id=scope_id, store_id=store_id)
 
 
 def publish_coding_product_worker_history_checkpoint(
     product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
 ) -> CodingWorkerHistoryCheckpointV1:
     """Publish a closed Product snapshot under runtime and GC writer custody."""
-    return _write_checkpoint(product, attempt_id=attempt_id, repair=False)
+    return _PRODUCT_CHECKPOINTS.write(product, attempt_id=attempt_id, repair=False)
 
 
 def repair_coding_product_worker_history_checkpoint_append(
     product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
 ) -> CodingWorkerHistoryCheckpointV1:
     """Commit one complete interrupted append only if its Product inputs still match."""
-    return _write_checkpoint(product, attempt_id=attempt_id, repair=True)
-
-
-def _write_checkpoint(
-    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str, repair: bool
-) -> CodingWorkerHistoryCheckpointV1:
-    return cast(
-        CodingWorkerHistoryCheckpointV1,
-        write_product_worker_history_checkpoint(
-            _history_proof_bindings,
-            product,
-            attempt_id=attempt_id,
-            product_id="coding",
-            product_label="Coding",
-            closure_error=lambda: CodingWorkerHistoryCheckpointError(
-                "coding_worker_checkpoint_closure_unproven"
-            ),
-            repair=repair,
-        ),
-    )
+    return _PRODUCT_CHECKPOINTS.write(product, attempt_id=attempt_id, repair=True)
 
 
 def rollback_coding_product_worker_history_checkpoint_tail(
     product: PosixLocalWheelProductSessionOwner,
 ) -> tuple[CodingWorkerHistoryCheckpointV1, ...]:
     """Discard only bytes after the last committed checkpoint head."""
-    return cast(
-        "tuple[CodingWorkerHistoryCheckpointV1, ...]",
-        rollback_product_worker_history_checkpoint_tail(
-            _history_proof_bindings, product, product_id="coding", product_label="Coding"
-        ),
-    )
+    return _PRODUCT_CHECKPOINTS.rollback(product)
 
 
 __all__ = [
@@ -158,3 +122,14 @@ def _checkpoint_commands() -> CheckpointCommands[
         _MAX_SEGMENT_BYTES,
         _MAX_ACTIVE_RECORDS,
     )
+
+
+_PRODUCT_CHECKPOINTS = PosixProductWorkerCheckpoints(
+    product_id="coding",
+    product_label="Coding",
+    bindings_for_product=_history_proof_bindings,
+    commands=_checkpoint_commands,
+    closure_error=lambda: CodingWorkerHistoryCheckpointError(
+        "coding_worker_checkpoint_closure_unproven"
+    ),
+)

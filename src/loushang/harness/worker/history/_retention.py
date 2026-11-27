@@ -14,9 +14,10 @@ from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
 )
 from loushang.harness.worker.journal import WorkerAttemptRecordV1
 from loushang.harness.worker.payload._records import PayloadPlan
+from loushang.harness.worker.payload._repair import repair_record_digest
 
 from ._activation import _RetainedAttemptFields
-from ._no_effect import is_no_effect_closure
+from ._no_effect import _NoEffectProofMethods, is_no_effect_closure
 from ._opt_in import _OptInDecisionMethods
 from ._receipts import _ReceiptRecordMethods
 from ._snapshot import _SnapshotMethods
@@ -197,6 +198,7 @@ def registered_repair_matches_no_effect_closure(
     receipt: _ReceiptRecordMethods | None,
     activation: _RetainedAttemptFields | None,
     supervisor: WorkerAttemptRecordV1 | None,
+    archived: _NoEffectProofMethods | None = None,
 ) -> bool:
     if gate is None or receipt is None or activation is None:
         return False
@@ -216,6 +218,10 @@ def registered_repair_matches_no_effect_closure(
         and intent.host_identity == activation.host_identity
         and intent.boot_identity == activation.boot_identity
         and intent.owner_generation == activation.owner_generation
+        and (
+            archived is None
+            or repair_record_digest(intent.to_dict()) == archived.repair_intent_digest
+        )
     )
 
 

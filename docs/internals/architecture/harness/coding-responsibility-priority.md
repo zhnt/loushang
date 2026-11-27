@@ -633,7 +633,13 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 ### Package 的 2,000 行优先目标
 
-当前 188 个 Python 文件共 19,527 行，距上限还需净减 17,527 行。按原清单分组，Worker 110 个文件共 8,845 行，旧版切换 33 个文件共 3,853 行，私有数据 30 个文件共 4,002 行，其余 15 个共 2,827 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+当前 188 个 Python 文件共 19,482 行，距上限还需净减 17,482 行。按原清单分组，Worker 110 个文件共 8,800 行，旧版切换 33 个文件共 3,853 行，私有数据 30 个文件共 4,002 行，其余 15 个共 2,827 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+
+Linux 检查点读取、发布、追加修复和回滚由同一 Product owner 执行，writer fence 使用现有 CheckpointCommands 的原容量。Linux Package GC 直接使用 Harness 的历史证明，Coding 保留原名义类型和 Product 绑定。快照读取与前缀检查复用只读根句柄绑定和逐流读取逻辑。恢复回执的发布和解码共享字节编码，历史审阅、GC 和 V2 预检用同一编码证明归档摘要。
+
+相对 `6277cd65e`，Package 与 Coding 各净减 45 行，Harness 净增 33 行，Hosting 和其他生产 Python 持平，系统净减 12 行至 656,492 行。依赖清单删除一个此前已退出 Coding 的 Windows 检查点导入，测试源码净减 1 行。Linux Worker 历史与恢复循环依赖组余 28 个文件、2,612 行。
+
+Linux 定向回归与依赖检查共 1,224 项通过，覆盖检查点追加、修复和回滚，V2 预检、读取与退休，以及 Linux GC 和注册恢复的冻结轨迹。补充核对公开检查点签名、GC 类型的 pickle 查找和归档摘要字节。原生 Windows、macOS 和宿主运行时专项待验证。
 
 POSIX 旧数据接管和 CLI 重试共用 Harness 的切换重放入口。Coding 一次绑定四类旧选择及其诊断，Harness 管理只读库存、关闭 epoch 后的重放和本地接管前的移除检查。受理回执与配置消费回执复用同一份 POSIX 目录句柄及 rooted IO 生命周期，受理的操作后复查和两个读入口的缺失语义各自保留。
 

@@ -288,7 +288,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     },
     CODING_ROOT / 'package/product_worker_windows_checkpoint.py': {
         'loushang.harness.worker.history._windows_checkpoint',
-        'loushang.harness.worker.history._windows_sources',
     },
     CODING_ROOT / 'package/product_worker_windows_history_cutover_record.py': {
         'loushang.harness.worker.history._windows_base_names',

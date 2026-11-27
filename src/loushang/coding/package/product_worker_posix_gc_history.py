@@ -7,38 +7,18 @@ It keeps every Worker journal and grants no history pruning authority.
 from __future__ import annotations
 
 from loushang.harness.package_product._linux_worker_history import (
-    require_settled_history,
-)
-from loushang.harness.package_product._worker_history_access import (
-    is_exact_posix_worker_history_product,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
+    PosixProductWorkerGcHistoryAuthority,
 )
 
 from .product_worker_history_retention import _history_proof_bindings
 
 
-class CodingPosixWorkerGcHistoryAuthority:
+class CodingPosixWorkerGcHistoryAuthority(PosixProductWorkerGcHistoryAuthority):
     """Join all retained Product attempts under the GC owner's existing guard."""
 
-    def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
-        if not is_exact_posix_worker_history_product(
-            product, product_id="coding", linux_only=True
-        ):
-            raise ValueError("Coding Linux Worker GC requires its Product owner")
-        self._product = product
-
-    @property
-    def product_owner(self) -> PosixLocalWheelProductSessionOwner:
-        return self._product
-
-    def require_settled(self, *, observed_names: tuple[str, ...]) -> None:
-        """Reject incomplete, orphaned, or changed Worker history without writes."""
-
-        return require_settled_history(
-            _history_proof_bindings(), self._product, observed_names=observed_names
-        )
+    _product_id = "coding"
+    _invalid_product = "Coding Linux Worker GC requires its Product owner"
+    _bindings = staticmethod(_history_proof_bindings)
 
 
 __all__ = ["CodingPosixWorkerGcHistoryAuthority"]

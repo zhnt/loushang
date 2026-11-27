@@ -88,7 +88,7 @@ from loushang.harness.worker.history._v2_names import (
     PRODUCT_OWNER_INDEX_NAME,
 )
 from loushang.harness.worker.journal import WorkerAttemptRecordV1
-from loushang.harness.worker.payload._repair import RepairJournal
+from loushang.harness.worker.payload._repair import RepairJournal, repair_record_digest
 from loushang.harness.worker.payload._storage import (
     REGISTERED_REPAIR_PREFIX,
     PayloadStorage,
@@ -532,13 +532,7 @@ def review_history_under_guard(
                     receipt=receipt_by_fingerprint.get(repair_gate.receipt_fingerprint),
                     activation=activation_by_id.get(repair_attempt_id),
                     supervisor=supervisor_by_id.get(repair_attempt_id),
-                )
-                or (
-                    archived is not None
-                    and sha256(
-                        canonical_json_bytes(repair_intent.to_dict()) + b"\n"
-                    ).hexdigest()
-                    != archived.repair_intent_digest
+                    archived=archived,
                 )
             ):
                 registered_repair_reference_verified = False
@@ -696,6 +690,28 @@ def require_committed_v2_history(
             return prepared.no_effect_archive
 
 
+class PosixProductWorkerGcHistoryAuthority:
+    """Admit the Linux Product once and verify its history under the caller's guard."""
+
+    _product_id: str
+    _invalid_product: str
+    _bindings: Callable[[], HistoryProofBindings]
+
+    def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
+        if not is_exact_posix_worker_history_product(
+            product, product_id=self._product_id, linux_only=True
+        ):
+            raise ValueError(self._invalid_product)
+        self._product = product
+
+    @property
+    def product_owner(self) -> PosixLocalWheelProductSessionOwner:
+        return self._product
+
+    def require_settled(self, *, observed_names: tuple[str, ...]) -> None:
+        require_settled_history(self._bindings(), self._product, observed_names=observed_names)
+
+
 def require_settled_history(
     bindings: HistoryProofBindings[ReviewT],
     product: PosixLocalWheelProductSessionOwner,
@@ -827,13 +843,7 @@ def require_settled_history(
                         receipt=receipt_by_fingerprint.get(gate.receipt_fingerprint),
                         activation=activation_by_id.get(attempt_id),
                         supervisor=record,
-                    )
-                    and (
-                        archived is None
-                        or sha256(
-                            canonical_json_bytes(registered.to_dict()) + b"\n"
-                        ).hexdigest()
-                        == archived.repair_intent_digest
+                        archived=archived,
                     )
                 )
             else:
@@ -1029,9 +1039,7 @@ def prepare_history_cutover_under_guard(
                         receipt=receipt,
                         activation=activation[0],
                         historical_allow=allow,
-                        repair_intent_digest=sha256(
-                            canonical_json_bytes(intent.to_dict()) + b"\n"
-                        ).hexdigest(),
+                        repair_intent_digest=repair_record_digest(intent.to_dict()),
                     )
                 )
         no_effect_archive = cast(
@@ -1257,67 +1265,73 @@ def read_product_worker_history_checkpoints(
         return checkpoint.read(rooted, access=access)
 
 
-def write_product_worker_history_checkpoint(
-    bindings_for_product: Callable[[], HistoryProofBindings[ReviewT]],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    product_id: str,
-    product_label: str,
-    closure_error: Callable[[], RuntimeError],
-    repair: bool,
-) -> _CheckpointMethods:
-    """Publish or finish an exact interrupted append under the original fence."""
-    if (
-        not is_exact_posix_worker_history_product(product, product_id=product_id)
-        or type(attempt_id) is not str
-        or _PUBLIC_ATTEMPT.fullmatch(attempt_id) is None
-    ):
-        action_label = "checkpoint repair" if repair else "checkpoint"
-        raise ValueError(f"{product_label} Worker {action_label} requires one exact attempt")
-    bindings = bindings_for_product()
-    with _product_history_write_guard(product) as (registry, quiet):
-        review = cast(
-            RetentionReviewMethods,
-            review_history_under_guard(
-                bindings,
-                product,
-                attempt_id=attempt_id,
-                active_runtime_lease_ids=quiet.active_runtime_lease_ids,
-                gc_snapshot=product.gc_gate.snapshot(),
-            ),
+@dataclass(frozen=True, slots=True)
+class PosixProductWorkerCheckpoints(Generic[ReviewT, _CheckpointT, _AnchorT]):
+    """Use one checkpoint codec for the Product reader, writer and writer fence."""
+
+    product_id: str
+    product_label: str
+    bindings_for_product: Callable[[], HistoryProofBindings[ReviewT]]
+    commands: Callable[[], CheckpointCommands[_CheckpointT, _AnchorT]]
+    closure_error: Callable[[], RuntimeError]
+
+    def read(
+        self, product: PosixLocalWheelProductSessionOwner
+    ) -> tuple[_CheckpointT, ...]:
+        return read_product_worker_history_checkpoints(
+            product, commands=self.commands,
+            product_id=self.product_id, product_label=self.product_label,
         )
-        if review.missing_proofs or (
-            not repair
-            and (review.receipt_record is None or review.worker_backup_references is None)
+
+    def write(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str, repair: bool
+    ) -> _CheckpointT:
+        """Publish or finish one exact append under the original Product fence."""
+        if (
+            not is_exact_posix_worker_history_product(product, product_id=self.product_id)
+            or type(attempt_id) is not str
+            or _PUBLIC_ATTEMPT.fullmatch(attempt_id) is None
         ):
-            raise closure_error()
-        commands = bindings.checkpoints()
-        access = PosixProductWorkerHistoryAccess(product)
-        with commands.bound(access) as rooted:
-            action = commands.repair if repair else commands.publish
-            return action(
-                rooted,
-                access=access,
-                captured_store=registry,
-                attempt_id=attempt_id,
-                review=review,
+            label = "checkpoint repair" if repair else "checkpoint"
+            raise ValueError(f"{self.product_label} Worker {label} requires one exact attempt")
+        bindings = self.bindings_for_product()
+        with _product_history_write_guard(product) as (registry, quiet):
+            review = cast(
+                RetentionReviewMethods,
+                review_history_under_guard(
+                    bindings,
+                    product,
+                    attempt_id=attempt_id,
+                    active_runtime_lease_ids=quiet.active_runtime_lease_ids,
+                    gc_snapshot=product.gc_gate.snapshot(),
+                ),
             )
+            if review.missing_proofs or (
+                not repair
+                and (review.receipt_record is None or review.worker_backup_references is None)
+            ):
+                raise self.closure_error()
+            commands = bindings.checkpoints()
+            access = PosixProductWorkerHistoryAccess(product)
+            with commands.bound(access) as rooted:
+                action = commands.repair if repair else commands.publish
+                return action(
+                    rooted,
+                    access=access,
+                    captured_store=registry,
+                    attempt_id=attempt_id,
+                    review=review,
+                )
 
-
-def rollback_product_worker_history_checkpoint_tail(
-    bindings_for_product: Callable[[], HistoryProofBindings[ReviewT]],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    product_id: str,
-    product_label: str,
-) -> tuple[_CheckpointMethods, ...]:
-    """Discard only bytes after the last committed checkpoint head."""
-    if not is_exact_posix_worker_history_product(product, product_id=product_id):
-        raise ValueError(f"{product_label} Worker checkpoint rollback requires its Product")
-    bindings = bindings_for_product()
-    with _product_history_write_guard(product) as (registry, _):
-        commands = bindings.checkpoints()
-        access = PosixProductWorkerHistoryAccess(product)
-        with commands.bound(access) as rooted:
-            return commands.rollback(rooted, access=access, captured_store=registry)
+    def rollback(
+        self, product: PosixLocalWheelProductSessionOwner
+    ) -> tuple[_CheckpointT, ...]:
+        """Discard only bytes after the last committed checkpoint head."""
+        if not is_exact_posix_worker_history_product(product, product_id=self.product_id):
+            raise ValueError(f"{self.product_label} Worker checkpoint rollback requires its Product")
+        bindings = self.bindings_for_product()
+        with _product_history_write_guard(product) as (registry, _):
+            commands = bindings.checkpoints()
+            access = PosixProductWorkerHistoryAccess(product)
+            with commands.bound(access) as rooted:
+                return commands.rollback(rooted, access=access, captured_store=registry)

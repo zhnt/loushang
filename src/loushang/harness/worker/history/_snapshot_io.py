@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from contextlib import AbstractContextManager
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -45,26 +45,30 @@ class SnapshotHistory:
     max_segment_bytes: int = _MAX_SEGMENT_BYTES
     max_manifest_bytes: int = _MAX_MANIFEST_BYTES
 
+    @contextmanager
+    def _bound_history(self, access: HistorySnapshotAccess) -> Iterator[RootedFileIO]:
+        access.assert_current()
+        with access.pin_state_read() as root_fd:
+            with RootedFileIO(access.state_root, root_fd) as file_io:
+                yield file_io
+
+    def _read_history(
+        self, file_io: RootedFileIO, access: HistorySnapshotAccess, stem: str
+    ) -> CodingWorkerSegmentedHistoryV1:
+        with file_io.bind(access.state_root / f"{stem}.jsonl", durable=False) as rooted:
+            return read_coding_worker_segmented_history(
+                rooted, stem=stem, stream_id=stem, max_segment_bytes=self.max_segment_bytes
+            )
+
     def read_histories(
         self, access: HistorySnapshotAccess
     ) -> tuple[CodingWorkerSegmentedHistoryV1, ...]:
         """Read all five strict V1 streams under Product GC admission."""
-        access.assert_current()
-        with access.pin_state_read() as root_fd:
-            with RootedFileIO(access.state_root, root_fd) as file_io:
-                histories: list[CodingWorkerSegmentedHistoryV1] = []
-                for stem in CODING_WORKER_HISTORY_STREAM_STEMS:
-                    with file_io.bind(
-                        access.state_root / f"{stem}.jsonl", durable=False
-                    ) as rooted:
-                        history = read_coding_worker_segmented_history(
-                            rooted,
-                            stem=stem,
-                            stream_id=stem,
-                            max_segment_bytes=self.max_segment_bytes,
-                        )
-                    histories.append(history)
-                return tuple(histories)
+        with self._bound_history(access) as file_io:
+            return tuple(
+                self._read_history(file_io, access, stem)
+                for stem in CODING_WORKER_HISTORY_STREAM_STEMS
+            )
 
     def read_v2_snapshot(
         self, rooted: RootedFile, *, stem: str
@@ -112,21 +116,19 @@ class SnapshotHistory:
     def read_v2_snapshots(
         self, access: HistorySnapshotAccess
     ) -> tuple[tuple[_SnapshotMethods, bytes], ...] | None:
-        access.assert_current()
-        with access.pin_state_read() as root_fd:
-            with RootedFileIO(access.state_root, root_fd) as file_io:
+        with self._bound_history(access) as file_io:
+            with file_io.bind(
+                access.state_root / PRODUCT_OWNER_INDEX_NAME, durable=False
+            ) as rooted:
+                if not RetainedHistoryReader.owner_exists(rooted):
+                    return None
+            snapshots: list[tuple[_SnapshotMethods, bytes]] = []
+            for stem in CODING_WORKER_HISTORY_STREAM_STEMS:
                 with file_io.bind(
-                    access.state_root / PRODUCT_OWNER_INDEX_NAME, durable=False
+                    access.state_root / f"{stem}.jsonl", durable=False
                 ) as rooted:
-                    if not RetainedHistoryReader.owner_exists(rooted):
-                        return None
-                snapshots: list[tuple[_SnapshotMethods, bytes]] = []
-                for stem in CODING_WORKER_HISTORY_STREAM_STEMS:
-                    with file_io.bind(
-                        access.state_root / f"{stem}.jsonl", durable=False
-                    ) as rooted:
-                        snapshots.append(self.read_v2_snapshot(rooted, stem=stem))
-                return tuple(snapshots)
+                    snapshots.append(self.read_v2_snapshot(rooted, stem=stem))
+            return tuple(snapshots)
 
     def capture(self, access: HistorySnapshotAccess) -> tuple[_SnapshotMethods, ...]:
         """Capture all five strict streams while Product GC admission is held."""
@@ -167,21 +169,9 @@ class SnapshotHistory:
                     )
                 )
             )
-        access.assert_current()
-        with access.pin_state_read() as root_fd:
-            with RootedFileIO(access.state_root, root_fd) as file_io:
-                for old, now in zip(previous, current, strict=True):
-                    with file_io.bind(
-                        access.state_root / f"{now.stem}.jsonl", durable=False
-                    ) as rooted:
-                        history = read_coding_worker_segmented_history(
-                            rooted,
-                            stem=now.stem,
-                            stream_id=now.stem,
-                            max_segment_bytes=self.max_segment_bytes,
-                        )
-                    if not old.is_exact_prefix_of(
-                        now, current_segments=history.segments
-                    ):
-                        return False
-                return True
+        with self._bound_history(access) as file_io:
+            for old, now in zip(previous, current, strict=True):
+                history = self._read_history(file_io, access, now.stem)
+                if not old.is_exact_prefix_of(now, current_segments=history.segments):
+                    return False
+            return True

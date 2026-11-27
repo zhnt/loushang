@@ -15,6 +15,8 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 )
 from loushang.harness.resources.plugins.locators import canonical_plugin_relative_path
 
+from ._repair import repair_record_bytes
+
 _ATTEMPT = re.compile(r"[0-9a-f]{32}\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _MAX_UNMARKED_DEPTH = 16
@@ -518,7 +520,7 @@ class RegisteredPayloadRepairIntentMethods:
         intent = cls.from_dict(json.loads(body))
         if (
             intent.attempt_id != attempt_id
-            or body != canonical_json_bytes(intent.to_dict()) + b"\n"
+            or body != repair_record_bytes(intent.to_dict())
         ):
             raise ValueError("Registered Worker payload repair changed")
         return intent

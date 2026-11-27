@@ -89,6 +89,18 @@ class CheckpointCommands(Generic[_CheckpointT, _AnchorT]):
     max_segment_bytes: int
     max_active_records: int
 
+    def read_writer_fence(
+        self, rooted: RootedFile, *, scope_id: str, store_id: str
+    ) -> tuple[_CheckpointT, ...]:
+        return self.history.read_writer_fence(
+            rooted,
+            scope_id=scope_id,
+            store_id=store_id,
+            max_record_bytes=self.max_record_bytes,
+            max_segment_bytes=self.max_segment_bytes,
+            max_active_records=self.max_active_records,
+        )
+
     def _read_records(
         self,
         rooted: RootedFile,
