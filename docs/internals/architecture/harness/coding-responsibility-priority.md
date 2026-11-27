@@ -631,6 +631,14 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 相对 `ea978ed7e`，Package 与 Coding 各净减 77 行，Harness 增加 10 行，Hosting 和其他生产 Python 各净变动 0 行，系统净减 67 行。测试源码净减 1 行。Linux 上通过 107 项回归和检查，包括独立安装与启用、CLI 接管、受理发布故障、依赖和历史导入。9 个模块的 25 项显式导出及 pickle 查找一致。扩展探针有两项内置 Wheel 固定样本差异，`ea978ed7e` 与本批构建的 Arch 和 LSP Wheel 大小及 SHA-256 完全一致。原生 Windows 与 macOS 待验证。
 
+### 已选 Capability 与资源的 Session 启动计划
+
+Harness 现有 ProductPluginPlanSeed 直接从已核验的运行时和 manifest 装配 Capability 计划，统一关联包、实例修订、固定的来源信任及配置。混合 Base 与外部资源时，复用已有 ProductDataResourcePolicy 扩展同一组资源 owner。Coding 保留产品配置、准入策略和错误契约。
+
+相对 `f628035cb`，Coding 净减 71 行至 68,209，Package 维持 18,480 行。Harness 增加 99 行至 410,350，Hosting 和其他生产 Python 分别为 14,577 行及 163,178 行，均持平。系统生产 Python 净增 28 行至 656,314。测试源码持平。
+
+最终源码的 4 项 Linux 回归通过，覆盖纯 Capability 和混合 Base 启动计划、外部数据 Catalog、构造失败后重试收尾及 Hosted 流式会话。Hosted 用例首轮触及既有 20 秒超时，单独复跑在 10.65 秒内通过。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows 与 macOS 待验证。
+
 ### Package 的 2,000 行优先目标
 
 当前 188 个 Python 文件共 18,480 行，距上限还需净减 16,480 行。按原清单分组，Worker 110 个文件共 8,494 行，旧版切换 33 个文件共 3,723 行，私有数据 30 个文件共 3,745 行，其余 15 个共 2,518 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
@@ -639,7 +647,7 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 相对 `2ab294760`，Coding 净减 6 行至 68,280，Package 减少 5 行。Harness、Hosting 和其他生产 Python 分别为 410,251 行、14,577 行和 163,178 行，均持平。系统生产 Python 净减 6 行至 656,286。测试源码持平。
 
-Linux 最终源码的 11 项定向回归通过，覆盖冻结库存、旧移除历史及拒绝首次切换。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows 和 macOS 待验证。
+Linux 最终源码的 11 项定向回归通过，覆盖冻结库存、旧移除历史及拒绝首次切换。两组扩展回归各有 39 项通过，覆盖真实审阅和接管。两组启动于独立快照锁读取方案移除前，最终源码以 11 项定向回归补验改动区。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows 和 macOS 待验证。
 
 按各文件字面 `__all__` 统计，Package 本地定义并显式导出的类有 285 个，类定义至类体末尾共 4,201 行，另有 214 个本地定义并显式导出的函数。该跨度包含实现和注释。判断哪些兼容入口可以退出时，需分别核对实际消费者、历史导入及记录兼容。
 

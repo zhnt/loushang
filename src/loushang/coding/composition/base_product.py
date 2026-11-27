@@ -369,7 +369,6 @@ _EXTERNAL_DATA_RESOURCES = ProductDataResourcePolicy(
     prepare_candidate=_candidate,
     make_resource_owners=_make_external_resource_owners,
 )
-_bind_coding_external_resource_owners = _EXTERNAL_DATA_RESOURCES.bind_owners
 
 
 __all__ = [

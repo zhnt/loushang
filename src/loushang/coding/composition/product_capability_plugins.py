@@ -11,9 +11,9 @@ from pathlib import Path
 from typing import cast
 
 from loushang.coding.composition.base_product import (
+    _EXTERNAL_DATA_RESOURCES,
     CodingBaseProductCompilation,
     CodingBaseProductSessionAssembly,
-    _bind_coding_external_resource_owners,
 )
 from loushang.coding.composition.base_product import (
     _resource_bodies as _resource_bodies,
@@ -41,10 +41,6 @@ from loushang.coding.composition.capability_specs import (
 from loushang.coding.composition.capability_specs import (
     ordered_coding_capability_plugin_specs as ordered_coding_capability_plugin_specs,
 )
-from loushang.coding.package.legacy_data_trust import (
-    EXTERNAL_DATA_TRUST_CLASSES,
-    permits_external_data_owner,
-)
 from loushang.coding.package.product_revisions import (
     open_coding_product_builtin_resolution as open_coding_product_builtin_resolution,
 )
@@ -52,7 +48,6 @@ from loushang.coding.package.product_revisions import (
     open_coding_product_capability_resolution as open_coding_product_capability_resolution,
 )
 from loushang.harness.capabilities.contribution_admission import (
-    OwnerContributionAuthority,
     OwnerContributionCandidateEnvelope,
 )
 from loushang.harness.capabilities.provider_binding import (
@@ -66,13 +61,7 @@ from loushang.harness.package_product._selected_plugin_revisions import (
     SelectedProductPreparationScope as SelectedProductPreparationScope,
 )
 from loushang.harness.package_product._selected_plugin_revisions import (
-    select_external_resource_owners,
-)
-from loushang.harness.package_product._selected_plugin_revisions import (
     selected_runtime_recheck as selected_runtime_recheck,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PackageProductSelectedPluginManifestV1,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
@@ -83,17 +72,17 @@ from loushang.harness.resources.packages._private_tree_windows import (
 from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
 from loushang.harness.resources.plugins.selection import (
     PluginSelection,
-    PluginSourceTrustSnapshotV1,
 )
 from loushang.harness.resources.plugins.types import PublishedPluginPackage
 from loushang.harness.session.product_composition_assembly import (
-    ProductContributionOwnerBinding,
+    ProductDataBaseSelection,
     ProductPluginPlanSeed,
     project_product_owner_candidates,
 )
 
 _MAX_FILES = 64
 _MAX_BYTES = 1024 * 1024
+_MISSING_SOURCE_TRUST = "Coding Product Capability trust is missing"
 
 
 def coding_session_plugin_state_relative_path(session_id: str) -> Path:
@@ -309,15 +298,7 @@ def _prepare_fenced_capabilities(
     )
     with capture as (runtime, selected):
         base = None
-        if base_compilation is None:
-            trust_revisions = {
-                item.source_trust_snapshot.source_trust_policy_revision
-                for item in selected
-                if item.source_trust_snapshot is not None
-            }
-            if len(trust_revisions) != 1:
-                raise ValueError("Coding Product Capability trust policy changed")
-        else:
+        if base_compilation is not None:
             by_id = {item.manifest.name: item for item in selected}
             base = by_id["coding.base"]
             if (
@@ -327,11 +308,14 @@ def _prepare_fenced_capabilities(
                 != f"session:{session_id.strip()}"
             ):
                 raise ValueError("Coding Product base selection changed")
-            trust_revisions = {
-                _required_trust(item).source_trust_policy_revision for item in selected
-            }
-            if len(trust_revisions) != 1:
-                raise ValueError("Coding Product trust policy changed")
+        trust_revision = ProductPluginPlanSeed.selected_source_trust_revision(
+            selected,
+            missing=None if base_compilation is None else _MISSING_SOURCE_TRUST,
+            changed=(
+                "Coding Product Capability trust policy changed"
+                if base_compilation is None else "Coding Product trust policy changed"
+            ),
+        )
         plugin_ids = frozenset(configurations)
         if base_compilation is None:
             scope_id = f"session:{session_id.strip()}"
@@ -339,20 +323,37 @@ def _prepare_fenced_capabilities(
             scope_id = base_compilation.plan.context.scope_id
             product_policy_revision = base_compilation.plan.context.policy_revision
         tool_authority = _tool_owner_authority(plugin_ids)
-        seed = _product_plan_seed(
+        seed = ProductPluginPlanSeed.compile_selected_capability_plan(
             runtime,
             selected,
-            configurations=configurations,
+            product_id="coding",
             scope_id=scope_id,
-            product_policy_revision=product_policy_revision,
+            policy_revision=product_policy_revision,
+            configured_plugin_ids=configurations,
+            configure_capability=lambda plugin_id: configurations[plugin_id].to_dict(),
+            allowed_authority_ceiling=("filesystem", "process"),
             tool_authority=tool_authority,
-            base_compilation=base_compilation,
+            base=(
+                ProductDataBaseSelection(
+                    plan=base_compilation.plan, manifest=base_compilation.selected_manifest,
+                    owner_bindings=base_compilation.owner_bindings,
+                    trust_classes=("host-equivalent-local",),
+                )
+                if base_compilation is not None else None
+            ),
+            base_resource_owner_ids=(
+                admission.owner_id
+                for admission in base_compilation.product_composition.resource_admissions
+                if admission.plugin_id == "coding.base"
+            ) if base_compilation is not None else (),
+            resource_policy=_EXTERNAL_DATA_RESOURCES,
+            missing_trust=_MISSING_SOURCE_TRUST,
         )
         request = create_coding_capability_plugin_composition_request(
             clock=clock,
             plugin_ids=plugin_ids,
             product_policy_revision=product_policy_revision,
-            source_trust_policy_revision=next(iter(trust_revisions)),
+            source_trust_policy_revision=trust_revision,
         )
         external_selected = (
             tuple(by_id[item] for item in external_data_plugin_ids)
@@ -405,77 +406,6 @@ def _prepare_fenced_capabilities(
             base_compilation=combined_base,
             capability_preparation=capability_preparation,
         )
-
-
-def _product_plan_seed(
-    runtime: PluginRuntimeResolution,
-    selected: tuple[PackageProductSelectedPluginManifestV1, ...],
-    *,
-    configurations: Mapping[str, CodingCapabilityPluginConfig],
-    scope_id: str,
-    product_policy_revision: str,
-    tool_authority: OwnerContributionAuthority,
-    base_compilation: CodingBaseProductCompilation | None = None,
-) -> ProductPluginPlanSeed:
-    pairs = tuple(
-        sorted(
-            zip(runtime.packages, runtime.bindings, strict=True),
-            key=lambda item: item[0].manifest.name,
-        )
-    )
-    base_plan = None
-    base_owner_bindings: tuple[ProductContributionOwnerBinding, ...] = ()
-    selected_data_ids: set[str] = set()
-    if base_compilation is not None:
-        base_plan = base_compilation.plan
-        selected_data_ids, external_trust = select_external_resource_owners(
-            selected,
-            trust_classes=EXTERNAL_DATA_TRUST_CLASSES,
-            permits_owner=permits_external_data_owner,
-            base_owner_ids=(
-                admission.owner_id
-                for admission in base_compilation.product_composition.resource_admissions
-                if admission.plugin_id == "coding.base"
-            ),
-            base_trust_class="host-equivalent-local",
-        )
-        base_owner_bindings = _bind_coding_external_resource_owners(
-            base_compilation.owner_bindings, external_trust
-        )
-    by_id = {item.manifest.name: item for item in selected}
-    plugin_ids = tuple(sorted(by_id))
-    return ProductPluginPlanSeed.compile_capability_plan(
-        pairs,
-        product_id="coding" if base_plan is None else base_plan.context.product_id,
-        scope_id=scope_id,
-        policy_revision=product_policy_revision,
-        plugin_ids=plugin_ids,
-        instance_refs=tuple(
-            by_id[plugin_id].snapshot.instance_revision_ref for plugin_id in plugin_ids
-        ),
-        source_trust=(_required_trust(by_id[plugin_id]) for plugin_id in plugin_ids),
-        configuration_packages=(
-            package
-            for package, _ in pairs
-            if base_plan is None
-            or package.manifest.name in configurations
-            or package.manifest.name in selected_data_ids
-        ),
-        configure_capability=lambda plugin_id: configurations[plugin_id].to_dict(),
-        allowed_authority_ceiling=("filesystem", "process"),
-        tool_authority=tool_authority,
-        owner_bindings=base_owner_bindings,
-        base=base_plan,
-    )
-
-
-def _required_trust(
-    selected: PackageProductSelectedPluginManifestV1,
-) -> PluginSourceTrustSnapshotV1:
-    trust = selected.source_trust_snapshot
-    if not isinstance(trust, PluginSourceTrustSnapshotV1):
-        raise ValueError("Coding Product Capability trust is missing")
-    return trust
 
 
 __all__ = [

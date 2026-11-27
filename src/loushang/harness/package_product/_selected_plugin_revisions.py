@@ -476,7 +476,7 @@ def select_external_resource_owners(
     trust_classes: frozenset[str],
     permits_owner: Callable[[str, str], bool],
     base_owner_ids: Iterable[str],
-    base_trust_class: str,
+    base_trust_classes: tuple[str, ...],
 ) -> tuple[set[str], dict[str, tuple[str, ...]]]:
     """Collect the external Resource selections and trust of their shared owners."""
     selected_ids: set[str] = set()
@@ -496,7 +496,7 @@ def select_external_resource_owners(
             trust_by_owner.setdefault(owner, set()).add(trust.source_trust_class)
     for owner in base_owner_ids:
         if owner in trust_by_owner:
-            trust_by_owner[owner].add(base_trust_class)
+            trust_by_owner[owner].update(base_trust_classes)
     return selected_ids, {
         owner: tuple(sorted(classes)) for owner, classes in trust_by_owner.items()
     }

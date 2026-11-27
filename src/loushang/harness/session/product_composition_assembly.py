@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import secrets
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from itertools import chain
 from pathlib import Path
@@ -1123,6 +1123,105 @@ class ProductPluginPlanSeed:
     packages: tuple[PublishedPluginPackage, ...]
     bindings: tuple[PluginSourceBinding, ...]
     owner_bindings: tuple[ProductContributionOwnerBinding, ...]
+
+    @staticmethod
+    def _require_selected_source_trust(
+        manifest: PackageProductSelectedPluginManifestV1, message: str,
+    ) -> PluginSourceTrustSnapshotV1:
+        trust = manifest.source_trust_snapshot
+        if not isinstance(trust, PluginSourceTrustSnapshotV1):
+            raise ValueError(message)
+        return trust
+
+    @classmethod
+    def selected_source_trust_revision(
+        cls,
+        selected: tuple[PackageProductSelectedPluginManifestV1, ...],
+        *,
+        missing: str | None,
+        changed: str,
+    ) -> str:
+        """Require one revision while honoring the route's missing-evidence policy."""
+        trust = (
+            (item.source_trust_snapshot for item in selected)
+            if missing is None
+            else (cls._require_selected_source_trust(item, missing) for item in selected)
+        )
+        revisions = {item.source_trust_policy_revision for item in trust if item is not None}
+        if len(revisions) != 1:
+            raise ValueError(changed)
+        return next(iter(revisions))
+
+    @classmethod
+    def compile_selected_capability_plan(
+        cls,
+        runtime: PluginRuntimeResolution,
+        selected: tuple[PackageProductSelectedPluginManifestV1, ...],
+        *,
+        product_id: str,
+        scope_id: str,
+        policy_revision: str,
+        configured_plugin_ids: Collection[str],
+        configure_capability: Callable[[str], Mapping[str, object]],
+        allowed_authority_ceiling: tuple[str, ...],
+        tool_authority: OwnerContributionAuthority,
+        base: ProductDataBaseSelection | None,
+        base_resource_owner_ids: Iterable[str],
+        resource_policy: ProductDataResourcePolicy,
+        missing_trust: str,
+    ) -> ProductPluginPlanSeed:
+        """Derive plan evidence from manifests already captured under the selected runtime."""
+        pairs = tuple(
+            sorted(
+                zip(runtime.packages, runtime.bindings, strict=True),
+                key=lambda pair: pair[0].manifest.name,
+            )
+        )
+        owners: tuple[ProductContributionOwnerBinding, ...] = ()
+        data_ids: set[str] = set()
+        if base is not None:
+            from loushang.harness.package_product._selected_plugin_revisions import (
+                select_external_resource_owners,
+            )
+
+            data_ids, trust = select_external_resource_owners(
+                selected,
+                trust_classes=frozenset(resource_policy.trust_classes),
+                permits_owner=resource_policy.permits_owner,
+                base_owner_ids=base_resource_owner_ids,
+                base_trust_classes=base.trust_classes,
+            )
+            owners = resource_policy.bind_owners(base.owner_bindings, trust)
+            product_id = base.plan.context.product_id
+        by_id = {item.manifest.name: item for item in selected}
+        plugin_ids = tuple(sorted(by_id))
+
+        return cls.compile_capability_plan(
+            pairs,
+            product_id=product_id,
+            scope_id=scope_id,
+            policy_revision=policy_revision,
+            plugin_ids=plugin_ids,
+            instance_refs=tuple(
+                by_id[plugin_id].snapshot.instance_revision_ref for plugin_id in plugin_ids
+            ),
+            source_trust=(
+                cls._require_selected_source_trust(by_id[plugin_id], missing_trust)
+                for plugin_id in plugin_ids
+            ),
+            configuration_packages=(
+                package
+                for package, _ in pairs
+                if base is None
+                or package.manifest.name in configured_plugin_ids
+                or package.manifest.name in data_ids
+            ),
+            configure_capability=configure_capability,
+            allowed_authority_ceiling=allowed_authority_ceiling,
+            tool_authority=tool_authority,
+            owner_bindings=owners,
+            base=None if base is None else base.plan,
+        )
 
     @classmethod
     def compile_capability_plan(
