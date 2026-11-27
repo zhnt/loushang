@@ -114,6 +114,8 @@ from ._legacy_inventory import (
 from ._legacy_local_review import LegacyLocalReviewRecord, LegacyLocalReviews, _LayoutT
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
+    LegacySourceScope,
+    LegacySourceSelection,
     _FencedRuntime,
     _LegacyEpoch,
     _LegacyFirstSnapshot,
@@ -1129,7 +1131,7 @@ def project_frozen_legacy_sources(
     projection_digest: str,
     read_inventory: Callable[[], LegacyInventoryEvidence],
     index_configured_sources: Callable[
-        [object, tuple[str, ...]], Mapping[str, _LegacySourceScope]
+        [object, tuple[str, ...]], Mapping[str, LegacySourceScope]
     ],
     error_type: type[Exception],
 ) -> _FrozenSources:
@@ -1229,7 +1231,7 @@ class _SourceConsumptionProtocol:
         read_source: Callable[..., _LegacyReviewSource],
         read_inventory: Callable[[], LegacyInventoryEvidence],
         index_configured_sources: Callable[
-            [object, tuple[str, ...]], Mapping[str, _LegacySourceScope]
+            [object, tuple[str, ...]], Mapping[str, LegacySourceScope]
         ],
         reopen_acceptance: Callable[..., _AcceptedSource | None],
         projection: _LegacySourceProjection,
@@ -2034,8 +2036,7 @@ class _LegacyLocalInstallation:
                 raise self.error_type("Legacy local Product Package install refused")
 
 
-_LegacySourceScope = Literal["global", "project"]
-_LEGACY_SOURCE_SCOPES: tuple[_LegacySourceScope, ...] = ("global", "project")
+_LEGACY_SOURCE_SCOPES: tuple[LegacySourceScope, ...] = ("global", "project")
 _LEGACY_PACKAGE_FILTER_KEYS = frozenset({"extensions", "skills", "prompts", "themes"})
 _SOURCE_PROJECTION_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -2367,7 +2368,7 @@ class _LegacySourceProjection:
     def classify(
         self,
         projection: object,
-    ) -> tuple[tuple[tuple[_LegacySourceScope, str], ...], tuple[str, ...]]:
+    ) -> LegacySourceSelection:
         """Check the frozen settings wire and report its scoped source choices."""
         if not isinstance(projection, dict) or set(projection) != {
             "productId",
@@ -2385,7 +2386,7 @@ class _LegacySourceProjection:
         if not isinstance(scopes, dict) or set(scopes) != set(_LEGACY_SOURCE_SCOPES):
             raise ValueError(f"{self.label} Source projection scopes are invalid")
 
-        disabled: list[tuple[_LegacySourceScope, str]] = []
+        disabled: list[tuple[LegacySourceScope, str]] = []
         sources: list[str] = []
         for scope in _LEGACY_SOURCE_SCOPES:
             layer = scopes[scope]
@@ -2448,10 +2449,8 @@ class _LegacySourceProjection:
         required_identity: str | None,
         max_sources: int,
         builtin_ids: frozenset[str],
-        _classified: tuple[
-            tuple[tuple[_LegacySourceScope, str], ...], tuple[str, ...]
-        ] | None = None,
-    ) -> dict[str, _LegacySourceScope]:
+        _classified: LegacySourceSelection | None = None,
+    ) -> dict[str, LegacySourceScope]:
         """Match each configured Source against the frozen installed set.
 
         Review may supply classification already verified for this projection.
@@ -2474,7 +2473,7 @@ class _LegacySourceProjection:
             raise ValueError("Legacy local data settings need a separate migration")
         assert isinstance(projection, dict)
         scopes = projection["scopes"]
-        configured: dict[str, _LegacySourceScope] = {}
+        configured: dict[str, LegacySourceScope] = {}
         configured_scopes = 0
         for scope in _LEGACY_SOURCE_SCOPES:
             patch = scopes[scope]["sourcePatch"]

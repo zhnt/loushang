@@ -118,10 +118,6 @@ LEGACY_DISABLED_PLUGIN_SCOPE_COUNTS = Counter(
         ): 1,
         (
             Path("src/loushang/coding/package/legacy_classification.py"),
-            "classify_coding_legacy_workspace",
-        ): 3,
-        (
-            Path("src/loushang/coding/package/legacy_classification.py"),
             "classify_coding_legacy_source_configuration",
         ): 1,
         (Path("src/loushang/coding/package/source_snapshot.py"), "<module>"): 1,

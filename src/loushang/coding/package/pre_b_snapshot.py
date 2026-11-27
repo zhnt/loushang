@@ -20,6 +20,7 @@ from loushang.coding.package.epoch_layout import (
 )
 from loushang.coding.package.legacy_classification import (
     CodingLegacyWorkspaceClassificationV1,
+    _bind_legacy_workspace_classification,
 )
 from loushang.coding.package.legacy_classification import (
     classify_coding_legacy_workspace as classify_coding_legacy_workspace,
@@ -224,9 +225,8 @@ def hold_coding_pre_b_snapshot_owner(
         pointer_prefix="coding-pre-b-legacy-pointer-",
         observe_store=partial(resolve_coding_package_pre_b_store_members, lifecycle),
         observe_lifecycle=partial(resolve_coding_lifecycle_pre_b_members, lifecycle),
-        classify=lambda projection, state, store: classify_coding_legacy_workspace(
-            projection, lifecycle=state, package=store
-        ),
+        classify_source=_source_projection.classify,
+        bind_classification=_bind_legacy_workspace_classification,
     ) as (owner, source_root, classification):
         yield CodingPreBSnapshotPreparation(
             owner=owner,

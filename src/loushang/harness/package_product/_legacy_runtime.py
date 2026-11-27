@@ -16,6 +16,7 @@ from typing import (
     TYPE_CHECKING,
     ClassVar,
     Literal,
+    NamedTuple,
     Protocol,
     Self,
     TypedDict,
@@ -809,10 +810,41 @@ class _LegacySnapshotLayout(_LegacyCutoverRoots, Protocol):
 
 _CutoverRootsT = TypeVar("_CutoverRootsT", bound=_LegacyCutoverRoots)
 _SnapshotEvidenceT = TypeVar("_SnapshotEvidenceT")
-_StoreMembersT = TypeVar("_StoreMembersT", bound=LegacyPackagePreBStoreMembers)
-_LifecycleMembersT = TypeVar("_LifecycleMembersT", bound=LegacyLifecyclePreBMembers)
 _PreBSnapshotOwner = PackageProductPreBSnapshotOwner | PackageProductWindowsPreBSnapshotOwner
 _CutoverAttempt = PackageProductPosixCutoverAttemptV1 | PackageProductWindowsCutoverAttemptV1
+LegacyWorkspaceKind = Literal["fresh", "disabled_only", "configured_source", "legacy_state"]
+LegacySourceScope = Literal["global", "project"]
+LegacySourceSelection = tuple[tuple[tuple[LegacySourceScope, str], ...], tuple[str, ...]]
+
+
+class LegacyWorkspaceFacts(NamedTuple):
+    kind: LegacyWorkspaceKind
+    disables: tuple[tuple[LegacySourceScope, str], ...]
+    source_keys: tuple[str, ...]
+    lifecycle_names: tuple[str, ...]
+    store_names: tuple[str, ...]
+
+
+def classify_legacy_workspace_members(
+    selection: LegacySourceSelection,
+    lifecycle: Mapping[str, tuple[str, ...]],
+    store: Mapping[str, tuple[str, ...]],
+) -> LegacyWorkspaceFacts:
+    """Build the review and snapshot input from the same observed membership."""
+    disabled, sources = selection
+    lifecycle_names, store_names = (
+        tuple(f"{domain}:{name}" for domain, names in domains.items() for name in names)
+        for domains in (lifecycle, store)
+    )
+    if lifecycle_names or store_names:
+        kind: LegacyWorkspaceKind = "legacy_state"
+    elif sources:
+        kind = "configured_source"
+    elif disabled:
+        kind = "disabled_only"
+    else:
+        kind = "fresh"
+    return LegacyWorkspaceFacts(kind, disabled, sources, lifecycle_names, store_names)
 
 
 class _SnapshotPreparation(Protocol):
@@ -866,9 +898,10 @@ def hold_legacy_pre_b_snapshot_owner(
     projection_name: str,
     projection_label: str,
     pointer_prefix: str,
-    observe_store: Callable[[], _StoreMembersT],
-    observe_lifecycle: Callable[[], _LifecycleMembersT],
-    classify: Callable[[object, _LifecycleMembersT, _StoreMembersT], _SnapshotEvidenceT],
+    observe_store: Callable[[], LegacyPackagePreBStoreMembers],
+    observe_lifecycle: Callable[[], LegacyLifecyclePreBMembers],
+    classify_source: Callable[[object], LegacySourceSelection],
+    bind_classification: Callable[[LegacyWorkspaceFacts], _SnapshotEvidenceT],
 ) -> Iterator[tuple[_PreBSnapshotOwner, Path, _SnapshotEvidenceT]]:
     """Pin the Source and pointer projections for the full native snapshot lifetime."""
     with (
@@ -882,11 +915,14 @@ def hold_legacy_pre_b_snapshot_owner(
     ):
         store, lifecycle = observe_store(), observe_lifecycle()
         projection = json.loads(read_legacy_product_projection(source_root, name=projection_name))
-        evidence = classify(projection, lifecycle, store)
+        selection = classify_source(projection)
+        lifecycle_domains, store_domains = lifecycle.domain_members(), store.domain_members()
+        evidence = bind_classification(
+            classify_legacy_workspace_members(selection, lifecycle_domains, store_domains)
+        )
         domain_roots: dict[str, Path] = {}
         domain_members: dict[str, tuple[str, ...] | None] = {}
-        for observed in (store, lifecycle):
-            members = observed.domain_members()
+        for observed, members in ((store, store_domains), (lifecycle, lifecycle_domains)):
             if domain_roots.keys() & members.keys():
                 raise ValueError("Legacy Product snapshot domains overlap")
             domain_roots.update(dict.fromkeys(members, observed.source_root))
