@@ -108,21 +108,13 @@ class CodingWindowsArchPrivateDataBackupOwner:
         from .private_data_windows_backup_expiry_journal import (
             CodingWindowsArchBackupExpiryTransaction,
         )
-        from .private_data_windows_restore_journal import (
-            CodingWindowsArchPrivateDataRestoreTransaction,
-        )
 
         key = coding_arch_workspace_installation_key(self.layout.scope_id)
         return read_windows_private_backup_retention(
             self.product,
             key,
             tree_io=_native_io,
-            restore_factory=lambda fd: CodingWindowsArchPrivateDataRestoreTransaction(
-                self.layout, self.product, fd
-            ),
-            scan_expiry=lambda restore: CodingWindowsArchBackupExpiryTransaction(
-                self.layout, self.product, restore
-            )._scan(),
+            read_expiry=CodingWindowsArchBackupExpiryTransaction.read_history,
             tombstone_name=lambda latest: _tombstone_name(
                 latest.plan, latest.confirmation
             ),

@@ -129,17 +129,18 @@ class _WindowsPrivateEventHistory(Generic[_EventT]):
     def _require_active(self) -> None:
         raise NotImplementedError
 
-    def _decode_event(self, raw: bytes) -> _EventT:
-        raise NotImplementedError
-
     def _scan(self) -> tuple[tuple[_EventT, ...], int | None]:
         raise NotImplementedError
 
-    def _event_path(self, revision: int) -> Path:
-        return self._state_root / f"{self._event_prefix}{revision:08d}.json"
+    @classmethod
+    def _event_path(cls, state_root: Path, revision: int) -> Path:
+        return state_root / f"{cls._event_prefix}{revision:08d}.json"
 
+    @classmethod
     def _read_events(
-        self, names: tuple[str, ...], *,
+        cls, names: tuple[str, ...], *,
+        state_root: Path,
+        decode_record: Callable[[bytes], _EventT],
         validate_record: Callable[[bytes, _EventT], None] | None = None,
         record_changed: str = "revision changed",
         invalid_revision: str = "is invalid",
@@ -147,13 +148,13 @@ class _WindowsPrivateEventHistory(Generic[_EventT]):
     ) -> tuple[tuple[_EventT, ...], int | None]:
         return read_numbered_records(
             names,
-            prefix=self._event_prefix,
-            max_records=self._max_events,
-            label=f"{self._label} {self._event_kind}",
-            read_record=lambda revision: self._receipt_io.read_private_receipt(
-                self._event_path(revision), maximum_bytes=self._max_event_bytes
+            prefix=cls._event_prefix,
+            max_records=cls._max_events,
+            label=f"{cls._label} {cls._event_kind}",
+            read_record=lambda revision: cls._receipt_io.read_private_receipt(
+                cls._event_path(state_root, revision), maximum_bytes=cls._max_event_bytes
             ),
-            decode_record=self._decode_event,
+            decode_record=decode_record,
             validate_record=validate_record,
             record_changed=record_changed,
             invalid_revision=invalid_revision,
@@ -179,7 +180,7 @@ class _WindowsPrivateEventHistory(Generic[_EventT]):
             raise ValueError(f"{label} event is too large")
         writer_max = self._writer_max_bytes
         self._receipt_io.write_private_receipt(
-            self._event_path(event.revision),
+            self._event_path(self._state_root, event.revision),
             payload,
             maximum_bytes=self._max_event_bytes if writer_max is None else writer_max,
         )

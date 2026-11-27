@@ -671,7 +671,11 @@ class WindowsPrivateRestoreTransaction(
 
     def _scan(self) -> tuple[tuple[_EventT, ...], int | None]:
         self._require_active()
-        events, staged_revision = self._read_events(windows_listdir_at(self.state_fd))
+        events, staged_revision = self._read_events(
+            windows_listdir_at(self.state_fd),
+            state_root=self._state_root,
+            decode_record=self._decode_event,
+        )
         validate_windows_restore_sequence(events, label=self._label)
         return events, staged_revision
 

@@ -237,10 +237,6 @@ def require_private_backup_installation_history(
         raise ValueError(f"{label} backup Installation has no Product history")
 
 
-class _RestoreReadScope(Protocol):
-    def _close(self) -> None: ...
-
-
 class _ExpiryRetentionReceipt(Protocol):
     @property
     def receipt_id(self) -> str: ...
@@ -255,7 +251,6 @@ class _ExpiryRetentionEvent(Protocol):
     def receipt(self) -> _ExpiryRetentionReceipt | None: ...
 
 
-_RestoreT = TypeVar("_RestoreT", bound=_RestoreReadScope)
 _EventT = TypeVar("_EventT", bound=_ExpiryRetentionEvent)
 
 
@@ -330,8 +325,7 @@ def read_windows_private_backup_retention(
     key: PluginInstallationKeyV1,
     *,
     tree_io: PrivateWindowsTreeIO,
-    restore_factory: Callable[[int], _RestoreT],
-    scan_expiry: Callable[[_RestoreT], tuple[tuple[_EventT, ...], int | None]],
+    read_expiry: Callable[[Path, int], tuple[tuple[_EventT, ...], int | None]],
     tombstone_name: Callable[[_EventT], str],
     retained_receipts: Callable[
         [PluginInstallationKeyV1, str | None, str | None], tuple[PrivateDataBackupReceiptWire, ...]
@@ -363,11 +357,7 @@ def read_windows_private_backup_retention(
                 ) as fd:
                     if tree_io.directory_identity(fd) != state_identity:
                         raise ValueError(f"{label} expiry state changed")
-                    restore = restore_factory(fd)
-                    try:
-                        events, staged = scan_expiry(restore)
-                    finally:
-                        restore._close()
+                    events, staged = read_expiry(product.state_root, fd)
             if (
                 inspect_windows_product_private_directory_identity(
                     product.state_root

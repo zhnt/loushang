@@ -356,12 +356,13 @@ class WindowsPrivateExpiryTransaction(
     def _state_root(self) -> Path:
         raise NotImplementedError
 
-    def _decode_event(self, raw: bytes) -> _EventT:
+    @classmethod
+    def _decode_event(cls, raw: bytes) -> _EventT:
         return decode_json_record(
             raw,
-            self._event_factory.from_dict,
-            label=f"{self._label} backup expiry event",
-            duplicate_message=f"{self._label} backup expiry repeats a field",
+            cls._event_factory.from_dict,
+            label=f"{cls._label} backup expiry event",
+            duplicate_message=f"{cls._label} backup expiry repeats a field",
         )
 
     def _require_active(self) -> None:
@@ -369,21 +370,28 @@ class WindowsPrivateExpiryTransaction(
 
     _append_current = _WindowsPrivateEventHistory[_EventT]._append
 
-    def _scan(
-        self,
-    ) -> tuple[tuple[_EventT, ...], int | None]:
+    def _scan(self) -> tuple[tuple[_EventT, ...], int | None]:
         self.restore._require_active()
+        return self.read_history(self._state_root, self.restore.state_fd)
+
+    @classmethod
+    def read_history(
+        cls, state_root: Path, state_fd: int
+    ) -> tuple[tuple[_EventT, ...], int | None]:
+        """Verify committed expiry evidence using an already-admitted state descriptor."""
 
         def validate(raw: bytes, event: _EventT) -> None:
             if raw != canonical_json_bytes(event.to_dict()) + b"\n":
-                raise ValueError(f"{self._label} backup expiry event changed")
+                raise ValueError(f"{cls._label} backup expiry event changed")
 
-        events, staged_revision = self._read_events(
-            windows_listdir_at(self.restore.state_fd),
+        events, staged_revision = cls._read_events(
+            windows_listdir_at(state_fd),
+            state_root=state_root,
+            decode_record=cls._decode_event,
             validate_record=validate,
             record_changed="event changed",
             invalid_revision="changed",
             invalid_sequence="sequence changed",
         )
-        validate_expiry_history(events, label=self._label)
+        validate_expiry_history(events, label=cls._label)
         return events, staged_revision
