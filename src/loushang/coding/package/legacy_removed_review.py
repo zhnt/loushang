@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import field
 from functools import partial
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
@@ -15,6 +15,9 @@ from loushang.harness.package_product._legacy_removed_review import (
 )
 from loushang.harness.package_product._legacy_runtime import (
     guard_legacy_snapshot_admission,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
     PackageEpochCutoverSnapshotReceiptV1,
@@ -48,19 +51,8 @@ class CodingLegacyRemovedReviewError(ValueError):
     """The old removal set cannot be reviewed for Product adoption."""
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingLegacyRemovedReviewEntryV1(LegacyRemovalEntryRecord):
-    plugin_id: str
-    source_identity: str
-    content_digest: str
-    manifest_digest: str
-    dependency_lock_digest: str
-    binding_digest: str
-    install_operation_id: str
-    remove_operation_id: str
-    head_operation_id: str | None = None
-    head_transition_kind: str | None = None
-
     _error_type = CodingLegacyRemovedReviewError
 
     @classmethod
@@ -70,16 +62,8 @@ class CodingLegacyRemovedReviewEntryV1(LegacyRemovalEntryRecord):
         return cls._from_removal_evidence(item, review_version=review_version)
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingLegacyRemovedReviewV1(LegacyRemovalReviewRecord):
-    store_id: str
-    namespace_id: str
-    scope_id: str
-    first_fence_id: str
-    snapshot_receipt_id: str
-    source_projection_digest: str
-    lockfile_digest: str
-    desired_journal_digest: str
     disabled_plugins: tuple[CodingScopedLegacyDisableV1, ...]
     builtin_intent: tuple[CodingLegacyBuiltinIntentV1, ...]
     removed_builtin_ids: tuple[str, ...]

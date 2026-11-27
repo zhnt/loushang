@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import field
 from hashlib import sha256
 from typing import TYPE_CHECKING
 
@@ -18,6 +18,9 @@ from loushang.harness.package_product._legacy_local_review import (
     LegacyLocalReviewSelections,
 )
 from loushang.harness.package_product._plugin_bootstrap import ReviewedPluginChoices
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
@@ -53,32 +56,11 @@ if TYPE_CHECKING:
     from .legacy_builtin_review import CodingLegacyBuiltinOnlyReviewV1
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingLegacyLocalAdoptionReviewV1(LegacyLocalReviewRecord):
     """Exact inputs to show an operator; this grants no publication authority."""
 
-    store_id: str
-    namespace_id: str
-    scope_id: str
-    first_fence_id: str
-    snapshot_receipt_id: str
-    legacy_root_identity: str
-    legacy_state_evidence_id: str
-    legacy_state_digest: str
-    legacy_entry_count: int
-    legacy_byte_count: int
-    plugin_id: str
     desired_state: CodingLegacyInstalledState
-    legacy_source_identity: str
-    legacy_binding_digest: str
-    legacy_lockfile_digest: str
-    legacy_desired_journal_digest: str
-    source_content_digest: str
-    manifest_digest: str
-    dependency_lock_digest: str
-    wheel_filename: str
-    wheel_artifact_digest: str
-    policy_revision: str
     disabled_plugins: tuple[CodingScopedLegacyDisableV1, ...] = ()
     builtin_intent: tuple[CodingLegacyBuiltinIntentV1, ...] = ()
     removed_builtin_ids: tuple[str, ...] = ()

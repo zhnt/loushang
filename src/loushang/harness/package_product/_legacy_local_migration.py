@@ -220,13 +220,14 @@ _AcceptanceLayoutT = TypeVar("_AcceptanceLayoutT")
 _AcceptanceRuntimeT = TypeVar("_AcceptanceRuntimeT", bound=_FencedRuntime)
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _FirstAcceptanceRecord(Generic[_FirstReviewT]):
     """Keep the V1 receipt codec with the journal that publishes it."""
 
     __slots__ = ()
     review: _FirstReviewT
     acceptance_id: str
-    acceptance_version: int
+    acceptance_version: int = 1
     _envelope: ClassVar[_FirstAcceptanceEnvelope]
     _review_type: ClassVar[type[_FirstAcceptanceReview]]
     _review_required: ClassVar[str]

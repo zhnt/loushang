@@ -17,7 +17,7 @@ RecordT = TypeVar("RecordT")
 ValueDecoder = Callable[..., object]
 
 
-@dataclass_transform(frozen_default=True)
+@dataclass_transform(frozen_default=True, field_specifiers=(field,))
 def compatibility_record(record_type: type[RecordT]) -> type[RecordT]:
     """Keep historical class-local field annotations when using a shared schema."""
     record = dataclass(frozen=True, slots=True)(record_type)

@@ -6,7 +6,6 @@ Source publication, mutate Desired State, or run a Package transaction.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from functools import partial
 from typing import Literal
 
@@ -15,6 +14,9 @@ from loushang.harness.package_product._legacy_local_migration import (
     LegacyLocalAcceptanceRecord,
     _FirstAcceptanceEnvelope,
     _LocalAcceptanceProtocol,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -47,13 +49,11 @@ class CodingLegacyLocalAcceptanceError(RuntimeError):
     """An operator review choice or its Product receipt is inconsistent."""
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingLegacyLocalAcceptanceV1(
     LegacyLocalAcceptanceRecord[CodingLegacyLocalAdoptionReviewV1]
 ):
     review: CodingLegacyLocalAdoptionReviewV1
-    acceptance_id: str
-    acceptance_version: int = 1
     resource_kind: Literal["skill", "prompt", "theme"] = "skill"
 
     _label = _ACCEPTANCE_LABEL

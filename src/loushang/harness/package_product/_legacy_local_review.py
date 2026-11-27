@@ -94,6 +94,7 @@ _OPTIONAL_LOCAL_REVIEW_WIRE_KEYS = {
 }
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class LegacyLocalReviewRecord(_LegacyFencedReviewRecord):
     """Authenticate and encode one snapshot-bound review over Product data."""
 
@@ -102,19 +103,31 @@ class LegacyLocalReviewRecord(_LegacyFencedReviewRecord):
     _wheel_name: ClassVar[Pattern[str]]
     _builtin_ids: ClassVar[frozenset[str]]
     _builtin_intent_type: ClassVar[type[_LegacyBuiltinIntent]]
+    legacy_root_identity: str
+    legacy_state_evidence_id: str
+    legacy_state_digest: str
+    legacy_entry_count: int
+    legacy_byte_count: int
+    plugin_id: str
+    desired_state: _InstalledState
+    legacy_source_identity: str
+    legacy_binding_digest: str
+    legacy_lockfile_digest: str
+    legacy_desired_journal_digest: str
+    source_content_digest: str
+    manifest_digest: str
+    dependency_lock_digest: str
+    wheel_filename: str
+    wheel_artifact_digest: str
+    policy_revision: str
 
     if TYPE_CHECKING:
-        plugin_id: str
-        desired_state: _InstalledState
-        legacy_entry_count: int
-        legacy_byte_count: int
-        legacy_source_identity: str
-        legacy_desired_journal_digest: str
-        wheel_filename: str
-        policy_revision: str
-        builtin_intent: tuple[_LegacyBuiltinIntent, ...]
-        removed_builtin_ids: tuple[str, ...]
-        configured_plugin_source_scope: str | None
+        @property
+        def builtin_intent(self) -> tuple[_LegacyBuiltinIntent, ...]: ...
+        @property
+        def removed_builtin_ids(self) -> tuple[str, ...]: ...
+        @property
+        def configured_plugin_source_scope(self) -> str | None: ...
 
     def matches_frozen_history(
         self,

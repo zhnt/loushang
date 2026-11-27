@@ -435,21 +435,24 @@ def valid_legacy_builtin_intent(
     )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _LegacyFencedReviewRecord:
     """Share the identity seal for the nominal first-fence review records."""
 
     __slots__ = ()
     _schema: ClassVar[RecordSchema]
     _disable_type: ClassVar[type[_LegacyScopedDisable]]
+    store_id: str
+    namespace_id: str
+    scope_id: str
+    first_fence_id: str
+    snapshot_receipt_id: str
 
     if TYPE_CHECKING:
-        store_id: str
-        namespace_id: str
-        scope_id: str
-        first_fence_id: str
-        snapshot_receipt_id: str
-        disabled_plugins: tuple[_LegacyScopedDisable, ...]
-        review_id: str
+        @property
+        def disabled_plugins(self) -> tuple[_LegacyScopedDisable, ...]: ...
+        @property
+        def review_id(self) -> str: ...
 
     def _seal_review(self, identity: dict[str, object]) -> None:
         object.__setattr__(self, "review_id", legacy_record_digest(identity))
@@ -489,7 +492,15 @@ class _LegacyFencedReviewRecord:
         return {**self._identity(), "reviewId": self.review_id}
 
 
-class LegacyDisabledReviewRecord(_LegacyFencedReviewRecord):
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class LegacySourceReviewRecord(_LegacyFencedReviewRecord):
+    """Bind a settings review to the authenticated first-fence projection."""
+
+    __slots__ = ()
+    source_projection_digest: str
+
+
+class LegacyDisabledReviewRecord(LegacySourceReviewRecord):
     """Decode the historical settings-only review and verify its exact identity."""
 
     __slots__ = ()
@@ -553,7 +564,8 @@ class LegacyDisabledReviewRecord(_LegacyFencedReviewRecord):
         return review
 
 
-class LegacyBuiltinReviewRecord(_LegacyFencedReviewRecord):
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class LegacyBuiltinReviewRecord(LegacySourceReviewRecord):
     """Validate and encode historical builtin intent with Product-supplied IDs."""
 
     __slots__ = ()
@@ -561,13 +573,15 @@ class LegacyBuiltinReviewRecord(_LegacyFencedReviewRecord):
     _builtin_ids: ClassVar[frozenset[str]]
     _removable_builtin_ids: ClassVar[frozenset[str]]
     _builtin_intent_type: ClassVar[type[_LegacyBuiltinIntent]]
+    desired_journal_digest: str
 
     if TYPE_CHECKING:
-        desired_journal_digest: str
-        source_projection_digest: str
-        builtin_intent: tuple[_LegacyBuiltinIntent, ...]
-        removed_builtin_ids: tuple[str, ...]
-        review_version: int
+        @property
+        def builtin_intent(self) -> tuple[_LegacyBuiltinIntent, ...]: ...
+        @property
+        def removed_builtin_ids(self) -> tuple[str, ...]: ...
+        @property
+        def review_version(self) -> int: ...
 
     @classmethod
     def _from_verified_inventory(

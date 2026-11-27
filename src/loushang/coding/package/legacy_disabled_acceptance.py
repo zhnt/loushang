@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_local_migration import (
@@ -11,6 +9,9 @@ from loushang.harness.package_product._legacy_local_migration import (
     _FirstAcceptanceJournal,
     _FirstAcceptancePosixDiagnostics,
     _FirstAcceptanceRecord,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -46,13 +47,11 @@ _envelope = _FirstAcceptanceEnvelope(
 )
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingLegacyDisabledOnlyAcceptanceV1(
     _FirstAcceptanceRecord[CodingLegacyDisabledOnlyReviewV1]
 ):
     review: CodingLegacyDisabledOnlyReviewV1
-    acceptance_id: str
-    acceptance_version: int = 1
 
     _envelope = _envelope
     _review_type = CodingLegacyDisabledOnlyReviewV1

@@ -19,9 +19,9 @@ from loushang.harness.package_product._legacy_inventory import (
     LegacyRemovedBinding,
     LegacyReviewWireSelections,
     LegacySnapshotReview,
+    LegacySourceReviewRecord,
     _BindingHead,
     _LegacyBuiltinIntent,
-    _LegacyFencedReviewRecord,
     _LegacyScopedDisable,
     _LegacySourceT,
     read_legacy_lock_and_desired,
@@ -105,23 +105,23 @@ class _RemovalEntryEvidence(Protocol):
     def head_transition_kind(self) -> str: ...
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class LegacyRemovalEntryRecord:
     """Versioned install/update/remove identity over one nominal entry."""
 
     __slots__ = ()
     _error_type: ClassVar[type[ValueError]]
 
-    if TYPE_CHECKING:
-        plugin_id: str
-        source_identity: str
-        content_digest: str
-        manifest_digest: str
-        dependency_lock_digest: str
-        binding_digest: str
-        install_operation_id: str
-        remove_operation_id: str
-        head_operation_id: str | None
-        head_transition_kind: str | None
+    plugin_id: str
+    source_identity: str
+    content_digest: str
+    manifest_digest: str
+    dependency_lock_digest: str
+    binding_digest: str
+    install_operation_id: str
+    remove_operation_id: str
+    head_operation_id: str | None = None
+    head_transition_kind: str | None = None
 
     @classmethod
     def _from_removal_evidence(cls, item: _RemovalEntryEvidence, *, review_version: int) -> Self:
@@ -209,7 +209,8 @@ class LegacyRemovalEntryRecord:
         )
 
 
-class LegacyRemovalReviewRecord(_LegacyFencedReviewRecord):
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class LegacyRemovalReviewRecord(LegacySourceReviewRecord):
     """Validate and encode an inert review of the authenticated removal facts."""
 
     __slots__ = ()
@@ -220,17 +221,22 @@ class LegacyRemovalReviewRecord(_LegacyFencedReviewRecord):
     _removable_builtin_ids: ClassVar[frozenset[str]]
     _maximum_entries: ClassVar[int]
     _schema = _REVIEW_SCHEMA
+    lockfile_digest: str
+    desired_journal_digest: str
 
     if TYPE_CHECKING:
-        source_projection_digest: str
-        lockfile_digest: str
-        desired_journal_digest: str
-        builtin_intent: tuple[_LegacyBuiltinIntent, ...]
-        removed_builtin_ids: tuple[str, ...]
-        removed_local: tuple[LegacyRemovalEntryRecord, ...]
-        review_version: int
-        operation_journal_digest: str | None
-        retained_store_roots: tuple[str, ...]
+        @property
+        def builtin_intent(self) -> tuple[_LegacyBuiltinIntent, ...]: ...
+        @property
+        def removed_builtin_ids(self) -> tuple[str, ...]: ...
+        @property
+        def removed_local(self) -> tuple[LegacyRemovalEntryRecord, ...]: ...
+        @property
+        def review_version(self) -> int: ...
+        @property
+        def operation_journal_digest(self) -> str | None: ...
+        @property
+        def retained_store_roots(self) -> tuple[str, ...]: ...
 
     @classmethod
     def _from_verified_removals(

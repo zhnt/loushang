@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import field
 from typing import Literal
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
@@ -10,6 +10,9 @@ from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_inventory import (
     LegacyDisabledReviewRecord,
     legacy_review_scalar_schema,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -25,14 +28,8 @@ class CodingLegacyDisabledOnlyReviewError(ValueError):
     """The first-B snapshot cannot be treated as disabled-only input."""
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingLegacyDisabledOnlyReviewV1(LegacyDisabledReviewRecord):
-    store_id: str
-    namespace_id: str
-    scope_id: str
-    first_fence_id: str
-    snapshot_receipt_id: str
-    source_projection_digest: str
     disabled_plugins: tuple[CodingScopedLegacyDisableV1, ...]
     review_version: Literal[1] = 1
     review_id: str = field(init=False)
