@@ -8,7 +8,6 @@ adapter supplies Product policy, durable paths, and configuration preflight.
 from __future__ import annotations
 
 import os
-import re
 import secrets
 import sys as sys
 from collections.abc import Callable
@@ -17,7 +16,7 @@ from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from time import time_ns
-from typing import Literal, NoReturn, Protocol
+from typing import Literal, Protocol
 
 from loushang.coding.composition.dependency_grants import (
     coding_plugin_distribution_evidence_resolver as coding_plugin_distribution_evidence_resolver,
@@ -117,7 +116,6 @@ _CONTINUITY_ACTIVATION_ID_PREFIX = "continuity-bootstrap-activate"
 _CONTINUITY_ALREADY_BOUND = "coding_continuity_composition_already_bound"
 _REVISION_CLEANUP_NOTE = "Coding Continuity revision cleanup failed: "
 _LAST_READY_STATUS_ATTRIBUTE = "_loushang_coding_continuity_bootstrap_last_ready_status"
-_STABLE_ERROR_CODE = re.compile(r"^[a-z][a-z0-9_]{0,95}$")
 _STATE_PERMISSIONS_FAILED = "coding_continuity_state_permissions_failed"
 
 
@@ -150,14 +148,18 @@ class CodingContinuityBootstrapStatus(_ContinuityBootstrapStatus):
     _status_attribute = _BOOTSTRAP_STATUS_ATTRIBUTE
     _last_ready_attribute = _LAST_READY_STATUS_ATTRIBUTE
     _product_label = "Coding"
+    _ready_code = "coding_continuity_ready"
+    _failure_code = "coding_continuity_bootstrap_failed"
 
     state: CodingContinuityBootstrapState = "idle"
     code: str = "coding_continuity_not_started"
-    configured_source_count: int = 0
-    plugin_count: int = 0
-    provider_count: int = 0
-    recovered_deletion_count: int = 0
-    retryable: bool = False
+
+
+_raise_bootstrap_failure = partial(
+    CodingContinuityBootstrapStatus._raise_bootstrap_failure,
+    public_error=CodingContinuityBootstrapError,
+    make_error=lambda code: CodingContinuityBootstrapError(code=code),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -287,16 +289,6 @@ async def bind_coding_configured_continuity(
     configured_count = len(sources)
     startup_lease = ExitStack()
 
-    def record_ready(plugin_count: int, provider_count: int, recovered_count: int) -> None:
-        _record_ready_status(
-            runtime,
-            diagnostics_service,
-            configured_source_count=configured_count,
-            plugin_count=plugin_count,
-            provider_count=provider_count,
-            recovered_deletion_count=recovered_count,
-        )
-
     def finish_base_binding() -> CodingContinuityComposition:
         result = bind_coding_continuity(
             runtime, cwd=cwd, all_sessions=all_sessions
@@ -353,6 +345,10 @@ async def bind_coding_configured_continuity(
             cwd=cwd,
             all_sessions=all_sessions,
         )
+        record_ready = partial(
+            CodingContinuityBootstrapStatus._record_ready_status,
+            runtime, diagnostics_service, configured_source_count=configured_count,
+        )
 
         if existing is not None:
             if existing.admit_configured_reentry(
@@ -364,7 +360,7 @@ async def bind_coding_configured_continuity(
                     code=_CONTINUITY_ALREADY_BOUND, retryable=False
                 ),
             ):
-                _restore_ready_status(runtime, diagnostics_service)
+                CodingContinuityBootstrapStatus._restore_ready_status(runtime, diagnostics_service)
             else:
                 record_ready(0, 0, 0)
             startup_lease.close()
@@ -667,72 +663,6 @@ def _prepare_private_runtime_roots(layout: CodingContinuityStateLayout) -> None:
             root,
             code="coding_continuity_temporary_permissions_failed",
         )
-
-
-def _record_ready_status(
-    runtime: object,
-    diagnostics: DiagnosticsService | None,
-    *,
-    configured_source_count: int,
-    plugin_count: int,
-    provider_count: int,
-    recovered_deletion_count: int,
-) -> None:
-    CodingContinuityBootstrapStatus(
-        state="ready",
-        code="coding_continuity_ready",
-        configured_source_count=configured_source_count,
-        plugin_count=plugin_count,
-        provider_count=provider_count,
-        recovered_deletion_count=recovered_deletion_count,
-    )._publish(runtime, diagnostics)
-
-
-def _restore_ready_status(
-    runtime: object,
-    diagnostics: DiagnosticsService | None,
-) -> None:
-    status = CodingContinuityBootstrapStatus._previous_ready_status(runtime)
-    if status is None:
-        return
-    _record_ready_status(
-        runtime,
-        diagnostics,
-        configured_source_count=status.configured_source_count,
-        plugin_count=status.plugin_count,
-        provider_count=status.provider_count,
-        recovered_deletion_count=status.recovered_deletion_count,
-    )
-
-
-def _raise_bootstrap_failure(
-    runtime: CodingContinuityRuntimePort,
-    diagnostics_service: DiagnosticsService | None,
-    error: BaseException,
-    *,
-    configured_source_count: int,
-) -> NoReturn:
-    if not isinstance(error, Exception):
-        raise error
-    code = _stable_error_code(error)
-    CodingContinuityBootstrapStatus(
-        state="failed",
-        code=code,
-        configured_source_count=configured_source_count,
-        retryable=(
-            error.retryable if isinstance(error, CodingContinuityBootstrapError) else True
-        ),
-    )._publish(runtime, diagnostics_service)
-    if isinstance(error, CodingContinuityBootstrapError):
-        raise error
-    raise CodingContinuityBootstrapError(code=code) from None
-
-
-def _stable_error_code(error: BaseException) -> str:
-    code = getattr(error, "code", None)
-    if isinstance(code, str) and _STABLE_ERROR_CODE.fullmatch(code):
-        return code
-    return "coding_continuity_bootstrap_failed"
 
 
 def _approval_authorization() -> PluginApprovalAuthorizationV1:
