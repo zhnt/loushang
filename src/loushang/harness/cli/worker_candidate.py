@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import platform
 import sys
 from argparse import SUPPRESS, ArgumentParser, Namespace, _SubParsersAction
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -338,6 +339,17 @@ _LayoutT = TypeVar("_LayoutT")
 _ProductT = TypeVar(
     "_ProductT", PosixLocalWheelProductSessionOwner, WindowsLocalWheelProductSessionOwner
 )
+_ProductContraT = TypeVar(
+    "_ProductContraT", PosixLocalWheelProductSessionOwner,
+    WindowsLocalWheelProductSessionOwner, contravariant=True,
+)
+
+
+class _WorkerQuery(Protocol[_ProductContraT]):
+    def __call__(
+        self, *, product: _ProductContraT, workspace: Path, plugin_id: str,
+        session_file: Path, symbol: str,
+    ) -> Coroutine[object, object, str]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -481,6 +493,36 @@ class NativeWorkerCandidateOperator:
             failure_reason=partial(package_operator_error_code, fallback=self.failure_code),
             compact=self.compact,
         )
+
+    def bind_product_actions(
+        self,
+        *,
+        opt_in_owner: Callable[[_ProductT], _OptInAuthority],
+        recover: Callable[[_ProductT, Namespace], dict[str, object] | None],
+        release: Callable[[_ProductT, Namespace], dict[str, object]],
+        query: _WorkerQuery[_ProductT] | None = None,
+    ) -> Callable[[_ProductT, Namespace], dict[str, object]]:
+        """Dispatch candidate, Session query, recovery and release under the Product lease."""
+
+        def execute(product: _ProductT, args: Namespace) -> dict[str, object]:
+            result = self.execute_candidate_action(
+                product, args, opt_in_owner=partial(opt_in_owner, product)
+            )
+            if result is not None:
+                return result
+            if query is not None and args.action == "query":
+                answer = asyncio.run(query(
+                    product=product,
+                    workspace=product.workspace,
+                    plugin_id=args.plugin_id,
+                    session_file=Path(args.session_file).expanduser(),
+                    symbol=args.symbol,
+                ))
+                return {"workerQuery": {"text": answer}}
+            result = recover(product, args)
+            return release(product, args) if result is None else result
+
+        return execute
 
     def execute_candidate_action(
         self,

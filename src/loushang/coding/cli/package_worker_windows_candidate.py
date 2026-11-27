@@ -105,19 +105,9 @@ _RECOVERY_OPERATOR = partial(
 )
 
 
-def _execute(
+def _release(
     product: WindowsLocalWheelProductSessionOwner, args: argparse.Namespace
 ) -> dict[str, object]:
-    candidate_result = _CANDIDATE_OPERATOR.execute_candidate_action(
-        product,
-        args,
-        opt_in_owner=lambda: CodingWindowsWorkerProductOptInOwner(product),
-    )
-    if candidate_result is not None:
-        return candidate_result
-    recovery_result = _RECOVERY_OPERATOR(product, args)
-    if recovery_result is not None:
-        return recovery_result
     return execute_windows_worker_release_action(
         args,
         _RELEASE_INPUT,
@@ -129,6 +119,13 @@ def _execute(
             product, loushang_wheel=body, review_id=review_id
         ),
     )
+
+
+_execute = _CANDIDATE_OPERATOR.bind_product_actions(
+    opt_in_owner=lambda product: CodingWindowsWorkerProductOptInOwner(product),
+    recover=_RECOVERY_OPERATOR,
+    release=_release,
+)
 
 
 if __name__ == "__main__":

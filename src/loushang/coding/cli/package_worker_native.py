@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import argparse
-import asyncio
 from collections.abc import Sequence
-from pathlib import Path
+from functools import partial
 
 from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
@@ -113,38 +112,25 @@ def _read_candidate_status_document(
     )
 
 
-def _execute(
-    product: PosixLocalWheelProductSessionOwner,
-    args: argparse.Namespace,
+def _release(
+    product: PosixLocalWheelProductSessionOwner, args: argparse.Namespace
 ) -> dict[str, object]:
-    candidate_result = _CANDIDATE_OPERATOR.execute_candidate_action(
-        product, args, opt_in_owner=lambda: CodingWorkerProductOptInOwner(product)
-    )
-    if candidate_result is not None:
-        return candidate_result
-    if args.action == "query":
-        answer = asyncio.run(
-            query_coding_product_worker(
-                product=product,
-                workspace=product.workspace,
-                plugin_id=args.plugin_id,
-                session_file=Path(args.session_file).expanduser(),
-                symbol=args.symbol,
-            )
-        )
-        return {"workerQuery": {"text": answer}}
-    recovered = execute_posix_worker_recovery_action(
-        product,
-        args,
-        gated_recovery=_GATED_RECOVERY,
-        recovery_bindings=_recovery_bindings,
-    )
-    if recovered is not None:
-        return recovered
     return execute_linux_worker_release_action(
         product, args, _RELEASE_INPUT, _product_native_release_custody(),
         CodingWorkerNativeApprovalJournal(product), label=_CANDIDATE_OPERATOR.label,
     )
+
+
+_execute = _CANDIDATE_OPERATOR.bind_product_actions(
+    opt_in_owner=lambda product: CodingWorkerProductOptInOwner(product),
+    recover=partial(
+        execute_posix_worker_recovery_action,
+        gated_recovery=_GATED_RECOVERY,
+        recovery_bindings=_recovery_bindings,
+    ),
+    release=_release,
+    query=query_coding_product_worker,
+)
 
 
 if __name__ == "__main__":

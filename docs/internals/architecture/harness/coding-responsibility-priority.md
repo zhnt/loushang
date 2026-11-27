@@ -1826,6 +1826,14 @@ Package 兼容库存的 188 个 Python 文件中，182 个在历史模块名注�
 
 最终源码通过 44 项 Linux Arch 测试。四个旧模块与父提交的公开成员、星号导入和 pickle 全局名查找一致，mypy 从原路径解析到 Harness 的类型定义。Ruff、包级依赖事实和文档检查通过。
 
+### 双平台 Worker 操作命令分发
+
+Harness 现有 `NativeWorkerCandidateOperator` 统一分发 Linux 和 Windows 两条 Worker 命令路线。它在原 Product 租约内先处理候选操作，再进入各平台已有的恢复和发布 owner。Linux 的显式 Session 查询保持在候选操作与恢复之间，Linux 只读候选状态和两平台的惰性捕获继续在写入租约外处理。Coding 绑定具体批准 owner、查询与原生发布政策。
+
+相对 `29d84394f`，Coding 减少 17 行至 65,483 行，全部位于 CLI。Package 17,211 行。Harness 增加 42 行至 412,652 行，包含共享分发、Session 查询调用与类型合同。Hosting 14,577 行，其他生产 Python 163,451 行。系统生产 Python 增加 25 行至 656,163 行。测试源码持平。距 Coding 20,000 行上限还有 45,483 行。
+
+Linux 环境下通过 106 项既有定向回归，包含 Linux CLI 跨进程载荷修复与重试，以及两平台候选更新的历史回执对照。另有 40 组父提交对照一致，覆盖候选、查询、恢复和发布的分发、返回及异常顺序。原生 Windows 用例跳过，Linux 宿主运行时专项按原选择器排除。Ruff、定向 mypy、包级依赖事实与文档检查通过。职责复核采用本地架构方法 `0f9bd3f`。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
