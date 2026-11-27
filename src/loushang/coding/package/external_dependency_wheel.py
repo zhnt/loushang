@@ -6,13 +6,15 @@ admission, Resource consumption, or executable authority.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from functools import partial
 
 from loushang.harness.package_product._local_source_catalog import (
     _DependencyWheelBindingMethods,
     _DependencyWheelSourceCatalog,
     verify_dependency_wheel_source,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
     PackageInspectionBudgetV1,
@@ -45,19 +47,8 @@ _verify_wheel_body = partial(
 )
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingExternalDependencyWheelBindingV1(_DependencyWheelBindingMethods):
-    record_revision: int
-    store_id: str
-    namespace_id: str
-    scope_id: str
-    original_source: str
-    wheel_filename: str
-    project_name: str
-    version: str
-    artifact_digest: str
-    record_id: str
-
     _binding_label = "Dependency Wheel"
     _dependency_directory = _DIRECTORY
     _max_wheel_filename = _MAX_WHEEL_FILENAME
@@ -71,7 +62,7 @@ class CodingExternalDependencyWheelCatalog(
     _label = "Dependency Wheel"
     _path_label = "Dependency Wheel"
     _error_factory = CodingExternalDependencyWheelError
-    _codec = CodingExternalDependencyWheelBindingV1._bind_record_codec()
+    _codec = CodingExternalDependencyWheelBindingV1._record_codec()
     _create_binding = staticmethod(CodingExternalDependencyWheelBindingV1.create)
 
     _source_label = "Dependency Wheel"

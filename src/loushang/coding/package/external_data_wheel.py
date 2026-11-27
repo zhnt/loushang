@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 
 from loushang.harness.package_product._local_source_catalog import (
     _DataWheelBindingMethods,
     _DataWheelSourceCatalog,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 
 _WHEEL_NAME = re.compile(
@@ -21,19 +23,8 @@ class CodingExternalDataWheelError(RuntimeError):
     """External data Wheel Source was not safely admitted."""
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingExternalDataWheelBindingV1(_DataWheelBindingMethods):
-    record_revision: int
-    store_id: str
-    namespace_id: str
-    scope_id: str
-    original_source: str
-    wheel_filename: str
-    plugin_id: str
-    version: str
-    artifact_digest: str
-    record_id: str
-
     _binding_label = "External data Wheel"
 
     _wheel_name = _WHEEL_NAME
@@ -49,7 +40,7 @@ class CodingExternalDataWheelCatalog(
     _label = "External data Wheel"
     _path_label = "External data Wheel"
     _error_factory = CodingExternalDataWheelError
-    _codec = CodingExternalDataWheelBindingV1._bind_record_codec()
+    _codec = CodingExternalDataWheelBindingV1._record_codec()
     _create_binding = staticmethod(CodingExternalDataWheelBindingV1.create)
     _read_only_capture_error = "Read-only Source catalog cannot capture"
     _product_id = "coding"

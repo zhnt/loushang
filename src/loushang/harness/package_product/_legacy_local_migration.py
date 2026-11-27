@@ -109,6 +109,7 @@ from ._legacy_inventory import (
     _BindingHead,
     _LegacyReviewSource,
     legacy_record_digest,
+    legacy_review_scalar_schema,
 )
 from ._legacy_local_review import LegacyLocalReviewRecord, LegacyLocalReviews, _LayoutT
 from ._legacy_runtime import (
@@ -1076,6 +1077,11 @@ class LegacyLocalBindingRecord:
             and self._wheel_names_match()
             and self.policy_revision == review.policy_revision
         )
+
+
+LegacyLocalBindingRecord._binding_schema = legacy_review_scalar_schema(
+    LegacyLocalBindingRecord, "resource_kind"
+)
 
 
 def verify_accepted_legacy_wheel(

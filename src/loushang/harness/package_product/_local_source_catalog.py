@@ -267,16 +267,15 @@ class _WheelSourceBindingMethods:
         return FunctionalJournalRecordCodec(encoder=cls.to_dict, decoder=cls.from_dict)
 
     @classmethod
-    def _bind_record_codec(cls, *overrides: RecordField) -> FunctionalJournalRecordCodec[Self]:
-        """Bind the nominal Wire record and its Journal codec together."""
+    def _bind_record_schema(cls, *overrides: RecordField) -> None:
         cls._binding_schema = RecordSchema.for_dataclass(cls, lambda value: value, *overrides)
-        return cls._record_codec()
 
     def _require_binding_identity(self) -> None:
         if self.record_id != wheel_source_binding_digest(self.to_dict()):
             raise ValueError(f"{self._binding_label} binding identity changed")
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _ExternalWheelBindingMethods(_WheelSourceBindingMethods):
     """Seal captured Wheel Source metadata before constructing its nominal receipt."""
 
@@ -287,7 +286,6 @@ class _ExternalWheelBindingMethods(_WheelSourceBindingMethods):
     scope_id: str
     original_source: str
     wheel_filename: str
-    artifact_digest: str
 
     @classmethod
     def _wheel_identity_fields(cls, wheel_filename: str) -> dict[str, str]:
@@ -317,12 +315,15 @@ class _ExternalWheelBindingMethods(_WheelSourceBindingMethods):
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _DataWheelBindingMethods(_ExternalWheelBindingMethods):
     """Use the controlled Plugin filename as the original binding identity."""
 
     __slots__ = ()
     plugin_id: str
     version: str
+    artifact_digest: str
+    record_id: str
     _wheel_name: ClassVar[re.Pattern[str]]
     _max_wheel_filename: ClassVar[int]
     _data_trust_class: ClassVar[str]
@@ -351,6 +352,9 @@ class _DataWheelBindingMethods(_ExternalWheelBindingMethods):
         )
 
 
+_DataWheelBindingMethods._bind_record_schema()
+
+
 @dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WorkerWheelBindingMethods(_WheelSourceBindingMethods):
     """Validate and seal an inert Worker Wheel Source and its exact admission."""
@@ -366,6 +370,7 @@ class _WorkerWheelBindingMethods(_WheelSourceBindingMethods):
     version: str
     artifact_digest: str
     admission: PackageProductLocalWorkerAdmissionV1
+    record_id: str
 
     _binding_label = "External Worker Wheel"
     _sort_binding_fields = True
@@ -423,16 +428,6 @@ class _WorkerWheelBindingMethods(_WheelSourceBindingMethods):
             admission=admission,
         )
 
-    @classmethod
-    def _bind_worker_record_codec(cls) -> FunctionalJournalRecordCodec[Self]:
-        return cls._bind_record_codec(
-            RecordField(
-                "admission",
-                decoder=PackageProductLocalWorkerAdmissionV1._from_record_payload,
-                encoder=PackageProductLocalWorkerAdmissionV1._to_record_payload,
-            ),
-        )
-
     def policy_binding(self, source_root: Path) -> PackageProductLocalWheelBindingV1:
         return project_plugin_wheel_binding(
             self,
@@ -440,6 +435,15 @@ class _WorkerWheelBindingMethods(_WheelSourceBindingMethods):
             trust_class="local-worker-candidate",
             admission=self.admission,
         )
+
+
+_WorkerWheelBindingMethods._bind_record_schema(
+    RecordField(
+        "admission",
+        decoder=PackageProductLocalWorkerAdmissionV1._from_record_payload,
+        encoder=PackageProductLocalWorkerAdmissionV1._to_record_payload,
+    ),
+)
 
 
 def plugin_wheel_identity_fields(
@@ -1058,12 +1062,15 @@ class _DependencySourceRecord(_SourceRecord, Protocol):
     ) -> PackageProductLocalWheelDependencyV1: ...
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _DependencyWheelBindingMethods(_ExternalWheelBindingMethods):
     """Prove that a controlled dependency retains its exact project/version."""
 
     __slots__ = ()
     project_name: str
     version: str
+    artifact_digest: str
+    record_id: str
     _dependency_directory: ClassVar[str]
     _max_wheel_filename: ClassVar[int]
 
@@ -1103,6 +1110,9 @@ class _DependencyWheelBindingMethods(_ExternalWheelBindingMethods):
             version=self.version,
             artifact_digest=self.artifact_digest,
         )
+
+
+_DependencyWheelBindingMethods._bind_record_schema()
 
 
 DependencyRecordT = TypeVar("DependencyRecordT", bound=_DependencySourceRecord)

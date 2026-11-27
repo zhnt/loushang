@@ -43,8 +43,6 @@ class CodingExternalWorkerWheelError(RuntimeError):
 
 @compatibility_record
 class CodingExternalWorkerWheelBindingV1(_WorkerWheelBindingMethods):
-    record_id: str
-
     _wheel_name = _WHEEL_NAME
     _max_wheel_filename = _MAX_WHEEL_FILENAME
 
@@ -70,7 +68,7 @@ class CodingExternalWorkerWheelCatalog(
 
     _label = "External Worker"
     _path_label = "External Worker Wheel"
-    _codec = CodingExternalWorkerWheelBindingV1._bind_worker_record_codec()
+    _codec = CodingExternalWorkerWheelBindingV1._record_codec()
     _product_journal_name = "external-worker-wheel-bindings.jsonl"
     _source_label = "External Worker Wheel"
     _read_errors = (

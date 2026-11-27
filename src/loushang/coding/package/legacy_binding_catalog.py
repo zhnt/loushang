@@ -5,9 +5,6 @@ from __future__ import annotations
 from typing import Literal
 
 from loushang.foundation.json import _unique_json_object_hook
-from loushang.harness.package_product._legacy_inventory import (
-    legacy_review_scalar_schema,
-)
 from loushang.harness.package_product._legacy_local_migration import (
     LegacyLocalBindingRecord,
 )
@@ -44,11 +41,6 @@ class CodingLegacyLocalBindingV1(LegacyLocalBindingRecord):
     _trust_class_for = staticmethod(trust_class_for_legacy_data_resource)
     _invalid_record = "Invalid Coding legacy binding record"
     _invalid_code = "coding_legacy_binding_invalid"
-
-
-CodingLegacyLocalBindingV1._binding_schema = legacy_review_scalar_schema(
-    CodingLegacyLocalBindingV1, "resource_kind"
-)
 
 
 class CodingLegacyLocalBindingCatalog(
