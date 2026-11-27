@@ -5,7 +5,6 @@ from __future__ import annotations
 import time as time
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from types import TracebackType
 
@@ -45,7 +44,7 @@ from loushang.harness.package_product._application_runtime import (
     open_fenced_product_manifest_reader,
 )
 from loushang.harness.package_product._worker_history_access import (
-    bind_product_worker_opt_in_journal,
+    read_posix_product_worker_opt_in_decision,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     _LocalWheelSelectedManifestReader,
@@ -62,12 +61,7 @@ from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
 from loushang.harness.resource_catalog.bootstrap_projection import (
-    ResourceCatalogBootstrapResult,
-    _InstalledResourceCompilation,
     preview_fenced_product_resources,
-)
-from loushang.harness.resource_catalog.product_snapshot_source import (
-    ProductSelectedResourceInput,
 )
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -88,6 +82,7 @@ CodingCurrentDataResourcePreviewV1 = PluginCurrentCompositionPreviewV1
 
 _RESOURCE_PREVIEW_MAX_FILES = 64
 _RESOURCE_PREVIEW_MAX_BYTES = 1024 * 1024
+_RESOURCE_PREVIEW_SESSION_ID = "plugin-preview-current"
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,16 +133,10 @@ class CodingFencedProductReadOnlyPreviewOwner:
     ) -> CodingWorkerOptInDecisionV1 | None:
         """Read one existing Worker decision without conferring selection or use."""
 
-        self.epoch_runtime.assert_current()
-        decision = bind_product_worker_opt_in_journal(
-            CodingWorkerOptInJournal,
-            self.epoch_runtime.control_root / "product-state",
-            scope_id=self.policy.project_scope_id,
-            gc_gate=self.gc_gate,
-            store_id=self.epoch_runtime.registry.store_id,
-        ).current_read_only(plugin_id)
-        self.epoch_runtime.assert_current()
-        return decision
+        return read_posix_product_worker_opt_in_decision(
+            self.epoch_runtime, plugin_id, journal=CodingWorkerOptInJournal,
+            policy=self.policy, gc_gate=self.gc_gate,
+        )
 
     def preview_current_data_resources(
         self,
@@ -158,57 +147,17 @@ class CodingFencedProductReadOnlyPreviewOwner:
     ) -> CodingCurrentDataResourcePreviewV1:
         """Compile installed data under Product policy without live activation."""
 
-        self.epoch_runtime.assert_current()
-        if (
-            not isinstance(workspace, Path)
-            or not workspace.is_absolute()
-            or workspace != workspace.resolve(strict=True)
-            or self.policy.project_scope_id != _workspace_scope_id(workspace)
-        ):
-            raise ValueError("Coding Product preview workspace scope changed")
-        composition_set = resolve_coding_composition_set(composition_set_id)
-        if disabled_skills is not None and any(
-            not isinstance(item, str) or not item for item in disabled_skills
-        ):
-            raise ValueError("Coding Product preview disabled Skills are invalid")
-
-        def prepare_catalog(
-            compiled: _InstalledResourceCompilation | None, evaluated_at: int
-        ) -> tuple[
-            ResourceCatalogBootstrapResult, tuple[ProductSelectedResourceInput, ...]
-        ]:
-            loader = CodingResourceLoader(workspace_root=workspace)
-            receipt = loader.prepare_catalog_input_receipt(workspace)
-            inputs = compiled.product_resource_inputs() if compiled is not None else ()
-            _, result = prepare_coding_catalog_projection(
-                receipt,
-                product_id=self.policy.product_id,
-                session_id="plugin-preview-current",
-                cwd=workspace,
-                product_composition=compiled.product_composition
-                if compiled is not None
-                else None,
-                product_snapshot_resources=inputs if compiled is not None else None,
-                admission_now=evaluated_at,
-                disabled_skills=disabled_skills or (),
-                source_policy=(
-                    CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY
-                    if compiled is None
-                    else CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
-                ),
-            )
-            return result, inputs
-
         return preview_fenced_product_resources(
             self.epoch_runtime,
             self.policy,
             self.selected_manifests,
+            workspace=workspace,
+            workspace_scope=_workspace_scope_id,
+            product_label="Coding",
             base_plugin_id="coding.base",
-            composition_set_id=composition_set.set_id,
-            requested_plugin_ids=tuple(
-                item.plugin_id for item in composition_set.plugin_requests
-            ),
-            disabled_skills_known=disabled_skills is not None,
+            composition_set_id=composition_set_id,
+            resolve_composition=resolve_coding_composition_set,
+            disabled_skills=disabled_skills,
             executable_trust_classes=frozenset(
                 {"host-equivalent-local", "legacy-local-reacquired"}
             ),
@@ -216,22 +165,30 @@ class CodingFencedProductReadOnlyPreviewOwner:
             max_total_bytes=_RESOURCE_PREVIEW_MAX_BYTES,
             evaluation_clock=time.time,
             observe_clock=time.time_ns,
-            compile_base=lambda base, evaluated_at: (
+            compile_base=lambda composition_set, base, evaluated_at: (
                 compile_coding_base_product_selection(
                     base,
                     composition_set,
                     installation_key=base.snapshot.installation_key,
-                    session_id="plugin-preview-current",
+                    session_id=_RESOURCE_PREVIEW_SESSION_ID,
                     host_environment=LocalHostEnvironmentProbe().detect(),
                     evaluated_at=evaluated_at,
                 )
             ),
-            compile_data=partial(
-                compile_coding_selected_data_resources,
+            compile_data=lambda composition_set, base, selected, evaluated_at: compile_coding_selected_data_resources(
+                base, selected, evaluated_at,
                 composition_set=composition_set,
-                session_id="plugin-preview-current",
+                session_id=_RESOURCE_PREVIEW_SESSION_ID,
             ),
-            prepare_catalog=prepare_catalog,
+            catalog_receipt=lambda root: CodingResourceLoader(
+                workspace_root=root
+            ).prepare_catalog_input_receipt(root),
+            prepare_catalog=prepare_coding_catalog_projection,
+            preview_session_id=_RESOURCE_PREVIEW_SESSION_ID,
+            base_disabled_source_policy=(
+                CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY
+            ),
+            standard_source_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
             base_missing=lambda: CodingBasePluginAssemblyError(
                 "Coding Product base Plugin is not installed",
                 code="product_requested_base_not_installed",

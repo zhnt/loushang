@@ -8,12 +8,16 @@ from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TypeVar
+from typing import Protocol, TypeVar
 
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
+from loushang.harness.resources.packages.product_epoch_guard import (
+    PackageProductPosixFencedRuntimeOwner,
+)
 from loushang.harness.resources.packages.product_local_wheel_policy import (
+    PackageProductLocalWheelPolicy,
     has_worker_candidate_binding,
 )
 
@@ -24,6 +28,12 @@ from .product_local_wheel_runtime import (
 
 WORKER_OPT_IN_JOURNAL_NAME = "worker-opt-in.jsonl"
 _JournalT = TypeVar("_JournalT")
+_DecisionT = TypeVar("_DecisionT")
+_DecisionCo = TypeVar("_DecisionCo", covariant=True)
+
+
+class _ReadOnlyOptIn(Protocol[_DecisionCo]):
+    def current_read_only(self, plugin_id: str) -> _DecisionCo | None: ...
 
 
 def bind_product_worker_opt_in_journal(
@@ -53,6 +63,24 @@ def bind_posix_product_worker_opt_in_journal(
         gc_gate=product.gc_gate,
         store_id=product.epoch_runtime.registry.store_id,
     )
+
+
+def read_posix_product_worker_opt_in_decision(
+    epoch: PackageProductPosixFencedRuntimeOwner,
+    plugin_id: str,
+    *,
+    journal: Callable[..., _ReadOnlyOptIn[_DecisionT]],
+    policy: PackageProductLocalWheelPolicy,
+    gc_gate: PluginPackageGcReservationJournal,
+) -> _DecisionT | None:
+    """Read and recheck an existing opt-in without obtaining write authority."""
+    epoch.assert_current()
+    decision = bind_product_worker_opt_in_journal(
+        journal, epoch.control_root / "product-state",
+        scope_id=policy.project_scope_id, gc_gate=gc_gate, store_id=epoch.registry.store_id,
+    ).current_read_only(plugin_id)
+    epoch.assert_current()
+    return decision
 
 
 def bind_posix_product_worker_activation_journal(

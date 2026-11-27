@@ -68,6 +68,9 @@ if TYPE_CHECKING:
         PackageProductSelectedPluginManifestV1,
         _LocalWheelSelectedManifestReader,
     )
+    from loushang.harness.resources._catalog_input_receipt import (
+        ResourceCatalogInputReceipt,
+    )
     from loushang.harness.resources.packages.product_epoch_guard import (
         PackageProductPosixFencedRuntimeOwner,
     )
@@ -107,35 +110,70 @@ class _InstalledBaseCompilation(_InstalledResourceCompilation, Protocol):
 _InstalledBaseT = TypeVar("_InstalledBaseT", bound=_InstalledBaseCompilation)
 
 
+class _PreviewPluginRequest(Protocol):
+    @property
+    def plugin_id(self) -> str: ...
+
+
+class _PreviewCompositionSet(Protocol):
+    @property
+    def set_id(self) -> str: ...
+    @property
+    def plugin_requests(self) -> Sequence[_PreviewPluginRequest]: ...
+
+
+_PreviewCompositionT = TypeVar("_PreviewCompositionT", bound=_PreviewCompositionSet)
+
+
 def preview_fenced_product_resources(
     epoch: PackageProductPosixFencedRuntimeOwner,
     policy: PackageProductLocalWheelPolicy,
     manifests: _LocalWheelSelectedManifestReader,
     *,
+    workspace: Path,
+    workspace_scope: Callable[[Path], str],
+    product_label: str,
     base_plugin_id: str,
     composition_set_id: str,
-    requested_plugin_ids: tuple[str, ...],
-    disabled_skills_known: bool,
+    resolve_composition: Callable[[str], _PreviewCompositionT],
+    disabled_skills: tuple[str, ...] | None,
     executable_trust_classes: frozenset[str],
     max_files: int,
     max_total_bytes: int,
     evaluation_clock: Callable[[], float],
     observe_clock: Callable[[], int],
     compile_base: Callable[
-        [PackageProductSelectedPluginManifestV1, int], _InstalledBaseT
+        [_PreviewCompositionT, PackageProductSelectedPluginManifestV1, int],
+        _InstalledBaseT,
     ],
     compile_data: Callable[
-        [_InstalledBaseT | None, tuple[PackageProductSelectedPluginManifestV1, ...], int],
+        [_PreviewCompositionT, _InstalledBaseT | None, tuple[PackageProductSelectedPluginManifestV1, ...], int],
         tuple[_InstalledBaseT | None, _InstalledResourceCompilation | None],
     ],
-    prepare_catalog: Callable[
-        [_InstalledResourceCompilation | None, int],
-        tuple[ResourceCatalogBootstrapResult, tuple[ProductSelectedResourceInput, ...]],
-    ],
+    catalog_receipt: Callable[[Path], ResourceCatalogInputReceipt],
+    prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
+    preview_session_id: str,
+    base_disabled_source_policy: object,
+    standard_source_policy: object,
     base_missing: Callable[[], Exception],
     composition_errors: tuple[type[Exception], ...],
 ) -> PluginCurrentCompositionPreviewV1:
     """Project exact installed Resources using the caller's read-only Product authority."""
+    epoch.assert_current()
+    if (
+        not isinstance(workspace, Path)
+        or not workspace.is_absolute()
+        or workspace != workspace.resolve(strict=True)
+        or policy.project_scope_id != workspace_scope(workspace)
+    ):
+        raise ValueError(f"{product_label} Product preview workspace scope changed")
+    composition = resolve_composition(composition_set_id)
+    if disabled_skills is not None and any(
+        not isinstance(item, str) or not item for item in disabled_skills
+    ):
+        raise ValueError(f"{product_label} Product preview disabled Skills are invalid")
+    selected_set_id = composition.set_id
+    requested_plugin_ids = tuple(item.plugin_id for item in composition.plugin_requests)
     desired = manifests.root_reader.desired_state
     before, _ = desired.capture_read_only()
     base_key = PluginInstallationKeyV1.workspace(
@@ -181,7 +219,7 @@ def preview_fenced_product_resources(
             executable_trust_classes=executable_trust_classes,
             excluded_plugin_id=base_plugin_id,
         )
-        if disabled_skills_known:
+        if disabled_skills is not None:
             gaps.discard("disabled_skill_settings")
         if blocker is not None:
             gaps.add("resource_catalog_not_reached")
@@ -200,7 +238,7 @@ def preview_fenced_product_resources(
         return PluginCurrentCompositionPreviewV1(
             product_id=policy.product_id,
             scope_id=policy.project_scope_id,
-            composition_set_id=composition_set_id,
+            composition_set_id=selected_set_id,
             observed_at_unix_ns=observe_clock(),
             desired_inventory_revision=before.inventory_revision,
             product_policy_revision=policy.policy_revision,
@@ -248,15 +286,15 @@ def preview_fenced_product_resources(
         if base_state == "installed_disabled":
             if external_ids:
                 plugin_ids = external_ids
-                _, compiled = compile_data(None, capture(external_ids), evaluated_at)
+                _, compiled = compile_data(composition, None, capture(external_ids), evaluated_at)
         else:
             (base,) = capture((base_plugin_id,))
-            compiled_base = compile_base(base, evaluated_at)
+            compiled_base = compile_base(composition, base, evaluated_at)
             plugin_ids = compiled_base.plan.selected_plugin_ids
             if external_ids:
                 plugin_ids = tuple(sorted((*plugin_ids, *external_ids)))
                 extended, _ = compile_data(
-                    compiled_base, capture(external_ids), evaluated_at
+                    composition, compiled_base, capture(external_ids), evaluated_at
                 )
                 assert extended is not None
                 compiled_base = extended
@@ -264,7 +302,19 @@ def preview_fenced_product_resources(
             compiled = compiled_base
     except composition_errors as error:
         return project(blocker=cast(_PreviewCompositionFailure, error))
-    projection, inputs = prepare_catalog(compiled, evaluated_at)
+    receipt = catalog_receipt(workspace)
+    inputs = compiled.product_resource_inputs() if compiled is not None else ()
+    _, projection = prepare_catalog(
+        receipt,
+        product_id=policy.product_id,
+        session_id=preview_session_id,
+        cwd=workspace,
+        product_composition=compiled.product_composition if compiled is not None else None,
+        product_snapshot_resources=inputs if compiled is not None else None,
+        admission_now=evaluated_at,
+        disabled_skills=disabled_skills or (),
+        source_policy=base_disabled_source_policy if compiled is None else standard_source_policy,
+    )
     return project(projection.bundle, projection.catalog, inputs, compiled)
 
 
