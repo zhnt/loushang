@@ -141,8 +141,10 @@ from ._worker_windows_attempt import (
     is_attempt_id,
     is_windows_product,
     read_windows_product_worker_attempts,
+    require_windows_worker_retirement_entry,
     require_windows_worker_retirement_root,
     settle_windows_product_worker_native_cleanup,
+    windows_product_worker_offline_read,
     windows_product_worker_offline_write,
 )
 
@@ -810,14 +812,11 @@ class WindowsProductWorkerStageReviews(Generic[_FullReviewT]):
             product, self.histories.product_id, os.name
         ) or not is_attempt_id(attempt_id):
             raise OSError(f"Windows Worker {role} review requires a Product owner")
-        with (
-            windows_fenced_runtime_quiescence(
-                product.epoch_runtime,
-                active_message=error_prefix + "_runtime_active",
-                active_error=error_type,
-            ) as (_, quiescence),
-            product.gc_gate.read_guard(),
-        ):
+        with windows_product_worker_offline_read(
+            product,
+            active_message=error_prefix + "_runtime_active",
+            active_error=error_type,
+        ) as quiescence:
             return review(
                 product,
                 attempt_id=attempt_id,
@@ -1734,12 +1733,9 @@ class WindowsProductWorkerCrashRecovery:
     ) -> _WindowsCrashStageReviewMethods:
         if self._product_invalid(product) or not is_attempt_id(attempt_id):
             raise ValueError("Windows Worker crash stage requires exact Product")
-        with (
-            windows_fenced_runtime_quiescence(
-                product.epoch_runtime, active_message="Windows Worker crash stage has active leases"
-            ) as (_, quiescence),
-            product.gc_gate.read_guard(),
-        ):
+        with windows_product_worker_offline_read(
+            product, active_message="Windows Worker crash stage has active leases"
+        ) as quiescence:
             return self.stage_retirement.review_stage(
                 product, attempt_id=attempt_id, quiescence=quiescence
             )
@@ -1850,10 +1846,18 @@ def settle_windows_product_worker_reserved_no_effect(
     product: WindowsLocalWheelProductSessionOwner,
     *,
     expected_review: _WindowsReservedStageReviewMethods,
+    review_type: type[_WindowsReservedStageReviewMethods],
     reviews: WindowsProductWorkerStageReviews[_WindowsCompleteStageReviewMethods],
     error_type: type[RuntimeError],
     error_prefix: str,
 ) -> None:
+    require_windows_worker_retirement_entry(
+        product,
+        expected_review,
+        product_id=reviews.histories.product_id,
+        review_type=review_type,
+        message="Windows Worker reserved settlement requires a Product review",
+    )
     history_error = error_prefix + "_history_changed"
     with windows_product_worker_offline_write(
         product,
@@ -1865,7 +1869,7 @@ def settle_windows_product_worker_reserved_no_effect(
             attempt_id=expected_review.attempt_id,
             lease_owner_revision=quiescence.owner_revision,
             settled=False,
-            record_type=type(expected_review),
+            record_type=review_type,
         )
         if current_review != expected_review:
             raise error_type(error_prefix + "_review_stale")
@@ -1879,13 +1883,7 @@ def settle_windows_product_worker_reserved_no_effect(
             attempts = inspect_windows_worker_provisioning_attempts(
                 product.state_root, directory_fd=root
             )
-            matches = tuple(
-                (
-                    item
-                    for item in attempts
-                    if item.attempt_id == expected_review.attempt_id
-                )
-            )
+            matches = native_attempts_for(attempts, expected_review.attempt_id)
             if (
                 len(matches) != 1
                 or matches[0].phase != "reserved"

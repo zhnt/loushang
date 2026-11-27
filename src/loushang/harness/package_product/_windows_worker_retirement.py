@@ -7,7 +7,6 @@ custody through replay, proof, exact member deletion and receipt publication.
 
 from __future__ import annotations
 
-import os
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -68,34 +67,12 @@ from ._worker_windows_attempt import (
     WindowsWorkerRetirementRecords,
     _IntentRecord,
     inspect_windows_product_worker_retirement_ids,
-    is_windows_product,
     list_windows_worker_state_root_names,
+    require_windows_worker_retirement_entry,
     require_windows_worker_retirement_root,
     windows_product_worker_offline_write,
 )
 from .product_local_wheel_runtime import WindowsLocalWheelProductSessionOwner
-
-
-def _require_retirement_entry(
-    product: WindowsLocalWheelProductSessionOwner,
-    review: object,
-    *,
-    product_id: str | None,
-    review_type: type[object],
-    message: str,
-    required_native_revision: int | None = None,
-) -> None:
-    if product_id is not None and (
-        not is_windows_product(product, product_id, os.name)
-        or type(review) is not review_type
-        or (
-            required_native_revision is not None
-            and cast(_WindowsReservedStageReviewMethods, review).native_revision
-            != required_native_revision
-        )
-    ):
-        raise OSError(message)
-
 
 _ReviewT = TypeVar("_ReviewT", bound=_WindowsCompleteStageReviewMethods)
 _PartialT = TypeVar("_PartialT", bound=_WindowsPartialStageReviewMethods)
@@ -362,7 +339,7 @@ class WindowsProductWorkerCompleteStageRetirement(
         expected_review: _ReviewT,
     ) -> _ReceiptT:
         "Retire only the reviewed stage while Package runtime remains offline."
-        _require_retirement_entry(
+        require_windows_worker_retirement_entry(
             product,
             expected_review,
             product_id=self.entry_product_id,
@@ -577,7 +554,15 @@ class _NoEffectStageRetirement(Generic[_NoEffectT, _ReceiptT], ABC):
     def read_start(
         self, product: WindowsLocalWheelProductSessionOwner, attempt_id: str
     ) -> _NoEffectT | None:
-        return self.records.read_start(product, attempt_id)
+        review = self.records.read_start(product, attempt_id)
+        if (
+            review is not None
+            and self.required_native_revision is not None
+            and cast(_WindowsReservedStageReviewMethods, review).native_revision
+            != self.required_native_revision
+        ):
+            raise self.records.error_type(self.error_prefix + "_start_invalid")
+        return review
 
     def other_artifact(
         self, product: WindowsLocalWheelProductSessionOwner, attempt_id: str
@@ -620,7 +605,7 @@ class _NoEffectStageRetirement(Generic[_NoEffectT, _ReceiptT], ABC):
         expected_review: _NoEffectT,
     ) -> _ReceiptT:
         """Replay exact retirement under the offline lease and GC guard."""
-        _require_retirement_entry(
+        require_windows_worker_retirement_entry(
             product,
             expected_review,
             product_id=self.entry_product_id,
@@ -884,14 +869,6 @@ class WindowsProductWorkerUnlaunchedStageRetirement(
             _require_empty_stage_delete_intent(
                 self.records, product, stage, review.attempt_id, receipt, self.error_prefix
             )
-
-    def read_start(
-        self, product: WindowsLocalWheelProductSessionOwner, attempt_id: str
-    ) -> _ReservedT | None:
-        review = self.records.read_start(product, attempt_id)
-        if review is not None and review.native_revision != 2:
-            raise self.records.error_type(self.error_prefix + "_start_invalid")
-        return review
 
 
 @dataclass(frozen=True, slots=True)

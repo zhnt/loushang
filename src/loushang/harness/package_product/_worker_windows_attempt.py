@@ -1473,6 +1473,41 @@ def settle_windows_product_worker_native_cleanup(
             os.close(stage)
 
 
+def require_windows_worker_retirement_entry(
+    product: WindowsLocalWheelProductSessionOwner,
+    review: object,
+    *,
+    product_id: str | None,
+    review_type: type[object],
+    message: str,
+    required_native_revision: int | None = None,
+) -> None:
+    if product_id is not None and (
+        not is_windows_product(product, product_id, os.name)
+        or type(review) is not review_type
+        or (
+            required_native_revision is not None
+            and cast(_WindowsReservedStageReviewMethods, review).native_revision
+            != required_native_revision
+        )
+    ):
+        raise OSError(message)
+
+
+@contextmanager
+def windows_product_worker_offline_read(
+    product: WindowsLocalWheelProductSessionOwner,
+    *,
+    active_message: str,
+    active_error: type[Exception] = ValueError,
+) -> Iterator[PackageWindowsRuntimeQuiescenceV1]:
+    """Hold Package quiescence before borrowing the existing GC read guard."""
+    with windows_fenced_runtime_quiescence(
+        product.epoch_runtime, active_message=active_message, active_error=active_error
+    ) as (_, quiescence), product.gc_gate.read_guard():
+        yield quiescence
+
+
 @contextmanager
 def windows_product_worker_offline_write(
     product: WindowsLocalWheelProductSessionOwner,
