@@ -181,6 +181,7 @@ from loushang.harness.cli.plugin_listing import (
     format_plugin_records,
     list_plugin_records,
 )
+from loushang.harness.cli.plugin_management import run_standalone_plugin_management
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery,
     resolve_agent_cli_continuity_session,
@@ -217,7 +218,6 @@ from loushang.harness.tools.workspace import (
     workspace_tool_runtime_settings,
 )
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
-from loushang.harness.workspace.paths import capture_workspace_directory_identity
 from loushang.harnesstui.continuity import run_continuity_picker
 from loushang.harnesstui.conversation.agent_binding import (
     run_agent_mode,
@@ -505,65 +505,19 @@ async def run_cli(
         if args.help:
             (stdout or sys.stdout).write(help_text())
             return 0
-        try:
-            project_root = (
-                Path(cwd or args.cwd or Path.cwd()).expanduser().resolve(strict=True)
-            )
-            workspace_client = open_coding_plugin_management_read_client(
-                project_root,
-                expected_workspace_identity=capture_workspace_directory_identity(
-                    project_root, unavailable="Coding management workspace is unavailable"
-                ),
-            )
-        except (OSError, RuntimeError, ValueError) as error:
-            if isinstance(error, CodingPluginManagementReadSdkError):
-                code = error.code
-            elif args.discover_local_plugins:
-                code = "local_discovery_workspace_unavailable"
-            elif args.repair_plugin_desired_operation is not None:
-                code = "plugin_repair_workspace_unavailable"
-            elif args.explain_plugin_operation is not None:
-                code = "plugin_explanation_workspace_unavailable"
-            else:
-                code = "plugin_preview_workspace_unavailable"
-            if args.discover_local_plugins:
-                (stdout or sys.stdout).write(
-                    format_coding_local_discovery(
-                        blocked_coding_local_discovery(code),
-                        args.discover_local_plugins_format,
-                    )
-                )
-            else:
-                resolved_stderr.write(f"Error: {code}\n")
-            return 1
-        if args.repair_plugin_desired_operation is not None:
-            return _run_coding_plugin_desired_repair_cli(
-                args,
-                project_root=project_root,
-                workspace_guard=workspace_client.assert_workspace_current,
-                stdout=stdout or sys.stdout,
-                stderr=resolved_stderr,
-            )
-        if args.discover_local_plugins:
-            return _run_coding_local_discovery_cli(
-                args,
-                client=workspace_client,
-                stdout=stdout or sys.stdout,
-                stderr=resolved_stderr,
-            )
-        if args.explain_plugin_operation is not None:
-            return _run_coding_plugin_operation_explanation_cli(
-                args,
-                client=workspace_client,
-                stdout=stdout or sys.stdout,
-                stderr=resolved_stderr,
-            )
-        return _run_coding_current_preview_cli(
+        return run_standalone_plugin_management(
             args,
-            project_root=project_root,
-            workspace_guard=workspace_client.assert_workspace_current,
-            stdout=stdout or sys.stdout,
+            cwd=cwd,
+            stdout=stdout,
             stderr=resolved_stderr,
+            open_client=open_coding_plugin_management_read_client,
+            workspace_unavailable="Coding management workspace is unavailable",
+            client_error=CodingPluginManagementReadSdkError,
+            render_blocked_discovery=_render_blocked_local_discovery,
+            discover=_run_coding_local_discovery_cli,
+            explain=_run_coding_plugin_operation_explanation_cli,
+            repair=_run_coding_plugin_desired_repair_cli,
+            preview=_run_coding_current_preview_cli,
         )
     no_options: dict[str, object] = {}
     service_options = {"services": services, "build_services": build_default_services}
@@ -856,6 +810,12 @@ def _coding_state_preparation_ports(
     )
 
 
+def _render_blocked_local_discovery(args: CliArgs, code: str) -> str:
+    return format_coding_local_discovery(
+        blocked_coding_local_discovery(code), args.discover_local_plugins_format
+    )
+
+
 def _run_coding_local_discovery_cli(
     args: CliArgs,
     *,
@@ -888,12 +848,7 @@ def _run_coding_local_discovery_cli(
             if isinstance(error, CodingPluginManagementReadSdkError)
             else "local_discovery_unavailable"
         )
-        stdout.write(
-            format_coding_local_discovery(
-                blocked_coding_local_discovery(code),
-                args.discover_local_plugins_format,
-            )
-        )
+        stdout.write(_render_blocked_local_discovery(args, code))
         return 1
 
 
