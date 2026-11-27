@@ -13,11 +13,17 @@ from loushang.harness.package_product.product_gc_executor import (
 from loushang.harness.package_product.product_root_gc_runtime import (
     LocalWheelProductRootGcOwner,
 )
+from loushang.harness.plugin_management.package_gc_dependencies import (
+    PackageDependencyGcTargetV1,
+)
 from loushang.harness.plugin_management.package_gc_dependency_journal import (
     PackageDependencyGcAttemptV1,
 )
 from loushang.harness.plugin_management.package_gc_dependency_repair import (
     PackageDependencyGcRepairResultV1,
+)
+from loushang.harness.plugin_management.package_gc_dependency_review import (
+    PackageDependencyGcRepairReviewV1,
 )
 from loushang.harness.plugin_management.package_gc_results import (
     PluginPackageGcAttemptV1,
@@ -83,6 +89,15 @@ class PackageGcOperator:
     repair_policy: str
     operation_domain: bytes
     operation_prefix: str
+
+    def authorizes(
+        self, review: PackageDependencyGcRepairReviewV1, target: PackageDependencyGcTargetV1
+    ) -> bool:
+        return (
+            review.actor_id == self.repair_actor
+            and review.policy_revision == self.repair_policy
+            and review.settlement_id == target.settlement_id
+        )
 
     def operation_identity(self, kind: str, *parts: str) -> str:
         identity = b"\0".join(

@@ -30,37 +30,16 @@ from loushang.harness.package_product.product_root_gc_runtime import (
     open_posix_local_wheel_product_root_gc,
     open_windows_local_wheel_product_root_gc,
 )
-from loushang.harness.plugin_management.package_gc_dependencies import (
-    PackageDependencyGcTargetV1,
-)
-from loushang.harness.plugin_management.package_gc_dependency_review import (
-    PackageDependencyGcRepairReviewV1,
-)
 
-_GC_REPAIR_ACTOR = "coding:package-gc-cli"
-_GC_REPAIR_POLICY = "coding:package-gc-repair-v1"
 _WINDOWS_CANDIDATE_ROUTE_ADMITTED = True
 _GC_OPERATOR = PackageGcOperator(
-    repair_actor=_GC_REPAIR_ACTOR,
-    repair_policy=_GC_REPAIR_POLICY,
+    repair_actor="coding:package-gc-cli",
+    repair_policy="coding:package-gc-repair-v1",
     operation_domain=b"loushang.coding-package-root-gc/v1",
     operation_prefix="coding-package-gc",
 )
 _operation_identity = _GC_OPERATOR.operation_identity
 _run = _GC_OPERATOR.execute
-
-
-class _CodingPackageGcRepairAuthority:
-    def authorizes(
-        self,
-        review: PackageDependencyGcRepairReviewV1,
-        target: PackageDependencyGcTargetV1,
-    ) -> bool:
-        return (
-            review.actor_id == _GC_REPAIR_ACTOR
-            and review.policy_revision == _GC_REPAIR_POLICY
-            and review.settlement_id == target.settlement_id
-        )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -102,7 +81,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             gc = (
                 open_windows_local_wheel_product_root_gc(
                     product,
-                    repair_authority=_CodingPackageGcRepairAuthority(),
+                    repair_authority=_GC_OPERATOR,
                     worker_history_authority=CodingWindowsWorkerGcHistoryAuthority(
                         product
                     ),
@@ -110,7 +89,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if isinstance(product, WindowsLocalWheelProductSessionOwner)
                 else open_posix_local_wheel_product_root_gc(
                     product,
-                    repair_authority=_CodingPackageGcRepairAuthority(),
+                    repair_authority=_GC_OPERATOR,
                     worker_history_authority=CodingPosixWorkerGcHistoryAuthority(
                         product
                     ),

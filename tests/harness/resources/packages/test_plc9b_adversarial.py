@@ -8690,7 +8690,7 @@ def _assert_posix_product_dependency_gc_after_install(
     from argparse import Namespace
 
     from loushang.coding.cli.package_gc import (
-        _CodingPackageGcRepairAuthority,
+        _GC_OPERATOR,
         _operation_identity,
     )
     from loushang.coding.cli.package_gc import (
@@ -9064,7 +9064,7 @@ def _assert_posix_product_dependency_gc_after_install(
         )
         assert repair_path.read_bytes() == before_policy_refusal
 
-        repair_owner = replace(gc, repair_authority=_CodingPackageGcRepairAuthority())
+        repair_owner = replace(gc, repair_authority=_GC_OPERATOR)
         root_gc_results = state_root / "gc-results.jsonl"
         settled_root_results = root_gc_results.read_bytes()
         root_gc_results.write_bytes(b"")
@@ -9305,7 +9305,7 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from test_plc9b_adversarial import _closure_environment, _configured_product_gc_owner
 from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
-from loushang.coding.cli.package_gc import _CodingPackageGcRepairAuthority, _run
+from loushang.coding.cli.package_gc import _GC_OPERATOR, _run
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 from loushang.coding.package.product_runtime import open_coding_package_product_state
 from loushang.harness.package_product.product_root_gc_runtime import open_posix_local_wheel_product_root_gc
@@ -9370,7 +9370,7 @@ try:
         gate=state.gc_gate,
     )
     gc = open_posix_local_wheel_product_root_gc(
-        product, repair_authority=_CodingPackageGcRepairAuthority()
+        product, repair_authority=_GC_OPERATOR
     )
     print(json.dumps(_run(gc, Namespace(
         action="repair-dependency-debt",
@@ -9425,7 +9425,7 @@ finally:
             == "succeeded"
         )
         reopened_repair_owner = open_posix_local_wheel_product_root_gc(
-            product, repair_authority=_CodingPackageGcRepairAuthority()
+            product, repair_authority=_GC_OPERATOR
         )
         assert reopened_repair_owner.inspect_dependency_repair(review.review_id) == (
             repair_status
