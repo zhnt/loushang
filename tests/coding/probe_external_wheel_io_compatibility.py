@@ -199,7 +199,7 @@ def observe(kind, operation, scenario, root, monkeypatch):
         if operation == "publish":
             patch.setattr(owner, "_verify_controlled", verify)
         elif kind == "dependency":
-            patch.setattr(module, "_verify_wheel_body", verify_wheel)
+            patch.setattr(owner, "_verify_source_body", verify_wheel)
         try:
             if operation == "publish":
                 owner._publish_controlled(record, body)
@@ -283,7 +283,7 @@ def test_existing_target_is_verified_after_staging_unlinked(
     )
     if kind == "dependency":
         # Wheel metadata is domain policy, tested by the original catalog suite.
-        monkeypatch.setattr(module, "_verify_wheel_body", lambda *_: None)
+        monkeypatch.setattr(owner, "_verify_source_body", lambda *_: None)
     if same_bytes:
         owner._publish_controlled(record, body)
     else:

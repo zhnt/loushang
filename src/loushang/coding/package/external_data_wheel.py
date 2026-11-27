@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from typing import ClassVar
 
 from loushang.harness.package_product._local_source_catalog import (
     _DataWheelBindingMethods,
@@ -27,8 +28,8 @@ class CodingExternalDataWheelError(RuntimeError):
 class CodingExternalDataWheelBindingV1(_DataWheelBindingMethods):
     _binding_label = "External data Wheel"
 
-    _wheel_name = _WHEEL_NAME
-    _max_wheel_filename = _MAX_WHEEL_FILENAME
+    _wheel_name: ClassVar[re.Pattern[str]] = _WHEEL_NAME
+    _max_wheel_filename: ClassVar[int] = _MAX_WHEEL_FILENAME
     _data_trust_class = "local-data-only"
 
 
@@ -48,11 +49,7 @@ class CodingExternalDataWheelCatalog(
     _source_label = "External data Wheel"
 
     _record_type = CodingExternalDataWheelBindingV1
-    _wheel_name = _WHEEL_NAME
-    _max_wheel_filename = _MAX_WHEEL_FILENAME
-
-    def _max_source_bytes(self) -> int:
-        return _MAX_WHEEL_BYTES
+    _max_source_bytes = staticmethod(lambda: _MAX_WHEEL_BYTES)
 
 
 __all__ = [

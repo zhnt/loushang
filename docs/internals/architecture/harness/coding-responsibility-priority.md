@@ -1214,6 +1214,14 @@ Harness Package Product 的原有回执类型持有 Data、Dependency、Worker �
 
 Linux 上 93 项现有测试通过，覆盖围栏内捕获与重开、旧来源回放、只读目录、故障清理及架构依赖，按原选择器排除 7 项宿主运行时路线。6 组父提交对照核实公开类型的构造签名、slots、字段顺序、wire 字典、拒绝结果和六种 pickle 协议。Ruff、定向 mypy、包级依赖事实和文档检查通过。原生 Windows、macOS 待验证。
 
+#### Wheel Source 的文件名与制品核验
+
+Harness Package Product 的现有 Source Catalog 从绑定记录取得文件名规则和长度限制，供 Data、Dependency、POSIX Worker 和 Windows Worker 捕获使用。Dependency 目录在捕获前校验文件名，在读入或重开受控制品后复核 Wheel 元数据。Coding 提供名义类型、产品规则和字节限额。原锁、原子发布、只读重开及文件描述符关闭顺序沿用。职责复核采用本地架构方法 `0f9bd3f`。
+
+相对 `a5f734393`，Coding 和 Package 各净减 23 行，分别为 66,427 和 17,357 行。Harness 净减 10 行至 411,725 行，Hosting 与其他生产 Python 维持 14,577 和 163,364 行，系统净减 33 行至 656,093 行。测试源码行数持平，原故障注入接到 Harness 实际运行的元数据复核入口。
+
+69 组父提交对照覆盖 Data 和两平台 Worker 的文件名准入、Dependency 元数据拒绝的错误和因果顺序，以及三种公开绑定记录的构造签名、wire 字典和 pickle。Linux 最终定向回归通过 89 项，涵盖真实 CLI 安装、围栏内捕获、只读重开、制品替换拒绝及冻结发布和出错清理。7 项按原标记排除。Ruff、mypy、包级依赖事实和文档检查通过。原生 Windows、macOS 和 Worker 宿主运行时路线待验证。
+
 内置插件安装后的启用、审阅移除墓碑、旧本地插件启用和 Worker 候选状态调整共用 Harness 的 Desired 命令构造。命令沿已有动作映射取得目标状态，使用原 Product actor、政策版本、预期库存修订和幂等键，各入口保留独立的准入与提交结果判定。严格的审阅重放用已解析的 Journal 记录直接复用首次启用证明，保留后来操作者的选择。
 
 普通 Session 的兼容检查在同一入口顺序检查 Settings 与旧状态，启动回调直接加载默认或供应的 Settings 路径。首次切换和重试仍在原有状态检查后选择各自入口。相对 `d5947190d`，Package 和 Coding 各净减 26 行，Harness 净减 9 行，Hosting 和其他生产 Python 持平，系统净减 35 行。既有 PLC9 清单更新实际启动入口、旧设置常量和审阅 owner 的位置，测试源码净增 15 行，沿用原来的精确集合及次数断言。

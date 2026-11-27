@@ -8,6 +8,7 @@ separate owners and decisions.
 from __future__ import annotations
 
 import re
+from typing import ClassVar
 
 from loushang.harness.journal import (
     JournalCodecError,
@@ -43,21 +44,19 @@ class CodingExternalWorkerWheelError(RuntimeError):
 
 @compatibility_record
 class CodingExternalWorkerWheelBindingV1(_WorkerWheelBindingMethods):
-    _wheel_name = _WHEEL_NAME
-    _max_wheel_filename = _MAX_WHEEL_FILENAME
+    _wheel_name: ClassVar[re.Pattern[str]] = _WHEEL_NAME
+    _max_wheel_filename: ClassVar[int] = _MAX_WHEEL_FILENAME
 
 
 class _CodingWorkerWheelSource:
     """One inert Worker Wheel binding policy for both native catalogs."""
 
-    _wheel_name = _WHEEL_NAME
-    _max_wheel_filename = _MAX_WHEEL_FILENAME
+    _record_type = CodingExternalWorkerWheelBindingV1
     _create_binding = staticmethod(CodingExternalWorkerWheelBindingV1.create)
     _product_id = "coding"
     _error_factory = CodingExternalWorkerWheelError
 
-    def _max_source_bytes(self) -> int:
-        return _MAX_WHEEL_BYTES
+    _max_source_bytes = staticmethod(lambda: _MAX_WHEEL_BYTES)
 
 
 class CodingExternalWorkerWheelCatalog(
@@ -94,7 +93,6 @@ class CodingWindowsExternalWorkerWheelCatalog(
 
     _label = "Windows Worker"
     _source_label = "Windows Worker Wheel"
-    _record_type = CodingExternalWorkerWheelBindingV1
     _receipt_io = _worker_receipt_io
     _source_files = _worker_source_files
     _receipt_write_maximum = 4 * 1024 * 1024

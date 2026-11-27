@@ -6,12 +6,11 @@ admission, Resource consumption, or executable authority.
 
 from __future__ import annotations
 
-from functools import partial
+from typing import ClassVar
 
 from loushang.harness.package_product._local_source_catalog import (
     _DependencyWheelBindingMethods,
     _DependencyWheelSourceCatalog,
-    verify_dependency_wheel_source,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
@@ -38,19 +37,10 @@ class CodingExternalDependencyWheelError(RuntimeError):
     """Dependency Source custody or its durable binding could not be proved."""
 
 
-_verify_wheel_body = partial(
-    verify_dependency_wheel_source,
-    maximum_filename_length=_MAX_WHEEL_FILENAME,
-    maximum_artifact_bytes=_MAX_WHEEL_BYTES,
-    budgets=_INSPECTION_BUDGET,
-    error_factory=CodingExternalDependencyWheelError,
-)
-
-
 @compatibility_record
 class CodingExternalDependencyWheelBindingV1(_DependencyWheelBindingMethods):
     _binding_label = "Dependency Wheel"
-    _dependency_directory = _DIRECTORY
+    _dependency_directory: ClassVar[str] = _DIRECTORY
     _max_wheel_filename = _MAX_WHEEL_FILENAME
 
 
@@ -69,17 +59,9 @@ class CodingExternalDependencyWheelCatalog(
     _product_id = "coding"
     _product_journal_name = "external-dependency-wheel-bindings.jsonl"
 
-    def _directory_name(self) -> str:
-        return _DIRECTORY
-
-    def _max_source_bytes(self) -> int:
-        return _MAX_WHEEL_BYTES
-
-    def _validate_source_name(self, filename: str) -> None:
-        CodingExternalDependencyWheelBindingV1._wheel_identity(filename)
-
-    def _verify_source_body(self, filename: str, body: bytes) -> None:
-        _verify_wheel_body(filename, body)
+    _record_type = CodingExternalDependencyWheelBindingV1
+    _inspection_budget = _INSPECTION_BUDGET
+    _max_source_bytes = staticmethod(lambda: _MAX_WHEEL_BYTES)
 
 
 __all__ = [
