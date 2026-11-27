@@ -21,12 +21,9 @@ from loushang.harness.worker.history._windows_recovery import (
 )
 
 from .legacy_windows_receipt import _receipt_io
-from .product_worker_windows_launch_intent import _read_intent_under_gc_guard
-from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
 from .product_worker_windows_stage_review import (
+    _STAGE_REVIEWS,
     CodingWindowsWorkerStageReviewV1,
-    _inspection,
-    _review_complete_stage_under_gc_guard,
 )
 
 
@@ -63,10 +60,7 @@ _operations = WindowsProductWorkerCompleteStageRetirement(
         root_intent_invalid="coding_worker_stage_retirement_root_intent_invalid",
         receipt_invalid="coding_worker_stage_retirement_receipt_invalid",
     ),
-    histories=_HISTORY_INVENTORY,
-    read_intent=_read_intent_under_gc_guard,
-    review_stage=_review_complete_stage_under_gc_guard,
-    inspection=_inspection,
+    reviews=_STAGE_REVIEWS,
     error_prefix="coding_worker_stage_retirement",
     entry_product_id="coding",
     entry_required_message="Windows Worker stage retirement requires a Product review",

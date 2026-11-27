@@ -8,14 +8,10 @@ from typing import cast
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.resources.packages.plugin_lifecycle.windows_lease_registry import (
-    PackageWindowsRuntimeQuiescenceV1,
-)
 from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsCrashStageReviewMethods,
 )
 
-from .product_worker_windows_stage_review import _STAGE_REVIEWS
 from .product_worker_windows_stage_review import FileIdentity as FileIdentity
 
 
@@ -33,20 +29,6 @@ def review_coding_windows_product_worker_crash_stage(
     return cast(
         "CodingWindowsWorkerCrashStageReviewV1",
         _recovery_program().review_stage(product, attempt_id=attempt_id),
-    )
-
-
-def _review_crash_stage_under_gc_guard(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    quiescence: PackageWindowsRuntimeQuiescenceV1,
-) -> CodingWindowsWorkerCrashStageReviewV1:
-    return _STAGE_REVIEWS.review_crash_under_guard(
-        product,
-        attempt_id=attempt_id,
-        quiescence=quiescence,
-        record_type=CodingWindowsWorkerCrashStageReviewV1,
     )
 
 

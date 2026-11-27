@@ -66,7 +66,5 @@ _STAGE_REVIEWS = WindowsProductWorkerStageReviews(
     complete_type=CodingWindowsWorkerStageReviewV1,
     complete_error_prefix="coding_worker_stage_review",
 )
-_inspection = _STAGE_REVIEWS.inspection
-_review_complete_stage_under_gc_guard = _STAGE_REVIEWS.review_complete_under_guard
 
 CodingWindowsWorkerStageReviewV1._bind_record_schema()

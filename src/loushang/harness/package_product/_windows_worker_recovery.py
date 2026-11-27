@@ -141,7 +141,6 @@ from ._worker_windows_attempt import (
 if TYPE_CHECKING:
     from ._windows_worker_retirement import (
         WindowsProductWorkerCrashStageRetirement,
-        _RetirementLaunchIntent,
     )
 from loushang.harness.worker.history._windows_recovery import (
     _WindowsStageRetirementReceiptMethods,
@@ -151,7 +150,6 @@ if TYPE_CHECKING:
     CrashStageRetirementProfile = WindowsProductWorkerCrashStageRetirement[
         _WindowsCrashStageReviewMethods,
         _WindowsStageRetirementReceiptMethods,
-        _RetirementLaunchIntent,
     ]
     CrashEvidenceFactory = Callable[
         ..., WindowsWorkerCleanupEvidence[WindowsLiveCleanupReview]
@@ -725,39 +723,11 @@ def current_windows_worker_attempts_after_verified_retirements(
     return tuple(current)
 
 
-_IntentT = TypeVar("_IntentT", bound=_LaunchIntentFacts)
-_IntentContra = TypeVar("_IntentContra", bound=_LaunchIntentFacts, contravariant=True)
-_FullReviewT = TypeVar("_FullReviewT", bound=_WindowsCompleteStageReviewMethods)
+_FullReviewT = TypeVar(
+    "_FullReviewT", bound=_WindowsCompleteStageReviewMethods, covariant=True
+)
 _PartialReviewT = TypeVar("_PartialReviewT", bound=_WindowsPartialStageReviewMethods)
-_PartialReviewCo = TypeVar(
-    "_PartialReviewCo", bound=_WindowsPartialStageReviewMethods, covariant=True
-)
 _ReservedReviewT = TypeVar("_ReservedReviewT", bound=_WindowsReservedStageReviewMethods)
-_ReservedReviewCo = TypeVar(
-    "_ReservedReviewCo", bound=_WindowsReservedStageReviewMethods, covariant=True
-)
-
-
-class _CapturePartialReview(Protocol[_PartialReviewCo]):
-    def __call__(
-        self,
-        product: WindowsLocalWheelProductSessionOwner,
-        *,
-        attempt_id: str,
-        expected_stage: tuple[int, int] | None,
-        lease_owner_revision: int,
-    ) -> _PartialReviewCo: ...
-
-
-class _CaptureReservedReview(Protocol[_IntentContra, _ReservedReviewCo]):
-    def __call__(
-        self,
-        product: WindowsLocalWheelProductSessionOwner,
-        *,
-        intent: _IntentContra,
-        native_revision: int | None,
-        lease_owner_revision: int,
-    ) -> _ReservedReviewCo: ...
 
 
 _StageReviewT = TypeVar("_StageReviewT", covariant=True)
@@ -825,12 +795,11 @@ class WindowsProductWorkerStageReviews(Generic[_FullReviewT]):
         expected_stage: tuple[int, int] | None,
         lease_owner_revision: int,
         record_type: type[_PartialReviewT],
-        error_prefix: str,
     ) -> _PartialReviewT:
         return capture_windows_product_worker_partial_stage(
             product, attempt_id=attempt_id, expected_stage=expected_stage,
             lease_owner_revision=lease_owner_revision, record_type=record_type,
-            inspect=self.inspection, error_prefix=error_prefix,
+            inspect=self.inspection, error_prefix=self.histories.error_prefix + "_partial_stage",
         )
 
     def capture_reserved(
@@ -841,12 +810,11 @@ class WindowsProductWorkerStageReviews(Generic[_FullReviewT]):
         native_revision: int | None,
         lease_owner_revision: int,
         record_type: type[_ReservedReviewT],
-        error_prefix: str,
     ) -> _ReservedReviewT:
         return capture_windows_product_worker_reserved_stage(
             product, intent=intent, native_revision=native_revision,
             lease_owner_revision=lease_owner_revision, record_type=record_type,
-            inspection=self.inspection, error_prefix=error_prefix,
+            inspection=self.inspection, error_prefix=self.histories.error_prefix + "_reserved",
         )
 
     def _review_offline(
@@ -957,8 +925,9 @@ class WindowsProductWorkerStageReviews(Generic[_FullReviewT]):
         *,
         attempt_id: str,
         record_type: type[_PartialReviewT],
-        error_prefix: str,
     ) -> _PartialReviewT:
+        error_prefix = self.histories.error_prefix + "_partial_stage"
+
         def capture(
             product: WindowsLocalWheelProductSessionOwner,
             *,
@@ -979,7 +948,6 @@ class WindowsProductWorkerStageReviews(Generic[_FullReviewT]):
                 expected_stage=attempt.payload_directory_identity,
                 lease_owner_revision=lease_owner_revision,
                 record_type=record_type,
-                error_prefix=error_prefix,
             )
             product.assert_root_gc_authority_current()
             return review
@@ -1022,7 +990,6 @@ class WindowsProductWorkerStageReviews(Generic[_FullReviewT]):
             native_revision=attempt.native_revision,
             lease_owner_revision=lease_owner_revision,
             record_type=record_type,
-            error_prefix=f"{self.histories.error_prefix}_reserved",
         )
         product.assert_root_gc_authority_current()
         return review
@@ -1249,11 +1216,6 @@ def _require_crash_native_identity(
     return identity
 
 
-class _SupervisorLaunchIntent(_LaunchIntentFacts, Protocol):
-    @property
-    def supervisor_epoch(self) -> int: ...
-
-
 class WindowsCrashCleanupReview(Protocol):
     @property
     def orphan_review(self) -> _WindowsOrphanRuntimeReviewMethods: ...
@@ -1279,13 +1241,9 @@ class WindowsProductWorkerCrashRecovery:
     callbacks, cached roots, durable state or parallel recovery manager are added.
     """
 
-    histories: WindowsProductWorkerHistoryJournals
     cleanup_type: Callable[..., WindowsCrashCleanupReview]
     cleanup_error: type[RuntimeError]
     cleanup_error_prefix: str
-    read_intent: Callable[
-        [WindowsLocalWheelProductSessionOwner, str], _SupervisorLaunchIntent | None
-    ]
     read_backend: Callable[
         [WindowsLocalWheelProductSessionOwner], WindowsWorkerBackendRelease
     ]
@@ -1298,6 +1256,10 @@ class WindowsProductWorkerCrashRecovery:
     boot_domain: str
     stage_retirement: CrashStageRetirementProfile
     record_type: Callable[..., WindowsCrashCleanupReview]
+
+    @property
+    def histories(self) -> WindowsProductWorkerHistoryJournals:
+        return self.stage_retirement.reviews.histories
 
     def _product_invalid(self, product: WindowsLocalWheelProductSessionOwner) -> bool:
         return (
@@ -1545,7 +1507,7 @@ class WindowsProductWorkerCrashRecovery:
             attempt = current.attempt
             assert attempt is not None
             assert attempt.native_job_name is not None
-            intent = self.read_intent(product, attempt_id)
+            intent = self.stage_retirement.reviews.read_intent(product, attempt_id)
             if (
                 intent is None
                 or intent.identity_fingerprint
@@ -1905,23 +1867,11 @@ class _ClosedWindowsCrashRecoveryAuthority(
     _admission_error = "Windows crash recovery cannot change Worker admission"
 
 
-class ReviewWindowsReservedStage(Protocol):
-    def __call__(
-        self,
-        product: WindowsLocalWheelProductSessionOwner,
-        *,
-        attempt_id: str,
-        lease_owner_revision: int,
-    ) -> _WindowsReservedStageReviewMethods: ...
-
-
 def settle_windows_product_worker_reserved_no_effect(
     product: WindowsLocalWheelProductSessionOwner,
     *,
     expected_review: _WindowsReservedStageReviewMethods,
-    review_reserved: ReviewWindowsReservedStage,
-    read_intent: Callable[[WindowsLocalWheelProductSessionOwner, str], _IntentT | None],
-    inspection: Callable[[], WindowsStageInspection],
+    reviews: WindowsProductWorkerStageReviews[_WindowsCompleteStageReviewMethods],
     error_type: type[RuntimeError],
     error_prefix: str,
 ) -> None:
@@ -1931,19 +1881,21 @@ def settle_windows_product_worker_reserved_no_effect(
         active_error=error_type,
         active_message=error_prefix + "_runtime_active",
     ) as quiescence:
-        current_review = review_reserved(
+        current_review = reviews.review_no_effect_under_guard(
             product,
             attempt_id=expected_review.attempt_id,
             lease_owner_revision=quiescence.owner_revision,
+            settled=False,
+            record_type=type(expected_review),
         )
         if current_review != expected_review:
             raise error_type(error_prefix + "_review_stale")
-        intent = read_intent(product, expected_review.attempt_id)
+        intent = reviews.read_intent(product, expected_review.attempt_id)
         if intent is None or intent.fingerprint != expected_review.intent_fingerprint:
             raise error_type(error_prefix + "_intent_changed")
         with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
             require_windows_worker_retirement_root(
-                product, root, inspection, error_type, error_prefix + "_root_changed"
+                product, root, reviews.inspection, error_type, error_prefix + "_root_changed"
             )
             attempts = inspect_windows_worker_provisioning_attempts(
                 product.state_root, directory_fd=root

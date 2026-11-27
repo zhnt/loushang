@@ -110,11 +110,15 @@ def test_windows_crash_retirement_rechecks_history_before_and_after_delete(
             missing_proofs=state["missing"],
         ),
     )
+    operations = retirement._operations
     configured = replace(
-        retirement._operations,
-        read_intent=lambda *_a: intent,
-        histories=replace(
-            retirement._operations.histories, inspect_native=lambda _p: (state["native"],)
+        operations,
+        reviews=replace(
+            operations.reviews,
+            read_intent=lambda *_a: intent,
+            histories=replace(
+                operations.reviews.histories, inspect_native=lambda _p: (state["native"],)
+            ),
         ),
     )
     product = SimpleNamespace(assert_root_gc_authority_current=lambda: None)
@@ -261,9 +265,12 @@ def test_windows_crash_stage_retirement_resumes_after_root_delete(
         "_operations",
         replace(
             retirement._operations,
-            inspection=lambda: SimpleNamespace(require_direct=lambda *_a, **_k: None),
-            review_stage=lambda *_a, **_k: state["current"],
-            read_intent=lambda *_a: object(),
+            reviews=SimpleNamespace(
+                histories=retirement._operations.reviews.histories,
+                inspection=lambda: SimpleNamespace(require_direct=lambda *_a, **_k: None),
+                review_crash_under_guard=lambda *_a, **_k: state["current"],
+                read_intent=lambda *_a: object(),
+            ),
             remove_complete=delete_stage,
         ),
     )

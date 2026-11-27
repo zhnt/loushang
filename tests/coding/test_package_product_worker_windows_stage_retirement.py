@@ -222,7 +222,10 @@ def test_windows_worker_retired_history_requires_all_owner_fingerprints(
     monkeypatch.setattr(
         type(retirement._operations.records), "read_root_intent", lambda *_: receipt
     )
-    operations = replace(retirement._operations, read_intent=lambda *_: intent)
+    operations = replace(
+        retirement._operations,
+        reviews=replace(retirement._operations.reviews, read_intent=lambda *_: intent),
+    )
     monkeypatch.setattr(
         retirement_owner,
         "has_other_windows_worker_retirement_artifact",

@@ -102,7 +102,10 @@ def test_completed_unlaunched_retirement_requires_exact_history(
     monkeypatch.setattr(
         type(retirement._operations.records), "read_root_intent", lambda *_: receipt
     )
-    operations = replace(retirement._operations, read_intent=lambda *_: intent)
+    operations = replace(
+        retirement._operations,
+        reviews=replace(retirement._operations.reviews, read_intent=lambda *_: intent),
+    )
     monkeypatch.setattr(
         type(retirement._operations), "other_artifact", lambda *_: False
     )
@@ -166,8 +169,11 @@ def test_unlaunched_retirement_replays_after_root_deletion(
         records=replace(
             records, io=SimpleNamespace(read_private_receipt=read, write_private_receipt=publish)
         ),
-        histories=SimpleNamespace(inspect_inventory_under_guard=lambda _product: (attempt,)),
-        read_intent=lambda *_: intent,
+        reviews=replace(
+            retirement._operations.reviews,
+            histories=SimpleNamespace(inspect_inventory_under_guard=lambda _product: (attempt,)),
+            read_intent=lambda *_: intent,
+        ),
         entry_product_id=None,
     )
     monkeypatch.setattr(
@@ -188,6 +194,6 @@ def test_unlaunched_retirement_replays_after_root_deletion(
     with pytest.raises(
         retirement.CodingWindowsWorkerUnlaunchedRetirementError, match="_intent_changed"
     ):
-        replace(operations, read_intent=lambda *_: None).retire(
-            product, expected_review=review
-        )
+        replace(
+            operations, reviews=replace(operations.reviews, read_intent=lambda *_: None)
+        ).retire(product, expected_review=review)

@@ -8,7 +8,6 @@ history and captures every direct member through Product-pinned handles.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -42,15 +41,7 @@ def review_coding_windows_product_worker_partial_stage(
         product,
         attempt_id=attempt_id,
         record_type=CodingWindowsWorkerPartialStageReviewV1,
-        error_prefix="coding_worker_partial_stage",
     )
-
-
-_review_partial_tree = partial(
-    _STAGE_REVIEWS.capture_partial,
-    record_type=CodingWindowsWorkerPartialStageReviewV1,
-    error_prefix="coding_worker_partial_stage",
-)
 
 
 __all__ = [

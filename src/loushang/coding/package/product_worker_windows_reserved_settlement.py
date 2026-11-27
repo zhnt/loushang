@@ -20,12 +20,10 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 
-from .product_worker_windows_launch_intent import _read_intent_under_gc_guard
 from .product_worker_windows_reserved_review import (
     CodingWindowsWorkerReservedNoEffectReviewV1,
-    _review_reserved_under_gc_guard,
 )
-from .product_worker_windows_stage_review import _inspection
+from .product_worker_windows_stage_review import _STAGE_REVIEWS
 
 
 class CodingWindowsWorkerReservedSettlementError(WorkerOperationError):
@@ -45,9 +43,7 @@ def settle_coding_windows_product_worker_reserved_no_effect(
     settle_windows_product_worker_reserved_no_effect(
         product,
         expected_review=expected_review,
-        review_reserved=_review_reserved_under_gc_guard,
-        read_intent=_read_intent_under_gc_guard,
-        inspection=_inspection,
+        reviews=_STAGE_REVIEWS,
         error_type=CodingWindowsWorkerReservedSettlementError,
         error_prefix="coding_worker_reserved_settlement",
     )

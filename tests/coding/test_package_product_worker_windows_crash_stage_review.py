@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+import loushang.coding.package.product_worker_windows_crash_stage_retirement as retirement
 import loushang.coding.package.product_worker_windows_crash_stage_review as stage_review
 import loushang.harness.package_product._windows_worker_recovery as recovery_owner
 from loushang.coding.package.product_worker_windows_crash_stage_review import (
@@ -158,16 +159,15 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
         "_crash_settled_history_matches",
         lambda _r, *, repaired_lease: repaired_lease,
     )
-    reviews = stage_review._STAGE_REVIEWS
-    monkeypatch.setattr(
-        stage_review,
-        "_STAGE_REVIEWS",
-        replace(
-            reviews,
-            read_intent=lambda *_a: intent,
-            histories=replace(reviews.histories, inspect_native=lambda _p: (state["native"],)),
+    operations = retirement._operations
+    reviews = replace(
+        operations.reviews,
+        read_intent=lambda *_a: intent,
+        histories=replace(
+            operations.reviews.histories, inspect_native=lambda _p: (state["native"],)
         ),
     )
+    monkeypatch.setattr(retirement, "_operations", replace(operations, reviews=reviews))
     monkeypatch.setattr(
         recovery_owner,
         "_rebuild_windows_lpac_cleanup_spec",

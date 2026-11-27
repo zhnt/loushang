@@ -8,6 +8,7 @@ import importlib
 import json
 import sys
 from contextlib import ExitStack
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
@@ -155,8 +156,14 @@ def observed(case):
                 )
                 result = shared.value(captured)["fields"]
             else:
+                capture = getattr(reserved, "_capture_reserved_stage", None)
+                if capture is None:
+                    capture = partial(
+                        reserved._STAGE_REVIEWS.capture_reserved,
+                        record_type=reserved.CodingWindowsWorkerReservedNoEffectReviewV1,
+                    )
                 result = reserved_shared.value(
-                    reserved._capture_reserved_stage(
+                    capture(
                         product,
                         intent=intent,
                         native_revision=1,

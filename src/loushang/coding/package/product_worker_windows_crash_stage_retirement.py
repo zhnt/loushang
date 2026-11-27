@@ -10,7 +10,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 
 from .product_worker_windows_crash_stage_review import (
     CodingWindowsWorkerCrashStageReviewV1,
-    _review_crash_stage_under_gc_guard,
 )
 from .product_worker_windows_stage_retirement import (
     CodingWindowsWorkerStageRetirementReceiptV1,
@@ -36,7 +35,6 @@ def retire_coding_windows_product_worker_crash_stage(
 
 _operations = _complete_stage_retirement.crash_stage(
     CodingWindowsWorkerCrashStageReviewV1,
-    _review_crash_stage_under_gc_guard,
 )
 
 

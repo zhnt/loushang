@@ -61,18 +61,6 @@ _review_no_effect = partial(
     _STAGE_REVIEWS.review_no_effect,
     record_type=CodingWindowsWorkerReservedNoEffectReviewV1,
 )
-_capture_reserved_stage = partial(
-    _STAGE_REVIEWS.capture_reserved,
-    record_type=CodingWindowsWorkerReservedNoEffectReviewV1,
-    error_prefix="coding_worker_reserved",
-)
-
-
-_review_reserved_under_gc_guard = partial(
-    _STAGE_REVIEWS.review_no_effect_under_guard,
-    settled=False,
-    record_type=CodingWindowsWorkerReservedNoEffectReviewV1,
-)
 
 
 __all__ = [

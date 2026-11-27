@@ -9,8 +9,8 @@ from typing import Any
 import pytest
 
 import loushang.coding.package.product_worker_windows_crash_native_settlement as settlement
+import loushang.coding.package.product_worker_windows_crash_stage_retirement as retirement
 import loushang.coding.package.product_worker_windows_installed_backend as backend_owner
-import loushang.coding.package.product_worker_windows_recovery_inventory as inventory_owner
 import loushang.harness.package_product._windows_worker_recovery as recovery
 import loushang.harness.package_product._worker_windows_attempt as native_cleanup
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import (
@@ -155,11 +155,13 @@ def test_windows_crash_native_effect_requires_package_then_product_guards(
         lambda *_a, **_k: state["review"],
     )
     monkeypatch.setattr(recovery, "_crash_cleanup_history_matches", lambda _r: True)
-    monkeypatch.setattr(
-        inventory_owner,
-        "_HISTORY_INVENTORY",
-        replace(inventory_owner._HISTORY_INVENTORY, inspect_native=lambda _p: (provisioned,)),
+    operations = retirement._operations
+    histories = replace(operations.reviews.histories, inspect_native=lambda _p: (provisioned,))
+    reviews = replace(
+        operations.reviews,
+        histories=histories,
     )
+    monkeypatch.setattr(retirement, "_operations", replace(operations, reviews=reviews))
     monkeypatch.setattr(
         native_cleanup,
         "open_windows_directory",

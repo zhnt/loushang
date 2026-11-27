@@ -369,9 +369,9 @@ def test_retirement_root_keeps_distinct_error_contract(
             path=SimpleNamespace(samestat=lambda *_args: False),
         ),
     )
-    monkeypatch.setattr(
-        type(retirement._operations.inspection()), "require_direct", direct
-    )
+    operations = retirement._operations
+    reviews = getattr(operations, "reviews", operations)
+    monkeypatch.setattr(type(reviews.inspection()), "require_direct", direct)
     with pytest.raises((RuntimeError, OSError)) as caught:
         retirement._operations.inspect_attempt_ids(product)
     if case == "identity":

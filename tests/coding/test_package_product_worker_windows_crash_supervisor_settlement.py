@@ -7,9 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
+import loushang.coding.package.product_worker_windows_crash_stage_retirement as retirement
 import loushang.coding.package.product_worker_windows_crash_supervisor_settlement as supervisor_settlement
-import loushang.coding.package.product_worker_windows_launch_intent as intent_owner
-import loushang.coding.package.product_worker_windows_recovery_inventory as inventory_owner
 import loushang.harness.package_product._windows_worker_recovery as recovery
 from loushang.coding.package.product_worker_windows_crash_cleanup_review import (
     CodingWindowsWorkerCrashCleanupReviewV1,
@@ -181,16 +180,16 @@ def test_windows_crash_supervisor_product_keeps_transitions_inside_locks(
     monkeypatch.setattr(
         recovery, "_crash_cleanup_history_matches", lambda _r: True
     )
-    monkeypatch.setattr(
-        intent_owner, "_read_intent_under_gc_guard", lambda *_a: intent
+    operations = retirement._operations
+    histories = replace(operations.reviews.histories, supervisor=lambda _p: Journal())
+    reviews = replace(
+        operations.reviews,
+        histories=histories,
+        read_intent=lambda *_a: intent,
     )
+    monkeypatch.setattr(retirement, "_operations", replace(operations, reviews=reviews))
     monkeypatch.setattr(
-        inventory_owner,
-        "_HISTORY_INVENTORY",
-        replace(inventory_owner._HISTORY_INVENTORY, supervisor=lambda _p: Journal()),
-    )
-    monkeypatch.setattr(
-        type(inventory_owner._HISTORY_INVENTORY),
+        type(histories),
         "inspect_inventory_under_guard",
         lambda _histories, product: refreshed(product),
     )
