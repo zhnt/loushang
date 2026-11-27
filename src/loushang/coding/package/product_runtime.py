@@ -574,15 +574,14 @@ _FRESH_INPUTS = FreshProductInputs(
         default_global_settings_path(), default_project_settings_path(workspace)
     ),
     state_roots=lambda layout: (
-        (layout.root, lambda: resolve_coding_lifecycle_pre_b_members(layout).domain_members()),
-        (layout.package_root, lambda: resolve_coding_package_pre_b_store_members(layout).domain_members()),
+        (layout.root, partial(resolve_coding_lifecycle_pre_b_members, layout)),
+        (layout.package_root, partial(resolve_coding_package_pre_b_store_members, layout)),
     ),
     snapshot_reader=partial(_snapshot_reader, fresh=True),
     namespace_domain=b"loushang.coding-fresh-product-epoch/v1\0",
     disabled_setting=_LEGACY_DISABLE_SETTING,
     configured_source_keys=_CONFIGURED_SOURCE_KEYS,
 )
-_fresh_coding_product_namespace_id = _FRESH_INPUTS.namespace_id
 coding_product_inputs_need_compatibility = _FRESH_INPUTS.needs_legacy
 is_coding_fresh_first_b_snapshot = _FRESH_INPUTS.verify_snapshot
 

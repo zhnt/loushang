@@ -117,6 +117,7 @@ from ._legacy_runtime import (
     _FencedRuntime,
     _LegacyEpoch,
     _LegacyFirstSnapshot,
+    _LegacyPreBMembers,
     _LegacyStateRoots,
     legacy_product_projection_parent,
     legacy_product_state_has_inputs,
@@ -2060,7 +2061,7 @@ class FreshProductInputs(Generic[_FreshLayoutT]):
     layout_type: type[_FreshLayoutT]
     settings_paths: Callable[[Path], tuple[Path, Path]]
     state_roots: Callable[
-        [_FreshLayoutT], Iterable[tuple[Path, Callable[[], Mapping[str, tuple[str, ...]]]]]
+        [_FreshLayoutT], Iterable[tuple[Path, Callable[[], _LegacyPreBMembers]]]
     ]
     snapshot_reader: Callable[[_FreshLayoutT, _FencedRuntime], _LegacyFirstSnapshot]
     namespace_domain: bytes
@@ -2115,6 +2116,23 @@ class FreshProductInputs(Generic[_FreshLayoutT]):
         self.projection.require_fresh_inputs(legacy_product_state_has_inputs(
             self.state_roots(lifecycle), skip_missing=roots_may_be_absent
         ))
+
+    def require_disabled_only_review(
+        self, lifecycle: _FreshLayoutT, settings: SettingsManager
+    ) -> None:
+        """Admit a disabled-only review before committing its first fence."""
+        label = self.projection.label
+        with settings.transaction():
+            patches = settings.get_global_settings(), settings.get_project_settings()
+            if not any(patch.get(self.disabled_setting) for patch in patches):
+                raise RuntimeError(f"{label} workspace has no legacy disabled Plugins")
+            if any(patch.get(key) for patch in patches for key in self.configured_source_keys):
+                raise RuntimeError(f"{label} configured Sources need a separate migration")
+            if settings.get_session_settings():
+                raise RuntimeError(f"{label} session settings cannot enter offline cutover")
+        members = tuple(observe() for _, observe in self.state_roots(lifecycle))
+        if any(any(group.domain_members().values()) for group in members):
+            raise RuntimeError(f"{label} old Plugin state needs a separate migration")
 
     def verify_snapshot(self, lifecycle: _FreshLayoutT, runtime: _FencedRuntime) -> bool:
         reader = self.snapshot_reader(lifecycle, runtime)

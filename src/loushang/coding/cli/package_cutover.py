@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import os
 from collections.abc import Callable, Sequence
-from contextlib import AbstractContextManager
 from functools import partial
 from importlib.metadata import version
 from pathlib import Path
@@ -13,12 +12,7 @@ from typing import TYPE_CHECKING, Literal, cast
 
 from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.coding.package.cutover_backup import inspect_coding_package_cutover_backup
-from loushang.coding.package.epoch_layout import (
-    CodingPackageEpochLayoutV1,
-    resolve_coding_lifecycle_pre_b_members,
-    resolve_coding_package_epoch_layout,
-    resolve_coding_package_pre_b_store_members,
-)
+from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 from loushang.coding.package.legacy_builtin_adoption import (
     adopt_coding_first_b_builtin_only,
 )
@@ -26,7 +20,6 @@ from loushang.coding.package.legacy_builtin_review import (
     admit_coding_builtin_only_snapshot,
     review_coding_first_b_builtin_only,
 )
-from loushang.coding.package.legacy_classification import _CONFIGURED_SOURCE_KEYS
 from loushang.coding.package.legacy_disabled_review import (
     review_coding_first_b_disabled_only,
 )
@@ -49,36 +42,21 @@ from loushang.coding.package.legacy_skill_cutover_admission import (
     require_coding_fenced_single_legacy_data,
 )
 from loushang.coding.package.legacy_snapshot_member import CodingFencedEpochRuntime
-from loushang.coding.package.pre_b_snapshot import (
-    _FRESH_BOOTSTRAP,
-    CodingCutoverSnapshotAdmission,
-    prepare_and_cutover_coding_package_store_from_legacy,
-    prepare_coding_package_cutover_roots,
-)
+from loushang.coding.package.pre_b_snapshot import _FRESH_BOOTSTRAP
 from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_POLICY_REVISION,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-    _fresh_coding_product_namespace_id,
     bootstrap_coding_accepted_disabled_only_product_plugins,
 )
-from loushang.coding.package.source_snapshot import _LEGACY_DISABLE_SETTING
 from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.cli.package_lifecycle import (
     run_package_operator_command,
     write_package_operator_result,
 )
-from loushang.harness.config.agent import SettingsManager
-from loushang.harness.package_product._legacy_runtime import (
-    hold_legacy_product_cutover_review,
-)
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
-)
-from loushang.harness.resources.packages.product_pre_b_snapshot import (
-    PackagePosixEpochCutoverResultV1,
 )
 
 if TYPE_CHECKING:
@@ -216,31 +194,45 @@ def main(argv: Sequence[str] | None = None) -> int:
             _, project_review, admit_snapshot, _ = review_routes[cast(str, selected_kind)]
             prepare_review = action == "prepare"
             settings = open_coding_workspace_settings(workspace)
-            with _hold_cutover_review(
+            document = _FRESH_BOOTSTRAP.review_cutover(
                 lifecycle, epoch, windows=windows,
-                settings=settings if prepare_review else None,
+                # Only the cross-platform builtin review can reach this branch on Windows.
+                read_review=lambda owner: project_review(
+                    lifecycle, cast(PackageProductPosixFencedRuntimeOwner, owner),
+                    settings_manager=settings,
+                ),
+                first_settings=settings if prepare_review else None,
+                runtime_version=partial(version, "loushang"),
                 snapshot_admission=(
                     partial(admit_snapshot, lifecycle)
                     if prepare_review and admit_snapshot is not None
                     else None
                 ),
                 disabled_only=admit_snapshot is None,
-            ) as owner:
-                # The Windows gate admits only the cross-platform builtin reviewer.
-                review = project_review(
-                    lifecycle, cast(PackageProductPosixFencedRuntimeOwner, owner),
-                    settings_manager=settings,
-                )
-                if windows:
-                    document = review.to_dict()
-            return write_package_operator_result(document if windows else review.to_dict())
+            )
+            return write_package_operator_result(document)
 
         if action in {"review_local", "prepare_local"} and value:
             review_plugin_id = cast(str, value)
             prepare_kind = cast("_LegacyResourceKind | None", selected_kind)
-            with _hold_cutover_review(
-                lifecycle, epoch,
-                settings=open_coding_workspace_settings(workspace) if prepare_kind is not None else None,
+            def read_local(owner: CodingFencedEpochRuntime) -> _FirstAcceptanceReview:
+                posix_owner = cast(PackageProductPosixFencedRuntimeOwner, owner)
+                if prepare_kind is not None:
+                    require_coding_fenced_single_legacy_data(
+                        lifecycle, posix_owner, plugin_id=review_plugin_id, resource_kind=prepare_kind
+                    )
+                return review_coding_legacy_installed_local_source(
+                    lifecycle,
+                    posix_owner,
+                    plugin_id=review_plugin_id,
+                    policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
+                )
+            document = _FRESH_BOOTSTRAP.review_cutover(
+                lifecycle, epoch, windows=False, read_review=read_local,
+                first_settings=(
+                    open_coding_workspace_settings(workspace) if prepare_kind is not None else None
+                ),
+                runtime_version=partial(version, "loushang"),
                 snapshot_admission=(
                     partial(
                         admit_coding_single_legacy_skill_snapshot,
@@ -249,19 +241,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                         resource_kind=prepare_kind,
                     ) if prepare_kind is not None else None
                 ),
-            ) as owner:
-                posix_owner = cast(PackageProductPosixFencedRuntimeOwner, owner)
-                if prepare_kind is not None:
-                    require_coding_fenced_single_legacy_data(
-                        lifecycle, posix_owner, plugin_id=review_plugin_id, resource_kind=prepare_kind
-                    )
-                local_review = review_coding_legacy_installed_local_source(
-                    lifecycle,
-                    posix_owner,
-                    plugin_id=review_plugin_id,
-                    policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
-                )
-            return write_package_operator_result(local_review.to_dict())
+            )
+            return write_package_operator_result(document)
 
         if action == "adopt" and (windows or value):
             # The Windows gate admits only builtin adoption.
@@ -330,62 +311,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         not_directory="Coding workspace must be a directory",
         refused="Coding Package Product cutover refused",
     )
-
-
-def _hold_cutover_review(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch: CodingPackageEpochLayoutV1,
-    *,
-    windows: bool = False,
-    settings: SettingsManager | None,
-    snapshot_admission: CodingCutoverSnapshotAdmission | None = None,
-    disabled_only: bool = False,
-) -> AbstractContextManager[CodingFencedEpochRuntime]:
-    namespace_id = _fresh_coding_product_namespace_id(epoch.store_id)
-
-    def prepare() -> PackagePosixEpochCutoverResultV1:
-        assert settings is not None
-        if disabled_only:
-            _require_disabled_only_preflight(lifecycle, settings)
-        return prepare_and_cutover_coding_package_store_from_legacy(
-            lifecycle,
-            settings,
-            namespace_id=namespace_id,
-            minimum_runtime_version=version("loushang"),
-            minimum_runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-            snapshot_admission=snapshot_admission,
-        ).attempt.result
-
-    return hold_legacy_product_cutover_review(
-        epoch.fenced_runtime_open_kwargs(),
-        windows=windows,
-        first_cutover=(namespace_id, prepare) if settings is not None else None,
-        label="Coding Product",
-    )
-
-
-def _require_disabled_only_preflight(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    settings: SettingsManager,
-) -> None:
-    """Avoid known incompatible inputs before the irreversible first fence."""
-
-    prepare_coding_package_cutover_roots(lifecycle)
-    with settings.transaction():
-        patches = (
-            settings.get_global_settings(),
-            settings.get_project_settings(),
-        )
-        if not any(patch.get(_LEGACY_DISABLE_SETTING) for patch in patches):
-            raise RuntimeError("Coding workspace has no legacy disabled Plugins")
-        if any(patch.get(key) for patch in patches for key in _CONFIGURED_SOURCE_KEYS):
-            raise RuntimeError("Coding configured Sources need a separate migration")
-        if settings.get_session_settings():
-            raise RuntimeError("Coding session settings cannot enter offline cutover")
-    state = resolve_coding_lifecycle_pre_b_members(lifecycle)
-    package = resolve_coding_package_pre_b_store_members(lifecycle)
-    if any(state.domain_members().values()) or any(package.domain_members().values()):
-        raise RuntimeError("Coding old Plugin state needs a separate migration")
 
 
 if __name__ == "__main__":

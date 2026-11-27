@@ -46,11 +46,13 @@ from ._application_runtime import (
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
     LegacyProductEpochLayout,
+    _FencedRuntime,
     _LegacyStateRoots,
     inspect_fresh_product_epoch,
     legacy_product_fence_exists,
     native_product_session_blocked,
     open_native_fenced_product_epoch,
+    prepare_legacy_product_cutover_roots,
     reopen_legacy_product_cutover,
 )
 from .product_local_wheel_runtime import (
@@ -153,6 +155,10 @@ def product_bootstrap_completed(
 class _FreshCutover(Protocol):
     @property
     def attempt(self) -> PackageProductPosixCutoverAttemptV1 | PackageProductWindowsCutoverAttemptV1: ...
+
+
+class _CutoverReview(Protocol):
+    def to_dict(self) -> dict[str, object]: ...
 
 
 _FreshLayoutT = TypeVar("_FreshLayoutT", bound=_LegacyStateRoots)
@@ -310,6 +316,50 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT]):
             require_current_admission=require_current_admission,
         )
         return None
+
+    def review_cutover(
+        self,
+        layout: _FreshLayoutT,
+        epoch: LegacyProductEpochLayout,
+        *,
+        windows: bool,
+        read_review: Callable[[_FencedRuntime], _CutoverReview],
+        first_settings: SettingsManager | None,
+        runtime_version: Callable[[], str],
+        snapshot_admission: Callable[..., None] | None = None,
+        disabled_only: bool = False,
+    ) -> dict[str, object]:
+        """Read a legacy review, preparing its requested first fence when absent."""
+        namespace_id = self.inputs.namespace_id(epoch.store_id)
+        roots = epoch.fenced_runtime_open_kwargs()
+        if first_settings is not None:
+            if legacy_product_fence_exists(roots["control_root"]):
+                reopen_legacy_product_cutover(
+                    **roots, read_only=False, expected_namespace=namespace_id,
+                    label=f"{self.label} Product",
+                )
+            else:
+                if disabled_only:
+                    prepare_legacy_product_cutover_roots(
+                        layout, resolve_epoch=partial(self.resolve_epoch, layout),
+                        label=f"{self.label} Package",
+                    )
+                    self.inputs.require_disabled_only_review(layout, first_settings)
+                attempt = self.prepare(
+                    layout, first_settings, namespace_id=namespace_id,
+                    minimum_runtime_version=runtime_version(),
+                    minimum_runtime_protocol_epoch=self.runtime_protocol_epoch,
+                    snapshot_admission=snapshot_admission,
+                ).attempt
+                self._require_committed(attempt.result.disposition)
+
+        with closing(
+            open_native_fenced_product_epoch(windows=windows, posix_read_only=True, **roots)
+        ) as runtime:
+            review = read_review(runtime)
+            if windows:
+                return review.to_dict()
+        return review.to_dict()
 
     def operator(
         self,
