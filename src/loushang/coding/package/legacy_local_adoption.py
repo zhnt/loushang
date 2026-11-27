@@ -20,7 +20,6 @@ from .legacy_disabled_acceptance import read_coding_first_b_disabled_only_accept
 from .legacy_installation_inventory import _legacy_inventory_query
 from .legacy_local_acceptance import (
     CodingLegacyLocalAcceptanceV1,
-    accept_coding_legacy_installed_local_review,
     reopen_coding_legacy_installed_local_acceptance,
 )
 from .legacy_local_adoption_read import coding_legacy_local_data_adoption_settled
@@ -32,13 +31,10 @@ from .legacy_local_installation import (
 )
 from .legacy_removed_acceptance import read_coding_first_b_removed_local_acceptance
 from .legacy_removed_adoption import adopt_coding_first_b_removed_local
-from .legacy_skill_cutover_admission import require_coding_fenced_single_legacy_data
-from .legacy_source_consumption import consume_coding_accepted_legacy_local_source
 from .product_runtime import (
     CODING_PACKAGE_PRODUCT_POLICY_REVISION,
     bootstrap_coding_accepted_disabled_only_product_plugins,
     bootstrap_coding_builtin_product_plugins,
-    open_coding_fenced_product_application_owner,
 )
 
 _REMOVAL_LABEL = "Coding removed builtin Product"
@@ -93,37 +89,14 @@ def adopt_coding_legacy_local_data_review(
     """Finish one type-selected, reviewed local data Resource adoption."""
 
     binding = _legacy_local_adoption_binding(lifecycle, workspace, plugin_id)
-    open_application = partial(
-        open_coding_fenced_product_application_owner,
-        lifecycle,
-        workspace=workspace,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-    )
-
     acceptance, installation, enablement = adopt_legacy_local_data(
         binding,
         replay_prior_choices=partial(
             replay_coding_posix_legacy_product_cutover, lifecycle, binding.open_settings,
-            workspace=workspace, runtime_version=runtime_version,
-            runtime_protocol_epoch=runtime_protocol_epoch, before_local_adoption=True,
+            workspace=workspace, before_local_adoption=True,
         ),
-        open_application=open_application,
-        accept_review=partial(
-            accept_coding_legacy_installed_local_review,
-            lifecycle,
-            plugin_id=plugin_id,
-            policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
-            accepted_review_id=accepted_review_id,
-            resource_kind=resource_kind,
-        ),
-        require_live_source=partial(
-            require_coding_fenced_single_legacy_data,
-            lifecycle,
-            plugin_id=plugin_id,
-            resource_kind=resource_kind,
-        ),
-        consume_source=partial(consume_coding_accepted_legacy_local_source, lifecycle),
+        runtime_version=runtime_version,
+        runtime_protocol_epoch=runtime_protocol_epoch,
         bind_source=partial(
             bind_coding_accepted_legacy_local_source,
             lifecycle,

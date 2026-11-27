@@ -22,12 +22,14 @@ from .epoch_layout import resolve_coding_package_epoch_layout
 from .legacy_data_trust import trust_class_for_legacy_data_resource
 from .legacy_local_acceptance import (
     CodingLegacyLocalAcceptanceV1,
-    reopen_coding_legacy_installed_local_acceptance,
+    _acceptance_protocol,
 )
 from .legacy_review import _reviewed_local_builtin_choices
 from .legacy_skill_cutover_admission import (
+    require_coding_fenced_single_legacy_data,
     require_coding_fenced_single_legacy_skill_snapshot,
 )
+from .legacy_source_consumption import _consumption_protocol
 from .product_runtime import (
     _CODING_BUILTIN_BOOTSTRAP_POLICY,
     CODING_PACKAGE_PRODUCT_POLICY_REVISION,
@@ -55,8 +57,9 @@ def _legacy_local_adoption_binding(
     return LegacyLocalAdoptionBinding(
         resolve_roots=lambda: resolve_coding_package_epoch_layout(lifecycle).fenced_runtime_open_kwargs(),
         open_settings=partial(open_coding_workspace_settings, workspace),
-        read_acceptance=partial(
-            reopen_coding_legacy_installed_local_acceptance,
+        open_application=partial(open_coding_fenced_product_application_owner, lifecycle, workspace=workspace),
+        acceptance=partial(
+            _acceptance_protocol,
             lifecycle,
             plugin_id=plugin_id,
             policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
@@ -64,6 +67,10 @@ def _legacy_local_adoption_binding(
         require_frozen_source=partial(
             require_coding_fenced_single_legacy_skill_snapshot, lifecycle, plugin_id=plugin_id
         ),
+        require_live_source=partial(
+            require_coding_fenced_single_legacy_data, lifecycle, plugin_id=plugin_id
+        ),
+        source_consumption=partial(_consumption_protocol, lifecycle),
         plugin_id=plugin_id,
         install_policy=_INSTALL_POLICY,
         read_scope_id=lambda: lifecycle.scope_id,
@@ -180,12 +187,8 @@ def _replay_accepted_installation(
     resource_kind: Literal["skill", "prompt", "theme"] | None = None,
 ) -> _LegacyLocalInstallationResult:
     return _legacy_local_adoption_binding(lifecycle, workspace, plugin_id).replay_installation(
-        open_coding_fenced_product_application_owner(
-            lifecycle,
-            workspace=workspace,
-            runtime_version=runtime_version,
-            runtime_protocol_epoch=runtime_protocol_epoch,
-        ),
+        runtime_version=runtime_version,
+        runtime_protocol_epoch=runtime_protocol_epoch,
         enable=enable,
         resource_kind=resource_kind,
     )

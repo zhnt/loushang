@@ -12,7 +12,6 @@ from loushang.harness.package_product._legacy_local_migration import (
 )
 
 from .legacy_local_installation import _legacy_local_adoption_binding
-from .legacy_source_consumption import coding_accepted_legacy_local_source_consumed
 from .product_preview import CodingFencedProductReadOnlyPreviewOwner
 
 
@@ -44,7 +43,6 @@ def coding_legacy_local_data_adoption_settled(
 
     return read_settled_legacy_local_adoption(
         _legacy_local_adoption_binding(lifecycle, workspace, plugin_id),
-        source_consumed=partial(coding_accepted_legacy_local_source_consumed, lifecycle),
         open_preview=partial(CodingFencedProductReadOnlyPreviewOwner.open, lifecycle),
         resource_kind=resource_kind,
         handoff_error="Coding legacy adoption handoff changed",
