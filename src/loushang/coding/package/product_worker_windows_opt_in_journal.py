@@ -13,7 +13,6 @@ from .product_worker_opt_in import (
     _CODEC,
     CodingWorkerOptInDecisionV1,
     CodingWorkerOptInJournalError,
-    _opt_in_decode_limits,
 )
 from .product_worker_policy import CodingWorkerOptInV1
 
@@ -26,7 +25,6 @@ class CodingWindowsWorkerOptInJournal(
     _failure = staticmethod(
         lambda code: CodingWorkerOptInJournalError("coding_worker_opt_in_" + code)
     )
-    _decode_limits = staticmethod(_opt_in_decode_limits)
     _decode_error = CodingWorkerOptInJournalError
     _record_codec = _CODEC
     _record_type = CodingWorkerOptInDecisionV1

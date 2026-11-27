@@ -2,15 +2,8 @@
 
 from __future__ import annotations
 
-from loushang.harness.package_product._worker_history_access import (
-    bind_posix_product_worker_opt_in_journal,
-    is_posix_worker_candidate_product,
-)
 from loushang.harness.package_product._worker_product_authority import (
     _PosixWorkerProductOptInAuthority,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 
@@ -22,7 +15,7 @@ from .product_worker_opt_in import (
     CodingWorkerOptInJournal,
     CodingWorkerOptInRetentionProjectionV1,
 )
-from .product_worker_policy import CodingWorkerNativeClosureV1, CodingWorkerOptInV1
+from .product_worker_policy import CodingWorkerOptInV1
 
 
 class CodingWorkerProductOptInError(WorkerOperationError):
@@ -45,18 +38,9 @@ class CodingWorkerProductOptInOwner(
     _selection_error_prefix = "coding_worker"
     _opt_in_type = CodingWorkerOptInV1
 
-    def _current_native_closure(self) -> CodingWorkerNativeClosureV1:
-        return open_coding_product_installed_worker_release_reader(
-            self._product
-        ).current_closure()
-
-    def __init__(self, product_owner: PosixLocalWheelProductSessionOwner) -> None:
-        if not is_posix_worker_candidate_product(product_owner, product_id="coding"):
-            raise ValueError("Coding Worker candidate Product owner is required")
-        self._product = product_owner
-        self._journal = bind_posix_product_worker_opt_in_journal(
-            CodingWorkerOptInJournal, product_owner
-        )
+    _candidate_required = "Coding Worker candidate Product owner is required"
+    _journal_type = CodingWorkerOptInJournal
+    _open_native_reader = staticmethod(open_coding_product_installed_worker_release_reader)
 
 
 __all__ = ["CodingWorkerProductOptInError", "CodingWorkerProductOptInOwner"]

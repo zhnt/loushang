@@ -40,9 +40,11 @@ from ._receipts import (
     _ReceiptRecordMethods,
     _ReceiptReplayFields,
     decode_receipt_history,
+    first_receipt_record,
     latest_receipt_record,
     new_activation_receipt,
     receipt_line,
+    receipt_matches_issuance,
 )
 from ._rooted_supervisor import WorkerHistoryAccess
 
@@ -121,10 +123,8 @@ class ReceiptHistory(Generic[_RecordT]):
 
         with self._append_position() as position:
             latest = self._latest(position.records, policy)
-            if (
-                latest is not None
-                and latest.opt_in_decision_digest == decision.decision_digest
-                and latest.receipt.policy.fingerprint == policy.fingerprint
+            if latest is not None and receipt_matches_issuance(
+                latest, policy, decision.decision_digest
             ):
                 return latest.receipt
             next_revision = (
@@ -285,14 +285,7 @@ class ReceiptHistory(Generic[_RecordT]):
 
     def find_retained_record(self, receipt_fingerprint: str) -> _RecordT | None:
         """Find the first exact receipt in the original admitted retained read."""
-        return next(
-            (
-                record
-                for record in self.read_records(retained_only=True)
-                if record.receipt.fingerprint == receipt_fingerprint
-            ),
-            None,
-        )
+        return first_receipt_record(self.read_records(retained_only=True), receipt_fingerprint)
 
     def read_records(self, *, retained_only: bool = False) -> tuple[_RecordT, ...]:
         with self._access.guard(require_write=False):

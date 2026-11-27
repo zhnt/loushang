@@ -35,7 +35,8 @@ from ._base_codec import _BaseWireMethods, _unchanged
 _MAX_RECEIPTS = 4096
 _MAX_RECEIPT_SEGMENT_BYTES = 32 * 1024 * 1024
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
-_SOURCE_PATH = Path("worker-activation-receipts.jsonl")
+WORKER_RECEIPT_JOURNAL_NAME = "worker-activation-receipts.jsonl"
+_SOURCE_PATH = Path(WORKER_RECEIPT_JOURNAL_NAME)
 _STRICT_LOAD = JournalLoadPolicy(partial_tail="raise", create_lock=False)
 
 
@@ -150,6 +151,27 @@ def latest_receipt_record(
     )
 
 
+def first_receipt_record(
+    records: tuple[_ReceiptT, ...], fingerprint: str | None
+) -> _ReceiptT | None:
+    """Find the first exact fingerprint in the already admitted history."""
+    if fingerprint is None:
+        return None
+    return next((item for item in records if item.receipt.fingerprint == fingerprint), None)
+
+
+def receipt_matches_issuance(
+    record: _ReceiptRecordMethods,
+    policy: ProductWorkerActivationPolicyV1,
+    decision_digest: str,
+) -> bool:
+    """Match the admitted policy and opt-in decision of a prior receipt."""
+    return (
+        record.opt_in_decision_digest == decision_digest
+        and record.receipt.policy.fingerprint == policy.fingerprint
+    )
+
+
 def new_activation_receipt(
     policy: ProductWorkerActivationPolicyV1, sequence: int
 ) -> ProductWorkerActivationReceiptV1:
@@ -209,8 +231,6 @@ def parse_receipt_segment(
     first_revision: int,
     record_codec: JournalRecordCodec[_ReceiptT],
     error_type: type[RuntimeError],
-    max_receipts: int,
-    max_segment_bytes: int,
 ) -> tuple[_ReceiptT, ...]:
     if type(raw) is not bytes:
         raise ValueError("Coding Worker receipt V2 segment is invalid")
@@ -223,8 +243,8 @@ def parse_receipt_segment(
             first_revision=first_revision,
             record_codec=record_codec,
             error_type=error_type,
-            max_receipts=max_receipts,
-            max_segment_bytes=max_segment_bytes,
+            max_receipts=_MAX_RECEIPTS,
+            max_segment_bytes=_MAX_RECEIPT_SEGMENT_BYTES,
         )
     except (
         error_type,

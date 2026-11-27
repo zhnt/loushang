@@ -101,7 +101,9 @@ from loushang.harness.worker.history._opt_in import (
 from loushang.harness.worker.history._opt_in_store import OptInJournal
 from loushang.harness.worker.history._receipt_store import ReceiptHistory
 from loushang.harness.worker.history._receipts import (
+    WORKER_RECEIPT_JOURNAL_NAME,
     _ReceiptRecordMethods,
+    first_receipt_record,
     is_receipt_fingerprint,
     latest_receipt_record,
 )
@@ -131,6 +133,8 @@ from ._worker_history_access import (
     PosixProductWorkerHistoryAccess,
     WindowsProductWorkerHistoryAccess,
     bind_posix_product_worker_opt_in_journal,
+    bind_windows_product_worker_journal,
+    is_posix_worker_candidate_product,
 )
 
 _STALE_WITNESS: ActivationWitness = ("0" * 64, "0" * 64, "stale", 0, 0)
@@ -379,6 +383,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
     _max_total_bytes: ClassVar[int]
     _opt_in_type: ClassVar[type[ProductWorkerOptInFacts]]
     _native_closure_type: ClassVar[type[ProductWorkerNativeClosureFacts]]
+    _payload_type: type[PayloadT]
 
     _receipt_factory_label: ClassVar[str]
     _receipt_session_label: ClassVar[str]
@@ -634,7 +639,9 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
     def _make_payload(
         self, *, configuration: PluginLocalWorkerConfiguration, body: bytes, digest: str
     ) -> PayloadT:
-        raise NotImplementedError
+        return cast(Callable[..., PayloadT], self._payload_type)(
+            configuration=configuration, body=body, digest=digest
+        )
 
     def _derive_domain_policy(
         self,
@@ -1120,7 +1127,7 @@ class _PosixWorkerProductReceiptAuthority(
         initialize: Callable[..., None] = self._receipt_history_type.__init__
         initialize(
             self,
-            product_owner.state_root / "worker-activation-receipts.jsonl",
+            product_owner.state_root / WORKER_RECEIPT_JOURNAL_NAME,
             access=PosixProductWorkerHistoryAccess(product_owner),
         )
 
@@ -1200,7 +1207,7 @@ class _PosixWorkerProductReceiptAuthority(
             raise TypeError(f"{cls._receipt_factory_label} Product owner is required")
         create: Callable[..., ReceiptHistory[R]] = cls._receipt_history_type
         return create(
-            product.state_root / "worker-activation-receipts.jsonl",
+            product.state_root / WORKER_RECEIPT_JOURNAL_NAME,
             access=PosixProductWorkerHistoryAccess(product),
         )
 
@@ -1477,9 +1484,8 @@ class _WindowsWorkerProductReceiptAuthority(
         self._opt_in = self._receipt_opt_in_factory(product)
         self._native = self._receipt_native_factory(product)
         self._session_discovery_reader = session_discovery_reader
-        self._journal = self._receipt_journal_factory(
-            product.state_root / "worker-activation-receipts.jsonl",
-            scope_id=product.policy.project_scope_id,
+        self._journal = bind_windows_product_worker_journal(
+            self._receipt_journal_factory, product, WORKER_RECEIPT_JOURNAL_NAME
         )
 
     @classmethod
@@ -1497,20 +1503,12 @@ class _WindowsWorkerProductReceiptAuthority(
             raise ValueError(f"{cls._receipt_factory_label} receipt lookup is invalid")
         with product.gc_gate.guard():
             product.assert_root_gc_authority_current()
-            journal = cls._receipt_journal_factory(
-                product.state_root / "worker-activation-receipts.jsonl",
-                scope_id=product.policy.project_scope_id,
+            journal = bind_windows_product_worker_journal(
+                cls._receipt_journal_factory, product, WORKER_RECEIPT_JOURNAL_NAME
             )
             with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
                 records = journal.records(directory_fd=root)
-            return next(
-                (
-                    record
-                    for record in records
-                    if record.receipt.fingerprint == receipt_fingerprint
-                ),
-                None,
-            )
+            return first_receipt_record(records, receipt_fingerprint)
 
     @classmethod
     def _open_selected(
@@ -1842,6 +1840,21 @@ class _PosixWorkerProductOptInAuthority(
     _journal: OptInJournal[D, OptInProjectionT, P]
     _requiredness_error: ClassVar[str]
 
+    _journal_type: type[OptInJournal[D, OptInProjectionT, P]]
+    _open_native_reader: Callable[
+        [PosixLocalWheelProductSessionOwner], ProductNativeClosureReadPort
+    ]
+    _candidate_required: ClassVar[str]
+
+    def __init__(self, product_owner: PosixLocalWheelProductSessionOwner) -> None:
+        if not is_posix_worker_candidate_product(product_owner, product_id=self._product_id):
+            raise ValueError(self._candidate_required)
+        self._product = product_owner
+        self._journal = bind_posix_product_worker_opt_in_journal(self._journal_type, product_owner)
+
+    def _current_native_closure(self) -> ProductWorkerNativeClosureFacts:
+        return self._open_native_reader(self._product).current_closure()
+
     def current(self, plugin_id: str) -> D | None:
         return self._journal.current(plugin_id)
 
@@ -1899,6 +1912,17 @@ class _WindowsWorkerProductOptInAuthority(
     _opt_in_error: ClassVar[type[RuntimeError]]
     _error_prefix: ClassVar[str]
     _requiredness_error: ClassVar[str]
+
+    _journal_type: type[WindowsOptInRecords[D, P]]
+    _admit_product: Callable[[WindowsLocalWheelProductSessionOwner], None]
+
+    def __init__(self, product: WindowsLocalWheelProductSessionOwner) -> None:
+        self._admit_product(product)
+        product.assert_root_gc_authority_current()
+        self._product = product
+        self._journal = bind_windows_product_worker_journal(
+            self._journal_type, product, WORKER_OPT_IN_JOURNAL_NAME
+        )
 
     def _read_backend(
         self, product: WindowsLocalWheelProductSessionOwner

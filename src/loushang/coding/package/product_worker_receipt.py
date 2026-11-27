@@ -7,6 +7,7 @@ Capability publication, and public Worker authoring remain separate gates.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 
@@ -38,9 +39,6 @@ from loushang.harness.package_product.product_worker_candidate import (
 from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
-from loushang.harness.resources.plugins.declarations import (
-    PluginLocalWorkerConfiguration,
-)
 from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntime
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._base_codec import history_record
@@ -48,8 +46,6 @@ from loushang.harness.worker.history._receipt_store import (
     ReceiptHistory,
 )
 from loushang.harness.worker.history._receipts import (
-    _MAX_RECEIPT_SEGMENT_BYTES,
-    _MAX_RECEIPTS,
     _ReceiptRecordMethods,
     parse_receipt_segment,
 )
@@ -140,12 +136,7 @@ class _CodingWorkerReceiptAuthority(
 
     _derive_domain_policy = staticmethod(_DERIVE_SELECTED_WORKER_POLICY)
 
-    def _make_payload(
-        self, *, configuration: PluginLocalWorkerConfiguration, body: bytes, digest: str
-    ) -> CodingWorkerSelectedPayloadV1:
-        return CodingWorkerSelectedPayloadV1(
-            configuration=configuration, body=body, digest=digest
-        )
+    _payload_type = CodingWorkerSelectedPayloadV1
 
 
 class CodingWorkerProductReceiptOwner(
@@ -205,25 +196,9 @@ def read_coding_product_worker_receipt_records(
     )
 
 
-def _receipt_decode_limits() -> tuple[int, int]:
-    return _MAX_RECEIPTS, _MAX_RECEIPT_SEGMENT_BYTES
-
-
-def _parse_receipt_segment(
-    raw: bytes,
-    *,
-    scope_id: str,
-    first_revision: int,
-) -> tuple[CodingWorkerReceiptRecordV1, ...]:
-    return parse_receipt_segment(
-        raw,
-        scope_id=scope_id,
-        first_revision=first_revision,
-        record_codec=_CODEC,
-        error_type=CodingWorkerReceiptError,
-        max_receipts=_MAX_RECEIPTS,
-        max_segment_bytes=_MAX_RECEIPT_SEGMENT_BYTES,
-    )
+_parse_receipt_segment = partial(
+    parse_receipt_segment, record_codec=_CODEC, error_type=CodingWorkerReceiptError
+)
 
 
 open_coding_selected_worker_receipt_owner = (

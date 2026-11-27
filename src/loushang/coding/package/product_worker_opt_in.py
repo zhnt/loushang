@@ -25,12 +25,10 @@ from loushang.harness.worker.history._opt_in import (
     _DIGEST as _DIGEST,
 )
 from loushang.harness.worker.history._opt_in import (
-    _MAX_EVENTS,
-    _MAX_SEGMENT_BYTES,
-    _OptInDecisionMethods,
+    _OPAQUE as _OPAQUE,
 )
 from loushang.harness.worker.history._opt_in import (
-    _OPAQUE as _OPAQUE,
+    _OptInDecisionMethods,
 )
 from loushang.harness.worker.history._opt_in_store import OptInJournal
 
@@ -56,10 +54,6 @@ _CODEC = FunctionalJournalRecordCodec.with_decode_error(
     message="Coding Worker opt-in decision record is invalid",
     code="coding_worker_opt_in_record_invalid",
 )
-
-
-def _opt_in_decode_limits() -> tuple[int, int]:
-    return _MAX_EVENTS, _MAX_SEGMENT_BYTES
 
 
 @dataclass(frozen=True, slots=True)

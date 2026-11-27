@@ -47,7 +47,11 @@ from loushang.harness.worker.history._activation import (
     project_retained_attempts,
 )
 from loushang.harness.worker.history._opt_in import _OptInDecisionMethods
-from loushang.harness.worker.history._receipts import _ReceiptRecordMethods
+from loushang.harness.worker.history._receipts import (
+    WORKER_RECEIPT_JOURNAL_NAME,
+    _ReceiptRecordMethods,
+    first_receipt_record,
+)
 from loushang.harness.worker.history._retention import (
     AttemptReference,
     gc_revision_refs,
@@ -117,7 +121,10 @@ from loushang.hosting.windows_backend_material import (
 
 from ._legacy_runtime import windows_fenced_runtime_quiescence
 from ._windows_worker_history import ObserveWindowsWorkerBackup
-from ._worker_history_access import WORKER_OPT_IN_JOURNAL_NAME
+from ._worker_history_access import (
+    WORKER_OPT_IN_JOURNAL_NAME,
+    bind_windows_product_worker_journal,
+)
 from ._worker_product_authority import (
     ClosedProductWorkerCrashRecoveryAuthority,
     _WindowsWorkerProductReceiptAuthority,
@@ -238,16 +245,10 @@ class WindowsProductWorkerHistoryJournals(
     def receipt_journal(
         self, product: WindowsLocalWheelProductSessionOwner
     ) -> _ReceiptJournalReader[_ReceiptRecordMethods]:
-        return self.receipt(
-            product.state_root / "worker-activation-receipts.jsonl",
-            scope_id=product.policy.project_scope_id,
-        )
+        return bind_windows_product_worker_journal(self.receipt, product, WORKER_RECEIPT_JOURNAL_NAME)
 
     def opt_in_journal(self, product: WindowsLocalWheelProductSessionOwner) -> _OptInHistory:
-        return self.opt_in(
-            product.state_root / WORKER_OPT_IN_JOURNAL_NAME,
-            scope_id=product.policy.project_scope_id,
-        )
+        return bind_windows_product_worker_journal(self.opt_in, product, WORKER_OPT_IN_JOURNAL_NAME)
 
     def observe_job_absence(self, job_name: str | None) -> bool | None:
         """Keep an unavailable native observation distinct from proven absence."""
@@ -273,14 +274,7 @@ class WindowsProductWorkerHistoryJournals(
         with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
             receipts = journal.records(directory_fd=root)
         fingerprint = None if attempt is None else attempt.launch_receipt_fingerprint
-        receipt = next(
-            (
-                item
-                for item in receipts
-                if fingerprint is not None and item.receipt.fingerprint == fingerprint
-            ),
-            None,
-        )
+        receipt = first_receipt_record(receipts, fingerprint)
         runtime_id = None if receipt is None else receipt.receipt.policy.product_runtime_id
         matching = (
             ()

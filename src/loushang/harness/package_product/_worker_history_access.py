@@ -53,6 +53,17 @@ def bind_product_worker_opt_in_journal(
     )
 
 
+def bind_windows_product_worker_journal(
+    create: Callable[..., _JournalT],
+    product: WindowsLocalWheelProductSessionOwner,
+    name: str,
+) -> _JournalT:
+    """Bind a native journal to its exact Product state path and scope."""
+    return create(
+        product.state_root / name, scope_id=product.policy.project_scope_id
+    )
+
+
 def bind_posix_product_worker_opt_in_journal(
     create: Callable[..., _JournalT], product: PosixLocalWheelProductSessionOwner
 ) -> _JournalT:

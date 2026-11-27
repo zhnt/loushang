@@ -10,7 +10,6 @@ from .product_worker_receipt import (
     _CODEC,
     CodingWorkerReceiptError,
     CodingWorkerReceiptRecordV1,
-    _receipt_decode_limits,
 )
 
 
@@ -22,7 +21,6 @@ class CodingWindowsWorkerReceiptJournal(
     _failure = staticmethod(
         lambda code: CodingWorkerReceiptError("coding_worker_receipt_" + code)
     )
-    _decode_limits = staticmethod(_receipt_decode_limits)
     _decode_error = CodingWorkerReceiptError
     _record_codec = _CODEC
     _record_type = CodingWorkerReceiptRecordV1

@@ -47,7 +47,10 @@ from loushang.hosting.windows_backend_material import (
     verify_windows_backend_material_expectation,
 )
 
-from ._worker_history_access import WindowsProductWorkerHistoryAccess
+from ._worker_history_access import (
+    WindowsProductWorkerHistoryAccess,
+    bind_windows_product_worker_journal,
+)
 from .product_worker_candidate import ProductWorkerNativeClosureFacts
 
 _N = TypeVar("_N", bound=_NativeDecision)
@@ -84,9 +87,8 @@ class _WindowsBackendApprovalOwnerMethods(Generic[_N]):
         require_product(product)
         product.assert_root_gc_authority_current()
         self._product = product
-        self._journal = journal_type(
-            product.state_root / NATIVE_APPROVAL_JOURNAL_NAME,
-            scope_id=product.policy.project_scope_id,
+        self._journal = bind_windows_product_worker_journal(
+            journal_type, product, NATIVE_APPROVAL_JOURNAL_NAME
         )
 
     def _read_backend_approval(self) -> _N | None:

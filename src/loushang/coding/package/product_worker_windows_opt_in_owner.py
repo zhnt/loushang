@@ -2,14 +2,8 @@
 
 from __future__ import annotations
 
-from loushang.harness.package_product._windows_worker_backend_release import (
-    _WindowsBackendInstalledMethods,
-)
 from loushang.harness.package_product._worker_product_authority import (
     _WindowsWorkerProductOptInAuthority,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
 )
 
 from .product_worker_opt_in import CodingWorkerOptInDecisionV1
@@ -34,19 +28,9 @@ class CodingWindowsWorkerProductOptInOwner(
     _requiredness_error = "Coding Worker requiredness must be boolean"
     _selection_error_prefix = "coding_worker"
 
-    def __init__(self, product: WindowsLocalWheelProductSessionOwner) -> None:
-        _require_candidate_product(product)
-        product.assert_root_gc_authority_current()
-        self._product = product
-        self._journal = CodingWindowsWorkerOptInJournal(
-            product.state_root / "worker-opt-in.jsonl",
-            scope_id=product.policy.project_scope_id,
-        )
-
-    def _read_backend(
-        self, product: WindowsLocalWheelProductSessionOwner
-    ) -> _WindowsBackendInstalledMethods:
-        return read_coding_windows_worker_installed_backend_release(product)
+    _journal_type = CodingWindowsWorkerOptInJournal
+    _admit_product = staticmethod(_require_candidate_product)
+    _read_backend = staticmethod(read_coding_windows_worker_installed_backend_release)
 
 
 __all__ = ["CodingWindowsWorkerProductOptInOwner"]

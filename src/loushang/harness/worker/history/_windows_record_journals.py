@@ -52,10 +52,12 @@ from ._opt_in import (
 from ._receipts import (
     _MAX_RECEIPT_SEGMENT_BYTES,
     _MAX_RECEIPTS,
+    WORKER_RECEIPT_JOURNAL_NAME,
     _ReceiptRecordMethods,
     decode_receipt_history,
     latest_receipt_record,
     new_activation_receipt,
+    receipt_matches_issuance,
 )
 from ._receipts import (
     _STRICT_LOAD as _RECEIPT_LOAD_POLICY,
@@ -203,20 +205,18 @@ class WindowsOptInRecords(_WindowsRecords[_D], Generic[_D, _P]):
     _record_type: type[_D]
     _record_codec: JournalRecordCodec[_D]
     _decode_error: type[RuntimeError]
-    _decode_limits: Callable[[], tuple[int, int]]
     _opt_in_type: type[_P]
     _latest = staticmethod(latest_opt_in_decision)
 
     def _decode_records(self, raw: bytes) -> tuple[_D, ...]:
-        max_events, max_segment_bytes = self._decode_limits()
         return decode_opt_in_history(
             raw,
             path=self._path,
             scope_id=self._scope_id,
             record_codec=self._record_codec,
             error_type=self._decode_error,
-            max_events=max_events,
-            max_segment_bytes=max_segment_bytes,
+            max_events=self._max_events(),
+            max_segment_bytes=self._max_bytes(),
         )
 
     @property
@@ -284,7 +284,7 @@ class WindowsOptInRecords(_WindowsRecords[_D], Generic[_D, _P]):
 
 
 class WindowsReceiptRecords(_WindowsRecords[_T], Generic[_T]):
-    _name = "worker-activation-receipts.jsonl"
+    _name = WORKER_RECEIPT_JOURNAL_NAME
     _label = "Windows Worker receipt"
     _scope_pattern = None
     _max_bytes = staticmethod(lambda: _MAX_RECEIPT_SEGMENT_BYTES)
@@ -295,10 +295,8 @@ class WindowsReceiptRecords(_WindowsRecords[_T], Generic[_T]):
     _record_type: type[_T]
     _record_codec: JournalRecordCodec[_T]
     _decode_error: type[RuntimeError]
-    _decode_limits: Callable[[], tuple[int, int]]
 
     def _decode_records(self, raw: bytes) -> tuple[_T, ...]:
-        max_events, max_segment_bytes = self._decode_limits()
         return decode_receipt_history(
             raw,
             path=self._path,
@@ -306,8 +304,8 @@ class WindowsReceiptRecords(_WindowsRecords[_T], Generic[_T]):
             load_policy=_RECEIPT_LOAD_POLICY,
             record_codec=self._record_codec,
             error_type=self._decode_error,
-            max_receipts=max_events,
-            max_segment_bytes=max_segment_bytes,
+            max_receipts=self._max_events(),
+            max_segment_bytes=self._max_bytes(),
         )
 
     def issue(
@@ -329,10 +327,8 @@ class WindowsReceiptRecords(_WindowsRecords[_T], Generic[_T]):
             bound = self._bind_record_append(directory_fd, custody)
             records = bound.records
             latest = latest_receipt_record(records, policy)
-            if (
-                latest is not None
-                and latest.opt_in_decision_digest == opt_in_decision_digest
-                and (latest.receipt.policy.fingerprint == policy.fingerprint)
+            if latest is not None and receipt_matches_issuance(
+                latest, policy, opt_in_decision_digest
             ):
                 self._assert_visible_root(directory_fd)
                 return latest.receipt

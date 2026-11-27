@@ -309,8 +309,10 @@ def test_receipt_base_preserves_call_time_codec_capacity(
     samples, observations, monkeypatch
 ):
     from loushang.coding.package import product_worker_receipt as module
+    from loushang.harness.worker.history import _receipts
 
-    monkeypatch.setattr(module, "_MAX_RECEIPTS", 0)
+    limits = module if hasattr(module, "_MAX_RECEIPTS") else _receipts
+    monkeypatch.setattr(limits, "_MAX_RECEIPTS", 0)
     segments = observations["values"]["receipt_replay"]["recipe"]["segments"]
     with pytest.raises(ValueError, match="receipt V2 segment is invalid") as error:
         samples["receipt_base"].replay_retained(
@@ -404,11 +406,12 @@ def test_original_base_wire_admission_and_error_order(cls, raw, expected):
 def _large_stream_value():
     from hashlib import sha256
 
-    from loushang.coding.package.product_worker_history_cutover_v2 import (
-        CodingWorkerStreamCutoverV2,
-    )
     from loushang.coding.package.product_worker_history_segments import (
         CodingWorkerSealedSegmentV1,
+    )
+
+    from loushang.coding.package.product_worker_history_cutover_v2 import (
+        CodingWorkerStreamCutoverV2,
     )
     from loushang.coding.package.product_worker_history_stream_snapshot import (
         _stream_fingerprint,
