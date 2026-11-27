@@ -127,17 +127,8 @@ def coding_builtin_product_local_wheel_policy(
         quota_profile_revision=quota_profile_revision,
         authority_id=authority_id,
     )
-    if (
-        not isinstance(capabilities, tuple)
-        or any(
-            not isinstance(item, CodingCapabilityProductWheelArtifactV1)
-            for item in capabilities
-        )
-        or tuple(item.plugin_id for item in capabilities) != tuple(_CAPABILITY_SPECS)
-    ):
-        raise ValueError("Coding Capability Product Wheel set is incomplete")
-    return _INSTALLED_WHEELS.extend_policy(
-        base_policy, ((_CAPABILITY_SPECS[item.plugin_id], item) for item in capabilities)
+    return _INSTALLED_WHEELS.bind_capabilities(
+        base_policy, capabilities, artifact_type=CodingCapabilityProductWheelArtifactV1
     )
 
 
@@ -247,7 +238,7 @@ _INSTALLED_WHEELS = InstalledProductWheelInventory(
     files=_product_source_files,
     recipe=_PRODUCT_WHEEL_RECIPE,
     base=_BASE_SPEC,
-    capabilities=tuple(_CAPABILITY_SPECS.values()),
+    capabilities=_CAPABILITY_SPECS,
     product_id="coding",
     trust_class="host-equivalent-local",
 )
@@ -256,27 +247,12 @@ _INSTALLED_WHEELS = InstalledProductWheelInventory(
 def build_coding_base_product_wheel() -> bytes:
     """Freeze only the installed Product-owned files into a repeatable Wheel."""
 
-    return _product_source_files.build_installed_wheel(_BASE_SPEC, recipe=_PRODUCT_WHEEL_RECIPE)
+    return _INSTALLED_WHEELS.build_base()
 
 
 def build_coding_capability_product_wheel(plugin_id: str) -> bytes:
     """Freeze one exact first-party executable Capability package."""
-    spec = _capability_wheel_spec(plugin_id)
-    return _product_source_files.build_installed_wheel(spec, recipe=_PRODUCT_WHEEL_RECIPE)
-
-
-def _capability_wheel_spec(plugin_id: str) -> _BuiltinWheelSpec:
-    try:
-        return _CAPABILITY_SPECS[plugin_id]
-    except (KeyError, TypeError) as exc:
-        raise ValueError("Unknown Coding Capability Product Plugin") from exc
-
-
-def _matches_installed_coding_wheel(plugin_id: str, artifact_digest: str) -> bool:
-    spec = _BASE_SPEC if plugin_id == _BASE_SPEC.plugin_id else _capability_wheel_spec(plugin_id)
-    return _product_source_files.matches_installed_wheel_digest(
-        spec, artifact_digest, recipe=_PRODUCT_WHEEL_RECIPE
-    )
+    return _INSTALLED_WHEELS.build_capability(plugin_id)
 
 
 def _read_member(root: Path, relative: str) -> bytes:

@@ -75,6 +75,11 @@ class _InstalledWheelArtifact(Protocol):
     def byte_count(self) -> int: ...
 
 
+class _InstalledCapabilityArtifact(_InstalledWheelArtifact, Protocol):
+    @property
+    def plugin_id(self) -> str: ...
+
+
 class InstalledProductWheelArtifact(NamedTuple):
     path: Path
     artifact_digest: str
@@ -446,9 +451,29 @@ class InstalledProductWheelInventory:
     files: ExactProductSourceFiles
     recipe: InstalledProductWheelRecipe
     base: InstalledProductWheelSpec
-    capabilities: tuple[InstalledProductWheelSpec, ...]
+    capabilities: Mapping[str, InstalledProductWheelSpec]
     product_id: str
     trust_class: str
+
+    def _capability(self, plugin_id: str) -> InstalledProductWheelSpec:
+        try:
+            return self.capabilities[plugin_id]
+        except (KeyError, TypeError) as exc:
+            raise ValueError(f"Unknown {self.files._product} Capability Product Plugin") from exc
+
+    def build_base(self) -> bytes:
+        return self.files.build_installed_wheel(self.base, recipe=self.recipe)
+
+    def build_capability(self, plugin_id: str) -> bytes:
+        return self.files.build_installed_wheel(
+            self._capability(plugin_id), recipe=self.recipe
+        )
+
+    def matches_digest(self, plugin_id: str, artifact_digest: str) -> bool:
+        spec = self.base if plugin_id == self.base.plugin_id else self._capability(plugin_id)
+        return self.files.matches_installed_wheel_digest(
+            spec, artifact_digest, recipe=self.recipe
+        )
 
     def access_base(
         self, source_root: Path, operation: _ExactWheelSourceOperation
@@ -464,7 +489,7 @@ class InstalledProductWheelInventory:
             (spec, self.files.access_installed_wheel(
                 source_root, spec, recipe=self.recipe, operation=operation, label="Capability"
             ))
-            for spec in self.capabilities
+            for spec in self.capabilities.values()
         )
 
     def bind_base(
@@ -504,6 +529,23 @@ class InstalledProductWheelInventory:
                 trust_class=self.trust_class, label="Capability",
             )
             for spec, artifact in artifacts
+        )
+
+    def bind_capabilities(
+        self,
+        policy: PackageProductLocalWheelPolicy,
+        artifacts: tuple[_InstalledCapabilityArtifact, ...],
+        *,
+        artifact_type: type[_InstalledCapabilityArtifact],
+    ) -> PackageProductLocalWheelPolicy:
+        if (
+            not isinstance(artifacts, tuple)
+            or any(not isinstance(item, artifact_type) for item in artifacts)
+            or tuple(item.plugin_id for item in artifacts) != tuple(self.capabilities)
+        ):
+            raise ValueError(f"{self.files._product} Capability Product Wheel set is incomplete")
+        return self.extend_policy(
+            policy, ((self.capabilities[item.plugin_id], item) for item in artifacts)
         )
 
 

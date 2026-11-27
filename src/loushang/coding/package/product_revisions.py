@@ -145,7 +145,7 @@ def _revision_policy() -> ProductSelectedRevisionPolicy:
             plugin_id
         ],
         capability_location=grants.coding_capability_plugin_source_location,
-        matches_wheel_digest=wheel._matches_installed_coding_wheel,
+        matches_wheel_digest=wheel._INSTALLED_WHEELS.matches_digest,
         distribution_resolver=lambda: coding_plugin_distribution_evidence_resolver(),
         distribution_name="loushang",
         maximum_files=lambda: _MAX_FILES,
