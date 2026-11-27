@@ -633,7 +633,13 @@ Harness Plugin Management 的 Windows 删除事务直接复用原 Installation �
 
 ### Package 的 2,000 行优先目标
 
-当前 188 个 Python 文件共 19,089 行，距上限还需净减 17,089 行。按原清单分组，Worker 110 个文件共 8,682 行，旧版切换 33 个文件共 3,735 行，私有数据 30 个文件共 3,943 行，其余 15 个共 2,729 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+当前 188 个 Python 文件共 19,056 行，距上限还需净减 17,056 行。按原清单分组，Worker 110 个文件共 8,649 行，旧版切换 33 个文件共 3,735 行，私有数据 30 个文件共 3,943 行，其余 15 个共 2,729 行。两平台 Worker 的物化、启动意图写入和回执保管已由 Harness 接管。
+
+POSIX Worker 的载荷与 marker 写入、空目录验证、未标记载荷读取及三类清理均已由 Harness PayloadStorage 执行。Coding 原七个私有转发只用于测试造数和故障探针，此批让相关测试直接调用同一个 Storage 实例并删除转发。冻结错误和故障注入仍走原路径。对父提交去掉七个私有名称后检查 AST，生产调用与原名义类型声明一致。
+
+相对 `6e94929d8`，Package 和 Coding 各净减 33 行，Coding 为 68,938 行。Harness、Hosting 和其他生产 Python 分别为 409,608、14,577 和 163,178 行，差值均为 0。系统生产 Python 净减 33 行至 656,301，测试源码净增 1 行。
+
+Linux 定向回归通过 1,218 项，包含真实 CLI 跨进程清理、三类载荷恢复、注册恢复、冻结轨迹及公开记录兼容。mypy、包级依赖事实和文档检查通过。`test_package_worker_candidate_wheel.py` 的 Ruff 导入排序报错与父提交一致，其余本批文件的 Ruff 检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
 
 旧 Skill、Prompt、Theme 的首次受理与重放由同一份 Harness Installation 绑定选择原受理协议。完整接管与只读完成状态查询共用 Source 消费协议，独立安装、独立启用与完整接管也共用 Product 应用打开。原冻结来源、现场类型核对、重试以及关闭时点沿用。Coding 保留已部署的设置路径、来源信任配置、名义回执与公开入口。
 

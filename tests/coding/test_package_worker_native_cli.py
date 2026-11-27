@@ -436,7 +436,7 @@ def test_worker_native_cli_repairs_empty_pre_marker_stage_across_processes(
         body = b"settled CLI payload fixture"
         stage_fd = os.open(complete_stage, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
-            worker_payload_module._write_payload(stage_fd, "bin/worker", body)
+            worker_payload_module._STORAGE._write_payload(stage_fd, "bin/worker", body)
             metadata = os.fstat(stage_fd)
             complete_plan = CodingWorkerPayloadDebtPlanV1(
                 attempt_id=complete_attempt,
@@ -447,7 +447,7 @@ def test_worker_native_cli_repairs_empty_pre_marker_stage_across_processes(
                 stage_device=metadata.st_dev,
                 stage_inode=metadata.st_ino,
             )
-            worker_payload_module._write_marker(stage_fd, complete_plan)
+            worker_payload_module._STORAGE._write_marker(stage_fd, complete_plan)
         finally:
             os.close(stage_fd)
         journal = open_coding_product_worker_supervisor_journal(product)

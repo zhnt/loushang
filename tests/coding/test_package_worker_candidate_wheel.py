@@ -4718,13 +4718,13 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
                     )
                     try:
-                        worker_payload_module._write_payload(
+                        worker_payload_module._STORAGE._write_payload(
                             stage_fd,
                             selected_payload.configuration.entrypoint,
                             selected_payload.body,
                         )
                         stage_stat = os.fstat(stage_fd)
-                        worker_payload_module._write_marker(
+                        worker_payload_module._STORAGE._write_marker(
                             stage_fd,
                             worker_payload_module.CodingWorkerPayloadDebtPlanV1(
                                 attempt_id=attempt_id,
@@ -9791,7 +9791,7 @@ def test_empty_worker_payload_debt_requires_absent_supervisor_claim(
         crash_plan = preview_coding_product_worker_empty_payload_debt(
             product, attempt_id=crash_attempt
         )
-        remove_empty_stage = worker_payload_module._remove_empty_stage
+        remove_empty_stage = worker_payload_module._STORAGE._remove_empty_stage
 
         def crash_after_removal(_storage, root_fd: int, stage_name: str) -> None:
             remove_empty_stage(root_fd, stage_name)
@@ -9919,7 +9919,7 @@ def test_complete_worker_payload_repair_resumes_partial_deletion(
         body = b"settled Worker payload fixture"
         stage_fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
-            worker_payload_module._write_payload(stage_fd, "bin/worker", body)
+            worker_payload_module._STORAGE._write_payload(stage_fd, "bin/worker", body)
             stage_stat = os.fstat(stage_fd)
             plan = CodingWorkerPayloadDebtPlanV1(
                 attempt_id=attempt_id,
@@ -9930,7 +9930,7 @@ def test_complete_worker_payload_repair_resumes_partial_deletion(
                 stage_device=stage_stat.st_dev,
                 stage_inode=stage_stat.st_ino,
             )
-            worker_payload_module._write_marker(stage_fd, plan)
+            worker_payload_module._STORAGE._write_marker(stage_fd, plan)
         finally:
             os.close(stage_fd)
         journal = open_coding_product_worker_supervisor_journal(product)

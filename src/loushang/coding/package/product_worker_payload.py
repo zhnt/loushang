@@ -9,7 +9,7 @@ an exact attempt name as debt and a replay refuses to reuse it.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import cast
+from typing import cast as cast
 
 from loushang.harness.package_product._linux_worker_recovery import (
     PosixProductWorkerPayloadCustody,
@@ -150,15 +150,6 @@ _STORAGE = PayloadStorage(
     CodingWorkerPayloadMaterializationError,
 )
 
-_write_payload = _STORAGE._write_payload
-
-
-_write_marker = _STORAGE._write_marker
-
-
-_remove_empty_stage = _STORAGE._remove_empty_stage
-
-
 class _CodingPosixPayloadCustody(
     PosixProductWorkerPayloadCustody[
         CodingWorkerPayloadDebtPlanV1,
@@ -196,30 +187,6 @@ repair_coding_product_worker_empty_payload_debt = _PAYLOAD_CUSTODY.repair_empty
 
 
 _offline = _PAYLOAD_CUSTODY.offline
-
-
-def _verify_empty_debt(
-    root_fd: int, attempt_id: str
-) -> CodingWorkerEmptyPayloadDebtPlanV1:
-    return cast(
-        "CodingWorkerEmptyPayloadDebtPlanV1",
-        _STORAGE._verify_empty_debt(root_fd, attempt_id),
-    )
-
-
-def _scan_unmarked_debt(
-    root_fd: int, attempt_id: str
-) -> CodingWorkerUnmarkedPayloadDebtReviewV1:
-    return cast(
-        "CodingWorkerUnmarkedPayloadDebtReviewV1",
-        _STORAGE._scan_unmarked_debt(root_fd, attempt_id),
-    )
-
-
-_remove_unmarked_repair_remainder = _STORAGE._remove_unmarked_repair_remainder
-
-
-_remove_verified_stage = _STORAGE._remove_verified_stage
 
 
 review_coding_product_worker_payload_recovery = _PAYLOAD_CUSTODY.review_complete
