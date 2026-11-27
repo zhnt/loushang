@@ -103,26 +103,19 @@ def bind_coding_sandbox_runtime(
 ) -> SandboxExecutionRuntime:
     """Bind Coding's workspace policy to the Product-neutral sandbox runtime."""
 
-    scope_policy = (
-        CodingSandboxScopePolicy(
-            workspace_root=Path(workspace_root),
-            writable_workspace=writable_workspace,
-            execution_profile=execution_profile,
-            execution_profile_provider=execution_profile_provider,
-        )
-        if settings.enabled
-        else None
-    )
     return bind_sandbox_execution_runtime(
         base_exec_service=base_exec_service,
         settings=settings,
-        scope_request_factory=scope_policy,
         registry=registry,
         environment_probe=environment_probe,
         diagnostics_service=diagnostics_service,
         session_id=session_id,
-        execution_profile=(
-            scope_policy.execution_profile if scope_policy is not None else execution_profile
+        execution_profile=execution_profile,
+        prepare_workspace_scope=lambda: CodingSandboxScopePolicy(
+            workspace_root=Path(workspace_root),
+            writable_workspace=writable_workspace,
+            execution_profile=execution_profile,
+            execution_profile_provider=execution_profile_provider,
         ),
         execution_profile_provider=execution_profile_provider,
     )
