@@ -24,6 +24,9 @@ from loushang.harness.package_product._windows_worker_references import (
     capture_windows_product_worker_desired_history,
     windows_worker_desired_history_digest,
 )
+from loushang.harness.package_product._worker_history_access import (
+    bind_windows_product_worker_journal,
+)
 from loushang.harness.package_product._worker_windows_attempt import (
     is_windows_product,
     read_windows_product_worker_persisted_bases,
@@ -45,7 +48,10 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_lease_registry
     PackageWindowsEpochRuntimeLeaseRegistry,
     PackageWindowsRuntimeQuiescenceV1,
 )
-from loushang.harness.worker.history._native_approval import _NativeDecision
+from loushang.harness.worker.history._native_approval import (
+    NATIVE_APPROVAL_JOURNAL_NAME,
+    _NativeDecision,
+)
 from loushang.harness.worker.history._windows_checkpoint import (
     _WindowsHistoryCheckpointMethods,
     _WindowsHistoryPreparationMethods,
@@ -313,17 +319,13 @@ class WindowsProductWorkerHistorySources(
     ) -> _SourceSnapshotT:
         """Capture source bytes and optionally verify GC's settlement proof."""
         self._require_product(product)
-        snapshot_type = self.snapshot_type
-        settlement_type = self.settlement_type
         with windows_fenced_runtime_quiescence(
             product.epoch_runtime, active_message="Windows Worker history runtime remains active"
         ) as (registry, quiescence):
             product.assert_root_gc_authority_current()
             with product.gc_gate.guard(require_write=True):
-                snapshot = capture_windows_product_worker_sources_under_guard(
+                snapshot = self.capture_sources_under_guard(
                     product,
-                    snapshot_type=snapshot_type,
-                    settlement_type=settlement_type,
                     store_id=registry.store_id,
                     lease_owner_revision=quiescence.owner_revision,
                     require_settled_history=require_settled_history,
@@ -520,8 +522,9 @@ class WindowsProductWorkerHistoryCommands(
     ) -> tuple[_PersistedT, _CutoverT | None]:
         """Read persisted history under the original quiescence and GC guards."""
 
-        if not is_windows_product(product, self.product_id, os.name):
-            raise ValueError("Windows Worker persisted bases require their Product")
+        _require_windows_history_product(
+            product, self.product_id, "Windows Worker persisted bases require their Product"
+        )
         with _hold_windows_worker_history(
             product, active_message="Windows Worker persisted bases runtime remains active"
         ):
@@ -683,9 +686,8 @@ class WindowsProductWorkerHistoryCommands(
         if retained_preparation != prepared.to_bytes():
             raise ValueError("Windows Worker checkpoint preparation changed")
         with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-            native_approvals = self.approval_journal(
-                product.state_root / "worker-native-release-approvals.jsonl",
-                scope_id=product.policy.project_scope_id,
+            native_approvals = bind_windows_product_worker_journal(
+                self.approval_journal, product, NATIVE_APPROVAL_JOURNAL_NAME,
             ).history_read_only(directory_fd=root)
         return self.checkpoint_type.from_guarded_read(
             prepared, semantic, review, native_approvals

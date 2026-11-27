@@ -533,7 +533,7 @@ def observe(kind, case, base, patch):
                     product_owner=product
                 ).current_launch_material()
             else:
-                result = raw._read_member(
+                result = raw._release_verifier().read_member(
                     borrowed,
                     "catalog.json",
                     0 if case == "empty-zero" else 3 if case == "too-large" else 4096,

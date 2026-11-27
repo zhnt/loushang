@@ -58,16 +58,3 @@ def _release_verifier() -> _LinuxNativeReleaseVerifier[CodingWorkerNativeClosure
         error_type=CodingWorkerNativeReleaseError,
         closure_type=CodingWorkerNativeClosureV1,
     )
-
-
-def _read_member(
-    root: int,
-    name: str,
-    limit: int,
-    *,
-    executable: bool = False,
-    installed: bool = False,
-) -> bytes:
-    return _release_verifier().read_member(
-        root, name, limit, executable=executable, installed=installed
-    )

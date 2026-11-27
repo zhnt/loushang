@@ -255,12 +255,6 @@ def build_coding_capability_product_wheel(plugin_id: str) -> bytes:
     return _INSTALLED_WHEELS.build_capability(plugin_id)
 
 
-def _read_member(root: Path, relative: str) -> bytes:
-    return _product_source_files.read_installed_member(
-        root, relative, maximum_bytes=lambda: _MAX_MEMBER_BYTES
-    )
-
-
 __all__ = [
     "CODING_BASE_PRODUCT_WHEEL_FILENAME",
     "CodingBaseProductWheelArtifactV1",
