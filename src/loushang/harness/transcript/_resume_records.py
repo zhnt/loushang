@@ -360,6 +360,32 @@ def decode_resume_binding_document(
     )
 
 
+def decode_versioned_resume_binding(
+    metadata: Mapping[str, object],
+    *,
+    metadata_prefix: str,
+    metadata_key: str,
+    decode_legacy: Callable[[Mapping[str, object]], _LegacyBindingT],
+    bind_intent: Callable[[_LegacyBindingT, str], _BindingT],
+) -> _BindingT:
+    """Require an exact v2 envelope, then validate its common fields as v1."""
+    reserved = {key for key in metadata if key.startswith(metadata_prefix)}
+    if reserved != {metadata_key}:
+        raise ValueError("RuntimeBinding v2 requires one explicit metadata version")
+    raw = metadata[metadata_key]
+    if not isinstance(raw, Mapping) or set(raw) != RESUME_BINDING_FIELDS | {"intentDigest"}:
+        raise ValueError("RuntimeBinding v2 fields are invalid")
+    if type(raw.get("version")) is not int or raw["version"] != 2:
+        raise ValueError("RuntimeBinding v2 version is unsupported")
+    common = {key: value for key, value in raw.items() if key != "intentDigest"}
+    common["version"] = 1
+    base = decode_legacy(common)
+    digest = raw["intentDigest"]
+    if type(digest) is not str:
+        raise ValueError("RuntimeBinding v2 intent digest is invalid")
+    return bind_intent(base, digest)
+
+
 def require_legacy_resume_user_payload(
     record: AgentTranscriptRecord, *, error: str = "RuntimeBinding requires an agent UserMessage record"
 ) -> UserMessage:
@@ -486,6 +512,21 @@ def project_legacy_runtime_binding(
             status, selected_binding, selected_record_id = "bound", binding, record.record_id
     return construct(
         status, ancestry.hexdigest(), binding=selected_binding, record_id=selected_record_id
+    )
+
+
+def make_resume_attempt_record(
+    extension_type: str,
+    data: dict[str, JSONValue],
+    *,
+    record_id: str,
+    parent_id: str | None,
+    created_at: datetime,
+) -> AgentTranscriptRecord:
+    """Encode the Product's admitted intent as one Transcript extension record."""
+    return make_resume_record(
+        EXTENSION_DATA_KIND, ExtensionData(extension_type, data),
+        record_id=record_id, parent_id=parent_id, created_at=created_at,
     )
 
 

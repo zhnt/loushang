@@ -17,8 +17,7 @@ from loushang.harness.resume_effects import (
     _ResumeEffectOwnerFields,
 )
 from loushang.harness.transcript import _resume_records as _records
-from loushang.harness.transcript.kinds import EXTENSION_DATA_KIND
-from loushang.harness.transcript.types import AgentTranscriptRecord, ExtensionData
+from loushang.harness.transcript.types import AgentTranscriptRecord
 
 CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE = "coding.activation-attempt/v2"
 CODING_ACTIVATION_ATTEMPT_V2_MAX_BYTES = 8192
@@ -100,9 +99,8 @@ def prepare_coding_activation_attempt_v2_record(
 ) -> AgentTranscriptRecord:
     if type(attempt) is not CodingActivationAttemptV2:
         raise TypeError("Coding Resume v2 record requires an exact v2 intent")
-    return _records.make_resume_record(
-        EXTENSION_DATA_KIND,
-        ExtensionData(CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE, attempt.to_data()),
+    return _records.make_resume_attempt_record(
+        CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE, attempt.to_data(),
         record_id=attempt.attempt_id,
         parent_id=attempt.original_leaf_id,
         created_at=created_at,

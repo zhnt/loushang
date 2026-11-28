@@ -21,8 +21,7 @@ from loushang.foundation.json import JSONValue
 from loushang.harness.resume_effects import is_resume_identifier
 from loushang.harness.transcript import _resume_records as _records
 from loushang.harness.transcript._resume_records import SelectedAncestry
-from loushang.harness.transcript.kinds import EXTENSION_DATA_KIND
-from loushang.harness.transcript.types import AgentTranscriptRecord, ExtensionData
+from loushang.harness.transcript.types import AgentTranscriptRecord
 
 CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE = "coding.activation-attempt/v1"
 CODING_ACTIVATION_ATTEMPT_MAX_BYTES = 4096
@@ -131,9 +130,8 @@ def prepare_coding_activation_attempt_record(
 
     if not isinstance(attempt, CodingActivationAttemptV1):
         raise TypeError("activation attempt record requires a Coding attempt")
-    record = _records.make_resume_record(
-        EXTENSION_DATA_KIND,
-        ExtensionData(CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE, attempt.to_data()),
+    record = _records.make_resume_attempt_record(
+        CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE, attempt.to_data(),
         record_id=attempt.attempt_id,
         parent_id=attempt.original_leaf_id,
         created_at=created_at,
