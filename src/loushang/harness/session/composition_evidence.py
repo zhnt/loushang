@@ -505,6 +505,7 @@ class _CompositionChoice(Protocol):
 
 
 _ChoiceT = TypeVar("_ChoiceT", bound=_CompositionChoice)
+_ServicesT = TypeVar("_ServicesT")
 
 
 @dataclass(frozen=True, slots=True)
@@ -537,6 +538,40 @@ class CompositionStartupEvidence:
             # A legacy fork remains unproven until it has a pinned composition.
             return None
         return {self.header_key: composition_identity_fields(*identity)}
+
+    def prepare_startup_choice(
+        self,
+        transcript: ProductTranscriptSession,
+        requested: _ChoiceT,
+        *,
+        explicit: bool,
+        resolve: Callable[[str], _ChoiceT],
+        services: _ServicesT | None,
+        load_services: Callable[[], _ServicesT],
+        infer_current: Callable[[_ServicesT], str] | None,
+        settings_changed: str,
+        bind: Callable[[_ChoiceT], _ChoiceT],
+        require_resume: Callable[[_ChoiceT], _ChoiceT] | None,
+    ) -> tuple[_ChoiceT, _ServicesT]:
+        """Rejoin the historical choice and current admission before startup."""
+        identity = self.read_header(transcript.get_header().metadata)
+        if identity is not None and not explicit:
+            requested = resolve(identity[0])
+        if require_resume is not None:
+            require_resume(requested)
+        services = services or load_services()
+        if (
+            not explicit and infer_current is not None
+            and infer_current(services) != requested.set_id
+        ):
+            raise ValueError(settings_changed)
+        resolved = bind(requested) if require_resume is None else require_resume(requested)
+        if explicit and resolved.set_id != requested.set_id:
+            raise ValueError(
+                f"{self.label} composition set is pinned to {resolved.set_id}; "
+                f"requested {requested.set_id}. Create a new Session to switch sets"
+            )
+        return resolved, services
 
     def bind_choice(
         self,

@@ -69,8 +69,8 @@ from loushang.coding.composition.product_capability_plugins import (
     prepare_coding_product_capability_plugin_composition as prepare_coding_product_capability_plugin_composition,
 )
 from loushang.coding.composition.provenance import (
+    _COMPOSITION_STARTUP,
     composition_header_metadata,
-    historical_composition_provenance,
     historical_startup_composition_record,
 )
 from loushang.coding.composition.runtime_admission import (
@@ -542,45 +542,28 @@ def _create_agent_session(
         resource_catalog_source_policy
     )
     session_no_tools_mode = normalize_no_tools(no_tools)
-    requested_composition_set = _canonical_coding_composition_set(composition_set)
-    historical_composition = historical_composition_provenance(
-        session_manager.get_header().metadata
-    )
-    if historical_composition is not None and not composition_set_explicit:
-        requested_composition_set = resolve_coding_composition_set(
-            historical_composition.set_id
-        )
-    if _resume_bootstrap_admission is not None:
-        _resume_bootstrap_admission.require(session_manager, requested_composition_set)
-    services = services or create_services()
-    if (
-        composition_choice_from_cli
-        and not composition_set_explicit
-        and (
-            infer_coding_composition_set(
-                services.settings_manager.get_settings().capabilities
+    resolved_composition_set, resolved_services = _COMPOSITION_STARTUP.prepare_startup_choice(
+        session_manager, _canonical_coding_composition_set(composition_set),
+        explicit=composition_set_explicit,
+        resolve=resolve_coding_composition_set,
+        services=services,
+        load_services=create_services,
+        infer_current=(
+            lambda current: infer_coding_composition_set(
+                current.settings_manager.get_settings().capabilities
             )
-            != requested_composition_set.set_id
-        )
-    ):
-        raise ValueError(
+        ) if composition_choice_from_cli else None,
+        settings_changed=(
             "Coding composition settings changed before Session startup; "
             "retry with the current settings"
-        )
-    resolved_composition_set = (
-        session_manager.bind_new_composition_plan(requested_composition_set)
-        if _resume_bootstrap_admission is None
-        else _resume_bootstrap_admission.require(session_manager, requested_composition_set)
+        ),
+        bind=lambda plan: session_manager.bind_new_composition_plan(plan),
+        require_resume=(
+            partial(_resume_bootstrap_admission.require, session_manager)
+            if _resume_bootstrap_admission is not None else None
+        ),
     )
-    if (
-        composition_set_explicit
-        and resolved_composition_set.set_id != requested_composition_set.set_id
-    ):
-        raise ValueError(
-            "Coding Session composition set is pinned to "
-            f"{resolved_composition_set.set_id}; requested "
-            f"{requested_composition_set.set_id}. Create a new Session to switch sets"
-        )
+    services = resolved_services
     resolved_invocation_profile = (
         canonical_coding_agent_invocation_product_profile(invocation_product_profile)
         if invocation_product_profile is not None
