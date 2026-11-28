@@ -19,18 +19,15 @@ class CodingProductWorkerSupervisorJournal(RootedSupervisorJournal):
     def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
         if os.name != "posix":
             raise RuntimeError("Coding Worker POSIX Supervisor journal is unavailable")
-        if (
-            not isinstance(product, PosixLocalWheelProductSessionOwner)
-            or product.policy.product_id != "coding"
-        ):
-            raise TypeError("Coding Worker Product owner is required")
+        access = _CodingHistoryAccess.require(
+            product, product_id="coding", allow_subclasses=True, error_type=TypeError,
+            unavailable="Coding Worker Product owner is required",
+        )
         # Resolve the original path before loading the pure, fixed value family.
-        path = product.state_root / "worker-supervisor.jsonl"
+        path = access.state_root / "worker-supervisor.jsonl"
         from .product_worker_history_read_v2 import _HISTORY_READER
 
-        super().__init__(
-            path, access=_CodingHistoryAccess(product), history_reader=_HISTORY_READER
-        )
+        super().__init__(path, access=access, history_reader=_HISTORY_READER)
 
 
 __all__ = ["CodingProductWorkerSupervisorJournal"]

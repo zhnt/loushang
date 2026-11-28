@@ -16,6 +16,9 @@ from loushang.harness.journal import (
 from loushang.harness.journal import (
     FunctionalJournalRecordCodec,
 )
+from loushang.harness.package_product._worker_history_access import (
+    posix_worker_activation_journal_path,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -73,18 +76,17 @@ class CodingWorkerStartGateJournal(StartGateHistory[CodingWorkerStartGateRecordV
     _record_codec = _CODEC
 
     def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
-        if (
-            not isinstance(product, PosixLocalWheelProductSessionOwner)
-            or product.policy.product_id != "coding"
-        ):
-            raise ValueError("Coding Product owner is required")
+        access = _CodingHistoryAccess.require(
+            product, product_id="coding", allow_subclasses=True,
+            unavailable="Coding Product owner is required",
+        )
         self._product = product
-        path = product.state_root / _FILE_NAME
+        path = access.state_root / _FILE_NAME
         from .product_worker_history_read_v2 import _HISTORY_READER
 
         super().__init__(
             path,
-            access=_CodingHistoryAccess(product),
+            access=access,
             history_reader=_HISTORY_READER,
             error_type=CodingWorkerStartGateJournalError,
         )
@@ -95,7 +97,7 @@ class CodingWorkerStartGateJournal(StartGateHistory[CodingWorkerStartGateRecordV
 
     def _activation_journal(self) -> CodingProductWorkerActivationStateJournal:
         return CodingProductWorkerActivationStateJournal(
-            self._product.state_root / "worker-activation-state.jsonl"
+            posix_worker_activation_journal_path(self._product)
         )
 
 

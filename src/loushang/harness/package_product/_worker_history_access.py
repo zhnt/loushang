@@ -95,6 +95,10 @@ def read_posix_product_worker_opt_in_decision(
     return decision
 
 
+def posix_worker_activation_journal_path(product: PosixLocalWheelProductSessionOwner) -> Path:
+    return product.state_root / "worker-activation-state.jsonl"
+
+
 def bind_posix_product_worker_activation_journal(
     create: Callable[..., _JournalT],
     product: PosixLocalWheelProductSessionOwner,
@@ -103,7 +107,7 @@ def bind_posix_product_worker_activation_journal(
 ) -> _JournalT:
     """Bind C5 state to its Product scope and the caller's registry witness."""
     return create(
-        product.state_root / "worker-activation-state.jsonl",
+        posix_worker_activation_journal_path(product),
         scope_id=product.policy.project_scope_id,
         store_id=store_id,
     )
@@ -186,10 +190,15 @@ class PosixProductWorkerHistoryAccess:
 
     @classmethod
     def require(
-        cls, product: PosixLocalWheelProductSessionOwner, *, product_id: str, unavailable: str
+        cls, product: PosixLocalWheelProductSessionOwner, *, product_id: str, unavailable: str,
+        allow_subclasses: bool = False, error_type: type[Exception] = ValueError,
     ) -> PosixProductWorkerHistoryAccess:
-        if not is_exact_posix_worker_history_product(product, product_id=product_id):
-            raise ValueError(unavailable)
+        admitted_type = (
+            isinstance(product, PosixLocalWheelProductSessionOwner)
+            if allow_subclasses else type(product) is PosixLocalWheelProductSessionOwner
+        )
+        if not admitted_type or product.policy.product_id != product_id:
+            raise error_type(unavailable)
         return cls(product)
 
     @property

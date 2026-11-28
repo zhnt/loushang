@@ -24,6 +24,7 @@ from loushang.harness.package_product._worker_history_access import (
     bind_posix_product_worker_activation_journal,
     bind_posix_product_worker_opt_in_journal,
     is_exact_posix_worker_history_product,
+    posix_worker_activation_journal_path,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -343,9 +344,7 @@ def review_history_under_guard(
         fingerprint == receipt.receipt.fingerprint
         for fingerprint, _ in global_unverified_opt_in
     )
-    activation_journal = bindings.activation_type(
-        product.state_root / "worker-activation-state.jsonl"
-    )
+    activation_journal = bindings.activation_type(posix_worker_activation_journal_path(product))
     activation_initialized, activation_state = (
         activation_journal.load_with_presence_read_only()
     )
@@ -787,9 +786,7 @@ def require_settled_history(
             for record in receipts
         ):
             raise ValueError("Linux Worker GC opt-in history is incomplete")
-        activation_journal = bindings.activation_type(
-            product.state_root / "worker-activation-state.jsonl"
-        )
+        activation_journal = bindings.activation_type(posix_worker_activation_journal_path(product))
         activation = activation_journal.load_read_only()
         retained_activation_attempts = activation_journal.retained_attempts_read_only()
         if activation is not None:
