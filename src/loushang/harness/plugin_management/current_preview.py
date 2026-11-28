@@ -36,6 +36,9 @@ if TYPE_CHECKING:
     from loushang.harness.plugin_management.package_product import (
         PackageProductSelectedRootSnapshotV1,
     )
+    from loushang.harness.resource_catalog.bootstrap_projection import (
+        ResourceCatalogBootstrapResult,
+    )
     from loushang.harness.resources._catalog_input_receipt import (
         ResourceCatalogInputReceipt,
     )
@@ -1018,9 +1021,7 @@ def discover_local_plugins(
     read_inert_kinds: _ReadInertKinds,
     capture_settings: Callable[[Path], tuple[tuple[str, ...], str]],
     prepare_receipt: Callable[[Path], ResourceCatalogInputReceipt],
-    project_catalog: Callable[
-        [Path, ResourceCatalogInputReceipt, tuple[str, ...]], ResourceCatalogSnapshot
-    ],
+    prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
     fallback_metadata: Callable[[ResourceCatalogInputReceipt], tuple[list[dict[str, object]], set[str]]],
     catalog_admission_error: type[RuntimeError],
     fallback_authority_error: type[RuntimeError],
@@ -1051,7 +1052,11 @@ def discover_local_plugins(
     try:
         disabled_skills, settings_revision = capture_settings(workspace)
         receipt = prepare_receipt(workspace)
-        discovery.project_native_catalog(project_catalog(workspace, receipt, disabled_skills))
+        _, projection = prepare_catalog(
+            receipt, cwd=workspace, product_id=product_id, session_id="plugin-local-discovery",
+            admission_now=None, disabled_skills=disabled_skills,
+        )
+        discovery.project_native_catalog(projection.catalog)
         discovery.owner_evidence["disabledSkillSettingsRevision"] = settings_revision
         _, after_settings_revision = capture_settings(workspace)
         if settings_revision != after_settings_revision:

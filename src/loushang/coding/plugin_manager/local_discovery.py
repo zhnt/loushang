@@ -24,9 +24,7 @@ from loushang.coding.resources.catalog import (
 from loushang.coding.resources.catalog import (
     CodingResourceCatalogAdmissionError as CodingResourceCatalogAdmissionError,
 )
-from loushang.coding.resources.catalog import (
-    build_coding_initial_resource_catalog_adapter as build_coding_initial_resource_catalog_adapter,
-)
+from loushang.coding.resources.catalog import prepare_coding_catalog_projection
 from loushang.coding.resources.runtime import (
     CodingResourceLoader as CodingResourceLoader,
 )
@@ -48,7 +46,6 @@ from loushang.harness.plugin_management.records import (
 from loushang.harness.resources._catalog_input_receipt import (
     ResourceCatalogInputReceipt,
 )
-from loushang.harness.resources._catalog_records import ResourceCatalogSnapshot
 from loushang.plugin._coding_data_wheel_validation import (
     validate_coding_data_wheel as validate_coding_data_wheel,
 )
@@ -84,19 +81,6 @@ def discover_coding_local_plugins(
             raise LocalDiscoveryEvidenceError("local_discovery_scope_changed")
         return coding_fenced_product_exists(layout)
 
-    def project_catalog(
-        workspace: Path, receipt: ResourceCatalogInputReceipt, disabled_skills: tuple[str, ...]
-    ) -> ResourceCatalogSnapshot:
-        adapter = build_coding_initial_resource_catalog_adapter(
-            receipt,
-            product_scope_id="plugin-local-discovery",
-            disabled_skills=disabled_skills,
-            source_policy=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
-        )
-        return adapter.prepare_bootstrap_projection_with_receipt(
-            product_id=_PRODUCT_ID, session_id="plugin-local-discovery", cwd=workspace
-        ).catalog
-
     return discover_local_plugins(
         client, product_id=_PRODUCT_ID, query=query, kind=kind, source=source, limit=limit,
         max_rows=_MAX_ROWS,
@@ -114,7 +98,10 @@ def discover_coding_local_plugins(
         prepare_receipt=lambda workspace: CodingResourceLoader(
             workspace_root=workspace
         ).prepare_catalog_input_receipt(workspace),
-        project_catalog=project_catalog,
+        prepare_catalog=partial(
+            prepare_coding_catalog_projection,
+            source_policy=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
+        ),
         fallback_metadata=_fallback_native_metadata,
         catalog_admission_error=CodingResourceCatalogAdmissionError,
         fallback_authority_error=_NativeFallbackAuthorityError,
