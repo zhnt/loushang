@@ -188,9 +188,6 @@ from loushang.harness.package_product.product_runtime import (
 )
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.resources.loader import ResourceLoader
-from loushang.harness.resources.packages.catalog_diagnostics import (
-    record_package_lockfile_diagnostics,
-)
 from loushang.harness.resources.packages.materializer import (
     GitPackageMaterializerBackend,
     resolve_session_package_install_root,
@@ -216,7 +213,6 @@ from loushang.harness.session import (
     create_standard_agent_bootstrap_services,
     normalize_no_tools,
     project_root_from_settings_base,
-    record_default_model_unavailable,
 )
 from loushang.harness.session import (
     CwdBoundServicesAuditIssue as _CwdBoundServicesAuditIssue,
@@ -848,16 +844,6 @@ def _create_agent_session(
     product_workspace_witness = bind_coding_product_workspace_witness(
         package_product_runtime_factory, session_id=session_id
     )
-    # PLC6 prepares Product-selected package evidence before the standard
-    # activation graph reaches its startup-check step. Preserve the existing
-    # diagnostic-before-failure contract when a corrupt binding lock prevents
-    # that preparation from completing.
-    if resolved_package_materializer is not None:
-        record_package_lockfile_diagnostics(
-            resolved_package_materializer.get_lockfile_diagnostics(),
-            diagnostics_service=services.diagnostics_service,
-            session_id=session_id,
-        )
     coding_base_plugin_assembly: CodingBasePluginAssembly | None = None
     capability_management_state_cleanup: Callable[[], None] | None = None
     deferred_lsp_management_state_cleanup: Callable[[], None] | None = None
@@ -1491,15 +1477,6 @@ def _create_agent_session(
             agent_factory=agent_factory,
             restore_history=bool(historical_entries),
             session_factory=_create_session,
-            on_default_model_unavailable=lambda selection, error, reason: (
-                record_default_model_unavailable(
-                    selection,
-                    error=error,
-                    reason=reason,
-                    diagnostics_service=services.diagnostics_service,
-                    session_id=session_id,
-                )
-            ),
             set_scoped_models=lambda session, scoped_models: session.set_scoped_models(
                 cast(list[dict[str, object]], scoped_models)
             ),

@@ -114,6 +114,7 @@ from loushang.harness.session.extension_profiles import (
 )
 from loushang.harness.session.legacy_side_question import LegacySideQuestionBinding
 from loushang.harness.session.model_resolution import (
+    record_default_model_unavailable,
     resolve_session_model,
     scoped_models_from_patterns,
 )
@@ -681,11 +682,10 @@ class AgentProductConstructionBinding(Generic[AgentT, SessionT, StandardExtensio
             ],
             SessionT | AgentProductSessionCompletion[SessionT],
         ],
-        on_default_model_unavailable: Callable[
-            [ModelSelection, Exception, str],
-            None,
-        ],
         set_scoped_models: Callable[[SessionT, Sequence[object]], None],
+        on_default_model_unavailable: Callable[
+            [ModelSelection, Exception, str], None
+        ] | None = None,
         use_default_model: bool = True,
         restore_history: bool = False,
     ) -> AgentProductConstructionResult[SessionT, StandardExtensionT]:
@@ -900,7 +900,15 @@ class AgentProductConstructionBinding(Generic[AgentT, SessionT, StandardExtensio
                     convert_to_llm=convert_to_llm,
                     agent_factory=agent_factory,
                     session_factory=create_session,
-                    on_default_model_unavailable=on_default_model_unavailable,
+                    on_default_model_unavailable=(
+                        on_default_model_unavailable
+                        if on_default_model_unavailable is not None
+                        else partial(
+                            record_default_model_unavailable,
+                            diagnostics_service=services.diagnostics_service,
+                            session_id=session_id,
+                        )
+                    ),
                     set_scoped_models=set_scoped_models,
                     product_tool_pack_id=self.product_tool_pack_id,
                     extension_tool_pack_id=self.extension_tool_pack_id,
@@ -1167,16 +1175,21 @@ def prepare_managed_plugin_startup(
     directory_factory: Callable[..., ExplicitTemporaryDirectory],
 ) -> tuple[_LifecycleT, _MaterializerT, _PrimaryT | None, _Cleanup | None, _Cleanup | None]:
     """Hand off the original startup lease and temporary root, or recover both."""
-    ephemeral = directory_factory(prefix=ephemeral_prefix) if ephemeral_prefix is not None else None
-    lifecycle = None
-    materializer = None
-    recorded_diagnostics: list[dict[str, object]] = []
-    primary_cleanup = eager_cleanup = deferred_cleanup = None
     record_diagnostics = partial(
         record_package_lockfile_diagnostics,
         diagnostics_service=diagnostics_service,
         session_id=session_id,
     )
+    # Recovery can reject a corrupt binding lock before standard configuration.
+    recorded_diagnostics = (
+        resolved_package_materializer.get_lockfile_diagnostics()
+        if resolved_package_materializer is not None else []
+    )
+    record_diagnostics(recorded_diagnostics)
+    ephemeral = directory_factory(prefix=ephemeral_prefix) if ephemeral_prefix is not None else None
+    lifecycle = None
+    materializer = None
+    primary_cleanup = eager_cleanup = deferred_cleanup = None
     try:
         layout = resolve_layout(ephemeral.name if ephemeral is not None else None)
         if (

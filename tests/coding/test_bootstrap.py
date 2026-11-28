@@ -5213,6 +5213,7 @@ def test_create_agent_session_fails_closed_and_records_lockfile_diagnostics(
     assert len(diagnostics) == 1
     assert diagnostics[0].type == "warning"
     assert diagnostics[0].source_path == lockfile
+    assert diagnostics[0].occurrence_count == 1
 
 
 @pytest.mark.usefixtures("legacy_coding_route")
