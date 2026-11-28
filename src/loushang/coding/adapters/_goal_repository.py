@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import Literal, cast
 from uuid import uuid4
 
 from loushang.foundation.platform_paths import resolve_platform_home
@@ -29,7 +30,10 @@ from loushang.harnesswork.goal.tasks import (
 )
 from loushang.harnesswork.goal.tasks import host_verification_intent as _host_intent
 from loushang.harnesswork.goal.tasks import host_verification_request as _host_request
-from loushang.harnesswork.integrations.planning import read_planning_transcript
+from loushang.harnesswork.integrations.planning import (
+    read_planning_transcript,
+    trusted_planning_material,
+)
 from loushang.harnesswork.integrations.session import (
     PreparedSessionWorkTurn,
     SessionTurnExecutor,
@@ -37,6 +41,7 @@ from loushang.harnesswork.integrations.session import (
     prepare_session_work_source,
     project_prepared_session_work_turns,
 )
+from loushang.harnesswork.integrations.session_goal import settle_goal_report_work
 from loushang.harnesswork.integrations.transcript import CONTRACT_KEY
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.method.loader import MethodLoader
@@ -235,8 +240,7 @@ def prompt(operation_id, content):
         "Do not change requirements, protected verifier, Method, paths, permissions or limits. "
         "evidence_refs must use supplied evidence IDs. expected_evidence must match: "
         + canonical({key: sorted(value) for key, value in EVIDENCE.items()})
-        + f"\nTrusted planning operation: {operation_id}; input sha256: {digest(content)}\n"
-        + content.decode()
+        + trusted_planning_material(operation_id, content)
     )
 
 
@@ -1015,13 +1019,7 @@ class RepositoryReport:
         )
 
     async def cancel_and_wait(self, operation, context):
-        if self.delegate is None:
-            # A local snapshot/report owns no independent execution resources;
-            # its actual invocation is joined by the Session admission bridge.
-            from loushang.harnesswork.types import WorkCancellationOutcome
-
-            return WorkCancellationOutcome.settled()
-        return await self.delegate.cancel_and_wait(operation, context)
+        return await settle_goal_report_work(self.delegate, operation, context)
 
 
 class _RepositoryGoal(CodingGoal):
@@ -1061,12 +1059,23 @@ class _RepositoryGoal(CodingGoal):
             raise GoalError("no current full verification")
         return self._policy._review_identity(basis, results[-1]), results[-1]["passed"]
 
-    async def advance(self, goal_id, **kwargs):
+    @contextmanager
+    def _hold_repository_command(
+        self, pending: Literal["pending_review", "pending_verification"] | None = None
+    ) -> Iterator[None]:
         self._open_for_commands()
         if self._repository_busy:
             raise GoalError("repository Goal busy")
         self._repository_busy = True
         try:
+            yield
+        finally:
+            if pending is not None:
+                setattr(self._policy, pending, None)
+            self._repository_busy = False
+
+    async def advance(self, goal_id, **kwargs):
+        with self._hold_repository_command():
             command_id = kwargs.get("command_id")
             if any(
                 b.command_id == command_id and "host_verification" in b.source
@@ -1083,8 +1092,6 @@ class _RepositoryGoal(CodingGoal):
                 if view.reason == "review_required":
                     raise GoalError("review_required: supply a trusted review")
             return await super().advance(goal_id, **kwargs)
-        finally:
-            self._repository_busy = False
 
     async def verify_current(
         self,
@@ -1096,11 +1103,7 @@ class _RepositoryGoal(CodingGoal):
         expected_inventory,
     ):
         """Trusted host selection of original full verification; never plans."""
-        self._open_for_commands()
-        if self._repository_busy:
-            raise GoalError("repository Goal busy")
-        self._repository_busy = True
-        try:
+        with self._hold_repository_command("pending_verification"):
             value = _host_request(
                 goal_id, command_id, revision, epoch, expected_inventory
             )
@@ -1131,9 +1134,6 @@ class _RepositoryGoal(CodingGoal):
             return await super().advance(
                 goal_id, command_id=command_id, revision=revision, epoch=epoch
             )
-        finally:
-            self._policy.pending_verification = None
-            self._repository_busy = False
 
     async def submit_review(
         self,
@@ -1149,11 +1149,7 @@ class _RepositoryGoal(CodingGoal):
         findings,
     ):
         """Trusted host only; one original Work, no background queue or model call."""
-        self._open_for_commands()
-        if self._repository_busy:
-            raise GoalError("repository Goal busy")
-        self._repository_busy = True
-        try:
+        with self._hold_repository_command("pending_review"):
             value = review_value(
                 command_id=command_id,
                 review_id=review_id,
@@ -1213,9 +1209,6 @@ class _RepositoryGoal(CodingGoal):
                 revision=identity["revision"],
                 epoch=identity["epoch"],
             )
-        finally:
-            self._policy.pending_review = None
-            self._repository_busy = False
 
 
 async def open_repository_goal(

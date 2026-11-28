@@ -31,11 +31,15 @@ from loushang.harnesswork.goal.tasks import (
     GoalTask,
     TaskPolicy,
 )
+from loushang.harnesswork.integrations.planning import trusted_planning_material
 from loushang.harnesswork.integrations.session import (
     SessionTurnExecutor,
     project_prepared_session_work_turns,
 )
-from loushang.harnesswork.integrations.session_goal import prepare_goal_review_work
+from loushang.harnesswork.integrations.session_goal import (
+    prepare_goal_review_work,
+    settle_goal_report_work,
+)
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.method.runtime import (
     MethodDomainProfile,
@@ -124,8 +128,7 @@ def _prompt(operation_id, content):
         "which requires one configured check ID. expected_evidence must match actions in material. "
         "Do not change the requirement, checks, Method or budget. Request review when ready; "
         "a model cannot approve completion. Explain material route changes using evidence IDs. "
-        f"\nTrusted planning operation: {operation_id}; input sha256: {hashlib.sha256(content).hexdigest()}\n"
-        + content.decode()
+        + trusted_planning_material(operation_id, content)
     )
 
 
@@ -166,11 +169,7 @@ class _ReportWork:
             raise failure
 
     async def cancel_and_wait(self, operation, context):
-        if self.delegate is not None:
-            return await self.delegate.cancel_and_wait(operation, context)
-        from loushang.harnesswork.types import WorkCancellationOutcome
-
-        return WorkCancellationOutcome.settled()
+        return await settle_goal_report_work(self.delegate, operation, context)
 
 
 class _Domain:

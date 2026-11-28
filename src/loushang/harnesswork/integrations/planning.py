@@ -38,6 +38,14 @@ from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.harnesswork.types import WorkRunSpec, WorkStepSpec
 
 
+def trusted_planning_material(operation_id: str, content: bytes) -> str:
+    """Bind a planning request to the exact input bytes sent to its model."""
+    return (
+        f"\nTrusted planning operation: {operation_id}; input sha256: {sha256(content).hexdigest()}\n"
+        + content.decode("utf-8")
+    )
+
+
 class _PlanningTranscript:
     """Reopen original replies and model inputs without starting a Session."""
 

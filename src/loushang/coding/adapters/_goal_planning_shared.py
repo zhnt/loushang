@@ -1,7 +1,10 @@
 """Coding profile and original Work preparation over the shared Goal selector."""
 from __future__ import annotations
 
-from loushang.harnesswork.integrations.planning import SessionBatchPlanningPolicy
+from loushang.harnesswork.integrations.planning import (
+    SessionBatchPlanningPolicy,
+    trusted_planning_material,
+)
 
 from . import _goal_driver as driver
 from ._goal_calculator import put, read
@@ -18,11 +21,7 @@ from .harnesswork import CODING_WORK_PROFILE, project_coding_runtime_event
 
 
 def planning_prompt(operation_id, content):
-    return (
-        planning_instructions()
-        + f"\nTrusted planning operation: {operation_id}; input sha256: {driver.digest(content)}\n"
-        + content.decode("utf-8")
-    )
+    return planning_instructions() + trusted_planning_material(operation_id, content)
 
 
 class BatchPlanningPolicy(SessionBatchPlanningPolicy):

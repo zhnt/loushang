@@ -42,7 +42,11 @@ from loushang.harnesswork.integrations.session import (
     SessionWorkProfile,
     SessionWorkRuntime,
 )
-from loushang.harnesswork.ports import WorkExecutionBinding, WorkExecutionContext
+from loushang.harnesswork.ports import (
+    WorkDomainCancellation,
+    WorkExecutionBinding,
+    WorkExecutionContext,
+)
 from loushang.harnesswork.types import (
     WorkCancellationOutcome,
     WorkOperation,
@@ -71,6 +75,17 @@ def publish_goal_report(
         write_blob(blobs, canonical(value).encode(), f"{context.run_id}/{role}.json")
     )
     evidence.publish_evidence(context, blob, role=role, session_id=session_id)
+
+
+async def settle_goal_report_work(
+    delegate: WorkDomainCancellation | None,
+    operation: WorkOperation,
+    context: WorkExecutionContext,
+) -> WorkCancellationOutcome:
+    """Report-only Work has no retained executor beyond its admitted invocation."""
+    if delegate is None:
+        return WorkCancellationOutcome.settled()
+    return await delegate.cancel_and_wait(operation, context)
 
 
 def prepare_goal_review_work(

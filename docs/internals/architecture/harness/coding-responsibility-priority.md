@@ -2820,6 +2820,14 @@ Linux 两组受管回归分别通过 39 和 24 项，含 3 项重叠的工作区
 
 24 项 Linux 受管回归通过，覆盖 Hosted 工作区模型选择、普通 Session 模型加载和恢复后台准备。108 组父提交对照验证无工作区与多根候选、不可用上下文和默认模型的顺序及结果。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
 
+### Goal 规划原文、报告取消和仓库命令互斥
+
+Calculator、Repository 和互动 Goal 共用 HarnessWork 的规划输入字节编码及摘要。Repository 与互动 Goal 的报告 Work 共用有委托与无委托两种取消结算，原执行者继续保管底层 Work。Repository 推进、宿主核验和审阅共用同一命令占用检查，并在原调用结束时释放暂存请求。各产品继续提供规划文本、验证策略和审阅准入。
+
+相对 `a761f09ca`，Coding 与 Adapters 各减 9 行，分别为 61,614 和 5,415。Package 为 16,512，Harness 为 415,216，Hosting 为 14,577。HarnessWork 增加 23 行，其他生产 Python 合计 165,139，系统增加 14 行至 656,546。测试源码持平。
+
+31 项 Linux 受管回归通过，覆盖 Repository 宿主核验、审阅、取消与重放，以及 Embedded、Interactive 和 Hosted 入口。54 组父提交对照核对完整提示词与无效 UTF-8 失败。Ruff、定向 mypy、包级依赖与文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
