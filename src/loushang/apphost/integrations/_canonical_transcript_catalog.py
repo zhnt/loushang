@@ -254,6 +254,7 @@ ProductBindingT = TypeVar("ProductBindingT")
 BindingT = TypeVar("BindingT", bound=_AsyncBinding)
 ClaimedT = TypeVar("ClaimedT")
 HistoryT = TypeVar("HistoryT", bound="_DisplayedResumeHistory")
+HeaderProjectionT = TypeVar("HeaderProjectionT")
 ManagerT = TypeVar("ManagerT", bound=ProductTranscriptSession)
 
 
@@ -577,6 +578,28 @@ class _CanonicalTranscriptCatalogMethods(
         ):
             raise self._catalog_error()
         return history
+
+    async def _preview_discovered_header(
+        self,
+        reference: SessionCandidateRefV1,
+        project: Callable[[ConversationHeader], HeaderProjectionT],
+    ) -> HeaderProjectionT:
+        self._accepting()
+        async with self._current_discovered_record(reference) as record:
+            preview = project(record.header)
+            self._require_source_revision(record.path, reference.revision)
+            return preview
+
+    async def _bind_discovered_history(
+        self,
+        reference: SessionCandidateRefV1,
+        read: Callable[[], Awaitable[HistoryT]],
+        bind: Callable[[SessionIdentityV1, HistoryT], BindingT],
+    ) -> BindingT:
+        history = await read()
+        async with self._current_discovered_record(reference) as record:
+            identity = record.identity
+        return bind(identity, history)
 
     async def _open_discovered_history_candidate(
         self,

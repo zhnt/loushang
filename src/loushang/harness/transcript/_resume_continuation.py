@@ -258,6 +258,21 @@ def observe_detached_resume_input(
     return unknown
 
 
+async def read_history_after_writer_update(
+    path: Path,
+    writer: ProductTranscriptSession,
+    *,
+    read: Callable[..., WriterHistoryT],
+    current_header: Callable[[], ConversationHeader],
+    error: Callable[[], RuntimeError],
+) -> WriterHistoryT:
+    """Prove the detached display observes the still-owned Writer's update."""
+    history = await settled_io(read, path, selected_leaf_id=writer.leaf_id)
+    if history.header_preview.header != current_header() or history.records != tuple(writer.get_entries()):
+        raise error()
+    return history
+
+
 async def update_detached_resume_selection(
     value: ModelSelection | str,
     *,

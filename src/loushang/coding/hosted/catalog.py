@@ -69,12 +69,14 @@ from loushang.coding.session.manager import (
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.conversation import ConversationHeader
-from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
 from loushang.harness.transcript import (
     AgentTranscriptLifecycleSession,
     AgentTranscriptSessionFactory,
     _canonical_header,
+)
+from loushang.harness.transcript._resume_continuation import (
+    read_history_after_writer_update,
 )
 from loushang.harness.transcript.jsonl_file import AgentTranscriptFileLayout
 from loushang.harness.transcript.product_session import ProductTranscriptSession
@@ -253,15 +255,12 @@ class CodingHostedResumeSourceV1:
         from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
 
         previous = self.history_binding
-        history = await settled_io(
-            read_coding_resume_snapshot, self.record.path,
-            max_bytes=MAX_CODING_RESUME_HISTORY_BYTES, selected_leaf_id=manager.leaf_id,
+        history = await read_history_after_writer_update(
+            self.record.path, manager,
+            read=partial(read_coding_resume_snapshot, max_bytes=MAX_CODING_RESUME_HISTORY_BYTES),
+            current_header=lambda: self.record.header,
+            error=CodingHostedCatalogError,
         )
-        if (
-            history.header_preview.header != self.record.header
-            or history.records != tuple(manager.get_entries())
-        ):
-            raise CodingHostedCatalogError()
         self.history_binding = CodingHostedHistoryBindingV1(self.record.identity, history)
         await previous.close()
 
@@ -511,11 +510,7 @@ class CodingHostedSessionCatalogV1(
     ) -> CodingResumeHeaderPreview:
         """Inspect a discovered Header without claiming its writable candidate."""
 
-        self._accepting()
-        async with self._current_discovered_record(reference) as record:
-            preview = inspect_coding_resume_header(record.header)
-            self._require_source_revision(record.path, reference.revision)
-            return preview
+        return await self._preview_discovered_header(reference, inspect_coding_resume_header)
 
     async def preview_history_snapshot(
         self, reference: SessionCandidateRefV1, *, max_bytes: int,
@@ -545,12 +540,12 @@ class CodingHostedSessionCatalogV1(
 
         from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
 
-        preview = await self.preview_history_snapshot(
-            reference, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
+        return await self._bind_discovered_history(
+            reference,
+            partial(self.preview_history_snapshot, reference, max_bytes=max_bytes,
+                    selected_leaf_id=selected_leaf_id),
+            CodingHostedHistoryBindingV1,
         )
-        async with self._current_discovered_record(reference) as record:
-            identity = record.identity
-        return CodingHostedHistoryBindingV1(identity, preview)
 
     async def preview_resume_model_outcome(
         self, reference: SessionCandidateRefV1, query: CodingResumeInputLookupQueryV1,
