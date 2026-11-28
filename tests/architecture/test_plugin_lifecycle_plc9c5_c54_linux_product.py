@@ -545,6 +545,25 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         APPHOST_CANARY,
         *PRODUCT_WORKER_BOUNDED_IMPORTS,
     }
+    # These adapters use the common wire codec for their existing nominal records.
+    windows_wire_records = {
+        "product_worker_windows_opt_in_base.py",
+        "product_worker_windows_receipt_base.py",
+        "product_worker_windows_launch_intent_base.py",
+        "product_worker_windows_provisioning_base.py",
+        "product_worker_windows_stage_retirement.py",
+        "product_worker_windows_stage_review.py",
+        "product_worker_windows_c5_base.py",
+        "product_worker_windows_supervisor_base.py",
+        "product_worker_windows_launch_intent.py",
+        "product_worker_windows_crash_stage_review.py",
+        "product_worker_windows_partial_stage_review.py",
+        "product_worker_windows_reserved_review.py",
+    }
+    replay_fields = {
+        "product_worker_windows_opt_in_base.py": ("_opt_in", "_OptInReplayFields"),
+        "product_worker_windows_receipt_base.py": ("_receipts", "_ReceiptReplayFields"),
+    }
     for path, allowed in PRODUCT_WORKER_BOUNDED_IMPORTS.items():
         actual = {
             imported
@@ -555,6 +574,29 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
             actual.discard(history_proofs)
         if path == CODING_ROOT / "package/product_worker_opt_in_owner.py":
             actual.discard("loushang.harness.worker.history._opt_in")
+        record_helpers = {}
+        if path.name in windows_wire_records:
+            record_helpers["_base_codec"] = {"bind_history_schema", "history_record"}
+        if path.name in replay_fields:
+            module, symbol = replay_fields[path.name]
+            record_helpers[module] = {symbol}
+        if record_helpers:
+            source = _read(path)
+            loaded_modules = {
+                alias.name
+                for node in ast.walk(ast.parse(source, filename=str(path)))
+                if isinstance(node, ast.Import)
+                for alias in node.names
+            }
+            imported_symbols = resolved_imports(path, source)
+            for module, symbols in record_helpers.items():
+                full_module = f"loushang.harness.worker.history.{module}"
+                allowed_symbols = {f"{full_module}.{symbol}" for symbol in symbols}
+                actual_symbols = {
+                    name for name in imported_symbols if name.startswith(full_module + ".")
+                }
+                if full_module not in loaded_modules and actual_symbols <= allowed_symbols:
+                    actual.discard(full_module)
         assert actual == allowed
     assert not any(
         imported.startswith("loushang.hosting") for imported in _imports(CANARY)

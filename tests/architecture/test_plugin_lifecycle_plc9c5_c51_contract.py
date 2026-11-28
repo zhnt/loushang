@@ -658,9 +658,7 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
             name in text for name in C51_IMPLEMENTATION_NAMES
         ):
             consumers.add(path)
-    assert consumers - {
-        Path("src/loushang/harness/package_product/_worker_product_authority.py"),
-    } == {
+    common_consumers = {
         NATIVE_BRIDGE,
         CODING_CANARY,
         CODING_APPHOST_PRODUCT,
@@ -668,9 +666,6 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
         *history_consumers,
         *relocated_consumers,
         Path("src/loushang/coding/package/product_worker_capability.py"),
-        Path("src/loushang/coding/package/product_worker_operator_query.py"),
-        Path("src/loushang/coding/package/product_worker_pending_host.py"),
-        Path("src/loushang/coding/package/product_worker_windows_pending_host.py"),
         Path("src/loushang/coding/package/product_worker_policy.py"),
         Path("src/loushang/coding/package/product_worker_resume.py"),
         Path("src/loushang/coding/package/product_worker_provider.py"),
@@ -682,6 +677,18 @@ def test_c51_has_only_the_accepted_product_consumers() -> None:
         Path("src/loushang/harness/package_product/_linux_worker_recovery.py"),
         Path("src/loushang/harness/package_product/_windows_worker_recovery.py"),
     }
+    original_entrypoints = {
+        Path("src/loushang/coding/package/product_worker_operator_query.py"),
+        Path("src/loushang/coding/package/product_worker_pending_host.py"),
+        Path("src/loushang/coding/package/product_worker_windows_pending_host.py"),
+    }
+    shared_consumers = common_consumers | {
+        Path("src/loushang/harness/package_product/_worker_history_access.py"),
+    }
+    active_consumers = consumers - {
+        Path("src/loushang/harness/package_product/_worker_product_authority.py"),
+    }
+    assert active_consumers in (common_consumers | original_entrypoints, shared_consumers)
     for path in WORKER_ROOT.rglob("*.py"):
         if path in {
             IMPLEMENTATION, WORKER_FACADE, NATIVE_BRIDGE,

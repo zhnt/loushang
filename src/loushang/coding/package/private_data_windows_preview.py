@@ -22,6 +22,8 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._private_tree_windows import (
+    SIMPLE_WINDOWS_DIRECTORY_ATTRIBUTES,
+    SIMPLE_WINDOWS_FILE_ATTRIBUTES,
     PrivateWindowsTreeIO,
 )
 from loushang.harness.resources.packages._private_tree_windows_observation import (
@@ -46,16 +48,13 @@ from .private_data_deletion_preview import (
 
 _ROOT_DIRECTORY = "sessions"
 _SESSION_NAME = re.compile(r"[0-9a-f]{64}\Z")
-_FILE_ATTRIBUTE_DIRECTORY = 0x00000010
-_SIMPLE_FILE_ATTRIBUTES = 0x00000020 | 0x00000080 | 0x00002000
-_SIMPLE_DIRECTORY_ATTRIBUTES = _FILE_ATTRIBUTE_DIRECTORY | 0x00000020 | 0x00002000
 
 
 _native_io = PrivateWindowsTreeIO(
     label="Windows Coding Arch",
     backup_label="Coding Arch",
-    simple_file_attributes=_SIMPLE_FILE_ATTRIBUTES,
-    simple_directory_attributes=_SIMPLE_DIRECTORY_ATTRIBUTES,
+    simple_file_attributes=SIMPLE_WINDOWS_FILE_ATTRIBUTES,
+    simple_directory_attributes=SIMPLE_WINDOWS_DIRECTORY_ATTRIBUTES,
     max_read_bytes=_MAX_FILE_BYTES,
     read_chunk_size=1024 * 1024,
     inherited_directory_depth=2,

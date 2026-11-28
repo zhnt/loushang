@@ -15,7 +15,12 @@ from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._io_loops import write_all
 from loushang.harness.resources.packages._file_consumption import read_bounded_prefix
 from loushang.harness.resources.packages._private_tree_windows import (
+    SIMPLE_WINDOWS_DIRECTORY_ATTRIBUTES,
+    SIMPLE_WINDOWS_FILE_ATTRIBUTES,
     supports_simple_windows_attributes,
+)
+from loushang.harness.resources.packages._private_tree_windows import (
+    windows_file_identity as identity,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
@@ -79,16 +84,6 @@ def marker_bytes(
     )
 
 
-def identity(metadata: os.stat_result) -> FileIdentity:
-    return (
-        metadata.st_dev,
-        metadata.st_ino,
-        metadata.st_nlink,
-        metadata.st_size,
-        metadata.st_mtime_ns,
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class WindowsStageInspection:
     intent_type: type[LaunchIntent]
@@ -96,8 +91,8 @@ class WindowsStageInspection:
     error_prefix: str
     max_payload_bytes: int
     read_chunk: int = 1024 * 1024
-    directory_attributes: int = 0x00000010 | 0x00000020 | 0x00002000
-    file_attributes: int = 0x00000020 | 0x00000080 | 0x00002000
+    directory_attributes: int = SIMPLE_WINDOWS_DIRECTORY_ATTRIBUTES
+    file_attributes: int = SIMPLE_WINDOWS_FILE_ATTRIBUTES
 
     def verify_marker(
         self, raw: bytes, *, intent: LaunchIntent, stage_identity: tuple[int, int]
