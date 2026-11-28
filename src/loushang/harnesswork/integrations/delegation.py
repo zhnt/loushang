@@ -10,13 +10,14 @@ from __future__ import annotations
 import asyncio
 from dataclasses import asdict, replace
 
-from loushang.harness.artifacts import SessionBlobRef
 from loushang.harness.multiagent import HostCaller, MultiAgentError
 from loushang.harness.session.model_selection import model_identity_data
 from loushang.harness.session.multiagent import build_agent_context_plan
 from loushang.harnesswork import WorkCancellationOutcome
 from loushang.harnesswork.goal import GoalError
-from loushang.harnesswork.goal.records import canonical, plain
+from loushang.harnesswork.goal.records import plain
+
+from .session_goal import publish_goal_report
 
 
 class SessionGoalDelegation:
@@ -25,8 +26,8 @@ class SessionGoalDelegation:
     The Product binds the actual control/runtime and child factory after this
     state initialization. Private policy attributes declare choice/view/Work
     types, ref and message value codecs, tool/phase/worker vocabulary, operation
-    and blob labels. _binding, _context_material, _freeze, _report and
-    _evidence_fact are pure value policies. _context_prompt reads the Product
+    and report role. _binding, _context_material, _freeze and _report are
+    pure value policies. _context_prompt reads the Product
     prompt; _work_type retains its real compatibility class. These hooks do not
     own Task, Transcript, Blob or round operations; those stay in this bridge
     and the original owners it calls.
@@ -201,16 +202,10 @@ class SessionGoalDelegation:
         return plan, self._context_material(choice, plan, watermark)
 
     def _publish_report(self, context, report, session_id):
-        ref = self.blobs.put_bytes(
-            canonical(report).encode(),
-            logical_name=f"{self._blob_prefix}/{context.run_id}/{self._report_role}.json",
-            kind=self._blob_kind,
-            media_type=self._blob_media_type,
-            source=self._blob_source,
+        publish_goal_report(
+            self.blobs, context, report, role=self._report_role, session_id=session_id,
+            evidence=self._evidence_codec, write_blob=self._report_writer,
         )
-        self.blobs.read_bytes(ref)
-        blob = SessionBlobRef.from_manifest_entry(ref.manifest_entry())
-        context.publish(self._evidence_fact(blob, context, session_id))
 
 
 class DelegatedSessionWork:

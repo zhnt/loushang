@@ -8,12 +8,13 @@ owns concrete Goal dependency progress and unpublished-close retry.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar
 
+from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
 from loushang.harness.session.execution_admission import (
     ExecutionReservation,
     SessionExecutionAdmission,
@@ -36,19 +37,33 @@ from loushang.harnesswork.goal.contracts import (
     WorkCandidate,
 )
 from loushang.harnesswork.goal.controller import GoalController
+from loushang.harnesswork.goal.records import canonical
 from loushang.harnesswork.integrations.session import (
     SessionWorkProfile,
     SessionWorkRuntime,
 )
-from loushang.harnesswork.ports import WorkExecutionBinding
+from loushang.harnesswork.ports import WorkExecutionBinding, WorkExecutionContext
 from loushang.harnesswork.types import WorkRecordingPolicy
 
 if TYPE_CHECKING:
     from loushang.harness.session.runtime import SessionRuntime
     from loushang.harness.transcript.source_reader import TranscriptSourceReader
     from loushang.harnesswork.integrations.delegation import SessionGoalDelegation
+    from loushang.harnesswork.integrations.evidence import WorkEvidenceCodec
     from loushang.harnesswork.integrations.goal_store import JsonlGoalRecordStore
     from loushang.harnesswork.runtime import WorkRuntime
+
+
+def publish_goal_report(
+    blobs: SessionBlobStore, context: WorkExecutionContext, value: object, *,
+    role: str, session_id: str, evidence: WorkEvidenceCodec,
+    write_blob: Callable[[SessionBlobStore, bytes, str], Mapping[str, object]],
+) -> None:
+    """Publish evidence for the same manifest verified by the Goal artifact writer."""
+    blob = SessionBlobRef.from_manifest_entry(
+        write_blob(blobs, canonical(value).encode(), f"{context.run_id}/{role}.json")
+    )
+    evidence.publish_evidence(context, blob, role=role, session_id=session_id)
 
 
 class _AdmittedExecutor:

@@ -6,32 +6,30 @@ import ast
 from collections.abc import Mapping
 from pathlib import Path
 
-from loushang.harness.artifacts import SessionBlobRef
 from loushang.harness.effects import FilesystemEffect, ProcessEffect
 from loushang.harness.policy import PolicyDecision, ToolPolicySubject
 from loushang.harnesswork.goal import GoalError
-from loushang.harnesswork.goal.records import canonical, plain
+from loushang.harnesswork.goal.records import goal_work_report_fields, plain
 from loushang.harnesswork.integrations.planning import (
     PlanningWork as _SharedPlanningWork,
 )
 from loushang.harnesswork.integrations.planning import (
     _ScopedSessionWork as _SharedScopedSessionWork,
 )
+from loushang.harnesswork.integrations.session_goal import publish_goal_report
 
 from . import _goal_driver as driver
 from ._goal_calculator import put
 from ._goal_planning_response import capture_response
 from ._goal_proposal import ProposalRejected, parse_proposal
-from ._work_evidence import validate_evidence_fact, work_evidence_fact
+from ._work_evidence import EVIDENCE_CODEC
 
 
 def publish_report(blobs, context, value, *, role, session_id):
-    blob = SessionBlobRef.from_manifest_entry(
-        put(blobs, canonical(value).encode(), f"{context.run_id}/{role}.json")
+    publish_goal_report(
+        blobs, context, value, role=role, session_id=session_id,
+        evidence=EVIDENCE_CODEC, write_blob=put,
     )
-    fact = work_evidence_fact(blob, role=role, reported_step_id=context.step_id)
-    validate_evidence_fact(fact, session_id=session_id)
-    context.publish(fact)
 
 
 class PlanningToolPolicy:
@@ -174,9 +172,7 @@ class InspectionWork:
         cases = driver.validate_tests(self.tests)
         names = {"subtract" if t == "subtraction" else "clamp" for t in self.targets}
         report: dict[str, object] = {
-            "version": 1,
-            "operation_id": operation.operation_id,
-            "run_id": context.run_id,
+            **goal_work_report_fields(operation.operation_id, context.run_id),
             "source_sha256": driver.digest(self.source),
             "tests_sha256": driver.digest(self.tests),
             "targets": self.targets,

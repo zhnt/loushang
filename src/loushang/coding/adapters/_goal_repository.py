@@ -22,7 +22,7 @@ from loushang.harnesswork.goal import (
     PolicyStop,
     WorkCandidate,
 )
-from loushang.harnesswork.goal.records import canonical, plain
+from loushang.harnesswork.goal.records import canonical, goal_work_report_fields, plain
 from loushang.harnesswork.integrations.planning import read_planning_transcript
 from loushang.harnesswork.integrations.session import (
     PreparedSessionWorkTurn,
@@ -53,7 +53,6 @@ from ._verification_work import (
     inspect_verification,
     prepare_coding_python_verification,
 )
-from ._work_evidence import project_work_evidence
 from .goal import CodingGoal, CodingGoalView, _inspect_goal, _view
 from .harnesswork import CODING_WORK_PROFILE, project_coding_runtime_event
 
@@ -305,6 +304,17 @@ def prompt(operation_id, content):
         + f"\nTrusted planning operation: {operation_id}; input sha256: {digest(content)}\n"
         + content.decode()
     )
+
+
+def _current_full_verification_results(basis, evidence, snapshot):
+    return [
+        row["result"]
+        for row in evidence
+        if row["phase"] == "verification"
+        and row["revision"] == basis.goal.revision
+        and row["epoch"] == basis.goal.epoch
+        and row["result"]["inventory"] == snapshot
+    ]
 
 
 class RepositoryProfile:
@@ -683,14 +693,7 @@ class RepositoryDomain:
                 return GoalAssessment(
                     basis, "needs_user", reason, proof={"validity": "current"}
                 )
-            matches = [
-                row["result"]
-                for row in evidence
-                if row["phase"] == "verification"
-                and row["revision"] == basis.goal.revision
-                and row["epoch"] == basis.goal.epoch
-                and row["result"]["inventory"] == snapshot
-            ]
+            matches = _current_full_verification_results(basis, evidence, snapshot)
             reviews = [
                 row
                 for row in evidence
@@ -952,7 +955,7 @@ class RepositoryPolicy(BatchPlanningPolicy, RepositoryDomain):
         elif phase == "review":
             if run.status != "completed":
                 raise GoalError("review Work did not complete")
-            result = self._report(batch, run, "repository_review")
+            result, record = self._report_with_record(batch, run, "repository_review")
             value = result["review"]
             validate_review(value)
             original = next(
@@ -982,13 +985,6 @@ class RepositoryPolicy(BatchPlanningPolicy, RepositoryDomain):
             ):
                 raise GoalError("review identity or content mismatch")
             item["result"] = value
-            record = next(
-                r
-                for r in project_work_evidence(
-                    self.log.query(operation_id=batch.operation_id)
-                )
-                if r.role == "repository_review" and r.run_id == run.run_id
-            )
             item["report_ref"] = {
                 "run_id": record.run_id,
                 "sequence": record.sequence,
@@ -1072,9 +1068,7 @@ class RepositoryReport:
         if self.delegate is not None:
             await self.delegate.execute(operation, context)
         report = {
-            "version": 1,
-            "operation_id": operation.operation_id,
-            "run_id": context.run_id,
+            **goal_work_report_fields(operation.operation_id, context.run_id),
             "before": self.before,
             "after": self.policy.task.snapshot(),
         }
@@ -1135,14 +1129,7 @@ class _RepositoryGoal(CodingGoal):
             raise GoalError("review execution unresolved")
         snapshot = self._policy._current_inputs(basis)[0]
         evidence, *_ = self._policy._observations(basis, facts)
-        results = [
-            row["result"]
-            for row in evidence
-            if row["phase"] == "verification"
-            and row["revision"] == basis.goal.revision
-            and row["epoch"] == basis.goal.epoch
-            and row["result"]["inventory"] == snapshot
-        ]
+        results = _current_full_verification_results(basis, evidence, snapshot)
         if not results:
             raise GoalError("no current full verification")
         return self._policy._review_identity(basis, results[-1]), results[-1]["passed"]

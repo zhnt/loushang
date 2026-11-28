@@ -19,12 +19,14 @@ from loushang.harness.policy import PolicyEvaluatorChain
 from loushang.harness.session.multiagent import SessionMultiAgentRuntime
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harnesswork.goal import GoalError
+from loushang.harnesswork.goal.records import goal_work_report_fields
 from loushang.harnesswork.goal.records import plain as plain
 from loushang.harnesswork.integrations.delegation import (
     DelegatedSessionWork,
     SessionGoalDelegation,
 )
 
+from ._goal_calculator import put
 from ._goal_execution_context import (
     OPERATION_KIND,
     ROLE,
@@ -34,7 +36,7 @@ from ._goal_execution_context import (
     detach_message,
     ref_data,
 )
-from ._work_evidence import validate_evidence_fact, work_evidence_fact
+from ._work_evidence import EVIDENCE_CODEC
 
 KEY = "coding_goal_context"
 WORKER = "shared_implementation_worker"
@@ -80,11 +82,8 @@ class DelegatedSessions(SessionGoalDelegation):
     _payload_key, _operation_kind = KEY, OPERATION_KIND
     _worker_type, _tools, _phase = WORKER, TOOLS, "repair"
     _report_role = ROLE
-    _blob_prefix, _blob_kind = "goal", "coding-goal-input"
-    _blob_media_type, _blob_source = (
-        "application/octet-stream",
-        "coding-goal:trusted-input",
-    )
+    _report_writer = staticmethod(put)
+    _evidence_codec = EVIDENCE_CODEC
 
     def __init__(
         self,
@@ -205,9 +204,7 @@ class DelegatedSessions(SessionGoalDelegation):
 
     def _report(self, operation, context, frozen, ref, round_id, child, completion):
         return {
-            "version": 1,
-            "operation_id": operation.operation_id,
-            "run_id": context.run_id,
+            **goal_work_report_fields(operation.operation_id, context.run_id),
             "session_id": operation.session_id,
             "context": frozen,
             "child_ref": ref_data(ref),
@@ -216,11 +213,6 @@ class DelegatedSessions(SessionGoalDelegation):
             "round_id": round_id,
             "terminal": completion.terminal.status,
         }
-
-    def _evidence_fact(self, blob, context, session_id):
-        fact = work_evidence_fact(blob, role=ROLE, reported_step_id=context.step_id)
-        validate_evidence_fact(fact, session_id=session_id)
-        return fact
 
 
 class DelegatedWork(DelegatedSessionWork):

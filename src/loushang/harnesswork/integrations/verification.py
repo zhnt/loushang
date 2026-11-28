@@ -352,6 +352,6 @@ class VerificationExecutor:
             source=self._profile.evidence_source,
         )
         self._blobs.read_bytes(blob)
-        fact = self._evidence.work_evidence_fact(blob, role=role, reported_step_id=context.step_id)
-        self._evidence.validate_evidence_fact(fact, session_id=operation.session_id)
-        context.publish(fact)
+        self._evidence.publish_evidence(
+            context, blob, role=role, session_id=operation.session_id,
+        )

@@ -64,6 +64,10 @@ def positive(value: object) -> int:
     return value
 
 
+def goal_work_report_fields(operation_id: str, run_id: str) -> dict[str, object]:
+    return {"version": 1, "operation_id": operation_id, "run_id": run_id}
+
+
 def canonical(value: object) -> str:
     return json.dumps(
         plain(freeze(value)),

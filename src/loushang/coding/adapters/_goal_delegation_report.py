@@ -201,8 +201,9 @@ def observe_delegation(policy, batch, run, previous):
         or run.current_step_id != "repair"
     ):
         raise GoalError("delegated Method step mismatch")
+    reports = project_work_evidence(entries)
     for role in (ROLE, "repository_report"):
-        refs = [r for r in project_work_evidence(entries) if r.role == role]
+        refs = [r for r in reports if r.role == role]
         if (
             len(refs) != 1
             or refs[0].run_id != run.run_id

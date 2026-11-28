@@ -17,7 +17,12 @@ from loushang.harness.transcript.model_input import rebuild_model_input
 from loushang.harness.transcript.model_input_blobs import SessionModelInputBlobCodec
 from loushang.harnesswork.goal.batch_planning import BatchPlanningPolicy
 from loushang.harnesswork.goal.contracts import WorkCandidate
-from loushang.harnesswork.goal.records import GoalError, GoalHistory, canonical
+from loushang.harnesswork.goal.records import (
+    GoalError,
+    GoalHistory,
+    canonical,
+    goal_work_report_fields,
+)
 from loushang.harnesswork.integrations.session import (
     SessionTurnExecutor,
     SessionWorkTurn,
@@ -98,9 +103,7 @@ class PlanningWork:
         finally:
             unsubscribe()
         report: dict[str, object] = {
-            "version": 1,
-            "operation_id": operation.operation_id,
-            "run_id": context.run_id,
+            **goal_work_report_fields(operation.operation_id, context.run_id),
             "session_id": operation.session_id,
             "input_ref": self.input_ref,
         }

@@ -168,6 +168,9 @@ class BatchPlanningPolicy:
         return run
 
     def _report(self, batch, run, role):
+        return self._report_with_record(batch, run, role)[0]
+
+    def _report_with_record(self, batch, run, role):
         reports = self.planning_report_records(batch.operation_id, role)
         if len(reports) != 1 or reports[0].run_id != run.run_id:
             raise GoalError(f"{role}: required original evidence missing or ambiguous")
@@ -180,7 +183,7 @@ class BatchPlanningPolicy:
             or value.get("run_id") != run.run_id
         ):
             raise GoalError("planning report identity/version mismatch")
-        return value
+        return value, reports[0]
 
     def _proposal(self, batch, run):
         report = self._report(batch, run, "goal_planning_report")

@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from loushang.harnesswork import WorkOperation, WorkRunSpec, WorkStepSpec
 from loushang.harnesswork.goal import GoalError, WorkCandidate
-from loushang.harnesswork.goal.records import canonical, plain
+from loushang.harnesswork.goal.records import canonical, goal_work_report_fields, plain
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.harnesswork.types import WorkCancellationOutcome
 
@@ -144,9 +144,7 @@ class ReviewWork:
             self.policy.blobs,
             context,
             {
-                "version": 1,
-                "operation_id": operation.operation_id,
-                "run_id": context.run_id,
+                **goal_work_report_fields(operation.operation_id, context.run_id),
                 "review": self.value,
             },
             role="repository_review",
