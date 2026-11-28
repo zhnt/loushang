@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, ClassVar, NamedTuple, Protocol
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._io_loops import write_all
 
+from ._controlled_source_io import open_private_source_directory
 from .windows_epoch_cutover import _PinnedWindowsAuthority
 from .windows_quarantine import (
     open_windows_regular_file_at,
@@ -262,23 +263,12 @@ class ExactProductSourceFiles:
             raise ValueError(
                 f"Installed {self._product} {label} Product Wheel exceeds budget"
             )
-        descriptor = os.open(
-            root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+        return open_private_source_directory(
+            root, owner_uid=os.getuid,
+            unsafe=lambda: ValueError(
+                f"{self._product} {label} Product Source root is not private"
+            ),
         )
-        try:
-            directory = os.fstat(descriptor)
-            if (
-                not stat.S_ISDIR(directory.st_mode)
-                or stat.S_IMODE(directory.st_mode) & 0o077
-                or directory.st_uid != os.getuid()
-            ):
-                raise ValueError(
-                    f"{self._product} {label} Product Source root is not private"
-                )
-        except BaseException:
-            os.close(descriptor)
-            raise
-        return descriptor
 
     def _verify_member(
         self, descriptor: int, filename: str, body: bytes, label: str, *, posix: bool

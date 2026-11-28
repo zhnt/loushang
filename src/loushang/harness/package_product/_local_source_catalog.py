@@ -52,6 +52,9 @@ from loushang.harness.plugin_management.application import (
 )
 from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.resources.packages._private_directory import (
+    require_private_directory_descriptor,
+)
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
 )
@@ -59,6 +62,7 @@ from loushang.harness.resources.packages.plugin_lifecycle._controlled_source_io 
     file_identity as _file_identity,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._controlled_source_io import (
+    open_private_source_directory,
     publish_controlled_source,
     read_controlled_source,
     verify_private_controlled_source,
@@ -774,22 +778,10 @@ class _WheelSourceCatalog(_PosixSourceCatalog[RecordT], _StableWheelSource[Recor
             return record
 
     def _open_directory(self, *, create: bool) -> int:
-        directory = os.open(
-            self.source_root,
-            os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
+        return open_private_source_directory(
+            self.source_root, owner_uid=os.geteuid,
+            unsafe=lambda: self._error_factory(f"{self._label} root is unsafe"),
         )
-        try:
-            root = os.fstat(directory)
-            if (
-                not stat.S_ISDIR(root.st_mode)
-                or stat.S_IMODE(root.st_mode) & 0o077
-                or root.st_uid != os.geteuid()
-            ):
-                raise self._error_factory(f"{self._label} root is unsafe")
-        except BaseException:
-            os.close(directory)
-            raise
-        return directory
 
     def _publish_controlled(self, record: RecordT, body: bytes) -> None:
         directory = self._open_directory(create=True)
@@ -1160,13 +1152,10 @@ class _DependencyWheelSourceCatalog(_WheelSourceCatalog[DependencyRecordT]):
         finally:
             os.close(root_fd)
         try:
-            directory = os.fstat(directory_fd)
-            if (
-                not stat.S_ISDIR(directory.st_mode)
-                or stat.S_IMODE(directory.st_mode) & 0o077
-                or directory.st_uid != os.geteuid()
-            ):
-                raise self._error_factory("Dependency Wheel directory is unsafe")
+            require_private_directory_descriptor(
+                directory_fd, owner_uid=os.geteuid,
+                unsafe=lambda: self._error_factory("Dependency Wheel directory is unsafe"),
+            )
         except BaseException:
             os.close(directory_fd)
             raise
@@ -1671,15 +1660,10 @@ class _LegacyLocalSourceCatalog(
                 os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
             )
             try:
-                root_before = os.fstat(descriptor)
-                if (
-                    not stat.S_ISDIR(root_before.st_mode)
-                    or stat.S_IMODE(root_before.st_mode) & 63
-                    or root_before.st_uid != os.geteuid()
-                ):
-                    raise self._error_factory(
-                        "Legacy Product Source root is not private"
-                    )
+                root_before = require_private_directory_descriptor(
+                    descriptor, owner_uid=os.geteuid,
+                    unsafe=lambda: self._error_factory("Legacy Product Source root is not private"),
+                )
                 try:
                     os.stat(
                         candidate.filename, dir_fd=descriptor, follow_symlinks=False

@@ -81,15 +81,24 @@ def _uses_windows_directory_pins() -> bool:
     return os.name == "nt"
 
 
-def _validate_private_directory_descriptor(descriptor: int) -> None:
+def require_private_directory_descriptor(
+    descriptor: int,
+    *,
+    owner_uid: Callable[[], int] | None = None,
+    unsafe: Callable[[], Exception] | None = None,
+) -> os.stat_result:
+    """Check a pinned directory using the caller's native ownership rule."""
     metadata = os.fstat(descriptor)
-    getuid = getattr(os, "getuid", None)
+    getuid = owner_uid if owner_uid is not None else getattr(os, "getuid", None)
     if (
         not stat.S_ISDIR(metadata.st_mode)
         or metadata.st_mode & 0o077
         or (callable(getuid) and metadata.st_uid != getuid())
     ):
+        if unsafe is not None:
+            raise unsafe()
         raise OSError("private root is not a private directory")
+    return metadata
 
 
 def _is_link_or_reparse(metadata: os.stat_result) -> bool:
@@ -129,11 +138,11 @@ def _open_existing_private_state_root(
     descriptor: int | None = None
     try:
         descriptor = os.open(base, flags)
-        _validate_private_directory_descriptor(descriptor)
+        require_private_directory_descriptor(descriptor)
         for part in relative.parts:
             child = os.open(part, flags, dir_fd=descriptor)
             try:
-                _validate_private_directory_descriptor(child)
+                require_private_directory_descriptor(child)
             except BaseException:
                 os.close(child)
                 raise

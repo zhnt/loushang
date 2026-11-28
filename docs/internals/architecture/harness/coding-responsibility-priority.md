@@ -2852,6 +2852,14 @@ Linux 两组定向回归分别通过 10 和 15 项，最终版本的两项真实
 
 145 项 Linux 受管回归通过，覆盖普通会话、历史 Catalog 和 Resume。4 项实际 fenced Product 外部资源回归通过。128 组父提交对照核对持久根和临时根、旧版计划选择及失败顺序。Ruff、定向 mypy、包级依赖与文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
 
+### POSIX Package Source 目录保管
+
+内置 Wheel、外部 data 与 dependency Wheel、旧版 Source 复核及 POSIX epoch 切换共用现有私有目录组件的描述符检查。内置 Wheel 继续校验实际 UID，其余 Source 和切换入口继续校验有效 UID。目录打开、检查失败和归还描述符的顺序保持原合同。Source 内容、阶段文件、回执和锁仍由各自原 owner 处理。
+
+相对 `003379cd6`，Harness 和系统生产 Python 各净减 5 行，分别为 415,196 和 656,491。Coding 为 61,579，Package 为 16,508，Hosting 为 14,577，其他生产 Python 为 165,139。测试源码持平。距 Coding 20,000 行和 Package 2,000 行分别还有 41,579 和 14,508 行。
+
+51 项 Linux 受管回归通过，覆盖内置和外部 Wheel、旧版 Source、目录权限、并发切换、失败回收与描述符关闭。162 组父提交对照核对实际和有效 UID、目录属性及调用失败顺序。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
