@@ -19,10 +19,6 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 
-from .legacy_configured_source import (
-    _LEGACY_EVIDENCE_MAX_SOURCES,
-    _index_configured_sources,
-)
 from .legacy_installation_inventory import (
     _MAX_REMOVAL_BINDINGS,
     _legacy_inventory_reader,
@@ -30,13 +26,11 @@ from .legacy_installation_inventory import (
 from .legacy_local_wheel import CodingLegacyLocalWheelCandidateV1
 from .legacy_snapshot_member import _snapshot_reader
 from .pre_b_snapshot import CodingPreBSnapshotPreparation
-from .source_snapshot import _PROJECTION_NAME
+from .source_snapshot import _source_projection
 
 _DATA_ADMISSION = LegacyDataSnapshotAdmission(
-    source_member=_PROJECTION_NAME,
+    source_projection=_source_projection,
     maximum_bindings=_MAX_REMOVAL_BINDINGS,
-    maximum_sources=_LEGACY_EVIDENCE_MAX_SOURCES,
-    index_configured_sources=_index_configured_sources,
     inventory_reader=_legacy_inventory_reader,
     open_snapshot=_snapshot_reader,
     label="Coding",

@@ -37,10 +37,8 @@ from .legacy_snapshot_member import (
     CodingFencedEpochRuntime,
     _snapshot_reader,
 )
+from .source_snapshot import _BUILTINS as _BUILTINS
 
-# The legacy inventory, disabled review acceptance, and Source reservation
-# must agree on the original builtins even if later defaults change.
-_BUILTINS = frozenset({"coding.base", "coding.lsp.default", "coding.arch.default"})
 _MAX_REMOVAL_BINDINGS = 16
 CodingLegacyInstalledState = Literal["installed_disabled", "installed_enabled"]
 

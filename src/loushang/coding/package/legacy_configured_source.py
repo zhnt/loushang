@@ -5,13 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from .legacy_installation_inventory import _BUILTINS
 from .source_snapshot import _source_projection
 
 CodingLegacySourceScope = Literal["global", "project"]
-
-
-_LEGACY_EVIDENCE_MAX_SOURCES = 16
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,28 +35,12 @@ def match_coding_legacy_local_skill_configured_source(
     )
     if type(source_identity) is not str:
         raise ValueError("Legacy local data Source set is invalid")
-    configured = _index_configured_sources(
+    configured = _source_projection.index_configured_local_sources(
         projection, identities, required_identity=source_identity
     )
     path = source_identity.removeprefix("local:")
     scope = configured.get(path)
     return None if scope is None else CodingLegacyLocalConfiguredSourceV1(scope, path)
-
-
-def _index_configured_sources(
-    projection: object,
-    identities: tuple[str, ...],
-    *,
-    required_identity: str | None = None,
-) -> dict[str, CodingLegacySourceScope]:
-    """Verify every configured source against one exact local installation set."""
-    return _source_projection.index_configured_local_sources(
-        projection,
-        identities,
-        required_identity=required_identity,
-        max_sources=_LEGACY_EVIDENCE_MAX_SOURCES,
-        builtin_ids=_BUILTINS,
-    )
 
 
 __all__ = [

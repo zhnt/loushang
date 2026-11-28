@@ -24,7 +24,6 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 )
 
 from .legacy_classification import CodingScopedLegacyDisableV1
-from .legacy_configured_source import _index_configured_sources
 from .legacy_installation_inventory import (
     _BUILTINS,
     _MAX_REMOVAL_BINDINGS,
@@ -39,7 +38,7 @@ from .legacy_source_evidence import (
     _legacy_snapshot_review,
 )
 from .pre_b_snapshot import CodingPreBSnapshotPreparation
-from .source_snapshot import _PROJECTION_NAME
+from .source_snapshot import _PROJECTION_NAME, _source_projection
 
 _REMOVABLE_BUILTINS = _BUILTINS
 
@@ -110,7 +109,7 @@ def review_coding_first_b_removed_local(
         operation_error=CodingLegacyOperationEvidenceError,
         inventory_reader=partial(_legacy_inventory_reader, lifecycle),
         read_scope_id=lambda: lifecycle.scope_id,
-        verify_sources=_index_configured_sources,
+        verify_sources=_source_projection.index_configured_local_sources,
     )
 
 

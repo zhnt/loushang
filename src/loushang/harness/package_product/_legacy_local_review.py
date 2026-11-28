@@ -309,7 +309,6 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT]):
     label: str
     review_type: type[_LocalReviewT]
     source_projection: _LegacySourceProjection
-    maximum_sources: int
 
     def _read_selections(self, evidence: LegacyLocalReviewEvidence) -> LegacyLocalReviewSelections:
         projection = evidence.source_projection
@@ -323,7 +322,6 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT]):
         builtin_ids = self.review_type._builtin_ids
         configured = self.source_projection.index_configured_local_sources(
             projection, installed, required_identity=identity,
-            max_sources=self.maximum_sources, builtin_ids=builtin_ids,
             _classified=(disabled_items, configured_keys),
         )
         scope = configured.get(identity.removeprefix("local:"))

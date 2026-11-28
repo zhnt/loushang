@@ -33,7 +33,7 @@ from ._legacy_inventory import (
     reacquire_legacy_inventory_source,
     read_legacy_lock_and_desired,
 )
-from ._legacy_local_migration import _LegacyResourceKind
+from ._legacy_local_migration import _LegacyResourceKind, _LegacySourceProjection
 from ._legacy_management_evidence import (
     read_settled_management_history,
     require_empty_lock_markers,
@@ -54,10 +54,8 @@ _LayoutT = TypeVar("_LayoutT", bound=LegacyPluginLifecycleLayout)
 class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
     """Bind pre-fence verification and later reopen to one Product policy."""
 
-    source_member: str
+    source_projection: _LegacySourceProjection
     maximum_bindings: int
-    maximum_sources: int
-    index_configured_sources: Callable[[object, tuple[str, ...]], object]
     inventory_reader: Callable[[_LayoutT], LegacyInventoryReader]
     open_snapshot: Callable[[_LayoutT, _FencedRuntime], _LegacyFirstSnapshot]
     label: str
@@ -123,7 +121,9 @@ class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
                 error_type=ValueError,
                 message="Legacy Package lock changed",
             )
-        source_raw = read(domain="source_configuration", member_name=self.source_member)
+        source_raw = read(
+            domain="source_configuration", member_name=self.source_projection.projection_name
+        )
         lock_raw, desired_raw = read_legacy_lock_and_desired(read, bounded=False)
         if source_raw is None or lock_raw is None or desired_raw is None:
             raise ValueError("Legacy Skill snapshot members are incomplete")
@@ -195,7 +195,7 @@ class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
         read = reader.read_member
         source_raw = read(
             domain="source_configuration",
-            member_name=self.source_member,
+            member_name=self.source_projection.projection_name,
             maximum_bytes=2 * 1024 * 1024,
         )
         if source_raw is None:
@@ -266,7 +266,7 @@ class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
         active = inventory.active_local
         removable_ids = inventory_reader.builtin_ids | removed_ids
         if (
-            not 0 < len(active) <= self.maximum_sources
+            not 0 < len(active) <= self.source_projection.maximum_local_sources
             or plugin_id not in {binding.plugin_id for binding, _, _ in active}
             or any(plugin not in removable_ids for plugin in inventory.removed_plugin_ids)
         ):
@@ -279,12 +279,12 @@ class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
         identities = inventory.active_source_identities()
         if before_fence and not identities[0].startswith("local:/"):
             raise ValueError("Legacy Skill Source is not local")
-        self.index_configured_sources(source, identities)
+        self.source_projection.index_configured_local_sources(source, identities)
 
     def _expected(self) -> dict[str, tuple[str, ...]]:
         return {
             "binding_history": (LEGACY_BINDING_LOCK_NAME,),
-            "source_configuration": (self.source_member,),
+            "source_configuration": (self.source_projection.projection_name,),
             "enablement_state": (),
         }
 

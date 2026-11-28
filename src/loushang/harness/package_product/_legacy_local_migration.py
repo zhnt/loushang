@@ -1170,9 +1170,7 @@ def project_frozen_legacy_sources(
     *,
     projection_digest: str,
     read_inventory: Callable[[], LegacyInventoryEvidence],
-    index_configured_sources: Callable[
-        [object, tuple[str, ...]], Mapping[str, LegacySourceScope]
-    ],
+    source_projection: _LegacySourceProjection,
     error_type: type[Exception],
 ) -> _FrozenSources:
     """Join authenticated settings and installations for the accepted Source."""
@@ -1180,7 +1178,9 @@ def project_frozen_legacy_sources(
     inventory = read_inventory().inventory
     installations = inventory.active_local
     configured_sources = (
-        index_configured_sources(projection, inventory.active_source_identities())
+        source_projection.index_configured_local_sources(
+            projection, inventory.active_source_identities()
+        )
         if installations
         else {}
     )
@@ -1264,14 +1264,14 @@ class _SourceConsumptionProtocol:
     @classmethod
     def from_snapshot(
         cls,
+        lifecycle: _LayoutT,
         epoch_runtime: PackageProductPosixFencedRuntimeOwner,
         acceptance: _AcceptedSource,
         settings: _SourceConsumptionSettings,
         *,
         read_source: Callable[..., _LegacyReviewSource],
-        read_inventory: Callable[[], LegacyInventoryEvidence],
-        index_configured_sources: Callable[
-            [object, tuple[str, ...]], Mapping[str, LegacySourceScope]
+        inventory_query: Callable[
+            [_LayoutT, PackageProductPosixFencedRuntimeOwner], Callable[[], LegacyInventoryEvidence]
         ],
         reopen_acceptance: Callable[..., _AcceptedSource | None],
         projection: _LegacySourceProjection,
@@ -1281,14 +1281,15 @@ class _SourceConsumptionProtocol:
     ) -> Self:
         global_path, project_path = cls._settings_paths(settings, error_type)
         evidence = read_source(
+            lifecycle, epoch_runtime,
             global_settings_path=global_path, project_settings_path=project_path
         )
         frozen = project_frozen_legacy_sources(
             acceptance,
             evidence.projection_bytes,
             projection_digest=evidence.projection_digest,
-            read_inventory=read_inventory,
-            index_configured_sources=index_configured_sources,
+            read_inventory=lambda: inventory_query(lifecycle, epoch_runtime)(),
+            source_projection=projection,
             error_type=error_type,
         )
         return cls(
@@ -1297,6 +1298,7 @@ class _SourceConsumptionProtocol:
             settings,
             frozen,
             lambda plugin_id: reopen_acceptance(
+                lifecycle, epoch_runtime,
                 plugin_id=plugin_id, policy_revision=acceptance.review.policy_revision
             ),
             projection,
@@ -2215,6 +2217,8 @@ class _LegacySourceProjection:
     maximum_bytes: int
     disabled_setting: str
     configured_source_keys: Collection[str]
+    maximum_local_sources: int
+    local_builtin_ids: frozenset[str]
     loaded_fields: tuple[str, ...] = ()
 
     @contextmanager
@@ -2451,9 +2455,7 @@ class _LegacySourceProjection:
         projection: object,
         identities: tuple[str, ...],
         *,
-        required_identity: str | None,
-        max_sources: int,
-        builtin_ids: frozenset[str],
+        required_identity: str | None = None,
         _classified: LegacySourceSelection | None = None,
     ) -> dict[str, LegacySourceScope]:
         """Match each configured Source against the frozen installed set.
@@ -2462,7 +2464,7 @@ class _LegacySourceProjection:
         """
         if (
             type(identities) is not tuple
-            or not 0 < len(identities) <= max_sources
+            or not 0 < len(identities) <= self.maximum_local_sources
             or any(
                 type(identity) is not str or not identity.startswith("local:/")
                 for identity in identities
@@ -2474,7 +2476,7 @@ class _LegacySourceProjection:
         disabled, configured_keys = (
             self.classify(projection) if _classified is None else _classified
         )
-        if any(plugin_id not in builtin_ids for _, plugin_id in disabled):
+        if any(plugin_id not in self.local_builtin_ids for _, plugin_id in disabled):
             raise ValueError("Legacy local data settings need a separate migration")
         assert isinstance(projection, dict)
         scopes = projection["scopes"]

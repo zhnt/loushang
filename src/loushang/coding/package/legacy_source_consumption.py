@@ -13,7 +13,6 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 
-from .legacy_configured_source import _index_configured_sources
 from .legacy_installation_inventory import _legacy_inventory_query
 from .legacy_local_acceptance import (
     CodingLegacyLocalAcceptanceV1,
@@ -59,27 +58,16 @@ def coding_accepted_legacy_local_source_consumed(
     ).consumed()
 
 
-def _consumption_protocol(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner,
-    acceptance: CodingLegacyLocalAcceptanceV1,
-    settings: SettingsManager,
-) -> _SourceConsumptionProtocol:
-    return _SourceConsumptionProtocol.from_snapshot(
-        epoch_runtime,
-        acceptance,
-        settings,
-        read_source=partial(read_coding_legacy_source_evidence, lifecycle, epoch_runtime),
-        read_inventory=lambda: _legacy_inventory_query(lifecycle, epoch_runtime)(),
-        index_configured_sources=_index_configured_sources,
-        reopen_acceptance=partial(
-            reopen_coding_legacy_installed_local_acceptance, lifecycle, epoch_runtime
-        ),
-        projection=_source_projection,
-        other_source_keys=_CONSUMPTION_BLOCKING_SOURCE_KEYS,
-        error_type=CodingLegacySourceConsumptionError,
-        max_receipt_bytes=_MAX_RECEIPT_BYTES,
-    )
+_consumption_protocol = partial(
+    _SourceConsumptionProtocol.from_snapshot,
+    read_source=read_coding_legacy_source_evidence,
+    inventory_query=_legacy_inventory_query,
+    reopen_acceptance=reopen_coding_legacy_installed_local_acceptance,
+    projection=_source_projection,
+    other_source_keys=_CONSUMPTION_BLOCKING_SOURCE_KEYS,
+    error_type=CodingLegacySourceConsumptionError,
+    max_receipt_bytes=_MAX_RECEIPT_BYTES,
+)
 
 __all__ = [
     "CodingLegacySourceConsumptionError",

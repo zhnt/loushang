@@ -28,7 +28,6 @@ from .legacy_classification import (
 from .legacy_classification import (
     classify_coding_legacy_source_configuration as classify_coding_legacy_source_configuration,
 )
-from .legacy_configured_source import _LEGACY_EVIDENCE_MAX_SOURCES
 from .legacy_configured_source import (
     match_coding_legacy_local_skill_configured_source as match_coding_legacy_local_skill_configured_source,
 )
@@ -127,7 +126,6 @@ _LOCAL_REVIEWS = LegacyLocalReviews(
     label="Coding",
     review_type=CodingLegacyLocalAdoptionReviewV1,
     source_projection=_source_projection,
-    maximum_sources=_LEGACY_EVIDENCE_MAX_SOURCES,
 )
 review_coding_legacy_installed_local_source = _LOCAL_REVIEWS.read_live
 
