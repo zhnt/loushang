@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
 from functools import partial
-from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar
+from pathlib import Path
+from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar, cast
 
 from loushang.harness.session._cleanup import run_cleanup_steps
 
@@ -12,6 +13,7 @@ from ._publication import OwnerReceiptGroups, _OwnerLeaseSet
 
 if TYPE_CHECKING:
     from loushang.harness.capabilities.component_host import CapabilityComponentHost
+    from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
     from loushang.harness.session.capability_composition_inputs import (
         SessionCapabilityCompositionInputs,
     )
@@ -22,6 +24,11 @@ if TYPE_CHECKING:
 
 class _Closeable(Protocol):
     def close(self) -> None: ...
+
+
+_ConfigurationT = TypeVar("_ConfigurationT")
+_LeaseT = TypeVar("_LeaseT", bound=_Closeable)
+_PreparedT = TypeVar("_PreparedT", bound="_PreparedCompositionCleanup")
 
 
 class _CleanupFlags(Protocol):
@@ -107,6 +114,60 @@ class _PreparationFailureCleanup(_CompositionCleanup):
 
     def retain_on(self, error: BaseException) -> None:
         setattr(error, self._failure_attribute, self)
+
+    @classmethod
+    def prepare_managed_group(
+        cls,
+        state_root: Path,
+        *,
+        resolve: Callable[
+            [], tuple[PluginRuntimeResolution, Mapping[str, _ConfigurationT], Mapping[str, _LeaseT]]
+        ],
+        compile_selected: Callable[
+            [PluginRuntimeResolution, Mapping[str, _ConfigurationT], Mapping[str, _LeaseT]], _PreparedT
+        ],
+        no_selection: Callable[[], Exception],
+        cleanup_note_prefix: str,
+        management_state_cleanup: Callable[[], None] | None,
+        state_cleanup: Callable[[], None] | None,
+        private_state_cleanup: Callable[[], None] | None,
+    ) -> _PreparedT:
+        """Acquire a managed group and transfer its cleanup to the compiled preparation."""
+        from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
+
+        construct_custodian = cast(Callable[..., Self], cls)
+        acquired: PluginRuntimeResolution | None = None
+        try:
+            state_root.mkdir(parents=True, exist_ok=True)
+            runtime, selected, leases = resolve()
+            if not selected:
+                runtime.close()
+                raise no_selection()
+            acquired = runtime
+            result = compile_selected(runtime, selected, leases)
+            result.management_leases = leases
+            result.management_state_cleanup = management_state_cleanup
+            result.state_cleanup = state_cleanup
+            result.private_state_cleanup = private_state_cleanup
+            return result
+        except BaseException as error:
+            custodian = (
+                construct_custodian(runtime=acquired, management_leases=dict(leases))
+                if acquired is not None
+                else cls.retained_on(error)
+            )
+            if custodian is None:
+                custodian = construct_custodian(
+                    runtime=PluginRuntimeResolution((), (), ()), management_leases={},
+                )
+            custodian.finish_failed_preparation(
+                error,
+                cleanup_note_prefix=cleanup_note_prefix,
+                management_state_cleanup=management_state_cleanup,
+                state_cleanup=state_cleanup,
+                private_state_cleanup=private_state_cleanup,
+            )
+            raise
 
     def finish_failed_preparation(
         self,

@@ -735,26 +735,11 @@ def prepare_coding_capability_plugin_composition(
     resolved_state_root = Path(state_root).expanduser().resolve()
     scope_id = f"session:{session_id.strip()}"
 
-    acquired_runtime: PluginRuntimeResolution | None = None
-    try:
-        resolved_state_root.mkdir(parents=True, exist_ok=True)
-        runtime, selected_configurations, management_leases = (
-            _resolve_managed_capability_plugins(
-                configurations,
-                session_id=session_id,
-                package_materializer=package_materializer,
-                lifecycle=lifecycle,
-                session_owner_id=session_owner_id,
-                legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
-            )
-        )
-        if not selected_configurations:
-            runtime.close()
-            raise CodingCapabilityPluginCompositionError(
-                'No requested Coding Capability Plugin is management-enabled.',
-                code='coding_capability_plugins_management_disabled',
-            )
-        acquired_runtime = runtime
+    def compile_selected(
+        runtime: PluginRuntimeResolution,
+        selected_configurations: Mapping[str, CodingCapabilityPluginConfig],
+        management_leases: Mapping[str, CodingPluginSessionLease],
+    ) -> CodingCapabilityPluginCompositionPreparation:
         resolved_product_seed = coding_product_plan_seed or (
             coding_base_plugin_assembly.plan_seed
             if coding_base_plugin_assembly is not None
@@ -771,7 +756,7 @@ def prepare_coding_capability_plugin_composition(
             coding_product_plan_seed=resolved_product_seed,
             tool_authority=tool_authority,
         )
-        preparation = _prepare_capability_plugin_plan(
+        return _prepare_capability_plugin_plan(
             request,
             plan_seed,
             runtime=runtime,
@@ -780,33 +765,28 @@ def prepare_coding_capability_plugin_composition(
             state_root=resolved_state_root,
             clock=clock,
         )
-        preparation.management_leases = management_leases
-        preparation.management_state_cleanup = management_state_cleanup
-        preparation.state_cleanup = state_cleanup
-        preparation.private_state_cleanup = private_state_cleanup
-        return preparation
-    except BaseException as error:
-        custodian: CodingCapabilityPluginCleanupCustodian | None
-        if acquired_runtime is not None:
-            custodian = CodingCapabilityPluginCleanupCustodian(
-                runtime=acquired_runtime,
-                management_leases=dict(management_leases),
-            )
-        else:
-            custodian = coding_capability_plugin_failure_custodian(error)
-            if custodian is None:
-                custodian = CodingCapabilityPluginCleanupCustodian(
-                    runtime=PluginRuntimeResolution((), (), ()),
-                    management_leases={},
-                )
-        custodian.finish_failed_preparation(
-            error,
-            cleanup_note_prefix="Coding Capability Plugin preparation cleanup also failed: ",
-            management_state_cleanup=management_state_cleanup,
-            state_cleanup=state_cleanup,
-            private_state_cleanup=private_state_cleanup,
-        )
-        raise
+
+    return CodingCapabilityPluginCleanupCustodian.prepare_managed_group(
+        resolved_state_root,
+        resolve=partial(
+            _resolve_managed_capability_plugins,
+            configurations,
+            session_id=session_id,
+            package_materializer=package_materializer,
+            lifecycle=lifecycle,
+            session_owner_id=session_owner_id,
+            legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
+        ),
+        compile_selected=compile_selected,
+        no_selection=lambda: CodingCapabilityPluginCompositionError(
+            "No requested Coding Capability Plugin is management-enabled.",
+            code="coding_capability_plugins_management_disabled",
+        ),
+        cleanup_note_prefix="Coding Capability Plugin preparation cleanup also failed: ",
+        management_state_cleanup=management_state_cleanup,
+        state_cleanup=state_cleanup,
+        private_state_cleanup=private_state_cleanup,
+    )
 
 
 def _prepare_capability_plugin_plan(
