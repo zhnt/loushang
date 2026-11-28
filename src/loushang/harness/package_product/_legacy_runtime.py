@@ -102,10 +102,16 @@ def windows_fenced_runtime_quiescence(
     *,
     active_message: str,
     active_error: type[Exception] = ValueError,
+    read_only: bool = False,
 ) -> Iterator[tuple[PackageWindowsEpochRuntimeLeaseRegistry, PackageWindowsRuntimeQuiescenceV1]]:
     """Pin the existing offline lease view before a caller takes its GC guard."""
     registry = runtime.registry
-    with registry.exclusive_runtime_quiescence(store_id=registry.store_id) as quiescence:
+    scope = (
+        registry.exclusive_runtime_quiescence(store_id=registry.store_id, read_only=True)
+        if read_only
+        else registry.exclusive_runtime_quiescence(store_id=registry.store_id)
+    )
+    with scope as quiescence:
         if quiescence.active_runtime_lease_ids:
             raise active_error(active_message)
         yield registry, quiescence

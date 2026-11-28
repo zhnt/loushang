@@ -128,8 +128,8 @@ def test_windows_restore_preview_borrows_descriptor_inside_read_fence(
         return tmp_path
 
     @contextmanager
-    def read_fence(owner, *, label):
-        assert owner is product and label == "Windows Coding Arch"
+    def read_fence(owner, *, label, read_only):
+        assert owner is product and label == "Windows Coding Arch" and read_only
         trace.append("enter-read")
         yield
         trace.append("exit-read")
@@ -140,8 +140,9 @@ def test_windows_restore_preview_borrows_descriptor_inside_read_fence(
         yield 37
         trace.append("release")
 
-    def inspect(_preview, root, checked_key, checked_backup, *, borrow_state):
+    def inspect(_preview, root, checked_key, checked_backup, *, borrow_state, state_root):
         assert (root, checked_key, checked_backup) == (tmp_path, key, backup_id)
+        assert state_root == tmp_path / "product-state"
         with borrow_state() as descriptor:
             assert descriptor == 37
             trace.append("inspect")
@@ -149,10 +150,16 @@ def test_windows_restore_preview_borrows_descriptor_inside_read_fence(
 
     proof = object()
     product = SimpleNamespace(
-        epoch_runtime=SimpleNamespace(borrow_existing_product_state_root_descriptor=borrow_descriptor)
+        epoch_runtime=SimpleNamespace(
+            control_root=tmp_path, borrow_existing_product_state_root_descriptor=borrow_descriptor
+        )
     )
     monkeypatch.setattr(type(targets.roots), "installation_root", resolve_root)
-    monkeypatch.setattr(type(targets), "require_bound", lambda *_args: trace.append("bound"))
+    def require_bound(_targets, checked_layout, owner, *, read_only):
+        assert checked_layout is layout and owner is product and read_only
+        trace.append("bound")
+
+    monkeypatch.setattr(type(targets), "require_bound", require_bound)
     monkeypatch.setattr(_private_data_custody, "windows_private_data_read_fence", read_fence)
     monkeypatch.setattr(preview_type, "_preview_restore", inspect)
 

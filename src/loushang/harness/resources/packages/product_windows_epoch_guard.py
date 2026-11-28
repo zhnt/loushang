@@ -441,11 +441,11 @@ class PackageProductWindowsFencedRuntimeOwner:
 
         return self._prepare_private_child("dependency-store")
 
-    def selected_store_root(self) -> Path:
+    def selected_store_root(self, *, read_only: bool = False) -> Path:
         """Return the only Store namespace admitted by this Product fence."""
 
         with self._close_lock:
-            self._assert_current_unlocked()
+            self._assert_current_unlocked(observe_only=read_only)
             switch = self.cutover_result.switch_receipt
             if switch is None:
                 raise ValueError("Windows Package Product switch receipt is missing")

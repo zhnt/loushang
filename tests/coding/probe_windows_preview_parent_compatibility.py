@@ -8,6 +8,7 @@ import importlib
 import json
 from contextlib import contextmanager
 from dataclasses import replace
+from inspect import signature
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -296,7 +297,7 @@ def observe(kind, case, patch):
         if shared_restore_evidence or hasattr(code, "preview_windows_restore"):
             patch.setattr(restore_core, "WindowsPrivateDirectoryAcl", ACL)
         if hasattr(code, "_ARCH_TARGET_ACCESS"):
-            patch.setattr(type(code._ARCH_TARGET_ACCESS), "hold_read", lambda *_: offline())
+            patch.setattr(type(code._ARCH_TARGET_ACCESS), "hold_read", lambda *_, **_options: offline())
         else:
             patch.setattr(
                 code,
@@ -351,26 +352,30 @@ def observe(kind, case, patch):
             patch.setattr(type(bindings._archive_io), "capture_archive", capture)
         else:
             patch.setattr(bindings, "capture_windows_arch_backup_archive", archive)
+    def snapshot():
+        return NS(
+            inventory_revision=7,
+            installation=lambda k: NS(
+                latest_instance_revision_ref="selected",
+                selection=NS(
+                    desired_state="installed_enabled" if case == "unremoved" else "absent"
+                ),
+            ),
+        )
+
     product = NS(
-        state_root=base / "state",
         epoch_runtime=NS(
+            control_root=base,
             borrow_product_state_root_descriptor=state,
             borrow_existing_product_state_root_descriptor=state,
         ),
-        desired_state=NS(
-            snapshot=lambda: NS(
-                inventory_revision=7,
-                installation=lambda k: NS(
-                    latest_instance_revision_ref="selected",
-                    selection=NS(
-                        desired_state="installed_enabled"
-                        if case == "unremoved"
-                        else "absent"
-                    ),
-                ),
-            )
-        ),
+        desired_state=NS(capture_read_only=lambda: (snapshot(), ())),
     )
+    if kind == "expiry" or not shared_restore_evidence or (
+        "state_root" not in signature(cls._preview_restore).parameters
+    ):
+        product.state_root = base / "state"
+        product.desired_state.snapshot = snapshot
     if shared_expiry:
         Transaction._desired_state = product.desired_state
     owner = object.__new__(cls)

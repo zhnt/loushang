@@ -180,13 +180,17 @@ class WindowsPrivateRestoreEvidence(Generic[_PlanT, _SourceT]):
     def _root_for(self, key: PluginInstallationKeyV1) -> Path:
         raise NotImplementedError
 
-    def _inspect_bound_root(self, key: PluginInstallationKeyV1) -> tuple[int, int] | None:
+    def _inspect_bound_root(
+        self, key: PluginInstallationKeyV1, *, state_root: Path | None = None
+    ) -> tuple[int, int] | None:
         raise NotImplementedError
 
     def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
         raise NotImplementedError
 
-    def _read_deletions(self, fd: int) -> tuple[PluginPrivateDataDeletionEventV1[_SourceT], ...]:
+    def _read_deletions(
+        self, fd: int, *, state_root: Path | None = None
+    ) -> tuple[PluginPrivateDataDeletionEventV1[_SourceT], ...]:
         raise NotImplementedError
 
     def _preview_restore(
@@ -196,21 +200,22 @@ class WindowsPrivateRestoreEvidence(Generic[_PlanT, _SourceT]):
         backup_id: str,
         *,
         borrow_state: Callable[[], AbstractContextManager[int]],
+        state_root: Path,
     ) -> _PlanT:
         label = self._label
         with WindowsPrivateDirectoryAcl() as acl:
-            desired = self._desired_state.snapshot()
+            desired, _ = self._desired_state.capture_read_only()
             require_windows_private_data_removal(
                 desired, key, error=f"{label} restore requires Product removal"
             )
             with borrow_state() as fd:
                 acl.validate(fd)
-                events = self._read_deletions(fd)
+                events = self._read_deletions(fd, state_root=state_root)
             require_finished_windows_deletion(events, label=label)
             source, deletion = self._restore_archive_io.read_deleted_restore_source(
                 self._backup_parent(key), backup_id, key, acl, events, label=label
             )
-            if self._inspect_bound_root(key) is not None:
+            if self._inspect_bound_root(key, state_root=state_root) is not None:
                 raise ValueError(f"{label} restore target is present")
             self._tree_io.require_restore_target_absent(
                 root,

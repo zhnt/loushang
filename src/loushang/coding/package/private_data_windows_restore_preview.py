@@ -25,7 +25,7 @@ class CodingWindowsArchPrivateDataRestorePreview(_CodingWindowsRestoreEvidence):
     product: WindowsLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        _ARCH_TARGET_ACCESS.require_bound(self.layout, self.product)
+        _ARCH_TARGET_ACCESS.require_bound(self.layout, self.product, read_only=True)
 
     def preview(
         self, key: PluginInstallationKeyV1, backup_id: str

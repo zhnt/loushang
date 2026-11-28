@@ -137,11 +137,13 @@ def windows_private_data_mutation_transaction(
 
 @contextmanager
 def windows_private_data_read_fence(
-    product: WindowsLocalWheelProductSessionOwner, *, label: str
+    product: WindowsLocalWheelProductSessionOwner, *, label: str, read_only: bool = False
 ) -> Iterator[None]:
     """Observe the native Product through its existing non-repairing GC gate."""
     with windows_fenced_runtime_quiescence(
-        product.epoch_runtime, active_message=f"{label} private-data Product runtime is active"
+        product.epoch_runtime,
+        active_message=f"{label} private-data Product runtime is active",
+        read_only=read_only,
     ):
         product.assert_private_data_read_authority_current()
         with product.gc_gate.read_guard():
@@ -432,6 +434,7 @@ class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
         product: WindowsLocalWheelProductSessionOwner,
         *,
         require_state_for: str | None = None,
+        read_only: bool = False,
     ) -> None:
         unbound = f"{self.label} private-data Product owner is not bound"
         if not isinstance(layout, self.roots.layout_type) or not isinstance(
@@ -443,18 +446,19 @@ class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
             product.policy.product_id != self.roots.product_id
             or product.policy.project_scope_id != layout.scope_id
             or not matches_epoch_layout(product.epoch_runtime, epoch)
-            or product.epoch_runtime.selected_store_root().parent != epoch.epochs_root
+            or product.epoch_runtime.selected_store_root(read_only=read_only).parent != epoch.epochs_root
         ):
             raise ValueError(unbound)
         if require_state_for is not None and product.state_root != epoch.control_root / "product-state":
             raise ValueError(f"{self.label} {require_state_for} Product state changed")
 
     def hold_read(
-        self, layout: _SessionLayoutT, product: WindowsLocalWheelProductSessionOwner
+        self, layout: _SessionLayoutT, product: WindowsLocalWheelProductSessionOwner,
+        *, read_only: bool = False,
     ) -> AbstractContextManager[None]:
         """Require the bound Product before entering its native read fence."""
-        self.require_bound(layout, product)
-        return windows_private_data_read_fence(product, label=self.label)
+        self.require_bound(layout, product, read_only=read_only)
+        return windows_private_data_read_fence(product, label=self.label, read_only=read_only)
 
     @contextmanager
     def hold_confirmation_target(
@@ -528,8 +532,12 @@ class _WindowsProductPrivateData(Generic[_SessionLayoutT, _TargetT]):
     def _root_for(self, key: PluginInstallationKeyV1) -> Path:
         return self._targets.roots.installation_root(self.layout, key)
 
-    def _inspect_bound_root(self, key: PluginInstallationKeyV1) -> tuple[int, int] | None:
-        return self._targets.inspect_root(self.layout, key, state_root=self._state_root)
+    def _inspect_bound_root(
+        self, key: PluginInstallationKeyV1, *, state_root: Path | None = None
+    ) -> tuple[int, int] | None:
+        return self._targets.inspect_root(
+            self.layout, key, state_root=self._state_root if state_root is None else state_root
+        )
 
 
 class WindowsProductDeletionConfirmation(
@@ -645,8 +653,12 @@ class WindowsProductRestoreEvidence(
         [Path, int], _DeletionHistoryView[PluginPrivateDataDeletionEventV1[_TargetT]]
     ]
 
-    def _read_deletions(self, fd: int) -> tuple[PluginPrivateDataDeletionEventV1[_TargetT], ...]:
-        return read_windows_deletion_history(self._deletion_journal, self._state_root, fd)
+    def _read_deletions(
+        self, fd: int, *, state_root: Path | None = None
+    ) -> tuple[PluginPrivateDataDeletionEventV1[_TargetT], ...]:
+        return read_windows_deletion_history(
+            self._deletion_journal, self._state_root if state_root is None else state_root, fd
+        )
 
     def _capture_root(self, root: Path, *, expected_root: tuple[int, int]) -> _TargetT:
         return self._targets.capture(root, expected_root=expected_root)
@@ -664,12 +676,13 @@ class WindowsProductRestoreEvidence(
         root = self._root_for(key)
         if not _is_backup_id(backup_id):
             raise ValueError(f"{self._label} restore backup ID is invalid")
-        with self._targets.hold_read(self.layout, self.product):
+        with self._targets.hold_read(self.layout, self.product, read_only=True):
             return self._preview_restore(
                 root,
                 key,
                 backup_id,
                 borrow_state=self.product.epoch_runtime.borrow_existing_product_state_root_descriptor,
+                state_root=self.product.epoch_runtime.control_root / "product-state",
             )
 
 
