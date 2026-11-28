@@ -15,7 +15,7 @@ from .private_data_windows_backup_expiry_journal import (
     _CodingWindowsExpiryEvidence,
 )
 from .private_data_windows_preview import _ARCH_TARGET_ACCESS
-from .private_data_windows_restore_journal import _CodingWindowsRestoreReader
+from .private_data_windows_restore_journal import _hold_restore_history
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,18 +34,11 @@ class CodingWindowsArchPrivateDataBackupExpiryPreview(_CodingWindowsExpiryEviden
     ) -> CodingArchPrivateDataBackupExpiryPlanV1:
         """Bind exact Product, restore, archive, and independent confirmation."""
 
-        with (
-            _ARCH_TARGET_ACCESS.hold_read(self.layout, self.product, read_only=True),
-            self.product.epoch_runtime.borrow_existing_product_state_root_descriptor() as fd,
-        ):
-            restore = _CodingWindowsRestoreReader(self.layout, self.product, fd)
-            try:
-                return self._plan_expiry(
-                    restore, key, backup_id, confirmation_id,
-                    snapshot=lambda: restore._capture_desired()[0],
-                )
-            finally:
-                restore._close()
+        with _hold_restore_history(self.layout, self.product) as restore:
+            return self._plan_expiry(
+                restore, key, backup_id, confirmation_id,
+                snapshot=lambda: restore._capture_desired()[0],
+            )
 
 
 __all__ = ["CodingWindowsArchPrivateDataBackupExpiryPreview"]

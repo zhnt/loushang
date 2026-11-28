@@ -206,7 +206,7 @@ class CodingWindowsArchBackupCandidateClientV1:
         self, plan: CodingArchPrivateDataRestorePlanV1, confirmation_id: str
     ) -> CodingArchPrivateDataRestoreConfirmationV1:
         self._require_restore_plan(plan)
-        with self._owner(CodingWindowsArchPrivateDataRestoreOwner) as owner:
+        with self._read_owner(CodingWindowsArchPrivateDataRestorePreview) as owner:
             return owner.verify_confirmation(plan, confirmation_id)
 
     def backup_expiry_preview(

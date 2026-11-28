@@ -76,9 +76,13 @@ def test_windows_restore_confirmation_needs_original_plan(
             "backup-expiry-preview", "backup_expiry_preview", "backupExpiryPlan",
             ("--confirmation-id", "arch-restore-confirm:" + "c" * 64),
         ),
+        (
+            "restore-confirm-verify", "restore_confirm_verify", "restoreConfirmation",
+            ("--confirmation-id", "arch-restore-confirm:" + "c" * 64),
+        ),
     ),
 )
-def test_windows_previews_use_read_product(
+def test_windows_restore_and_expiry_reads_use_read_product(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -119,9 +123,14 @@ def test_windows_previews_use_read_product(
         observed.append("preview")
         return plan
 
+    def verify(restore_plan, confirmation_id):
+        assert restore_plan is plan and confirmation_id == extra[1]
+        observed.append("preview")
+        return plan
+
     def construct(checked_layout, checked_product):
         assert checked_layout is layout and checked_product is product
-        return SimpleNamespace(preview=preview)
+        return SimpleNamespace(preview=preview, verify_confirmation=verify)
 
     def refuse_write(*args, **kwargs):
         pytest.fail("Preview opened writable Product")
@@ -137,12 +146,18 @@ def test_windows_previews_use_read_product(
     monkeypatch.setattr(clients, "CodingWindowsArchPrivateDataRestorePreview", construct)
     monkeypatch.setattr(clients, "CodingWindowsArchPrivateDataBackupExpiryPreview", construct)
 
-    assert getattr(client, method)("b" * 64, *extra[1:]) is plan
+    argument = "b" * 64
+    if action == "restore-confirm-verify":
+        monkeypatch.setattr(type(client), "_require_restore_plan", lambda *_: None)
+        monkeypatch.setattr(cli, "_read_windows_restore_plan", lambda _: plan)
+        argument = plan
+    assert getattr(client, method)(argument, *extra[1:]) is plan
     assert cli.main((
         "--workspace", str(tmp_path), "--plugin-id", "coding.arch.default",
         action, "--backup-id", "b" * 64, *extra,
     )) == 0
     assert observed == ["enter", "preview", "close"] * 2
-    assert json.loads(capsys.readouterr().out) == {
-        field: {"plan": action}, "fingerprint": "exact-proof",
-    }
+    document = {field: {"plan": action}}
+    if action != "restore-confirm-verify":
+        document["fingerprint"] = "exact-proof"
+    assert json.loads(capsys.readouterr().out) == document

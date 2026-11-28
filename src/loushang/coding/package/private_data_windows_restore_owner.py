@@ -25,6 +25,9 @@ from .private_data_windows_preview import _bind_arch_private_data_product
 from .private_data_windows_restore_journal import (
     CodingWindowsArchPrivateDataRestoreJournal,
 )
+from .private_data_windows_restore_preview import (
+    CodingWindowsArchPrivateDataRestorePreview,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,10 +69,9 @@ class CodingWindowsArchPrivateDataRestoreOwner:
     def verify_confirmation(
         self, plan: CodingArchPrivateDataRestorePlanV1, confirmation_id: str
     ) -> CodingArchPrivateDataRestoreConfirmationV1:
-        with CodingWindowsArchPrivateDataRestoreJournal(
+        return CodingWindowsArchPrivateDataRestorePreview(
             self.layout, self.product
-        ).transaction() as transaction:
-            return transaction.verify_confirmation(plan, confirmation_id)
+        ).verify_confirmation(plan, confirmation_id)
 
 
 __all__ = ["CodingWindowsArchPrivateDataRestoreOwner"]

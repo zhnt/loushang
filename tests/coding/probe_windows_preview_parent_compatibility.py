@@ -217,7 +217,10 @@ def observe(kind, case, patch):
         code, "_CodingWindowsRestoreEvidence"
     )
     expiry_scope = getattr(code, "_windows_arch_expiry_transaction", None)
-    read_expiry = kind == "expiry" and hasattr(code, "_CodingWindowsRestoreReader")
+    restore_history = getattr(code, "_hold_restore_history", None)
+    read_expiry = kind == "expiry" and (
+        restore_history is not None or hasattr(code, "_CodingWindowsRestoreReader")
+    )
     if shared_restore_evidence:
         bindings = importlib.import_module(
             "loushang.coding.package.private_data_windows_restore_journal"
@@ -349,7 +352,10 @@ def observe(kind, case, patch):
             def bind_restore(_layout, _product, descriptor):
                 assert descriptor == 20
                 return Transaction()
-            patch.setattr(code, "_CodingWindowsRestoreReader", bind_restore)
+            reader_module = (
+                importlib.import_module(restore_history.__module__) if restore_history else code
+            )
+            patch.setattr(reader_module, "_CodingWindowsRestoreReader", bind_restore)
         else:
             patch.setattr(
                 code if expiry_scope is None else bindings,
