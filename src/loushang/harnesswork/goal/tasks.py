@@ -164,6 +164,108 @@ class TrustedReviewRecord:
         return sha256(canonical(value).encode()).hexdigest()
 
 
+def host_verification_request(goal_id, command_id, revision, epoch, expected_inventory):
+    """Freeze the host-selected verification request before any Work is prepared."""
+    if (
+        any(not isinstance(v, str) or not v.strip() for v in (goal_id, command_id))
+        or any(type(v) is not int or v < 1 for v in (revision, epoch))
+        or not isinstance(expected_inventory, dict)
+        or not expected_inventory
+        or any(
+            not isinstance(k, str) or not k or not isinstance(v, str) or not v
+            for k, v in expected_inventory.items()
+        )
+    ):
+        raise GoalError("invalid host verification request")
+    return {
+        "version": 1,
+        "goal_id": goal_id,
+        "command_id": command_id,
+        "revision": revision,
+        "epoch": epoch,
+        "expected_inventory": dict(expected_inventory),
+    }
+
+
+def host_verification_intent(batch, history):
+    if "host_verification" not in batch.source:
+        return None
+    value = plain(batch.source["host_verification"])
+    if (
+        not isinstance(value, dict)
+        or set(value)
+        != {
+            "version",
+            "goal_id",
+            "command_id",
+            "revision",
+            "epoch",
+            "expected_inventory",
+        }
+        or type(value["version"]) is not int
+        or value["version"] != 1
+    ):
+        raise GoalError("unsupported host verification request")
+    host_verification_request(
+        value["goal_id"],
+        value["command_id"],
+        value["revision"],
+        value["epoch"],
+        value["expected_inventory"],
+    )
+    expected = host_verification_request(
+        batch.goal_id,
+        batch.command_id,
+        batch.revision,
+        batch.epoch,
+        plain(batch.source.get("inventory")),
+    )
+    basis = plain(batch.source.get("basis", {}))
+    if not 0 < batch.intent_sequence <= len(history.records):
+        raise GoalError("host verification intent missing")
+    intent = history.records[batch.intent_sequence - 1]
+    if (
+        value != expected
+        or intent.kind != "batch_intent"
+        or canonical(basis) != canonical(intent.data.get("basis"))
+        or not isinstance(basis, dict)
+        or batch.source.get("phase") != "verification"
+        or batch.source.get("check") != "all"
+        or "proposal_id" in batch.source
+        or basis.get("goal_id") != batch.goal_id
+        or basis.get("revision") != batch.revision
+        or basis.get("epoch") != batch.epoch
+        or any(type(basis.get(k)) is not int for k in ("revision", "epoch", "sequence"))
+        or basis["sequence"] != batch.intent_sequence - 1
+    ):
+        raise GoalError("host verification intent mismatch")
+    return value
+
+
+def host_verification_has_capacity(
+    basis, history, request, *, own_operation=None, minimum_slots,
+):
+    batches = [batch for batch in history.batches if batch.goal_id == basis.goal.id]
+    own = [batch for batch in batches if batch.operation_id == own_operation]
+    if own and (
+        len(own) != 1
+        or host_verification_intent(own[0], history) != request
+        or own[0].source.get("basis") != basis.identity
+        or own[0].intent_sequence != basis.sequence + 1
+    ):
+        return False
+    return basis.goal.limit - len(batches) + len(own) >= minimum_slots
+
+
+def is_host_verification_replay(history, command_id, request):
+    batches = [batch for batch in history.batches if batch.command_id == command_id]
+    if len(batches) == 1 and host_verification_intent(batches[0], history) == request:
+        return True
+    if batches or command_id in history.commands:
+        raise GoalError("command has no matching host verification intent")
+    return False
+
+
 class TaskPolicy(BatchPlanningPolicy):
     """Domain mixin after BatchPlanningPolicy; no second proposal-selection loop."""
 

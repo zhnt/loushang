@@ -23,6 +23,12 @@ from loushang.harnesswork.goal import (
     WorkCandidate,
 )
 from loushang.harnesswork.goal.records import canonical, goal_work_report_fields, plain
+from loushang.harnesswork.goal.tasks import (
+    host_verification_has_capacity,
+    is_host_verification_replay,
+)
+from loushang.harnesswork.goal.tasks import host_verification_intent as _host_intent
+from loushang.harnesswork.goal.tasks import host_verification_request as _host_request
 from loushang.harnesswork.integrations.planning import read_planning_transcript
 from loushang.harnesswork.integrations.session import (
     PreparedSessionWorkTurn,
@@ -210,83 +216,6 @@ parse_repository_proposal = partial(
     requirement_ids=REQUIREMENTS,
     expected_evidence=EVIDENCE,
 )
-
-
-def _host_request(goal_id, command_id, revision, epoch, expected_inventory):
-    if (
-        any(not isinstance(v, str) or not v.strip() for v in (goal_id, command_id))
-        or any(type(v) is not int or v < 1 for v in (revision, epoch))
-        or not isinstance(expected_inventory, dict)
-        or not expected_inventory
-        or any(
-            not isinstance(k, str) or not k or not isinstance(v, str) or not v
-            for k, v in expected_inventory.items()
-        )
-    ):
-        raise GoalError("invalid host verification request")
-    return {
-        "version": 1,
-        "goal_id": goal_id,
-        "command_id": command_id,
-        "revision": revision,
-        "epoch": epoch,
-        "expected_inventory": dict(expected_inventory),
-    }
-
-
-def _host_intent(batch, history):
-    if "host_verification" not in batch.source:
-        return None
-    value = plain(batch.source["host_verification"])
-    if (
-        not isinstance(value, dict)
-        or set(value)
-        != {
-            "version",
-            "goal_id",
-            "command_id",
-            "revision",
-            "epoch",
-            "expected_inventory",
-        }
-        or type(value["version"]) is not int
-        or value["version"] != 1
-    ):
-        raise GoalError("unsupported host verification request")
-    _host_request(
-        value["goal_id"],
-        value["command_id"],
-        value["revision"],
-        value["epoch"],
-        value["expected_inventory"],
-    )
-    expected = _host_request(
-        batch.goal_id,
-        batch.command_id,
-        batch.revision,
-        batch.epoch,
-        plain(batch.source.get("inventory")),
-    )
-    basis = plain(batch.source.get("basis", {}))
-    if not 0 < batch.intent_sequence <= len(history.records):
-        raise GoalError("host verification intent missing")
-    intent = history.records[batch.intent_sequence - 1]
-    if (
-        value != expected
-        or intent.kind != "batch_intent"
-        or canonical(basis) != canonical(intent.data.get("basis"))
-        or not isinstance(basis, dict)
-        or batch.source.get("phase") != "verification"
-        or batch.source.get("check") != "all"
-        or "proposal_id" in batch.source
-        or basis.get("goal_id") != batch.goal_id
-        or basis.get("revision") != batch.revision
-        or basis.get("epoch") != batch.epoch
-        or any(type(basis.get(k)) is not int for k in ("revision", "epoch", "sequence"))
-        or basis["sequence"] != batch.intent_sequence - 1
-    ):
-        raise GoalError("host verification intent mismatch")
-    return value
 
 
 def prompt(operation_id, content):
@@ -524,17 +453,10 @@ class RepositoryDomain:
             return False
 
     def _host_capacity(self, basis, own_operation=None):
-        history = self.history()
-        batches = [b for b in history.batches if b.goal_id == basis.goal.id]
-        own = [b for b in batches if b.operation_id == own_operation]
-        if own and (
-            len(own) != 1
-            or _host_intent(own[0], history) != self.pending_verification
-            or own[0].source.get("basis") != basis.identity
-            or own[0].intent_sequence != basis.sequence + 1
-        ):
-            return False
-        return basis.goal.limit - len(batches) + len(own) >= 2
+        return host_verification_has_capacity(
+            basis, self.history(), self.pending_verification,
+            own_operation=own_operation, minimum_slots=2,
+        )
 
     def confirm_resume(self, basis, work_facts):
         try:
@@ -1183,15 +1105,10 @@ class _RepositoryGoal(CodingGoal):
                 goal_id, command_id, revision, epoch, expected_inventory
             )
             core = self.controller
-            old = [b for b in core.history.batches if b.command_id == command_id]
-            if old:
-                if len(old) != 1 or _host_intent(old[0], core.history) != value:
-                    raise GoalError("command has no matching host verification intent")
+            if is_host_verification_replay(core.history, command_id, value):
                 return await super().advance(
                     goal_id, command_id=command_id, revision=revision, epoch=epoch
                 )
-            if command_id in core.history.commands:
-                raise GoalError("command has no matching host verification intent")
             state = core.query(goal_id)
             if state.status != "active" or (state.revision, state.epoch) != (
                 revision,
