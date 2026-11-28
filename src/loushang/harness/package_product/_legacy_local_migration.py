@@ -121,9 +121,7 @@ from ._legacy_runtime import (
     _LegacyEpoch,
     _LegacyFirstSnapshot,
     _LegacyPreBMembers,
-    _LegacyStateRoots,
     handoff_product_open,
-    legacy_product_projection_parent,
     legacy_product_state_has_inputs,
     matches_epoch_layout,
     read_fresh_product_source_snapshot,
@@ -2102,7 +2100,6 @@ def _valid_snapshot_package_source(value: object) -> bool:
     )
 
 
-_CutoverT = TypeVar("_CutoverT")
 _FreshLayoutT = TypeVar("_FreshLayoutT")
 
 
@@ -2219,40 +2216,6 @@ class _LegacySourceProjection:
     disabled_setting: str
     configured_source_keys: Collection[str]
     loaded_fields: tuple[str, ...] = ()
-
-    def prepare_cutover(
-        self,
-        settings: SettingsManager,
-        *,
-        lifecycle: _LegacyStateRoots,
-        projection_prefix: str,
-        fresh_only: bool,
-        has_snapshot_admission: bool,
-        prepare_roots: Callable[[], object],
-        require_fresh_state: Callable[..., None],
-        commit: Callable[..., _CutoverT],
-    ) -> _CutoverT:
-        """Preflight the native roots and retain the private projection through commit."""
-        if type(fresh_only) is not bool:
-            raise TypeError(f"{self.label} fresh Product cutover policy is invalid")
-        require_fresh = fresh_only or (os.name == "nt" and not has_snapshot_admission)
-        if require_fresh:
-            global_path = settings.global_settings_path
-            project_path = settings.project_settings_path
-            if global_path is None or project_path is None:
-                raise RuntimeError(f"{self.label} fresh Product settings paths are required")
-            self.require_fresh_inputs(self.has_pre_fence_inputs(global_path, project_path))
-            require_fresh_state(roots_may_be_absent=True)
-        prepare_roots()
-        if require_fresh:
-            require_fresh_state()
-        with hold_legacy_product_projection_root(
-            legacy_product_projection_parent(lifecycle.root),
-            prefix=projection_prefix,
-            projection_name=self.projection_name,
-            projection_label=f"{self.label} Source projection",
-        ) as projection_parent:
-            return commit(projection_parent=projection_parent)
 
     @contextmanager
     def hold(
