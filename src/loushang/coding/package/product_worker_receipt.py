@@ -180,14 +180,7 @@ class CodingWorkerProductReceiptOwner(
         return _PAYLOAD_CUSTODY
 
 
-def read_coding_product_worker_receipt_record(
-    product: PosixLocalWheelProductSessionOwner, *, receipt_fingerprint: str
-) -> CodingWorkerReceiptRecordV1 | None:
-    """Read one exact historical Product receipt without a Session runtime."""
-
-    return CodingWorkerProductReceiptOwner._read_retained_receipt(
-        product, receipt_fingerprint=receipt_fingerprint
-    )
+read_coding_product_worker_receipt_record = CodingWorkerProductReceiptOwner._read_retained_receipt
 
 
 def read_coding_product_worker_receipt_records(

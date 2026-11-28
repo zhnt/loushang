@@ -489,6 +489,38 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         )
         return selected, selected_session_file
 
+    @classmethod
+    def _bind_selected_receipt_discovery(
+        cls,
+        transcript_directory: AgentTranscriptDirectoryRuntime,
+        product_owner: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
+        runtime: PackageProductRuntimeBindingV1,
+        selected_session_file: Path,
+        session_manager: _AttachedTranscriptReadPort,
+        active_session: bool,
+    ) -> ProductSessionDiscoveryReadPort:
+        return cls._receipt_discovery_type()(
+            directory=transcript_directory,
+            gc_gate=product_owner.gc_gate,
+            session_id=cast(str, runtime.session_id),
+            selected_session_file=selected_session_file,
+            attached_session=session_manager if active_session else None,
+        )
+
+    def _receipt_product_changed(
+        self,
+        product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
+        runtime: PackageProductRuntimeBindingV1,
+        selected: PackageProductSelectedPluginManifestV1,
+    ) -> bool:
+        return (
+            product.policy.product_id != self._product_id
+            or runtime.product_id != self._product_id
+            or runtime.session_id is None
+            or runtime.product_runtime_id is None
+            or selected.snapshot.installation_key.scope_id != product.policy.project_scope_id
+        )
+
     @property
     def product_owner(
         self,
@@ -545,7 +577,8 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
 
     @property
     def product_runtime(self) -> PackageProductRuntimeBindingV1:
-        raise NotImplementedError("the existing platform runtime owner is required")
+        """The exact selected Product runtime bound when this receipt was issued."""
+        return self._runtime
 
     def current_selected_manifest(
         self, receipt: ProductWorkerActivationReceiptV1
@@ -1196,12 +1229,7 @@ class _PosixWorkerProductReceiptAuthority(
             or not _receipt_discovery_matches(
                 session_discovery_reader, product_owner, runtime
             )
-            or product_owner.policy.product_id != self._product_id
-            or runtime.product_id != self._product_id
-            or runtime.session_id is None
-            or runtime.product_runtime_id is None
-            or selected.snapshot.installation_key.scope_id
-            != product_owner.policy.project_scope_id
+            or self._receipt_product_changed(product_owner, runtime, selected)
             or opt_in_journal.path != product_owner.state_root / WORKER_OPT_IN_JOURNAL_NAME
             or opt_in_journal.gc_gate is not product_owner.gc_gate
             or opt_in_journal.scope_id != product_owner.policy.project_scope_id
@@ -1260,12 +1288,9 @@ class _PosixWorkerProductReceiptAuthority(
         opt_in = bind_posix_product_worker_opt_in_journal(
             cls._receipt_opt_in_journal_type(), product_owner
         )
-        discovery = cls._receipt_discovery_type()(
-            directory=transcript_directory,
-            gc_gate=product_owner.gc_gate,
-            session_id=cast(str, runtime.session_id),
-            selected_session_file=selected_session_file,
-            attached_session=session_manager if active_session else None,
+        discovery = cls._bind_selected_receipt_discovery(
+            transcript_directory, product_owner, runtime, selected_session_file,
+            session_manager, active_session,
         )
         return cast(Callable[..., Self], cls)(
             product_owner=product_owner,
@@ -1319,12 +1344,6 @@ class _PosixWorkerProductReceiptAuthority(
     @property
     def product_owner(self) -> PosixLocalWheelProductSessionOwner:
         return self._product
-
-    @property
-    def product_runtime(self) -> PackageProductRuntimeBindingV1:
-        """The exact selected Product runtime bound when this receipt was issued."""
-
-        return self._runtime
 
     def issue(self) -> ProductWorkerActivationReceiptV1 | None:
         """Return Current on absent opt-in; otherwise issue one durable receipt."""
@@ -1548,12 +1567,7 @@ class _WindowsWorkerProductReceiptAuthority(
             or type(product) is not WindowsLocalWheelProductSessionOwner
             or type(runtime) is not PackageProductRuntimeBindingV1
             or type(selected) is not PackageProductSelectedPluginManifestV1
-            or product.policy.product_id != self._product_id
-            or runtime.product_id != self._product_id
-            or runtime.session_id is None
-            or runtime.product_runtime_id is None
-            or selected.snapshot.installation_key.scope_id
-            != product.policy.project_scope_id
+            or self._receipt_product_changed(product, runtime, selected)
             or not _receipt_discovery_matches(
                 session_discovery_reader, product, runtime
             )
@@ -1625,12 +1639,9 @@ class _WindowsWorkerProductReceiptAuthority(
             product_owner=product_owner,
             plugin_id=plugin_id,
         )
-        discovery = cls._receipt_discovery_type()(
-            directory=transcript_directory,
-            gc_gate=product_owner.gc_gate,
-            session_id=cast(str, runtime.session_id),
-            selected_session_file=selected_session_file,
-            attached_session=session_manager if active_session else None,
+        discovery = cls._bind_selected_receipt_discovery(
+            transcript_directory, product_owner, runtime, selected_session_file,
+            session_manager, active_session,
         )
         return cast(Callable[..., Self], cls)(
             product=product_owner,
@@ -1660,10 +1671,6 @@ class _WindowsWorkerProductReceiptAuthority(
     @property
     def product_owner(self) -> WindowsLocalWheelProductSessionOwner:
         return self._product
-
-    @property
-    def product_runtime(self) -> PackageProductRuntimeBindingV1:
-        return self._runtime
 
     def issue(self) -> ProductWorkerActivationReceiptV1 | None:
         """Return Current on absent opt-in, otherwise persist exact authority."""

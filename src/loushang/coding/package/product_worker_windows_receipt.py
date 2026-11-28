@@ -88,14 +88,9 @@ open_coding_windows_product_selected_worker_receipt_owner = (
 )
 
 
-def read_coding_windows_product_worker_receipt_record(
-    product: WindowsLocalWheelProductSessionOwner, *, receipt_fingerprint: str
-) -> CodingWorkerReceiptRecordV1 | None:
-    """Read an exact persisted Product receipt without a Session runtime."""
-
-    return CodingWindowsWorkerProductReceiptOwner._read_retained_receipt(
-        product, receipt_fingerprint=receipt_fingerprint
-    )
+read_coding_windows_product_worker_receipt_record = (
+    CodingWindowsWorkerProductReceiptOwner._read_retained_receipt
+)
 
 
 __all__ = [
