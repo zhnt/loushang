@@ -2796,6 +2796,14 @@ Harness CLI 用同一份 Method 请求决定初始启动选路、结构化输出
 
 72 项 Linux 受管回归通过，覆盖真实 Hosted 后台规划、模型恢复、Embedded 首条输入，以及缓存失效、跨事件循环拒绝和取消清理。Ruff、定向 mypy、包级依赖检查和文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
 
+### Plugin 只读预览与支持状态共用设置证据
+
+CLI、SDK 与 RPC 通过同一个 Harness Plugin Management 查询执行预览。该查询对预览和支持状态复核共用技能设置采集与错误映射。两条调用各自保留设置变更与失败的报告方式，以及工作区 guard、只读 Product fence 和关闭时序。Coding 提供布局、组成选项、Product 持有者和错误类型。
+
+相对 `94781fa93`，Coding 和 Plugin Manager 各减少 15 行，分别为 61,761 和 2,174。Package 为 16,512 行。Harness 增加 4 行至 415,060，Hosting 为 14,577 行，其他生产 Python 为 165,067 行。系统净减 11 行至 656,465。测试源码持平。
+
+26 项 Linux 受管回归通过，覆盖实际围栏资源目录、CLI 和 SDK 预览、RPC、支持状态及工作区换代拒绝。160 组父提交对照核对检查顺序、异常与原因、设置变更。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

@@ -343,22 +343,26 @@ class _FencedProductPreviewQuery:
         except errors as error:
             raise self._preview_error(code) from error
 
+    def _disabled_skill_settings(self, error_code: str) -> tuple[tuple[str, ...], str]:
+        with self._map_preview_error(error_code):
+            return self._preview_settings.disabled_skills(self.workspace)
+
     def owner_revisions(self) -> tuple[str, str, str]:
         """Read Product policy, authority, and Skill settings without composing."""
         with WorkspaceOperationGuard(self.workspace_guard):
             self._require_preview_fence()
-            with self._map_preview_error("plugin_preview_owner_unavailable"):
-                _, settings_revision = self._preview_settings.disabled_skills(self.workspace)
-                with self._open_preview_owner() as owner:
-                    policy_revision = owner.policy.policy_revision
-                    authority_revision = owner.policy.authority_revision
-                    owner.epoch_runtime.assert_current()
-                _, after_settings_revision = self._preview_settings.disabled_skills(self.workspace)
+            unavailable = "plugin_preview_owner_unavailable"
+            _, settings_revision = self._disabled_skill_settings(unavailable)
+            with self._map_preview_error(unavailable), self._open_preview_owner() as owner:
+                policy_revision = owner.policy.policy_revision
+                authority_revision = owner.policy.authority_revision
+                owner.epoch_runtime.assert_current()
+            _, after_settings_revision = self._disabled_skill_settings(unavailable)
         if settings_revision != after_settings_revision:
             raise self._preview_error("plugin_preview_settings_stale")
         return policy_revision, authority_revision, settings_revision
 
-    def _read_current_preview(
+    def preview_current(
         self, request: PluginCurrentPreviewRequestV1
     ) -> PluginCurrentCompositionPreviewV1:
         with WorkspaceOperationGuard(self.workspace_guard):
@@ -376,8 +380,9 @@ class _FencedProductPreviewQuery:
                 "plugin_preview_composition_invalid", (TypeError, ValueError)
             ):
                 self._require_preview_composition(request.composition_set_id)
-            with self._map_preview_error("plugin_preview_settings_unavailable"):
-                disabled_skills, settings_revision = self._preview_settings.disabled_skills(self.workspace)
+            disabled_skills, settings_revision = self._disabled_skill_settings(
+                "plugin_preview_settings_unavailable"
+            )
             if self.workspace_guard is not None:
                 self.workspace_guard()
             with self._map_preview_error(
@@ -389,8 +394,7 @@ class _FencedProductPreviewQuery:
                         composition_set_id=request.composition_set_id,
                         disabled_skills=disabled_skills,
                     )
-            with self._map_preview_error("plugin_preview_settings_unavailable"):
-                _, after_revision = self._preview_settings.disabled_skills(self.workspace)
+            _, after_revision = self._disabled_skill_settings("plugin_preview_settings_unavailable")
         gaps = set(preview.evidence_gaps)
         if settings_revision != after_revision:
             gaps.add("stale_snapshot")

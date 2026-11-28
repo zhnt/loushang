@@ -21,9 +21,6 @@ from loushang.coding.package.epoch_layout import (
     coding_fenced_product_exists as coding_fenced_product_exists,
 )
 from loushang.coding.package.product_preview import (
-    CodingCurrentDataResourcePreviewV1,
-)
-from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner as CodingFencedProductReadOnlyPreviewOwner,
 )
 from loushang.coding.plugin_manager.lifecycle import (
@@ -32,7 +29,6 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.harness.config.agent.manager import PreviewSettingsReader
 from loushang.harness.plugin_management.current_preview import (
-    PluginCurrentPreviewRequestV1,
     _FencedProductPreviewQuery,
 )
 from loushang.harness.workspace.paths import WorkspaceOperationGuard
@@ -71,7 +67,8 @@ class CodingCurrentPreviewQuery(_FencedProductPreviewQuery):
         return self.layout.scope_id
 
     def _require_preview_fence(self) -> None:
-        _require_fence(self)
+        if not coding_fenced_product_exists(self.layout):
+            raise CodingCurrentPreviewError(code="plugin_preview_product_not_fenced")
 
     def _require_preview_composition(self, composition_set_id: str) -> None:
         resolve_coding_composition_set(composition_set_id)
@@ -79,18 +76,6 @@ class CodingCurrentPreviewQuery(_FencedProductPreviewQuery):
     def _open_preview_owner(self) -> AbstractContextManager[CodingFencedProductReadOnlyPreviewOwner]:
         return CodingFencedProductReadOnlyPreviewOwner.open(
             self.layout, workspace_guard=self.workspace_guard
-        )
-
-    def preview_current(
-        self, request: PluginCurrentPreviewRequestV1
-    ) -> CodingCurrentDataResourcePreviewV1:
-        return self._read_current_preview(request)
-
-
-def _require_fence(query: CodingCurrentPreviewQuery) -> None:
-    if not coding_fenced_product_exists(query.layout):
-        raise CodingCurrentPreviewError(
-            code="plugin_preview_product_not_fenced"
         )
 
 
