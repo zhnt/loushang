@@ -682,7 +682,7 @@ class LegacyRemovalSnapshot:
         def check_management_history() -> str | None:
             return read_settled_management_history(
                 read,
-                paths=inventory_reader.management_paths,
+                layout=inventory_reader.layout,
                 instance_members=self._instance_members,
                 desired_snapshot=desired,
                 desired_transitions=transitions,

@@ -133,7 +133,7 @@ class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
         if has_operations:
             read_settled_management_history(
                 read,
-                paths=inventory_reader.management_paths,
+                layout=inventory_reader.layout,
                 instance_members=instance_members,
                 desired_snapshot=desired,
                 desired_transitions=transitions,

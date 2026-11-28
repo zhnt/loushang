@@ -53,9 +53,8 @@ def parse_coding_legacy_desired_evidence(
     return CodingLegacyDesiredEvidenceV1(
         *decode_legacy_desired_evidence(
             raw,
-            path=lifecycle.desired_state,
+            layout=lifecycle,
             product_id="coding",
-            scope_id=lifecycle.scope_id,
             error_type=CodingLegacyDesiredError,
             label="Coding legacy",
         )

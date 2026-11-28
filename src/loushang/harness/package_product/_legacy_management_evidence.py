@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from loushang.foundation.json import _unique_json_object_hook
 from loushang.harness.plugin_management.instance_runtime import (
@@ -24,6 +25,11 @@ from loushang.harness.plugin_management.retirement_sets import RetirementCapture
 from loushang.harness.plugin_management.service import (
     inspect_settled_management_capture,
 )
+
+if TYPE_CHECKING:
+    from loushang.harness.package_product._legacy_runtime import (
+        LegacyPluginLifecycleLayout,
+    )
 
 _DESIRED_JOURNAL = "desired-state.jsonl"
 _MANAGEMENT_OPERATIONS = "management-operations.jsonl"
@@ -119,15 +125,15 @@ def read_legacy_desired_journal(
 def decode_legacy_desired_evidence(
     raw: bytes,
     *,
-    path: Path,
+    layout: LegacyPluginLifecycleLayout,
     product_id: str,
-    scope_id: str,
     error_type: type[ValueError],
     label: str,
 ) -> tuple[
     PluginDesiredStateSnapshotV1, str, tuple[PluginDesiredStateJournalTransition, ...]
 ]:
     """Decode complete committed history and check its Installation scope."""
+    path, scope_id = layout.desired_state, layout.scope_id
     if not isinstance(raw, bytes) or len(raw) > LEGACY_DESIRED_CAPTURE_MAX_BYTES:
         raise error_type(f"{label} desired journal exceeds budget")
     reject_duplicate_keys = _unique_json_object_hook(
@@ -182,14 +188,6 @@ def require_service_lock_markers(
 
 
 @dataclass(frozen=True, slots=True)
-class LegacyManagementCapturePaths:
-    management_operations: Path
-    retirement_intents: Path
-    retirement_sets: Path
-    instance_runtime: Path
-
-
-@dataclass(frozen=True, slots=True)
 class _RetirementCapture(RetirementCaptureFields):
     intents_raw: bytes
     sets_raw: bytes
@@ -200,7 +198,7 @@ class _RetirementCapture(RetirementCaptureFields):
 def read_settled_management_history(
     read_member: Callable[..., bytes | None],
     *,
-    paths: LegacyManagementCapturePaths,
+    layout: LegacyPluginLifecycleLayout,
     instance_members: tuple[str, ...],
     desired_snapshot: PluginDesiredStateSnapshotV1,
     desired_transitions: tuple[PluginDesiredStateJournalTransition, ...],
@@ -245,11 +243,11 @@ def read_settled_management_history(
         if intents_raw is None or sets_raw is None:
             raise error_type(missing_messages[1])
         retirements = _RetirementCapture(
-            intents_raw, sets_raw, paths.retirement_intents, paths.retirement_sets
+            intents_raw, sets_raw, layout.retirement_intents, layout.retirement_sets
         )
     digest, _ = inspect_settled_management_capture(
         operations_raw,
-        path=paths.management_operations,
+        path=layout.management_operations,
         desired_transitions=desired_transitions,
         retirements=retirements,
         maximum_bytes=maximum,
@@ -266,7 +264,7 @@ def read_settled_management_history(
             raise error_type(missing_messages[2])
         inspect_gracefully_retired_instance_capture(
             runtime_raw,
-            runtime_path=paths.instance_runtime,
+            runtime_path=layout.instance_runtime,
             desired_snapshot=desired_snapshot,
             desired_transitions=desired_transitions,
             retirements=retirements,

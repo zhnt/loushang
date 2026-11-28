@@ -22,10 +22,7 @@ from .legacy_desired_evidence import (
     CodingLegacyDesiredError,
     CodingLegacyDesiredEvidenceV1,
 )
-from .legacy_instance_evidence import (
-    CodingLegacyInstanceEvidenceError,
-    _management_capture_paths,
-)
+from .legacy_instance_evidence import CodingLegacyInstanceEvidenceError
 from .legacy_lock_evidence import (
     CodingLegacyLocalBindingEvidenceV1,
     CodingLegacyLockError,
@@ -114,10 +111,8 @@ def _legacy_inventory_reader(
     lifecycle: CodingPluginLifecycleStateLayout,
 ) -> LegacyInventoryReader:
     return LegacyInventoryReader(
-        desired_path=lifecycle.desired_state,
-        management_paths=_management_capture_paths(lifecycle),
+        layout=lifecycle,
         product_id="coding",
-        scope_id=lifecycle.scope_id,
         builtin_ids=_BUILTINS,
         inventory_error=CodingLegacyInventoryError,
         lock_error=CodingLegacyLockError,

@@ -29,7 +29,6 @@ from loushang.harness.package_product._legacy_binding_evidence import (
     read_required_legacy_binding_lock,
 )
 from loushang.harness.package_product._legacy_management_evidence import (
-    LegacyManagementCapturePaths,
     classify_management_members,
     decode_legacy_desired_evidence,
     read_legacy_desired_journal,
@@ -38,6 +37,7 @@ from loushang.harness.package_product._legacy_management_evidence import (
 )
 from loushang.harness.package_product._legacy_runtime import (
     LEGACY_PRODUCT_STATE_DOMAINS,
+    LegacyPluginLifecycleLayout,
     LegacyReviewFenceIdentity,
     _FencedRuntime,
     _LegacyFirstSnapshot,
@@ -769,10 +769,8 @@ def classify_legacy_builtin_snapshot(
 class LegacyInventoryReader:
     """Read and classify the Product's authenticated legacy Installation inventory."""
 
-    desired_path: Path
-    management_paths: LegacyManagementCapturePaths
+    layout: LegacyPluginLifecycleLayout
     product_id: str
-    scope_id: str
     builtin_ids: Set[str]
     inventory_error: type[ValueError]
     lock_error: type[ValueError]
@@ -818,9 +816,8 @@ class LegacyInventoryReader:
     ]:
         return decode_legacy_desired_evidence(
             raw,
-            path=self.desired_path,
+            layout=self.layout,
             product_id=self.product_id,
-            scope_id=self.scope_id,
             error_type=self.desired_error,
             label=f"{self.label} legacy",
         )
@@ -834,7 +831,7 @@ class LegacyInventoryReader:
             bindings,
             desired,
             product_id=self.product_id,
-            scope_id=self.scope_id,
+            scope_id=self.layout.scope_id,
             builtin_ids=self.builtin_ids,
             error_type=self.inventory_error,
             label=f"{self.label} legacy",
@@ -871,7 +868,7 @@ class LegacyInventoryReader:
         )
         read_settled_management_history(
             read,
-            paths=self.management_paths,
+            layout=self.layout,
             instance_members=instance_members,
             desired_snapshot=desired,
             desired_transitions=transitions,
