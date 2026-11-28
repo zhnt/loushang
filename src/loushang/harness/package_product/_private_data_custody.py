@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
@@ -67,13 +67,28 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
+from loushang.harness.resources.packages.product_local_wheel_policy import (
+    PackageProductLocalWheelPolicy,
+)
+from loushang.harness.resources.packages.product_windows_epoch_guard import (
+    PackageProductWindowsFencedRuntimeOwner,
+    inspect_windows_product_private_directory_identity,
+)
 from loushang.harness.workspace.paths import assert_workspace_directory_identity
 
 from ._application_runtime import (
+    FencedProductSourceCatalogs,
+    _SourceLayoutT,
+    bind_read_only_product_management,
+    private_product_state_identity,
+)
+from ._application_runtime import (
     hold_fenced_application_product as hold_private_data_product,
 )
-from ._application_runtime import private_product_state_identity
-from ._backup_topology import require_private_backup_installation_history
+from ._backup_topology import (
+    ProductBackupTopology,
+    require_private_backup_installation_history,
+)
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
     LegacyProductEpochLayout,
@@ -85,6 +100,7 @@ from .product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
+    _windows_workspace_identities,
     bind_read_only_product_desired_state,
     hold_offline_product_gc_guard,
 )
@@ -137,7 +153,7 @@ def windows_private_data_mutation_transaction(
 
 @contextmanager
 def windows_private_data_read_fence(
-    product: WindowsLocalWheelProductSessionOwner, *, label: str, read_only: bool = False
+    product: _WindowsPrivateDataProduct, *, label: str, read_only: bool = False
 ) -> Iterator[None]:
     """Observe the native Product through its existing non-repairing GC gate."""
     with windows_fenced_runtime_quiescence(
@@ -147,6 +163,8 @@ def windows_private_data_read_fence(
     ):
         product.assert_private_data_read_authority_current()
         with product.gc_gate.read_guard():
+            if isinstance(product, WindowsPrivateDataReadProduct):
+                product.require_management_settled()
             yield
         product.assert_private_data_read_authority_current()
 
@@ -419,6 +437,74 @@ _TargetT = TypeVar("_TargetT", bound=_RootDeletionTarget)
 
 
 @dataclass(frozen=True, slots=True)
+class WindowsPrivateDataReadProduct:
+    """An existing Windows Product's private-data evidence without Session authority."""
+
+    epoch_runtime: PackageProductWindowsFencedRuntimeOwner
+    policy: PackageProductLocalWheelPolicy
+    state_root: Path
+    state_identity: tuple[int, int]
+    gc_gate: PluginPackageGcReservationJournal
+    desired_state: PluginDesiredStateLedger
+    workspace: Path
+    workspace_identities: tuple[tuple[int, int], ...]
+
+    def require_management_settled(self) -> None:
+        management = bind_read_only_product_management(self.state_root, self.desired_state)
+        if any(event.status != "terminal" for event in management.operations()):
+            raise ValueError("Windows Package Product management needs recovery")
+
+    def assert_private_data_read_authority_current(self) -> None:
+        self.epoch_runtime.observe_current_epoch_fence()
+        if _windows_workspace_identities(self.workspace) != self.workspace_identities:
+            raise ValueError("Windows Package Product workspace changed")
+        if inspect_windows_product_private_directory_identity(self.state_root) != self.state_identity:
+            raise ValueError("Windows Package Product state changed")
+        self.epoch_runtime.observe_current_epoch_fence()
+
+
+_WindowsPrivateDataProduct = WindowsLocalWheelProductSessionOwner | WindowsPrivateDataReadProduct
+
+
+@contextmanager
+def hold_windows_private_data_read_product(
+    layout: _SourceLayoutT,
+    *,
+    workspace: Path,
+    source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, Any, Any],
+    topology: ProductBackupTopology,
+) -> Iterator[WindowsPrivateDataReadProduct]:
+    """Reopen the same Product and source policy using existing, non-repairing authorities."""
+    epoch = source_catalogs.resolve_epoch(layout)
+    with (
+        closing(PackageProductWindowsFencedRuntimeOwner.open(
+            **epoch.fenced_runtime_open_kwargs(), read_only=True,
+        )) as runtime,
+        runtime.borrow_existing_product_state_root_descriptor(),
+    ):
+        workspace_identities = _windows_workspace_identities(workspace)
+        state_root = runtime.control_root / "product-state"
+        state_identity = inspect_windows_product_private_directory_identity(state_root)
+        binding = bind_read_only_product_desired_state(state_root)
+        with binding.gc_reservations.read_guard():
+            topology.read(
+                state_root=state_root, scope_id=layout.scope_id, epoch_runtime=runtime,
+                create_if_new=False, read_only=True,
+            )
+        _, policy, _ = source_catalogs.compose_policy(
+            runtime, layout, scope_id=layout.scope_id, include_capabilities=True,
+            include_worker_candidates=False, state_root=state_root, read_only=True,
+        )
+        product = WindowsPrivateDataReadProduct(
+            runtime, policy, state_root, state_identity,
+            binding.gc_reservations, binding.desired, workspace, workspace_identities,
+        )
+        product.assert_private_data_read_authority_current()
+        yield product
+        product.assert_private_data_read_authority_current()
+
+
+@dataclass(frozen=True, slots=True)
 class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
     """Admit one native Product and observe only its bound Installation data."""
 
@@ -431,14 +517,15 @@ class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
     def require_bound(
         self,
         layout: _SessionLayoutT,
-        product: WindowsLocalWheelProductSessionOwner,
+        product: _WindowsPrivateDataProduct,
         *,
         require_state_for: str | None = None,
         read_only: bool = False,
     ) -> None:
         unbound = f"{self.label} private-data Product owner is not bound"
         if not isinstance(layout, self.roots.layout_type) or not isinstance(
-            product, WindowsLocalWheelProductSessionOwner
+            product, (WindowsLocalWheelProductSessionOwner, WindowsPrivateDataReadProduct)
+            if read_only else WindowsLocalWheelProductSessionOwner
         ):
             raise ValueError(unbound)
         epoch = self.roots.epoch_for(layout)
@@ -453,7 +540,7 @@ class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
             raise ValueError(f"{self.label} {require_state_for} Product state changed")
 
     def hold_read(
-        self, layout: _SessionLayoutT, product: WindowsLocalWheelProductSessionOwner,
+        self, layout: _SessionLayoutT, product: _WindowsPrivateDataProduct,
         *, read_only: bool = False,
     ) -> AbstractContextManager[None]:
         """Require the bound Product before entering its native read fence."""
@@ -518,7 +605,7 @@ class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
 class _WindowsProductPrivateData(Generic[_SessionLayoutT, _TargetT]):
     __slots__ = ()
     layout: _SessionLayoutT
-    product: WindowsLocalWheelProductSessionOwner
+    product: _WindowsPrivateDataProduct
     _targets: WindowsPrivateDataTargetAccess[_SessionLayoutT, _TargetT]
 
     @property
@@ -547,6 +634,7 @@ class WindowsProductDeletionConfirmation(
     """Bind deletion planning, confirmation receipts and execution to one Product."""
 
     __slots__ = ()
+    product: WindowsLocalWheelProductSessionOwner
     _confirmation_domain: ClassVar[bytes]
 
     state_root = _WindowsProductPrivateData._state_root
@@ -607,6 +695,7 @@ class WindowsProductBackup(
     """Retain and verify an archive under the bound Installation's offline scope."""
 
     __slots__ = ()
+    product: WindowsLocalWheelProductSessionOwner
     _archive_io: WindowsPrivateArchiveIO[_TargetT, R]
 
     def _retain_backup(self, key: PluginInstallationKeyV1) -> R:

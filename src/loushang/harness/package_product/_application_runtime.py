@@ -98,6 +98,7 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 )
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
+    inspect_windows_product_private_directory_identity,
 )
 from loushang.harness.worker.package_candidate import WorkerPackageCandidateV1
 from loushang.harness.workspace.paths import (
@@ -261,11 +262,16 @@ def fenced_source_catalog_roots(
             runtime.prepare_product_source_root()
         state_root = runtime.control_root / "product-state"
     elif read_only:
-        if not isinstance(runtime, PackageProductPosixFencedRuntimeOwner):
-            raise TypeError("Read-only Product Source catalog requires a POSIX epoch")
-        runtime.require_existing_product_state_root()
         state_root = runtime.control_root / "product-state"
         source_root = runtime.control_root / "product-sources"
+        if isinstance(runtime, PackageProductWindowsFencedRuntimeOwner):
+            runtime.observe_current_epoch_fence()
+            inspect_windows_product_private_directory_identity(state_root)
+            inspect_windows_product_private_directory_identity(source_root)
+        elif isinstance(runtime, PackageProductPosixFencedRuntimeOwner):
+            runtime.require_existing_product_state_root()
+        else:
+            raise TypeError("Read-only Product Source catalog requires a native epoch")
     else:
         if state_root is None:
             state_root = runtime.prepare_product_state_root()
@@ -390,24 +396,26 @@ class FencedProductSourceCatalogs(Generic[_SourceLayoutT, WindowsRecordT, Legacy
         )
         installed_wheels = self.installed_wheels
         files = installed_wheels.files
-        if read_only:
-            operation = files.inspect_posix
-        elif isinstance(runtime, PackageProductWindowsFencedRuntimeOwner):
-            operation = files.publish_windows
+        windows = isinstance(runtime, PackageProductWindowsFencedRuntimeOwner)
+        if windows:
+            if read_only and include_worker_candidates:
+                raise ValueError("Read-only Windows Product cannot bind Worker candidates")
+            operation = files.inspect_windows if read_only else files.publish_windows
         else:
-            operation = files.publish_posix
+            operation = files.inspect_posix if read_only else files.publish_posix
+        inspect_capabilities_first = read_only and not windows
         source_root = roots.identity["source_root"]
         base = installed_wheels.access_base(source_root, operation)
         # Preview verifies all requested Wheels before observing the host.
         capabilities = (
             installed_wheels.access_capabilities(source_root, operation)
-            if read_only and include_capabilities else ()
+            if inspect_capabilities_first and include_capabilities else ()
         )
         host = PosixLocalWheelProductHostInputs.current_host(
             max_transport_bytes=self.max_transport_bytes
         )
         fingerprint = host.environment.fingerprint
-        if not read_only and include_capabilities:
+        if not inspect_capabilities_first and include_capabilities:
             capabilities = installed_wheels.access_capabilities(source_root, operation)
         policy = installed_wheels.bind_base(
             base,
@@ -590,12 +598,17 @@ def open_read_only_product_management_state(
     except FileNotFoundError as exc:
         raise ValueError("Fenced Product management state is absent") from exc
     desired = bind_read_only_product_desired_state(state_root).desired
-    management = PluginManagementService(
+    return desired, bind_read_only_product_management(state_root, desired), READ_ONLY_PRODUCT_JOURNAL_POLICY
+
+
+def bind_read_only_product_management(
+    state_root: Path, desired: PluginDesiredStateLedger
+) -> PluginManagementService:
+    return PluginManagementService(
         desired_state=desired,
         operation_journal_path=state_root / _MANAGEMENT_NAME,
         load_policy=READ_ONLY_PRODUCT_JOURNAL_POLICY,
     )
-    return desired, management, READ_ONLY_PRODUCT_JOURNAL_POLICY
 
 
 class PackageChangeFailureEvidence(NamedTuple):

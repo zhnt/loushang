@@ -66,3 +66,83 @@ def test_windows_restore_confirmation_needs_original_plan(
         ) == 1
     open_client.return_value.restore_confirm.assert_not_called()
     assert "operation_refused" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("action", "method", "field", "extra"),
+    (
+        ("restore-preview", "restore_preview", "restorePlan", ()),
+        (
+            "backup-expiry-preview", "backup_expiry_preview", "backupExpiryPlan",
+            ("--confirmation-id", "arch-restore-confirm:" + "c" * 64),
+        ),
+    ),
+)
+def test_windows_previews_use_read_product(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    action: str,
+    method: str,
+    field: str,
+    extra: tuple[str, ...],
+) -> None:
+    from contextlib import contextmanager
+
+    from loushang.coding.package import private_data_windows_backup_client as clients
+    from loushang.harness.workspace.paths import read_workspace_directory_identity
+
+    identity = read_workspace_directory_identity(tmp_path)
+    assert identity is not None
+    layout = SimpleNamespace(scope_id="workspace:" + "a" * 64, historical_origin=None)
+    client = object.__new__(clients.CodingWindowsArchBackupCandidateClientV1)
+    for name, value in (
+        ("workspace", tmp_path), ("layout", layout), ("workspace_identity", identity),
+    ):
+        object.__setattr__(client, name, value)
+    product = object()
+    plan = SimpleNamespace(to_dict=lambda: {"plan": action}, fingerprint="exact-proof")
+    observed = []
+
+    @contextmanager
+    def hold_read_product(checked_layout, *, workspace, source_catalogs, topology):
+        assert checked_layout is layout and workspace == tmp_path
+        assert source_catalogs is clients._SOURCE_CATALOGS and topology is clients._TOPOLOGY
+        observed.append("enter")
+        try:
+            yield product
+        finally:
+            observed.append("close")
+
+    def preview(*args):
+        assert args[0] == client.installation_key and args[1] == "b" * 64
+        observed.append("preview")
+        return plan
+
+    def construct(checked_layout, checked_product):
+        assert checked_layout is layout and checked_product is product
+        return SimpleNamespace(preview=preview)
+
+    def refuse_write(*args, **kwargs):
+        pytest.fail("Preview opened writable Product")
+
+    monkeypatch.setattr(cli, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(cli, "resolve_coding_plugin_lifecycle_state_layout", lambda _: layout)
+    monkeypatch.setattr(cli, "open_coding_windows_arch_backup_candidate_client", lambda *a, **kw: client)
+    monkeypatch.setattr(cli, "version", lambda _: "2.0.0")
+    monkeypatch.setattr(clients, "coding_fenced_product_exists", lambda _: True)
+    monkeypatch.setattr(clients, "_workspace_scope_id", lambda _: layout.scope_id)
+    monkeypatch.setattr(clients, "open_coding_fenced_product_application_owner", refuse_write)
+    monkeypatch.setattr(clients, "hold_windows_private_data_read_product", hold_read_product)
+    monkeypatch.setattr(clients, "CodingWindowsArchPrivateDataRestorePreview", construct)
+    monkeypatch.setattr(clients, "CodingWindowsArchPrivateDataBackupExpiryPreview", construct)
+
+    assert getattr(client, method)("b" * 64, *extra[1:]) is plan
+    assert cli.main((
+        "--workspace", str(tmp_path), "--plugin-id", "coding.arch.default",
+        action, "--backup-id", "b" * 64, *extra,
+    )) == 0
+    assert observed == ["enter", "preview", "close"] * 2
+    assert json.loads(capsys.readouterr().out) == {
+        field: {"plan": action}, "fingerprint": "exact-proof",
+    }

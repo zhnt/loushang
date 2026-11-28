@@ -269,6 +269,7 @@ class PackageProductWindowsFencedRuntimeOwner:
         control_root: Path,
         store_id: str,
         epochs_root_name: str,
+        read_only: bool = False,
     ) -> PackageProductWindowsFencedRuntimeOwner:
         """Open only the current durable fence through native pinned roots."""
 
@@ -292,7 +293,7 @@ class PackageProductWindowsFencedRuntimeOwner:
         try:
             acl.validate(pinned.descriptor)
             journal_path = control_root / "epoch.jsonl"
-            fences = PackageEpochFenceJournal(journal_path)
+            fences = PackageEpochFenceJournal(journal_path, read_only=read_only)
             if fences.path != journal_path:
                 raise ValueError("Windows Package Product fence path changed")
             cutover = PackageWindowsEpochCutoverOwner.reopen_fenced(

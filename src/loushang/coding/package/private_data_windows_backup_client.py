@@ -21,10 +21,13 @@ from loushang.coding.package.epoch_layout import (
 )
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
+    _workspace_scope_id,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._private_data_custody import (
+    _WindowsPrivateDataProduct,
     hold_private_data_product,
+    hold_windows_private_data_read_product,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -81,7 +84,9 @@ from .private_data_windows_restore_owner import CodingWindowsArchPrivateDataRest
 from .private_data_windows_restore_preview import (
     CodingWindowsArchPrivateDataRestorePreview,
 )
+from .product_backup_types import _TOPOLOGY, _require_arch_backup_kind
 from .product_runtime import (
+    _SOURCE_CATALOGS,
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
     open_coding_fenced_product_application_owner,
 )
@@ -176,7 +181,7 @@ class CodingWindowsArchBackupCandidateClientV1:
     def restore_preview(self, backup_id: str) -> CodingArchPrivateDataRestorePlanV1:
         """Reopen Product and verify deletion, archive, and absent target."""
 
-        with self._owner(CodingWindowsArchPrivateDataRestorePreview) as owner:
+        with self._read_owner(CodingWindowsArchPrivateDataRestorePreview) as owner:
             return owner.preview(self.installation_key, backup_id)
 
     def restore(
@@ -209,7 +214,7 @@ class CodingWindowsArchBackupCandidateClientV1:
     ) -> CodingArchPrivateDataBackupExpiryPlanV1:
         """Read the exact archive and independent restore confirmation."""
 
-        with self._owner(CodingWindowsArchPrivateDataBackupExpiryPreview) as owner:
+        with self._read_owner(CodingWindowsArchPrivateDataBackupExpiryPreview) as owner:
             return owner.preview(self.installation_key, backup_id, confirmation_id)
 
     def backup_expiry_confirm(
@@ -262,9 +267,7 @@ class CodingWindowsArchBackupCandidateClientV1:
             [CodingPluginLifecycleStateLayout, WindowsLocalWheelProductSessionOwner], _OwnerT
         ],
     ) -> Iterator[_OwnerT]:
-        self._assert_workspace_identity()
-        if not coding_fenced_product_exists(self.layout):
-            raise ValueError("Windows Coding Arch backup Product fence is absent")
+        self._require_fenced_workspace()
         application = open_coding_fenced_product_application_owner(
             self.layout,
             workspace=self.workspace,
@@ -283,6 +286,26 @@ class CodingWindowsArchBackupCandidateClientV1:
                 CodingWindowsArchPrivateDataBackupOwner(self.layout, product)
             yield construct(self.layout, product)
             self._assert_workspace_identity()
+
+    @contextmanager
+    def _read_owner(
+        self,
+        construct: Callable[[CodingPluginLifecycleStateLayout, _WindowsPrivateDataProduct], _OwnerT],
+    ) -> Iterator[_OwnerT]:
+        self._require_fenced_workspace()
+        if _workspace_scope_id(self.layout.historical_origin or self.workspace) != self.layout.scope_id:
+            raise ValueError("Coding Product workspace scope changed")
+        with hold_windows_private_data_read_product(
+            self.layout, workspace=self.workspace, source_catalogs=_SOURCE_CATALOGS, topology=_TOPOLOGY,
+        ) as product:
+            _require_arch_backup_kind()
+            yield construct(self.layout, product)
+            self._assert_workspace_identity()
+
+    def _require_fenced_workspace(self) -> None:
+        self._assert_workspace_identity()
+        if not coding_fenced_product_exists(self.layout):
+            raise ValueError("Windows Coding Arch backup Product fence is absent")
 
     def _assert_workspace_identity(self) -> None:
         identity = read_workspace_directory_identity(self.workspace)

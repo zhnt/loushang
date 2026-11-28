@@ -95,10 +95,13 @@ class ProductBackupTopology:
         scope_id: str,
         epoch_runtime: _FencedRuntime,
         create_if_new: bool,
+        read_only: bool = False,
     ) -> str:
         """Bind revision evidence to the exact native topology bytes."""
         expected = self.wire_bytes(scope_id)
         label = f"{self.product_label} backup topology"
+        if read_only and create_if_new:
+            raise ValueError(f"{label} read cannot create an owner")
         epoch_runtime.assert_current()
         path = state_root / self.file_name
         if isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner):
@@ -106,7 +109,11 @@ class ProductBackupTopology:
                 windows_listdir_at,
             )
 
-            with epoch_runtime.borrow_product_state_root_descriptor() as root:
+            borrow_state = (
+                epoch_runtime.borrow_existing_product_state_root_descriptor
+                if read_only else epoch_runtime.borrow_product_state_root_descriptor
+            )
+            with borrow_state() as root:
                 raw = self.windows_receipts.read_private_receipt(
                     path,
                     maximum_bytes=self.maximum_bytes,

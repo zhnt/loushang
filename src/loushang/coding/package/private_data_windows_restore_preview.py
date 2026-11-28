@@ -9,8 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
+from loushang.harness.package_product._private_data_custody import (
+    _WindowsPrivateDataProduct,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
@@ -22,7 +22,7 @@ from .private_data_windows_restore_journal import _CodingWindowsRestoreEvidence
 @dataclass(frozen=True, slots=True)
 class CodingWindowsArchPrivateDataRestorePreview(_CodingWindowsRestoreEvidence):
     layout: CodingPluginLifecycleStateLayout
-    product: WindowsLocalWheelProductSessionOwner
+    product: _WindowsPrivateDataProduct
 
     def __post_init__(self) -> None:
         _ARCH_TARGET_ACCESS.require_bound(self.layout, self.product, read_only=True)

@@ -15,6 +15,7 @@ from typing import ClassVar
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._private_data_custody import (
     WindowsProductRestoreEvidence,
+    _WindowsPrivateDataProduct,
     windows_private_data_mutation_transaction,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -131,7 +132,7 @@ class _CodingWindowsRestoreHistory(
 @dataclass(frozen=True, slots=True)
 class _CodingWindowsRestoreReader(_CodingWindowsRestoreHistory):
     layout: CodingPluginLifecycleStateLayout
-    product: WindowsLocalWheelProductSessionOwner
+    product: _WindowsPrivateDataProduct
     state_fd: int
     _active: bool = field(default=True, init=False, repr=False, compare=False)
 

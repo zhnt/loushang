@@ -106,6 +106,10 @@ def require_coding_arch_backup_writer(
     """Bind every current Coding backup writer to the closed Arch kind."""
 
     _TOPOLOGY.require_writer(product)
+    _require_arch_backup_kind()
+
+
+def _require_arch_backup_kind() -> None:
     if _ARCH_BACKUP_KIND not in _SUPPORTED_BACKUP_KINDS:
         raise ValueError("Coding Arch backup kind is not admitted")
 
