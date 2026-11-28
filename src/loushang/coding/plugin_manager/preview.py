@@ -30,9 +30,9 @@ from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
+from loushang.harness.config.agent.manager import PreviewSettingsReader
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentPreviewRequestV1,
-    PreviewSettingsReader,
     _FencedProductPreviewQuery,
 )
 from loushang.harness.workspace.paths import (

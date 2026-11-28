@@ -19,9 +19,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.plugin_management._private_data_backup_windows import (
     WindowsPrivateArchiveIO,
 )
-from loushang.harness.plugin_management._private_data_records import (
-    _valid_digest as _digest,
-)
 from loushang.harness.plugin_management.application import (
     PluginBackupRetentionSnapshotV1,
 )
@@ -100,7 +97,6 @@ class CodingWindowsArchPrivateDataBackupOwner(
             retained_receipts=lambda tombstone, pending: self._archive_io.retained_receipts(
                 self._backup_parent(key), key,
                 package_root=lambda: self.layout.package_root,
-                is_archive_name=_digest,
                 allowed_tombstone=tombstone,
                 pending_backup_id=pending,
             ),

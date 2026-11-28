@@ -46,9 +46,6 @@ from .private_data_backup import (
 from .private_data_backup import (
     _backup_parent as _backup_parent,
 )
-from .private_data_backup import (
-    _digest as _digest,
-)
 from .private_data_deletion_journal import (
     CodingArchPrivateDataDeletionJournal as CodingArchPrivateDataDeletionJournal,
 )

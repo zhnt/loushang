@@ -49,6 +49,7 @@ from .private_data_backup import (
     PrivateArchiveCodec,
     R,
     S,
+    _retained_private_archive_names,
     matches_private_archive_identity,
     require_deleted_archive_receipt,
 )
@@ -744,7 +745,6 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
         key: PluginInstallationKeyV1,
         *,
         package_root: Callable[[], Path],
-        is_archive_name: Callable[[str], bool],
         allowed_tombstone: str | None = None,
         pending_backup_id: str | None = None,
     ) -> tuple[R, ...]:
@@ -791,13 +791,9 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
                         f"{self.io.backup_label} backup expiry tombstone collides"
                     )
                 receipts: list[R] = []
-                for name in sorted(names):
-                    if name == allowed_tombstone:
-                        continue
-                    if not is_archive_name(name):
-                        raise ValueError(
-                            f"{self.io.backup_label} backup member is unexpected"
-                        )
+                for name in _retained_private_archive_names(
+                    names, label=self.io.backup_label, allowed_tombstone=allowed_tombstone,
+                ):
                     receipt, source = self.read_manifest(parent_fd, name, acl)
                     if not matches_private_archive_identity(receipt, key, name):
                         raise ValueError(

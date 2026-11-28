@@ -24,9 +24,6 @@ from loushang.harness.package_product._legacy_runtime import matches_epoch_layou
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
-from loushang.harness.plugin_management._private_data_records import (
-    _valid_digest as _digest,
-)
 from loushang.harness.plugin_management.application import (
     PluginBackupRetentionSnapshotV1,
 )
@@ -139,8 +136,6 @@ class CodingArchPrivateDataBackupReadSource:
                 key=key,
                 io=_private_io,
                 codec=_archive_codec,
-                is_archive_name=_digest,
-                staging_suffix=".staging",
                 allowed_tombstone=tombstone,
             ),
             tombstone_name=lambda item: _tombstone_name(item.plan, item.confirmation),

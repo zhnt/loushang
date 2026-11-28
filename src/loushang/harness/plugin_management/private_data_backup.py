@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
@@ -657,6 +657,22 @@ def remove_expiry_tombstone(
         raise ValueError(f"{io.label} backup expiry archive reappeared")
 
 
+def _retained_private_archive_names(
+    names: Iterable[str],
+    *,
+    label: str,
+    allowed_tombstone: str | None,
+    staging_suffix: str | None = None,
+) -> Iterator[str]:
+    """Validate names in read order so an earlier archive can fail first."""
+    for name in sorted(names):
+        if (staging_suffix is not None and name.endswith(staging_suffix)) or name == allowed_tombstone:
+            continue
+        if not _valid_digest(name):
+            raise ValueError(f"{label} backup member is unexpected")
+        yield name
+
+
 def enumerate_private_archives(
     private_base: Path,
     parent: Path,
@@ -664,8 +680,6 @@ def enumerate_private_archives(
     *,
     io: PrivatePosixTreeIO,
     codec: PrivateArchiveCodec[S, R],
-    is_archive_name: Callable[[str], bool],
-    staging_suffix: str,
     allowed_tombstone: str | None = None,
 ) -> tuple[R, ...]:
     try:
@@ -674,11 +688,12 @@ def enumerate_private_archives(
         return ()
     try:
         receipts: list[R] = []
-        for name in sorted(os.listdir(parent_fd)):
-            if name.endswith(staging_suffix) or name == allowed_tombstone:
-                continue
-            if not is_archive_name(name):
-                raise ValueError(f"{io.label} backup member is unexpected")
+        for name in _retained_private_archive_names(
+            os.listdir(parent_fd),
+            label=io.label,
+            allowed_tombstone=allowed_tombstone,
+            staging_suffix=codec.stage_suffix,
+        ):
             receipt, _ = _read_verified_retained_archive(
                 parent_fd,
                 name,
