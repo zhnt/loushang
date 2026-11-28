@@ -68,11 +68,7 @@ class CodingArchPrivateDataBackupExpiryJournal(
         super().__init__(path, codec=_CODEC)
 
     _label = "Coding Arch"
-
     _event_wire_type = CodingArchPrivateDataBackupExpiryEventV1
-
-    def _wire_event(self) -> type[CodingArchPrivateDataBackupExpiryEventV1]:
-        return self._event_wire_type
 
     @property
     def _event_factory(self) -> type[CodingArchPrivateDataBackupExpiryEventV1]:

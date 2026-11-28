@@ -2950,6 +2950,14 @@ Harness Worker 统一核对历史 allow 的决定摘要与回执引用，并核�
 
 Linux 定向回归 131 项通过，1 项按原选择器排除。覆盖历史审阅和冻结兼容证据、V2 回执引用闭合、无副作用归档拒绝、实际 Worker Session 和 Package GC。Ruff、定向 mypy、包依赖事实与文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### 私有备份过期的事件类型绑定
+
+现有 Harness `ExpiryJournalTransitions` 负责解析过期日志的 wire 类型，Coding 提供原名义类型和独立的事件构造器。冻结回归证明两项绑定必须独立，事件构造失败时应留下原锁文件而不追加事件。相对 `d403f2eba`，Coding 和 Package 各减 4 行，分别为 61,465 和 16,475。Harness 增加 1 行至 415,359，Hosting 14,577 行和其他生产 Python 165,134 行持平，系统净减 3 行至 656,535。测试源码持平。
+
+继续核对 Windows 时发现，过期预览通过 `_windows_arch_expiry_transaction` 借用 Restore 写事务。该入口获取 GC 写门，GC 写门在缺少锁文件时可以创建锁文件。独立 Restore 预览已有 `WindowsPrivateDataTargetAccess.hold_read`，可复用其非修复围栏。过期预览还需复用 Desired 的 `capture_read_only`，并让完成记录、独立确认和归档证明从已有状态目录读取，保持原锁顺序和暂存项拒绝行为。现有 `open_read_only_fenced_product` 只支持 POSIX，Windows 客户端仍走已安装 Product 应用入口。此边界仍待调整和原生验证。
+
+最终版本 Linux 定向回归 82 项通过，覆盖 POSIX 过期确认、历史重放、事件构造失败和 Windows 日志合同。CLI 全链先前在 Linux 通过，最终版本复验覆盖受影响的日志与动作。原生 Windows 和 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

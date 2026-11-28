@@ -476,13 +476,14 @@ class ExpiryJournalTransitions(Generic[_AdvanceEventT]):
     __slots__ = ()
     _label: str
     _completed_phrase: ClassVar[str] = "was already completed"
+    _event_wire_type: ClassVar[type[PrivateDataBackupExpiryEventWire] | None] = None
 
     @property
     def _event_factory(self) -> Callable[..., _AdvanceEventT]:
         raise NotImplementedError
 
     def _wire_event(self) -> type[PrivateDataBackupExpiryEventWire]:
-        return cast(type[PrivateDataBackupExpiryEventWire], self._event_factory)
+        return self._event_wire_type or cast(type[PrivateDataBackupExpiryEventWire], self._event_factory)
 
     def _new_confirmation(
         self, plan: ExpiryPlan, *, actor_id: str, policy_revision: str
