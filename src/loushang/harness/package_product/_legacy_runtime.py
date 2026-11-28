@@ -76,7 +76,6 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
     PackageProductWindowsCutoverAttemptV1,
     PackageProductWindowsPreBSnapshotOwner,
-    PackageWindowsEpochCutoverResultV1,
     read_windows_product_pre_b_snapshot,
     reopen_windows_product_cutover,
 )
@@ -1431,16 +1430,34 @@ class _LegacyCutoverBackupFacts:
         else:
             raise ValueError("Unsupported cutover backup status")
 
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "backupKind": "pre_b_workspace_snapshot",
+            "byteCount": self.byte_count,
+            "entryCount": self.entry_count,
+            "evidenceId": self.evidence_id,
+            "expiryStatus": "unknown",
+            "namespaceId": self.namespace_id,
+            "reason": self.reason,
+            "snapshotReceiptId": self.snapshot_receipt_id,
+            "status": self.status,
+            "statusVersion": self.status_version,
+            "storeId": self.store_id,
+        }
+
 
 def inspect_legacy_cutover_backup(
-    cutover: PackagePosixEpochCutoverResultV1 | PackageWindowsEpochCutoverResultV1,
+    epoch: LegacyProductEpochLayout,
     *,
-    snapshot_root: Path,
-    store_id: str,
     status_factory: Callable[..., _BackupRecordT],
     product_label: str,
 ) -> _BackupRecordT:
     """Correlate the current native fence, switch and retained snapshot owner."""
+    cutover = reopen_legacy_product_cutover(
+        **epoch.fenced_runtime_open_kwargs(), read_only=True,
+        label=f"{product_label} Product",
+    )
+    store_id = epoch.store_id
     if cutover.disposition != "fenced" or cutover.fence is None:
         raise RuntimeError(f"{product_label} Package Product fence is unavailable")
     fence = cutover.fence
@@ -1453,7 +1470,7 @@ def inspect_legacy_cutover_backup(
     )
     try:
         evidence = snapshot_reader(
-            snapshot_root=snapshot_root,
+            snapshot_root=epoch.snapshot_root,
             store_id=store_id,
             snapshot_receipt_id=receipt_id,
         )

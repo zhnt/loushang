@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
-from loushang.coding.package.pre_b_snapshot import reopen_coding_package_cutover
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_runtime import (
     LegacyCutoverBackupReason as CodingCutoverBackupReason,
@@ -27,21 +26,6 @@ class CodingPackageCutoverBackupStatusV1(_LegacyCutoverBackupFacts):
     status: CodingCutoverBackupStatus
     reason: CodingCutoverBackupReason
 
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "backupKind": "pre_b_workspace_snapshot",
-            "byteCount": self.byte_count,
-            "entryCount": self.entry_count,
-            "evidenceId": self.evidence_id,
-            "expiryStatus": "unknown",
-            "namespaceId": self.namespace_id,
-            "reason": self.reason,
-            "snapshotReceiptId": self.snapshot_receipt_id,
-            "status": self.status,
-            "statusVersion": self.status_version,
-            "storeId": self.store_id,
-        }
-
 
 def inspect_coding_package_cutover_backup(
     lifecycle: CodingPluginLifecycleStateLayout,
@@ -50,12 +34,8 @@ def inspect_coding_package_cutover_backup(
 
     if not isinstance(lifecycle, CodingPluginLifecycleStateLayout):
         raise TypeError("Coding Package lifecycle layout is required")
-    epoch = resolve_coding_package_epoch_layout(lifecycle)
-    cutover = reopen_coding_package_cutover(lifecycle, read_only=True)
     return inspect_legacy_cutover_backup(
-        cutover,
-        snapshot_root=epoch.snapshot_root,
-        store_id=epoch.store_id,
+        resolve_coding_package_epoch_layout(lifecycle),
         status_factory=CodingPackageCutoverBackupStatusV1,
         product_label="Coding",
     )
