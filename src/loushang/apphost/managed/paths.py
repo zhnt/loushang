@@ -180,9 +180,13 @@ def _session_storage_roots(session_root: Path) -> tuple[Path, ...]:
 
 
 def require_separate_managed_session_storage(
-    invocation: ManagedChildInvocationV1, *session_roots: Path
+    invocation: ManagedChildInvocationV1,
+    *session_roots: Path,
+    store_state_root: Path | None = None,
 ) -> None:
-    """Keep transcript, Blob and Writer roots outside managed deployment control."""
+    """Check Session storage against deployment control and state against runtime."""
+    if store_state_root is not None and _overlaps(store_state_root, Path(invocation.runtime_root)):
+        raise ManagedContractError()
     home = Path(invocation.namespace.platform_home)
     controls = (
         home / "hosts",

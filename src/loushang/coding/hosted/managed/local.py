@@ -18,10 +18,12 @@ from loushang.apphost.local_application import (
     _validate_local_launch_record,
 )
 from loushang.apphost.managed.contracts import ManagedContractError
-from loushang.apphost.managed.invocation import ManagedChildInvocationV1
+from loushang.apphost.managed.invocation import (
+    ManagedChildInvocationV1,
+    _require_managed_product_invocation,
+)
 from loushang.apphost.managed.output_capture import ManagedOutputCaptureFactory
 from loushang.apphost.managed.paths import (
-    _overlaps,
     _resolve_managed_invocation_paths,
     _session_storage_roots,
     require_separate_managed_session_storage,
@@ -153,8 +155,7 @@ def create_coding_managed_local_launch(
     managed_mux: ManagedMuxServiceBindingV1 | None = None,
 ) -> CodingManagedLocalLaunchV1:
     """Derive neutral deployment paths; keep canonical Session selection Coding-owned."""
-    if type(invocation) is not ManagedChildInvocationV1 or invocation.service.product_id != "coding":
-        raise ManagedContractError()
+    _require_managed_product_invocation(invocation, "coding")
     if managed_mux is not None and (type(managed_mux) is not ManagedMuxServiceBindingV1
                                     or managed_mux.service_id != invocation.service.service_id
                                     or managed_mux.instance_id != invocation.instance.instance_id
@@ -165,11 +166,9 @@ def create_coding_managed_local_launch(
         Path(invocation.service.host_root), Path(paths.application), application_id, session_root,
         store_state_root=store_state_root,
     )
-    state = application.store_state_root
-    runtime = Path(invocation.runtime_root)
-    if state is not None and _overlaps(state, runtime):
-        raise ManagedContractError()
-    require_separate_managed_session_storage(invocation, session_root)
+    require_separate_managed_session_storage(
+        invocation, session_root, store_state_root=application.store_state_root,
+    )
     home = Path(invocation.namespace.platform_home)
     tunnel = read_app_tunnel(home) if invocation.service.host_root == str(home) else None
     return CodingManagedLocalLaunchV1(

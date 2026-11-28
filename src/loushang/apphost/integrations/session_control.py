@@ -35,6 +35,10 @@ from loushang.apphost.integrations._session_projection import (
 from loushang.apphost.integrations._session_projection import (
     _SnapshotProjection as _SnapshotProjection,
 )
+from loushang.apphost.integrations._session_projection import (
+    observe_hosted_goal_batches,
+    observe_hosted_work_run,
+)
 from loushang.apphost.integrations.resource_access import (
     SUBMISSION_DIGEST,
     SUBMISSION_ID,
@@ -500,6 +504,8 @@ class _ExecutionSessionServiceAdapter(
     """Publish and settle the optional execution stream on one Hosted Session."""
 
     _legacy_turns = True
+    _observe_work_run = staticmethod(observe_hosted_work_run)
+    _observe_goal_batches = staticmethod(observe_hosted_goal_batches)
 
     if TYPE_CHECKING:
         _product_binding: _ExecutionBindingT

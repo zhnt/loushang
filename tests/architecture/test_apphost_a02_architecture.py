@@ -189,7 +189,13 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
             ),
         }
     }
-    assert apphost_consumers - optional_execution_consumers == {
+    # The execution adapter supplies these projections. Its Product subclasses
+    # can drop the legacy direct imports without failing the consumer inventory.
+    legacy_projection_consumers = {
+        Path("src/loushang/coding/hosted/goal.py"),
+        Path("src/loushang/coding/hosted/method.py"),
+    }
+    assert apphost_consumers - optional_execution_consumers - legacy_projection_consumers == {
         Path('src/loushang/coding/hosted/client_settings.py'),
         # G1: desktop composition over the existing managed lifecycle owners.
         Path('src/loushang/coding/hosted/managed/service.py'),
@@ -201,10 +207,8 @@ def test_optional_adapter_is_dark_with_only_reviewed_g8_through_g13_consumers() 
         Path('src/loushang/coding/hosted/application.py'),
         # COD-KD-HMW-001: explicit application-local Method composition.
         Path('src/loushang/coding/hosted/method_application.py'),
-        Path('src/loushang/coding/hosted/method.py'),
         # COD-KD-HG-001: opt-in Goal application on the same AppHost owner.
         Path('src/loushang/coding/hosted/goal_application.py'),
-        Path('src/loushang/coding/hosted/goal.py'),
         Path('src/loushang/coding/hosted/goal_commands.py'),
         Path('src/loushang/coding/hosted/continuity.py'),
         Path('src/loushang/coding/hosted/catalog.py'),

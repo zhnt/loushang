@@ -147,6 +147,13 @@ def _constant(value: str) -> Any:
     raise ManagedContractError()
 
 
+def _require_managed_product_invocation(
+    invocation: ManagedChildInvocationV1, product_id: str
+) -> None:
+    if type(invocation) is not ManagedChildInvocationV1 or invocation.service.product_id != product_id:
+        raise ManagedContractError()
+
+
 def build_managed_child_launch_request(
     invocation: ManagedChildInvocationV1,
     descriptor: int,
@@ -159,8 +166,7 @@ def build_managed_child_launch_request(
     default_session_directory: str,
 ) -> ProcessLaunchRequest | WindowsServiceLaunchRequestV1:
     """Build pure launch material for a selected Product's managed child."""
-    if type(invocation) is not ManagedChildInvocationV1 or invocation.service.product_id != product_id:
-        raise ManagedContractError()
+    _require_managed_product_invocation(invocation, product_id)
     require_managed_descriptor(descriptor)
     _path(executable)
     selected = (

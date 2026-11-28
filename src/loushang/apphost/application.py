@@ -7,6 +7,7 @@ import re
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from enum import Enum
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
 
 from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
@@ -15,6 +16,7 @@ from loushang.appservice import (
     HostedSessionResolverV1,
     InProcessAppClientV1,
 )
+from loushang.appservice.continuity import require_application_id
 from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,
     require_discovery_context,
@@ -43,6 +45,23 @@ HOSTED_APPLICATION_CONTRACT_VERSION = "loushang.apphost.application/v1"
 _STABLE_ID = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,127})\Z")
 _OPAQUE_TOKEN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._~-]{0,511})\Z")
 _CONSTRUCTION_TOKEN = object()
+
+
+def _validate_application_launch_roots(
+    application_id: str,
+    host_root: Path,
+    application_root: Path,
+    *session_roots: Path,
+    canonical_error: str,
+    missing_error: str,
+) -> None:
+    """Check application identity and canonical deployment roots before admission."""
+    require_application_id(application_id)
+    for path in (host_root, application_root, *session_roots):
+        if not isinstance(path, Path) or not path.is_absolute() or path != path.resolve():
+            raise ValueError(canonical_error)
+    if not host_root.is_dir() or not application_root.parent.is_dir():
+        raise ValueError(missing_error)
 
 
 class HostedApplicationShutdownPhase(str, Enum):

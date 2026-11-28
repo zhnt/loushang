@@ -21,12 +21,14 @@ from loushang.apphost import (
     AppHostAdmissionSubjectKind,
     AppHostShutdownBudgetV1,
 )
-from loushang.apphost.application import HostedApplicationActivationV1
+from loushang.apphost.application import (
+    HostedApplicationActivationV1,
+    _validate_application_launch_roots,
+)
 from loushang.apphost.catalog import _InstalledAdmissionSource
 from loushang.apphost.continuity import HostedApplicationContinuityActivationV1
 from loushang.appserver.protocol import SessionScopeV1
 from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
-from loushang.appservice.continuity import require_application_id
 from loushang.appservice.continuity_file import JsonFileApplicationContinuityStoreV1
 from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,
@@ -74,21 +76,12 @@ class CodingHostedLaunchV1:
     home_sessions: Path = field(repr=False)
 
     def __post_init__(self) -> None:
-        require_application_id(self.application_id)
-        for path in (
-            self.workspace,
-            self.application_root,
-            self.cwd_sessions,
-            self.home_sessions,
-        ):
-            if (
-                not isinstance(path, Path)
-                or not path.is_absolute()
-                or path != path.resolve()
-            ):
-                raise ValueError("hosted paths must be explicitly canonical")
-        if not self.workspace.is_dir() or not self.application_root.parent.is_dir():
-            raise ValueError("hosted workspace and application parent must exist")
+        _validate_application_launch_roots(
+            self.application_id, self.workspace, self.application_root,
+            self.cwd_sessions, self.home_sessions,
+            canonical_error="hosted paths must be explicitly canonical",
+            missing_error="hosted workspace and application parent must exist",
+        )
         roots = (self.application_root, self.cwd_sessions, self.home_sessions)
         if (
             any(

@@ -4,9 +4,6 @@ from __future__ import annotations
 from dataclasses import replace
 from secrets import token_hex
 
-from loushang.apphost.integrations._session_projection import (
-    observe_hosted_goal_batches,
-)
 from loushang.appserver.goal import (
     GoalCapabilityV1,
     GoalObservationV1,
@@ -85,7 +82,7 @@ class CodingHostedGoalSessionV1(CodingHostedExecutionSessionV1):
                 state = core.query(self._setup.goal_id)
                 if len(core.history.batches) > self._setup.config.max_advances:
                     raise ValueError("unexpected Goal batch count")
-            batches, unresolved = observe_hosted_goal_batches(
+            batches, unresolved = self._observe_goal_batches(
                 core, owner._work, progress=progress,
                 project_work=_repository_observation if self._setup.repository is not None else None,
             )
