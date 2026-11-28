@@ -38,7 +38,7 @@ from loushang.apphost.integrations._session_projection import (
     _SnapshotProjection as _SnapshotProjection,
 )
 from loushang.apphost.integrations._session_projection import (
-    observe_hosted_goal_batches,
+    observe_hosted_goal_details,
     observe_hosted_work_run,
 )
 from loushang.apphost.integrations.resource_access import (
@@ -90,12 +90,14 @@ from loushang.appservice.ports import (
     HostedSessionResolutionFailureV1,
 )
 from loushang.foundation._owned_tasks import (
+    _join_for_execution_settlement,
     _observe_task_result,
     _task_failed_or_cancelled,
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.runtime._owned_tasks import _get_close_task
+from loushang.harness.runtime.execution_deadline import ExecutionDeadline
 from loushang.harness.session import (
     SessionControlPort,
     SessionOperationRuntime,
@@ -126,6 +128,7 @@ if TYPE_CHECKING:
         SessionWorkRuntime,
         SessionWorkTurn,
     )
+    from loushang.harnesswork.integrations.session_goal import _SessionGoalLifetime
     from loushang.harnesswork.runtime import WorkRuntime
     from loushang.harnesswork.types import WorkRun
 
@@ -517,7 +520,7 @@ class _ExecutionSessionServiceAdapter(
 
     _legacy_turns = True
     _observe_work_run = staticmethod(observe_hosted_work_run)
-    _observe_goal_batches = staticmethod(observe_hosted_goal_batches)
+    _observe_goal_details = staticmethod(observe_hosted_goal_details)
 
     if TYPE_CHECKING:
         _product_binding: _ExecutionBindingT
@@ -1119,6 +1122,102 @@ class _HostedPromptExecutionWork(_HostedAgentExecutionWork):
         if self._start_title is not None and self._agent_succeeded():
             start_title, self._start_title = self._start_title, None
             start_title()
+
+
+_GoalOwnerT = TypeVar("_GoalOwnerT", bound="_SessionGoalLifetime")
+
+
+class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
+    """Submit, cancel and settle one Goal invocation on the original Hosted Session."""
+
+    def __init__(
+        self, owner: _GoalOwnerT, session: AgentProductSession, execution_id: str,
+        *, clock: Callable[[], float], cancel_requested: Callable[[], bool], phase_active: bool,
+    ) -> None:
+        super().__init__(
+            clock=clock, cancel_requested=cancel_requested, phase_active=phase_active,
+            total_reason="goal_deadline_exceeded", phase_reason="goal_model_stage_deadline_exceeded",
+        )
+        self.owner = owner
+        self.session = session
+        self.execution_id = execution_id
+        self.task: asyncio.Task[ExecutionOutcomeV1] | None = None
+        self.initialized = False
+        self.initializing = False
+        self.initialization_failed = False
+        self.advances = 0
+        self.pause_attempted = False
+
+    def _bind_budget(self) -> None:
+        pass
+
+    @property
+    def _goal_id(self) -> str:
+        raise NotImplementedError
+
+    async def _drive(self) -> ExecutionOutcomeV1:
+        raise NotImplementedError
+
+    async def _run_with_deadline(
+        self, total_seconds: float, reserve_seconds: float,
+    ) -> ExecutionOutcomeV1:
+        self.start_deadlines(total_seconds, reserve_seconds)
+        try:
+            self._bind_budget()
+            # The timer bounds business, leaving retained cleanup retryable.
+            end = cast(float, self.phase_deadline if self.phase_active else self.deadline)
+            async with asyncio.timeout(max(0, end - self._clock())) as timer:
+                self._timer = timer
+                self.task = asyncio.create_task(self._drive(), name="hosted-goal-drive")
+                return await asyncio.shield(self.task)
+        except TimeoutError:
+            self.cancelled = True
+            self._stop_reason = self._stop_reason or self._deadline_reason() or self._total_deadline_reason
+            self.reason = self._stop_reason
+            cast(asyncio.Task[ExecutionOutcomeV1], self.task).cancel()
+            return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, self.reason)
+        except asyncio.CancelledError:
+            self.cancelled = True
+            self.reason = self._stop_reason or "goal_interrupted"
+            cast(asyncio.Task[ExecutionOutcomeV1], self.task).cancel()
+            raise
+        except Exception:
+            self.reason = self._stop_reason or "goal_unavailable"
+            return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, self.reason)
+        finally:
+            self._timer = None
+
+    async def settle(self) -> None:
+        if self.task is not None:
+            await _join_for_execution_settlement(self.task)
+        failure = None
+        try:
+            if self.initialization_failed:
+                await self.owner.close()
+            elif self.initialized:
+                await self.owner.controller.settle_work()
+        except Exception as error:
+            failure = error
+        await self.session.settle_execution(interrupted=self.cancelled)
+        if failure is not None:
+            raise failure
+        if self.initialized and not self.pause_attempted:
+            self.pause_attempted = True
+            core = self.owner.controller
+            if not core.fenced:
+                state = core.query(self._goal_id)
+                if state.status == "active":
+                    try:
+                        core.control(
+                            self._goal_id, "pause", command_id=f"{self.execution_id}:stop",
+                            revision=state.revision, epoch=state.epoch, reason=self.reason,
+                        )
+                    except Exception:
+                        self.reason = "goal_recording_unavailable"
+
+    def release_work(self) -> None:
+        self.task = None
+        self.owner = None  # type: ignore[assignment]
 
 
 class _PreparedHostedMethod(Protocol):

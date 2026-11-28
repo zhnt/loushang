@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 from uuid import uuid4
 
+from loushang.foundation._owned_tasks import _join_for_execution_settlement
 from loushang.harness.events import RuntimeEvent, project_session_runtime_event
 from loushang.harnesswork.event_log import EventLogBackend
 from loushang.harnesswork.integrations.transcript import (
@@ -1028,16 +1029,8 @@ class _RetainedSessionPlan:
     async def _settle_plan(self) -> None:
         task = self.task
         if task is not None:
-            try:
-                await asyncio.shield(task)
-            except asyncio.CancelledError:
-                if not task.done():
-                    raise
+            if await _join_for_execution_settlement(task):
                 self.cancelled = True
-            except Exception:
-                # Business failure is not by itself cleanup debt. The original
-                # runtime and Session below still have to establish quiescence.
-                pass
             if not self.submit_started:
                 self.not_submitted = True
             run = self.runtime.work_runtime.get_run_for_operation(self.execution_id)

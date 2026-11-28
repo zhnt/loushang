@@ -1,27 +1,25 @@
 """One guarded Goal invocation; original Goal/Work remain execution authorities."""
 from __future__ import annotations
 
-import asyncio
 import time
 
 from loushang.appservice.execution_contract import ExecutionOutcomeV1, ExecutionStatusV1
-from loushang.harness.runtime.execution_deadline import ExecutionDeadline
+from loushang.coding.adapters.goal import CodingGoal
+from loushang.coding.hosted.execution import _HostedGoalInvocation
 
 
-class GoalInvocation(ExecutionDeadline):
+class GoalInvocation(_HostedGoalInvocation[CodingGoal]):
     def __init__(self, owner, session, setup, execution_id, cancel_requested):
-        super().__init__(clock=lambda: time.monotonic(), cancel_requested=cancel_requested,
-                         total_reason="goal_deadline_exceeded",
-                         phase_reason="goal_model_stage_deadline_exceeded",
-                         phase_active=setup.repository is not None)
-        self.owner, self.session, self.setup = owner, session, setup
-        self.execution_id, self.cancel_requested = execution_id, cancel_requested
-        self.task: asyncio.Task | None = None
-        self.initialized = False
-        self.initializing = False
-        self.initialization_failed = False
-        self.advances = 0
-        self.pause_attempted = False
+        super().__init__(
+            owner, session, execution_id,
+            clock=lambda: time.monotonic(), cancel_requested=cancel_requested,
+            phase_active=setup.repository is not None,
+        )
+        self.setup = setup
+
+    @property
+    def _goal_id(self) -> str:
+        return self.setup.goal_id
 
     def _bind_budget(self):
         setup = self.setup
@@ -120,64 +118,7 @@ class GoalInvocation(ExecutionDeadline):
         return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, self.reason)
 
     async def run(self, control):
-        self.start_deadlines(self.setup.config.deadline_seconds,
-                             getattr(self.setup.config, "closeout_reserve_seconds", 0))
-        try:
-            self._bind_budget()
-            # Deadline bounds business, never the retained settlement task.
-            end = self.model_deadline if self.model_stage else self.deadline
-            async with asyncio.timeout(max(0, end - time.monotonic())) as timer:
-                self._timer = timer
-                self.task = asyncio.create_task(self._drive(), name="hosted-goal-drive")
-                return await asyncio.shield(self.task)
-        except TimeoutError:
-            self.cancelled = True
-            self._stop_reason = self._stop_reason or self._deadline_reason() or "goal_deadline_exceeded"
-            self.reason = self._stop_reason
-            self.task.cancel()
-            return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, self.reason)
-        except asyncio.CancelledError:
-            self.cancelled = True
-            self.reason = self._stop_reason or "goal_interrupted"
-            self.task.cancel()
-            raise
-        except Exception:
-            self.reason = self._stop_reason or "goal_unavailable"
-            return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, self.reason)
-        finally:
-            self._timer = None
-
-    async def settle(self):
-        if self.task is not None:
-            try:
-                await asyncio.shield(self.task)
-            except asyncio.CancelledError:
-                if not self.task.done():
-                    raise
-            except Exception:
-                pass  # Business failure is not itself physical cleanup debt.
-        failure = None
-        try:
-            if self.initialization_failed:
-                await self.owner.close()
-            elif self.initialized:
-                await self.owner.controller.settle_work()
-        except Exception as error:
-            failure = error
-        # Even when the Goal record is unavailable, settle the original Session.
-        await self.session.settle_execution(interrupted=self.cancelled)
-        if failure is not None:
-            raise failure
-        if self.initialized and not self.pause_attempted:
-            self.pause_attempted = True
-            core = self.owner.controller
-            if not core.fenced:
-                state = core.query(self.setup.goal_id)
-                if state.status == "active":
-                    try:
-                        core.control(self.setup.goal_id, "pause", command_id=f"{self.execution_id}:stop",
-                                     revision=state.revision, epoch=state.epoch, reason=self.reason)
-                    except Exception:
-                        # Preserve original fenced/unknown state. Do not invent
-                        # paused or turn a record write into physical cleanup debt.
-                        self.reason = "goal_recording_unavailable"
+        return await self._run_with_deadline(
+            self.setup.config.deadline_seconds,
+            getattr(self.setup.config, "closeout_reserve_seconds", 0),
+        )

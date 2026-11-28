@@ -9,6 +9,9 @@ from loushang.apphost.integrations.session_control import (
     _ExecutionSessionServiceAdapter,
 )
 from loushang.apphost.integrations.session_control import (
+    _HostedGoalInvocation as _HostedGoalInvocation,
+)
+from loushang.apphost.integrations.session_control import (
     _HostedMethodInvocation as _HostedMethodInvocation,
 )
 from loushang.apphost.integrations.session_control import (

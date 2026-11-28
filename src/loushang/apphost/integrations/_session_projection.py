@@ -21,7 +21,7 @@ from loushang.apphost.integrations.resource_access import (
     record_resource_ids,
 )
 from loushang.apphost.integrations.user_choice import HostedUserChoiceRuntime
-from loushang.appserver.goal import GoalBatchObservationV1
+from loushang.appserver.goal import GoalBatchObservationV1, GoalObservationV1
 from loushang.appserver.method_work import (
     MethodWorkObservationV1,
     WorkCancellationObservationV1,
@@ -53,9 +53,11 @@ from loushang.harness.transcript.types import (
 from loushang.harnesswork.plan_projection import project_work_plan_runs
 
 if TYPE_CHECKING:
+    from loushang.harness.runtime.execution_deadline import ExecutionDeadline
     from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harnesswork.goal.controller import GoalController
+    from loushang.harnesswork.goal.records import GoalState
     from loushang.harnesswork.runtime import WorkRuntime
     from loushang.harnesswork.types import WorkRun
 
@@ -152,6 +154,65 @@ def observe_hosted_goal_batches(
             observed.cancellation, observed.errors,
         ))
     return tuple(batches), unresolved
+
+
+class _GoalAssessmentView(Protocol):
+    @property
+    def goal(self) -> GoalState: ...
+    @property
+    def validity(self) -> str: ...
+    @property
+    def execution_unresolved(self) -> bool: ...
+
+
+class _HostedGoalReadOwner(Protocol):
+    @property
+    def controller(self) -> GoalController: ...
+    @property
+    def _work(self) -> WorkRuntime: ...
+    async def query(self, goal_id: str) -> _GoalAssessmentView: ...
+
+
+async def observe_hosted_goal_details(
+    owner: _HostedGoalReadOwner | None, invocation: ExecutionDeadline, goal_id: str,
+    *, progress: bool, max_batches: int, advances: int, model_calls: int,
+    project_work: Callable[[MethodWorkObservationV1], MethodWorkObservationV1] | None = None,
+) -> GoalObservationV1:
+    """Read acknowledged progress or a full Goal assessment from the same owner."""
+    if not progress:
+        assert owner is not None
+    try:
+        assert owner is not None
+        view = None if progress else await owner.query(goal_id)
+        core = owner.controller
+        if progress:
+            state = core.query(goal_id)
+            if len(core.history.batches) > max_batches:
+                raise ValueError("unexpected Goal batch count")
+        batches, unresolved = observe_hosted_goal_batches(
+            core, owner._work, progress=progress, project_work=project_work,
+        )
+        reason = invocation.reason
+        if progress:
+            validity = "unknown" if core.fenced or any(batch.errors for batch in batches) else "not_checked"
+            if reason in {"planning", "advancing"}:
+                reason = "advancing"
+        else:
+            assert view is not None
+            state = view.goal
+            validity = (
+                "unknown" if core.fenced or any(batch.recording is None for batch in batches)
+                else view.validity
+            )
+            unresolved = view.execution_unresolved or core.fenced
+        return GoalObservationV1(
+            "present", reason, state.id, state.status, state.revision, state.epoch,
+            core.history.sequence, validity, unresolved, advances, model_calls, batches,
+        )
+    except Exception:
+        return GoalObservationV1(
+            "unavailable", "goal_observation_unavailable", advances=advances, model_calls=model_calls,
+        )
 
 
 class _EventFactory(Protocol[EventT]):

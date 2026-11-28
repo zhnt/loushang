@@ -67,44 +67,17 @@ class CodingHostedGoalSessionV1(CodingHostedExecutionSessionV1):
             return GoalObservationV1("not_started", "not_started")
         if invocation.execution_id != execution_id:
             raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
-        usage = dict(advances=invocation.advances, model_calls=self._setup.allowance.total_calls)
+        advances, model_calls = invocation.advances, self._setup.allowance.total_calls
         if not invocation.initialized:
             return GoalObservationV1("initializing" if invocation.initializing else
                                      "unavailable" if invocation.initialization_failed else "not_started",
-                                     invocation.reason, **usage)
-        if not progress:
-            assert owner is not None
-        try:
-            assert owner is not None
-            view = None if progress else await owner.query(self._setup.goal_id)
-            core = owner.controller
-            if progress:
-                state = core.query(self._setup.goal_id)
-                if len(core.history.batches) > self._setup.config.max_advances:
-                    raise ValueError("unexpected Goal batch count")
-            batches, unresolved = self._observe_goal_batches(
-                core, owner._work, progress=progress,
-                project_work=_repository_observation if self._setup.repository is not None else None,
-            )
-            reason = invocation.reason
-            if progress:
-                validity = "unknown" if core.fenced or any(batch.errors for batch in batches) else "not_checked"
-                if reason in {"planning", "advancing"}:
-                    reason = "advancing"
-            else:
-                assert view is not None
-                state = view.goal
-                validity = (
-                    "unknown" if core.fenced or any(batch.recording is None for batch in batches)
-                    else view.validity
-                )
-                unresolved = view.execution_unresolved or core.fenced
-            result = GoalObservationV1(
-                "present", reason, state.id, state.status, state.revision, state.epoch,
-                core.history.sequence, validity, unresolved, batches=batches, **usage,
-            )
-        except Exception:
-            result = GoalObservationV1("unavailable", "goal_observation_unavailable", **usage)
+                                     invocation.reason, advances=advances, model_calls=model_calls)
+        result = await self._observe_goal_details(
+            owner, invocation, self._setup.goal_id,
+            progress=progress, max_batches=self._setup.config.max_advances,
+            project_work=_repository_observation if self._setup.repository is not None else None,
+            advances=advances, model_calls=model_calls,
+        )
         if not progress:
             self._require_open()
         return result
@@ -135,8 +108,7 @@ class CodingHostedGoalSessionV1(CodingHostedExecutionSessionV1):
 
     def _release_execution_resources(self) -> None:
         if self._invocation is not None:
-            self._invocation.task = None
-            self._invocation.owner = None
+            self._invocation.release_work()
         self._goal = None
 
 

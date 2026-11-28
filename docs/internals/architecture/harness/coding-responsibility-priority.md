@@ -2162,6 +2162,14 @@ Linux 定向回归 34 项通过，覆盖旧版和围栏启动、保留工具冲�
 
 Linux 上 Hosted Method 和冻结结算轨迹回归共 47 项通过。最终接线复验两项真实 Method 用例并通过三项既有架构检查。普通提示和 Hosted Goal 交叉回归另有 8 项通过。Ruff、定向 mypy、包级依赖及文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### Hosted Goal 限时执行、结算与观察
+
+现有 AppHost Session 执行组件接管普通和仓库 Goal 的业务任务、阶段时限、取消以及同一 Session 上的结算。AppHost 使用原 Work 投影提供完整查询与轻量进度，沿用各自的读写边界和异常结果。Goal 与 Method 的业务任务共用 Foundation 的结算等待，保留各自的取消状态。Coding 保有仓库核验和审阅、模型预算、产品脱敏、业务步骤选择和原入口。
+
+相对 `fa2f5eee2`，Coding 和 Hosted 各减少 84 行，分别为 64,036 和 8,050 行。Package 为 16,950 行。Harness 为 413,670 行，Hosting 为 14,577 行，其他生产 Python 增加 167 行至 164,005 行，其中 AppHost 增 160 行、Foundation 增 14 行、HarnessWork 减 7 行。系统增加 83 行至 656,288 行，包含共享生命周期、查询类型和产品接线。测试源码持平。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上普通和仓库 Goal、模型预算与轻量进度、Method 冻结结算轨迹共 104 项通过。最终源码的时限、取消、清理重试和现有架构检查共 10 项通过。Ruff、定向 mypy、包级依赖及文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
