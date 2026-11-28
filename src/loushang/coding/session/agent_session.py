@@ -75,6 +75,9 @@ from loushang.coding.lsp.commands import (
 from loushang.coding.lsp.runtime import CodingLspSessionAccess
 from loushang.coding.lsp.status import LspSessionStatus, disabled_lsp_session_status
 from loushang.coding.package.product_runtime import CodingProductWorkspaceWitnessV1
+from loushang.coding.package.product_worker_resume import (
+    _require_coding_worker_resume_settlement,
+)
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
 from loushang.coding.resources.runtime import (
     CodingPackageMaterializer as PackageMaterializer,
@@ -90,7 +93,6 @@ from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
 )
-from loushang.coding.resume.activation_attempt_v2 import CodingActivationAttemptV2
 from loushang.coding.resume.binding import coding_user_input_digest
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.approval import InteractiveApprovalResolver
@@ -132,7 +134,6 @@ from loushang.harness.resources.packages.product_contract import (
 )
 from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.types import ResourceBundle
-from loushang.harness.resume_effects import WORKER_RESUME_EFFECT_OWNER_ID
 from loushang.harness.runtime.registration import (
     RegistrationLease,
     RegistrationOwner,
@@ -1042,25 +1043,9 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         """Reconcile Worker startup through this Session's original C5 owner."""
 
         binding = self._coding_product_worker_ordinary_binding
-        settlement = None if binding is None else binding.resume_settlement
-        worker_owners = (
-            ()
-            if type(attempt) is not CodingActivationAttemptV2
-            else tuple(
-                owner
-                for owner in attempt.effect_owners
-                if owner.owner_id == WORKER_RESUME_EFFECT_OWNER_ID
-            )
+        _require_coding_worker_resume_settlement(
+            attempt, None if binding is None else binding.resume_settlement,
         )
-        if not worker_owners and settlement is None:
-            return
-        if (
-            type(attempt) is not CodingActivationAttemptV2
-            or len(worker_owners) != 1
-            or settlement is None
-        ):
-            raise CodingResumeRecoveryRequired("input.effect_owner_set_unsupported")
-        settlement.require_current(attempt)
 
     async def _preflight_worker_preparation(
         self, catalog_snapshot: object | None

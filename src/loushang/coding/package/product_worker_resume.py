@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from loushang.coding.resume.activation_attempt import CodingResumeRecoveryRequired
+from loushang.coding.resume.activation_attempt import (
+    CodingActivationAttemptV1,
+    CodingResumeRecoveryRequired,
+)
 from loushang.coding.resume.activation_attempt_v2 import (
     CodingActivationAttemptV2,
     CodingResumeEffectOwnerV1,
@@ -71,21 +74,23 @@ class CodingWorkerResumeSettlementBinding(_WorkerResumeSettlementMethods):
     def require_current(self, attempt: CodingActivationAttemptV2) -> None:
         """Require sealed exact membership and current live or cleanup proof."""
 
-        if type(attempt) is not CodingActivationAttemptV2:
-            raise CodingResumeRecoveryRequired("input.effect_owner_set_unsupported")
-        owners = {
-            owner.owner_id: owner
-            for owner in attempt.effect_owners
-            if owner.owner_id == WORKER_RESUME_EFFECT_OWNER_ID
-        }
-        owner = owners.get(WORKER_RESUME_EFFECT_OWNER_ID)
-        if owner is None or attempt.parent_context(owner) != self._context:
-            raise CodingResumeRecoveryRequired("input.effect_owner_set_unsupported")
-        self._require_current_settlement(
-            failure=lambda _code: CodingResumeRecoveryRequired(
-                "input.effect_settlement_unknown"
-            ),
-        )
+        _require_coding_worker_resume_settlement(attempt, self, require_unique=False)
+
+
+def _require_coding_worker_resume_settlement(
+    attempt: CodingActivationAttemptV1,
+    settlement: CodingWorkerResumeSettlementBinding | None,
+    *,
+    require_unique: bool = True,
+) -> None:
+    _WorkerResumeSettlementMethods._require_resume_obligation(
+        attempt.effect_owners if type(attempt) is CodingActivationAttemptV2 else (),
+        settlement,
+        parent=attempt.parent_context if type(attempt) is CodingActivationAttemptV2 else None,
+        require_unique=require_unique,
+        unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
+        failure=lambda _code: CodingResumeRecoveryRequired("input.effect_settlement_unknown"),
+    )
 
 
 def enroll_coding_worker_resume_parent(

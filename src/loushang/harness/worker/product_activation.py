@@ -27,6 +27,7 @@ from loushang.harness.resume_effects import (
 )
 from loushang.harness.resume_effects import (
     ResumeEffectParentContextV1,
+    _NativeOwnerT,
     resume_effect_membership_digest,
     resume_effect_scope_digest,
 )
@@ -3403,6 +3404,32 @@ class _WorkerResumeSettlementMethods:
             receipt=self._receipt,
             failure=failure,
         )
+
+    @staticmethod
+    def _require_resume_obligation(
+        owners: tuple[_NativeOwnerT, ...],
+        settlement: _WorkerResumeSettlementMethods | None,
+        *,
+        parent: Callable[[_NativeOwnerT], ResumeEffectParentContextV1] | None,
+        require_unique: bool,
+        unsupported: Callable[[], Exception],
+        failure: Callable[[str], Exception],
+    ) -> None:
+        """Prove the frozen Worker obligation before consulting its C5 owner."""
+        worker = tuple(
+            owner for owner in owners if owner.owner_id == WORKER_RESUME_EFFECT_OWNER_ID
+        )
+        if not worker and settlement is None:
+            return
+        if (
+            settlement is None
+            or parent is None
+            or not worker
+            or (require_unique and len(worker) != 1)
+            or parent(worker[-1]) != settlement._context
+        ):
+            raise unsupported()
+        settlement._require_current_settlement(failure=failure)
 
 
 def _json_clone(value: Mapping[str, object] | None) -> dict[str, object]:
