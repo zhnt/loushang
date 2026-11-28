@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import os
-import stat
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -50,9 +48,6 @@ from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
 )
 from loushang.harness.config.agent import CapabilityMountMode
-from loushang.harness.machine_resources.control_plane import (
-    prepare_private_directory_chain,
-)
 from loushang.harness.package_product._selected_plugin_revisions import (
     SelectedProductPreparationScope as SelectedProductPreparationScope,
 )
@@ -62,12 +57,11 @@ from loushang.harness.package_product._selected_plugin_revisions import (
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
-from loushang.harness.resources.packages._private_tree_windows import (
-    prepare_private_windows_directory_chain,
+from loushang.harness.resources.packages._private_directory import (
+    prepare_product_approval_state_root,
 )
 from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
 from loushang.harness.session.product_composition_assembly import (
-    ProductDataBaseSelection,
     ProductPluginCompositionAssembly,
     ProductPluginPlanSeed,
 )
@@ -88,35 +82,13 @@ def coding_session_plugin_state_relative_path(session_id: str) -> Path:
 def prepare_coding_product_approval_state_root(state_root: Path) -> Path:
     """Prepare the canonical native approval root on this host platform."""
 
-    if os.name == "nt":
-        return _prepare_windows_product_approval_state_root(state_root)
-    if os.name != "posix":
-        raise RuntimeError("Coding Product approval state needs a native owner")
-    root = prepare_private_directory_chain(state_root)
-    metadata = root.lstat()
-    if (
-        not stat.S_ISDIR(metadata.st_mode)
-        or metadata.st_uid != os.getuid()
-        or stat.S_IMODE(metadata.st_mode) & 0o077
-    ):
-        raise ValueError("Coding Product approval state is not private")
-    return root
-
-
-def _prepare_product_approval_state_root(state_root: Path) -> Path:
-    """Compatibility alias for existing internal callers and tests."""
-
-    return prepare_coding_product_approval_state_root(state_root)
-
-
-def _prepare_windows_product_approval_state_root(state_root: Path) -> Path:
-    if not isinstance(state_root, Path) or not state_root.is_absolute():
-        raise ValueError("Coding Product approval state root is invalid")
-    return prepare_private_windows_directory_chain(
-        state_root / "product-private",
-        max_missing=8,
-        label="Coding Product approval state",
+    return prepare_product_approval_state_root(
+        state_root, label="Coding Product approval state",
+        windows_leaf="product-private", max_windows_missing=8,
     )
+
+
+_prepare_product_approval_state_root = prepare_coding_product_approval_state_root
 
 
 @dataclass(slots=True)
@@ -312,11 +284,7 @@ def _prepare_fenced_capabilities(
                 make_tool_authority=_tool_owner_authority,
                 base_plugin_id="coding.base",
                 base=(
-                    ProductDataBaseSelection(
-                        plan=base_compilation.plan, manifest=base_compilation.selected_manifest,
-                        owner_bindings=base_compilation.owner_bindings,
-                        trust_classes=("host-equivalent-local",),
-                    )
+                    base_compilation._data_base_selection()
                     if base_compilation is not None else None
                 ),
                 base_resource_admissions=(

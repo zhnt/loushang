@@ -175,6 +175,11 @@ class CodingBaseProductCompilation:
             tool_options=tool_options,
         )
 
+    def _data_base_selection(self) -> ProductDataBaseSelection:
+        return ProductDataBaseSelection(
+            self.plan, self.selected_manifest, self.owner_bindings, ("host-equivalent-local",)
+        )
+
     def bind_workspace(
         self, workspace_binding: CapabilityBundleProviderBinding
     ) -> CodingBaseProductSessionAssembly:
@@ -273,12 +278,7 @@ def extend_coding_base_product_data_resources(
         raise ValueError("External data selections must be sorted and unique")
     plan, composition, owners = _EXTERNAL_DATA_RESOURCES.compile(
         external,
-        lambda: ProductDataBaseSelection(
-            plan=base.plan,
-            manifest=base.selected_manifest,
-            owner_bindings=base.owner_bindings,
-            trust_classes=("host-equivalent-local",),
-        ),
+        base._data_base_selection,
         evaluated_at=evaluated_at,
     )
     return replace(

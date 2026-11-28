@@ -7,6 +7,35 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Literal
 
+from loushang.harness.private_directory import create_private_directory_chain
+
+
+def prepare_product_approval_state_root(
+    state_root: Path, *, label: str, windows_leaf: str, max_windows_missing: int
+) -> Path:
+    """Prepare a native approval root while rejecting existing public leaves."""
+    if os.name == "nt":
+        if not isinstance(state_root, Path) or not state_root.is_absolute():
+            raise ValueError(f"{label} root is invalid")
+
+        from ._private_tree_windows import prepare_private_windows_directory_chain
+
+        return prepare_private_windows_directory_chain(
+            state_root / windows_leaf, max_missing=max_windows_missing, label=label
+        )
+    if os.name != "posix":
+        raise RuntimeError(f"{label} needs a native owner")
+
+    root = create_private_directory_chain(state_root)
+    metadata = root.lstat()
+    if (
+        not stat.S_ISDIR(metadata.st_mode)
+        or metadata.st_uid != os.getuid()
+        or stat.S_IMODE(metadata.st_mode) & 0o077
+    ):
+        raise ValueError(f"{label} is not private")
+    return root
+
 
 def prepare_private_directory(root: Path) -> None:
     root.mkdir(mode=0o700, parents=True, exist_ok=True)

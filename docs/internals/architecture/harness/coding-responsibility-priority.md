@@ -2296,6 +2296,14 @@ POSIX V2 的五条语义流、历史切换、准备、删除和无效果证明�
 
 Linux 上普通启动、权限降级、委派、Sandbox 和唯一 Workspace Provider 的 93 项检查通过，Hosted 及 AppHost 工作区的 11 项回归通过。32 组父提交对照覆盖本地、委派和有根或无根的 Hosted workspace，确认上限、Provider 身份、调用顺序及失败结果一致。Ruff、定向 mypy、包依赖及文档检查通过。原生 Windows、macOS 和宿主运行时路线待验证。
 
+### Product 批准目录和已选 Base 投影
+
+Harness Resources 统一准备普通启动、Resume 父引用重开和首输入使用的批准目录。POSIX 复用私有目录链创建并拒绝已存在的非私有叶节点。Windows 复用原有 ACL、句柄和发布重试，Coding 继续声明兼容子目录、容量及错误标签。外部数据扩展与能力插件组合还共用同一份 Base 证据投影，沿用原有产品信任类别。
+
+相对 `1b562883d`，Coding 减少 32 行至 63,350，其中 Package 维持 16,750 行。Harness 增加 29 行至 414,197。Hosting 和其他生产 Python 分别维持 14,577 和 164,146。系统净减 3 行至 656,270，测试净增 1 行，用于把现有冻结轨迹探针接到共用平台入口。距离 Coding 与 Package 的行数目标分别还有 43,350 与 14,750 行。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上批准目录、Resume 父引用、Capability 和 Base 启动回归通过 96 项，外部数据与跨运行时重开通过 45 项。6 组真实 POSIX 父提交对照包含重复打开、拒绝已有公开目录及其权限保持。Windows 的既有 ACL 和失败重试冻结轨迹一致。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
