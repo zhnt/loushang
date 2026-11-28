@@ -264,13 +264,12 @@ class AgentSessionRuntime(
         def current() -> None:
             self.embedded_resume_subject_digest()
 
-        epoch = selection.prepare_resume_epoch(
+        return selection.prepare_resume_epoch(
             workspace,
             require_current_admission=current,
             settings_manager=settings_manager,
+            recheck_caller_after_selection=True,
         )
-        current()
-        return epoch
 
     def embedded_resume_worker_effect_owner(
         self, workspace: Path

@@ -1722,6 +1722,7 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
         require_current_admission: Callable[[], None],
         settings_manager: _SettingsT | None = None,
         historical_origin: Path | None = None,
+        recheck_caller_after_selection: bool = False,
     ) -> str:
         """Select and recheck original storage before creating any Session lease."""
         label = self._application_label
@@ -1734,11 +1735,14 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
         ):
             raise TypeError(invalid_check)
 
-        def current() -> None:
+        def check_caller() -> None:
             invoke_current_admission(
                 require_current_admission,
                 invalid_return=f"{label} Resume owner check must return None",
             )
+
+        def current() -> None:
+            check_caller()
             self._require_open()
 
         with self._workspace_selection_scope():
@@ -1750,7 +1754,11 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
                 historical_origin=historical_origin,
             )
             current()
-            return self.resume_epoch_fingerprint(workspace)
+            fingerprint = self.resume_epoch_fingerprint(workspace)
+
+        if recheck_caller_after_selection:
+            check_caller()
+        return fingerprint
 
     @contextmanager
     def _hold_selected_worker_product(

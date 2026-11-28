@@ -90,7 +90,7 @@ from loushang.harness.session.model_selection import iter_available_model_detail
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace import workspace_tool_runtime_settings
 from loushang.harness.transcript._resume_continuation import (
-    lookup_detached_resume_input,
+    observe_detached_resume_input,
     update_detached_resume_selection,
 )
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
@@ -379,27 +379,15 @@ class CodingDeferredHostedSessionV1(
         active = self._active
         if active is not None:
             return await active.lookup_resume_input(query)
-        try:
-            observation = lookup_detached_resume_input(
-                self._source.history.selected_records,
-                current_session_id=self.identity.session_id,
-                input_id=query.input_id,
-                expected_digest=query.record_digest,
-                digest=coding_resume_input_record_digest,
-                project=project_coding_activation_attempt_path_v2,
-            )
-        except ValueError:
-            return CodingResumeInputLookupResultV1(query.input_id, None, "unknown")
-        if observation is not None:
-            return CodingResumeInputLookupResultV1(query.input_id, *observation)
-        retained = self._latest_input_query
-        if retained is not None and retained.input_id == query.input_id:
-            return CodingResumeInputLookupResultV1(
-                query.input_id,
-                None,
-                "unknown" if retained == query else "conflict",
-            )
-        return CodingResumeInputLookupResultV1(query.input_id, None, "unknown")
+        observation = observe_detached_resume_input(
+            lambda: self._source.history.selected_records,
+            query,
+            current_session_id=self.identity.session_id,
+            digest=coding_resume_input_record_digest,
+            project=project_coding_activation_attempt_path_v2,
+            retained=self._latest_input_query,
+        )
+        return CodingResumeInputLookupResultV1(query.input_id, *observation)
 
     async def activate(
         self,
@@ -446,8 +434,8 @@ class CodingDeferredHostedSessionV1(
                 require_current_admission=require_subject,
                 settings_manager=self._services.settings_manager,
                 historical_origin=self._hosted_workspace.legacy_plugin_origin if self._hosted_workspace is not None else None,
+                recheck_caller_after_selection=True,
             )
-            require_subject()
             effects = prepare_first_input_effects(
                 plan,
                 no_tools=self._no_tools,

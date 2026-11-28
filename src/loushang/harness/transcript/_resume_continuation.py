@@ -225,6 +225,39 @@ def lookup_detached_resume_input(
     return _ResumeInputObservation(selected.record_id, "committed")
 
 
+class _ResumeInputQuery(Protocol):
+    @property
+    def input_id(self) -> str: ...
+
+    @property
+    def record_digest(self) -> str: ...
+
+
+def observe_detached_resume_input(
+    read_records: Callable[[], Sequence[AgentTranscriptRecord]],
+    query: _ResumeInputQuery,
+    *,
+    current_session_id: str,
+    digest: Callable[[AgentTranscriptRecord], str],
+    project: _ResumeProjector[_ResumeIntentRead],
+    retained: _ResumeInputQuery | None,
+) -> _ResumeInputObservation:
+    """Report selected history first, then reconcile an unproven input identity."""
+    unknown = _ResumeInputObservation(None, "unknown")
+    try:
+        observed = lookup_detached_resume_input(
+            read_records(), current_session_id=current_session_id, input_id=query.input_id,
+            expected_digest=query.record_digest, digest=digest, project=project,
+        )
+    except ValueError:
+        return unknown
+    if observed is not None:
+        return observed
+    if retained is not None and retained.input_id == query.input_id:
+        return _ResumeInputObservation(None, "unknown" if retained == query else "conflict")
+    return unknown
+
+
 async def update_detached_resume_selection(
     value: ModelSelection | str,
     *,
