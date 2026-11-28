@@ -23,6 +23,7 @@ from loushang.harnesswork.goal import (
     WorkCandidate,
 )
 from loushang.harnesswork.goal.records import canonical, plain
+from loushang.harnesswork.integrations.planning import read_planning_transcript
 from loushang.harnesswork.integrations.session import (
     PreparedSessionWorkTurn,
     SessionTurnExecutor,
@@ -42,7 +43,6 @@ from loushang.method.runtime import (
 from loushang.method.types import MethodDescriptor
 
 from ._goal_calculator import put, read
-from ._goal_planning_history import PlanningHistory
 from ._goal_planning_shared import BatchPlanningPolicy
 from ._goal_planning_work import PlanningToolPolicy, publish_report
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
@@ -351,31 +351,25 @@ class RepositoryProfile:
     def inspect(
         self,
         workspace,
-        data_root,
-        session_id,
-        goal_id,
-        header,
+        directory,
         history,
+        basis: GoalBasis,
+        facts: GoalFacts,
         log,
-        runs,
-        unresolved,
         blobs,
     ):
-        if header.policy_id != self.policy_id or workspace.resolve() != self.task.root:
+        if basis.header.policy_id != self.policy_id or workspace.resolve() != self.task.root:
             raise GoalError("repository cold read identity mismatch")
-        state = history.goal(goal_id)
+        session_id = basis.header.session_id
+        state = basis.goal
         try:
-            manager = (
-                PlanningHistory(data_root.resolve() / "sessions", session_id, blobs)
-                if any(b.source.get("phase") == "planning" for b in history.batches)
-                else None
-            )
+            manager = read_planning_transcript(history, directory, session_id, blobs)
         except (ValueError, OSError, KeyError) as error:
             return CodingGoalView(
                 state,
                 "unknown",
                 "planning_history_unavailable",
-                unresolved,
+                facts.unresolved,
                 {"status": "unknown", "reason": str(error)},
             )
         policy = self.policy(
@@ -390,10 +384,6 @@ class RepositoryProfile:
             tool_policy=None,
             history=lambda: history,
         )
-        basis, facts = (
-            GoalBasis(header, state, history.sequence),
-            GoalFacts(history.batches, runs, unresolved=unresolved),
-        )
         reader = None
         if manager is not None:
             reader = TranscriptSourceReader(
@@ -405,7 +395,7 @@ class RepositoryProfile:
         try:
             assessment = policy.assess_now(basis, facts)
             return replace(
-                _view(state, assessment, unresolved=unresolved),
+                _view(state, assessment, unresolved=facts.unresolved),
                 planning=policy.trace(basis, facts),
             )
         finally:

@@ -29,9 +29,6 @@ from loushang.coding.adapters._goal_work_sources import (
     GoalWorkSourceView as GoalWorkSourceView,
 )
 from loushang.coding.adapters._goal_work_sources import (
-    _goal_work_facts,
-)
-from loushang.coding.adapters._goal_work_sources import (
     read_goal_work_sources as read_goal_work_sources,
 )
 from loushang.coding.adapters._verification_work import (
@@ -42,10 +39,13 @@ from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.artifacts import SessionBlobStore, resolve_session_blob_data_root
 from loushang.harness.policy import PolicyEvaluatorChain
 from loushang.harness.transcript.source_reader import TranscriptSourceReader
-from loushang.harnesswork import JsonlEventLogBackend
 from loushang.harnesswork.goal import GoalError, GoalHeader, GoalState
 from loushang.harnesswork.goal.contracts import GoalBasis, GoalFacts
 from loushang.harnesswork.goal.records import plain, replay
+from loushang.harnesswork.integrations.goal_store import (
+    _open_cold_goal_records,
+    _read_goal_work_log,
+)
 from loushang.harnesswork.integrations.session import SessionWorkRuntime
 from loushang.harnesswork.integrations.session_goal import (
     SessionGoalPrompt,
@@ -602,9 +602,7 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
     )
     directory = data_root.resolve() / "sessions" if session_directory is None else session_directory
     store = GoalJournal(directory, header, read_only=True)
-    try:
-        store.open()
-        actual, records = store.load()
+    with _open_cold_goal_records(store) as (actual, records):
         history = replay(actual, records)
         state = history.goal(goal_id)
         from ._goal_proposal import LIMITS
@@ -620,25 +618,13 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
             or state.limit != LIMITS["work_intents"]
         ):
             return CodingGoalView(state, "not_checked", "unsupported_planning_limits")
-        path = goal_journal_path(
-            directory, session_id
-        ).with_suffix(".work.jsonl")
-        log = JsonlEventLogBackend(path)
-        runs, unresolved = _goal_work_facts(history, log.query(), session_id)
+        work_path = goal_journal_path(directory, session_id).with_suffix(".work.jsonl")
+        log, _, runs, unresolved = _read_goal_work_log(work_path, history, session_id)
         blobs = SessionBlobStore(data_root.resolve(), session_id, read_only=True)
+        basis = GoalBasis(actual, state, history.sequence)
+        facts = GoalFacts(history.batches, runs, unresolved=unresolved)
         if profile is not None:
-            return profile.inspect(
-                workspace,
-                data_root,
-                session_id,
-                goal_id,
-                actual,
-                history,
-                log,
-                runs,
-                unresolved,
-                blobs,
-            )
+            return profile.inspect(workspace, directory, history, basis, facts, log, blobs)
         policy = CalculatorPolicy(
             workspace=workspace.resolve(),
             session=SimpleNamespace(pending_message_count=0),
@@ -647,22 +633,18 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
             prepared={},
             policy_id=actual.policy_id,
         )
-        assessment = policy.assess_now(
-            GoalBasis(actual, state, history.sequence),
-            GoalFacts(history.batches, runs, unresolved=unresolved),
-        )
+        assessment = policy.assess_now(basis, facts)
         view = _view(state, assessment, unresolved=unresolved)
         if actual.policy_id != PLANNING_POLICY_ID:
             return view
         try:
-            from ._goal_planning import ModelPlanningPolicy
-            from ._goal_planning_history import PlanningHistory
-
-            manager = (
-                PlanningHistory(directory, session_id, blobs)
-                if any(b.source.get("phase") == "planning" for b in history.batches)
-                else None
+            from loushang.harnesswork.integrations.planning import (
+                read_planning_transcript,
             )
+
+            from ._goal_planning import ModelPlanningPolicy
+
+            manager = read_planning_transcript(history, directory, session_id, blobs)
             reader = ModelPlanningPolicy(
                 workspace=workspace.resolve(),
                 session=SimpleNamespace(session_id=session_id, session_manager=manager),
@@ -673,12 +655,7 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
                 tool_policy=None,
                 history=lambda: history,
             )
-            trace = reader.trace(
-                GoalBasis(actual, state, history.sequence),
-                GoalFacts(history.batches, runs, unresolved=unresolved),
-            )
+            trace = reader.trace(basis, facts)
         except (ValueError, OSError, KeyError) as error:
             trace = {"status": "unknown", "reason": str(error)}
         return replace(view, planning=trace)
-    finally:
-        store.close()

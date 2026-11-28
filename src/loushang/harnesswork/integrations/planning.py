@@ -2,13 +2,22 @@
 from __future__ import annotations
 
 from hashlib import sha256
+from pathlib import Path
+from typing import Any, cast
 from uuid import uuid4
 
-from loushang.harness.artifacts import SessionBlobRef
+from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
 from loushang.harness.session.response_proof import ResponseBoundary
+from loushang.harness.transcript.jsonl_file import (
+    AgentTranscriptFileLayout,
+    create_agent_transcript_repository,
+    load_agent_transcript_file,
+)
+from loushang.harness.transcript.model_input import rebuild_model_input
+from loushang.harness.transcript.model_input_blobs import SessionModelInputBlobCodec
 from loushang.harnesswork.goal.batch_planning import BatchPlanningPolicy
 from loushang.harnesswork.goal.contracts import WorkCandidate
-from loushang.harnesswork.goal.records import canonical
+from loushang.harnesswork.goal.records import GoalError, GoalHistory, canonical
 from loushang.harnesswork.integrations.session import (
     SessionTurnExecutor,
     SessionWorkTurn,
@@ -17,6 +26,46 @@ from loushang.harnesswork.integrations.session import (
 from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.harnesswork.types import WorkRunSpec, WorkStepSpec
+
+
+class _PlanningTranscript:
+    """Reopen original replies and model inputs without starting a Session."""
+
+    def __init__(self, directory: Path, session_id: str, blobs: SessionBlobStore):
+        layout = AgentTranscriptFileLayout(directory)
+        paths = [
+            path
+            for path in layout.scan_paths(layout.namespace)
+            if layout.key_for_path(layout.namespace, path).conversation_id == session_id
+        ]
+        if len(paths) != 1:
+            raise GoalError("planning Transcript missing or ambiguous")
+        self.session_file = paths[0]
+        header, records = load_agent_transcript_file(self.session_file, read_only=True)
+        if header.conversation_id != session_id:
+            raise GoalError("planning Transcript identity changed")
+        self.header = header
+        self.repository = create_agent_transcript_repository(header=header, records=records)
+        if self.repository.diagnostics:
+            raise GoalError("planning Transcript graph incomplete")
+        self.codec = SessionModelInputBlobCodec(blobs)
+
+    def get_branch(self, leaf):
+        return self.repository.records_to(leaf)
+
+    def rebuild_model_input(self, snapshot_id):
+        return rebuild_model_input(
+            cast(Any, self.repository), snapshot_id, binary_codec=self.codec
+        )
+
+
+def read_planning_transcript(
+    history: GoalHistory, directory: Path, session_id: str, blobs: SessionBlobStore,
+) -> _PlanningTranscript | None:
+    """Open a detached planning Transcript only if original planning Work used it."""
+    if any(batch.source.get("phase") == "planning" for batch in history.batches):
+        return _PlanningTranscript(directory, session_id, blobs)
+    return None
 
 
 class PlanningWork:

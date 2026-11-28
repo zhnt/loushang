@@ -142,7 +142,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [adapters/_goal_driver.py](../../../../src/loushang/coding/adapters/_goal_driver.py) | C12 | 278 | M | C12 Goal/Work/证据适配 | 4a17c03e9382 | 278 | 4a17c03e9382 |
 | [adapters/_goal_execution_context.py](../../../../src/loushang/coding/adapters/_goal_execution_context.py) | C12 | 179 | M | A81：原 Session history bridge；Code 纯选择/codec/证据 | 08589251e563 | 137 | 53775e67498c |
 | [adapters/_goal_planning.py](../../../../src/loushang/coding/adapters/_goal_planning.py) | C12 | 259 | M | C12 Goal/Work/证据适配 | 76673cb27a92 | 259 | 76673cb27a92 |
-| [adapters/_goal_planning_history.py](../../../../src/loushang/coding/adapters/_goal_planning_history.py) | C12 | 44 | M | C12 Goal/Work/证据适配 | 822452a59e18 | 44 | 822452a59e18 |
+| `adapters/_goal_planning_history.py` | C12 | 44 | M | 冷读规划 Transcript 已由 [HarnessWork Planning](../../../../src/loushang/harnesswork/integrations/planning.py) 承接 | 822452a59e18 | 44 | 822452a59e18 |
 | [adapters/_goal_planning_limits.py](../../../../src/loushang/coding/adapters/_goal_planning_limits.py) | C12 | 99 | M | C12 Goal/Work/证据适配 | 6361118f9e51 | 99 | 6361118f9e51 |
 | [adapters/_goal_planning_response.py](../../../../src/loushang/coding/adapters/_goal_planning_response.py) | C12 | 45 | M | C12 Goal/Work/证据适配 | 7cdacc26a57b | 45 | 7cdacc26a57b |
 | [adapters/_goal_planning_shared.py](../../../../src/loushang/coding/adapters/_goal_planning_shared.py) | C12 | 162 | M | C12 Goal/Work/证据适配 | ef707defac27 | 162 | ef707defac27 |

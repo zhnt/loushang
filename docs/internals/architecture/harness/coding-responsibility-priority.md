@@ -2206,6 +2206,14 @@ Catalog 检查前的注册表填充与常规 Agent 构造共用 Harness Session 
 
 启动、Transcript 所有权、Hosted 和 Resume 回归 147 项通过。最终注册表实现复验 22 项，独立的 35 项启动保管与架构检查通过。最终源码的对象检查确认独占工厂各自保管待交付 Writer，只读临时工厂仍没有独占 Writer 绑定或索引写权限。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### Goal 冷读的日志与规划 Transcript
+
+业务状态查询与原始来源查询共用 HarnessWork 的 Goal 日志打开、读取及关闭范围，并通过同一入口读取 Work 事件和校验原 run、回执及取消关联。来源查询关闭失败时仍交付原日志 owner 和读取异常，供调用方按原契约重试。仓库和 Calculator 规划冷读共用 HarnessWork Planning 的原始 Transcript 查找、只读图加载及 Model Input 重建。仓库从本次 Goal 日志选定的 Session 目录读取规划记录。Coding 保留支持的政策与上限、仓库验收、错误投影及调用方的只读权限。
+
+相对 `9dbda0823`，Coding 减少 77 行至 63,911，Package 为 16,934 行。Harness 和 Hosting 分别为 413,736 和 14,577 行。其他生产 Python 增加 71 行至 164,076，全部位于 HarnessWork。系统生产 Python 净减 6 行至 656,300。测试源码持平。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 冷读、历史证据和错误交接回归中，52 项通过，委托重放发现冷读对象缺少父 Session 核验所需的 Transcript header。恢复原字段后，委托重放、原审阅回执和 Calculator 冷读复验 5 项通过、1 项按选择器排除。依赖边界和无环检查 3 项通过，Ruff、定向 mypy、包级依赖和文档检查通过。变更计划选中的 `check-ai` 通过 943 项。原生 Windows、macOS 和宿主运行时专项待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
