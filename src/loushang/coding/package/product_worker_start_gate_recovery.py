@@ -8,9 +8,7 @@ changes attempt state or grants payload-deletion authority.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, cast
 
-from loushang.harness.package_product._linux_worker_history import HistoryProofBindings
 from loushang.harness.package_product._linux_worker_recovery import (
     PosixWorkerGatedRecovery,
 )
@@ -22,12 +20,16 @@ from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history._retention import GroupStatus as GatedGroupStatus
 from loushang.harness.worker.history._start_gate import (
     GatedRecoveryReviewMethods,
     OrphanGatedRecoveryReviewMethods,
 )
 from loushang.harness.worker.journal import WorkerAttemptRecordV1
 
+from .product_worker_history_retention import (
+    _history_proof_bindings as _history_bindings,
+)
 from .product_worker_native_release import (
     CodingWorkerNativeReleaseError as CodingWorkerNativeReleaseError,
 )
@@ -37,11 +39,6 @@ from .product_worker_payload import (
 )
 from .product_worker_receipt import CodingWorkerReceiptRecordV1
 from .product_worker_start_gate_journal import CodingWorkerStartGateRecordV1
-
-GatedGroupStatus = Literal[
-    "unobserved", "absent", "present", "prior_boot_absent", "context_stale", "unknown"
-]
-
 
 _ABANDONED_FAILURE_CODE = "coding_worker_host_lost"
 
@@ -109,12 +106,6 @@ __all__ = [
     "review_coding_product_worker_orphan_runtime",
     "settle_coding_product_worker_gated_attempt",
 ]
-
-
-def _history_bindings() -> HistoryProofBindings[object]:
-    from .product_worker_history_retention import _history_proof_bindings
-
-    return cast(HistoryProofBindings[object], _history_proof_bindings())
 
 
 _GATED_RECOVERY: PosixWorkerGatedRecovery[

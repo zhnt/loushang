@@ -224,12 +224,12 @@ class CleanupEvidenceAuthority(Generic[HistoryT]):
             return False
         try:
             with self._product.pinned_state_root_gc_read() as root_fd:
-                if self._bindings.history.payload()._stage_exists(root_fd, attempt_id):
+                if self._bindings.history.payload._stage_exists(root_fd, attempt_id):
                     return False
-                completed = self._bindings.history.payload().complete.read(
+                completed = self._bindings.history.payload.complete.read(
                     root_fd, attempt_id
                 )
-        except (self._bindings.history.payload().error_type, OSError, ValueError):
+        except (self._bindings.history.payload.error_type, OSError, ValueError):
             return False
         return bool(
             completed is not None
@@ -283,7 +283,7 @@ class CleanupEvidenceAuthority(Generic[HistoryT]):
         current_boot_identity: str | None,
     ) -> bool:
         if (
-            type(witness) is not self._bindings.history.review()
+            type(witness) is not self._bindings.history.review
             or type(receipt_fingerprint) is not str
             or type(attempt_id) is not str
             or (type(owner_generation) is not int)
@@ -466,7 +466,7 @@ class RegisteredCleanupEvidenceAuthority(UnderGuardCleanupEvidenceAuthority[Hist
         review = self._registered_review
         c5 = review.activation_attempt
         if (
-            type(witness) is not self._bindings.history.review()
+            type(witness) is not self._bindings.history.review
             or c5 is None
             or (not review.payload_repair_candidate)
             or (attempt_id != review.attempt_id)
@@ -616,7 +616,7 @@ def review_registered_orphan(
             )
         )
         with product.pinned_state_root_gc_read() as root_fd:
-            bindings.history.payload()._require_private_visible_root(
+            bindings.history.payload._require_private_visible_root(
                 product.state_root, root_fd
             )
             state_names = tuple(os.listdir(root_fd))
@@ -634,8 +634,8 @@ def review_registered_orphan(
             plan = (
                 prior_repair.plan
                 if prior_repair is not None
-                else bindings.history.payload()._verify_debt(root_fd, attempt_id)
-                if bindings.history.payload()._stage_exists(root_fd, attempt_id)
+                else bindings.history.payload._verify_debt(root_fd, attempt_id)
+                if bindings.history.payload._stage_exists(root_fd, attempt_id)
                 else None
             )
         fence = product.epoch_runtime.cutover_result.fence
@@ -756,7 +756,7 @@ def read_registered_intent(
     with product.gc_gate.guard():
         product.assert_root_gc_authority_current()
         with product.pinned_state_root_gc_read() as root_fd:
-            bindings.history.payload()._require_private_visible_root(
+            bindings.history.payload._require_private_visible_root(
                 product.state_root, root_fd
             )
             return bindings.history.registered.read(root_fd, attempt_id)
@@ -809,7 +809,7 @@ def repair_registered_payload(
         with product.gc_gate.guard(require_write=True):
             _require_same_registered_evidence(bindings, product, expected_review)
             with product.pinned_state_root_gc_read() as root_fd:
-                bindings.history.payload()._require_private_visible_root(
+                bindings.history.payload._require_private_visible_root(
                     product.state_root, root_fd
                 )
                 if any(
@@ -827,7 +827,7 @@ def repair_registered_payload(
                     raise journal.error_type(
                         f"{bindings.history.product_id}_worker_registered_payload_repair_stale"
                     )
-                if not bindings.history.payload()._stage_exists(
+                if not bindings.history.payload._stage_exists(
                     root_fd, intent.attempt_id
                 ):
                     if prior is None:
@@ -838,7 +838,7 @@ def repair_registered_payload(
                     return intent
                 if (
                     prior is None
-                    and bindings.history.payload()._verify_debt(
+                    and bindings.history.payload._verify_debt(
                         root_fd, intent.attempt_id
                     )
                     != intent.plan
@@ -849,22 +849,22 @@ def repair_registered_payload(
                 stage_name = f"worker-payload-{intent.attempt_id}"
                 stage_fd = os.open(stage_name, _DIR_FLAGS, dir_fd=root_fd)
                 try:
-                    bindings.history.payload()._verify_complete_repair_remainder(
+                    bindings.history.payload._verify_complete_repair_remainder(
                         root_fd, stage_fd, stage_name, intent.plan
                     )
                     journal.publish(root_fd, intent.attempt_id, intent)
                     _require_same_registered_evidence(
                         bindings, product, expected_review
                     )
-                    bindings.history.payload()._verify_complete_repair_remainder(
+                    bindings.history.payload._verify_complete_repair_remainder(
                         root_fd, stage_fd, stage_name, intent.plan
                     )
                     if prior is None:
-                        bindings.history.payload()._remove_verified_stage(
+                        bindings.history.payload._remove_verified_stage(
                             root_fd, stage_fd, stage_name, intent.plan
                         )
                     else:
-                        bindings.history.payload()._remove_partial_stage(
+                        bindings.history.payload._remove_partial_stage(
                             root_fd, stage_fd, stage_name, intent.plan.entrypoint
                         )
                 finally:
@@ -950,7 +950,7 @@ def _require_registered_witness(
             f"{bindings.history.product_id}_worker_registered_c5_backup_unverified"
         )
     with product.pinned_state_root_gc_read() as root_fd:
-        if bindings.history.payload()._stage_exists(
+        if bindings.history.payload._stage_exists(
             root_fd, review.attempt_id
         ) or bindings.history.registered.read(
             root_fd, review.attempt_id
@@ -1020,7 +1020,7 @@ def _reopen_settled_registered_c5(
             names = tuple(os.listdir(root_fd))
             if (
                 intent is None
-                or bindings.history.payload()._stage_exists(
+                or bindings.history.payload._stage_exists(
                     root_fd, review.attempt_id
                 )
                 or (
@@ -1196,11 +1196,11 @@ def _settle_crash_c5_under_guard(
             f"{bindings.history.product_id}_worker_crash_c5_receipt_changed"
         )
     with product.pinned_state_root_gc_read() as root_fd:
-        if bindings.history.payload()._stage_exists(root_fd, attempt_id):
+        if bindings.history.payload._stage_exists(root_fd, attempt_id):
             raise bindings.crash_c5_error(
                 f"{bindings.history.product_id}_worker_crash_c5_payload_live"
             )
-        completed = bindings.history.payload().complete.read(root_fd, attempt_id)
+        completed = bindings.history.payload.complete.read(root_fd, attempt_id)
     if (
         completed is None
         or completed[0].receipt_fingerprint != record.receipt.fingerprint

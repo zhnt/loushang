@@ -107,38 +107,39 @@ class GatedReview(Protocol):
 
 
 ReviewT = TypeVar("ReviewT")
+_ReviewCo = TypeVar("_ReviewCo", covariant=True)
 
 
 @dataclass(frozen=True, slots=True)
-class HistoryProofBindings(Generic[ReviewT]):
+class HistoryProofBindings(Generic[_ReviewCo]):
     product_id: str
     product_label: str
     gates: Callable[[PosixLocalWheelProductSessionOwner], StartGateHistory]
     supervisor: Callable[[PosixLocalWheelProductSessionOwner], RootedSupervisorJournal]
     receipts: Callable[[PosixLocalWheelProductSessionOwner], ReceiptHistory]
-    opt_in_type: Callable[[], Callable[..., OptInJournal]]
+    opt_in_type: Callable[..., OptInJournal]
     admitted_opt_in: Callable[[PosixLocalWheelProductSessionOwner], CurrentOptIn]
-    activation_type: Callable[[], Callable[..., SegmentedActivationJournal]]
+    activation_type: Callable[..., SegmentedActivationJournal]
     snapshots: SnapshotHistory
     checkpoints: Callable[[], CheckpointCommands]
     registered: RepairJournal
-    payload: Callable[[], PayloadStorage]
+    payload: PayloadStorage
     native_custody: _LinuxWorkerNativeReleaseCustody
-    native_error: Callable[[], type[Exception]]
-    gated_error: Callable[[], type[Exception]]
-    gated_review: Callable[[], Callable[..., GatedReview]]
-    review: Callable[[], Callable[..., ReviewT]]
-    reference: Callable[[], Callable[..., AttemptReference]]
+    native_error: type[Exception]
+    gated_error: type[Exception]
+    gated_review: Callable[..., GatedReview]
+    review: Callable[..., _ReviewCo]
+    reference: Callable[..., AttemptReference]
     backup_attestation: Callable[..., BackupObservation]
 
     def open_opt_in_journal(self, product: PosixLocalWheelProductSessionOwner) -> OptInJournal:
-        return bind_posix_product_worker_opt_in_journal(self.opt_in_type(), product)
+        return bind_posix_product_worker_opt_in_journal(self.opt_in_type, product)
 
     def open_activation_journal(
         self, product: PosixLocalWheelProductSessionOwner, *, store_id: str
     ) -> SegmentedActivationJournal:
         return bind_posix_product_worker_activation_journal(
-            self.activation_type(), product, store_id=store_id
+            self.activation_type, product, store_id=store_id
         )
 
     def require_stream_access(
@@ -246,14 +247,14 @@ def review_gated_offline(
         and attempt is not None
         and gate.worker_identity_fingerprint != attempt.identity_fingerprint
     ):
-        raise bindings.gated_error()(
+        raise bindings.gated_error(
             f"{bindings.product_id}_worker_start_gate_supervisor_mismatch"
         )
     native_current = False
     if gate is not None:
         try:
             closure = bindings.native_custody.open_reader(product).current_closure()
-        except bindings.native_error():
+        except bindings.native_error:
             pass
         else:
             native_current = (
@@ -264,7 +265,7 @@ def review_gated_offline(
     if gate is not None and gate.identity is not None:
         observed: GroupStatus = worker_native_group_status_after_restart(gate.identity)
         group_status = observed
-    return bindings.gated_review()(
+    return bindings.gated_review(
         attempt_id=attempt_id,
         gate_record=gate,
         attempt_record=attempt,
@@ -342,7 +343,7 @@ def review_history_under_guard(
         fingerprint == receipt.receipt.fingerprint
         for fingerprint, _ in global_unverified_opt_in
     )
-    activation_journal = bindings.activation_type()(
+    activation_journal = bindings.activation_type(
         product.state_root / "worker-activation-state.jsonl"
     )
     activation_initialized, activation_state = (
@@ -550,7 +551,7 @@ def review_history_under_guard(
         gate,
         receipt,
         product_id=bindings.product_id,
-        reference_type=bindings.reference(),
+        reference_type=bindings.reference,
     )
     history_stream_snapshots = _capture_history_snapshots(bindings, product)
     receipt_history_revision = (
@@ -597,7 +598,7 @@ def review_history_under_guard(
         snapshot.total_revision == expected_stream_revisions[snapshot.stem]
         for snapshot in history_stream_snapshots
     )
-    return bindings.review()(
+    return bindings.review(
         attempt_id=attempt_id,
         gate_record=gate,
         attempt_record=gated.attempt_record,
@@ -786,7 +787,7 @@ def require_settled_history(
             for record in receipts
         ):
             raise ValueError("Linux Worker GC opt-in history is incomplete")
-        activation_journal = bindings.activation_type()(
+        activation_journal = bindings.activation_type(
             product.state_root / "worker-activation-state.jsonl"
         )
         activation = activation_journal.load_read_only()
@@ -815,18 +816,18 @@ def require_settled_history(
             if repair is None:
                 continue
             attempt_id = repair.group("attempt")
-            if bindings.payload()._stage_exists(root_fd, attempt_id):
+            if bindings.payload._stage_exists(root_fd, attempt_id):
                 raise ValueError("Linux Worker GC payload repair is incomplete")
             record = attempt_by_id.get(attempt_id)
             kind = repair.group("kind")
             if kind == "empty":
                 valid = (
-                    bindings.payload().empty.read(root_fd, attempt_id) is not None
+                    bindings.payload.empty.read(root_fd, attempt_id) is not None
                     and record is None
                 )
             elif kind == "unmarked":
                 valid = (
-                    bindings.payload().unmarked.read(root_fd, attempt_id) is not None
+                    bindings.payload.unmarked.read(root_fd, attempt_id) is not None
                     and record is None
                 )
             elif kind == "registered":
@@ -847,7 +848,7 @@ def require_settled_history(
                     )
                 )
             else:
-                complete = bindings.payload().complete.read(root_fd, attempt_id)
+                complete = bindings.payload.complete.read(root_fd, attempt_id)
                 valid = (
                     complete is not None
                     and record is not None

@@ -24,6 +24,9 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
     compatibility_record,
 )
 from loushang.harness.worker.history._retention import (
+    GroupStatus as GatedGroupStatus,
+)
+from loushang.harness.worker.history._retention import (
     RetentionReviewMethods,
 )
 from loushang.harness.worker.journal import (
@@ -47,7 +50,6 @@ from .product_worker_start_gate_journal import (
     CodingWorkerStartGateJournal,
     CodingWorkerStartGateRecordV1,
 )
-from .product_worker_start_gate_recovery import GatedGroupStatus
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,14 +105,19 @@ def _history_proof_bindings() -> HistoryProofBindings[
     CodingWorkerHistoryRetentionReviewV1
 ]:
     """Bind actual existing owners and pure Product data without reading history."""
-    from . import product_worker_payload, product_worker_start_gate_recovery
     from .product_worker_history_checkpoint import _checkpoint_commands
     from .product_worker_history_stream_snapshot import _SNAPSHOT_HISTORY
     from .product_worker_installed_native import _PRODUCT_NATIVE_RELEASE
+    from .product_worker_native_release import CodingWorkerNativeReleaseError
+    from .product_worker_payload import _STORAGE
     from .product_worker_receipt import CodingWorkerProductReceiptOwner
     from .product_worker_registered_payload_repair import (
         CodingWorkerRegisteredPayloadRepairError,
         CodingWorkerRegisteredPayloadRepairIntentV1,
+    )
+    from .product_worker_start_gate_recovery import (
+        CodingWorkerGatedRecoveryError,
+        CodingWorkerGatedRecoveryReviewV1,
     )
 
     product_id = "coding"
@@ -120,22 +127,22 @@ def _history_proof_bindings() -> HistoryProofBindings[
         gates=CodingWorkerStartGateJournal,
         supervisor=open_coding_product_worker_supervisor_journal,
         receipts=CodingWorkerProductReceiptOwner._history_for_product,
-        opt_in_type=lambda: CodingWorkerOptInJournal,
+        opt_in_type=CodingWorkerOptInJournal,
         admitted_opt_in=CodingWorkerProductOptInOwner,
-        activation_type=lambda: CodingProductWorkerActivationStateJournal,
+        activation_type=CodingProductWorkerActivationStateJournal,
         snapshots=_SNAPSHOT_HISTORY,
         checkpoints=_checkpoint_commands,
-        registered=product_worker_payload._STORAGE.registered(
+        registered=_STORAGE.registered(
             CodingWorkerRegisteredPayloadRepairIntentV1,
             product_id=product_id,
             error_type=CodingWorkerRegisteredPayloadRepairError,
         ),
-        payload=lambda: product_worker_payload._STORAGE,
+        payload=_STORAGE,
         native_custody=_PRODUCT_NATIVE_RELEASE,
-        native_error=lambda: product_worker_start_gate_recovery.CodingWorkerNativeReleaseError,
-        gated_error=lambda: product_worker_start_gate_recovery.CodingWorkerGatedRecoveryError,
-        gated_review=lambda: product_worker_start_gate_recovery.CodingWorkerGatedRecoveryReviewV1,
-        review=lambda: CodingWorkerHistoryRetentionReviewV1,
-        reference=lambda: CodingWorkerAttemptReferenceV1,
+        native_error=CodingWorkerNativeReleaseError,
+        gated_error=CodingWorkerGatedRecoveryError,
+        gated_review=CodingWorkerGatedRecoveryReviewV1,
+        review=CodingWorkerHistoryRetentionReviewV1,
+        reference=CodingWorkerAttemptReferenceV1,
         backup_attestation=observe_coding_worker_backup_references_under_gc_guard,
     )
