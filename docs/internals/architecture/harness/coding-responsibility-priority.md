@@ -2926,6 +2926,14 @@ Linux 受管回归通过 6 项，覆盖内置 Base 墓碑、本地迁移保留�
 
 Linux 定向回归通过 25 项，覆盖设置捕获、旧工作区只读分类、普通 Session 拒绝旧配置、首次切换与重放、切换前拒绝写入。4 项 Windows 原生测试按现有平台条件跳过。Ruff、定向 mypy 和文档检查通过。
 
+### 启动装配的插件实例引用
+
+旧版 Base、Capability 和 Catalog 统一由 Harness 的实例记录生成初始 scope 引用。Catalog 直接用最终引用构造 preflight context。已有选择沿用原实例世代，Configuration、来源信任和批准仍由已有入口决定。同一 Catalog 计划的实例推导由两次收敛为一次。
+
+相对 `b281dd1f1`，Coding 和 Composition 各减 7 行，分别为 61,482 和 7,303。Package 为 16,479。Harness 减 12 行至 415,361，Hosting 14,577 行和其他生产 Python 165,134 行持平，系统净减 19 行至 656,554。测试源码持平。距 Coding 20,000 行和 Package 2,000 行上限分别还差 41,482 和 14,479 行。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 定向回归 52 项通过，覆盖选择计划、Base 与 Capability 的真实启动、配置 Resource 的合并与发布、以及准备失败后的清理。Ruff、定向 mypy、包依赖事实与文档检查通过。原生 Windows 和 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

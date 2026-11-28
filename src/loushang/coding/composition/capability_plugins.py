@@ -931,9 +931,7 @@ def _prepare_selection_plan_seed(
         instance_refs=tuple(
             management_leases[plugin_id].instance_revision_ref
             if plugin_id in management_leases
-            else PluginInstanceRevisionRef(
-                instance_id=f"{plugin_id}@{scope_id}", plugin_id=plugin_id, revision=1
-            )
+            else PluginInstanceRevisionRef.initial_for_scope(plugin_id, scope_id)
             for plugin_id in plugin_ids
         ),
         source_trust=(

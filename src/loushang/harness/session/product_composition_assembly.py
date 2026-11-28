@@ -2774,40 +2774,23 @@ def _prepare_catalog_plugin_plan_seed(
         if seed_plan is not None
         else {}
     )
+    instance_revision_refs = tuple(
+        seed_instance_refs.get(item.package.manifest.name)
+        or PluginInstanceRevisionRef.initial_for_scope(item.package.manifest.name, scope_id)
+        for item in selected_inputs
+    )
     context = (
-        seed_plan.context
+        replace(seed_plan.context, instance_revision_refs=instance_revision_refs)
         if seed_plan is not None
         else PluginPreflightContextV1(
             product_id=product_id,
             scope_id=scope_id,
             policy_revision=product_policy_revision,
-            instance_revision_refs=tuple(
-                (
-                    PluginInstanceRevisionRef(
-                        instance_id=f"{item.package.manifest.name}@{scope_id}",
-                        plugin_id=item.package.manifest.name,
-                        revision=1,
-                    )
-                    for item in selected_inputs
-                )
-            ),
+            instance_revision_refs=instance_revision_refs,
         )
     )
     plan = PluginSelectionPlanV2(
-        context=replace(
-            context,
-            instance_revision_refs=tuple(
-                (
-                    seed_instance_refs.get(item.package.manifest.name)
-                    or PluginInstanceRevisionRef(
-                        instance_id=f"{item.package.manifest.name}@{scope_id}",
-                        plugin_id=item.package.manifest.name,
-                        revision=1,
-                    )
-                    for item in selected_inputs
-                )
-            ),
-        ),
+        context=context,
         selected_plugin_ids=tuple(
             (item.package.manifest.name for item in selected_inputs)
         ),

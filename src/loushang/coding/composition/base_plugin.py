@@ -647,12 +647,7 @@ def _assemble_base_runtime(
             trusted=True,
         ),
         instance_revision_ref=(
-            instance_revision_ref
-            or PluginInstanceRevisionRef(
-                instance_id=f"{_PLUGIN_ID}@{scope_id}",
-                plugin_id=_PLUGIN_ID,
-                revision=1,
-            )
+            instance_revision_ref or PluginInstanceRevisionRef.initial_for_scope(_PLUGIN_ID, scope_id)
         ),
         policy_revision_base=(
             f"coding-base-plc6-v1:{composition_set.set_id}:"

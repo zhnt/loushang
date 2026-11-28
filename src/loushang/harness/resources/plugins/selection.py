@@ -73,6 +73,11 @@ class PluginInstanceRevisionRef:
     plugin_id: str
     revision: int
 
+    @classmethod
+    def initial_for_scope(cls, plugin_id: str, scope_id: str) -> PluginInstanceRevisionRef:
+        """Identify the initial scoped instance when no managed revision exists."""
+        return cls(instance_id=f"{plugin_id}@{scope_id}", plugin_id=plugin_id, revision=1)
+
     def __post_init__(self) -> None:
         _require_nonempty(self.instance_id, name="Plugin instance id")
         _require_nonempty(self.plugin_id, name="Plugin id")
