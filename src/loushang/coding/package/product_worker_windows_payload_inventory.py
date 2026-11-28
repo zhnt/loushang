@@ -8,7 +8,6 @@ to the Supervisor, native provisioning, Job, and Package lease histories.
 from __future__ import annotations
 
 import os
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,7 +22,6 @@ from loushang.harness.worker.payload._windows_stage_io import (
     inventory_windows_payload_stages,
 )
 
-_NAME = re.compile(r"worker-payload-([0-9a-f]{32})\Z")
 _MAX_ATTEMPTS = 1024
 
 
@@ -59,7 +57,6 @@ def inspect_windows_worker_payload_stages(
         directory_fd=directory_fd,
         record_type=CodingWindowsWorkerPayloadAttemptV1,
         maximum_attempts=lambda: _MAX_ATTEMPTS,
-        name_pattern=_NAME,
         error_type=CodingWindowsWorkerPayloadInventoryError,
         error_prefix="coding_worker_payload",
     )

@@ -8,7 +8,6 @@ joined by a separate recovery owner before retirement is possible.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 
 from loushang.harness.package_product._worker_windows_attempt import (
     WindowsProductWorkerPayload,
@@ -26,9 +25,6 @@ from loushang.harness.worker.contracts import (
 )
 from loushang.harness.worker.journal import WorkerSupervisorJournalError
 from loushang.harness.worker.payload._selected_payload import PendingPayloadMethods
-from loushang.harness.worker.payload._windows_stage_io import (
-    require_payload_root,
-)
 
 from .product_worker_receipt import CodingWorkerReceiptError
 from .product_worker_windows_installed_backend import (
@@ -46,7 +42,6 @@ from .product_worker_windows_recovery_inventory import (
 
 _MAX_PAYLOAD_BYTES = 16 * 1024 * 1024
 _MAX_RETAINED_ATTEMPTS = 1024
-_MARKER = "worker-payload.json"
 
 
 class CodingWindowsWorkerPayloadMaterializationError(WorkerOperationError):
@@ -71,13 +66,6 @@ class CodingWindowsProductWorkerPendingLaunchV1(PendingPayloadMethods):
 
     _pending_exact_identity = True
     _pending_invalid_message = "Windows Worker pending launch identity is invalid"
-
-
-_require_root = partial(
-    require_payload_root,
-    error_type=CodingWindowsWorkerPayloadMaterializationError,
-    error_prefix="coding_worker_payload",
-)
 
 
 __all__ = [
@@ -105,7 +93,6 @@ _PAYLOAD_PROGRAM: WindowsProductWorkerPayload[
     histories=_HISTORY_INVENTORY,
     inspect_payload=inspect_windows_worker_payload_stages,
     limits=_payload_limits,
-    marker_name=_MARKER,
     error_type=CodingWindowsWorkerPayloadMaterializationError,
     error_prefix="coding_worker_payload",
     stale_errors=(

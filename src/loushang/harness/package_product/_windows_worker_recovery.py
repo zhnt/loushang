@@ -106,7 +106,10 @@ from loushang.harness.worker.history._windows_stage_review_wire import (
     windows_worker_reserved_settled_document,
 )
 from loushang.harness.worker.journal import WorkerAttemptRecordV1
-from loushang.harness.worker.payload._windows_stage_io import WindowsStageInspection
+from loushang.harness.worker.payload._windows_stage_io import (
+    WINDOWS_PAYLOAD_STAGE_PREFIX,
+    WindowsStageInspection,
+)
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationCoordinator,
     ProductWorkerActivationReceiptV1,
@@ -1005,7 +1008,7 @@ class WindowsProductWorkerStageReviews(Generic[_FullReviewT]):
         )
         _rebuild_windows_lpac_cleanup_spec(
             identity=identity,
-            runtime_root=product.state_root / f"worker-payload-{attempt_id}",
+            runtime_root=product.state_root / (WINDOWS_PAYLOAD_STAGE_PREFIX + attempt_id),
             platform_imports=WINDOWS_LPAC_PLATFORM_IMPORTS,
             owner_private_ancestors=True,
         )
@@ -1306,7 +1309,7 @@ class WindowsProductWorkerCrashRecovery:
             missing="Windows Worker native settlement identity is unverified",
             changed="Windows Worker native settlement identity changed",
         )
-        stage_name = f"worker-payload-{attempt_id}"
+        stage_name = WINDOWS_PAYLOAD_STAGE_PREFIX + attempt_id
         with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
             stage = open_windows_directory(
                 stage_name,
@@ -1429,7 +1432,7 @@ class WindowsProductWorkerCrashRecovery:
                 missing=self.cleanup_error_prefix + "_native_identity_unverified",
                 changed=self.cleanup_error_prefix + "_native_identity_unverified",
             )
-            stage = product.state_root / f"worker-payload-{attempt_id}"
+            stage = product.state_root / (WINDOWS_PAYLOAD_STAGE_PREFIX + attempt_id)
             _rebuild_windows_lpac_cleanup_spec(
                 identity=identity,
                 runtime_root=stage,
@@ -1624,7 +1627,7 @@ class WindowsProductWorkerCrashRecovery:
                 )
             ):
                 raise ValueError("Windows Worker native cleanup identity changed")
-            stage_name = f"worker-payload-{attempt_id}"
+            stage_name = WINDOWS_PAYLOAD_STAGE_PREFIX + attempt_id
             material = self.read_backend(product)
             return settle_windows_product_worker_native_cleanup(
                 product,

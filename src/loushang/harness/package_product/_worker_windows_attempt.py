@@ -14,7 +14,7 @@ import stat
 import threading
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -91,6 +91,9 @@ from loushang.harness.worker.payload._selected_payload import (
     worker_identity_from_receipt,
 )
 from loushang.harness.worker.payload._windows_stage_io import (
+    WINDOWS_PAYLOAD_MARKER,
+    WINDOWS_PAYLOAD_MARKER_MAX_BYTES,
+    WINDOWS_PAYLOAD_STAGE_PREFIX,
     FileIdentity,
     LaunchIntent,
     WindowsStageInspection,
@@ -950,8 +953,6 @@ class _StageCaptureIntent(LaunchIntent, Protocol):
 StageReviewT = TypeVar("StageReviewT")
 _PartialReviewT = TypeVar("_PartialReviewT", bound=_WindowsPartialStageReviewMethods)
 _ReservedReviewT = TypeVar("_ReservedReviewT", bound=_WindowsReservedStageReviewMethods)
-_PAYLOAD_MARKER = "worker-payload.json"
-_PAYLOAD_MARKER_MAX_BYTES = 1024
 
 
 def verify_windows_product_worker_live_stage(
@@ -962,7 +963,6 @@ def verify_windows_product_worker_live_stage(
     runtime: WorkerRuntimeBindingV1,
     entrypoint: str,
     initial: bool,
-    marker_name: str,
     error_type: type[RuntimeError],
     error_prefix: str,
 ) -> None:
@@ -974,7 +974,7 @@ def verify_windows_product_worker_live_stage(
     require_streams = partial(
         require_payload_streams, error_type=error_type, error_prefix=error_prefix
     )
-    stage_name = "worker-payload-" + payload_lease.attempt_id
+    stage_name = WINDOWS_PAYLOAD_STAGE_PREFIX + payload_lease.attempt_id
     with WindowsPrivateDirectoryAcl() as acl:
         with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
             acl.validate(root)
@@ -994,7 +994,7 @@ def verify_windows_product_worker_live_stage(
                 ):
                     raise error_type(error_prefix + "_stage_changed")
                 top_name = entrypoint.split("/", 1)[0]
-                if set(windows_listdir_at(stage)) != {marker_name, top_name}:
+                if set(windows_listdir_at(stage)) != {WINDOWS_PAYLOAD_MARKER, top_name}:
                     raise error_type(error_prefix + "_stage_changed")
                 parts = entrypoint.split("/")
                 current = stage
@@ -1033,7 +1033,7 @@ def verify_windows_product_worker_live_stage(
                     for child in reversed(children):
                         os.close(child)
                 marker = open_windows_regular_file_at(
-                    stage, marker_name, create_new=False, write=False, read_control=True
+                    stage, WINDOWS_PAYLOAD_MARKER, create_new=False, write=False, read_control=True
                 )
                 try:
                     if initial:
@@ -1114,7 +1114,7 @@ def _capture_windows_product_worker_stage(
     result_factory: Callable[[CapturedWindowsWorkerStage], StageReviewT],
 ) -> StageReviewT:
     """Construct the caller's pure result before the original root scopes exit."""
-    stage_name = "worker-payload-" + attempt_id
+    stage_name = WINDOWS_PAYLOAD_STAGE_PREFIX + attempt_id
     with WindowsPrivateDirectoryAcl() as acl:
         with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
             stage = _open_windows_worker_stage(
@@ -1132,15 +1132,15 @@ def _capture_windows_product_worker_stage(
                     raise error_type(f"{error_prefix}_stage_changed")
                 raw_marker, marker_identity = inspection.read_checked_file(
                     stage,
-                    _PAYLOAD_MARKER,
+                    WINDOWS_PAYLOAD_MARKER,
                     acl,
-                    maximum_bytes=_PAYLOAD_MARKER_MAX_BYTES,
+                    maximum_bytes=WINDOWS_PAYLOAD_MARKER_MAX_BYTES,
                 )
                 entrypoint, marker_payload_size = inspection.verify_marker(
                     raw_marker, intent=intent, stage_identity=expected_stage
                 )
                 parts = entrypoint.split("/")
-                if set(windows_listdir_at(stage)) != {_PAYLOAD_MARKER, parts[0]}:
+                if set(windows_listdir_at(stage)) != {WINDOWS_PAYLOAD_MARKER, parts[0]}:
                     raise error_type(f"{error_prefix}_tree_changed")
                 current = stage
                 children: list[int] = []
@@ -1184,7 +1184,7 @@ def _capture_windows_product_worker_stage(
                     _file_identity(os.fstat(stage)) != stage_identity
                     or _file_identity(windows_stat_at(root, stage_name))
                     != stage_identity
-                    or set(windows_listdir_at(stage)) != {_PAYLOAD_MARKER, parts[0]}
+                    or set(windows_listdir_at(stage)) != {WINDOWS_PAYLOAD_MARKER, parts[0]}
                 ):
                     raise error_type(f"{error_prefix}_stage_changed")
                 return result_factory(
@@ -1216,7 +1216,7 @@ def capture_windows_product_worker_partial_stage(
     max_payload_bytes = record_type._payload_maximum()
     max_depth = record_type._depth_maximum()
     error_type = record_type._record_error
-    stage_name = "worker-payload-" + attempt_id
+    stage_name = WINDOWS_PAYLOAD_STAGE_PREFIX + attempt_id
     with WindowsPrivateDirectoryAcl() as acl:
         with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
             stage = _open_windows_worker_stage(
@@ -1244,7 +1244,7 @@ def capture_windows_product_worker_partial_stage(
                     for depth in range(max_depth + 1):
                         names = tuple(windows_listdir_at(current))
                         if len(names) > 1 or any(
-                        name.casefold() == _PAYLOAD_MARKER for name in names
+                        name.casefold() == WINDOWS_PAYLOAD_MARKER for name in names
                         ):
                             raise error_type(f"{error_prefix}_shape_invalid")
                         if not names:
@@ -1539,7 +1539,8 @@ class WindowsProductWorkerPayload(
     histories: WindowsProductWorkerHistoryJournals[_PayloadAttemptT, Any, Any, Any, Any]
     inspect_payload: Callable[..., tuple[_PayloadStageName, ...]]
     limits: Callable[[], tuple[int, int]]
-    marker_name: str
+    # Keep the original slot order for positional state decoding.
+    marker_name: str = field(default=WINDOWS_PAYLOAD_MARKER, init=False)
     error_type: type[RuntimeError]
     error_prefix: str
     stale_errors: tuple[type[Exception], ...]
@@ -1634,7 +1635,6 @@ class WindowsProductWorkerPayload(
             "Windows Worker payload request is invalid",
         )
         product = receipt_owner.product_owner
-        stage_name = "worker-payload-" + attempt_id
         with product.gc_gate.guard(require_write=True):
             product.assert_root_gc_authority_current()
             payload, owner_id = receipt_owner.current_payload_and_worker_owner_id(
@@ -1651,7 +1651,7 @@ class WindowsProductWorkerPayload(
             parts = entrypoint.split("/")
             if (
                 entrypoint != payload.configuration.entrypoint
-                or self.marker_name in parts
+                or WINDOWS_PAYLOAD_MARKER in parts
             ):
                 raise self.error_type(self.error_prefix + "_entrypoint_invalid")
             retained = self.histories.inspect_inventory_under_guard(product)
@@ -1712,7 +1712,6 @@ class WindowsProductWorkerPayload(
                         root=root,
                         acl=acl,
                         root_path=lambda: product.state_root,
-                        stage_name=stage_name,
                         parts=parts,
                         entrypoint=entrypoint,
                         body=payload.body,
@@ -1721,7 +1720,6 @@ class WindowsProductWorkerPayload(
                         owner_id=owner_id,
                         payload_digest=payload.digest,
                         receipt_fingerprint=receipt.fingerprint,
-                        marker_name=self.marker_name,
                         complete=complete,
                         error_type=self.error_type,
                         error_prefix=self.error_prefix,
@@ -1753,7 +1751,7 @@ class WindowsProductWorkerPayload(
             or (
                 payload_lease.runtime.package_root
                 != receipt_owner.product_owner.state_root
-                / ("worker-payload-" + payload_lease.attempt_id)
+                / (WINDOWS_PAYLOAD_STAGE_PREFIX + payload_lease.attempt_id)
             )
         ):
             raise self.error_type(self.error_prefix + "_binding_mismatch")
@@ -1894,7 +1892,6 @@ class WindowsProductWorkerPayload(
             runtime=payload_lease.runtime,
             entrypoint=entrypoint,
             initial=initial,
-            marker_name=self.marker_name,
             error_type=self.error_type,
             error_prefix=self.error_prefix,
         )

@@ -51,7 +51,10 @@ from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsPartialStageReviewMethods,
     _WindowsReservedStageReviewMethods,
 )
-from loushang.harness.worker.payload._windows_stage_io import WindowsStageInspection
+from loushang.harness.worker.payload._windows_stage_io import (
+    WINDOWS_PAYLOAD_STAGE_PREFIX,
+    WindowsStageInspection,
+)
 from loushang.harness.worker.payload._windows_stage_retirement import (
     CompleteStageProof,
     PartialWindowsStageRetirement,
@@ -87,7 +90,7 @@ _NoEffectT = TypeVar(
 
 
 def windows_worker_stage_exists(root: int, attempt_id: str) -> bool:
-    return "worker-payload-" + attempt_id in windows_listdir_at(root)
+    return WINDOWS_PAYLOAD_STAGE_PREFIX + attempt_id in windows_listdir_at(root)
 
 
 def has_other_windows_worker_retirement_artifact(

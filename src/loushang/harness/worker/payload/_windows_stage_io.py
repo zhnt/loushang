@@ -43,6 +43,10 @@ from loushang.harness.worker.contracts import WorkerRuntimeBindingV1
 
 StageT = TypeVar("StageT")
 FileIdentity = tuple[int, int, int, int, int]
+WINDOWS_PAYLOAD_STAGE_PREFIX = "worker-payload-"
+WINDOWS_PAYLOAD_MARKER = "worker-payload.json"
+WINDOWS_PAYLOAD_MARKER_MAX_BYTES = 1024
+_STAGE_NAME = re.compile(WINDOWS_PAYLOAD_STAGE_PREFIX + r"([0-9a-f]{32})\Z")
 
 
 class LaunchIntent(Protocol):
@@ -229,7 +233,6 @@ def create_windows_payload_stage(
     root: int,
     acl: WindowsPrivateDirectoryAcl,
     root_path: Callable[[], Path],
-    stage_name: str,
     parts: list[str],
     entrypoint: str,
     body: bytes,
@@ -238,7 +241,6 @@ def create_windows_payload_stage(
     owner_id: str,
     payload_digest: str,
     receipt_fingerprint: str,
-    marker_name: str,
     complete: Callable[[WorkerRuntimeBindingV1, tuple[int, int]], StageT],
     error_type: type[RuntimeError],
     error_prefix: str = "worker_payload",
@@ -248,6 +250,7 @@ def create_windows_payload_stage(
     root_path and complete may revalidate Product authority. Keep both path
     getter evaluations and run complete synchronously before stage close.
     """
+    stage_name = WINDOWS_PAYLOAD_STAGE_PREFIX + attempt_id
     stage = open_windows_directory(
         stage_name,
         dir_fd=root,
@@ -321,7 +324,7 @@ def create_windows_payload_stage(
         )
         marker_fd = open_windows_regular_file_at(
             stage,
-            marker_name,
+            WINDOWS_PAYLOAD_MARKER,
             create_new=True,
             write=True,
             security_descriptor=acl.security_descriptor,
@@ -380,7 +383,6 @@ def inventory_windows_payload_stages(
     directory_fd: int,
     record_type: _PayloadAttemptFactory[StageT],
     maximum_attempts: Callable[[], int],
-    name_pattern: re.Pattern[str],
     error_type: type[RuntimeError],
     error_prefix: str,
 ) -> tuple[StageT, ...]:
@@ -409,17 +411,17 @@ def inventory_windows_payload_stages(
             raise error_type(error_prefix + "_inventory_unsafe")
         names = windows_listdir_at(directory_fd)
         prefixed = tuple(
-            name for name in names if name.casefold().startswith("worker-payload-")
+            name for name in names if name.casefold().startswith(WINDOWS_PAYLOAD_STAGE_PREFIX)
         )
         if (
             len(prefixed) > maximum_attempts()
             or len({name.casefold() for name in prefixed}) != len(prefixed)
-            or any(name_pattern.fullmatch(name) is None for name in prefixed)
+            or any(_STAGE_NAME.fullmatch(name) is None for name in prefixed)
         ):
             raise error_type(error_prefix + "_inventory_unsafe")
         result = []
         for name in sorted(prefixed):
-            match = name_pattern.fullmatch(name)
+            match = _STAGE_NAME.fullmatch(name)
             assert match is not None
             before = windows_stat_at(directory_fd, name)
             stage = open_windows_directory(
