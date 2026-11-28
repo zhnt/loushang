@@ -8,7 +8,6 @@ replay. Backup expiry and public restore commands remain separate decisions.
 from __future__ import annotations
 
 from collections.abc import Callable
-from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -170,34 +169,16 @@ class CodingArchPrivateDataRestoreOwner:
         expected_plan: CodingArchPrivateDataRestorePlanV1 | None,
         operator_submission: bool = False,
     ) -> CodingArchPrivateDataRestoreResultV1:
-        target = _ROOTS.posix_restore_target(self.layout, key, backup_id)
-        if expected_plan is not None:
-            CodingArchPrivateDataRestorePlanV1._require_binding(
-                expected_plan, key=lambda: key, backup_id=backup_id,
-            )
-        with _hold_posix_arch_private_data(self.layout, self.product):
-            return self._archive().restore(
-                target,
-                backup_id,
-                key,
-                expected_plan=expected_plan,
-                prepare=_prepare_private_tree,
-                result_factory=CodingArchPrivateDataRestoreResultV1,
-                operator_submission=operator_submission,
-            )
+        return _ROOTS.restore_posix_archive(
+            self.layout, self.product, key, backup_id, expected_plan=expected_plan,
+            plan_type=CodingArchPrivateDataRestorePlanV1,
+            archive=self._archive, prepare=_prepare_private_tree,
+            result_factory=CodingArchPrivateDataRestoreResultV1,
+            operator_submission=operator_submission,
+        )
 
 
-def _preview_restore(
-    layout: CodingPluginLifecycleStateLayout,
-    key: PluginInstallationKeyV1,
-    backup_id: str,
-    *,
-    archive: Callable[[], _CodingArchiveRestore],
-    offline: Callable[[], AbstractContextManager[None]],
-) -> CodingArchPrivateDataRestorePlanV1:
-    root = _ROOTS.posix_restore_target(layout, key, backup_id)
-    with offline():
-        return archive().preview(root, backup_id, key, create_plan=CodingArchPrivateDataRestorePlanV1)
+_preview_restore = partial(_ROOTS.preview_posix_restore, create_plan=CodingArchPrivateDataRestorePlanV1)
 
 
 __all__ = [

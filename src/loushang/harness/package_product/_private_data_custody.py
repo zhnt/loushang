@@ -23,16 +23,24 @@ from loushang.harness.plugin_management._private_data_backup_windows import (
 from loushang.harness.plugin_management._private_data_deletion_windows import (
     require_windows_private_data_removal,
 )
-from loushang.harness.plugin_management._private_data_records import _valid_digest
+from loushang.harness.plugin_management._private_data_records import (
+    PrivateDataRestorePlanWire,
+    _valid_digest,
+)
 from loushang.harness.plugin_management._private_data_restore_windows import (
     WindowsPrivateRestoreEvidence,
     _RestorePlan,
 )
 from loushang.harness.plugin_management.private_data_backup import (
+    PosixPrivateDataRestore,
     PrivateArchiveCodec,
     PrivateTreePreparePort,
     R,
     S,
+    _RestoreConfirmationT,
+    _RestoreEventT,
+    _RestoreResultT,
+    _RestoreSourceT,
     retain_private_archive,
     verify_retained_private_archive,
 )
@@ -148,6 +156,7 @@ class _PrivateSessionLayout(Protocol):
 
 
 _SessionLayoutT = TypeVar("_SessionLayoutT", bound=_PrivateSessionLayout)
+_PosixPlanT = TypeVar("_PosixPlanT", bound=PrivateDataRestorePlanWire)
 
 
 @dataclass(frozen=True, slots=True)
@@ -239,6 +248,35 @@ class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
         if not _valid_digest(backup_id):
             raise ValueError(f"{self.label} restore backup ID is invalid")
         return target
+
+    def preview_posix_restore(
+        self, layout: _SessionLayoutT, key: PluginInstallationKeyV1, backup_id: str,
+        *, offline: Callable[[], AbstractContextManager[None]],
+        archive: Callable[[], PosixPrivateDataRestore[_RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT]],
+        create_plan: type[_PosixPlanT],
+    ) -> _PosixPlanT:
+        target = self.posix_restore_target(layout, key, backup_id)
+        with offline():
+            return archive().preview(target, backup_id, key, create_plan=create_plan)
+
+    def restore_posix_archive(
+        self, layout: _SessionLayoutT, product: PosixLocalWheelProductSessionOwner,
+        key: PluginInstallationKeyV1, backup_id: str,
+        *, expected_plan: _PosixPlanT | None,
+        plan_type: type[_PosixPlanT],
+        archive: Callable[[], PosixPrivateDataRestore[_RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT]],
+        prepare: PrivateTreePreparePort,
+        result_factory: Callable[[str, str, str], _RestoreResultT],
+        operator_submission: bool,
+    ) -> _RestoreResultT:
+        target = self.posix_restore_target(layout, key, backup_id)
+        if expected_plan is not None:
+            plan_type._require_binding(expected_plan, key=lambda: key, backup_id=backup_id)
+        with self.hold_posix_product(layout, product):
+            return archive().restore(
+                target, backup_id, key, expected_plan=expected_plan, prepare=prepare,
+                result_factory=result_factory, operator_submission=operator_submission,
+            )
 
     def retain_posix_backup(
         self, layout: _SessionLayoutT, product: PosixLocalWheelProductSessionOwner,
