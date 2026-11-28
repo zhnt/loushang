@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib.metadata import version
 from pathlib import Path
 
@@ -13,7 +13,7 @@ from loushang.harness.package_product._linux_worker_native_release import (
     _LinuxWorkerNativeReleaseCustody,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
+    PosixLocalWheelProductSessionOwner as PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.package_product.product_worker_candidate import (
     ProductWorkerNativeLaunchMaterialFacts,
@@ -47,22 +47,13 @@ class CodingWorkerNativeLaunchMaterialV1(ProductWorkerNativeLaunchMaterialFacts)
     closure: CodingWorkerNativeClosureV1
 
 
-def open_coding_product_installed_worker_release_reader(
-    product_owner: PosixLocalWheelProductSessionOwner,
-) -> CodingProductInstalledWorkerReleaseReader:
-    """Bind the installed native catalog to one explicit Coding Product owner."""
-    return _product_native_release_custody().open_reader(product_owner)
-
-
 class CodingProductInstalledWorkerReleaseReader(
     _InstalledLinuxWorkerReleaseReader[CodingWorkerNativeLaunchMaterialV1]
 ):
     """Recheck Product's retained source Wheel and receipt on each read."""
 
     _read_launch_material = staticmethod(
-        lambda root, product: _product_native_release_custody().current_launch_material(
-            root, product
-        )
+        lambda root, product: _PRODUCT_NATIVE_RELEASE.current_launch_material(root, product)
     )
 
     def current_launch_material(self) -> CodingWorkerNativeLaunchMaterialV1:
@@ -70,27 +61,6 @@ class CodingProductInstalledWorkerReleaseReader(
 
     def current_closure(self) -> CodingWorkerNativeClosureV1:
         return self.current_launch_material().closure
-
-
-def verify_coding_product_native_release_root(
-    root_path: Path, product_owner: PosixLocalWheelProductSessionOwner
-) -> tuple[CodingWorkerNativeClosureV1, dict[str, object]]:
-    """Verify one complete Product-staged or published native installation."""
-    return _product_native_release_custody().verify_root(root_path, product_owner)
-
-
-def verify_coding_product_native_release_descriptor(
-    root: int, product_owner: PosixLocalWheelProductSessionOwner
-) -> tuple[CodingWorkerNativeClosureV1, dict[str, object]]:
-    """Verify all Product facts from the same opened installation directory."""
-    return _product_native_release_custody().verify_descriptor(root, product_owner)
-
-
-def read_coding_product_native_release_receipt(
-    target: Path, product_owner: PosixLocalWheelProductSessionOwner
-) -> dict[str, object]:
-    """Read one exact Product source receipt without following a replaced name."""
-    return _product_native_release_custody().read_receipt(target, product_owner)
 
 
 class CodingLinuxInstalledWorkerReleaseReader(_LinuxReleaseRootReadBinding):
@@ -105,34 +75,49 @@ class CodingLinuxInstalledWorkerReleaseReader(_LinuxReleaseRootReadBinding):
 
     def current_closure(self) -> CodingWorkerNativeClosureV1:
         return _release_verifier().installed_closure(
-            self._root, version_provider=lambda: version("loushang")
+            self._root, version_provider=_installed_version
         )
 
 
-def _product_native_release_custody(
-    *,
-    wheel_version: Callable[[], str] | None = None,
-) -> _LinuxWorkerNativeReleaseCustody[
+_CodingNativeReleaseCustody = _LinuxWorkerNativeReleaseCustody[
     CodingWorkerNativeReleaseApprovalV1,
     CodingWorkerNativeReleaseReviewV1,
     CodingWorkerNativeClosureV1,
     CodingWorkerNativeLaunchMaterialV1,
     CodingProductInstalledWorkerReleaseReader,
-]:
-    return _LinuxWorkerNativeReleaseCustody(
-        product_id="coding",
-        product_label="Coding",
-        trust_class="local-worker-candidate",
-        approval_type=lambda: CodingWorkerNativeReleaseApprovalV1,
-        approval_owner_type=lambda: CodingWorkerNativeApprovalJournal,
-        review_factory=lambda: CodingWorkerNativeReleaseReviewV1.create,
-        reader_factory=lambda: CodingProductInstalledWorkerReleaseReader,
-        material_factory=lambda: CodingWorkerNativeLaunchMaterialV1,
-        verifier=_release_verifier,
-        error_type=lambda: CodingWorkerNativeReleaseError,
-        approval_error_type=lambda: CodingWorkerNativeApprovalError,
-        wheel_version=wheel_version
-        if wheel_version is not None
-        else lambda: version("loushang"),
-        installed_version=lambda: version("loushang"),
-    )
+]
+
+
+def _product_native_release_custody(
+    *,
+    wheel_version: Callable[[], str] | None = None,
+) -> _CodingNativeReleaseCustody:
+    if wheel_version is None:
+        return _PRODUCT_NATIVE_RELEASE
+    return replace(_PRODUCT_NATIVE_RELEASE, wheel_version=wheel_version)
+
+
+def _installed_version() -> str:
+    return version("loushang")
+
+
+_PRODUCT_NATIVE_RELEASE: _CodingNativeReleaseCustody = _LinuxWorkerNativeReleaseCustody(
+    product_id="coding",
+    product_label="Coding",
+    trust_class="local-worker-candidate",
+    approval_type=CodingWorkerNativeReleaseApprovalV1,
+    approval_owner_type=CodingWorkerNativeApprovalJournal,
+    review_factory=CodingWorkerNativeReleaseReviewV1.create,
+    reader_factory=CodingProductInstalledWorkerReleaseReader,
+    material_factory=CodingWorkerNativeLaunchMaterialV1,
+    verifier=_release_verifier,
+    error_type=CodingWorkerNativeReleaseError,
+    approval_error_type=CodingWorkerNativeApprovalError,
+    wheel_version=_installed_version,
+    installed_version=_installed_version,
+)
+
+open_coding_product_installed_worker_release_reader = _PRODUCT_NATIVE_RELEASE.open_reader
+verify_coding_product_native_release_root = _PRODUCT_NATIVE_RELEASE.verify_root
+verify_coding_product_native_release_descriptor = _PRODUCT_NATIVE_RELEASE.verify_descriptor
+read_coding_product_native_release_receipt = _PRODUCT_NATIVE_RELEASE.read_receipt

@@ -123,7 +123,7 @@ class HistoryProofBindings(Generic[ReviewT]):
     checkpoints: Callable[[], CheckpointCommands]
     registered: RepairJournal
     payload: Callable[[], PayloadStorage]
-    native_custody: Callable[[], _LinuxWorkerNativeReleaseCustody]
+    native_custody: _LinuxWorkerNativeReleaseCustody
     native_error: Callable[[], type[Exception]]
     gated_error: Callable[[], type[Exception]]
     gated_review: Callable[[], Callable[..., GatedReview]]
@@ -252,7 +252,7 @@ def review_gated_offline(
     native_current = False
     if gate is not None:
         try:
-            closure = bindings.native_custody().open_reader(product).current_closure()
+            closure = bindings.native_custody.open_reader(product).current_closure()
         except bindings.native_error():
             pass
         else:

@@ -128,14 +128,14 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
     product_id: str
     product_label: str
     trust_class: str
-    approval_type: Callable[[], type[A]]
-    approval_owner_type: Callable[[], type[_ApprovalOwner[A]]]
-    review_factory: Callable[[], _ReviewFactory[A, V]]
-    reader_factory: Callable[[], _ReaderFactory[R]]
-    material_factory: Callable[[], _MaterialFactory[C, M]]
+    approval_type: type[A]
+    approval_owner_type: type[_ApprovalOwner[A]]
+    review_factory: _ReviewFactory[A, V]
+    reader_factory: _ReaderFactory[R]
+    material_factory: _MaterialFactory[C, M]
     verifier: Callable[[], _LinuxNativeReleaseVerifier[C]]
-    error_type: Callable[[], type[RuntimeError]]
-    approval_error_type: Callable[[], type[RuntimeError]]
+    error_type: type[RuntimeError]
+    approval_error_type: type[RuntimeError]
     wheel_version: Callable[[], str]
     installed_version: Callable[[], str]
 
@@ -143,7 +143,7 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
         self, product_owner: PosixLocalWheelProductSessionOwner, *, wheel: bytes
     ) -> V:
         """Verify one complete native Wheel before showing exact approval facts."""
-        self.approval_owner_type()(product_owner)
+        self.approval_owner_type(product_owner)
         if not isinstance(wheel, bytes) or not 0 < len(wheel) <= _MAX_WHEEL_BYTES:
             raise ValueError("Worker native release Wheel exceeds its bound")
         inspect_package_wheel_bytes(
@@ -161,7 +161,7 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
         catalog = files["loushang_h6_native/release/catalog.json"]
         launcher = files["loushang_h6_native/release/containment-launcher"]
         closure = self.verifier().verify_release_bytes(catalog, launcher)
-        approval = cast(Callable[..., A], self.approval_type())(
+        approval = cast(Callable[..., A], self.approval_type)(
             wheel_sha256=sha256(wheel).hexdigest(),
             catalog_sha256=sha256(catalog).hexdigest(),
             launcher_sha256=closure.containment_launcher_digest,
@@ -169,7 +169,7 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
         )
         with product_owner.gc_gate.guard():
             product_owner.assert_root_gc_authority_current()
-            return self.review_factory()(
+            return self.review_factory(
                 scope_id=product_owner.policy.project_scope_id,
                 product_policy_revision=product_owner.policy.authority_revision,
                 approval=approval,
@@ -186,8 +186,8 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
         """Publish only an approved exact Wheel into the Product private state."""
         if (
             not isinstance(product_owner, PosixLocalWheelProductSessionOwner)
-            or not isinstance(approved, self.approval_type())
-            or (not isinstance(approval_owner, self.approval_owner_type()))
+            or not isinstance(approved, self.approval_type)
+            or (not isinstance(approval_owner, self.approval_owner_type))
             or (approval_owner.product_owner is not product_owner)
             or (not isinstance(wheel, bytes))
             or (not 0 < len(wheel) <= _MAX_WHEEL_BYTES)
@@ -215,7 +215,7 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
             if any(
                 (name.startswith(_STAGE_PREFIX) for name in os.listdir(parent_fd))
             ):
-                raise self.error_type()(
+                raise self.error_type(
                     "Worker native release has unsettled staging debt"
                 )
             if target.exists() or target.is_symlink():
@@ -232,7 +232,7 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
                         != approved.profile_sha256
                     )
                 ):
-                    raise self.error_type()(
+                    raise self.error_type(
                         "Worker native release replacement requires a new operation"
                     )
                 return reader
@@ -262,8 +262,8 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
         """Finish one complete staged install; preserve partial or ambiguous debt."""
         if (
             not isinstance(product_owner, PosixLocalWheelProductSessionOwner)
-            or not isinstance(approved, self.approval_type())
-            or (not isinstance(approval_owner, self.approval_owner_type()))
+            or not isinstance(approved, self.approval_type)
+            or (not isinstance(approval_owner, self.approval_owner_type))
             or (approval_owner.product_owner is not product_owner)
         ):
             raise TypeError(
@@ -281,7 +281,7 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
             )
             target = parent / _PRODUCT_NATIVE_RELEASE_ROOT
             if len(stages) != 1 or target.exists() or target.is_symlink():
-                raise self.error_type()(
+                raise self.error_type(
                     "Worker native release repair state is ambiguous"
                 )
             stage_name = stages[0]
@@ -317,7 +317,7 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
             parent = product_owner.state_root
             with _hold_linux_release_root(parent) as parent_fd:
                 _require_private_linux_release_root(
-                    parent_fd, lambda: self.error_type()("Worker Product state root is not private")
+                    parent_fd, lambda: self.error_type("Worker Product state root is not private")
                 )
                 yield parent, parent_fd
 
@@ -363,13 +363,13 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
             or (closure.containment_launcher_digest != approved.launcher_sha256)
             or (closure.containment_profile_digest != approved.profile_sha256)
         ):
-            raise self.error_type()("Worker native approved release changed")
+            raise self.error_type("Worker native approved release changed")
 
     def _require_current_approval(self, owner: _ApprovalOwner[A], approved: A) -> None:
         try:
             decision = owner.current()
-        except self.approval_error_type() as exc:
-            raise self.error_type()(
+        except self.approval_error_type as exc:
+            raise self.error_type(
                 "Worker native Product approval is unavailable"
             ) from exc
         if (
@@ -377,7 +377,7 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
             or decision.action != "approve"
             or decision.approval != approved
         ):
-            raise self.error_type()("Worker native Product approval is not current")
+            raise self.error_type("Worker native Product approval is not current")
 
     def _require_same_stage(self, parent_fd: int, name: str, stage_fd: int) -> None:
         opened = os.fstat(stage_fd)
@@ -387,13 +387,13 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
             or opened.st_dev != visible.st_dev
             or opened.st_ino != visible.st_ino
         ):
-            raise self.error_type()("Worker native staged root changed")
+            raise self.error_type("Worker native staged root changed")
 
     def _require_same_product_root(self, parent: Path, parent_fd: int) -> None:
         opened = os.fstat(parent_fd)
         visible = parent.lstat()
         if opened.st_dev != visible.st_dev or opened.st_ino != visible.st_ino:
-            raise self.error_type()("Worker Product state root changed")
+            raise self.error_type("Worker Product state root changed")
 
     def _verified_wheel_members(self, wheel: bytes) -> dict[str, bytes]:
         dist_info = f"loushang_h6_native-{self.wheel_version()}.dist-info"
@@ -487,7 +487,7 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
             os.fsync(descriptor)
 
     def open_reader(self, product_owner: PosixLocalWheelProductSessionOwner) -> R:
-        """Bind the installed native catalog to one explicit Coding Product owner."""
+        """Bind the installed native catalog to its admitted Product."""
         if (
             not isinstance(product_owner, PosixLocalWheelProductSessionOwner)
             or product_owner.policy.product_id != self.product_id
@@ -505,7 +505,7 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
             )
         with product_owner.gc_gate.guard():
             product_owner.assert_root_gc_authority_current()
-            reader = self.reader_factory()(product_owner=product_owner)
+            reader = self.reader_factory(product_owner=product_owner)
             reader.current_closure()
             return reader
 
@@ -540,7 +540,7 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
                 or closure.containment_launcher_digest != receipt["launcherSha256"]
                 or (closure.containment_profile_digest != receipt["profileSha256"])
             ):
-                raise self.error_type()("Worker native Product source changed")
+                raise self.error_type("Worker native Product source changed")
             return (closure, receipt)
 
     @contextmanager
@@ -556,7 +556,7 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
             PackageNotFoundError,
             WorkerNativeExecutableFormatError,
         ) as exc:
-            raise self.error_type()(
+            raise self.error_type(
                 "Worker native Product source cannot be verified"
             ) from exc
 
@@ -574,7 +574,7 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
         try:
             receipt = json.loads(body)
         except (UnicodeError, ValueError) as exc:
-            raise self.error_type()("Worker native Product receipt is invalid") from exc
+            raise self.error_type("Worker native Product receipt is invalid") from exc
         if (
             type(receipt) is not dict
             or set(receipt)
@@ -592,10 +592,10 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
             or (receipt["version"] != 1)
             or (body != canonical_json_bytes(receipt) + b"\n")
         ):
-            raise self.error_type()("Worker native Product receipt changed")
+            raise self.error_type("Worker native Product receipt changed")
         record_digest = receipt.pop("recordDigest")
         if record_digest != sha256(canonical_json_bytes(receipt)).hexdigest():
-            raise self.error_type()("Worker native Product receipt changed")
+            raise self.error_type("Worker native Product receipt changed")
         for field in (
             "catalogSha256",
             "launcherSha256",
@@ -607,7 +607,7 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
                 not isinstance(value, str)
                 or re.fullmatch("[0-9a-f]{64}", value) is None
             ):
-                raise self.error_type()(
+                raise self.error_type(
                     "Worker native Product receipt digest is invalid"
                 )
         return receipt
@@ -618,7 +618,7 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
         """Reopen the Product release before giving Hosting its native locator."""
         with product_owner.gc_gate.guard():
             closure, receipt = self.verify_root(root_path, product_owner)
-            decision = self.approval_owner_type()(product_owner).current()
+            decision = self.approval_owner_type(product_owner).current()
             if (
                 decision is None
                 or decision.action != "approve"
@@ -636,8 +636,8 @@ class _LinuxWorkerNativeReleaseCustody(Generic[A, V, C, M, R]):
                     }
                 )
             ):
-                raise self.error_type()("Worker native Product approval is not current")
-            return self.material_factory()(
+                raise self.error_type("Worker native Product approval is not current")
+            return self.material_factory(
                 launcher_path=root_path / _PACKAGE / "release" / "containment-launcher",
                 closure=replace(
                     closure,

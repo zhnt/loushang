@@ -5,51 +5,29 @@ from __future__ import annotations
 from importlib.metadata import version
 
 from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
+    PosixLocalWheelProductSessionOwner as PosixLocalWheelProductSessionOwner,
 )
 
 from .product_worker_installed_native import (
-    CodingProductInstalledWorkerReleaseReader,
-    _product_native_release_custody,
+    CodingProductInstalledWorkerReleaseReader as CodingProductInstalledWorkerReleaseReader,
+)
+from .product_worker_installed_native import _product_native_release_custody
+from .product_worker_native_approval import (
+    CodingWorkerNativeApprovalJournal as CodingWorkerNativeApprovalJournal,
 )
 from .product_worker_native_approval import (
-    CodingWorkerNativeApprovalJournal,
-    CodingWorkerNativeReleaseApprovalV1,
-    CodingWorkerNativeReleaseReviewV1,
+    CodingWorkerNativeReleaseApprovalV1 as CodingWorkerNativeReleaseApprovalV1,
+)
+from .product_worker_native_approval import (
+    CodingWorkerNativeReleaseReviewV1 as CodingWorkerNativeReleaseReviewV1,
 )
 
 
-def review_coding_product_worker_native_release(
-    product_owner: PosixLocalWheelProductSessionOwner, *, wheel: bytes
-) -> CodingWorkerNativeReleaseReviewV1:
-    """Verify one complete native Wheel before showing exact approval facts."""
-    return _product_native_release_custody(
-        wheel_version=lambda: version("loushang")
-    ).review(product_owner, wheel=wheel)
+def _wheel_version() -> str:
+    return version("loushang")
 
 
-def install_coding_product_worker_native_release(
-    product_owner: PosixLocalWheelProductSessionOwner,
-    *,
-    approval_owner: CodingWorkerNativeApprovalJournal,
-    approved: CodingWorkerNativeReleaseApprovalV1,
-    wheel: bytes,
-) -> CodingProductInstalledWorkerReleaseReader:
-    """Publish only an approved exact Wheel into the Product private state."""
-    return _product_native_release_custody(
-        wheel_version=lambda: version("loushang")
-    ).install(
-        product_owner, approval_owner=approval_owner, approved=approved, wheel=wheel
-    )
-
-
-def repair_coding_product_worker_native_release(
-    product_owner: PosixLocalWheelProductSessionOwner,
-    *,
-    approval_owner: CodingWorkerNativeApprovalJournal,
-    approved: CodingWorkerNativeReleaseApprovalV1,
-) -> CodingProductInstalledWorkerReleaseReader:
-    """Finish one complete staged install; preserve partial or ambiguous debt."""
-    return _product_native_release_custody(
-        wheel_version=lambda: version("loushang")
-    ).repair(product_owner, approval_owner=approval_owner, approved=approved)
+_RELEASE_INSTALL = _product_native_release_custody(wheel_version=_wheel_version)
+review_coding_product_worker_native_release = _RELEASE_INSTALL.review
+install_coding_product_worker_native_release = _RELEASE_INSTALL.install
+repair_coding_product_worker_native_release = _RELEASE_INSTALL.repair

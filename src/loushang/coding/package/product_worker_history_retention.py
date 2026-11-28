@@ -106,7 +106,7 @@ def _history_proof_bindings() -> HistoryProofBindings[
     from . import product_worker_payload, product_worker_start_gate_recovery
     from .product_worker_history_checkpoint import _checkpoint_commands
     from .product_worker_history_stream_snapshot import _SNAPSHOT_HISTORY
-    from .product_worker_installed_native import _product_native_release_custody
+    from .product_worker_installed_native import _PRODUCT_NATIVE_RELEASE
     from .product_worker_receipt import CodingWorkerProductReceiptOwner
     from .product_worker_registered_payload_repair import (
         CodingWorkerRegisteredPayloadRepairError,
@@ -131,7 +131,7 @@ def _history_proof_bindings() -> HistoryProofBindings[
             error_type=CodingWorkerRegisteredPayloadRepairError,
         ),
         payload=lambda: product_worker_payload._STORAGE,
-        native_custody=_product_native_release_custody,
+        native_custody=_PRODUCT_NATIVE_RELEASE,
         native_error=lambda: product_worker_start_gate_recovery.CodingWorkerNativeReleaseError,
         gated_error=lambda: product_worker_start_gate_recovery.CodingWorkerGatedRecoveryError,
         gated_review=lambda: product_worker_start_gate_recovery.CodingWorkerGatedRecoveryReviewV1,

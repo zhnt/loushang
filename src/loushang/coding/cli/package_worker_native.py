@@ -14,7 +14,7 @@ from loushang.coding.package.product_runtime import (
     admit_coding_external_worker_wheel,
 )
 from loushang.coding.package.product_worker_installed_native import (
-    _product_native_release_custody,
+    _PRODUCT_NATIVE_RELEASE,
 )
 from loushang.coding.package.product_worker_native_approval import (
     CodingWorkerNativeApprovalJournal,
@@ -116,7 +116,7 @@ def _release(
     product: PosixLocalWheelProductSessionOwner, args: argparse.Namespace
 ) -> dict[str, object]:
     return execute_linux_worker_release_action(
-        product, args, _RELEASE_INPUT, _product_native_release_custody(),
+        product, args, _RELEASE_INPUT, _PRODUCT_NATIVE_RELEASE,
         CodingWorkerNativeApprovalJournal(product), label=_CANDIDATE_OPERATOR.label,
     )
 
