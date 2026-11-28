@@ -2054,6 +2054,16 @@ AppHost 现有执行 Work 从 AppService 捕获原准入 subject 与提交标识
 
 114 项执行、取消及批准探针和 29 项现有架构检查通过。Hosted 扩展回归 48 项通过、1 项跳过。最终源码复验了真实 Hosted 首条输入只提交一次。普通输入替身的参数错误在隔离父提交复现，更新替身后复用原冻结轨迹。Ruff、定向 mypy、包依赖及文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。职责复核采用本地架构方法 `0f9bd3f`。
 
+### 围栏 Capability 二次捕获与计划编译
+
+独立 Capability 和带 Base 的启动共用 Harness Package Product 的二次捕获及失败释放。现有 Session 计划编译器复核选中的 Base 和 Session 作用域、来源信任修订、配置成员和资源准入，计划与调用方共用同一份 Manifest 索引。Coding 保留插件选择、工具授权、外部数据准入及产品状态路径。校验及异常优先级保持原顺序。
+
+相对 `a7b542324`，Coding 和 Composition 各减少 32 行，分别为 64,680 和 7,718 行。Package 为 17,001 行。Harness 增加 31 行至 413,144 行，Hosting 为 14,577 行，其他生产 Python 为 163,687 行。系统生产 Python 净减 1 行至 656,088 行。测试源码无变化。职责复核采用本地架构方法 `0f9bd3f`。
+
+相对远端 main `d5192a624`，Coding 减少 13,230 行，Package 减少 6,078 行，系统净减 1,504 行。距离 Coding 20,000 行和 Package 2,000 行分别还有 44,680 和 15,001 行。
+
+Hosted 与 Capability Profile 回归 50 项通过、1 项跳过。外部数据 Wheel 路线 4 项通过。与父提交对照的 36 组观测核对了准入顺序、成功结果和失败清理。Catalog 架构和 PLC9b 对抗回归合计 181 项通过。6 项失败均在父提交复现，其中 3 项是 Catalog 导入清单断言，3 项是 Package GC 探针引用旧的 Coding CLI 私有入口。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

@@ -17,11 +17,9 @@ from types import TracebackType
 from typing import (
     TYPE_CHECKING,
     BinaryIO,
-    Generic,
     Literal,
     Protocol,
     Self,
-    TypeVar,
 )
 
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -608,11 +606,8 @@ def validate_preparation_lineage(
         package.revision_handle.verify()
 
 
-_SelectionItemT = TypeVar("_SelectionItemT")
-
-
 @dataclass(slots=True)
-class SelectedProductPreparationScope(Generic[_SelectionItemT]):
+class SelectedProductPreparationScope:
     """Retain the original runtime across second capture and domain preparation.
 
     Successful work transfers the runtime to its nominal result. Any failure
@@ -622,8 +617,7 @@ class SelectedProductPreparationScope(Generic[_SelectionItemT]):
 
     product_runtime: PackageProductRuntimeBindingV1
     open_runtime: Callable[[], PluginRuntimeResolution]
-    selection_items: Callable[[PluginRuntimeResolution], Iterable[_SelectionItemT]]
-    selection_id: Callable[[_SelectionItemT], str]
+    plugin_ids: tuple[str, ...] | None
     maximum_files: Callable[[], int]
     maximum_bytes: Callable[[], int]
     label: str
@@ -636,13 +630,18 @@ class SelectedProductPreparationScope(Generic[_SelectionItemT]):
     ]:
         self._runtime = self.open_runtime()
         try:
+            plugin_ids = (
+                self.plugin_ids
+                if self.plugin_ids is not None
+                else (item.manifest.name for item in self._runtime.packages)
+            )
             selected = tuple(
                 self.product_runtime.capture_selected_plugin_manifest_for(
-                    self.selection_id(item),
+                    plugin_id,
                     max_files=self.maximum_files(),
                     max_total_bytes=self.maximum_bytes(),
                 )
-                for item in self.selection_items(self._runtime)
+                for plugin_id in plugin_ids
             )
             validate_preparation_lineage(self._runtime, selected, label=self.label)
         except BaseException:

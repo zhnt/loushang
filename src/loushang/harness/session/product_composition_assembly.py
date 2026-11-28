@@ -1223,18 +1223,46 @@ class ProductPluginPlanSeed:
         selected: tuple[PackageProductSelectedPluginManifestV1, ...],
         *,
         product_id: str,
+        product_label: str,
         scope_id: str,
         policy_revision: str,
         configured_plugin_ids: Collection[str],
         configure_capability: Callable[[str], Mapping[str, object]],
         allowed_authority_ceiling: tuple[str, ...],
-        tool_authority: OwnerContributionAuthority,
+        make_tool_authority: Callable[[frozenset[str]], OwnerContributionAuthority],
+        base_plugin_id: str,
         base: ProductDataBaseSelection | None,
-        base_resource_owner_ids: Iterable[str],
+        base_resource_admissions: Iterable[OwnerContributionAdmissionRecord],
         resource_policy: ProductDataResourcePolicy,
         missing_trust: str,
-    ) -> ProductPluginPlanSeed:
-        """Derive plan evidence from manifests already captured under the selected runtime."""
+    ) -> tuple[
+        ProductPluginPlanSeed,
+        str,
+        dict[str, PackageProductSelectedPluginManifestV1],
+        OwnerContributionAuthority,
+        frozenset[str],
+    ]:
+        """Prove captured selection and derive the plan using the same manifest table."""
+        by_id = {item.manifest.name: item for item in selected}
+        if base is not None and (
+            by_id[base_plugin_id] != base.manifest
+            or base.plan.selected_plugin_ids != (base_plugin_id,)
+            or base.plan.context.scope_id != scope_id
+        ):
+            raise ValueError(f"{product_label} Product base selection changed")
+        trust_revision = cls.selected_source_trust_revision(
+            selected,
+            missing=None if base is None else missing_trust,
+            changed=(
+                f"{product_label} Product Capability trust policy changed"
+                if base is None else f"{product_label} Product trust policy changed"
+            ),
+        )
+        configured_ids = frozenset(configured_plugin_ids)
+        if base is not None:
+            scope_id = base.plan.context.scope_id
+            policy_revision = base.plan.context.policy_revision
+        tool_authority = make_tool_authority(configured_ids)
         pairs = tuple(
             sorted(
                 zip(runtime.packages, runtime.bindings, strict=True),
@@ -1252,15 +1280,18 @@ class ProductPluginPlanSeed:
                 selected,
                 trust_classes=frozenset(resource_policy.trust_classes),
                 permits_owner=resource_policy.permits_owner,
-                base_owner_ids=base_resource_owner_ids,
+                base_owner_ids=(
+                    item.owner_id
+                    for item in base_resource_admissions
+                    if item.plugin_id == base_plugin_id
+                ),
                 base_trust_classes=base.trust_classes,
             )
             owners = resource_policy.bind_owners(base.owner_bindings, trust)
             product_id = base.plan.context.product_id
-        by_id = {item.manifest.name: item for item in selected}
         plugin_ids = tuple(sorted(by_id))
 
-        return cls.compile_capability_plan(
+        seed = cls.compile_capability_plan(
             pairs,
             product_id=product_id,
             scope_id=scope_id,
@@ -1286,6 +1317,7 @@ class ProductPluginPlanSeed:
             owner_bindings=owners,
             base=None if base is None else base.plan,
         )
+        return seed, trust_revision, by_id, tool_authority, configured_ids
 
     @classmethod
     def compile_capability_plan(
