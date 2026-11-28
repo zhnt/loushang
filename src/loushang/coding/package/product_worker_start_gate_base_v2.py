@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history._base_codec import (
+    bind_history_schema,
+    history_record,
+)
 from loushang.harness.worker.history._start_gate import (
     _StartGateBaseMethods,
     _StartGateReplayFields,
@@ -16,16 +19,12 @@ class CodingWorkerStartGateReplayV2(_StartGateReplayFields):
     current_records: tuple[CodingWorkerStartGateRecordV1, ...]
 
 
+@bind_history_schema
 @history_record
 class CodingWorkerStartGateSemanticBaseV2(_StartGateBaseMethods):
     current_records: tuple[CodingWorkerStartGateRecordV1, ...]
 
     _record_type = CodingWorkerStartGateRecordV1
     _replay_type = CodingWorkerStartGateReplayV2
-
-
-CodingWorkerStartGateSemanticBaseV2._wire_schema = (
-    CodingWorkerStartGateSemanticBaseV2._make_wire_schema()
-)
 
 __all__ = ["CodingWorkerStartGateReplayV2", "CodingWorkerStartGateSemanticBaseV2"]

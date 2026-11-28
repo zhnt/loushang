@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history._base_codec import (
+    bind_history_schema,
+    history_record,
+)
 from loushang.harness.worker.history._receipts import (
     _ReceiptBaseMethods,
     _ReceiptReplayFields,
@@ -17,15 +20,11 @@ class CodingWorkerReceiptReplayV2(_ReceiptReplayFields):
     retained_records: tuple[CodingWorkerReceiptRecordV1, ...]
 
 
+@bind_history_schema
 @history_record
 class CodingWorkerReceiptSemanticBaseV2(_ReceiptBaseMethods):
 
     _replay_type = CodingWorkerReceiptReplayV2
     _decode_segment = staticmethod(_parse_receipt_segment)
-
-
-CodingWorkerReceiptSemanticBaseV2._wire_schema = (
-    CodingWorkerReceiptSemanticBaseV2._make_wire_schema()
-)
 
 __all__ = ["CodingWorkerReceiptReplayV2", "CodingWorkerReceiptSemanticBaseV2"]

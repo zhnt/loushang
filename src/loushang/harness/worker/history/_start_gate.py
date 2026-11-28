@@ -24,7 +24,7 @@ from loushang.harness.worker.payload._records import PayloadPlan
 
 from .._segmented_history import CodingWorkerSegmentedHistoryV1
 from ..gated_start import WorkerNativeProcessIdentityV1
-from ._base_codec import _BASE_ERRORS, _BaseWireMethods, _unchanged
+from ._base_codec import _BASE_ERRORS, _BaseWireMethods, _record_tuple_field, _unchanged
 from ._receipts import _ReceiptRecordMethods
 
 if TYPE_CHECKING:
@@ -288,15 +288,11 @@ class _StartGateBaseMethods(_BaseWireMethods):
     _wire_errors = (*_BASE_ERRORS, RecursionError)
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
-            RecordField(
-                "current_records",
-                encoder=lambda xs: [x.to_dict() for x in xs],
-                decoder=lambda xs: tuple(cls._record_type.from_dict(x) for x in xs),
-            ),
+            _record_tuple_field("current_records", lambda x: cls._record_type.from_dict(x)),
             RecordField("retired_attempt_ids", encoder=list, decoder=tuple),
         )
 

@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from typing import ClassVar, Self, cast
+from typing import ClassVar, Protocol, Self, TypeVar, cast
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    RecordField,
     RecordSchema,
     compatibility_record,
 )
@@ -25,6 +26,30 @@ history_record = compatibility_record
 
 def _unchanged(value: object) -> object:
     return value
+
+
+class _HistorySchemaBinding(Protocol):
+    @classmethod
+    def _bind_record_schema(cls) -> None: ...
+
+
+_WireRecordT = TypeVar("_WireRecordT", bound=_HistorySchemaBinding)
+
+
+def bind_history_schema(record_type: type[_WireRecordT]) -> type[_WireRecordT]:
+    """Bind a Worker wire schema once the concrete record fields are defined."""
+    record_type._bind_record_schema()
+    return record_type
+
+
+def _record_tuple_field(
+    attribute: str, decode_item: Callable[[object], object]
+) -> RecordField:
+    return RecordField(
+        attribute,
+        decoder=lambda items: tuple(decode_item(item) for item in items),
+        encoder=lambda values: [value.to_dict() for value in values],
+    )
 
 
 class _BaseWireMethods:

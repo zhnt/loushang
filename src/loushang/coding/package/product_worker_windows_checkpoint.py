@@ -12,7 +12,10 @@ from loushang.harness.package_product._windows_worker_history import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history._base_codec import (
+    bind_history_schema,
+    history_record,
+)
 from loushang.harness.worker.history._windows_checkpoint import (
     _WindowsHistoryCheckpointMethods,
 )
@@ -38,6 +41,7 @@ from .product_worker_windows_package_references import (
 )
 
 
+@bind_history_schema
 @history_record
 class CodingWindowsWorkerHistoryCheckpointV1(_WindowsHistoryCheckpointMethods):
     _join_type = CodingWindowsWorkerHistorySemanticJoinV1
@@ -49,9 +53,6 @@ class CodingWindowsWorkerHistoryCheckpointV1(_WindowsHistoryCheckpointMethods):
     _backup_topology_prefix = "coding-product-backup-types:"
 
     source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
-
-
-CodingWindowsWorkerHistoryCheckpointV1._bind_record_schema()
 
 
 _HISTORY_COMMANDS = WindowsProductWorkerHistoryCommands(

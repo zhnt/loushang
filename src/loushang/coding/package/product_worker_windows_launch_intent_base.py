@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_launch_intent_base import (
     _WindowsLaunchIntentBaseMethods,
 )
@@ -30,6 +31,7 @@ class CodingWindowsWorkerLaunchIntentReplayV1:
     attempt_ids: frozenset[str]
 
 
+@bind_history_schema
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerLaunchIntentSemanticBaseV1(
     _WindowsLaunchIntentBaseMethods[CodingWindowsWorkerLaunchIntentReplayV1]
@@ -50,8 +52,3 @@ __all__ = [
     "CodingWindowsWorkerLaunchIntentReplayV1",
     "CodingWindowsWorkerLaunchIntentSemanticBaseV1",
 ]
-
-
-CodingWindowsWorkerLaunchIntentSemanticBaseV1._bind_record_schema(
-    lambda raw: CodingWindowsWorkerLaunchIntentV1.from_bytes(raw)
-)

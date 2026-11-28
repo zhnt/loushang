@@ -20,6 +20,7 @@ from loushang.harness.worker.contracts import (
     ManagedWorkerLaunchRequestV1,
     WorkerOperationError,
 )
+from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_launch_intent_base import (
     WindowsLaunchIntentMethods,
 )
@@ -40,6 +41,7 @@ class CodingWindowsWorkerLaunchIntentError(WorkerOperationError):
     pass
 
 
+@bind_history_schema
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerLaunchIntentV1(WindowsLaunchIntentMethods):
     _wire_error_type = CodingWindowsWorkerLaunchIntentError
@@ -49,8 +51,6 @@ class CodingWindowsWorkerLaunchIntentV1(WindowsLaunchIntentMethods):
     @classmethod
     def _wire_maximum(cls) -> int:
         return _MAX_BYTES
-
-CodingWindowsWorkerLaunchIntentV1._bind_record_schema()
 
 
 def commit_coding_windows_product_worker_launch_intent(

@@ -16,6 +16,7 @@ from loushang.harness.package_product._worker_windows_attempt import (
     WindowsWorkerRetirementRecords,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_recovery import (
     _WindowsStageRetirementReceiptMethods,
 )
@@ -31,15 +32,13 @@ class CodingWindowsWorkerStageRetirementError(WorkerOperationError):
     pass
 
 
+@bind_history_schema
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerStageRetirementReceiptV1(
     _WindowsStageRetirementReceiptMethods
 ):
     _wire_error_type = CodingWindowsWorkerStageRetirementError
     _wire_error_code = "coding_worker_stage_retirement_receipt_invalid"
-
-
-CodingWindowsWorkerStageRetirementReceiptV1._bind_record_schema()
 
 
 __all__ = [

@@ -13,13 +13,13 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
+from loushang.harness.worker.history._base_codec import _record_tuple_field
 from loushang.harness.worker.history._opt_in import (
     _OPAQUE,
     _OptInDecisionMethods,
     fold_opt_in_events,
 )
 from loushang.harness.worker.history._windows_prepared import (
-    _record_tuple_field,
     _ReplayT,
     _WindowsPreparedSourceMethods,
 )

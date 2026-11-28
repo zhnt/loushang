@@ -10,7 +10,6 @@ from hashlib import sha256
 from typing import ClassVar, Self, cast
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    RecordField,
     RecordSchema,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
@@ -23,7 +22,7 @@ from .._segmented_history import (
 )
 from ._activation_base import _ActivationBaseMethods
 from ._anchor import _AnchorMethods
-from ._base_codec import _BaseWireMethods, _unchanged
+from ._base_codec import _BaseWireMethods, _record_tuple_field, _unchanged
 from ._checkpoint import _CheckpointMethods, checkpoint_chain_matches
 from ._no_effect import _NoEffectArchiveMethods
 from ._opt_in import _OptInBaseMethods
@@ -88,23 +87,15 @@ class _StreamCutoverMethods(_BaseWireMethods):
     _wire_bound_output = False
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
-            RecordField(
-                "retired_sealed",
-                encoder=lambda xs: [x.to_dict() for x in xs],
-                decoder=lambda xs: tuple(
-                    CodingWorkerSealedSegmentV1.from_dict(x) for x in xs
-                ),
+            _record_tuple_field(
+                "retired_sealed", lambda item: CodingWorkerSealedSegmentV1.from_dict(item)
             ),
-            RecordField(
-                "retained_sealed",
-                encoder=lambda xs: [x.to_dict() for x in xs],
-                decoder=lambda xs: tuple(
-                    CodingWorkerSealedSegmentV1.from_dict(x) for x in xs
-                ),
+            _record_tuple_field(
+                "retained_sealed", lambda item: CodingWorkerSealedSegmentV1.from_dict(item)
             ),
         )
 

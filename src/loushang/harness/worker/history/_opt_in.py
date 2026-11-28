@@ -24,7 +24,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 )
 
 from .._segmented_history import CodingWorkerSegmentedHistoryV1
-from ._base_codec import _BaseWireMethods, _unchanged
+from ._base_codec import _BaseWireMethods, _record_tuple_field, _unchanged
 
 _OPAQUE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._:@+-]*[A-Za-z0-9])?\Z")
 _IDENTIFIER = re.compile(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?\Z")
@@ -391,15 +391,11 @@ class _OptInBaseMethods(_BaseWireMethods):
     _wire_lists = ("latestDecisions", "retiredOperationIds")
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
-            RecordField(
-                "latest_decisions",
-                encoder=lambda xs: [x.to_dict() for x in xs],
-                decoder=lambda xs: tuple(cls._decision_type.from_dict(x) for x in xs),
-            ),
+            _record_tuple_field("latest_decisions", lambda x: cls._decision_type.from_dict(x)),
             RecordField("retired_operation_ids", encoder=list, decoder=tuple),
         )
 

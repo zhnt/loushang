@@ -48,8 +48,8 @@ class _ActivationBaseMethods(_BaseWireMethods):
     _wire_errors = (*_BASE_ERRORS, RecursionError)
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
             RecordField(

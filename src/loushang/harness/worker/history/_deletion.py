@@ -41,8 +41,8 @@ class _DeletionLedgerMethods(_BaseWireMethods):
     _wire_max_bytes = _MAX_BYTES
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
             RecordField(

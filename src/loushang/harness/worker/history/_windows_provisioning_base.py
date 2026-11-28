@@ -24,8 +24,8 @@ from loushang.harness.worker._windows_provisioning_journal import (
     _Record,
     windows_worker_provisioning_settlement_fingerprint,
 )
+from loushang.harness.worker.history._base_codec import _record_tuple_field
 from loushang.harness.worker.history._windows_prepared import (
-    _record_tuple_field,
     _WindowsPreparedSourceMethods,
 )
 from loushang.harness.worker.history._windows_semantic_contracts import (

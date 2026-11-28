@@ -8,7 +8,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history._base_codec import (
+    bind_history_schema,
+    history_record,
+)
 from loushang.harness.worker.history._opt_in import _OptInReplayFields
 from loushang.harness.worker.history._windows_opt_in_base import (
     _WindowsOptInBaseMethods,
@@ -31,6 +34,7 @@ class CodingWindowsWorkerOptInReplayV1(_OptInReplayFields):
     latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
 
 
+@bind_history_schema
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerOptInSemanticBaseV1(
     _WindowsOptInBaseMethods[CodingWindowsWorkerOptInReplayV1]
@@ -47,6 +51,3 @@ __all__ = [
     "CodingWindowsWorkerOptInReplayV1",
     "CodingWindowsWorkerOptInSemanticBaseV1",
 ]
-
-
-CodingWindowsWorkerOptInSemanticBaseV1._bind_record_schema()

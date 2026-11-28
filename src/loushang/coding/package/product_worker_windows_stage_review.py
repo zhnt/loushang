@@ -19,6 +19,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_stage_review_wire import (
     FileIdentity as FileIdentity,
 )
@@ -33,6 +34,7 @@ class CodingWindowsWorkerStageReviewError(WorkerOperationError):
     pass
 
 
+@bind_history_schema
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerStageReviewV1(_WindowsCompleteStageReviewMethods):
     _fingerprint_domain = b"loushang.coding-windows-worker-stage-review/v1\x00"
@@ -60,5 +62,3 @@ _STAGE_REVIEWS = WindowsProductWorkerStageReviews(
     complete_type=CodingWindowsWorkerStageReviewV1,
     complete_error_prefix="coding_worker_stage_review",
 )
-
-CodingWindowsWorkerStageReviewV1._bind_record_schema()

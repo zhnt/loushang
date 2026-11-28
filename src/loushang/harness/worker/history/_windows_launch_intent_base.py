@@ -16,10 +16,10 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 )
 from loushang.harness.worker.history._base_codec import (
     _BaseWireMethods,
+    _record_tuple_field,
     _unchanged,
 )
 from loushang.harness.worker.history._windows_prepared import (
-    _record_tuple_field,
     _ReplayT,
     _WindowsPreparedSourceMethods,
 )
@@ -58,17 +58,15 @@ class _WindowsLaunchIntentBaseMethods(_WindowsPreparedSourceMethods, Generic[_Re
     intent_attempt_ids: tuple[str, ...]
     record_digest: str
     version: int = 1
-    _intent_type: ClassVar[type[_LaunchIntentFacts]]
+    _intent_type: ClassVar[type[WindowsLaunchIntentMethods]]
     _replay_type: ClassVar[Callable[..., object]]
 
     @classmethod
-    def _bind_record_schema(
-        cls, decode_intent: Callable[[bytes], _LaunchIntentFacts]
-    ) -> None:
+    def _bind_record_schema(cls) -> None:
         cls._bind_windows_wire_schema(
             _record_tuple_field(
                 "retained_intents",
-                lambda item: decode_intent(canonical_json_bytes(item)),
+                lambda item: cls._intent_type.from_bytes(canonical_json_bytes(item)),
             ),
             RecordField("intent_attempt_ids", decoder=tuple, encoder=list),
         )

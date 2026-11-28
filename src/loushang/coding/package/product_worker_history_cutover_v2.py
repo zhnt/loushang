@@ -10,7 +10,10 @@ from __future__ import annotations
 from loushang.harness.worker._segmented_history import (
     CodingWorkerSealedSegmentV1 as CodingWorkerSealedSegmentV1,
 )
-from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history._base_codec import (
+    bind_history_schema,
+    history_record,
+)
 from loushang.harness.worker.history._cutover import (
     _IndexMethods,
     _StreamCutoverMethods,
@@ -27,6 +30,7 @@ from .product_worker_start_gate_base_v2 import CodingWorkerStartGateSemanticBase
 from .product_worker_supervisor_base_v2 import CodingWorkerSupervisorSemanticBaseV2
 
 
+@bind_history_schema
 @history_record
 class CodingWorkerStreamCutoverV2(_StreamCutoverMethods):
     _activation_type = CodingWorkerActivationSemanticBaseV2
@@ -41,11 +45,6 @@ class CodingWorkerStreamCutoverV2(_StreamCutoverMethods):
 class CodingWorkerProductCutoverIndexV2(_IndexMethods):
     _archive_type = CodingWorkerNoEffectArchiveV2
     _stream_type = CodingWorkerStreamCutoverV2
-
-
-CodingWorkerStreamCutoverV2._wire_schema = (
-    CodingWorkerStreamCutoverV2._make_wire_schema()
-)
 
 
 __all__ = ["CodingWorkerProductCutoverIndexV2", "CodingWorkerStreamCutoverV2"]

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from loushang.harness.worker.activation_state_journal import (
     _StateRecord,
 )
+from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_c5_base import (
     _WindowsC5BaseMethods,
 )
@@ -30,6 +31,7 @@ class CodingWindowsWorkerC5ReplayV1:
     retired_attempt_ids: frozenset[str]
 
 
+@bind_history_schema
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerC5SemanticBaseV1(
     _WindowsC5BaseMethods[CodingWindowsWorkerC5ReplayV1]
@@ -40,6 +42,3 @@ class CodingWindowsWorkerC5SemanticBaseV1(
 
 
 __all__ = ["CodingWindowsWorkerC5ReplayV1", "CodingWindowsWorkerC5SemanticBaseV1"]
-
-
-CodingWindowsWorkerC5SemanticBaseV1._bind_record_schema()

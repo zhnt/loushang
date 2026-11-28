@@ -2280,6 +2280,14 @@ Harness Package Product 统一协调旧版工作区的私有根准备、现有 S
 
 本批后的 Package 源码中，函数体的物理跨度去重后为 2,755 行，其中 898 行在 Worker 文件。其余 14,008 行包含旧入口、名义记录、声明、配置和导入。后续按记录和调用链确认哪些完整模块可以退出 Coding，优先核对 Worker 的历史记录、编解码和实际入口，逐项确认兼容范围。
 
+### Worker 历史记录共用编解码绑定
+
+POSIX V2 的五条语义流、历史切换、准备、删除和无效果证明记录，以及 Windows 的语义基线、检查点、启动意图和阶段审阅，共有 24 个具体记录通过 Harness Worker History 在 dataclass 构造后绑定编解码。删除 Coding 的独立 schema 绑定语句。POSIX 的七处记录序列编解码与 Windows 复用同一个 RecordField 构造。Windows 启动意图按已有的记录类型选择解析器。原记录名义类型、字段、slots、模块路径、摘要、错误规则和事务 owner 保留。
+
+相对 `41ea3d970`，Coding 和 Package 各减少 13 行，分别为 63,468 与 16,750。Harness 减少 17 行至 414,108。Hosting 和其他生产 Python 分别为 14,577 与 164,146。系统净减 30 行至 656,299，测试源码持平。距离 Coding 和 Package 行数目标分别还有 43,468 与 14,750 行。
+
+最终代码在 Linux 通过 1,170 项 Worker 历史、发布、重放与原始 wire 和 pickle 探针，另有 8 项旧工作区启动及回退用例通过。Ruff、定向 mypy、包依赖和文档检查通过。Windows 测试覆盖记录和受控输入，原生 Windows、macOS 和宿主运行时路线待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

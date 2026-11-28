@@ -14,6 +14,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsReservedStageReviewMethods,
 )
@@ -32,6 +33,7 @@ class CodingWindowsWorkerReservedReviewError(WorkerOperationError):
     pass
 
 
+@bind_history_schema
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerReservedNoEffectReviewV1(_WindowsReservedStageReviewMethods):
     _fingerprint_domain = b"loushang.coding-windows-worker-reserved-review/v1\x00"
@@ -69,6 +71,3 @@ __all__ = [
     "review_coding_windows_product_worker_reserved_no_effect",
     "review_coding_windows_product_worker_settled_unlaunched",
 ]
-
-
-CodingWindowsWorkerReservedNoEffectReviewV1._bind_record_schema()

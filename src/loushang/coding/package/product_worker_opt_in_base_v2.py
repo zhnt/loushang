@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history._base_codec import (
+    bind_history_schema,
+    history_record,
+)
 from loushang.harness.worker.history._opt_in import (
     _OptInBaseMethods,
     _OptInReplayFields,
@@ -19,6 +22,7 @@ class CodingWorkerOptInReplayV2(_OptInReplayFields):
     latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
 
 
+@bind_history_schema
 @history_record
 class CodingWorkerOptInSemanticBaseV2(_OptInBaseMethods):
     latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
@@ -26,10 +30,5 @@ class CodingWorkerOptInSemanticBaseV2(_OptInBaseMethods):
     _decision_type = CodingWorkerOptInDecisionV1
     _error_type = CodingWorkerOptInJournalError
     _replay_type = CodingWorkerOptInReplayV2
-
-
-CodingWorkerOptInSemanticBaseV2._wire_schema = (
-    CodingWorkerOptInSemanticBaseV2._make_wire_schema()
-)
 
 __all__ = ["CodingWorkerOptInReplayV2", "CodingWorkerOptInSemanticBaseV2"]

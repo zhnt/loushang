@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from loushang.harness.worker._windows_provisioning_journal import _Record as _Record
+from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_provisioning_base import (
     _WindowsProvisioningBaseMethods,
     _WindowsProvisioningRetainedMethods,
@@ -29,6 +30,7 @@ class CodingWindowsWorkerNativeProvisioningRetainedAttemptV1(
     pass
 
 
+@bind_history_schema
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerNativeProvisioningSemanticBaseV1(
     _WindowsProvisioningBaseMethods
@@ -45,6 +47,3 @@ __all__ = [
     "CodingWindowsWorkerNativeProvisioningRetainedAttemptV1",
     "CodingWindowsWorkerNativeProvisioningSemanticBaseV1",
 ]
-
-
-CodingWindowsWorkerNativeProvisioningSemanticBaseV1._bind_record_schema()

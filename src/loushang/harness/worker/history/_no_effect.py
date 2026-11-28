@@ -14,7 +14,7 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 
 from ..journal import WorkerAttemptRecordV1
 from ._activation import _RetainedAttemptFields
-from ._base_codec import _BASE_ERRORS, _BaseWireMethods, _unchanged
+from ._base_codec import _BASE_ERRORS, _BaseWireMethods, _record_tuple_field, _unchanged
 from ._opt_in import _OptInDecisionMethods
 from ._receipts import _ReceiptRecordMethods
 from ._start_gate import _StartGateRecordMethods
@@ -186,15 +186,11 @@ class _NoEffectArchiveMethods(_BaseWireMethods):
     _wire_errors = (*_BASE_ERRORS, RecursionError)
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
-            RecordField(
-                "proofs",
-                encoder=lambda xs: [x.to_dict() for x in xs],
-                decoder=lambda xs: tuple(cls._proof_type.from_dict(x) for x in xs),
-            ),
+            _record_tuple_field("proofs", lambda x: cls._proof_type.from_dict(x)),
         )
 
     def __post_init__(self) -> None:
