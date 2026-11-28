@@ -2902,6 +2902,14 @@ CLI、TUI 和 RPC 沿用原 Harness Package Product 修复执行器。Package �
 
 Linux 受管回归 34 项通过、1 项跳过、1 项按原选择器排除，覆盖真实 Package handoff 重试、SDK 工作区替换、Worker CLI 和 RPC 修复输出。与父提交对照的 63 组错误码投影和 8 组只读状态生命周期轨迹一致。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。职责复核采用本地架构方法 `0f9bd3f`。
 
+### 本地发现的只读 Product 租约
+
+现有 Harness Plugin Management 预览组件在同一个只读租约内打开 Product、应用既有数据类型分类、复核 epoch 并关闭租约。没有安装记录待分类时保持无 Product 打开操作。Coding 提供已批准的生命周期布局、旧版资源类型映射和制品验证器。原分类规则、错误降级及权限路径沿用既有实现。
+
+相对 `a432a567b`，Coding 和 Plugin Manager 各减少 11 行，Coding 为 61,505 行。Package 为 16,495 行。Harness 增加 20 行至 415,354，Hosting 为 14,577，其他生产 Python 为 165,134。系统生产 Python 增加 9 行至 656,570。测试源码持平。距 Coding 20,000 行和 Package 2,000 行上限分别还差 41,505 和 14,495 行。
+
+Linux 受管非 live 回归 254 项通过，覆盖真实本地发现、只读释放、目录替换及 native 回退顺序。与父提交的 12 组空输入、正常读取及失败释放轨迹一致。Ruff、定向 mypy、包依赖与文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。职责复核采用本地架构方法 `0f9bd3f`。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

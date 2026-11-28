@@ -1080,6 +1080,26 @@ def discover_local_plugins(
     )
 
 
+def read_fenced_inert_data_kinds(
+    revisions: Mapping[str, PluginPackageRevisionRefV1],
+    *,
+    open_owner: Callable[[], AbstractContextManager[_PreviewOwner]],
+    legacy_kinds: Mapping[str, str],
+    artifact_kinds: frozenset[str],
+    validate_artifact: Callable[[str | Path], Mapping[str, object]],
+) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]:
+    """Classify installed data while the original read-only epoch is current."""
+    if not revisions:
+        return {}, {}, {}
+    with open_owner() as owner:
+        result = read_inert_data_kinds(
+            owner.policy.bindings, revisions, legacy_kinds=legacy_kinds,
+            artifact_kinds=artifact_kinds, validate_artifact=validate_artifact,
+        )
+        owner.epoch_runtime.assert_current()
+        return result
+
+
 def read_inert_data_kinds(
     bindings: Sequence[PackageProductLocalWheelBindingV1],
     revisions: Mapping[str, PluginPackageRevisionRefV1],

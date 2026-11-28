@@ -36,7 +36,7 @@ from loushang.harness.plugin_management.current_preview import (
     LocalSource,
     blocked_local_plugin_discovery,
     discover_local_plugins,
-    read_inert_data_kinds,
+    read_fenced_inert_data_kinds,
     read_local_native_fallback_metadata,
 )
 from loushang.harness.plugin_management.current_preview import (
@@ -101,7 +101,15 @@ def discover_coding_local_plugins(
         client, product_id=_PRODUCT_ID, query=query, kind=kind, source=source, limit=limit,
         max_rows=_MAX_ROWS,
         read_product_fence=read_product_fence,
-        read_inert_kinds=partial(_read_inert_installed_kinds, client),
+        read_inert_kinds=partial(
+            read_fenced_inert_data_kinds,
+            open_owner=lambda: CodingFencedProductReadOnlyPreviewOwner.open(
+                client.layout, workspace_guard=client.assert_workspace_current,
+            ),
+            legacy_kinds=_LEGACY_RESOURCE_KINDS,
+            artifact_kinds=frozenset({"skill", "prompt"}),
+            validate_artifact=validate_coding_data_wheel,
+        ),
         capture_settings=_capture_disabled_skills,
         prepare_receipt=lambda workspace: CodingResourceLoader(
             workspace_root=workspace
@@ -111,25 +119,6 @@ def discover_coding_local_plugins(
         catalog_admission_error=CodingResourceCatalogAdmissionError,
         fallback_authority_error=_NativeFallbackAuthorityError,
     )
-
-
-def _read_inert_installed_kinds(
-    client: CodingPluginManagementReadClientV1,
-    revisions: dict[str, PluginPackageRevisionRefV1],
-) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]:
-    if not revisions:
-        return {}, {}, {}
-    with CodingFencedProductReadOnlyPreviewOwner.open(
-        client.layout, workspace_guard=client.assert_workspace_current
-    ) as owner:
-        result = read_inert_data_kinds(
-            owner.policy.bindings, revisions,
-            legacy_kinds=_LEGACY_RESOURCE_KINDS,
-            artifact_kinds=frozenset({"skill", "prompt"}),
-            validate_artifact=validate_coding_data_wheel,
-        )
-        owner.epoch_runtime.assert_current()
-        return result
 
 
 def blocked_coding_local_discovery(code: str) -> dict[str, object]:
