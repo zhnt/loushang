@@ -79,18 +79,10 @@ _WORKER_SESSION_COMPOSITION = _WorkerSessionComposition(
 
 _PREPARE_WORKER_SESSION_INPUTS = partial(
     _prepare_worker_session_inputs,
-    read_candidate=prepare_coding_selected_worker_provider_candidate,
+    worker_composition=_WORKER_SESSION_COMPOSITION,
     prepare_binding=prepare_coding_worker_provider_binding,
-    worker_definition=CODING_WORKER_QUERY_DEFINITION,
-    worker_requirement=CODING_WORKER_QUERY_REQUIREMENT,
-    expected_provider_owner=coding_worker_query_owner_authority,
-    error_type=CodingWorkerSessionCompositionError,
-    error_prefix="coding_worker",
     invalid_inputs_message="Coding Worker Session composition inputs are invalid",
-    receipt_owner_types=(
-        CodingWorkerProductReceiptOwner,
-        CodingWindowsWorkerProductReceiptOwner,
-    ),
+    receipt_owner_types=CodingWorkerBaseCompositionPolicyBinding._base_receipt_owner_types,
     capability_authority_type=CodingProductWorkerCapabilityAuthority,
 )
 

@@ -24,10 +24,7 @@ from loushang.coding.package.product_worker_provider_host import (
     CodingPreparedWorkerProvider,
 )
 from loushang.coding.package.product_worker_query_consumer import (
-    CODING_WORKER_QUERY_CAPABILITY_ID,
-    CODING_WORKER_QUERY_DEFINITION,
     CODING_WORKER_QUERY_FACET_ID,
-    coding_worker_query_owner_authority,
 )
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
@@ -40,6 +37,7 @@ from loushang.coding.package.product_worker_resume import (
     _parent_failure,
 )
 from loushang.coding.package.product_worker_session_composition import (
+    _WORKER_SESSION_COMPOSITION,
     prepare_coding_product_worker_session_inputs,
 )
 from loushang.coding.package.product_worker_start_gate import (
@@ -95,7 +93,7 @@ CodingWindowsWorkerProductReceiptOwner._worker_provisioning_factory = staticmeth
 bind_pending_provider = partial(
     CodingPreparedWorkerProvider._bind_pending_prepare,
     bind_authority=_bind_query_authority,
-    capability_id=CODING_WORKER_QUERY_CAPABILITY_ID,
+    capability_id=_WORKER_SESSION_COMPOSITION.worker_definition.capability_id,
     facet_id=CODING_WORKER_QUERY_FACET_ID,
     parent_failure=_parent_failure,
 )
@@ -103,8 +101,8 @@ bind_pending_provider = partial(
 
 bind_pending_session_inputs = partial(
     _PendingWorkerSessionInputs,
-    definition=CODING_WORKER_QUERY_DEFINITION,
-    expected_provider_owner=coding_worker_query_owner_authority,
+    definition=_WORKER_SESSION_COMPOSITION.worker_definition,
+    expected_provider_owner=_WORKER_SESSION_COMPOSITION.make_provider_owner,
     base_policy_type=CodingWorkerBaseCompositionPolicyBinding,
     resume_settlement_type=CodingWorkerResumeSettlementBinding,
     prepare_session_inputs=prepare_coding_product_worker_session_inputs,

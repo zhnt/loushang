@@ -38,10 +38,7 @@ class _WorkerAttemptRelease(_SessionWorkerAttemptRelease):
 
 _read_coding_worker_provider_inputs = partial(
     _read_worker_provider_inputs,
-    receipt_owner_types=(
-        CodingWorkerProductReceiptOwner,
-        CodingWindowsWorkerProductReceiptOwner,
-    ),
+    receipt_owner_types=CodingWorkerBaseCompositionPolicyBinding._base_receipt_owner_types,
     capability_authority_type=CodingProductWorkerCapabilityAuthority,
     read_candidate=prepare_coding_selected_worker_provider_candidate,
     error_type=CodingWorkerProviderHostError,

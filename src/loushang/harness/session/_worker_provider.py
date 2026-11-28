@@ -65,6 +65,9 @@ if TYPE_CHECKING:
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
     )
+    from loushang.harness.session.product_composition_assembly import (
+        _WorkerSessionComposition,
+    )
     from loushang.harness.worker.contracts import WorkerLaunchIdentityV1
     from loushang.harness.worker.native_executable_format import (
         WorkerNativeExecutablePlatform,
@@ -773,13 +776,8 @@ def _prepare_worker_session_inputs(
         [int], Awaitable[PreparedSessionWorkerCapabilityComponent]
     ]
     | None = None,
-    read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
+    worker_composition: _WorkerSessionComposition,
     prepare_binding: Callable[..., PreparedSessionWorkerCapabilityComponent],
-    worker_definition: CapabilityDefinition,
-    worker_requirement: CapabilityRequirement,
-    expected_provider_owner: Callable[[], CapabilityProviderOwnerAuthority],
-    error_type: type[RuntimeError],
-    error_prefix: str,
     receipt_owner_types: tuple[type[object], ...],
     capability_authority_type: type[object],
     invalid_inputs_message: str,
@@ -819,12 +817,12 @@ def _prepare_worker_session_inputs(
         or resolved_providers.prebound_providers
         or resolved_providers.optional_decisions
     ):
-        raise error_type(error_prefix + "_session_provider_closure_invalid")
+        raise worker_composition._failure("session_provider_closure_invalid")
     resolved = resolved_providers.entries[0]
     spec = resolved.binding_spec
     if not isinstance(spec, CapabilityWorkerProviderBindingSpec):
-        raise error_type(error_prefix + "_session_provider_not_worker")
-    candidate = read_candidate(
+        raise worker_composition._failure("session_provider_not_worker")
+    candidate = worker_composition.read_candidate(
         receipt_owner=receipt_owner,
         receipt=receipt,
         definition=resolved.definition,
@@ -861,15 +859,16 @@ def _prepare_worker_session_inputs(
         )
         or (resolved_providers.evaluated_at != evaluated_at)
     ):
-        raise error_type(error_prefix + "_session_selection_stale")
+        raise worker_composition._failure("session_selection_stale")
     host_consumer_requirements: tuple[CapabilityRequirement, ...] = ()
+    worker_definition = worker_composition.worker_definition
     if resolved.capability_id == worker_definition.capability_id:
         if (
             resolved.definition != worker_definition
-            or provider_owner.policy != expected_provider_owner().policy
+            or provider_owner.policy != worker_composition.make_provider_owner().policy
         ):
-            raise error_type(error_prefix + "_query_owner_contract_mismatch")
-        host_consumer_requirements = (worker_requirement,)
+            raise worker_composition._failure("query_owner_contract_mismatch")
+        host_consumer_requirements = (worker_composition.worker_requirement,)
     composition = ProductCompositionCompiler().compile(
         authority_context=ProductCompositionAuthorityContext(
             product_id=receipt.policy.product_id,
