@@ -360,8 +360,8 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT]):
 
     def read_live(
         self,
-        layout: _LayoutT,
-        runtime: PackageProductPosixFencedRuntimeOwner,
+        lifecycle: _LayoutT,
+        epoch_runtime: PackageProductPosixFencedRuntimeOwner,
         *,
         plugin_id: str,
         policy_revision: str,
@@ -372,15 +372,15 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT]):
             or LEGACY_REVIEW_ID.fullmatch(policy_revision) is None
         ):
             raise ValueError(f"{self.label} Product policy revision is required")
-        runtime.assert_current()
+        epoch_runtime.assert_current()
         if not isinstance(plugin_id, str) or not plugin_id:
             raise ValueError(f"{self.label} legacy Plugin identity is required")
-        read_inventory = self.inventory_query(layout, runtime)
-        reader = self.open_snapshot(layout, runtime)
-        captured, index, wheel = self._reacquire(layout, runtime, plugin_id, read_inventory)
-        fence = runtime.cutover_result.fence
-        switch = runtime.cutover_result.switch_receipt
-        runtime.assert_current()
+        read_inventory = self.inventory_query(lifecycle, epoch_runtime)
+        reader = self.open_snapshot(lifecycle, epoch_runtime)
+        captured, index, wheel = self._reacquire(lifecycle, epoch_runtime, plugin_id, read_inventory)
+        fence = epoch_runtime.cutover_result.fence
+        switch = epoch_runtime.cutover_result.switch_receipt
+        epoch_runtime.assert_current()
         inventory = read_inventory()
         binding, desired_state, _ = captured.inventory.active_local[index]
         digest = inventory.desired_journal_digest
@@ -406,7 +406,7 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT]):
             fence,
             inventory,
             binding,
-            store_id=runtime.registry.store_id,
+            store_id=epoch_runtime.registry.store_id,
             namespace_id=switch.namespace_id,
             desired_state=desired_state,
             wheel_filename=wheel.filename,
@@ -417,11 +417,11 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT]):
         )
         artifact_digest = wheel.artifact_digest
         selections = self._read_selections(evidence)
-        runtime.assert_current()
+        epoch_runtime.assert_current()
         create: Callable[..., _LocalReviewT] = self.review_type
         return create(
             **evidence.identity,
-            scope_id=layout.scope_id,
+            scope_id=lifecycle.scope_id,
             legacy_desired_journal_digest=digest,
             wheel_artifact_digest=artifact_digest,
             policy_revision=policy_revision,

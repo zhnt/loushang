@@ -6,20 +6,15 @@ Source publication, mutate Desired State, or run a Package transaction.
 
 from __future__ import annotations
 
-from functools import partial
 from typing import Literal
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_local_migration import (
+    LegacyLocalAcceptance,
     LegacyLocalAcceptanceRecord,
     _FirstAcceptanceEnvelope,
-    _LocalAcceptanceProtocol,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
-)
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
 )
 
 from .epoch_layout import (
@@ -72,73 +67,20 @@ class CodingLegacyLocalAcceptanceV1(
             raise ValueError("Legacy local adoption supports built-in disables only")
 
 
-def accept_coding_legacy_installed_local_review(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner,
-    *,
-    plugin_id: str,
-    policy_revision: str,
-    accepted_review_id: str,
-    resource_kind: Literal["skill", "prompt", "theme"] = "skill",
-) -> CodingLegacyLocalAcceptanceV1:
-    """Accept one exact current review while that Installation is untouched in B."""
-
-    return _acceptance_protocol(
-        lifecycle, epoch_runtime, plugin_id=plugin_id, policy_revision=policy_revision
-    ).accept_review(accepted_review_id, resource_kind)
-
-
-def reopen_coding_legacy_installed_local_acceptance(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner,
-    *,
-    plugin_id: str,
-    policy_revision: str,
-) -> CodingLegacyLocalAcceptanceV1 | None:
-    """Reopen a receipt against frozen first-B evidence without live Source."""
-
-    return _acceptance_protocol(
-        lifecycle, epoch_runtime, plugin_id=plugin_id, policy_revision=policy_revision
-    ).read_acceptance()
-
-
-def read_coding_legacy_installed_local_acceptance(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner,
-    *,
-    plugin_id: str,
-    policy_revision: str,
-) -> CodingLegacyLocalAcceptanceV1 | None:
-    """Additionally require that the original live Source still matches."""
-
-    return _acceptance_protocol(
-        lifecycle, epoch_runtime, plugin_id=plugin_id, policy_revision=policy_revision
-    ).read_acceptance(check_live=True)
-
-
-def _acceptance_protocol(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner,
-    *,
-    plugin_id: str,
-    policy_revision: str,
-) -> _LocalAcceptanceProtocol[
-    CodingPluginLifecycleStateLayout, CodingLegacyLocalAdoptionReviewV1, CodingLegacyLocalAcceptanceV1
-]:
-    return _LocalAcceptanceProtocol(
-        epoch_runtime,
-        CodingLegacyLocalAcceptanceError,
-        _ACCEPTANCE_LABEL,
-        _MAX_ACCEPTANCE_BYTES,
-        _MAX_DESIRED_BYTES,
-        product_id=_PRODUCT_ID,
-        record_type=CodingLegacyLocalAcceptanceV1,
-        resolve_epoch=partial(resolve_coding_package_epoch_layout, lifecycle),
-        reviews=_LOCAL_REVIEWS,
-        layout=lifecycle,
-        plugin_id=plugin_id,
-        policy_revision=policy_revision,
-    )
+_acceptance = LegacyLocalAcceptance(
+    error_type=CodingLegacyLocalAcceptanceError,
+    label=_ACCEPTANCE_LABEL,
+    max_acceptance_bytes=_MAX_ACCEPTANCE_BYTES,
+    max_desired_bytes=_MAX_DESIRED_BYTES,
+    product_id=_PRODUCT_ID,
+    record_type=CodingLegacyLocalAcceptanceV1,
+    resolve_epoch=resolve_coding_package_epoch_layout,
+    reviews=_LOCAL_REVIEWS,
+)
+_acceptance_protocol = _acceptance.bind
+accept_coding_legacy_installed_local_review = _acceptance.accept_review
+read_coding_legacy_installed_local_acceptance = _acceptance.read_acceptance
+reopen_coding_legacy_installed_local_acceptance = _acceptance.reopen_acceptance
 
 
 __all__ = [

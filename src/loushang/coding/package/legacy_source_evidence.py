@@ -4,21 +4,16 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from functools import partial
-from pathlib import Path
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.config.agent import SettingsManager
-from loushang.harness.package_product._legacy_inventory import LegacySnapshotReview
+from loushang.harness.package_product._legacy_local_migration import (
+    LegacySourceEvidenceReader,
+)
 
 from .legacy_classification import (
     CodingLegacySourceConfigurationV1,
     classify_coding_legacy_source_configuration,
 )
-from .legacy_snapshot_member import (
-    CodingFencedEpochRuntime,
-    _snapshot_reader,
-)
+from .legacy_snapshot_member import _snapshot_reader
 from .source_snapshot import _source_projection
 
 _MAX_PROJECTION_BYTES = 8 * 1024 * 1024
@@ -43,56 +38,17 @@ class CodingLegacySourceEvidenceV1:
         return projection["scopes"][scope]["sourcePatch"]
 
 
-def read_coding_legacy_source_evidence(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: CodingFencedEpochRuntime,
-    *,
-    global_settings_path: Path,
-    project_settings_path: Path,
-) -> CodingLegacySourceEvidenceV1:
-    """Read only the settings projection captured at the current first fence."""
-
-    raw = _snapshot_reader(lifecycle, epoch_runtime).read_required_member(
-        domain="source_configuration",
-        member_name=_source_projection.projection_name,
-        maximum_bytes=_MAX_PROJECTION_BYTES,
-        missing=lambda: CodingLegacySourceEvidenceError("Coding legacy Source settings snapshot is missing"),
-    )
-    return parse_coding_legacy_source_evidence(
-        raw,
-        global_settings_path=global_settings_path,
-        project_settings_path=project_settings_path,
-    )
-
-
-def parse_coding_legacy_source_evidence(
-    raw: bytes,
-    *,
-    global_settings_path: Path,
-    project_settings_path: Path,
-) -> CodingLegacySourceEvidenceV1:
-    """Validate the exact settings paths and source patches frozen at cutover."""
-
-    classification, digest = _source_projection.verify_snapshot(
-        raw,
-        global_settings_path=global_settings_path,
-        project_settings_path=project_settings_path,
-        classify=classify_coding_legacy_source_configuration,
-        maximum_bytes=_MAX_PROJECTION_BYTES,
-        error_type=CodingLegacySourceEvidenceError,
-    )
-    return CodingLegacySourceEvidenceV1(raw, classification, digest)
-
-
-def _legacy_snapshot_review(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch: CodingFencedEpochRuntime,
-    settings: SettingsManager,
-) -> LegacySnapshotReview[CodingLegacySourceEvidenceV1]:
-    return LegacySnapshotReview(
-        epoch, settings, partial(_snapshot_reader, lifecycle, epoch),
-        partial(read_coding_legacy_source_evidence, lifecycle, epoch),
-    )
+_source_evidence = LegacySourceEvidenceReader(
+    open_snapshot=_snapshot_reader,
+    projection=_source_projection,
+    classify=classify_coding_legacy_source_configuration,
+    record_type=CodingLegacySourceEvidenceV1,
+    error_type=CodingLegacySourceEvidenceError,
+    maximum_bytes=_MAX_PROJECTION_BYTES,
+)
+read_coding_legacy_source_evidence = _source_evidence.read
+parse_coding_legacy_source_evidence = _source_evidence.parse
+_legacy_snapshot_review = _source_evidence.snapshot_review
 
 
 __all__ = [

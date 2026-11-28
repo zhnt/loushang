@@ -6,7 +6,6 @@ from dataclasses import field
 from hashlib import sha256
 from typing import TYPE_CHECKING
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_inventory import (
     LEGACY_REVIEW_DIGEST,
     legacy_review_scalar_schema,
@@ -18,9 +17,6 @@ from loushang.harness.package_product._legacy_local_review import (
 from loushang.harness.package_product._plugin_bootstrap import ReviewedPluginChoices
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
-)
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
 )
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     LEGACY_SOURCE_WHEEL_FILENAME as _WHEEL_NAME,
@@ -113,20 +109,6 @@ def shared_coding_legacy_builtin_removal_operation_id(
     )
 
 
-def review_coding_legacy_installed_local_source(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner,
-    *,
-    plugin_id: str,
-    policy_revision: str,
-) -> CodingLegacyLocalAdoptionReviewV1:
-    """Fetch the original Source again before producing a review identity."""
-
-    return _LOCAL_REVIEWS.read_live(
-        lifecycle, epoch_runtime, plugin_id=plugin_id, policy_revision=policy_revision
-    )
-
-
 def _reviewed_local_builtin_choices(
     review: CodingLegacyLocalAdoptionReviewV1 | CodingLegacyBuiltinOnlyReviewV1,
 ) -> ReviewedPluginChoices:
@@ -147,6 +129,7 @@ _LOCAL_REVIEWS = LegacyLocalReviews(
     source_projection=_source_projection,
     maximum_sources=_LEGACY_EVIDENCE_MAX_SOURCES,
 )
+review_coding_legacy_installed_local_source = _LOCAL_REVIEWS.read_live
 
 
 __all__ = [
