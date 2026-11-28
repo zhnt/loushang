@@ -88,6 +88,10 @@ from .command_controller import SessionCommandGenerationRegistry
 from .plugin_lifecycle._composition_cleanup import _PublishedCapabilityComposition
 
 if TYPE_CHECKING:
+    from loushang.harness.package_product.product_runtime import (
+        PackageProductRuntimeBindingV1,
+    )
+
     from .agent_product import AgentProductSession
 
 
@@ -700,6 +704,37 @@ class _DeferredSessionCapabilityGeneration(
                 assembly_factory=partial(_run_owned_sync, assemble),
             ),
         )
+
+    @classmethod
+    def install_selected(
+        cls,
+        session: AgentProductSession,
+        *,
+        session_id: str,
+        workspace_binding: CapabilityBundleProviderBinding,
+        tool_names: tuple[str, ...],
+        assemble: Callable[[], tuple[_DeferredAssemblyT, Callable[[], None] | None]],
+        runtime: PackageProductRuntimeBindingV1 | None,
+        management_cleanup: Callable[[], None] | None,
+        retain_cleanup: Callable[[Callable[[], None] | None], None],
+        install: Callable[[DeferredCapabilitySlot[Self]], None],
+    ) -> None:
+        """Transfer management cleanup before probing the selected Plugin."""
+        retain_cleanup(management_cleanup)
+        if runtime is not None:
+            selected = runtime.capture_plugin_desired_selection_for(cls._plugin_id)
+            if selected.desired_state != "installed_enabled":
+                if management_cleanup is not None:
+                    management_cleanup()
+                    retain_cleanup(None)
+                return
+        install(cls.defer(
+            session,
+            session_id=session_id,
+            workspace_binding=workspace_binding,
+            tool_names=tool_names,
+            assemble=assemble,
+        ))
 
     async def prepare(self) -> None:
         if self.assembly is not None or self.graph is not None:
