@@ -50,13 +50,10 @@ def adopt_coding_first_b_removed_local(
 
 
 def _removed_choices(receipt: CodingLegacyRemovedAcceptanceV1) -> ReviewedPluginChoices:
-    removed_ids = {
-        *(item.plugin_id for item in receipt.review.removed_local),
-        *receipt.review.removed_builtin_ids,
-    }
-    return ReviewedPluginChoices(
-        disabled_ids=receipt.review.reviewed_disabled_ids(receipt.review.builtin_intent),
-        removed_ids=sorted(removed_ids),
+    review = receipt.review
+    return ReviewedPluginChoices.from_review(
+        review,
+        removed_local_ids=tuple(item.plugin_id for item in review.removed_local),
         operation_id_for=partial(_removed_operation_id, receipt),
     )
 

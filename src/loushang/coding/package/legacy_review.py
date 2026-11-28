@@ -111,9 +111,8 @@ def shared_coding_legacy_builtin_removal_operation_id(
 def _reviewed_local_builtin_choices(
     review: CodingLegacyLocalAdoptionReviewV1 | CodingLegacyBuiltinOnlyReviewV1,
 ) -> ReviewedPluginChoices:
-    return ReviewedPluginChoices(
-        disabled_ids=review.reviewed_disabled_ids(review.builtin_intent),
-        removed_ids=review.removed_builtin_ids,
+    return ReviewedPluginChoices.from_review(
+        review,
         operation_id_for=review.removed_builtin_operation_id,
     )
 

@@ -68,7 +68,10 @@ from .product_runtime import (
 )
 
 if TYPE_CHECKING:
+    from ._legacy_inventory import LegacyBuiltinReviewRecord
     from ._legacy_local_migration import FreshProductInputs
+    from ._legacy_local_review import LegacyLocalReviewRecord
+    from ._legacy_removed_review import LegacyRemovalReviewRecord
 
 _ProductOwner = (
     PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner
@@ -665,6 +668,22 @@ class ReviewedPluginChoices(NamedTuple):
     disabled_ids: Collection[str]
     removed_ids: Collection[str]
     operation_id_for: Callable[[str], str]
+
+    @classmethod
+    def from_review(
+        cls,
+        review: LegacyBuiltinReviewRecord | LegacyLocalReviewRecord | LegacyRemovalReviewRecord,
+        *,
+        operation_id_for: Callable[[str], str],
+        removed_local_ids: Collection[str] | None = None,
+    ) -> ReviewedPluginChoices:
+        """Project accepted review facts without changing operation identities."""
+        removed_ids = (
+            review.removed_builtin_ids
+            if removed_local_ids is None
+            else sorted(set(removed_local_ids).union(review.removed_builtin_ids))
+        )
+        return cls(review.reviewed_disabled_ids(review.builtin_intent), removed_ids, operation_id_for)
 
 
 def replay_reviewed_product_plugins(
