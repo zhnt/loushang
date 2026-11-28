@@ -2254,6 +2254,14 @@ Harness Session 的现有 Worker 组合贯通普通会话的 Provider 选择、�
 
 Linux 上 102 项 Worker 组合、Provider 交接、Native CLI、Resume 和候选 Wheel 回归通过，16 项按现有选择器排除。两平台受控输入的 256 组父提交对照一致，包括四组图编译成功及组合无效时的异常、拒绝顺序和候选证据读取顺序。31 项原有架构检查通过，C50、C51、C54、C55 的四项断言在隔离父提交逐项复现。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
 
+### 保留 Git 工作区命令接入 Harness CLI
+
+Harness CLI 解析并执行 `list`、`show`、`diff`、`apply` 和 `discard`，共用交互确认并调用已有 Git Workspace Manager。Apply 仍先保留精确计划，再征求确认后应用。Coding 提供根命令入口、帮助文本、兼容错误类型和原状态目录的 Manager 工厂。
+
+相对 `512fa9f9e`，Coding 减少 146 行至 63,560，Package 为 16,799。Harness 增加 182 行至 414,075，Hosting 为 14,577，其他生产 Python 为 164,086。系统生产 Python 增加 36 行至 656,298，增量包含独立的 CLI 实现和兼容入口所需的导入与参数交接。测试源码持平。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上 20 项既有检查通过，覆盖实际 Git 变更、CLI 路由、拒绝未批准的操作及现有 AppServer 边界。与父提交对照的 720 组用法、交互输入和失败交接的返回码、输出和调用顺序一致。Ruff、定向 mypy 和包级依赖检查通过。原生 Windows 与 macOS 待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
