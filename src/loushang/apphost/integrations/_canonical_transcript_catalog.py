@@ -15,6 +15,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar, cast
 
@@ -1033,6 +1034,82 @@ class _ManagedCanonicalTranscriptCatalogMethods(
 
     _root_initialization: bool
     _root_observed: threading.Event
+
+    def _validate_scope_roots(self, scopes: tuple[CanonicalTranscriptScope, ...]) -> None:
+        if len({scope.session_dir for scope in scopes}) != 1 or len({scope.cwd for scope in scopes}) != 1:
+            raise ValueError("managed views require one canonical root and workspace")
+
+    def _managed_record_identity(
+        self,
+        scope: CanonicalTranscriptScope,
+        header: ConversationHeader,
+        *,
+        metadata_key: str,
+        continuity_domain: str,
+        legacy_fingerprint: Callable[[SessionScopeV1, Path, str], str],
+        registered_fingerprint: Callable[[SessionScopeV1], str] | None,
+    ) -> tuple[SessionIdentityV1, str, str]:
+        """Recognize both original Hosted creates and ordinary shared-store histories."""
+        error = self._catalog_error_class()
+        cwd = header.metadata.get("cwd")
+        if (
+            type(cwd) is not str or not cwd or "\x00" in cwd
+            or not os.path.isabs(cwd) or cwd.startswith("//") or os.path.normpath(cwd) != cwd
+        ):
+            raise error()
+        try:
+            cwd.encode("utf-8")
+        except UnicodeError:
+            raise error() from None
+        if metadata_key in header.metadata:
+            raw = header.metadata[metadata_key]
+            if not isinstance(raw, Mapping):
+                raise error()
+            try:
+                original = SessionScopeV1(raw.get("scope"))
+            except (TypeError, ValueError):
+                raise error() from None
+            fingerprint = (
+                registered_fingerprint(original) if registered_fingerprint is not None
+                else legacy_fingerprint(original, scope.session_dir, cwd)
+            )
+            return read_canonical_create_identity(
+                header, scope=original, fingerprint=fingerprint,
+                product_id=self._product_id(), metadata_key=metadata_key,
+                create_identity=self._create_identity, error=error,
+            )
+        try:
+            session_id = header.conversation_id
+            if "\x00" in session_id:
+                raise ValueError("invalid canonical identity")
+            product_id = self._product_id()
+            continuity = sha256(
+                "\x00".join(
+                    (continuity_domain, product_id, str(scope.session_dir), session_id)
+                ).encode("utf-8")
+            ).hexdigest()
+            identity = SessionIdentityV1(
+                product_id, continuity, session_id, SessionScopeV1.USER_HOME,
+                legacy_fingerprint(SessionScopeV1.USER_HOME, scope.session_dir, cwd),
+            )
+        except (ValueError, UnicodeError):
+            raise error() from None
+        return identity, self._compatibility_id(), ""
+
+    def _record_available(self, record: RecordT) -> bool:
+        return self._record_compatible(record) and record.header.metadata.get("cwd") == str(record.scope.cwd)
+
+    def _record_visible(self, record: RecordT) -> bool:
+        # Run duplicate detection over all records before applying the display filter.
+        return record.scope.scope is SessionScopeV1.USER_HOME or record.header.metadata.get("cwd") == str(record.scope.cwd)
+
+    def _validate_open_record(self, record: RecordT) -> None:
+        if not self._record_available(record):
+            raise self._catalog_error_class()()
+
+    def _display_identity(self, record: RecordT) -> SessionIdentityV1:
+        # Keep the candidate's original identity while projecting the admitted view.
+        return replace(record.identity, scope=record.scope.scope, scope_fingerprint=record.scope.fingerprint)
 
     def _initialize_managed_store(
         self, store_state_root: Path | None, *, initialize_session_root: bool
