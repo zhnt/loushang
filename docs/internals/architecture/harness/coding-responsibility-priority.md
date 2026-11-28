@@ -2426,6 +2426,14 @@ Linux 回执签发、故障顺序、历史重读和检查点回归通过 209 项
 
 Linux 上 80 项冻结报告与回放、35 项 Work 执行与证据写入、55 项 HarnessWork 与 Harness 依赖边界测试通过。本地与 Hosted 的仓库和交互 Goal 另有 25 项实际入口回归通过，覆盖委派、独立验证、审阅和冷回放。16 组父提交对照的制品字节、元数据、证据事实、异常和写入顺序一致。Ruff、定向 mypy、包依赖图、文档检查及 `make check-ai` 通过。原生 Windows、macOS 与宿主运行时专项待验证。
 
+### Session 启动工具注册表准备
+
+本次复核确认，单 Session 工厂转移和应用内工厂借用由 Harness Package Product 持有，Resume 未发布候选的回收由 Harness Session 持有。Coding 启动与 Harness 普通构造现在共用启动工具注册表的创建、登记及隔离逻辑。Coding 决定 Capability 或委派注册需要隔离的时机，继续在 Catalog 准入前准备工具。普通构造仍先检查工具允许范围。
+
+相对 `59c5032a5`，Coding 减少 3 行至 63,052，Harness 增加 6 行至 414,503，系统增加 3 行至 656,306。Package 为 16,679 行，Hosting 为 14,577 行，其他生产 Python 为 164,174 行。测试源码持平。64 组父版本轨迹对照核对了注册表身份、登记次序、失败和后续工具输入。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上 205 项 Harness 构造、Coding 启动、Hosted、Resume、LSP 启动和内置插件兼容回归通过。Ruff、定向 mypy、包依赖图及文档检查通过。原生 Windows、macOS 与宿主运行时专项待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

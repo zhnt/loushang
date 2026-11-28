@@ -185,15 +185,22 @@ def _record_drafts(
     )
 
 
-def populate_startup_tool_registry(
-    tools: Sequence[ToolDefinition],
+def prepare_startup_tool_registry(
+    registry: RegistryT | None,
+    tools: Sequence[ToolDefinition] | None,
     registry_factory: Callable[[], RegistryT],
     register_tool: Callable[[RegistryT, ToolDefinition], object],
-) -> RegistryT:
-    """Register the supplied Tools in order on a fresh startup registry."""
-    registry = registry_factory()
-    for tool in tools:
-        register_tool(registry, tool)
+    *,
+    create: bool,
+    clone: Callable[[RegistryT], RegistryT] | None = None,
+) -> RegistryT | None:
+    """Isolate a supplied registry or stage the initial Tools in order."""
+    if registry is not None:
+        return clone(registry) if clone is not None else registry
+    if create:
+        registry = registry_factory()
+        for tool in tools or ():
+            register_tool(registry, tool)
     return registry
 
 
@@ -315,14 +322,13 @@ class AgentSessionConstructionRuntime(
             SessionT,
         ],
     ) -> SessionT:
-        resolved_registry = request.tool_registry
         allowed_tool_names = normalize_allowed_tool_names(request.allowed_tool_names)
         if request.no_tools_mode == "all":
             allowed_tool_names = frozenset()
-        if resolved_registry is None and request.tools:
-            resolved_registry = populate_startup_tool_registry(
-                request.tools, registry_factory, register_tool,
-            )
+        resolved_registry = prepare_startup_tool_registry(
+            request.tool_registry, request.tools, registry_factory, register_tool,
+            create=request.tool_registry is None and bool(request.tools),
+        )
 
         resource_bundle, resolved_registry, extension_diagnostics = (
             register_extension_tools(request.resource_bundle, resolved_registry)
