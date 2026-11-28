@@ -150,6 +150,7 @@ if TYPE_CHECKING:
     from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.session.product_composition_assembly import (
         ProductCompositionAssemblyRequest,
+        ProductPluginPlanSeed,
     )
     from loushang.harness.tools.process_hosting import (
         ProcessAuditSink,
@@ -1018,7 +1019,14 @@ if TYPE_CHECKING:
         _PreparedCompositionCleanup,
     )
 
-_PreparationT = TypeVar("_PreparationT", bound="_PreparedCompositionCleanup")
+class _PreparedStartupPlugin(Protocol):
+    state_cleanup: Callable[[], None] | None
+    private_state_cleanup: Callable[[], None] | None
+
+    def close(self) -> None: ...
+
+
+_PreparationT = TypeVar("_PreparationT", bound=_PreparedStartupPlugin)
 
 
 def rollback_unpublished_construction(
@@ -1378,13 +1386,26 @@ class _CatalogDataCompilation(Protocol):
     def selected_manifests(self) -> tuple[PackageProductSelectedPluginManifestV1, ...]: ...
 
 
+class _LegacyCatalogBase(Protocol):
+    @property
+    def product_composition(self) -> ProductCompositionCompilation: ...
+
+
+class _CatalogPreparation(_PreparedStartupPlugin, _LegacyCatalogBase, Protocol):
+    pass
+
+
+_CatalogPreparationT = TypeVar("_CatalogPreparationT", bound=_CatalogPreparation)
+_LegacyCatalogBaseT = TypeVar("_LegacyCatalogBaseT", bound=_LegacyCatalogBase)
+
+
 _CatalogDataT = TypeVar("_CatalogDataT", bound=_CatalogDataCompilation)
 _ConfigurationT = TypeVar("_ConfigurationT")
 _BoundPluginT = TypeVar("_BoundPluginT")
 
 
 @dataclass(slots=True, kw_only=True)
-class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
+class SessionStartupCustody(PreparationRootCustody[_CatalogPreparationT]):
     """Hand prepared Catalog and Plugin owners to one original Session."""
 
     product_id: str
@@ -1446,7 +1467,7 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
         prepare_capability_inputs: Callable[[list[str]], tuple[Path, _ConfigurationT]],
         prepare_capabilities: Callable[
             [_CatalogBaseT | None, Path, _ConfigurationT, tuple[str, ...]],
-            tuple[_CatalogBaseT | None, _PreparationT],
+            tuple[_CatalogBaseT | None, _CatalogPreparationT],
         ],
         private_cleanup_label: str,
         build_adapter: Callable[
@@ -1527,6 +1548,38 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
             ),
         )
         return bundle, base, external
+
+    def compile_legacy_catalog_selection(
+        self,
+        seed: ProductPluginPlanSeed | None,
+        *,
+        evaluated_at: int,
+        supplied: ProductCompositionAssemblyRequest | None = None,
+        prepare_capabilities: Callable[
+            [ProductPluginPlanSeed | None], _CatalogPreparationT | None
+        ] | None = None,
+        prepare_base: Callable[[ProductPluginPlanSeed], _LegacyCatalogBaseT] | None = None,
+        require_base: bool = False,
+    ) -> tuple[ProductCompositionCompilation | None, _LegacyCatalogBaseT | None]:
+        """Resolve the selected base or capability plan for startup and refresh."""
+        if require_base and seed is None:
+            raise self.admission_failure(("product_selected_package_missing",))
+        if supplied is not None:
+            if prepare_capabilities is not None:
+                raise self.admission_failure(("peer_product_compilation",))
+            from loushang.harness.session.product_composition_assembly import (
+                assemble_product_composition,
+            )
+
+            return assemble_product_composition(supplied, evaluated_at=evaluated_at), None
+        if prepare_capabilities is not None:
+            self.preparation = prepare_capabilities(seed)
+            if self.preparation is not None:
+                return self.preparation.product_composition, None
+        if prepare_base is None or seed is None:
+            return None, None
+        prepared_base = prepare_base(seed)
+        return prepared_base.product_composition, prepared_base
 
     def prepare_legacy_catalog(
         self,
@@ -1629,7 +1682,9 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
         *,
         bundle: ResourceBundle,
         construct: Callable[[InitialSessionResourceCatalogBootstrap], _StartupSessionT],
-    ) -> _StartupSessionT:
+        finish: Callable[[_StartupSessionT], None],
+    ) -> AgentProductSessionCompletion[_StartupSessionT]:
+        """Keep Catalog publication and the pending Session handoff together."""
         # The Catalog rolls back its inputs before the outer Plugin handoff.
         session = adapter.construct_session(
             product_id=self.product_id,
@@ -1638,7 +1693,7 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
             construct=construct,
         )
         self._constructed_session = session
-        return session
+        return AgentProductSessionCompletion(session, partial(finish, session))
 
     async def emit_workspace_audit(self, event: Mapping[str, object]) -> None:
         session = self._constructed_session
@@ -1656,11 +1711,11 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
         plugin_id: str,
         max_files: int,
         max_total_bytes: int,
-        prepare: Callable[[_ConfigurationT, Path, _Cleanup | None], _PreparationT],
-        bind: Callable[[_PreparationT], _BoundPluginT],
+        prepare: Callable[[_ConfigurationT, Path, _Cleanup | None], _CatalogPreparationT],
+        bind: Callable[[_CatalogPreparationT], _BoundPluginT],
     ) -> tuple[_BoundPluginT, _Cleanup | None]:
         """Bind a deferred Plugin and carry forward its fenced selection proof."""
-        custody: PreparationRootCustody[_PreparationT] = PreparationRootCustody()
+        custody: PreparationRootCustody[_CatalogPreparationT] = PreparationRootCustody()
         state_root = custody.prepare_roots(
             state_prefix=state_prefix(), private_prefix=None, persistent_root=persistent_root
         )

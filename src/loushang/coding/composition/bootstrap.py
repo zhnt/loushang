@@ -1358,12 +1358,12 @@ def _create_agent_session(
             if worker_turn_tool is not None:
                 worker_turn_tool.bind_session(session)
 
-        session = initial_catalog.construct_catalog_session(
+        return initial_catalog.construct_catalog_session(
             resource_catalog_adapter,
             bundle=bundle,
             construct=construct_child_session,
+            finish=finish_child_session,
         )
-        return AgentProductSessionCompletion(session, partial(finish_child_session, session))
 
     construction_binding = replace(
         _CODING_AGENT_PRODUCT_CONSTRUCTION,

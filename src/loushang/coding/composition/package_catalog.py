@@ -60,7 +60,6 @@ from loushang.harness.session.bootstrap_construction import (
 from loushang.harness.session.product_composition_assembly import (
     ProductCompositionAssemblyRequest,
     ProductPluginPlanSeed,
-    assemble_product_composition,
 )
 
 if TYPE_CHECKING:
@@ -291,46 +290,38 @@ class InitialCatalogHandoff(
         seed = self._legacy_plan_seed(
             receipt, evaluated_at, base.plan_seed if base is not None else None
         )
-        if base is not None and seed is None:
-            raise CodingResourceCatalogAdmissionError(("product_selected_package_missing",))
-        if self.supplied is not None:
-            if prepare_capabilities is not None:
-                raise CodingResourceCatalogAdmissionError(("peer_product_compilation",))
-            return assemble_product_composition(self.supplied, evaluated_at=evaluated_at)
-        if prepare_capabilities is not None:
-            self.preparation = prepare_capabilities(seed)
-            if self.preparation is not None:
-                return self.preparation.product_composition
-        if base is None:
-            return None
-        assert seed is not None
-        prepared = _bind_base_catalog_plan(base, seed, evaluated_at)
-        composition = prepared.product_composition
-        self.legacy_preparation = prepared
+        composition, base_preparation = self.compile_legacy_catalog_selection(
+            seed,
+            evaluated_at=evaluated_at,
+            supplied=self.supplied,
+            prepare_capabilities=prepare_capabilities,
+            prepare_base=partial(_bind_base_catalog_plan, base, evaluated_at=evaluated_at)
+            if base is not None else None,
+            require_base=base is not None,
+        )
+        if base_preparation is not None:
+            self.legacy_preparation = base_preparation
         return composition
 
     def _refresh_legacy_composition(
         self, receipt: ResourceCatalogInputReceipt, evaluated_at: int
     ) -> ProductCompositionCompilation | None:
         base = self.base_assembly
-        if base is None:
-            return (
-                assemble_product_composition(self.supplied, evaluated_at=evaluated_at)
-                if self.supplied is not None
-                else None
-            )
-        base_seed = prepare_coding_base_resource_plan_seed(base)
-        if base_seed is not None:
-            seed = self._legacy_plan_seed(receipt, evaluated_at, base_seed)
-            if seed is not None:
-                return _bind_base_catalog_plan(base, seed, evaluated_at).product_composition
-        if self.source_policy.include_package_resources:
-            raise CodingResourceCatalogAdmissionError(("product_selected_package_missing",))
-        return None
+        base_seed = prepare_coding_base_resource_plan_seed(base) if base is not None else None
+        seed = self._legacy_plan_seed(receipt, evaluated_at, base_seed) if base_seed is not None else None
+        composition, _ = self.compile_legacy_catalog_selection(
+            seed,
+            evaluated_at=evaluated_at,
+            supplied=self.supplied if base is None else None,
+            prepare_base=partial(_bind_base_catalog_plan, base, evaluated_at=evaluated_at)
+            if base is not None else None,
+            require_base=base is not None and self.source_policy.include_package_resources,
+        )
+        return composition
 
 
 def _bind_base_catalog_plan(
-    base: CodingBasePluginAssembly, seed: ProductPluginPlanSeed, evaluated_at: int
+    base: CodingBasePluginAssembly, seed: ProductPluginPlanSeed, *, evaluated_at: int
 ) -> CodingBasePluginSessionPreparation:
     return prepare_coding_base_plugin_session(
         base,
