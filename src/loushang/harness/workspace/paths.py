@@ -6,9 +6,11 @@ import unicodedata
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from types import TracebackType
+from typing import TypeVar
 
 PathNormalizer = Callable[[str], str]
 PathVariantProvider = Callable[[Path], Iterable[Path]]
+_BindingT = TypeVar("_BindingT")
 
 _UNICODE_SPACES_RE = re.compile(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000]")
 _NARROW_NO_BREAK_SPACE = "\u202f"
@@ -199,6 +201,14 @@ class WorkspaceOperationGuard:
     def __enter__(self) -> None:
         if self._check is not None:
             self._check()
+
+    def bind_directory(
+        self, path: str | Path, *, unavailable: str,
+        bind: Callable[[Path], _BindingT],
+    ) -> _BindingT:
+        """Bind the canonical directory between the same owner checks."""
+        with self:
+            return bind(require_workspace_directory(path, unavailable=unavailable))
 
     def __exit__(
         self,

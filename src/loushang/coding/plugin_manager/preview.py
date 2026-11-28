@@ -35,10 +35,7 @@ from loushang.harness.plugin_management.current_preview import (
     PluginCurrentPreviewRequestV1,
     _FencedProductPreviewQuery,
 )
-from loushang.harness.workspace.paths import (
-    WorkspaceOperationGuard,
-    require_workspace_directory,
-)
+from loushang.harness.workspace.paths import WorkspaceOperationGuard
 
 _PREVIEW_SETTINGS = PreviewSettingsReader(
     global_path=default_global_settings_path,
@@ -100,15 +97,12 @@ def _require_fence(query: CodingCurrentPreviewQuery) -> None:
 def bind_coding_current_preview_query(
     cwd: str | Path, *, workspace_guard: Callable[[], None] | None = None
 ) -> CodingCurrentPreviewQuery:
-    with WorkspaceOperationGuard(workspace_guard):
-        workspace = require_workspace_directory(
-            cwd, unavailable="Plugin current preview workspace is unavailable"
-        )
-        return CodingCurrentPreviewQuery(
-            workspace=workspace,
-            layout=resolve_coding_plugin_lifecycle_state_layout(workspace),
-            workspace_guard=workspace_guard,
-        )
+    return WorkspaceOperationGuard(workspace_guard).bind_directory(
+        cwd, unavailable="Plugin current preview workspace is unavailable",
+        bind=lambda workspace: CodingCurrentPreviewQuery(
+            workspace, resolve_coding_plugin_lifecycle_state_layout(workspace), workspace_guard
+        ),
+    )
 
 
 __all__ = [

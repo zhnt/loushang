@@ -806,10 +806,8 @@ def _run_coding_current_preview_cli(
         return 2
 
     def bind_query() -> tuple[CodingPluginLifecycleStateLayout, CodingCurrentPreviewQuery]:
-        layout = resolve_coding_plugin_lifecycle_state_layout(project_root)
-        return layout, bind_coding_current_preview_query(
-            project_root, workspace_guard=workspace_guard
-        )
+        query = bind_coding_current_preview_query(project_root, workspace_guard=workspace_guard)
+        return query.layout, query
 
     def describe_composition(selected_set: str) -> dict[str, object]:
         plan = resolve_coding_composition_set(selected_set)

@@ -31,10 +31,7 @@ from loushang.harness.plugin_management.operation_explanation import (
     PluginOperationExplanationRequestV1,
     PluginOperationExplanationV1,
 )
-from loushang.harness.workspace.paths import (
-    WorkspaceOperationGuard,
-    require_workspace_directory,
-)
+from loushang.harness.workspace.paths import WorkspaceOperationGuard
 
 
 class CodingPluginOperationExplanationError(RuntimeError):
@@ -71,14 +68,12 @@ def bind_coding_plugin_operation_explanation_query(
     *,
     workspace_guard: Callable[[], None] | None = None,
 ) -> CodingPluginOperationExplanationQuery:
-    with WorkspaceOperationGuard(workspace_guard):
-        workspace = require_workspace_directory(
-            cwd, unavailable="Plugin operation explanation workspace is unavailable"
-        )
-        return CodingPluginOperationExplanationQuery(
-            layout=resolve_coding_plugin_lifecycle_state_layout(workspace),
-            workspace_guard=workspace_guard,
-        )
+    return WorkspaceOperationGuard(workspace_guard).bind_directory(
+        cwd, unavailable="Plugin operation explanation workspace is unavailable",
+        bind=lambda workspace: CodingPluginOperationExplanationQuery(
+            resolve_coding_plugin_lifecycle_state_layout(workspace), workspace_guard
+        ),
+    )
 
 
 __all__ = [
