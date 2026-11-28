@@ -1624,10 +1624,7 @@ async def _create_resume_agent_session(
             product_owner_selection.borrow_factory_for_session(
                 session_manager,
                 settings_manager=None if services is None else services.settings_manager,
-                worker_factory=(
-                    CodingApplicationWorkerProductRuntimeFactory
-                    if include_worker_candidates else None
-                ),
+                include_worker=include_worker_candidates,
             )
             if product_owner_selection is not None
             else _select_direct_coding_product_factory(
@@ -1952,7 +1949,7 @@ def _build_with_package_product_selection(
         acquire=lambda: selection.borrow_factory_for_session(
             manager,
             settings_manager=services.settings_manager,
-            worker_factory=CodingApplicationWorkerProductRuntimeFactory if worker_candidates else None,
+            include_worker=worker_candidates,
         ),
     ) as selected_factory:
         return build(selected_factory)

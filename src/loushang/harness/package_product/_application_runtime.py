@@ -137,9 +137,11 @@ from .product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductRuntimeFactory,
     WindowsLocalWheelProductSessionOwner,
+    _ApplicationWorkerProductRuntimeFactory,
     _LocalWheelSelectedManifestReader,
     _repair_ordinary_posix_runtime_leases,
     _repair_ordinary_windows_runtime_leases,
+    _SessionOwnedProductRuntimeFactory,
     bind_read_only_local_wheel_manifests,
     bind_read_only_product_desired_state,
 )
@@ -1304,6 +1306,10 @@ def bind_product_workspace_witness(
     product_label: str,
 ) -> _WorkspaceWitnessT | None:
     """Pin the admitted Session workspace through the selected native factory."""
+    if isinstance(factory, _SessionOwnedProductRuntimeFactory):
+        factory = factory.factory
+    if isinstance(factory, _ApplicationWorkerProductRuntimeFactory):
+        factory = factory.factory
     if not isinstance(
         factory,
         (PosixLocalWheelProductRuntimeFactory, WindowsLocalWheelProductRuntimeFactory),
@@ -1584,6 +1590,9 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
     _application_label: str
     _resume_epoch_domain: bytes
     _session_manager_type: type[_SessionManagerT]
+    _worker_factory: Callable[
+        [_ProductSessionFactory, Self], PackageProductRuntimeFactoryPort
+    ] | None = None
 
     def __init__(self, *, worker_candidates: bool) -> None:
         self._worker_candidates = worker_candidates
@@ -1681,9 +1690,14 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
         settings_manager: _SettingsT | None,
         worker_factory: Callable[[_ProductSessionFactory, Self], PackageProductRuntimeFactoryPort]
         | None = None,
+        include_worker: bool = False,
     ) -> PackageProductRuntimeFactoryPort | None:
         """Borrow a factory lease while the application retains its selection."""
 
+        if include_worker and worker_factory is None:
+            worker_factory = self._worker_factory
+            if worker_factory is None:
+                raise TypeError(f"{self._application_label} Worker requires its factory")
         factory = self.factory_for_session(manager, settings_manager=settings_manager)
         if worker_factory is None:
             return factory

@@ -257,6 +257,20 @@ class CodingFencedProductApplicationOwner(FencedOrdinaryProductApplication[Sessi
     _runtime_id_prefix = _CODING_SESSION_RUNTIME_ID_PREFIX
 
 
+@dataclass(frozen=True, slots=True)
+class CodingApplicationWorkerProductRuntimeFactory(
+    _ApplicationWorkerProductRuntimeFactory
+):
+    """Expose one app-owned Product factory to an explicit Worker Session."""
+
+    _product_label = "Coding"
+
+    factory: (
+        PosixLocalWheelProductRuntimeFactory | WindowsLocalWheelProductRuntimeFactory
+    )
+    selection: CodingFencedProductApplicationSelection
+
+
 class CodingFencedProductApplicationSelection(
     FencedProductApplicationSelection[SessionManager, SettingsManager]
 ):
@@ -265,6 +279,7 @@ class CodingFencedProductApplicationSelection(
     _application_label = "Coding"
     _resume_epoch_domain = _RESUME_EPOCH_DOMAIN
     _session_manager_type = SessionManager
+    _worker_factory = staticmethod(CodingApplicationWorkerProductRuntimeFactory)
 
     def __init__(
         self,
@@ -336,20 +351,6 @@ class CodingSessionOwnedProductRuntimeFactory(_SessionOwnedProductRuntimeFactory
     _lock: Lock = field(default_factory=Lock, repr=False)
 
 @dataclass(frozen=True, slots=True)
-class CodingApplicationWorkerProductRuntimeFactory(
-    _ApplicationWorkerProductRuntimeFactory
-):
-    """Expose one app-owned Product factory to an explicit Worker Session."""
-
-    _product_label = "Coding"
-
-    factory: (
-        PosixLocalWheelProductRuntimeFactory | WindowsLocalWheelProductRuntimeFactory
-    )
-    selection: CodingFencedProductApplicationSelection
-
-
-@dataclass(frozen=True, slots=True)
 class CodingProductWorkspaceWitnessV1:
     """A Session's original Product workspace, checked by its admitting factory."""
 
@@ -376,10 +377,6 @@ def bind_coding_product_workspace_witness(
 ) -> CodingProductWorkspaceWitnessV1 | None:
     """Carry the Product factory's admission identity into its Session."""
 
-    if isinstance(factory, CodingSessionOwnedProductRuntimeFactory):
-        factory = factory.factory
-    if isinstance(factory, CodingApplicationWorkerProductRuntimeFactory):
-        factory = factory.factory
     return bind_product_workspace_witness(
         factory, session_id=session_id, witness=CodingProductWorkspaceWitnessV1,
         product_label="Coding",
