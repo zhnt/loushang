@@ -2836,6 +2836,14 @@ Calculator、Repository 和互动 Goal 共用 HarnessWork 的规划输入字节�
 
 候选及历史回归首轮 162 项通过，C54 暴露此前已共享的 `GroupStatus` 仍按旧导入校验。调整仅覆盖该共享类型，并取消 C50 对旧 Coding Sandbox 直接引用 Hosting 的必需条件。两套架构检查复跑共 16 项通过。另有 15 项 Linux 定向回归通过，13 组父提交对照覆盖 Provisioning 构造的失败优先级、路径和锁内访问顺序。原生 Windows、macOS 和宿主运行时专项待验证。
 
+### Wheel CLI 写入前预检与项目作用域
+
+Harness Package CLI 在通用启动之前识别 Wheel 安装与更新，按原优先级解析工作区并处理准入失败。Coding 继续判定工作区是否已围栏，以及是否允许未围栏工作区按全新 Product 处理。安装、更新和卸载共用项目作用域校验，拒绝发生在 Source 捕获或 Desired State 写入之前。
+
+相对 `fda39ed44`，Coding 减少 15 行至 61,600，其中 Package 减少 5 行至 16,508，CLI 减少 10 行。Harness 增加 31 行至 415,201，Hosting 为 14,577，其他生产 Python 为 165,139。系统增加 16 行至 656,517，增量用于共享预检接口及保留 Coding 准入策略。测试源码持平。距 Coding 20,000 行和 Package 2,000 行分别还有 41,600 和 14,508 行。
+
+Linux 两组定向回归分别通过 10 和 15 项，最终版本的两项真实 fenced Wheel CLI 复验通过。25 组父提交对照覆盖全新、历史输入、已围栏、路径错误及三种操作的作用域诊断。Ruff、定向 mypy 和文档检查通过。Coding CLI 文件原有 43 项 mypy 诊断经父提交对照一致。原生 Windows、macOS 及宿主运行时专项待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

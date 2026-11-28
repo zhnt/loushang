@@ -170,6 +170,7 @@ from loushang.harness.cli.application import (
 )
 from loushang.harness.cli.host_operations import run_agent_cli_pre_runtime_operations
 from loushang.harness.cli.method_listing import run_method_listing_operation
+from loushang.harness.cli.package_lifecycle import preflight_product_package_wheels
 from loushang.harness.cli.package_listing import run_session_package_listing_operation
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery,
@@ -451,35 +452,24 @@ async def run_cli(
         return 2
     if package_mutation_option_requested(raw_argv):
         candidate = _parse_application_args(raw_argv, resolved_stderr, None, True)
-        # Wheels use the fenced Product installer. Existing source-package
-        # commands keep their compatible owner in an unfenced workspace.
-        if candidate.args is not None and any(
-            Path(source).suffix == ".whl"
-            for source in (
-                *candidate.args.install_packages, *candidate.args.update_packages,
-            )
-        ):
-            try:
-                project_root = (
-                    Path(cwd or candidate.args.cwd or Path.cwd())
-                    .expanduser()
-                    .resolve(strict=True)
+
+        def require_wheel_workspace(workspace: Path) -> None:
+            layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
+            if not coding_fenced_product_exists(layout):
+                settings = getattr(services, "settings_manager", None)
+                require_fresh_coding_product_inputs_without_writes(
+                    layout, workspace=workspace,
+                    settings_manager=settings if isinstance(settings, SettingsManager) else None,
                 )
-                layout = resolve_coding_plugin_lifecycle_state_layout(project_root)
-                if not coding_fenced_product_exists(layout):
-                    supplied_settings = getattr(services, "settings_manager", None)
-                    require_fresh_coding_product_inputs_without_writes(
-                        layout,
-                        workspace=project_root,
-                        settings_manager=(
-                            supplied_settings
-                            if isinstance(supplied_settings, SettingsManager)
-                            else None
-                        ),
-                    )
-            except (OSError, RuntimeError, ValueError) as error:
-                resolved_stderr.write(f"Error: {error}\n")
-                return 1
+
+        refusal = preflight_product_package_wheels(
+            candidate.args,
+            cwd=cwd,
+            require_workspace=require_wheel_workspace,
+            stderr=resolved_stderr,
+        )
+        if refusal is not None:
+            return refusal
     if plugin_management_option_requested(raw_argv):
         parsed = _parse_application_args(raw_argv, resolved_stderr, None, False)
         if parsed.args is None:

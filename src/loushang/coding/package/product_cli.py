@@ -12,6 +12,7 @@ from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.cli.package_lifecycle import (
     FencedPackageOperatorOutput,
+    accepts_fenced_package_cli_scope,
     run_fenced_package_changes,
     run_fenced_package_removals,
 )
@@ -39,10 +40,7 @@ def route_coding_fenced_data_wheels(
     stdout: TextIO,
     stderr: TextIO,
 ) -> int:
-    if scope != "project":
-        stderr.write(
-            f"Error: Fenced Product {action} requires --package-scope project\n"
-        )
+    if not accepts_fenced_package_cli_scope(action, scope, stderr):
         return 1
 
     return run_fenced_package_changes(
@@ -86,10 +84,7 @@ def uninstall_coding_fenced_data_wheels(
     stdout: TextIO,
     stderr: TextIO,
 ) -> int:
-    if scope != "project":
-        stderr.write(
-            "Error: Fenced Product uninstall requires --package-scope project\n"
-        )
+    if not accepts_fenced_package_cli_scope("uninstall", scope, stderr):
         return 1
     return run_fenced_package_removals(
         plugin_ids,

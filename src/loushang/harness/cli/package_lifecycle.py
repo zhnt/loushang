@@ -46,6 +46,7 @@ from loushang.harness.resources.packages.product_contract import (
 from loushang.harness.workspace.paths import require_workspace_directory
 
 if TYPE_CHECKING:
+    from loushang.harness.cli.agent_args import AgentCliArgs
     from loushang.harness.config.agent import SettingsManager
     from loushang.harness.package_product._application_runtime import (
         FencedOrdinaryProductApplication,
@@ -662,6 +663,36 @@ def run_package_operator_command(
     if isinstance(document, int):
         return document
     return write_package_operator_result(document, compact=compact)
+
+
+def preflight_product_package_wheels(
+    args: AgentCliArgs | None,
+    *,
+    cwd: str | Path | None,
+    require_workspace: Callable[[Path], None],
+    stderr: TextIO,
+) -> int | None:
+    """Check a Wheel install or update before CLI preparation can write state."""
+    if args is None or not any(
+        Path(source).suffix == ".whl"
+        for source in (*args.install_packages, *args.update_packages)
+    ):
+        return None
+    try:
+        workspace = Path(cwd or args.cwd or Path.cwd()).expanduser().resolve(strict=True)
+        require_workspace(workspace)
+    except (OSError, RuntimeError, ValueError) as error:
+        stderr.write(f"Error: {error}\n")
+        return 1
+    return None
+
+
+def accepts_fenced_package_cli_scope(action: str, scope: str, stderr: TextIO) -> bool:
+    """An explicitly fenced CLI operation is scoped to its Product workspace."""
+    if scope == "project":
+        return True
+    stderr.write(f"Error: Fenced Product {action} requires --package-scope project\n")
+    return False
 
 
 class _AdmittedPackageWheel(Protocol):
