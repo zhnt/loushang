@@ -7,7 +7,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from itertools import chain
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar, cast
+from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, Self, TypeVar, cast
 
 from loushang.harness.capabilities import (
     MODEL_INPUT_CAPABILITY_DEFINITION,
@@ -2033,13 +2033,41 @@ class ProductPluginCompositionPreparation:
 _WorkspaceBindingResultT = TypeVar("_WorkspaceBindingResultT")
 
 
-class _PreparedCapabilityComposition(_PreparedCompositionCleanup):
+class _PreparedCapabilityComposition(
+    _PreparedCompositionCleanup, Generic[_CapabilityAssemblyT]
+):
     """Bind a prepared Capability closure and transfer its cleanup authority."""
 
     __slots__ = ()
     product: ProductPluginCompositionPreparation
     provider_owner_authorities: Mapping[str, CapabilityProviderOwnerAuthority]
     selection_recheck: Callable[[], None] | None
+
+    def bind_workspace(
+        self,
+        workspace_binding: CapabilityBundleProviderBinding,
+        *,
+        host_boot_id: str,
+        tool_modes: Mapping[str, CapabilityMountMode],
+        clock: Callable[[], int],
+    ) -> _CapabilityAssemblyT:
+        return self._bind_workspace_provider(
+            workspace_binding,
+            host_boot_id=host_boot_id,
+            tool_modes=tool_modes,
+            clock=clock,
+            complete=lambda assembly: assembly,
+        )
+
+    def _assemble_workspace(
+        self,
+        plugin_assembly: ProductPluginCompositionAssembly,
+        *,
+        host_boot_id: str,
+        tool_modes: Mapping[str, CapabilityMountMode],
+        clock: Callable[[], int],
+    ) -> _CapabilityAssemblyT:
+        raise NotImplementedError
 
     def _bind_workspace_provider(
         self,
@@ -2048,7 +2076,7 @@ class _PreparedCapabilityComposition(_PreparedCompositionCleanup):
         host_boot_id: str,
         tool_modes: Mapping[str, CapabilityMountMode],
         clock: Callable[[], int],
-        complete: Callable[[ProductPluginCompositionAssembly], _WorkspaceBindingResultT],
+        complete: Callable[[_CapabilityAssemblyT], _WorkspaceBindingResultT],
     ) -> _WorkspaceBindingResultT:
         if self._closed or self._transferred:
             raise RuntimeError(
@@ -2079,7 +2107,9 @@ class _PreparedCapabilityComposition(_PreparedCompositionCleanup):
             if self.selection_recheck is not None:
                 self.selection_recheck()
             assembly = self.product.bind_host_providers((workspace_binding.provider,))
-            result = complete(assembly)
+            result = complete(self._assemble_workspace(
+                assembly, host_boot_id=host_boot_id, tool_modes=tool_modes, clock=clock,
+            ))
         except BaseException as error:
             run_cleanup_steps(
                 error, ((f"{self._cleanup_label} Plugin preparation cleanup", self.close),)

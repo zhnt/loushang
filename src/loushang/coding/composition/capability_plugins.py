@@ -75,9 +75,6 @@ from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderOwnerAuthority,
     CapabilityProviderOwnerPolicy,
 )
-from loushang.harness.capabilities.provider_binding import (
-    CapabilityBundleProviderBinding,
-)
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.plugin_authoring.host import (
     PluginDeclarationHost,
@@ -486,7 +483,9 @@ class CodingCapabilityPluginCompositionAssembly(_PublishedCapabilityComposition)
 
 
 @dataclass(slots=True)
-class CodingCapabilityPluginCompositionPreparation(_PreparedCapabilityComposition):
+class CodingCapabilityPluginCompositionPreparation(
+    _PreparedCapabilityComposition[CodingCapabilityPluginCompositionAssembly]
+):
     """Definition-approved closure compiled before host Provider construction."""
 
     _cleanup_label = "Coding Capability"
@@ -536,27 +535,6 @@ class CodingCapabilityPluginCompositionPreparation(_PreparedCapabilityCompositio
     @property
     def product_composition(self):
         return self.product.product_composition
-
-    def bind_workspace(
-        self,
-        workspace_binding: CapabilityBundleProviderBinding,
-        *,
-        host_boot_id: str,
-        tool_modes: Mapping[str, CapabilityMountMode],
-        clock: Callable[[], int],
-    ) -> CodingCapabilityPluginCompositionAssembly:
-        return self._bind_workspace_provider(
-            workspace_binding,
-            host_boot_id=host_boot_id,
-            tool_modes=tool_modes,
-            clock=clock,
-            complete=partial(
-                self._assemble_workspace,
-                host_boot_id=host_boot_id,
-                tool_modes=tool_modes,
-                clock=clock,
-            ),
-        )
 
     def _assemble_workspace(
         self,

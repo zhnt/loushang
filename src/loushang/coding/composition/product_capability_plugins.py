@@ -62,7 +62,6 @@ from loushang.harness.resources.packages._private_directory import (
 )
 from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
 from loushang.harness.session.product_composition_assembly import (
-    ProductPluginCompositionAssembly,
     ProductPluginPlanSeed,
 )
 
@@ -108,17 +107,9 @@ class CodingBuiltinProductCompositionPreparation:
         tool_modes: Mapping[str, CapabilityMountMode],
         clock: Callable[[], int],
     ) -> CodingBuiltinProductSessionAssembly:
-        preparation = self.capability_preparation
-
         def complete(
-            plugin_assembly: ProductPluginCompositionAssembly,
+            capability_assembly: CodingCapabilityPluginCompositionAssembly,
         ) -> CodingBuiltinProductSessionAssembly:
-            capability_assembly = preparation._assemble_workspace(
-                plugin_assembly,
-                host_boot_id=host_boot_id,
-                tool_modes=tool_modes,
-                clock=clock,
-            )
             return CodingBuiltinProductSessionAssembly(
                 base_session=CodingBaseProductSessionAssembly(
                     compilation=self.base_compilation,
@@ -128,7 +119,7 @@ class CodingBuiltinProductCompositionPreparation:
                 capability_assembly=capability_assembly,
             )
 
-        return preparation._bind_workspace_provider(
+        return self.capability_preparation._bind_workspace_provider(
             workspace_binding,
             host_boot_id=host_boot_id,
             tool_modes=tool_modes,

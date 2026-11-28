@@ -2497,6 +2497,14 @@ AppHost 在同一个租约边界内处理创建或恢复、绑定校验、会话
 
 Linux 定向回归 103 项通过，覆盖实际创建、恢复、Goal／Method、二次绑定拒绝、关闭重试与 Continuity。Ruff、定向 mypy、包依赖图及文档检查通过。测试源码行数持平。原生 Windows、macOS 与宿主运行时专项待验证。
 
+### 启动阶段共用 Workspace Provider 的绑定交接
+
+独立 Capability 和 base＋Capability 组合经同一个 Harness 准备对象校验 Workspace Provider 与 Tool 模式，重查选中版本，绑定 Provider，再构造发布结果。组合结果和基础资源会话都在标记移交前构造，任一处失败仍由原准备对象清理。Coding 保留激活批准、工具 owner、基础插件与组合结果的具体类型。
+
+相对 `1bc10edde`，Coding 减少 31 行至 62,903，Composition 为 7,405 行，Package 为 16,679 行。Harness 增加 30 行至 414,617，Hosting 为 14,577，其他生产 Python 为 164,231，系统净减 1 行至 656,328。测试源码行数持平。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 定向回归 7 项通过，覆盖已安装 Capability 与外部 Skill 的围栏 Catalog、发布失败回滚、提前释放租约与临时目录，以及 Provider 证明校验。Ruff、定向 mypy、包依赖图及文档检查通过。原生 Windows、macOS 与宿主运行时专项待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
