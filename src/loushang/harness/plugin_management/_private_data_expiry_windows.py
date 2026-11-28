@@ -6,6 +6,7 @@ Journal/receipts and native Archive/Tree IO remain their original authorities.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, ClassVar, Generic, Literal, Protocol, Self, TypeVar, cast
@@ -51,7 +52,11 @@ from ._private_data_expiry import (
 )
 from ._private_data_journal import _WindowsPrivateEventHistory
 from ._private_data_records import WindowsPrivateArchiveSnapshotRecord, _valid_digest
-from ._private_data_restore_windows import WindowsPrivateRestoreTransaction
+from ._private_data_restore_windows import (
+    WindowsPrivateRestoreHistory,
+    WindowsPrivateRestoreTransaction,
+)
+from .ledger import PluginDesiredStateSnapshotV1
 from .private_data_backup import R
 from .private_data_deletion import (
     PrivateDataDeletionTarget,
@@ -75,49 +80,27 @@ _ArchiveT = TypeVar("_ArchiveT", bound=WindowsPrivateArchiveSnapshotRecord[Any])
 _EventT = TypeVar("_EventT", bound=_ExpiryEvent)
 
 
-class WindowsPrivateExpiryTransaction(
-    ExpiryJournalTransitions[_EventT],
-    _WindowsPrivateEventHistory[_EventT],
-    Generic[_PlanT, _ConfirmationT, _ArchiveT, _EventT, _SourceT, R],
-):
-    """One fixed original expiry action, no added state or runtime policy table."""
+class WindowsPrivateExpiryEvidence(Generic[_PlanT, _ArchiveT, _SourceT, R]):
+    """Join the existing read proofs required for one Windows archive expiry."""
 
     __slots__ = ()
-    _tree_io: ClassVar[PrivateWindowsTreeIO]
+    _label: ClassVar[str]
     _archive_io: WindowsPrivateArchiveIO[_SourceT, R]
-    _event_kind = "backup expiry"
-    _completed_phrase: ClassVar[str] = "already completed"
     _plan_type: type[_PlanT]
-    _confirmation_type: type[_ConfirmationT]
     _archive_type: type[_ArchiveT]
 
-    def confirm(
-        self, plan: _PlanT, *, actor_id: str, policy_revision: str
-    ) -> _ConfirmationT:
-        if not isinstance(plan, self._plan_type):
-            raise ValueError(f"{self._label} backup expiry plan is invalid")
-        self._require_current_plan(plan)
-        confirmation = cast(
-            _ConfirmationT,
-            self._new_confirmation(plan, actor_id=actor_id, policy_revision=policy_revision),
-        )
-        self._record_confirmation(plan, confirmation)
-        return confirmation
-
-    def _require_current_plan(self, plan: _PlanT) -> None:
-        self._require_preview_binding()
-        require_current_expiry_plan(plan, self._preview_plan, label=self._label)
-
-    def _require_preview_binding(self) -> None:
-        raise NotImplementedError
-
-    def _preview_plan(
-        self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str
+    def _plan_expiry(
+        self,
+        restore: WindowsPrivateRestoreHistory[Any, Any, Any, _SourceT, Any],
+        key: PluginInstallationKeyV1,
+        backup_id: str,
+        confirmation_id: str,
+        *,
+        snapshot: Callable[[], PluginDesiredStateSnapshotV1],
     ) -> _PlanT:
         """Join the retained archive, latest deletion, and confirmed restore."""
         # Validate this Installation before reading the borrowed restore scope.
         self._backup_parent(key)
-        restore = self.restore
         if (
             not _valid_digest(backup_id)
             or not isinstance(confirmation_id, str)
@@ -127,7 +110,7 @@ class WindowsPrivateExpiryTransaction(
         ):
             raise ValueError(f"{self._label} backup expiry request is invalid")
         label = restore._label
-        desired = restore._desired_state.snapshot()
+        desired = snapshot()
         require_windows_private_data_removal(
             desired, key, error=f"{label} backup expiry requires removal"
         )
@@ -170,6 +153,60 @@ class WindowsPrivateExpiryTransaction(
             desired_inventory_revision=desired.inventory_revision,
         )
 
+    def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
+        raise NotImplementedError
+
+    def _capture_archive(
+        self, key: PluginInstallationKeyV1, backup_id: str, source: _SourceT, receipt: R
+    ) -> _ArchiveT:
+        return self._archive_io.capture_archive(
+            self._backup_parent(key), backup_id, key, source, receipt,
+            snapshot_type=self._archive_type,
+        )
+
+
+class WindowsPrivateExpiryTransaction(
+    WindowsPrivateExpiryEvidence[_PlanT, _ArchiveT, _SourceT, R],
+    ExpiryJournalTransitions[_EventT],
+    _WindowsPrivateEventHistory[_EventT],
+    Generic[_PlanT, _ConfirmationT, _ArchiveT, _EventT, _SourceT, R],
+):
+    """One fixed original expiry action, no added state or runtime policy table."""
+
+    __slots__ = ()
+    _tree_io: ClassVar[PrivateWindowsTreeIO]
+    _event_kind = "backup expiry"
+    _completed_phrase: ClassVar[str] = "already completed"
+    _confirmation_type: type[_ConfirmationT]
+
+    def confirm(
+        self, plan: _PlanT, *, actor_id: str, policy_revision: str
+    ) -> _ConfirmationT:
+        if not isinstance(plan, self._plan_type):
+            raise ValueError(f"{self._label} backup expiry plan is invalid")
+        self._require_current_plan(plan)
+        confirmation = cast(
+            _ConfirmationT,
+            self._new_confirmation(plan, actor_id=actor_id, policy_revision=policy_revision),
+        )
+        self._record_confirmation(plan, confirmation)
+        return confirmation
+
+    def _require_current_plan(self, plan: _PlanT) -> None:
+        self._require_preview_binding()
+        require_current_expiry_plan(plan, self._preview_plan, label=self._label)
+
+    def _require_preview_binding(self) -> None:
+        raise NotImplementedError
+
+    def _preview_plan(
+        self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str
+    ) -> _PlanT:
+        return self._plan_expiry(
+            self.restore, key, backup_id, confirmation_id,
+            snapshot=self.restore._desired_state.snapshot,
+        )
+
     def begin(
         self, plan: _PlanT, confirmation: _ConfirmationT, archive: _ArchiveT
     ) -> _EventT:
@@ -197,9 +234,6 @@ class WindowsPrivateExpiryTransaction(
             raise ValueError(f"{self._label} backup expiry transition is invalid")
         return self._advance_current(prior, phase)
 
-    def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
-        raise NotImplementedError
-
     def _tombstone_name(self, plan: _PlanT, confirmation: _ConfirmationT) -> str:
         raise NotImplementedError
 
@@ -214,14 +248,6 @@ class WindowsPrivateExpiryTransaction(
         if archive.target_id != plan.archive_target_id:
             raise ValueError(f"{self._label} backup archive changed")
         return archive
-
-    def _capture_archive(
-        self, key: PluginInstallationKeyV1, backup_id: str, source: _SourceT, receipt: R
-    ) -> _ArchiveT:
-        return self._archive_io.capture_archive(
-            self._backup_parent(key), backup_id, key, source, receipt,
-            snapshot_type=self._archive_type,
-        )
 
     def _require_recovery_authority(self, plan: _PlanT) -> None:
         raise NotImplementedError

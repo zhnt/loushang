@@ -12,18 +12,19 @@ from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .private_data_backup_expiry_records import CodingArchPrivateDataBackupExpiryPlanV1
 from .private_data_windows_backup_expiry_journal import (
-    _windows_arch_expiry_transaction,
+    _CodingWindowsExpiryEvidence,
 )
-from .private_data_windows_preview import _bind_arch_private_data_product
+from .private_data_windows_preview import _ARCH_TARGET_ACCESS
+from .private_data_windows_restore_journal import _CodingWindowsRestoreReader
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWindowsArchPrivateDataBackupExpiryPreview:
+class CodingWindowsArchPrivateDataBackupExpiryPreview(_CodingWindowsExpiryEvidence):
     layout: CodingPluginLifecycleStateLayout
     product: WindowsLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        _bind_arch_private_data_product(self.layout, self.product)
+        _ARCH_TARGET_ACCESS.require_bound(self.layout, self.product, read_only=True)
 
     def preview(
         self,
@@ -33,8 +34,18 @@ class CodingWindowsArchPrivateDataBackupExpiryPreview:
     ) -> CodingArchPrivateDataBackupExpiryPlanV1:
         """Bind exact Product, restore, archive, and independent confirmation."""
 
-        with _windows_arch_expiry_transaction(self.layout, self.product) as transaction:
-            return transaction._preview_plan(key, backup_id, confirmation_id)
+        with (
+            _ARCH_TARGET_ACCESS.hold_read(self.layout, self.product, read_only=True),
+            self.product.epoch_runtime.borrow_existing_product_state_root_descriptor() as fd,
+        ):
+            restore = _CodingWindowsRestoreReader(self.layout, self.product, fd)
+            try:
+                return self._plan_expiry(
+                    restore, key, backup_id, confirmation_id,
+                    snapshot=lambda: restore._capture_desired()[0],
+                )
+            finally:
+                restore._close()
 
 
 __all__ = ["CodingWindowsArchPrivateDataBackupExpiryPreview"]

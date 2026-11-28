@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import ClassVar
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
@@ -20,6 +21,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management._private_data_restore_windows import (
+    WindowsPrivateRestoreHistory,
     WindowsPrivateRestoreTransaction,
     WindowsRestorePublication,
 )
@@ -101,38 +103,72 @@ class _CodingWindowsRestoreEvidence(
     _deletion_journal = staticmethod(CodingWindowsArchPrivateDataDeletionTransaction)
 
 
+class _CodingWindowsRestoreHistory(
+    _CodingWindowsRestoreEvidence,
+    WindowsPrivateRestoreHistory[
+        CodingArchPrivateDataRestorePlanV1,
+        CodingArchPrivateDataRestoreEventV1,
+        CodingArchPrivateDataRestoreConfirmationV1,
+        CodingArchPrivateDataTargetSnapshotV1,
+        CodingWindowsArchRestorePublicationV1,
+    ],
+):
+    __slots__ = ()
+    _event_prefix: ClassVar[str] = _EVENT_PREFIX
+    _publication_prefix: ClassVar[str] = _PUBLICATION_PREFIX
+    _confirmation_prefix: ClassVar[str] = _CONFIRM_PREFIX
+    _max_events: ClassVar[int] = _MAX_EVENTS
+    _max_event_bytes: ClassVar[int] = _MAX_EVENT_BYTES
+    _publication_max_bytes: ClassVar[int] = _PUBLICATION_MAX_BYTES
+    _confirmation_max_bytes: ClassVar[int] = _CONFIRM_MAX_BYTES
+    _receipt_io: ClassVar[WindowsPrivateReceiptIO] = _receipt_io
+
+    _event_type = CodingArchPrivateDataRestoreEventV1
+    _confirmation_type = CodingArchPrivateDataRestoreConfirmationV1
+    _publication_type = CodingWindowsArchRestorePublicationV1
+
+
+@dataclass(frozen=True, slots=True)
+class _CodingWindowsRestoreReader(_CodingWindowsRestoreHistory):
+    layout: CodingPluginLifecycleStateLayout
+    product: WindowsLocalWheelProductSessionOwner
+    state_fd: int
+    _active: bool = field(default=True, init=False, repr=False, compare=False)
+
+    @property
+    def _state_root(self) -> Path:
+        return self.product.epoch_runtime.control_root / "product-state"
+
+
 @dataclass(frozen=True, slots=True)
 class CodingWindowsArchPrivateDataRestoreTransaction(
-    _CodingWindowsRestoreEvidence,
+    _CodingWindowsRestoreHistory,
     WindowsPrivateRestoreTransaction[
         CodingArchPrivateDataRestorePlanV1,
         CodingArchPrivateDataRestoreEventV1,
         CodingArchPrivateDataRestoreConfirmationV1,
         CodingArchPrivateDataTargetSnapshotV1,
         CodingWindowsArchRestorePublicationV1,
-    ]
+    ],
 ):
     layout: CodingPluginLifecycleStateLayout
     product: WindowsLocalWheelProductSessionOwner
     state_fd: int
     _active: bool = field(default=True, init=False, repr=False, compare=False)
 
-    _event_prefix: ClassVar[str] = _EVENT_PREFIX
-    _publication_prefix: ClassVar[str] = _PUBLICATION_PREFIX
-    _confirmation_prefix: ClassVar[str] = _CONFIRM_PREFIX
+    _event_prefix: ClassVar[str]
+    _publication_prefix: ClassVar[str]
+    _confirmation_prefix: ClassVar[str]
     _restore_stage_suffix: ClassVar[str] = ".staging"
-    _max_events: ClassVar[int] = _MAX_EVENTS
-    _max_event_bytes: ClassVar[int] = _MAX_EVENT_BYTES
-    _publication_max_bytes: ClassVar[int] = _PUBLICATION_MAX_BYTES
-    _confirmation_max_bytes: ClassVar[int] = _CONFIRM_MAX_BYTES
+    _max_events: ClassVar[int]
+    _max_event_bytes: ClassVar[int]
+    _publication_max_bytes: ClassVar[int]
+    _confirmation_max_bytes: ClassVar[int]
     _writer_max_bytes: ClassVar[int] = _MAX_RECEIPT_BYTES
-    _receipt_io: ClassVar[WindowsPrivateReceiptIO] = _receipt_io
+    _receipt_io: ClassVar[WindowsPrivateReceiptIO]
     _root_lineage = _windows_root_lineage
-
-    _event_type = CodingArchPrivateDataRestoreEventV1
-    _confirmation_type = CodingArchPrivateDataRestoreConfirmationV1
     _source_type = CodingArchPrivateDataTargetSnapshotV1
-    _publication_type = CodingWindowsArchRestorePublicationV1
+
 
 __all__ = [
     "CodingWindowsArchPrivateDataRestoreJournal",

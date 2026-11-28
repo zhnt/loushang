@@ -217,10 +217,13 @@ def observe(kind, case, patch):
         code, "_CodingWindowsRestoreEvidence"
     )
     expiry_scope = getattr(code, "_windows_arch_expiry_transaction", None)
+    read_expiry = kind == "expiry" and hasattr(code, "_CodingWindowsRestoreReader")
     if shared_restore_evidence:
         bindings = importlib.import_module(
             "loushang.coding.package.private_data_windows_restore_journal"
         )
+    elif read_expiry:
+        bindings = importlib.import_module(code._CodingWindowsExpiryEvidence.__module__)
     elif expiry_scope is not None:
         bindings = importlib.import_module(expiry_scope.__module__)
     elif kind == "expiry" and hasattr(code, "CodingWindowsArchBackupExpiryTransaction"):
@@ -338,11 +341,21 @@ def observe(kind, case, patch):
             )
     else:
         cls = code.CodingWindowsArchPrivateDataBackupExpiryPreview
-        patch.setattr(
-            code if expiry_scope is None else bindings,
-            "CodingWindowsArchPrivateDataRestoreJournal",
-            lambda *a: NS(transaction=transaction),
-        )
+        if read_expiry:
+            patch.setattr(
+                type(code._ARCH_TARGET_ACCESS), "hold_read",
+                lambda *a, read_only: transaction() if read_only else pytest.fail("write fence"),
+            )
+            def bind_restore(_layout, _product, descriptor):
+                assert descriptor == 20
+                return Transaction()
+            patch.setattr(code, "_CodingWindowsRestoreReader", bind_restore)
+        else:
+            patch.setattr(
+                code if expiry_scope is None else bindings,
+                "CodingWindowsArchPrivateDataRestoreJournal",
+                lambda *a: NS(transaction=transaction),
+            )
         if expiry_owns_preview:
             def capture(_io, parent_path, name, installation, captured, record, *, snapshot_type):
                 assert (parent_path, name, installation) == (parent, backup, key)
@@ -371,13 +384,21 @@ def observe(kind, case, patch):
         ),
         desired_state=NS(capture_read_only=lambda: (snapshot(), ())),
     )
-    if kind == "expiry" or not shared_restore_evidence or (
-        "state_root" not in signature(cls._preview_restore).parameters
-    ):
+    legacy_restore = kind == "restore" and (
+        not shared_restore_evidence or "state_root" not in signature(cls._preview_restore).parameters
+    )
+    if legacy_restore or (kind == "expiry" and not read_expiry):
         product.state_root = base / "state"
         product.desired_state.snapshot = snapshot
     if shared_expiry:
         Transaction._desired_state = product.desired_state
+    if read_expiry:
+        @contextmanager
+        def borrow_expiry_state():
+            yield 20
+        product.epoch_runtime.borrow_existing_product_state_root_descriptor = borrow_expiry_state
+        Transaction._capture_desired = lambda self: product.desired_state.capture_read_only()
+        Transaction._close = lambda self: None
     owner = object.__new__(cls)
     object.__setattr__(owner, "layout", NS())
     object.__setattr__(owner, "product", product)

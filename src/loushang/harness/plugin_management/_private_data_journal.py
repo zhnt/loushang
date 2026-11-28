@@ -110,8 +110,8 @@ class _NumberedPrivateEvent(_RevisionedRecord, Protocol):
 _EventT = TypeVar("_EventT", bound=_NumberedPrivateEvent)
 
 
-class _WindowsPrivateEventHistory(Generic[_EventT]):
-    """Keep numbered private event publication under the transaction's lock."""
+class _WindowsPrivateEventReader(Generic[_EventT]):
+    """Read numbered private events under the caller's lock."""
 
     __slots__ = ()
     _label: ClassVar[str]
@@ -119,7 +119,6 @@ class _WindowsPrivateEventHistory(Generic[_EventT]):
     _event_prefix: ClassVar[str]
     _max_events: ClassVar[int]
     _max_event_bytes: ClassVar[int]
-    _writer_max_bytes: ClassVar[int | None] = None
     _receipt_io: ClassVar[WindowsPrivateReceiptIO]
 
     @property
@@ -167,6 +166,13 @@ class _WindowsPrivateEventHistory(Generic[_EventT]):
         if staged is not None:
             raise ValueError(f"{self._label} {self._event_kind} event needs recovery")
         return events
+
+
+class _WindowsPrivateEventHistory(_WindowsPrivateEventReader[_EventT]):
+    """Publish and verify private events under the transaction's lock."""
+
+    __slots__ = ()
+    _writer_max_bytes: ClassVar[int | None] = None
 
     def _append(
         self, before: tuple[_EventT, ...], staged: int | None, event: _EventT

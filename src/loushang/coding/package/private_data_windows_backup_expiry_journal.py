@@ -20,6 +20,7 @@ from loushang.harness.plugin_management._private_data_expiry import (
     PrivateDataBackupExpiryEventWire,
 )
 from loushang.harness.plugin_management._private_data_expiry_windows import (
+    WindowsPrivateExpiryEvidence,
     WindowsPrivateExpiryTransaction,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
@@ -58,6 +59,7 @@ from .private_data_windows_restore_journal import (
     CodingWindowsArchPrivateDataRestoreTransaction,
 )
 
+_LABEL = "Windows Coding Arch"
 _EVENT_PREFIX = "arch-backup-expiry-"
 _MAX_EVENTS = 4096
 _MAX_EVENT_BYTES = 16 * 1024 * 1024
@@ -106,8 +108,28 @@ def _windows_arch_expiry_transaction(
         yield CodingWindowsArchBackupExpiryTransaction(layout, product, restore)
 
 
+class _CodingWindowsExpiryEvidence(
+    WindowsPrivateExpiryEvidence[
+        CodingArchPrivateDataBackupExpiryPlanV1,
+        CodingWindowsArchBackupArchiveSnapshotV1,
+        CodingArchPrivateDataTargetSnapshotV1,
+        CodingArchPrivateDataBackupReceiptV1,
+    ],
+):
+    __slots__ = ()
+    layout: CodingPluginLifecycleStateLayout
+    _label: ClassVar[str] = _LABEL
+    _archive_io = _archive_io
+    _plan_type = CodingArchPrivateDataBackupExpiryPlanV1
+    _archive_type = CodingWindowsArchBackupArchiveSnapshotV1
+
+    def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
+        return backup_parent(self.layout, key)
+
+
 @dataclass(frozen=True, slots=True)
 class CodingWindowsArchBackupExpiryTransaction(
+    _CodingWindowsExpiryEvidence,
     WindowsPrivateExpiryTransaction[
         CodingArchPrivateDataBackupExpiryPlanV1,
         CodingArchPrivateDataBackupExpiryConfirmationV1,
@@ -121,13 +143,10 @@ class CodingWindowsArchBackupExpiryTransaction(
     product: WindowsLocalWheelProductSessionOwner
     restore: CodingWindowsArchPrivateDataRestoreTransaction
 
-    _label: ClassVar[str] = "Windows Coding Arch"
+    # Retain the original ClassVar entry on the public dataclass.
+    _label: ClassVar[str] = _LABEL  # type: ignore[misc]
     _tree_io: ClassVar[PrivateWindowsTreeIO] = _native_io
-    _archive_io = _archive_io
     _tombstone_name = staticmethod(_tombstone_name)
-
-    def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
-        return backup_parent(self.layout, key)
 
     def _require_recovery_authority(
         self, plan: CodingArchPrivateDataBackupExpiryPlanV1
@@ -136,9 +155,7 @@ class CodingWindowsArchBackupExpiryTransaction(
             self.layout, self.product, self.restore, plan
         )
 
-    _plan_type = CodingArchPrivateDataBackupExpiryPlanV1
     _confirmation_type = CodingArchPrivateDataBackupExpiryConfirmationV1
-    _archive_type = CodingWindowsArchBackupArchiveSnapshotV1
     _event_factory = CodingWindowsArchBackupExpiryEventV1
     _event_prefix: ClassVar[str] = _EVENT_PREFIX
     _max_events: ClassVar[int] = _MAX_EVENTS
