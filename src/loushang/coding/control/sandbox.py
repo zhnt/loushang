@@ -19,9 +19,14 @@ from loushang.harness.sandbox import (
     bind_sandbox_execution_runtime,
 )
 from loushang.harness.sandbox.authorization import WorkspaceSandboxScopePolicy
+from loushang.harness.sandbox.authorization import (
+    host_execution_profile as coding_host_execution_profile,
+)
+from loushang.harness.sandbox.authorization import (
+    workspace_execution_profile as coding_workspace_execution_profile,
+)
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.git import git_workspace_access_roots
-from loushang.hosting.filesystem import host_filesystem_roots
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,44 +38,6 @@ class CodingExecutionAuthority(WorkspaceExecutionSelection):
     ceiling: EffectiveExecutionProfile
     permission_snapshot: Callable[[], PermissionProfileSnapshot]
     current_workspace_roots: Callable[[], tuple[Path, ...]] | None = None
-
-
-def coding_host_execution_profile(
-    workspace_root: Path,
-    *,
-    writable: bool,
-) -> EffectiveExecutionProfile:
-    """Full selects host access; OS account permissions still apply.
-
-    Windows uses drive roots plus the workspace's UNC share when applicable.
-    A required workspace sandbox or an injected/delegated ceiling is intersected
-    by the Product before this maximum is used for any action.
-    """
-
-    roots = host_filesystem_roots(workspace_root)
-    return EffectiveExecutionProfile(
-        readable_roots=roots,
-        writable_roots=roots if writable else (),
-        network="allowed",
-    )
-
-
-def coding_workspace_execution_profile(
-    workspace_root: str | Path,
-    *,
-    writable: bool,
-) -> EffectiveExecutionProfile:
-    """Freeze Coding's filesystem/network ceiling for one materialized workspace."""
-
-    root = Path(workspace_root).expanduser().resolve(strict=False)
-    if not root.is_dir():
-        raise NotADirectoryError(20, "Not a directory", str(root))
-    readable_roots, writable_roots = git_workspace_access_roots(root, writable=writable)
-    return EffectiveExecutionProfile(
-        readable_roots=readable_roots,
-        writable_roots=writable_roots,
-        network="allowed",
-    )
 
 
 @dataclass(frozen=True, slots=True)

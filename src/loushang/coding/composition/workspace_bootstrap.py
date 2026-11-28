@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -10,11 +9,9 @@ from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.control.sandbox import (
     CodingExecutionAuthority,
     bind_coding_sandbox_runtime,
-    coding_host_execution_profile,
-    coding_workspace_execution_profile,
 )
 from loushang.coding.workspace.operations import CodingWorkspaceOperations
-from loushang.harness.authorization import EffectiveExecutionProfile
+from loushang.harness.sandbox.authorization import select_session_workspace_profiles
 from loushang.harness.session.bootstrap_construction import bind_workspace_execution
 from loushang.harness.workspace.exec import ExecService
 
@@ -52,29 +49,16 @@ def bind_session_workspace(
     base_exec_service = services.exec_service or ExecService()
     workspace_root_path = Path(get_cwd()).resolve()
     sandbox_settings = services.settings_manager.get_sandbox_settings()
-    if hosted_workspace is not None:
-        workspace_execution_profile = EffectiveExecutionProfile(
-            readable_roots=hosted_workspace.roots,
-            writable_roots=hosted_workspace.roots if writable_workspace else (),
-            denied_roots=hosted_workspace.private_roots,
+    workspace_execution_profile, execution_ceiling, sandbox_settings = (
+        select_session_workspace_profiles(
+            workspace_root_path,
+            sandbox_settings,
+            writable=writable_workspace,
+            allow_host_access=True,
+            attached_roots=hosted_workspace.roots if hosted_workspace is not None else None,
+            private_roots=hosted_workspace.private_roots if hosted_workspace is not None else (),
         )
-        execution_ceiling = workspace_execution_profile
-        if hosted_workspace.roots:
-            # A shell's cwd alone cannot enforce the attached directory boundary.
-            sandbox_settings = replace(sandbox_settings, enabled=True, requirement="required")
-    else:
-        workspace_execution_profile = (
-            coding_workspace_execution_profile(workspace_root_path, writable=writable_workspace)
-            if workspace_root_path.is_dir()
-            else EffectiveExecutionProfile(
-                readable_roots=(workspace_root_path,),
-                writable_roots=(workspace_root_path,) if writable_workspace else (),
-            )
-        )
-        execution_ceiling = (
-            workspace_execution_profile if sandbox_settings.requirement == "required"
-            else coding_host_execution_profile(workspace_root_path, writable=writable_workspace)
-        )
+    )
 
     def bind_sandbox(authority: WorkspaceExecutionSelection) -> SandboxExecutionRuntime:
         return bind_coding_sandbox_runtime(
