@@ -17,7 +17,7 @@ from loushang.coding.resume.activation_attempt import (
 )
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
-    _read_legacy_attempt_binding,
+    prepare_coding_activation_attempt_record,
 )
 from loushang.coding.resume.activation_attempt import (
     _encoded as _encoded,
@@ -32,6 +32,9 @@ from loushang.coding.resume.activation_attempt_v2 import (
     CodingActivationAttemptV2 as CodingActivationAttemptV2,
 )
 from loushang.coding.resume.activation_attempt_v2 import (
+    prepare_coding_activation_attempt_v2_record,
+)
+from loushang.coding.resume.activation_attempt_v2 import (
     validate_coding_activation_attempt_v2_record as validate_coding_activation_attempt_v2_record,
 )
 from loushang.coding.resume.binding import (
@@ -44,6 +47,7 @@ from loushang.coding.resume.binding import (
     CodingRuntimeBindingV1,
     coding_user_payload_digest,
     inspect_coding_runtime_binding,
+    prepare_coding_resume_user_record,
 )
 from loushang.coding.resume.binding import (
     validate_coding_runtime_binding_record as validate_coding_runtime_binding_record,
@@ -53,6 +57,7 @@ from loushang.coding.resume.binding_v2 import (
 )
 from loushang.coding.resume.binding_v2 import (
     CodingRuntimeBindingV2,
+    prepare_coding_resume_v2_user_record,
 )
 from loushang.coding.resume.binding_v2 import (
     _require_decoded_v2_binding as _require_decoded_v2_binding,
@@ -68,14 +73,37 @@ from loushang.coding.resume.binding_v2 import (
 )
 from loushang.harness.runtime._owned_tasks import _finish_cooperative_scan
 from loushang.harness.transcript._resume_records import (
-    SelectedAncestry,
+    _ResumeRecordCodec,
     find_legacy_bound_input,
     finish_history_scan,
-    scan_activation_history,
 )
 from loushang.harness.transcript.kinds import AGENT_MESSAGE_KIND as AGENT_MESSAGE_KIND
 from loushang.harness.transcript.types import AgentTranscriptRecord
 from loushang.harness.transcript.types import ExtensionData as ExtensionData
+
+_RESUME_RECORDS = _ResumeRecordCodec(
+    product_label="Coding",
+    legacy_intent_type=CodingActivationAttemptV1,
+    versioned_intent_type=CodingActivationAttemptV2,
+    intent_extension_prefix="coding.activation-attempt/",
+    legacy_extension_type=CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE,
+    versioned_extension_type=CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE,
+    legacy_binding_type=CodingRuntimeBindingV1,
+    versioned_binding_type=CodingRuntimeBindingV2,
+    binding_key_prefix="coding.runtimeBinding",
+    legacy_binding_key=CODING_RUNTIME_BINDING_METADATA_KEY,
+    versioned_binding_key=CODING_RUNTIME_BINDING_V2_METADATA_KEY,
+    validate_legacy_attempt=validate_coding_activation_attempt_record,
+    validate_versioned_attempt=validate_coding_activation_attempt_v2_record,
+    prepare_legacy_attempt=prepare_coding_activation_attempt_record,
+    prepare_versioned_attempt=prepare_coding_activation_attempt_v2_record,
+    inspect_legacy_binding=inspect_coding_runtime_binding,
+    decode_versioned_binding=decode_coding_runtime_binding_v2,
+    prepare_legacy_input=prepare_coding_resume_user_record,
+    prepare_versioned_input=prepare_coding_resume_v2_user_record,
+    payload_digest=coding_user_payload_digest,
+    verify_versioned_binding=_require_decoded_v2_binding,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,69 +148,14 @@ def _project_activation_history_steps(
     None,
     CodingActivationAttemptProjectionV2,
 ]:
-    if (
-        type(current_session_id) is not str
-        or re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", current_session_id) is None
-    ):
-        raise ValueError('Coding activation projection Session id is invalid')
-    history = yield from scan_activation_history(
+    return (yield from _RESUME_RECORDS.project_history_steps(
         records,
         current_session_id=current_session_id,
-        ancestry=SelectedAncestry(_ANCESTRY_DOMAIN),
+        ancestry_domain=_ANCESTRY_DOMAIN,
         encode=_encoded,
-        attempt_prefix="coding.activation-attempt/",
-        attempt_readers={
-            CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE: validate_coding_activation_attempt_record,
-            CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE: validate_coding_activation_attempt_v2_record,
-        },
-        read_binding=_read_activation_path_binding,
-        path_error="Coding activation projection requires a complete selected path",
-        ancestry_error="Coding activation intent ancestry differs",
-        duplicate_error="Coding activation intent precedes unresolved intent",
+        construct=CodingActivationAttemptProjectionV2,
         input_id=input_id,
-    )
-    binding_status: Literal["none", "bound", "unknown_version"] = (
-        "unknown_version" if history.status == "unknown_version"
-        else "bound" if history.binding is not None
-        else "none"
-    )
-    attempt = history.attempt
-    return CodingActivationAttemptProjectionV2(
-        history.status,
-        attempt,
-        None if attempt is None else attempt.attempt_id,
-        history.ancestry_digest,
-        binding_status,
-        history.binding,
-        history.binding_record_id,
-    )
-
-
-def _read_activation_path_binding(
-    record: AgentTranscriptRecord, pending: Mapping[str, CodingActivationAttemptV1],
-) -> CodingRuntimeBindingV1 | Literal["unknown_version"] | None:
-    reserved = {key for key in record.metadata if key.startswith("coding.runtimeBinding")}
-    if not reserved:
-        return None
-    payload = record.payload
-    if record.kind != AGENT_MESSAGE_KIND or not isinstance(payload, UserMessage):
-        raise ValueError("Coding RuntimeBinding requires a UserMessage record")
-    if reserved == {CODING_RUNTIME_BINDING_V2_METADATA_KEY}:
-        raw = record.metadata[CODING_RUNTIME_BINDING_V2_METADATA_KEY]
-        version = raw.get("version") if isinstance(raw, Mapping) else None
-        if type(version) is int and version > 2:
-            return "unknown_version"
-        binding_v2 = decode_coding_runtime_binding_v2(record.metadata)
-        attempt = pending.get(binding_v2.session_id)
-        if type(attempt) is not CodingActivationAttemptV2:
-            raise ValueError("Coding Binding v2 lacks its exact persisted v2 intent")
-        _require_decoded_v2_binding(
-            record, binding_v2, payload=_require_v2_user_payload(record), intent=attempt,
-        )
-        return binding_v2
-    if reserved != {CODING_RUNTIME_BINDING_METADATA_KEY}:
-        return "unknown_version"
-    return _read_legacy_attempt_binding(record, pending, versioned_history=True)
+    ))
 
 
 def find_input_records(

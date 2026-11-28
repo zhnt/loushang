@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Generator, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from hashlib import sha256
@@ -10,7 +11,9 @@ from typing import TYPE_CHECKING, Generic, Literal, NamedTuple, Protocol, TypeVa
 
 from loushang.ai.types import ImagePart, UserMessage
 from loushang.foundation.json import JSONValue, dump_json_value, require_json_mapping
+from loushang.harness.conversation import ConversationRecord
 from loushang.harness.conversation.jsonl_codec import ConversationJsonlRecordCodec
+from loushang.harness.resume_effects import is_resume_identifier
 from loushang.harness.transcript.codecs import (
     STANDARD_PAYLOAD_VERSION,
     create_agent_transcript_payload_registry,
@@ -24,7 +27,10 @@ from loushang.harness.transcript.types import (
 from loushang.harness.transcript.writer import AgentTranscriptRecordFactory
 
 if TYPE_CHECKING:
-    from loushang.harness.transcript._resume_continuation import _ResumeIntentRead
+    from loushang.harness.transcript._resume_continuation import (
+        _ResumeIntentRead,
+        _ResumePendingInput,
+    )
 
 
 def make_resume_record(
@@ -319,6 +325,12 @@ def require_legacy_resume_user_payload(
     return payload
 
 
+def require_versioned_resume_user_payload(record: AgentTranscriptRecord) -> UserMessage:
+    if record.kind != AGENT_MESSAGE_KIND or type(record.payload) is not UserMessage:
+        raise ValueError("RuntimeBinding v2 requires one ordinary UserMessage record")
+    return record.payload
+
+
 def require_resume_binding(
     record: AgentTranscriptRecord,
     binding: _RuntimeBinding,
@@ -362,6 +374,41 @@ def read_legacy_runtime_binding(
     require_resume_binding(
         record, binding, payload=payload, expected_session_id=binding.session_id, digest=digest,
     )
+    return binding
+
+
+def read_legacy_attempt_binding(
+    record: AgentTranscriptRecord,
+    pending: Mapping[str, _IntentT],
+    *,
+    inspect_binding: Callable[[Mapping[str, object]], _LegacyBindingObservation[_LegacyBindingT]],
+    digest: Callable[[UserMessage], str],
+    legacy_intent_type: type[_IntentT] | None = None,
+    product_label: str = "Product",
+) -> _LegacyBindingT | Literal["unknown_version"] | None:
+    """Read V1 correspondence under the legacy or versioned history rules."""
+    versioned = legacy_intent_type is not None
+    binding = read_legacy_runtime_binding(
+        record, inspect_binding=inspect_binding, digest=digest,
+        payload_error=(
+            "RuntimeBinding requires an agent UserMessage record"
+            if versioned else "activation Binding requires a user message"
+        ),
+        missing_error=None if versioned else "activation Binding known schema is missing",
+    )
+    if binding is None or isinstance(binding, str):
+        return binding
+    attempt = pending.get(binding.session_id)
+    if attempt is not None:
+        if versioned and type(attempt) is not legacy_intent_type:
+            raise ValueError(f"{product_label} Binding v1 cannot close a v2 intent")
+        if record.parent_id != attempt.attempt_id or not matches_intent(
+            binding, attempt, check_session=False
+        ):
+            raise ValueError(
+                f"{product_label} Binding v1 does not match its intent"
+                if versioned else "activation Binding does not match intent"
+            )
     return binding
 
 
@@ -516,6 +563,172 @@ def scan_activation_history(
         "pending" if current is not None else "none",
         current, ancestry.hexdigest(), selected_binding, selected_record_id,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class _ResumeRecordCodec(Generic[_IntentT, _LegacyBindingT]):
+    """Select exact intent and Binding versions for first input and history."""
+
+    product_label: str
+    legacy_intent_type: type[_IntentT]
+    versioned_intent_type: type[_IntentT]
+    intent_extension_prefix: str
+    legacy_extension_type: str
+    versioned_extension_type: str
+    legacy_binding_type: type[_LegacyBindingT]
+    versioned_binding_type: type[_LegacyBindingT]
+    binding_key_prefix: str
+    legacy_binding_key: str
+    versioned_binding_key: str
+    validate_legacy_attempt: Callable[[AgentTranscriptRecord], _IntentT]
+    validate_versioned_attempt: Callable[[AgentTranscriptRecord], _IntentT]
+    prepare_legacy_attempt: Callable[..., AgentTranscriptRecord]
+    prepare_versioned_attempt: Callable[..., AgentTranscriptRecord]
+    inspect_legacy_binding: Callable[[Mapping[str, object]], _LegacyBindingObservation[_LegacyBindingT]]
+    decode_versioned_binding: Callable[[Mapping[str, object]], _LegacyBindingT]
+    prepare_legacy_input: Callable[..., AgentTranscriptRecord]
+    prepare_versioned_input: Callable[..., AgentTranscriptRecord]
+    payload_digest: Callable[[UserMessage], str]
+    verify_versioned_binding: Callable[..., None]
+
+    def is_neutral_record(self, record: AgentTranscriptRecord) -> bool:
+        """Only native envelopes without intent or Binding markers may extend a proof."""
+        if type(record) is not ConversationRecord:
+            return False
+        payload = record.payload
+        if isinstance(payload, ExtensionData) and (
+            type(payload) is not ExtensionData
+            or payload.extension_type.startswith(self.intent_extension_prefix)
+        ):
+            return False
+        return not any(key.startswith(self.binding_key_prefix) for key in record.metadata)
+
+    def validate_attempt(self, record: AgentTranscriptRecord) -> _IntentT:
+        if getattr(record.payload, "extension_type", None) == self.versioned_extension_type:
+            return self.validate_versioned_attempt(record)
+        return self.validate_legacy_attempt(record)
+
+    def input_binding_identity(
+        self, metadata: Mapping[str, JSONValue]
+    ) -> tuple[str, str] | None:
+        binding = self.inspect_legacy_binding(metadata).binding
+        if binding is None and self.versioned_binding_key in metadata:
+            binding = self.decode_versioned_binding(metadata)
+        return None if binding is None else (binding.session_id, binding.input_id)
+
+    def prepare_attempt(
+        self, attempt: _IntentT, *, created_at: datetime
+    ) -> AgentTranscriptRecord:
+        if type(attempt) is self.versioned_intent_type:
+            return self.prepare_versioned_attempt(attempt, created_at=created_at)
+        if type(attempt) is self.legacy_intent_type:
+            return self.prepare_legacy_attempt(attempt, created_at=created_at)
+        raise TypeError(f"{self.product_label} Resume requires an exact supported intent version")
+
+    def prepare_first_input_record(
+        self,
+        pending: _ResumePendingInput[_IntentT, _LegacyBindingT],
+        persisted: UserMessage,
+        *,
+        read_session_id: Callable[[], str],
+        resource_metadata: dict[str, JSONValue],
+    ) -> AgentTranscriptRecord:
+        binding = pending.prepare_binding(persisted)
+        if type(binding) not in {self.legacy_binding_type, self.versioned_binding_type}:
+            raise TypeError(f"{self.product_label} Resume activation returned an invalid binding")
+        if binding.session_id != read_session_id() or not matches_intent(
+            binding, pending.attempt, check_session=False
+        ):
+            raise ValueError(f"{self.product_label} Resume binding differs from selected history")
+        if type(binding) is self.versioned_binding_type:
+            if type(pending.attempt) is not self.versioned_intent_type:
+                raise ValueError("RuntimeBinding v2 requires its v2 intent")
+            return self.prepare_versioned_input(
+                binding,
+                persisted,
+                intent=pending.attempt,
+                created_at=pending.created_at,
+                resource_metadata=resource_metadata,
+            )
+        if type(pending.attempt) is not self.legacy_intent_type:
+            raise ValueError("RuntimeBinding v1 cannot close a v2 intent")
+        return self.prepare_legacy_input(
+            binding,
+            persisted,
+            commit_parent_id=pending.commit_parent_id,
+            created_at=pending.created_at,
+            resource_metadata=resource_metadata,
+        )
+
+    def _read_historical_binding(
+        self, record: AgentTranscriptRecord, pending: Mapping[str, _IntentT]
+    ) -> _LegacyBindingT | Literal["unknown_version"] | None:
+        reserved = {key for key in record.metadata if key.startswith(self.binding_key_prefix)}
+        if not reserved:
+            return None
+        require_legacy_resume_user_payload(
+            record, error=f"{self.product_label} RuntimeBinding requires a UserMessage record"
+        )
+        if reserved == {self.versioned_binding_key}:
+            raw = record.metadata[self.versioned_binding_key]
+            version = raw.get("version") if isinstance(raw, Mapping) else None
+            if type(version) is int and version > 2:
+                return "unknown_version"
+            binding = self.decode_versioned_binding(record.metadata)
+            attempt = pending.get(binding.session_id)
+            if type(attempt) is not self.versioned_intent_type:
+                raise ValueError(f"{self.product_label} Binding v2 lacks its exact persisted v2 intent")
+            self.verify_versioned_binding(
+                record, binding, payload=require_versioned_resume_user_payload(record),
+                intent=attempt,
+            )
+            return binding
+        if reserved != {self.legacy_binding_key}:
+            return "unknown_version"
+        return read_legacy_attempt_binding(
+            record, pending, inspect_binding=self.inspect_legacy_binding, digest=self.payload_digest,
+            legacy_intent_type=self.legacy_intent_type, product_label=self.product_label,
+        )
+
+    def project_history_steps(
+        self,
+        records: Iterable[AgentTranscriptRecord],
+        *,
+        current_session_id: str,
+        ancestry_domain: bytes,
+        encode: Callable[[object], bytes],
+        construct: Callable[..., _ResultT],
+        input_id: str | None = None,
+    ) -> Generator[AgentTranscriptRecord | None, None, _ResultT]:
+        label = self.product_label
+        if not is_resume_identifier(current_session_id):
+            raise ValueError(f"{label} activation projection Session id is invalid")
+        history = yield from scan_activation_history(
+            records,
+            current_session_id=current_session_id,
+            ancestry=SelectedAncestry(ancestry_domain),
+            encode=encode,
+            attempt_prefix=self.intent_extension_prefix,
+            attempt_readers={
+                self.legacy_extension_type: self.validate_legacy_attempt,
+                self.versioned_extension_type: self.validate_versioned_attempt,
+            },
+            read_binding=self._read_historical_binding,
+            path_error=f"{label} activation projection requires a complete selected path",
+            ancestry_error=f"{label} activation intent ancestry differs",
+            duplicate_error=f"{label} activation intent precedes unresolved intent",
+            input_id=input_id,
+        )
+        binding_status: Literal["none", "bound", "unknown_version"] = (
+            "unknown_version" if history.status == "unknown_version"
+            else "bound" if history.binding is not None
+            else "none"
+        )
+        attempt = history.attempt
+        return construct(
+            history.status, attempt, None if attempt is None else attempt.attempt_id,
+            history.ancestry_digest, binding_status, history.binding, history.binding_record_id,
+        )
 
 
 def finish_history_scan(

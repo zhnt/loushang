@@ -27,14 +27,6 @@ from loushang.coding.hosted_workspace import CodingHostedWorkspace
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
-    prepare_coding_activation_attempt_record,
-    validate_coding_activation_attempt_record,
-)
-from loushang.coding.resume.activation_attempt_v2 import (
-    CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE,
-    CodingActivationAttemptV2,
-    prepare_coding_activation_attempt_v2_record,
-    validate_coding_activation_attempt_v2_record,
 )
 from loushang.coding.resume.activation_plan import (
     ActivationOwnerInputRefV1,
@@ -45,6 +37,7 @@ from loushang.coding.resume.activation_plan import (
     require_current_resume_plan_source,
 )
 from loushang.coding.resume.activation_projection_v2 import (
+    _RESUME_RECORDS,
     find_input_records,
     project_coding_activation_attempt_path_v2,
     project_coding_activation_attempt_path_v2_async,
@@ -53,14 +46,9 @@ from loushang.coding.resume.binding import (
     CodingRuntimeBindingV1,
     coding_user_input_digest,
     freeze_coding_user_input,
-    inspect_coding_runtime_binding,
-    prepare_coding_resume_user_record,
 )
 from loushang.coding.resume.binding_v2 import (
-    CODING_RUNTIME_BINDING_V2_METADATA_KEY,
     CodingRuntimeBindingV2,
-    decode_coding_runtime_binding_v2,
-    prepare_coding_resume_v2_user_record,
 )
 from loushang.coding.resume.history import (
     MAX_CODING_RESUME_HISTORY_BYTES,
@@ -97,7 +85,6 @@ from loushang.harness.transcript._resume_continuation import (
     _AsyncResumeProjector,
     _ResumeContinuationTranscript,
     _ResumeProjector,
-    _ResumeRecordCodec,
 )
 from loushang.harness.transcript.product_session import (
     _ApplicationProductTranscriptSession,
@@ -210,25 +197,7 @@ class SessionManager(
     """Coding binding over the Harness-owned Agent transcript session API."""
 
     _resume_messages = _CodingResumeMessages()
-    _resume_records = _ResumeRecordCodec(
-        label="Coding Resume",
-        legacy_intent_type=CodingActivationAttemptV1,
-        versioned_intent_type=CodingActivationAttemptV2,
-        intent_extension_prefix="coding.activation-attempt/",
-        versioned_extension_type=CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE,
-        legacy_binding_type=CodingRuntimeBindingV1,
-        versioned_binding_type=CodingRuntimeBindingV2,
-        binding_key_prefix="coding.runtimeBinding",
-        versioned_binding_key=CODING_RUNTIME_BINDING_V2_METADATA_KEY,
-        validate_legacy_attempt=validate_coding_activation_attempt_record,
-        validate_versioned_attempt=validate_coding_activation_attempt_v2_record,
-        prepare_legacy_attempt=prepare_coding_activation_attempt_record,
-        prepare_versioned_attempt=prepare_coding_activation_attempt_v2_record,
-        inspect_legacy_binding=inspect_coding_runtime_binding,
-        decode_versioned_binding=decode_coding_runtime_binding_v2,
-        prepare_legacy_input=prepare_coding_resume_user_record,
-        prepare_versioned_input=prepare_coding_resume_v2_user_record,
-    )
+    _resume_records = _RESUME_RECORDS
     _resume_history = _CodingResumeHistory()
     _resume_recovery_error = CodingResumeRecoveryRequired
     _resume_label = "Coding Resume"

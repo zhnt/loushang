@@ -25,7 +25,6 @@ from loushang.coding.resume.binding import (
 from loushang.foundation.json import JSONValue
 from loushang.harness.resume_effects import is_resume_digest
 from loushang.harness.transcript import _resume_records as _records
-from loushang.harness.transcript.kinds import AGENT_MESSAGE_KIND
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
 CODING_RUNTIME_BINDING_V2_METADATA_KEY = "coding.runtimeBindingV2"
@@ -136,10 +135,7 @@ def validate_coding_resume_v2_user_record(
     return binding
 
 
-def _require_v2_user_payload(record: AgentTranscriptRecord) -> UserMessage:
-    if record.kind != AGENT_MESSAGE_KIND or type(record.payload) is not UserMessage:
-        raise ValueError("RuntimeBinding v2 requires one ordinary UserMessage record")
-    return record.payload
+_require_v2_user_payload = _records.require_versioned_resume_user_payload
 
 
 def _require_decoded_v2_binding(
