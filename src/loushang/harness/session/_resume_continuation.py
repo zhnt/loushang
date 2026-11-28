@@ -968,16 +968,17 @@ _ResumeCleanupOwner = _ResumeCleanupSession | _ResumeCleanupWriter
 
 
 async def _dispose_resume_candidate(
-    owner: _ResumeCleanupOwner, original_error: BaseException
+    owner: _ResumeCleanupOwner, original_error: BaseException, *, is_session: bool,
 ) -> None:
-    if isinstance(owner, _ResumeContinuationSession):
+    if is_session:
+        session = cast(_ResumeCleanupSession, owner)
         cleanup = get_session_construction_cleanup(original_error)
-        if cleanup is not None and cleanup.owns_session(owner):
+        if cleanup is not None and cleanup.owns_session(session):
             await cleanup.retry_cleanup()
         else:
-            await owner.dispose()
+            await session.dispose()
     else:
-        await owner.dispose_runtime_profile()
+        await cast(_ResumeCleanupWriter, owner).dispose_runtime_profile()
 
 
 class ResumeContinuationCleanupFailure(RuntimeError):
@@ -996,9 +997,12 @@ class ResumeContinuationCleanupFailure(RuntimeError):
         self.original_owner = original_owner
         self.original_error = original_error
         self.cleanup_error = cleanup_error
+        self._is_session = isinstance(original_owner, _ResumeContinuationSession)
 
     async def retry_cleanup(self) -> None:
-        await _dispose_resume_candidate(self.original_owner, self.original_error)
+        await _dispose_resume_candidate(
+            self.original_owner, self.original_error, is_session=self._is_session,
+        )
 
     @classmethod
     def retain_resume_cleanup_failure(
@@ -1045,15 +1049,17 @@ class ResumeContinuationCleanupFailure(RuntimeError):
         if owner is None:
             return
         try:
-            await _dispose_resume_candidate(owner, original_error)
+            await _dispose_resume_candidate(owner, original_error, is_session=session is not None)
         except BaseException as cleanup_error:
             if cleanup_note is not None:
                 original_error.add_note(f"{cleanup_note}{cleanup_error!r}")
-            raise cls.retain_resume_cleanup_failure(
+            retained = cls.retain_resume_cleanup_failure(
                 original_owner=owner,
                 original_error=original_error,
                 cleanup_error=cleanup_error,
-            ) from original_error
+            )
+            retained._is_session = session is not None
+            raise retained from original_error
 
     @classmethod
     @asynccontextmanager

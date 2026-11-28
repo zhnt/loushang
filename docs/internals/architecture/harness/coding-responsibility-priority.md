@@ -2465,6 +2465,14 @@ Embedded 与 Hosted 原有的首次输入事务均从当前 Writer 的 Harness T
 
 Linux 上 Hosted 和 Resume 历史记录回归 126 项通过，Embedded、Writer 提交与失败清理一组 145 项通过。一次 `host-bind-fail` 冻结探针与快照不符，在生产源码全部还原为父提交后独立复验得到同样的失败。Ruff、定向 mypy、包依赖图和文档检查通过。原生 Windows、macOS 以及宿主运行时专项待验证。
 
+### Resume 候选交接失败的原 owner 清理
+
+Resume 的候选交接明确传入 Session。清理沿用该角色，在原 Session 上完成释放，必要时交给已附着的构造清理所有者。失败债务保留原对象与这个角色供重试。仅取得 Writer 时由原 Writer 释放运行时，延用已有失败和围栏处理。此批修复上一批复验时已存在的 `host-bind-fail` 冻结探针差异。
+
+相对 `1bf85259e`，Harness 增加 6 行至 414,560。Coding 为 62,974 行，Package 为 16,679 行，Hosting 为 14,577 行，其他生产 Python 为 164,235 行，系统增加 6 行至 656,346。测试源码行数持平。
+
+Linux 上清理冻结探针、真实 Writer 续接、V1／V2 及 Plugin 父事务回归通过 92 项。另以原对象注入一次释放失败，核对 Session 与 Writer 分别重试原动作。Ruff、定向 mypy、包依赖图和文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
