@@ -292,6 +292,7 @@ def fenced_source_catalog_scope(
 
 _SourceRecordT_co = TypeVar("_SourceRecordT_co", covariant=True)
 _SourceRecordT = TypeVar("_SourceRecordT")
+_SourceLayoutT = TypeVar("_SourceLayoutT", bound=LegacyPluginLifecycleLayout)
 
 
 class _InertPosixSourceCatalog(Protocol[_SourceRecordT_co]):
@@ -301,7 +302,7 @@ class _InertPosixSourceCatalog(Protocol[_SourceRecordT_co]):
 
 
 @dataclass(frozen=True, slots=True)
-class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
+class FencedProductSourceCatalogs(Generic[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT]):
     """Use the same local Source authorities for capture, replay and cache checks."""
 
     legacy: type[_LegacyLocalSourceCatalog[Any, Any, LegacyAcceptanceT]]
@@ -316,7 +317,17 @@ class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
     quota_profile_revision: str
     authority_id: str
     max_transport_bytes: int
-    capture_unfenced_message: str
+    product_label: str
+    identity_prefix: str
+    resolve_epoch: Callable[[_SourceLayoutT], LegacyProductEpochLayout]
+    read_legacy_acceptance: Callable[..., LegacyAcceptanceT | None]
+
+    @property
+    def _no_namespace(self) -> str:
+        return f"{self.product_label} Package Product root is not fenced"
+
+    def root_store_identity(self, epoch: LegacyProductEpochLayout) -> str:
+        return f"{self.identity_prefix}-root-store:{epoch.store_id}"
 
     def matches_selected_product(
         self,
@@ -341,13 +352,12 @@ class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
         runtime: PackageProductPosixFencedRuntimeOwner,
         desired_state: PluginDesiredStateLedger,
         *,
-        scope_id: str,
-        owner_revision_prefix: str,
+        lifecycle: _SourceLayoutT,
         read_only: bool,
     ) -> PluginSourceProjectionSourcePort:
         roots = fenced_source_catalog_roots(
             runtime,
-            scope_id=scope_id,
+            scope_id=lifecycle.scope_id,
             no_namespace="Fenced Product Source namespace is unavailable",
             read_only=read_only,
             require_existing_source=True,
@@ -355,20 +365,27 @@ class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
         return _ManagementDataSourceProjection(
             self.data.for_roots(roots, read_only=read_only),
             desired_state,
-            owner_revision_prefix,
+            f"{self.identity_prefix}-source:",
         )
 
     def compose_policy(
         self,
         runtime: _FencedRuntime,
-        roots: FencedSourceCatalogRoots,
+        lifecycle: _SourceLayoutT,
         *,
-        read_legacy_acceptance: Callable[..., LegacyAcceptanceT | None],
+        scope_id: str,
         include_capabilities: bool,
         include_worker_candidates: bool,
         read_only: bool,
-    ) -> tuple[PackageProductLocalWheelPolicy, PosixLocalWheelProductHostInputs]:
+        state_root: Path | None = None,
+    ) -> tuple[
+        FencedSourceCatalogRoots, PackageProductLocalWheelPolicy, PosixLocalWheelProductHostInputs
+    ]:
         """Bind the first-party inventory and then the fenced local Source catalogs."""
+        roots = fenced_source_catalog_roots(
+            runtime, scope_id=scope_id, no_namespace=self._no_namespace,
+            state_root=state_root, read_only=read_only,
+        )
         installed_wheels = self.installed_wheels
         files = installed_wheels.files
         if read_only:
@@ -405,8 +422,8 @@ class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
         def acceptance_reader(plugin_id: str) -> LegacyAcceptanceT | None:
             if isinstance(runtime, PackageProductWindowsFencedRuntimeOwner):
                 return None
-            return read_legacy_acceptance(
-                runtime, plugin_id=plugin_id, policy_revision=selected_revision
+            return self.read_legacy_acceptance(
+                lifecycle, runtime, plugin_id=plugin_id, policy_revision=selected_revision
             )
 
         legacy = self.legacy.for_roots(
@@ -424,35 +441,37 @@ class FencedProductSourceCatalogs(Generic[WindowsRecordT, LegacyAcceptanceT]):
                 policy = worker.extend_policy(policy)
             else:
                 policy = self.posix_worker.for_roots(roots, read_only=read_only).extend_policy(policy)
-        return policy, host
+        return roots, policy, host
 
     def capture_inert_posix(
         self,
         source: Path,
-        epoch: LegacyProductEpochLayout,
+        lifecycle: _SourceLayoutT,
         *,
-        scope_id: str,
         catalog: Callable[[FencedSourceCatalogRoots], _InertPosixSourceCatalog[_SourceRecordT]],
     ) -> _SourceRecordT:
         """Pin one data or dependency Source in the current POSIX epoch."""
+        epoch = self.resolve_epoch(lifecycle)
+        scope_id = lifecycle.scope_id
         runtime = PackageProductPosixFencedRuntimeOwner.open(**epoch.fenced_runtime_open_kwargs())
         with fenced_source_catalog_scope(
-            runtime, scope_id=scope_id, no_namespace=self.capture_unfenced_message
+            runtime, scope_id=scope_id, no_namespace=self._no_namespace
         ) as bound:
             return catalog(bound).capture(source, epoch_runtime=runtime)
 
     def capture_worker(
         self,
         source: Path,
-        epoch: LegacyProductEpochLayout,
+        lifecycle: _SourceLayoutT,
         *,
-        scope_id: str,
         admission: PackageProductLocalWorkerAdmissionV1,
     ) -> WindowsRecordT:
         """Capture a Worker Source using only its native fenced Catalog."""
+        epoch = self.resolve_epoch(lifecycle)
+        scope_id = lifecycle.scope_id
         runtime = open_native_fenced_product_epoch(**epoch.fenced_runtime_open_kwargs())
         with fenced_source_catalog_scope(
-            runtime, scope_id=scope_id, no_namespace=self.capture_unfenced_message
+            runtime, scope_id=scope_id, no_namespace=self._no_namespace
         ) as bound:
             if isinstance(runtime, PackageProductWindowsFencedRuntimeOwner):
                 return self.windows_worker(
@@ -1066,29 +1085,22 @@ _ManifestPreviewT = TypeVar("_ManifestPreviewT", bound=FencedProductManifestPrev
 
 
 def open_fenced_product_manifest_reader(
-    epoch: LegacyProductEpochLayout,
+    lifecycle: _SourceLayoutT,
     *,
-    scope_id: str,
-    identity_prefix: str,
-    product_label: str,
     workspace_guard: Callable[[], None] | None,
-    source_catalogs: FencedProductSourceCatalogs[WindowsRecordT, LegacyAcceptanceT],
-    read_legacy_acceptance: Callable[..., LegacyAcceptanceT | None],
+    source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT],
     include_worker_candidates: bool,
     preview_type: Callable[..., _ManifestPreviewT],
 ) -> _ManifestPreviewT:
     """Transfer an admitted read-only epoch with its exact selected manifests."""
+    epoch = source_catalogs.resolve_epoch(lifecycle)
+    scope_id = lifecycle.scope_id
     with open_read_only_fenced_product(**epoch.fenced_runtime_open_kwargs()) as runtime:
         if workspace_guard is not None:
             workspace_guard()
-        source_roots = fenced_source_catalog_roots(
-            runtime,
+        source_roots, policy, _host = source_catalogs.compose_policy(
+            runtime, lifecycle,
             scope_id=scope_id,
-            no_namespace=f"{product_label} Package Product root is not fenced",
-            read_only=True,
-        )
-        policy, _host = source_catalogs.compose_policy(
-            runtime, source_roots, read_legacy_acceptance=read_legacy_acceptance,
             include_capabilities=True, include_worker_candidates=include_worker_candidates,
             read_only=True,
         )
@@ -1096,7 +1108,7 @@ def open_fenced_product_manifest_reader(
             runtime,
             policy=policy,
             plugin_store_root=epoch.epoch_root(source_roots.identity["namespace_id"]),
-            root_store_identity=f"{identity_prefix}-root-store:{epoch.store_id}",
+            root_store_identity=source_catalogs.root_store_identity(epoch),
         )
         runtime.assert_current()
         if workspace_guard is not None:
@@ -1113,23 +1125,21 @@ def open_fenced_product_manifest_reader(
 def bind_fenced_product_session_owner(
     epoch_runtime: _FencedRuntime,
     *,
+    lifecycle: _SourceLayoutT,
     state: _FencedSessionState,
     workspace: Path,
     runtime_version: str,
     runtime_protocol_epoch: int,
     actor_id: str,
     desired_policy_revision: str,
-    scope_id: str,
     workspace_scope: Callable[[Path], str],
-    resolve_epoch: Callable[[], LegacyProductEpochLayout],
-    source_catalogs: FencedProductSourceCatalogs[WindowsRecordT, LegacyAcceptanceT],
-    read_legacy_acceptance: Callable[..., LegacyAcceptanceT | None],
+    source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT],
     include_capabilities: bool,
     include_worker_candidates: bool,
-    identity_prefix: str,
-    product_label: str,
 ) -> _ProductSessionOwner:
     """Validate one fenced workspace before publishing and binding its Sources."""
+    scope_id = lifecycle.scope_id
+    product_label = source_catalogs.product_label
     label = f"{product_label} Product"
     package_label = f"{product_label} Package Product"
     state_root = state.state_root
@@ -1157,7 +1167,7 @@ def bind_fenced_product_session_owner(
         raise ValueError(f"{label} runtime version is required")
     if type(runtime_protocol_epoch) is not int or runtime_protocol_epoch < 1:
         raise ValueError(f"{label} runtime protocol epoch is invalid")
-    epoch = resolve_epoch()
+    epoch = source_catalogs.resolve_epoch(lifecycle)
     _require_fenced_workspace_authority(epoch_runtime, epoch, product_label=product_label)
     current_root = epoch_runtime.prepare_product_state_root()
     if (
@@ -1172,20 +1182,16 @@ def bind_fenced_product_session_owner(
         or any(journal.path != current_root / name for journal, name in journals)
     ):
         raise ValueError(f"{package_label} state authority changed")
-    roots = fenced_source_catalog_roots(
-        epoch_runtime,
+    roots, policy, host_inputs = source_catalogs.compose_policy(
+        epoch_runtime, lifecycle,
         scope_id=scope_id,
-        no_namespace=f"{package_label} root is not fenced",
         state_root=current_root,
-    )
-    policy, host_inputs = source_catalogs.compose_policy(
-        epoch_runtime, roots, read_legacy_acceptance=read_legacy_acceptance,
         include_capabilities=include_capabilities, include_worker_candidates=include_worker_candidates,
         read_only=False,
     )
-    root_store_identity = f"{identity_prefix}-root-store:{epoch.store_id}"
-    dependency_store_identity = f"{identity_prefix}-dependency-store:{epoch.store_id}"
-    recovery_identity = f"{identity_prefix}-recovery:{epoch.store_id}"
+    root_store_identity = source_catalogs.root_store_identity(epoch)
+    dependency_store_identity = f"{source_catalogs.identity_prefix}-dependency-store:{epoch.store_id}"
+    recovery_identity = f"{source_catalogs.identity_prefix}-recovery:{epoch.store_id}"
     if isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner):
         return WindowsLocalWheelProductSessionOwner(
             epoch_runtime=epoch_runtime,

@@ -8693,9 +8693,6 @@ def _assert_posix_product_dependency_gc_after_install(
         _GC_OPERATOR,
         _operation_identity,
     )
-    from loushang.coding.cli.package_gc import (
-        _run as run_gc_operator_command,
-    )
     from loushang.harness.package_product.product_gc_executor import (
         PackageProductGcExecutionError,
         PackageProductRootGcCommandV1,
@@ -8718,6 +8715,7 @@ def _assert_posix_product_dependency_gc_after_install(
         PosixPackageDependencyMaterializationStore,
     )
 
+    run_gc_operator_command = _GC_OPERATOR.execute
     selected = desired.snapshot().installations[0]
     removed = management.submit(
         PluginManagementCommandV1(
@@ -9305,7 +9303,7 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from test_plc9b_adversarial import _closure_environment, _configured_product_gc_owner
 from loushang.coding.plugin_manager.lifecycle import resolve_ephemeral_coding_plugin_lifecycle_state_layout
-from loushang.coding.cli.package_gc import _GC_OPERATOR, _run
+from loushang.coding.cli.package_gc import _GC_OPERATOR
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 from loushang.coding.package.product_runtime import open_coding_package_product_state
 from loushang.harness.package_product.product_root_gc_runtime import open_posix_local_wheel_product_root_gc
@@ -9372,7 +9370,7 @@ try:
     gc = open_posix_local_wheel_product_root_gc(
         product, repair_authority=_GC_OPERATOR
     )
-    print(json.dumps(_run(gc, Namespace(
+    print(json.dumps(_GC_OPERATOR.execute(gc, Namespace(
         action="repair-dependency-debt",
         review_id=sys.argv[5],
         attempt_key="reviewed-repair",

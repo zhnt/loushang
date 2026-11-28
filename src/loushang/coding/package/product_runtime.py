@@ -148,7 +148,10 @@ _SOURCE_CATALOGS = FencedProductSourceCatalogs(
     quota_profile_revision="coding-product-package-quota:1",
     authority_id="coding-product-local-source",
     max_transport_bytes=2 * 1024 * 1024,
-    capture_unfenced_message="Coding Package Product root is not fenced",
+    product_label="Coding",
+    identity_prefix="coding-product",
+    resolve_epoch=resolve_coding_package_epoch_layout,
+    read_legacy_acceptance=reopen_coding_legacy_installed_local_acceptance,
 )
 
 _CODING_BUILTIN_BOOTSTRAP_POLICY = _PluginBootstrapPolicy(
@@ -447,8 +450,7 @@ def admit_coding_external_data_wheel(
     """Capture one local data Wheel under the current fenced Product Source root."""
 
     return _SOURCE_CATALOGS.capture_inert_posix(
-        source, resolve_coding_package_epoch_layout(lifecycle),
-        scope_id=lifecycle.scope_id, catalog=CodingExternalDataWheelCatalog.for_roots,
+        source, lifecycle, catalog=CodingExternalDataWheelCatalog.for_roots,
     )
 
 
@@ -460,8 +462,7 @@ def admit_coding_external_dependency_wheel(
     """Pin inert dependency bytes; no Coding Plugin profile may use them yet."""
 
     return _SOURCE_CATALOGS.capture_inert_posix(
-        source, resolve_coding_package_epoch_layout(lifecycle),
-        scope_id=lifecycle.scope_id, catalog=CodingExternalDependencyWheelCatalog.for_roots,
+        source, lifecycle, catalog=CodingExternalDependencyWheelCatalog.for_roots,
     )
 
 
@@ -473,11 +474,7 @@ def admit_coding_external_worker_wheel(
 ) -> CodingExternalWorkerWheelBindingV1:
     """Capture one inert Worker candidate; the normal Session route stays dark."""
 
-    return _SOURCE_CATALOGS.capture_worker(
-        source, resolve_coding_package_epoch_layout(lifecycle),
-        scope_id=lifecycle.scope_id,
-        admission=admission,
-    )
+    return _SOURCE_CATALOGS.capture_worker(source, lifecycle, admission=admission)
 
 
 def bootstrap_coding_builtin_product_plugins(
@@ -645,17 +642,13 @@ def _open_coding_product_runtime(
         raise TypeError("Coding Package Product state owners are required")
     session_owner = bind_fenced_product_session_owner(
         epoch_runtime,
+        lifecycle=lifecycle,
         state=state,
         workspace=workspace,
-        scope_id=lifecycle.scope_id,
         workspace_scope=lambda path: _workspace_scope_id(lifecycle.historical_origin or path),
-        resolve_epoch=partial(resolve_coding_package_epoch_layout, lifecycle),
         source_catalogs=_SOURCE_CATALOGS,
-        read_legacy_acceptance=partial(reopen_coding_legacy_installed_local_acceptance, lifecycle),
         include_capabilities=include_capabilities,
         include_worker_candidates=include_worker_candidates,
-        identity_prefix="coding-product",
-        product_label="Coding",
         actor_id="product:coding",
         desired_policy_revision="coding-product-desired-policy:1",
         runtime_version=runtime_version,

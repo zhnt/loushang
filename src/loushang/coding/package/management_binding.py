@@ -172,8 +172,7 @@ class _ProductCliOwner(FencedProductManagementApplication):
         return _SOURCE_CATALOGS.bind_management_sources(
             runtime,
             desired,
-            scope_id=self.layout.scope_id,
-            owner_revision_prefix="coding-product-source:",
+            lifecycle=self.layout,
             read_only=read_only,
         )
 

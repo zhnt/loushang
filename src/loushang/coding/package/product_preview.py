@@ -5,7 +5,6 @@ from __future__ import annotations
 import time as time
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 
 from loushang.coding.composition.base_plugin import (
@@ -70,7 +69,6 @@ from loushang.harness.resources.packages.product_local_wheel_policy import (
 from .epoch_layout import (
     resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
 )
-from .legacy_local_acceptance import reopen_coding_legacy_installed_local_acceptance
 from .product_runtime import _SOURCE_CATALOGS
 from .product_worker_opt_in import CodingWorkerOptInDecisionV1, CodingWorkerOptInJournal
 
@@ -178,15 +176,10 @@ class CodingFencedProductReadOnlyPreviewOwner(
             workspace_guard()
         if not isinstance(layout, CodingPluginLifecycleStateLayout):
             raise TypeError("Coding Plugin lifecycle layout is required")
-        epoch = resolve_coding_package_epoch_layout(layout)
         return open_fenced_product_manifest_reader(
-            epoch,
-            scope_id=layout.scope_id,
-            identity_prefix="coding-product",
-            product_label="Coding",
+            layout,
             workspace_guard=workspace_guard,
             source_catalogs=_SOURCE_CATALOGS,
-            read_legacy_acceptance=partial(reopen_coding_legacy_installed_local_acceptance, layout),
             include_worker_candidates=worker_candidates,
             preview_type=cls,
         )
