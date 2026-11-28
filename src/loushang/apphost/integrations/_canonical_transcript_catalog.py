@@ -89,7 +89,10 @@ from loushang.harness.workspace.inspection import (
 )
 
 if TYPE_CHECKING:
+    from loushang.ai.model import Model, ModelSelection
     from loushang.apphost.workspace_registry import HostWorkspaceRegistryPort
+    from loushang.appserver.protocol import SessionModelsV1
+    from loushang.foundation.reasoning import ThinkingLevel
     from loushang.harness.session._resume_continuation import _DisplayedResumeHistory
 
 
@@ -1288,6 +1291,11 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT]):
     _state: Path
     _loaded: bool
     _closed: bool
+    _model: Model | ModelSelection | None
+    _preview_workspace_models: Callable[
+        [Path | None, Model | ModelSelection | None],
+        tuple[Model | None, list[Model], ThinkingLevel | None],
+    ]
 
     def _create_catalog(
         self, path: Path, workspace_id: str | None = None
@@ -1459,6 +1467,27 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT]):
         except ValueError as error:
             raise _workspace_edit_error(error) from error
         return WorkspaceResultV1((await self._logical_info(await settled_io(self.registry.workspace, workspace_id)),))
+
+    async def workspace_models(
+        self, path: str | None, model_id: str | None = None, *,
+        workspace_id: str | None = None,
+    ) -> SessionModelsV1:
+        """Preview models using the current admitted workspace path."""
+        from loushang.apphost.integrations.session_control import (
+            project_workspace_models,
+        )
+
+        if self._closed:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        workspace = await self._select_workspace_for_read(path) if path is not None else None
+        if workspace_id is not None:
+            link = await self._available_default_path(await self._workspace_by_id(workspace_id))
+            if link is not None:
+                workspace = link.path
+        active, choices, default_level = await settled_io(
+            self._preview_workspace_models, workspace, self._model,
+        )
+        return project_workspace_models(active, choices, default_level, model_id=model_id)
 
     async def _select_workspace_for_read(self, path: str) -> Path:
         if self._closed:

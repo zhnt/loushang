@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 from loushang.ai.model import (
     Model,
@@ -12,8 +14,14 @@ from loushang.ai.model import (
     normalize_model_selection,
 )
 from loushang.ai.model.selection import is_usable_model_selection
-from loushang.foundation.reasoning import THINKING_LEVELS
+from loushang.foundation.reasoning import THINKING_LEVELS, ThinkingLevel
 from loushang.harness.diagnostics.service import DiagnosticsService
+from loushang.harness.model_catalog import reload_workspace_model_layer
+
+if TYPE_CHECKING:
+    from loushang.harness.config.agent import SettingsManager
+    from loushang.harness.model_catalog import ModelCatalog
+    from loushang.harness.resources.loader import ResourceLoader
 
 ModelBuilder = Callable[[ModelSelection], Model]
 ModelLookup = Callable[[str], ModelSelection | None]
@@ -83,6 +91,38 @@ def resolve_session_model(
         endpoint_lookup=endpoint_lookup,
         on_unavailable=on_default_unavailable,
     ).model
+
+
+def load_models_from_workspace_preview(
+    catalog: ModelCatalog, loader: ResourceLoader, workspace: Path,
+) -> None:
+    """Read model-layer placement from the existing Catalog input receipt."""
+    inputs = loader.preview_catalog_input_receipt(workspace)
+    context_roots = {fact.root for fact in inputs.context_file_facts if fact.status == "file"}
+    roots = (*inputs.user_resource_roots, *inputs.project_context_roots)
+    project_root = next((root for root in reversed(roots) if root in context_roots), workspace)
+    reload_workspace_model_layer(catalog, project_root)
+
+
+def preview_workspace_model_catalog(
+    *,
+    catalog: ModelCatalog,
+    loader: ResourceLoader,
+    settings_manager: SettingsManager,
+    workspace: Path | None,
+    explicit: Model | ModelSelection | None,
+) -> tuple[Model | None, list[Model], ThinkingLevel | None]:
+    """Resolve and list the selected workspace's models without a Session."""
+    if workspace is not None:
+        load_models_from_workspace_preview(catalog, loader, workspace)
+    settings = settings_manager.get_settings()
+    active = resolve_session_model(
+        explicit, default_selection=settings.default_model, build_model=catalog.build_model,
+    )
+    choices = catalog.ai_registry.list_models()
+    if active is not None:
+        choices.append(active)
+    return active, choices, settings.thinking_level
 
 
 def resolve_recorded_session_model(

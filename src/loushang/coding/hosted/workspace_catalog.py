@@ -11,16 +11,12 @@ from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     _WorkspaceTranscriptCatalogMethods,
 )
-from loushang.apphost.integrations.session_control import project_workspace_models
 from loushang.apphost.workspace_registry import (
     HostWorkspaceRegistryPort,
     Workspace,
     capture_workspace_runtime_paths,
 )
 from loushang.appserver.protocol import (
-    AppErrorCodeV1,
-    AppServiceError,
-    SessionModelsV1,
     SessionScopeV1,
 )
 from loushang.appservice.managed_mux import TEMPORARY_MUX, project_mux_name
@@ -33,7 +29,6 @@ from loushang.coding.hosted.catalog import (
 from loushang.coding.hosted.managed.catalog import CodingManagedSessionCatalogV1
 from loushang.coding.hosted.models import preview_workspace_models
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
-from loushang.harness.journal._owned_io import settled_io
 
 
 class CodingWorkspaceCatalog(
@@ -45,6 +40,8 @@ class CodingWorkspaceCatalog(
     remains the original resolver's per-Session responsibility. No cwd switch,
     AppService, Registry or additional AppHost is constructed here.
     """
+
+    _preview_workspace_models = staticmethod(preview_workspace_models)
 
     def __init__(
         self, registry: HostWorkspaceRegistryPort, session_root: Path, store_state_root: Path,
@@ -121,18 +118,6 @@ class CodingWorkspaceCatalog(
             paths.project_cwd or anchor, anchor, legacy_plugin_origin, paths.project_cwd,
             paths.roots, private_roots, paths.current_roots, paths.current_default,
         )
-
-    async def workspace_models(self, path: str | None, model_id: str | None = None, *, workspace_id: str | None = None) -> SessionModelsV1:
-        if self._closed:
-            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        workspace = await self._select_workspace_for_read(path) if path is not None else None
-        if workspace_id is not None:
-            link = await self._available_default_path(await self._workspace_by_id(workspace_id))
-            if link is not None:
-                # Use only the currently admitted default, with no Home or process-cwd fallback.
-                workspace = link.path
-        active, choices, default_level = await settled_io(preview_workspace_models, workspace, self._model)
-        return project_workspace_models(active, choices, default_level, model_id=model_id)
 
     def admits(self, scope) -> bool:
         return not self._closed and any(

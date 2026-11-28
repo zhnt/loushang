@@ -39,6 +39,14 @@ from loushang.harness.runtime.registration import (
 log = get_log(__name__).bind(component="ModelCatalog")
 
 
+def reload_workspace_model_layer(catalog: ModelCatalog, project_root: Path) -> None:
+    """Use the configured project and user model directories for one workspace."""
+    catalog.reload_if_project_layer(
+        user_dir=Path.home() / ".loushang" / "models",
+        project_dir=project_root / ".loushang" / "models",
+    )
+
+
 def canonical_model_reference(
     value: str,
     *,
