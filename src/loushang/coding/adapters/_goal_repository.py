@@ -47,7 +47,12 @@ from ._goal_planning_shared import BatchPlanningPolicy
 from ._goal_planning_work import PlanningToolPolicy, publish_report
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
 from ._goal_proposal import Action, ProposalRejected, _strings, parse_proposal
-from ._goal_repository_review import review_candidate, review_value, validate_review
+from ._goal_repository_review import (
+    review_candidate,
+    review_fingerprint,
+    review_value,
+    validate_review,
+)
 from ._goal_repository_task import RepositoryTask, digest
 from ._verification_work import (
     inspect_verification,
@@ -976,7 +981,7 @@ class RepositoryPolicy(BatchPlanningPolicy, RepositoryDomain):
             if (
                 value["identity"] != identity
                 or value["command_id"] != batch.command_id
-                or digest(canonical(value).encode())
+                or review_fingerprint(value)
                 != batch.source.get("review_sha256")
                 or value["review_id"] != batch.source.get("review_id")
                 or value["identity"]["inventory"]
@@ -1242,7 +1247,7 @@ class _RepositoryGoal(CodingGoal):
                 coverage=coverage,
                 findings=findings,
             )
-            fingerprint = digest(canonical(value).encode())
+            fingerprint = review_fingerprint(value)
             core = self.controller
             old = [
                 b

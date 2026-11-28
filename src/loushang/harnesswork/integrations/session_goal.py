@@ -37,17 +37,24 @@ from loushang.harnesswork.goal.contracts import (
     WorkCandidate,
 )
 from loushang.harnesswork.goal.controller import GoalController
-from loushang.harnesswork.goal.records import canonical
+from loushang.harnesswork.goal.records import canonical, goal_work_report_fields, plain
 from loushang.harnesswork.integrations.session import (
     SessionWorkProfile,
     SessionWorkRuntime,
 )
 from loushang.harnesswork.ports import WorkExecutionBinding, WorkExecutionContext
-from loushang.harnesswork.types import WorkRecordingPolicy
+from loushang.harnesswork.types import (
+    WorkCancellationOutcome,
+    WorkOperation,
+    WorkRecordingPolicy,
+    WorkRunSpec,
+    WorkStepSpec,
+)
 
 if TYPE_CHECKING:
     from loushang.harness.session.runtime import SessionRuntime
     from loushang.harness.transcript.source_reader import TranscriptSourceReader
+    from loushang.harnesswork.goal.tasks import TrustedReviewRecord
     from loushang.harnesswork.integrations.delegation import SessionGoalDelegation
     from loushang.harnesswork.integrations.evidence import WorkEvidenceCodec
     from loushang.harnesswork.integrations.goal_store import JsonlGoalRecordStore
@@ -64,6 +71,56 @@ def publish_goal_report(
         write_blob(blobs, canonical(value).encode(), f"{context.run_id}/{role}.json")
     )
     evidence.publish_evidence(context, blob, role=role, session_id=session_id)
+
+
+def prepare_goal_review_work(
+    basis, *, prepared, operation_id, operation_kind, domain, plan_id, executor, source,
+) -> WorkCandidate:
+    """Bind one review to its original Goal Work and completion recording."""
+    prepared[operation_id] = WorkExecutionBinding(executor, cancellation=executor)
+    return WorkCandidate(
+        basis,
+        WorkOperation(operation_id, operation_kind, basis.header.session_id, domain, {}),
+        WorkRunSpec(plan_id=plan_id, steps=(WorkStepSpec("review"),)),
+        source,
+    )
+
+
+class SnapshotReviewWork:
+    """Publish immutable review evidence bracketed by the original inventory."""
+
+    _record: TrustedReviewRecord
+    _scope_label: str
+    _report_role: str
+
+    def __init__(self, policy, value):
+        self.policy = policy
+        self.value = self._record.value(**{k: v for k, v in value.items() if k != "version"})
+
+    def _snapshot(self):
+        raise NotImplementedError
+
+    def _publish_report(self, context, value, *, role, session_id):
+        raise NotImplementedError
+
+    async def execute(self, operation, context):
+        if self._snapshot() != plain(self.value["identity"]["inventory"]):
+            raise GoalError(f"{self._scope_label} changed before review publication")
+        self._publish_report(
+            context,
+            {
+                **goal_work_report_fields(operation.operation_id, context.run_id),
+                "review": self.value,
+            },
+            role=self._report_role,
+            session_id=operation.session_id,
+        )
+        if self._snapshot() != self.value["identity"]["inventory"]:
+            raise GoalError(f"{self._scope_label} changed during review publication")
+
+    async def cancel_and_wait(self, operation, context):
+        # The admitted executor joins its own invocation before settling Work.
+        return WorkCancellationOutcome.settled()
 
 
 class _AdmittedExecutor:

@@ -6,7 +6,9 @@ module never opens a Session, reads files, calls a model or executes a tool.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from hashlib import sha256
 
 from .batch_planning import BatchPlanningPolicy
 from .contracts import GoalAssessment, PolicyStop
@@ -64,6 +66,102 @@ class GoalTask:
             "max_model_calls": self.max_model_calls,
             "acceptance": "human_required",
         }
+
+
+_TRUSTED_REVIEW_IDENTITY = {
+    "policy_id",
+    "scope_id",
+    "session_id",
+    "goal_id",
+    "revision",
+    "epoch",
+    "task_sha256",
+    "inventory",
+    "verification_operation_id",
+    "verification_run_id",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class TrustedReviewRecord:
+    """Freeze and validate the human decision attached to a verified snapshot."""
+
+    requirements: frozenset[str]
+    approval_coverage: frozenset[str]
+
+    def validate(self, value):
+        if not isinstance(value, dict) or set(value) != {
+            "version",
+            "command_id",
+            "review_id",
+            "identity",
+            "decision",
+            "reviewer",
+            "reason",
+            "coverage",
+            "findings",
+        }:
+            raise GoalError("invalid review fields")
+        if type(value["version"]) is not int or value["version"] != 1:
+            raise GoalError("unsupported review version")
+        for key in ("command_id", "review_id", "reviewer", "reason"):
+            if not isinstance(value[key], str) or not value[key].strip():
+                raise GoalError("invalid review text")
+        if value["decision"] not in ("approved", "rejected"):
+            raise GoalError("invalid review decision")
+        identity = value["identity"]
+        if not isinstance(identity, dict) or set(identity) != _TRUSTED_REVIEW_IDENTITY:
+            raise GoalError("invalid review identity")
+        for key in _TRUSTED_REVIEW_IDENTITY - {"inventory", "revision", "epoch"}:
+            if not isinstance(identity[key], str) or not identity[key].strip():
+                raise GoalError("invalid review identity text")
+        if any(
+            type(identity[k]) is not int or identity[k] < 1 for k in ("revision", "epoch")
+        ):
+            raise GoalError("invalid review revision")
+        if not isinstance(identity["inventory"], dict) or not identity["inventory"]:
+            raise GoalError("invalid review inventory")
+        coverage = value["coverage"]
+        if (
+            not isinstance(coverage, list)
+            or any(not isinstance(v, str) for v in coverage)
+            or len(coverage) != len(set(coverage))
+            or not set(coverage) <= self.requirements
+        ):
+            raise GoalError("invalid review coverage")
+        findings = value["findings"]
+        if not isinstance(findings, list):
+            raise GoalError("invalid review findings")
+        for finding in findings:
+            if (
+                not isinstance(finding, dict)
+                or set(finding) != {"requirement_id", "evidence", "expected", "actual"}
+                or any(not isinstance(v, str) or not v.strip() for v in finding.values())
+                or finding["requirement_id"] not in coverage
+            ):
+                raise GoalError(
+                    "review requires a covered requirement and concrete finding"
+                )
+        if value["decision"] == "approved":
+            if findings or not self.approval_coverage <= set(coverage):
+                raise GoalError(
+                    "approval requires scope coverage and no unresolved findings"
+                )
+        elif not findings:
+            raise GoalError("rejection requires concrete findings")
+        if len(canonical(value).encode()) > 32 * 1024:
+            raise GoalError("review exceeds bounded content size")
+
+
+    def value(self, **fields):
+        # Freeze the caller's mutable collections before any suspension.
+        value = json.loads(canonical({"version": 1, **fields}))
+        self.validate(value)
+        return value
+
+    @staticmethod
+    def fingerprint(value):
+        return sha256(canonical(value).encode()).hexdigest()
 
 
 class TaskPolicy(BatchPlanningPolicy):

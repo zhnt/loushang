@@ -35,6 +35,7 @@ from loushang.harnesswork.integrations.session import (
     SessionTurnExecutor,
     project_prepared_session_work_turns,
 )
+from loushang.harnesswork.integrations.session_goal import prepare_goal_review_work
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.method.runtime import (
     MethodDomainProfile,
@@ -420,14 +421,10 @@ class _Domain:
                 "checks": checks,
             },
         )
-        self.prepared[opid] = WorkExecutionBinding(executor, executor)
-        return WorkCandidate(
-            basis,
-            WorkOperation(
-                opid, "ReviewGoalTask", basis.header.session_id, "coding", {}
-            ),
-            WorkRunSpec(plan_id=f"task:{opid}", steps=(WorkStepSpec("review"),)),
-            {"phase": "review", "inventory": snapshot},
+        return prepare_goal_review_work(
+            basis, prepared=self.prepared, operation_id=opid,
+            operation_kind="ReviewGoalTask", domain="coding", plan_id=f"task:{opid}",
+            executor=executor, source={"phase": "review", "inventory": snapshot},
         )
 
 
