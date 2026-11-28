@@ -21,6 +21,7 @@ from loushang.harness.policy import (
     PathPolicySubject,
     PolicyDecision,
     PolicyEvaluator,
+    PolicyEvaluatorChain,
     PolicySubject,
     ToolPolicySubject,
     evaluate_policy,
@@ -137,6 +138,16 @@ class AttachedWorkspacePolicy:
 @dataclass(frozen=True)
 class HostReferencePolicy:
     policy: PolicyEvaluator
+
+    @classmethod
+    def bind_workspace(
+        cls, policy: PolicyEvaluator | None, attached: PolicyEvaluator | None,
+    ) -> HostReferencePolicy | None:
+        """Apply the attached workspace ceiling before resolving Host aliases."""
+        if attached is not None:
+            evaluators = (attached,) if policy is None else (attached, policy)
+            return cls(PolicyEvaluatorChain(evaluators, strategy="most_restrictive"))
+        return cls(policy) if policy is not None else None
 
     async def evaluate(self, subject: PolicySubject, /) -> PolicyDecision | None:
         result = await evaluate_policy(self.policy, subject)

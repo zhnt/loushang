@@ -82,7 +82,7 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
     guard_unbound_factory,
 )
-from loushang.harness.policy import PolicyEvaluator, PolicyEvaluatorChain
+from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.session import SessionControlPort
 from loushang.harness.session.model_resolution import resolve_recorded_session_model
 from loushang.harness.tools.core import ToolDefinition
@@ -391,14 +391,9 @@ class CodingRealHostedSessionFactoryV1:
                         manager.build_session_context().model, model,
                         build_model=lambda selection: services.model_registry.build_model(selection),
                     )
-                tool_policy = (
-                    PolicyEvaluatorChain(
-                        tuple(p for p in (workspace_policy, policy.policy_engine) if p is not None),
-                        strategy="most_restrictive",
-                    )
-                    if workspace_policy is not None
-                    else policy.policy_engine
-                )
+                tool_policy = HostReferencePolicy.bind_workspace(
+                    policy.policy_engine, workspace_policy,
+                ) if workspace_policy is not None or policy.policy_engine else None
             with hold_ordinary_coding_session_factory(
                 manager,
                 services=services,
@@ -413,7 +408,7 @@ class CodingRealHostedSessionFactoryV1:
                     tools=tools,
                     no_tools=no_tools,
                     approval_resolver=approval,
-                    tool_policy_evaluator=HostReferencePolicy(tool_policy) if tool_policy else None,
+                    tool_policy_evaluator=tool_policy,
                     active_tool_names=self._session_active_tools,
                     allowed_tool_names=allowed_tool_names,
                     system_prompt=self._session_system_prompt,

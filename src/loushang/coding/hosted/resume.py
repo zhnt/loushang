@@ -83,7 +83,7 @@ from loushang.harness.approval import (
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.journal._owned_io import settled_io
-from loushang.harness.policy import PolicyEvaluator, PolicyEvaluatorChain
+from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.session import SessionControlPort
 from loushang.harness.session.model_resolution import resolve_recorded_session_model
 from loushang.harness.session.model_selection import iter_available_model_details
@@ -466,9 +466,6 @@ class CodingDeferredHostedSessionV1(
                 if self._control.closing:
                     raise CodingHostedCatalogError()
 
-            effective_policy = PolicyEvaluatorChain(
-                (self._workspace_policy, policy_engine), strategy="most_restrictive",
-            ) if self._workspace_policy is not None else policy_engine
             continuation = await prepare_coding_resume_continuation(
                 manager_type=self._source.manager_type,
                 session_file=self._source.record.path,
@@ -490,7 +487,9 @@ class CodingDeferredHostedSessionV1(
                 approval_resolver=self._approval,
                 no_tools=self._no_tools,
                 allowed_tool_names=self._allowed_tool_names,
-                tool_policy_evaluator=HostReferencePolicy(effective_policy),
+                tool_policy_evaluator=HostReferencePolicy.bind_workspace(
+                    policy_engine, self._workspace_policy,
+                ),
                 _hosted_workspace=self._hosted_workspace,
                 observe_input_identity=self._observe_input_identity,
                 product_owner_selection=self._product_owner_selection,
