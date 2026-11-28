@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
 import subprocess
@@ -13,6 +12,13 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from loushang.harness.workspace.inspection import (
+    WORKSPACE_CHANGE_LIMIT,
+    WORKSPACE_PATCH_MAX_BYTES,
+    read_workspace_preview_text,
+    workspace_change_name_fits,
+)
 
 
 @dataclass(frozen=True)
@@ -304,17 +310,6 @@ def observe_git_inventory(root: Path) -> dict[str, str]:
     return result
 
 
-def read_workspace_preview_text(path: Path, limit: int = 64 * 1024) -> str:
-    """Read a bounded regular text file for read-only workspace inspection."""
-    try:
-        if path.is_symlink() or not path.is_file():
-            return ""
-        with path.open("rb") as file:
-            data = file.read(limit + 1)
-        return data.decode("utf-8") if len(data) <= limit and b"\0" not in data else ""
-    except (OSError, UnicodeError):
-        return ""
-
 
 def _git(root: Path, deadline: float, *args: str) -> str | None:
     remaining = deadline - time.monotonic()
@@ -376,15 +371,16 @@ def inspect_git_workspace(root: Path) -> dict[str, Any]:
         if diff is None:
             report["limited"] = True
         elif diff:
-            report[kind + "Diff"] = diff.encode()[:4500].decode(errors="ignore")
-            report["limited"] |= len(diff.encode()) > 4500
+            patch = diff.encode()
+            report[kind + "Diff"] = patch[:WORKSPACE_PATCH_MAX_BYTES].decode(errors="ignore")
+            report["limited"] |= len(patch) > WORKSPACE_PATCH_MAX_BYTES
     untracked = _git(root, deadline, "ls-files", "--others", "--exclude-standard", "-z", "--", ".")
     if untracked is None:
         report["limited"] = True
     for path in (untracked or "").split("\0"):
         if not path:
             continue
-        if len(report["changes"]) >= 60:
+        if len(report["changes"]) >= WORKSPACE_CHANGE_LIMIT:
             report["limited"] = True
             break
         candidate = root / path
@@ -397,7 +393,7 @@ def inspect_git_workspace(root: Path) -> dict[str, Any]:
 
 
 def _add_change(report: dict[str, Any], path: str, kind: str, added: str, removed: str) -> None:
-    if len(report["changes"]) >= 60 or len(json.dumps(path, ensure_ascii=False).encode()) > 320:
+    if len(report["changes"]) >= WORKSPACE_CHANGE_LIMIT or not workspace_change_name_fits(path):
         report["limited"] = True
         return
     report["changes"].append({"path": path, "kind": kind,

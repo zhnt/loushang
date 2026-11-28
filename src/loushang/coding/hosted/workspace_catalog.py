@@ -9,7 +9,6 @@ from pathlib import Path
 
 from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.integrations._canonical_transcript_catalog import (
-    CanonicalTranscriptScope,
     _WorkspaceTranscriptCatalogMethods,
 )
 from loushang.apphost.integrations.session_control import project_workspace_models
@@ -34,10 +33,6 @@ from loushang.coding.hosted.catalog import (
 from loushang.coding.hosted.managed.catalog import CodingManagedSessionCatalogV1
 from loushang.coding.hosted.models import preview_workspace_models
 from loushang.coding.hosted_workspace import CodingHostedWorkspace
-from loushang.coding.workspace.inspection import (
-    inspect_session_changes,
-    inspect_workspace,
-)
 from loushang.harness.journal._owned_io import settled_io
 
 
@@ -138,27 +133,6 @@ class CodingWorkspaceCatalog(
                 workspace = link.path
         active, choices, default_level = await settled_io(preview_workspace_models, workspace, self._model)
         return project_workspace_models(active, choices, default_level, model_id=model_id)
-
-    async def _inspect_workspace(
-        self, path: Path, catalog: CodingHostedSessionCatalogV1,
-        scope: CanonicalTranscriptScope, session_id: str | None,
-    ) -> dict[str, object]:
-        report = await settled_io(inspect_workspace, path)
-        if report["git"] is None and session_id:
-            try:
-                candidates = await catalog.list_identities(
-                    (scope.discovery_scope,), limit=128,
-                )
-                matches = [
-                    item.reference for item in candidates
-                    if item.envelope is not None and item.envelope.session_id == session_id
-                ]
-                if len(matches) == 1:
-                    history = await catalog.preview_history_snapshot(matches[0], max_bytes=_MAX_TRANSCRIPT_BYTES)
-                    report.update(inspect_session_changes(path, (entry.payload for entry in history.selected_records)))
-            except (CodingHostedCatalogError, OSError, ValueError):
-                report["limited"] = True
-        return report
 
     def admits(self, scope) -> bool:
         return not self._closed and any(

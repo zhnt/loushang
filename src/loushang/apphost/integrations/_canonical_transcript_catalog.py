@@ -12,7 +12,7 @@ import errno
 import os
 import threading
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from hashlib import sha256
@@ -82,6 +82,10 @@ from loushang.harness.transcript.session_catalog import SessionDiscoveryReadBudg
 from loushang.harness.transcript.store_admission import (
     TranscriptStoreAdmission,
     _TranscriptStoreCatalogObservations,
+)
+from loushang.harness.workspace.inspection import (
+    inspect_session_changes,
+    inspect_workspace,
 )
 
 if TYPE_CHECKING:
@@ -1260,6 +1264,8 @@ class _WorkspaceSessionCatalogPort(SessionIdentityCatalogPortV1, Protocol):
     async def discover_sessions(
         self, scope: HostedSessionDiscoveryScopeV1, *, stop: Callable[[], bool]
     ) -> HostedSessionDiscoverySnapshotV1: ...
+    def _catalog_error_class(self) -> type[RuntimeError]: ...
+    async def _workspace_inspection_messages(self, reference: SessionCandidateRefV1) -> Iterable[object]: ...
     async def delete_session_history(self, identity: SessionIdentityV1) -> None: ...
     async def delete_workspace_history(self) -> None: ...
     def fence(self) -> None: ...
@@ -1272,8 +1278,8 @@ WorkspaceCatalogT = TypeVar("WorkspaceCatalogT", bound=_WorkspaceSessionCatalogP
 class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT]):
     """Coordinate workspace registration and retained transcript catalogs.
 
-    Products choose the catalog and its construction, inspection, and open
-    policy. The registry and child catalogs keep their own storage lifetimes.
+    Products choose the catalog and its construction and open policy.
+    The registry and child catalogs keep their own storage lifetimes.
     """
 
     registry: HostWorkspaceRegistryPort
@@ -1303,7 +1309,21 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT]):
         self, path: Path, catalog: WorkspaceCatalogT,
         scope: CanonicalTranscriptScope, session_id: str | None,
     ) -> dict[str, object]:
-        raise NotImplementedError
+        report = await settled_io(inspect_workspace, path)
+        if report["git"] is not None or not session_id:
+            return report
+        try:
+            candidates = await catalog.list_identities((scope.discovery_scope,), limit=128)
+            matches = [
+                item.reference for item in candidates
+                if item.envelope is not None and item.envelope.session_id == session_id
+            ]
+            if len(matches) == 1:
+                messages = await catalog._workspace_inspection_messages(matches[0])
+                report.update(inspect_session_changes(path, messages))
+        except (catalog._catalog_error_class(), OSError, ValueError):
+            report["limited"] = True
+        return report
 
     async def load(self) -> None:
         if self._loaded:
