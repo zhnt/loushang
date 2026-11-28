@@ -144,6 +144,9 @@ if TYPE_CHECKING:
         InstalledPythonDistributionEvidenceResolver,
     )
     from loushang.harness.resume_effects import ResumeEffectParentContextV1
+    from loushang.harness.session.plugin_lifecycle._session_lease import (
+        _PluginSessionLease,
+    )
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.worker._ordinary_prepare import _PendingLaunch
     from loushang.harness.worker.product_activation import (
@@ -1318,6 +1321,57 @@ class ProductPluginPlanSeed:
             base=None if base is None else base.plan,
         )
         return seed, trust_revision, by_id, tool_authority, configured_ids
+
+    @classmethod
+    def compile_published_capability_plan(
+        cls,
+        runtime: PluginRuntimeResolution,
+        *,
+        product_id: str,
+        scope_id: str,
+        policy_revision: str,
+        configured_plugin_ids: Collection[str],
+        management_leases: Mapping[str, _PluginSessionLease],
+        source_trust_class: str,
+        source_trust_policy_revision: str,
+        configure_capability: Callable[[str], Mapping[str, object]],
+        allowed_authority_ceiling: tuple[str, ...],
+        tool_authority: OwnerContributionAuthority,
+        base: ProductPluginPlanSeed | None,
+    ) -> ProductPluginPlanSeed:
+        """Compile published package and instance evidence before Definition approval."""
+        package_bindings = tuple(zip(runtime.packages, runtime.bindings, strict=True))
+        plugin_ids = tuple(sorted(configured_plugin_ids))
+        return cls.compile_capability_plan(
+            package_bindings,
+            product_id=product_id,
+            scope_id=scope_id,
+            policy_revision=policy_revision if base is None else base.plan.context.policy_revision,
+            plugin_ids=plugin_ids,
+            instance_refs=tuple(
+                management_leases[plugin_id].instance_revision_ref
+                if plugin_id in management_leases
+                else PluginInstanceRevisionRef.initial_for_scope(plugin_id, scope_id)
+                for plugin_id in plugin_ids
+            ),
+            source_trust=(
+                PluginSourceTrustSnapshotV1(
+                    plugin_id=package.manifest.name,
+                    package_source_identity=binding.source_identity,
+                    source_trust_class=source_trust_class,
+                    source_trust_policy_revision=source_trust_policy_revision,
+                    trusted=True,
+                )
+                for package, binding in sorted(
+                    package_bindings, key=lambda pair: pair[0].manifest.name
+                )
+            ),
+            configuration_packages=(package for package, _ in package_bindings),
+            configure_capability=configure_capability,
+            allowed_authority_ceiling=allowed_authority_ceiling,
+            tool_authority=tool_authority,
+            base=base,
+        )
 
     @classmethod
     def compile_capability_plan(

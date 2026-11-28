@@ -92,7 +92,6 @@ from loushang.harness.resources.plugins.selection import (
     PluginExecutionApprovalSubject,
     PluginInstanceRevisionRef,
     PluginSelection,
-    PluginSourceTrustSnapshotV1,
 )
 from loushang.harness.resume_effects import (
     PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID,
@@ -726,13 +725,19 @@ def prepare_coding_capability_plugin_composition(
         tool_authority = _tool_owner_authority(
             frozenset(selected_configurations)
         )
-        plan_seed = _prepare_selection_plan_seed(
+        plan_seed = ProductPluginPlanSeed.compile_published_capability_plan(
             runtime,
+            product_id=CODING_PRODUCT_ID,
             scope_id=scope_id,
-            configurations=selected_configurations,
+            policy_revision=_PRODUCT_POLICY_REVISION,
+            configured_plugin_ids=selected_configurations,
             management_leases=management_leases,
-            coding_product_plan_seed=resolved_product_seed,
+            source_trust_class=_SOURCE_TRUST_CLASS,
+            source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
+            configure_capability=lambda plugin_id: selected_configurations[plugin_id].to_dict(),
+            allowed_authority_ceiling=("filesystem", "process"),
             tool_authority=tool_authority,
+            base=resolved_product_seed,
         )
         return _prepare_capability_plugin_plan(
             request,
@@ -903,54 +908,6 @@ def _finalize_selection(
             message, code=code
         ),
         windows_initial_approval_recovery=windows_initial_approval_recovery,
-    )
-
-
-def _prepare_selection_plan_seed(
-    runtime: PluginRuntimeResolution,
-    *,
-    scope_id: str,
-    configurations: Mapping[str, CodingCapabilityPluginConfig],
-    management_leases: Mapping[str, CodingPluginSessionLease],
-    coding_product_plan_seed: ProductPluginPlanSeed | None,
-    tool_authority: OwnerContributionAuthority,
-) -> ProductPluginPlanSeed:
-    package_bindings = tuple(zip(runtime.packages, runtime.bindings, strict=True))
-    base_plan = coding_product_plan_seed.plan if coding_product_plan_seed else None
-    plugin_ids = tuple(sorted(configurations))
-    return ProductPluginPlanSeed.compile_capability_plan(
-        package_bindings,
-        product_id=CODING_PRODUCT_ID,
-        scope_id=scope_id,
-        policy_revision=(
-            _PRODUCT_POLICY_REVISION
-            if base_plan is None
-            else base_plan.context.policy_revision
-        ),
-        plugin_ids=plugin_ids,
-        instance_refs=tuple(
-            management_leases[plugin_id].instance_revision_ref
-            if plugin_id in management_leases
-            else PluginInstanceRevisionRef.initial_for_scope(plugin_id, scope_id)
-            for plugin_id in plugin_ids
-        ),
-        source_trust=(
-            PluginSourceTrustSnapshotV1(
-                plugin_id=package.manifest.name,
-                package_source_identity=binding.source_identity,
-                source_trust_class=_SOURCE_TRUST_CLASS,
-                source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
-                trusted=True,
-            )
-            for package, binding in sorted(
-                package_bindings, key=lambda pair: pair[0].manifest.name
-            )
-        ),
-        configuration_packages=(package for package, _ in package_bindings),
-        configure_capability=lambda plugin_id: configurations[plugin_id].to_dict(),
-        allowed_authority_ceiling=("filesystem", "process"),
-        tool_authority=tool_authority,
-        base=coding_product_plan_seed,
     )
 
 
