@@ -1184,14 +1184,10 @@ def project_frozen_legacy_sources(
         if installations
         else {}
     )
-    by_plugin: dict[str, _ConfiguredSource | None] = {}
-    for binding, _, _ in installations:
-        path = binding.source_identity.removeprefix("local:")
-        configured_scope = configured_sources.get(path)
-        by_plugin[binding.plugin_id] = (
-            _ConfiguredSource(configured_scope, path)
-            if configured_scope is not None else None
-        )
+    by_plugin = {
+        binding.plugin_id: configured_sources.get(binding.source_identity)
+        for binding, _, _ in installations
+    }
 
     review = acceptance.review
     if review.plugin_id not in by_plugin:
@@ -2457,8 +2453,8 @@ class _LegacySourceProjection:
         *,
         required_identity: str | None = None,
         _classified: LegacySourceSelection | None = None,
-    ) -> dict[str, LegacySourceScope]:
-        """Match each configured Source against the frozen installed set.
+    ) -> dict[str, _ConfiguredSource]:
+        """Index verified Settings entries by their frozen installed identity.
 
         Review may supply classification already verified for this projection.
         """
@@ -2480,7 +2476,7 @@ class _LegacySourceProjection:
             raise ValueError("Legacy local data settings need a separate migration")
         assert isinstance(projection, dict)
         scopes = projection["scopes"]
-        configured: dict[str, LegacySourceScope] = {}
+        configured: dict[str, _ConfiguredSource] = {}
         configured_scopes = 0
         for scope in _LEGACY_SOURCE_SCOPES:
             patch = scopes[scope]["sourcePatch"]
@@ -2496,14 +2492,14 @@ class _LegacySourceProjection:
                     not isinstance(path, str)
                     or not Path(path).is_absolute()
                     or any(part in {".", ".."} for part in path.split("/"))
-                    or f"local:{path}" not in identities
+                    or (identity := f"local:{path}") not in identities
                 ):
                     raise ValueError(
                         "Configured Source must be the same installed local Source"
                     )
-                if path in configured:
+                if identity in configured:
                     raise ValueError("Legacy Skill configured Sources are duplicated")
-                configured[path] = scope
+                configured[identity] = _ConfiguredSource(scope, path)
         if (
             len(configured) > len(identities)
             or len(configured_keys) != configured_scopes

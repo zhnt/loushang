@@ -28,19 +28,14 @@ def match_coding_legacy_local_skill_configured_source(
     first fence; the caller must supply the verified frozen projection.
     """
 
-    identities = (
-        (source_identity,)
-        if installed_source_identities is None
-        else installed_source_identities
-    )
     if type(source_identity) is not str:
         raise ValueError("Legacy local data Source set is invalid")
-    configured = _source_projection.index_configured_local_sources(
-        projection, identities, required_identity=source_identity
-    )
-    path = source_identity.removeprefix("local:")
-    scope = configured.get(path)
-    return None if scope is None else CodingLegacyLocalConfiguredSourceV1(scope, path)
+    matched = _source_projection.index_configured_local_sources(
+        projection,
+        (source_identity,) if installed_source_identities is None else installed_source_identities,
+        required_identity=source_identity,
+    ).get(source_identity)
+    return None if matched is None else CodingLegacyLocalConfiguredSourceV1(*matched)
 
 
 __all__ = [

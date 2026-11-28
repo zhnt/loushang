@@ -319,16 +319,16 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT]):
         installed = inventory.active_source_identities()
         if type(identity) is not str:
             raise ValueError("Legacy local data Source set is invalid")
-        builtin_ids = self.review_type._builtin_ids
         configured = self.source_projection.index_configured_local_sources(
             projection, installed, required_identity=identity,
             _classified=(disabled_items, configured_keys),
-        )
-        scope = configured.get(identity.removeprefix("local:"))
+        ).get(identity)
         intent, removed = inventory.reviewed_builtin_selections(
-            self.review_type._builtin_intent_type, builtin_ids
+            self.review_type._builtin_intent_type, self.review_type._builtin_ids
         )
-        return LegacyLocalReviewSelections(disabled, intent, removed, scope)
+        return LegacyLocalReviewSelections(
+            disabled, intent, removed, None if configured is None else configured.scope,
+        )
 
     def reacquire(
         self, layout: _LayoutT, runtime: PackageProductPosixFencedRuntimeOwner, *, plugin_id: str
