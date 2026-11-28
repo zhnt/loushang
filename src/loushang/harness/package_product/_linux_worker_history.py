@@ -205,6 +205,10 @@ def known_worker_state_name(name: str) -> bool:
     )
 
 
+def unrecognized_worker_state_name(name: str) -> bool:
+    return name.casefold().startswith(("worker-", ".worker-")) and not known_worker_state_name(name)
+
+
 def review_history(
     bindings: HistoryProofBindings[ReviewT],
     product: PosixLocalWheelProductSessionOwner,
@@ -541,8 +545,7 @@ def review_history_under_guard(
             sorted(
                 name
                 for name in state_names
-                if name.casefold().startswith(("worker-", ".worker-"))
-                and not known_worker_state_name(name)
+                if unrecognized_worker_state_name(name)
             )
         )
     product.assert_root_gc_authority_current()
@@ -730,9 +733,7 @@ def require_settled_history(
             lowered = name.casefold()
             if _REGISTERED_REPAIR_STAGING.fullmatch(name):
                 raise ValueError("Linux Worker GC payload repair is incomplete")
-            if lowered.startswith(
-                ("worker-", ".worker-")
-            ) and not known_worker_state_name(name):
+            if unrecognized_worker_state_name(name):
                 raise ValueError("Linux Worker GC reference owner is unrecognized")
             if any(
                 lowered.startswith(stem) or lowered.startswith("." + stem)

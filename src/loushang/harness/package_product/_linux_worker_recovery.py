@@ -90,11 +90,11 @@ from loushang.hosting.service_group import linux_current_boot_id
 
 from ._linux_worker_history import (
     HistoryProofBindings,
-    known_worker_state_name,
     require_settled_history,
     review_gated_offline,
     review_history,
     review_history_under_guard,
+    unrecognized_worker_state_name,
 )
 from ._worker_history_access import (
     _ProductActivationStoreCommands,
@@ -144,17 +144,6 @@ class RecoveryBindings(Generic[HistoryT]):
             trusted_evidence_authority_fingerprint=evidence.authority_fingerprint,
             state_store=self.state_store_type(product),
         )
-
-
-def _read_receipt(
-    bindings: RecoveryBindings[HistoryT],
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    receipt_fingerprint: str,
-) -> _ReceiptRecordMethods | None:
-    return _read_history_receipt(
-        bindings.history, product, receipt_fingerprint=receipt_fingerprint
-    )
 
 
 def _read_history_receipt(
@@ -572,11 +561,24 @@ def _read_registered_history(
     journal = bindings.history.open_activation_journal(product, store_id=registry.store_id)
     matching = _retained_activation_attempts_for(journal, attempt_id)
     receipt = (
-        None if gate is None else _read_receipt(
-            bindings, product, receipt_fingerprint=gate.receipt_fingerprint
+        None if gate is None else _read_history_receipt(
+            bindings.history, product, receipt_fingerprint=gate.receipt_fingerprint
         )
     )
     return _RegisteredHistory(gate, supervisor, matching, receipt)
+
+
+def _orphan_for_receipt(
+    orphans: tuple[PackageEpochRuntimeLeaseV1, ...],
+    receipt: _ReceiptRecordMethods | None,
+) -> PackageEpochRuntimeLeaseV1 | None:
+    if receipt is None:
+        return None
+    matching = tuple(
+        lease for lease in orphans
+        if lease.runtime_id == receipt.receipt.policy.product_runtime_id
+    )
+    return matching[0] if len(matching) == 1 else None
 
 
 def review_registered_orphan(
@@ -604,32 +606,13 @@ def review_registered_orphan(
             bindings, product, attempt_id, registry=registry
         )
         c5 = matching[0] if len(matching) == 1 else None
-        matching_orphans = (
-            ()
-            if receipt is None
-            else tuple(
-                (
-                    item
-                    for item in orphans
-                    if item.runtime_id == receipt.receipt.policy.product_runtime_id
-                )
-            )
-        )
+        orphan = _orphan_for_receipt(orphans, receipt)
         with product.pinned_state_root_gc_read() as root_fd:
             bindings.history.payload._require_private_visible_root(
                 product.state_root, root_fd
             )
             state_names = tuple(os.listdir(root_fd))
-            unrecognized = tuple(
-                sorted(
-                    (
-                        name
-                        for name in state_names
-                        if name.casefold().startswith(("worker-", ".worker-"))
-                        and not known_worker_state_name(name)
-                    )
-                )
-            )
+            unrecognized = tuple(sorted(filter(unrecognized_worker_state_name, state_names)))
             prior_repair = bindings.history.registered.read(root_fd, attempt_id)
             plan = (
                 prior_repair.plan
@@ -651,7 +634,7 @@ def review_registered_orphan(
             activation_attempt=c5,
             supervisor_attempt=supervisor,
             receipt_record=receipt,
-            orphan_lease=matching_orphans[0] if len(matching_orphans) == 1 else None,
+            orphan_lease=orphan,
             payload_plan=plan,
             host_identity=evidence.host_identity,
             current_boot_identity=evidence.boot_identity,
@@ -812,13 +795,7 @@ def repair_registered_payload(
                 bindings.history.payload._require_private_visible_root(
                     product.state_root, root_fd
                 )
-                if any(
-                    (
-                        name.casefold().startswith(("worker-", ".worker-"))
-                        and not known_worker_state_name(name)
-                        for name in os.listdir(root_fd)
-                    )
-                ):
+                if any(unrecognized_worker_state_name(name) for name in os.listdir(root_fd)):
                     raise journal.error_type(
                         f"{bindings.history.product_id}_worker_registered_payload_inventory_changed"
                     )
@@ -961,19 +938,24 @@ def _require_registered_witness(
 
 
 @contextmanager
-def _registered_c5_write_guard(
+def _c5_write_guard(
     bindings: RecoveryBindings[HistoryT],
     product: PosixLocalWheelProductSessionOwner,
     registry: PackageEpochRuntimeLeaseRegistry,
-    review: RegisteredOrphanReviewMethods,
+    *,
+    registered_review: RegisteredOrphanReviewMethods | None = None,
 ) -> Iterator[PackageEpochRuntimeQuiescenceV1]:
     with registry.exclusive_runtime_quiescence(store_id=registry.store_id) as quiet:
-        if (
-            quiet.active_runtime_lease_ids
-            or quiet.owner_revision != review.repaired_owner_revision
+        if quiet.active_runtime_lease_ids or (
+            registered_review is not None
+            and quiet.owner_revision != registered_review.repaired_owner_revision
         ):
-            raise bindings.registered_c5_error(
-                f"{bindings.history.product_id}_worker_registered_c5_runtime_changed"
+            if registered_review is not None:
+                raise bindings.registered_c5_error(
+                    f"{bindings.history.product_id}_worker_registered_c5_runtime_changed"
+                )
+            raise bindings.crash_c5_error(
+                f"{bindings.history.product_id}_worker_crash_c5_runtime_active"
             )
         with product.gc_gate.guard(require_write=True):
             product.assert_root_gc_authority_current()
@@ -1014,7 +996,7 @@ def _reopen_settled_registered_c5(
         raise bindings.registered_c5_error(
             f"{bindings.history.product_id}_worker_registered_c5_recovery_incomplete"
         )
-    with _registered_c5_write_guard(bindings, product, registry, review):
+    with _c5_write_guard(bindings, product, registry, registered_review=review):
         with product.pinned_state_root_gc_read() as root_fd:
             intent = bindings.history.registered.read(root_fd, review.attempt_id)
             names = tuple(os.listdir(root_fd))
@@ -1073,7 +1055,7 @@ def settle_registered_c5(
             f"{bindings.history.product_id}_worker_registered_c5_recovery_incomplete"
         )
     registry = product.epoch_runtime.registry
-    with _registered_c5_write_guard(bindings, product, registry, review) as quiet:
+    with _c5_write_guard(bindings, product, registry, registered_review=review) as quiet:
         evidence = bindings.registered_cleanup_type(
             product,
             bindings=bindings,
@@ -1140,22 +1122,14 @@ def settle_crash_c5(
             f"{bindings.history.product_id}_worker_crash_c5_product_unsupported"
         )
     registry = product.epoch_runtime.registry
-    with registry.exclusive_runtime_quiescence(store_id=registry.store_id) as quiet:
-        if quiet.active_runtime_lease_ids:
-            raise bindings.crash_c5_error(
-                f"{bindings.history.product_id}_worker_crash_c5_runtime_active"
-            )
-        with product.gc_gate.guard(require_write=True):
-            product.assert_root_gc_authority_current()
-            result = _settle_crash_c5_under_guard(
-                bindings,
-                product,
-                attempt_id=attempt_id,
-                active_runtime_lease_ids=quiet.active_runtime_lease_ids,
-                gc_snapshot=product.gc_gate.snapshot(),
-            )
-            product.assert_root_gc_authority_current()
-            return result
+    with _c5_write_guard(bindings, product, registry) as quiet:
+        return _settle_crash_c5_under_guard(
+            bindings,
+            product,
+            attempt_id=attempt_id,
+            active_runtime_lease_ids=quiet.active_runtime_lease_ids,
+            gc_snapshot=product.gc_gate.snapshot(),
+        )
 
 
 def _settle_crash_c5_under_guard(
@@ -1182,8 +1156,8 @@ def _settle_crash_c5_under_guard(
         raise bindings.crash_c5_error(
             f"{bindings.history.product_id}_worker_crash_c5_recovery_incomplete"
         )
-    record = _read_receipt(
-        bindings, product, receipt_fingerprint=gate.receipt_fingerprint
+    record = _read_history_receipt(
+        bindings.history, product, receipt_fingerprint=gate.receipt_fingerprint
     )
     if (
         record is None
@@ -1829,17 +1803,7 @@ class PosixWorkerGatedRecovery(Generic[HistoryT, _GatedReviewT, _GatedOrphanT]):
                     receipt_fingerprint=gate.receipt_fingerprint,
                 )
             )
-            matching = (
-                ()
-                if receipt is None
-                else tuple(
-                    (
-                        lease
-                        for lease in orphans
-                        if lease.runtime_id == receipt.receipt.policy.product_runtime_id
-                    )
-                )
-            )
+            orphan = _orphan_for_receipt(orphans, receipt)
             plan = None
             if gate is not None:
                 with self.custody.storage.open_root(
@@ -1852,7 +1816,7 @@ class PosixWorkerGatedRecovery(Generic[HistoryT, _GatedReviewT, _GatedOrphanT]):
             return make_review(
                 gated_review=gated,
                 receipt_record=receipt,
-                orphan_lease=matching[0] if len(matching) == 1 else None,
+                orphan_lease=orphan,
                 payload_plan=plan,
                 current_runtime_epoch=fence.epoch,
                 current_store_root_identity=fence.fenced_root_identity,
