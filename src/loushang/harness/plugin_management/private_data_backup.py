@@ -277,7 +277,13 @@ def verify_private_archive(
             io.verify_tree(files_fd, source.members)
 
 
-def _verify_retained_private_archive_at(
+def matches_private_archive_identity(
+    receipt: PrivateBackupReceipt, key: PluginInstallationKeyV1, name: str
+) -> bool:
+    return receipt.installation_key == key and receipt.backup_id == name
+
+
+def _read_verified_retained_archive(
     parent_fd: int,
     name: str,
     key: PluginInstallationKeyV1,
@@ -285,12 +291,12 @@ def _verify_retained_private_archive_at(
     io: PrivatePosixTreeIO,
     codec: PrivateArchiveCodec[S, R],
     installation_error: str,
-) -> R:
+) -> tuple[R, S]:
     receipt, source = read_private_archive(parent_fd, name, io=io, codec=codec)
-    if receipt.installation_key != key or receipt.backup_id != name:
+    if not matches_private_archive_identity(receipt, key, name):
         raise ValueError(installation_error)
     verify_private_archive(parent_fd, name, key, source, receipt, io=io, codec=codec)
-    return receipt
+    return receipt, source
 
 
 def verify_retained_private_archive(
@@ -305,7 +311,7 @@ def verify_retained_private_archive(
 ) -> R:
     """Open one exact retained archive through the configured rooted I/O."""
     with closing_descriptor(io.open_path(private_base, parent)) as parent_fd:
-        return _verify_retained_private_archive_at(
+        receipt, _ = _read_verified_retained_archive(
             parent_fd,
             name,
             key,
@@ -313,6 +319,7 @@ def verify_retained_private_archive(
             codec=codec,
             installation_error=installation_error,
         )
+        return receipt
 
 
 def require_deleted_archive_receipt(
@@ -326,7 +333,7 @@ def require_deleted_archive_receipt(
     installation_error: str,
     deletion_error: str,
 ) -> PluginPrivateDataDeletionReceiptV1:
-    if receipt.installation_key != key or receipt.backup_id != name:
+    if not matches_private_archive_identity(receipt, key, name):
         raise ValueError(installation_error)
     deletion = latest_deleted_target_receipt(
         deletion_events(), key, receipt.source_target_id
@@ -386,11 +393,8 @@ def inspect_private_expiry_archive(
 ) -> tuple[R, S, MetadataIdentity, S]:
     """Compare the open archive with its visible path, then recapture after close."""
     with closing_descriptor(io.open_path(private_base, parent)) as parent_fd:
-        receipt, source = read_private_archive(parent_fd, name, io=io, codec=codec)
-        if receipt.installation_key != key or receipt.backup_id != name:
-            raise ValueError(installation_error)
-        verify_private_archive(
-            parent_fd, name, key, source, receipt, io=io, codec=codec
+        receipt, source = _read_verified_retained_archive(
+            parent_fd, name, key, io=io, codec=codec, installation_error=installation_error
         )
         with closing_descriptor(io.open_directory(parent_fd, name)) as archive_fd:
             identity = metadata_identity(os.fstat(archive_fd))
@@ -678,7 +682,7 @@ def enumerate_private_archives(
                 continue
             if not is_archive_name(name):
                 raise ValueError(f"{io.label} backup member is unexpected")
-            receipt = _verify_retained_private_archive_at(
+            receipt, _ = _read_verified_retained_archive(
                 parent_fd,
                 name,
                 key,

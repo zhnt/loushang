@@ -49,6 +49,7 @@ from .private_data_backup import (
     PrivateArchiveCodec,
     R,
     S,
+    matches_private_archive_identity,
     require_deleted_archive_receipt,
 )
 from .private_data_deletion import (
@@ -167,7 +168,7 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
         )
 
         def require_binding(receipt: R, source: S) -> None:
-            if receipt.installation_key != key or receipt.backup_id != name:
+            if not matches_private_archive_identity(receipt, key, name):
                 raise ValueError(f"{self.io.backup_label} backup Installation changed")
 
         receipt, _source, _binding = self._read_verified_source(
@@ -197,8 +198,7 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
 
         def require_binding(receipt: R, source: S) -> None:
             if (
-                receipt.installation_key != key
-                or receipt.backup_id != name
+                not matches_private_archive_identity(receipt, key, name)
                 or not source_matches(source)
             ):
                 raise ValueError(f"{label} restore archive changed")
@@ -288,7 +288,7 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
             receipt, source = self._read_unstaged_manifest(
                 parent_fd, name, acl, changed
             )
-            if receipt.installation_key != key or receipt.backup_id != name:
+            if not matches_private_archive_identity(receipt, key, name):
                 raise ValueError(f"{label} backup Installation changed")
             return receipt, source
 
@@ -799,7 +799,7 @@ class WindowsPrivateArchiveIO(Generic[S, R]):
                             f"{self.io.backup_label} backup member is unexpected"
                         )
                     receipt, source = self.read_manifest(parent_fd, name, acl)
-                    if receipt.installation_key != key or receipt.backup_id != name:
+                    if not matches_private_archive_identity(receipt, key, name):
                         raise ValueError(
                             f"{self.io.backup_label} backup identity changed"
                         )
