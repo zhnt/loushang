@@ -11,7 +11,6 @@ import inspect as inspect
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from functools import partial
 from pathlib import Path
 from typing import cast as cast
 
@@ -328,30 +327,6 @@ async def prepare_coding_resume_continuation(
             ),
         )
 
-    def prepare_binding(
-        persisted: UserMessage,
-    ) -> CodingRuntimeBindingV1 | CodingRuntimeBindingV2:
-        payload_digest = coding_user_payload_digest(persisted)
-        constructor = (
-            partial(CodingRuntimeBindingV2, intent_digest=attempt.digest)
-            if type(attempt) is CodingActivationAttemptV2
-            else CodingRuntimeBindingV1
-        )
-        return constructor(
-            attempt_id=attempt.attempt_id,
-            input_id=attempt.request_id,
-            record_id=input_record_id,
-            session_id=attempt.session_id,
-            original_leaf_id=attempt.original_leaf_id,
-            ancestry_digest=attempt.ancestry_digest,
-            subject_digest=attempt.subject_digest,
-            origin_composition=plan.composition_comparison.origin,
-            planned_fingerprint=attempt.plan_fingerprint,
-            actual_fingerprint=attempt.epoch_fingerprint,
-            payload_digest=payload_digest,
-            difference_codes=plan.composition_comparison.difference_codes,
-        )
-
     return await prepare_resume_continuation(
         product_label="Coding Resume",
         attempt=attempt,
@@ -365,7 +340,7 @@ async def prepare_coding_resume_continuation(
         open_writer=open_writer,
         build_session=build_session,
         enroll_native_owners=enroll_native_owners if resume_plugin_parents is not None else None,
-        prepare_binding=prepare_binding,
+        composition_comparison=plan.composition_comparison,
         input_query=CodingResumeInputLookupQueryV1,
         observe_input_identity=observe_input_identity,
         retained_cleanup_error=CodingResumeContinuationCleanupFailure,

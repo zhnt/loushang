@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from hashlib import sha256
-from typing import TYPE_CHECKING, Generic, Literal, NamedTuple, Protocol, TypeVar
+from typing import TYPE_CHECKING, Generic, Literal, NamedTuple, Protocol, TypeVar, cast
 
 from loushang.ai.types import ImagePart, UserMessage
 from loushang.foundation.json import JSONValue, dump_json_value, require_json_mapping
@@ -201,6 +201,18 @@ class _LegacyBindingObservation(Protocol[_LegacyBindingCo]):
     def status(self) -> Literal["absent", "known", "unknown_version"]: ...
     @property
     def binding(self) -> _LegacyBindingCo | None: ...
+
+
+class _ResumeCompositionFacts(Protocol):
+    @property
+    def origin(self) -> object: ...
+    @property
+    def difference_codes(self) -> tuple[str, ...]: ...
+
+
+class _VersionedResumeIntent(Protocol):
+    @property
+    def digest(self) -> str: ...
 
 
 def matches_intent(
@@ -624,6 +636,37 @@ class _ResumeRecordCodec(Generic[_IntentT, _LegacyBindingT]):
         if type(attempt) is self.legacy_intent_type:
             return self.prepare_legacy_attempt(attempt, created_at=created_at)
         raise TypeError(f"{self.product_label} Resume requires an exact supported intent version")
+
+    def bind_first_input(
+        self,
+        attempt: _IntentT,
+        persisted: UserMessage,
+        *,
+        record_id: str,
+        comparison: _ResumeCompositionFacts,
+    ) -> _LegacyBindingT:
+        """Bind the persisted input bytes to the same intent used by the Writer."""
+        payload_digest = self.payload_digest(persisted)
+        construct: Callable[..., _LegacyBindingT] = self.legacy_binding_type
+        if type(attempt) is self.versioned_intent_type:
+            construct = partial(
+                cast(Callable[..., _LegacyBindingT], self.versioned_binding_type),
+                intent_digest=cast(_VersionedResumeIntent, attempt).digest,
+            )
+        return construct(
+            attempt_id=attempt.attempt_id,
+            input_id=attempt.request_id,
+            record_id=record_id,
+            session_id=attempt.session_id,
+            original_leaf_id=attempt.original_leaf_id,
+            ancestry_digest=attempt.ancestry_digest,
+            subject_digest=attempt.subject_digest,
+            origin_composition=comparison.origin,
+            planned_fingerprint=attempt.plan_fingerprint,
+            actual_fingerprint=attempt.epoch_fingerprint,
+            payload_digest=payload_digest,
+            difference_codes=comparison.difference_codes,
+        )
 
     def prepare_first_input_record(
         self,

@@ -13,6 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequenc
 from contextlib import AbstractContextManager, asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import (
@@ -58,7 +59,10 @@ from loushang.harness.transcript._resume_continuation import (
     _ResumePlanRead,
     _ResumeProjector,
 )
-from loushang.harness.transcript._resume_records import canonical_binding_bytes
+from loushang.harness.transcript._resume_records import (
+    _ResumeCompositionFacts,
+    canonical_binding_bytes,
+)
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
 from ._cleanup import get_session_construction_cleanup
@@ -958,7 +962,6 @@ _WriterT = TypeVar("_WriterT", bound=_ResumeContinuationTranscript[Any, Any, Any
 _SessionT = TypeVar("_SessionT", bound=_ResumeContinuationSession[Any])
 _QueryT = TypeVar("_QueryT")
 _ContinuationT = TypeVar("_ContinuationT")
-_BindingT = TypeVar("_BindingT")
 _ResumeCleanupSession = _ResumeContinuationSession[Any]
 _ResumeCleanupWriter = _ResumeContinuationTranscript[Any, Any, Any, Any, Any]
 _ResumeCleanupOwner = _ResumeCleanupSession | _ResumeCleanupWriter
@@ -1081,7 +1084,7 @@ async def prepare_resume_continuation(
     open_writer: Callable[[], Awaitable[_WriterT]],
     build_session: Callable[[_WriterT], Awaitable[_SessionT]],
     enroll_native_owners: Callable[[_WriterT], Callable[[], None]] | None,
-    prepare_binding: Callable[[UserMessage], _BindingT],
+    composition_comparison: _ResumeCompositionFacts,
     input_query: Callable[[str, str], _QueryT],
     observe_input_identity: Callable[[_QueryT], None] | None,
     retained_cleanup_error: type[ResumeContinuationCleanupFailure],
@@ -1171,7 +1174,12 @@ async def prepare_resume_continuation(
         settled()
         writer._stage_resume_first_user_input(
             message,
-            prepare_binding=prepare_binding,
+            prepare_binding=partial(
+                writer._resume_records.bind_first_input,
+                attempt,
+                record_id=input_record_id,
+                comparison=composition_comparison,
+            ),
             created_at=created_at,
             original_leaf_id=attempt.original_leaf_id,
             ancestry_digest=attempt.ancestry_digest,

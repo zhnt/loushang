@@ -2457,6 +2457,14 @@ Hosted 计算器 Goal 的限次命令循环接入 AppHost 既有的 `_HostedGoal
 
 Linux 上 Hosted Goal、仓库审阅和 AppHost 会话集成回归通过 98 项、跳过 1 项。最终源码另复验 12 项，覆盖推进、记录失败和截止时间。Ruff、定向 mypy、包依赖图与文档检查通过。原生 Windows、macOS 与宿主运行时专项待验证。
 
+### Resume 首次输入的 RuntimeBinding 构造
+
+Embedded 与 Hosted 原有的首次输入事务均从当前 Writer 的 Harness Transcript 编解码器构造 RuntimeBinding。该编解码器同时持有 V1／V2 类型、已持久化消息摘要和对应的历史读取校验。Coding 提供已核对的 Plan 比较事实、准入检查和原资源配置。原 Writer 仍在输入暂存后以同一消息创建 Binding，沿用提交、输入身份通知、发布和不确定提交的回读顺序。
+
+相对 `4dac25248`，Coding 减少 25 行至 62,974，Package 为 16,679 行。Harness 增加 51 行至 414,554，Hosting 为 14,577 行，其他生产 Python 为 164,235 行，系统增加 26 行至 656,340。测试源码行数持平。36 组父版本对照覆盖 V1／V2 名义类型、持久化元数据字节及无效载荷的错误。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上 Hosted 和 Resume 历史记录回归 126 项通过，Embedded、Writer 提交与失败清理一组 145 项通过。一次 `host-bind-fail` 冻结探针与快照不符，在生产源码全部还原为父提交后独立复验得到同样的失败。Ruff、定向 mypy、包依赖图和文档检查通过。原生 Windows、macOS 以及宿主运行时专项待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
