@@ -12,6 +12,9 @@ from loushang.apphost.local import (
 )
 from loushang.apphost.local_application import (
     _LocalApplicationStartup,
+    _require_connection_root_separation,
+    _require_private_connection_root,
+    _validate_local_launch_record,
 )
 from loushang.apphost.local_application import (
     _LocalLaunchFacts as _LocalLaunchFacts,
@@ -19,7 +22,6 @@ from loushang.apphost.local_application import (
 from loushang.appserver.framing import require_timeout
 from loushang.appserver.local_record import (
     LocalConnectionDirectoryV1,
-    LocalConnectionRecordV1,
     LocalRecordScopeV1,
 )
 from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
@@ -43,33 +45,20 @@ class CodingLocalLaunchV1:
     def __post_init__(self) -> None:
         if type(self.session_discovery) is not bool:
             raise TypeError("invalid discovery activation")
-        root = self.connection_root
-        if (
-            type(self.application) is not CodingHostedLaunchV1
-            or not isinstance(root, Path)
-            or not root.is_absolute()
-            or root != root.resolve()
-            or not root.parent.is_dir()
-            or self.application.workspace.is_relative_to(root)
-        ):
+        if type(self.application) is not CodingHostedLaunchV1:
             raise ValueError("invalid private connection root")
-        for canonical in (
+        root = self.connection_root
+        _require_private_connection_root(
+            root, self.application.workspace, error="invalid private connection root",
+        )
+        _require_connection_root_separation(
+            root,
             self.application.application_root,
             self.application.cwd_sessions,
             self.application.home_sessions,
-        ):
-            if root.is_relative_to(canonical) or canonical.is_relative_to(root):
-                raise ValueError("connection and durable roots must be separate")
-        # Reuse the closed record's identity validation, without creating IO.
-        LocalConnectionRecordV1(
-            endpoint=self.endpoint,
-            application_id=self.application.application_id,
-            product_id="coding",
-            instance="0" * 32,
-            key=bytes(32),
-            port=1,
-            scopes=self.scopes,
+            error="connection and durable roots must be separate",
         )
+        _validate_local_launch_record(self, application_id=self.application.application_id, product_id="coding")
 
     @property
     def scopes(self) -> tuple[LocalRecordScopeV1, ...]:

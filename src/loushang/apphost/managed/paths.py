@@ -160,6 +160,13 @@ def resolve_managed_paths(
     )
 
 
+def _resolve_managed_invocation_paths(invocation: ManagedChildInvocationV1) -> ManagedDeploymentPathsV1:
+    return resolve_managed_paths(
+        invocation.namespace, invocation.service, invocation.instance,
+        runtime_root=invocation.runtime_root, temporary_override=invocation.temporary_override,
+    )
+
+
 def _overlaps(left: PurePath, right: PurePath) -> bool:
     return left.is_relative_to(right) or right.is_relative_to(left)
 

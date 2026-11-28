@@ -11,19 +11,25 @@ from pathlib import Path
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
+from loushang.apphost.local_application import (
+    _LocalLaunchFacts,
+    _require_connection_root_separation,
+    _require_private_connection_root,
+    _validate_local_launch_record,
+)
 from loushang.apphost.managed.contracts import ManagedContractError
 from loushang.apphost.managed.invocation import ManagedChildInvocationV1
 from loushang.apphost.managed.output_capture import ManagedOutputCaptureFactory
 from loushang.apphost.managed.paths import (
     _overlaps,
+    _resolve_managed_invocation_paths,
     _session_storage_roots,
     require_separate_managed_session_storage,
-    resolve_managed_paths,
 )
 from loushang.appserver.local_record import LocalConnectionRecordV1, LocalRecordScopeV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
-from loushang.coding.hosted.local import CodingLocalCommandV1, _LocalLaunchFacts
+from loushang.coding.hosted.local import CodingLocalCommandV1
 from loushang.coding.hosted.managed.bootstrap import (
     CodingManagedApplicationLaunchV1,
     create_coding_managed_attempt,
@@ -48,25 +54,27 @@ class CodingManagedLocalLaunchV1:
                 or self.managed_mux.application_id != self.application.application_id
                 or self.managed_mux.instance_id != self.instance_id):
             raise ValueError("managed Mux binding must match launch identity")
-        root = self.connection_root
         if (type(self.application) is not CodingManagedApplicationLaunchV1
-                or type(self.session_discovery) is not bool or not isinstance(root, Path)
-                or not root.is_absolute() or root != root.resolve()
-                or not root.parent.is_dir() or self.application.host_root.is_relative_to(root)):
+                or type(self.session_discovery) is not bool):
             raise ValueError("invalid managed connection root")
-        for durable in (
+        root = self.connection_root
+        _require_private_connection_root(
+            root, self.application.host_root, error="invalid managed connection root",
+        )
+        _require_connection_root_separation(
+            root,
             self.application.application_root,
             *_session_storage_roots(self.application.session_root),
-        ):
-            if _overlaps(root, durable):
-                raise ValueError("managed connection and Session authority must be separate")
+            error="managed connection and Session authority must be separate",
+        )
         state = self.application.store_state_root
-        if state is not None and _overlaps(root, state):
-            raise ValueError("managed connection and store admission state must be separate")
-        LocalConnectionRecordV1(
-            endpoint=self.endpoint, application_id=self.application.application_id,
-            product_id="coding", instance="0" * 32 if self.instance_id is None else self.instance_id,
-            key=bytes(32), port=1, scopes=self.scopes, mux_management=True,
+        if state is not None:
+            _require_connection_root_separation(
+                root, state, error="managed connection and store admission state must be separate",
+            )
+        _validate_local_launch_record(
+            self, application_id=self.application.application_id, product_id="coding",
+            instance=self.instance_id, mux_management=True,
         )
 
     @property
@@ -118,9 +126,6 @@ class CodingManagedLocalCommandV1(CodingLocalCommandV1):
         assert type(self._launch) is CodingManagedLocalLaunchV1
         return self._launch.app_tunnel
 
-    def _session_execution(self) -> bool:
-        return True
-
     def _prepare_session_roots(self) -> None:
         # Managed installation/startup owns preparation of its admitted store.
         return None
@@ -155,10 +160,7 @@ def create_coding_managed_local_launch(
                                     or managed_mux.instance_id != invocation.instance.instance_id
                                     or managed_mux.application_id != application_id):
         raise ManagedContractError()
-    paths = resolve_managed_paths(
-        invocation.namespace, invocation.service, invocation.instance, runtime_root=invocation.runtime_root,
-        temporary_override=invocation.temporary_override,
-    )
+    paths = _resolve_managed_invocation_paths(invocation)
     application = CodingManagedApplicationLaunchV1(
         Path(invocation.service.host_root), Path(paths.application), application_id, session_root,
         store_state_root=store_state_root,

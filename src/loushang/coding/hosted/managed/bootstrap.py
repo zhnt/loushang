@@ -16,9 +16,9 @@ from loushang.apphost.managed.contracts import ManagedContractError
 from loushang.apphost.managed.invocation import ManagedChildInvocationV1
 from loushang.apphost.managed.paths import (
     _overlaps,
+    _resolve_managed_invocation_paths,
     _session_storage_roots,
     require_separate_managed_session_storage,
-    resolve_managed_paths,
 )
 from loushang.appservice.continuity import require_application_id
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
@@ -114,10 +114,7 @@ def create_coding_managed_launch(
     """
     if type(invocation) is not ManagedChildInvocationV1 or invocation.service.product_id != "coding":
         raise ManagedContractError()
-    paths = resolve_managed_paths(
-        invocation.namespace, invocation.service, invocation.instance, runtime_root=invocation.runtime_root,
-        temporary_override=invocation.temporary_override,
-    )
+    paths = _resolve_managed_invocation_paths(invocation)
     launch = CodingLocalLaunchV1(
         CodingHostedLaunchV1(
             Path(invocation.service.host_root), Path(paths.application), application_id,

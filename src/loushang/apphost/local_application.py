@@ -98,6 +98,34 @@ class _LocalLaunchFacts(Protocol):
     def scopes(self) -> tuple[LocalRecordScopeV1, ...]: ...
 
 
+def _require_private_connection_root(root: Path, workspace: Path, *, error: str) -> None:
+    if (
+        not isinstance(root, Path)
+        or not root.is_absolute()
+        or root != root.resolve()
+        or not root.parent.is_dir()
+        or workspace.is_relative_to(root)
+    ):
+        raise ValueError(error)
+
+
+def _require_connection_root_separation(root: Path, *durable: Path, error: str) -> None:
+    if any(root.is_relative_to(path) or path.is_relative_to(root) for path in durable):
+        raise ValueError(error)
+
+
+def _validate_local_launch_record(
+    launch: _LocalLaunchFacts, *, application_id: str, product_id: str,
+    instance: str | None = None, mux_management: bool = False,
+) -> None:
+    """Use the existing closed record's validation before opening a listener."""
+    LocalConnectionRecordV1(
+        endpoint=launch.endpoint, application_id=application_id, product_id=product_id,
+        instance="0" * 32 if instance is None else instance, key=bytes(32), port=1,
+        scopes=launch.scopes, mux_management=mux_management,
+    )
+
+
 class _ApplicationAttempt(Protocol):
     async def open(self) -> HostedApplicationContinuityRuntimeV1: ...
     async def close(self) -> None: ...
