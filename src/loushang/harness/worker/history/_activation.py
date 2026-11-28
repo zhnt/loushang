@@ -16,7 +16,10 @@ from loushang.harness.worker.activation_state_journal import (
     _canonical_json_bytes,
     _StateRecord,
 )
-from loushang.harness.worker.product_activation import _ATTEMPT_TRANSITIONS
+from loushang.harness.worker.product_activation import (
+    _ATTEMPT_TRANSITIONS,
+    ProductWorkerActivationReceiptV1,
+)
 
 _IMMUTABLE_ATTEMPT_FIELDS = (
     "attemptId",
@@ -216,3 +219,14 @@ class _RetainedAttemptFields:
     last_seen_revision: int
     current: bool
     no_effect: bool = False
+
+    def _matches_receipt(
+        self, receipt: ProductWorkerActivationReceiptV1, *, cleanup_contract_version: int
+    ) -> bool:
+        """Match a retained attempt to the exact receipt and native cleanup contract."""
+        return not (
+            self.receipt_fingerprint != receipt.fingerprint
+            or self.policy_fingerprint != receipt.policy.fingerprint
+            or self.owner_generation != receipt.policy.owner_selection_generation
+            or self.cleanup_contract_version != cleanup_contract_version
+        )

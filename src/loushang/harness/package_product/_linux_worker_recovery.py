@@ -1227,10 +1227,7 @@ def _settle_crash_c5_under_guard(
         gc_snapshot=gc_snapshot,
     )
     if (
-        c5.receipt_fingerprint != receipt.fingerprint
-        or c5.policy_fingerprint != receipt.policy.fingerprint
-        or c5.owner_generation != receipt.policy.owner_selection_generation
-        or (c5.cleanup_contract_version != 1)
+        not c5._matches_receipt(receipt, cleanup_contract_version=1)
         or (c5.host_identity != evidence.host_identity)
         or (c5.boot_identity != gate.identity.boot_id)
         or (

@@ -236,6 +236,3 @@ inspect_coding_windows_product_worker_attempt_gc_observations = (
 inspect_coding_windows_product_worker_offline_recovery = (
     _HISTORY_INVENTORY.inspect_offline
 )
-_inspect_coding_windows_product_worker_offline_recovery_under_gc_guard = (
-    _HISTORY_INVENTORY.inspect_offline_under_guard
-)

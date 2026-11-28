@@ -1272,10 +1272,8 @@ class WindowsProductWorkerCrashRecovery:
         return self.stage_retirement.reviews.histories
 
     def _product_invalid(self, product: WindowsLocalWheelProductSessionOwner) -> bool:
-        return (
-            os.name != "nt"
-            or type(product) is not WindowsLocalWheelProductSessionOwner
-            or product.policy.product_id != self.histories.product_id
+        return not is_windows_product(
+            product, self.histories.product_id, os.name, WindowsLocalWheelProductSessionOwner,
         )
 
     @contextmanager
@@ -1444,13 +1442,8 @@ class WindowsProductWorkerCrashRecovery:
                 is not True
             ):
                 raise self.cleanup_error(self.cleanup_error_prefix + "_job_unverified")
-            current = next(
-                (
-                    item
-                    for item in self.histories.inspect_inventory_under_guard(product)
-                    if item.attempt_id == attempt_id
-                ),
-                None,
+            current = find_windows_product_worker_attempt_under_guard(
+                self.histories, product, attempt_id
             )
             if current != attempt:
                 raise self.cleanup_error(self.cleanup_error_prefix + "_history_changed")
@@ -1559,13 +1552,8 @@ class WindowsProductWorkerCrashRecovery:
             ):
                 raise ValueError("Windows Worker crash Supervisor history changed")
             settled = settle_windows_crashed_supervisor_record(journal, record)
-            refreshed = next(
-                (
-                    item
-                    for item in self.histories.inspect_inventory_under_guard(product)
-                    if item.attempt_id == attempt_id
-                ),
-                None,
+            refreshed = find_windows_product_worker_attempt_under_guard(
+                self.histories, product, attempt_id
             )
             if (
                 refreshed is None
@@ -1652,7 +1640,9 @@ class WindowsProductWorkerCrashRecovery:
         self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
     ) -> _RetainedAttemptFields:
         if self._product_invalid(product):
-            raise ValueError("Windows crash C5 settlement requires its Coding Product")
+            raise ValueError(
+                f"Windows crash C5 settlement requires its {self.histories.product_id.capitalize()} Product"
+            )
         runtime = self.histories.review_orphan(product, attempt_id=attempt_id)
         attempt = runtime.attempt
         record = runtime.receipt_record
@@ -1676,10 +1666,7 @@ class WindowsProductWorkerCrashRecovery:
             journal, attempt_id, missing="Windows crash C5 attempt is missing or ambiguous"
         )
         if (
-            c5.receipt_fingerprint != receipt.fingerprint
-            or c5.policy_fingerprint != receipt.policy.fingerprint
-            or c5.owner_generation != receipt.policy.owner_selection_generation
-            or (c5.cleanup_contract_version != 2)
+            not c5._matches_receipt(receipt, cleanup_contract_version=2)
             or (not c5.current)
         ):
             raise ValueError("Windows crash C5 attempt cannot be recovered")
@@ -1801,10 +1788,7 @@ class WindowsProductWorkerCrashRecovery:
             not c5.current
             or c5.phase
             not in {"effect_started", "published", "cleanup_debt", "retired", "settled"}
-            or c5.receipt_fingerprint != receipt.fingerprint
-            or (c5.policy_fingerprint != receipt.policy.fingerprint)
-            or (c5.owner_generation != receipt.policy.owner_selection_generation)
-            or (c5.cleanup_contract_version != 2)
+            or not c5._matches_receipt(receipt, cleanup_contract_version=2)
             or (c5.host_identity != expected_host)
             or (c5.boot_identity != expected_boot)
             or exact is None

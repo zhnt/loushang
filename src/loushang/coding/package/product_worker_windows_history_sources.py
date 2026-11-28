@@ -28,8 +28,8 @@ from loushang.harness.worker.history._windows_sources import (
 
 from .product_worker_windows_gc_history import CodingWindowsWorkerGcHistoryAuthority
 from .product_worker_windows_recovery_inventory import (
+    _HISTORY_INVENTORY,
     CodingWindowsWorkerOfflineRecoverySnapshotV1,
-    _inspect_coding_windows_product_worker_offline_recovery_under_gc_guard,
 )
 
 _MAX_FILES = 8192
@@ -103,7 +103,7 @@ _HISTORY_SOURCES: WindowsProductWorkerHistorySources[
     semantic_type=CodingWindowsWorkerHistorySemanticReadV1,
     settlement_review=CodingWindowsWorkerHistorySettlementReviewV1.create,
     settlement_type=CodingWindowsWorkerGcHistoryAuthority,
-    recovery_reader=_inspect_coding_windows_product_worker_offline_recovery_under_gc_guard,
+    recovery_reader=_HISTORY_INVENTORY.inspect_offline_under_guard,
 )
 
 capture_coding_windows_worker_history_sources = _HISTORY_SOURCES.capture_sources
