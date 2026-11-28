@@ -58,6 +58,10 @@ if TYPE_CHECKING:
     from loushang.harness.package_product._legacy_runtime import (
         LegacyPluginLifecycleLayout,
     )
+    from loushang.harness.plugin_management.current_preview import (
+        LocalKind,
+        LocalSource,
+    )
 
 
 ArgsT = TypeVar("ArgsT")
@@ -199,6 +203,16 @@ class _StandalonePluginArgs(Protocol):
     @property
     def discover_local_plugins(self) -> bool: ...
     @property
+    def discover_local_plugins_format(self) -> str: ...
+    @property
+    def discover_local_query(self) -> str: ...
+    @property
+    def discover_local_kind(self) -> LocalKind: ...
+    @property
+    def discover_local_source(self) -> LocalSource: ...
+    @property
+    def discover_local_limit(self) -> int: ...
+    @property
     def explain_plugin_operation(self) -> str | None: ...
     @property
     def repair_plugin_desired_operation(self) -> str | None: ...
@@ -225,15 +239,25 @@ def run_standalone_plugin_management(
     open_client: Callable[..., _PluginClientT],
     workspace_unavailable: str,
     client_error: type[Exception],
-    render_blocked_discovery: Callable[[_PluginArgsT, str], str],
-    discover: Callable[..., int],
-    options_match: Callable[[_PluginArgsT, str], bool],
+    product_id: str,
+    discover: Callable[..., dict[str, object]],
+    options_match: Callable[[_PluginArgsT, tuple[str, ...]], bool],
     explanation_error: type[Exception],
     repair: Callable[[Path, str, Callable[[], None]], PluginDesiredRepairResultV1],
     repair_value_error_codes: tuple[str, ...],
     preview: Callable[..., int],
 ) -> int:
     """Resolve and bind the original workspace before dispatching an operator command."""
+    from loushang.harness.plugin_management.current_preview import (
+        blocked_local_plugin_discovery,
+        format_local_plugin_discovery,
+    )
+
+    def format_blocked_discovery(code: str) -> str:
+        return format_local_plugin_discovery(
+            blocked_local_plugin_discovery(product_id, code), args.discover_local_plugins_format
+        )
+
     try:
         root, identity = resolve_workspace_directory_identity(
             cwd or args.cwd or Path.cwd(),
@@ -252,7 +276,7 @@ def run_standalone_plugin_management(
         else:
             code = "plugin_preview_workspace_unavailable"
         if args.discover_local_plugins:
-            (stdout or sys.stdout).write(render_blocked_discovery(args, code))
+            (stdout or sys.stdout).write(format_blocked_discovery(code))
         else:
             stderr.write(f"Error: {code}\n")
         return 1
@@ -260,7 +284,24 @@ def run_standalone_plugin_management(
     output = stdout or sys.stdout
     repair_id = args.repair_plugin_desired_operation
     if repair_id is None and args.discover_local_plugins:
-        return discover(args, client=client, stdout=output, stderr=stderr)
+        discovery_fields = (
+            "discover_local_plugins", "discover_local_plugins_format", "discover_local_query",
+            "discover_local_kind", "discover_local_source", "discover_local_limit",
+        )
+        if not options_match(args, discovery_fields):
+            stderr.write("Error: local_discovery_operation_conflict\n")
+            return 2
+        try:
+            document = discover(
+                client, query=args.discover_local_query, kind=args.discover_local_kind,
+                source=args.discover_local_source, limit=args.discover_local_limit,
+            )
+            output.write(format_local_plugin_discovery(document, args.discover_local_plugins_format))
+            return 1 if document["disposition"] == "blocked" else 0
+        except (OSError, RuntimeError, ValueError) as error:
+            code = getattr(error, "code") if isinstance(error, client_error) else "local_discovery_unavailable"
+            output.write(format_blocked_discovery(code))
+            return 1
     explanation_id = args.explain_plugin_operation
     if repair_id is None and explanation_id is None:
         return preview(
@@ -273,7 +314,7 @@ def run_standalone_plugin_management(
         ("plugin_repair", "repair_plugin_desired_operation") if repair_requested
         else ("plugin_explanation", "explain_plugin_operation")
     )
-    if not options_match(args, field):
+    if not options_match(args, (field,)):
         stderr.write(f"Error: {label}_operation_conflict\n")
         return 2
     operation_id = repair_id if repair_requested else explanation_id

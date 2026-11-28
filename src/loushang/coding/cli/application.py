@@ -102,18 +102,13 @@ from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.plugin_manager.local_discovery import (
-    blocked_coding_local_discovery,
-    discover_coding_local_plugins,
-    format_coding_local_discovery,
-)
+from loushang.coding.plugin_manager.local_discovery import discover_coding_local_plugins
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewError,
     CodingCurrentPreviewQuery,
     bind_coding_current_preview_query,
 )
 from loushang.coding.plugin_manager.read_sdk import (
-    CodingPluginManagementReadClientV1,
     CodingPluginManagementReadSdkError,
     open_coding_plugin_management_read_client,
 )
@@ -500,10 +495,10 @@ async def run_cli(
             open_client=open_coding_plugin_management_read_client,
             workspace_unavailable="Coding management workspace is unavailable",
             client_error=CodingPluginManagementReadSdkError,
-            render_blocked_discovery=_render_blocked_local_discovery,
-            discover=_run_coding_local_discovery_cli,
-            options_match=lambda parsed, field: cli_options_match_defaults(
-                parsed, parse_args([]), "cwd", field
+            product_id=CODING_PRODUCT_ID,
+            discover=discover_coding_local_plugins,
+            options_match=lambda parsed, fields: cli_options_match_defaults(
+                parsed, parse_args([]), "cwd", *fields
             ),
             explanation_error=CodingPluginOperationExplanationError,
             repair=_repair_coding_plugin_desired_cli,
@@ -801,48 +796,6 @@ def _coding_state_preparation_ports(
         ),
         format_error=_format_cli_error,
     )
-
-
-def _render_blocked_local_discovery(args: CliArgs, code: str) -> str:
-    return format_coding_local_discovery(
-        blocked_coding_local_discovery(code), args.discover_local_plugins_format
-    )
-
-
-def _run_coding_local_discovery_cli(
-    args: CliArgs,
-    *,
-    client: CodingPluginManagementReadClientV1,
-    stdout: TextIO,
-    stderr: TextIO,
-) -> int:
-    if not cli_options_match_defaults(
-        args, parse_args([]), "cwd", "discover_local_plugins",
-        "discover_local_plugins_format", "discover_local_query",
-        "discover_local_kind", "discover_local_source", "discover_local_limit",
-    ):
-        stderr.write("Error: local_discovery_operation_conflict\n")
-        return 2
-    try:
-        document = discover_coding_local_plugins(
-            client,
-            query=args.discover_local_query,
-            kind=args.discover_local_kind,
-            source=args.discover_local_source,
-            limit=args.discover_local_limit,
-        )
-        stdout.write(
-            format_coding_local_discovery(document, args.discover_local_plugins_format)
-        )
-        return 1 if document["disposition"] == "blocked" else 0
-    except (OSError, RuntimeError, ValueError) as error:
-        code = (
-            error.code
-            if isinstance(error, CodingPluginManagementReadSdkError)
-            else "local_discovery_unavailable"
-        )
-        stdout.write(_render_blocked_local_discovery(args, code))
-        return 1
 
 
 def _run_coding_current_preview_cli(
