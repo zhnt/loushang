@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import Literal, cast
+from typing import ClassVar, Literal, cast
 
 from .application import (
     PluginManagementApplicationCommandV1,
@@ -251,6 +252,86 @@ def resume_plugin_desired_operation(
         status_before=event.status,
         result=replayed,
     )
+
+
+class _PluginDesiredCommandClient(ABC):
+    """Query and act through the existing Desired State owner of one scope."""
+
+    __slots__ = ()
+    _product_id: ClassVar[str]
+    _product_label: ClassVar[str]
+    _installation_scope: ClassVar[Literal["process", "tenant", "workspace"]]
+
+    @property
+    @abstractmethod
+    def _scope_id(self) -> str: ...
+
+    @abstractmethod
+    def _ports(self) -> PluginManagementApplicationPorts: ...
+
+    @abstractmethod
+    def _authority(self) -> PluginDesiredCommandAuthorityV1: ...
+
+    def snapshot(
+        self, *, correlation_id: str, plugin_ids: tuple[str, ...] = ()
+    ) -> dict[str, object]:
+        ports = self._ports()
+        return ports.queries.snapshot(
+            PluginManagementQueryV1(
+                correlation_id=correlation_id,
+                product_id=self._product_id,
+                installation_scope=self._installation_scope,
+                scope_id=self._scope_id,
+                plugin_ids=tuple(sorted(set(plugin_ids))),
+            )
+        ).to_dict()
+
+    def submit_desired(
+        self,
+        *,
+        plugin_id: str,
+        action: PluginDesiredActionV1,
+        expected_inventory_revision: int,
+        operation_id: str,
+        correlation_id: str,
+    ) -> dict[str, object]:
+        ports = self._ports()
+        result = submit_plugin_desired_command(
+            ports,
+            self._authority(),
+            PluginDesiredCommandRequestV1(
+                correlation_id=correlation_id,
+                operation_id=operation_id,
+                plugin_id=plugin_id,
+                action=action,
+                expected_inventory_revision=expected_inventory_revision,
+            ),
+        )
+        return result.to_dict()
+
+    def repair_own_desired_operation(
+        self, operation_id: str, *, correlation_id: str
+    ) -> dict[str, object]:
+        """Settle only a pending command originally issued by this SDK owner."""
+
+        return resume_plugin_desired_operation(
+            self._ports(),
+            self._authority(),
+            operation_id=operation_id,
+            correlation_id=correlation_id,
+        ).to_dict()
+
+    def operation(
+        self, operation_id: str, *, correlation_id: str
+    ) -> dict[str, object] | None:
+        if not isinstance(operation_id, str) or not operation_id.strip():
+            raise ValueError(f"{self._product_label} management operation id is invalid")
+        if not isinstance(correlation_id, str) or not correlation_id.strip():
+            raise ValueError(f"{self._product_label} management correlation id is invalid")
+        result = self._ports().commands.operation(
+            operation_id, correlation_id=correlation_id
+        )
+        return None if result is None else result.to_dict()
 
 
 @dataclass(slots=True)

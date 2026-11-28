@@ -2304,6 +2304,14 @@ Harness Resources 统一准备普通启动、Resume 父引用重开和首输入�
 
 Linux 上批准目录、Resume 父引用、Capability 和 Base 启动回归通过 96 项，外部数据与跨运行时重开通过 45 项。6 组真实 POSIX 父提交对照包含重复打开、拒绝已有公开目录及其权限保持。Windows 的既有 ACL 和失败重试冻结轨迹一致。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
 
+### 本地 Plugin 管理客户端复用 Desired State 执行
+
+Harness Plugin Management 接管 SDK 和 TUI 客户端共用的范围查询、预期修订提交、原调用者恢复、操作结果读取及投影。四个入口直接调用已有查询与 Desired State 命令 owner。Coding 保留 SDK 名义类、记录字段、工作区和围栏复核、产品错误，以及 SDK 与 TUI 各自的 actor 和 policy revision。CLI 和 RPC 继续使用原来的状态 owner 与各自的入口。
+
+相对 `9a61f04a5`，Coding 减少 57 行至 63,293，Package 维持 16,750 行。Harness 增加 81 行至 414,278，Hosting 和其他生产 Python 分别为 14,577 与 164,146，系统增加 24 行至 656,294。增量是通用查询范围及产品 owner 的类型绑定。测试源码持平。距离 Coding 和 Package 目标分别还有 43,293 与 14,750 行。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上 SDK、TUI、CLI 和 RPC 的 17 项定向回归通过，覆盖工作区替换、无围栏拒绝、原调用者恢复和修订校验。96 组父提交对照的返回值、错误及调用顺序一致。SDK 类的签名、字段、slots 和两种 pickle 协议字节一致。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
