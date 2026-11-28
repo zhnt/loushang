@@ -158,15 +158,6 @@ class DelegatedSessions(SessionGoalDelegation):
         self.children[ref] = child
         return child
 
-    def _binding(self, child):
-        return {
-            "ref": ref_data(child.ref),
-            "session_id": child.session.session_id,
-            "origin_operation_id": child.origin,
-            "prior_operation_id": child.last_operation,
-            "prior_round": child.last_round,
-        }
-
     @property
     def _work_type(self):
         return DelegatedWork
@@ -174,23 +165,6 @@ class DelegatedSessions(SessionGoalDelegation):
     @property
     def _context_prompt(self):
         return self.profile.system_prompt
-
-    def _freeze(self, basis, operation, spec, turn, choice, history, child):
-        return {
-            "version": 1,
-            "mode": choice.mode,
-            "reason": choice.reason,
-            "selection_revision": self.revision,
-            "basis": basis.identity,
-            "operation_id": operation.operation_id,
-            "method_id": spec.method_id,
-            "plan_id": spec.plan_id,
-            "step_id": turn.step_id,
-            "model": self.model,
-            "tools": list(TOOLS),
-            "history": history,
-            "reuse": self._binding(child) if child else None,
-        }
 
     def _report(self, operation, context, frozen, ref, round_id, child, completion):
         return {
