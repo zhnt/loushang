@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_local_migration import (
     _FirstAcceptanceEnvelope,
     _FirstAcceptanceJournal,
@@ -11,12 +9,6 @@ from loushang.harness.package_product._legacy_local_migration import (
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
-)
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
-)
-from loushang.harness.resources.packages.product_windows_epoch_guard import (
-    PackageProductWindowsFencedRuntimeOwner,
 )
 
 from .epoch_layout import (
@@ -71,38 +63,8 @@ _acceptance_journal = _FirstAcceptanceJournal(
 )
 
 
-def accept_coding_first_b_builtin_only(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: (
-        PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
-    ),
-    *,
-    settings_manager: SettingsManager,
-    accepted_review_id: str,
-) -> CodingLegacyBuiltinOnlyAcceptanceV1:
-    """Accept exactly one review before mutating the Product Desired ledger."""
-
-    return _acceptance_journal.accept_review(
-        lifecycle,
-        epoch_runtime,
-        settings_manager=settings_manager,
-        accepted_review_id=accepted_review_id,
-    )
-
-
-def read_coding_first_b_builtin_only_acceptance(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: (
-        PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
-    ),
-    *,
-    settings_manager: SettingsManager,
-) -> CodingLegacyBuiltinOnlyAcceptanceV1 | None:
-    """Reopen the accepted review without creating Product state."""
-
-    return _acceptance_journal.read_acceptance(
-        lifecycle, epoch_runtime, settings_manager=settings_manager
-    )
+accept_coding_first_b_builtin_only = _acceptance_journal.accept_review
+read_coding_first_b_builtin_only_acceptance = _acceptance_journal.read_acceptance
 
 
 __all__ = [

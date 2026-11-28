@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_local_migration import (
     _FirstAcceptanceEnvelope,
     _FirstAcceptanceJournal,
@@ -11,9 +9,6 @@ from loushang.harness.package_product._legacy_local_migration import (
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
-)
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
 )
 
 from .epoch_layout import (
@@ -64,34 +59,8 @@ _acceptance_journal = _FirstAcceptanceJournal(
 )
 
 
-def accept_coding_first_b_removed_local(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner,
-    *,
-    settings_manager: SettingsManager,
-    accepted_review_id: str,
-) -> CodingLegacyRemovedAcceptanceV1:
-    """Commit acceptance before the first Product Desired mutation."""
-
-    return _acceptance_journal.accept_review(
-        lifecycle,
-        epoch_runtime,
-        settings_manager=settings_manager,
-        accepted_review_id=accepted_review_id,
-    )
-
-
-def read_coding_first_b_removed_local_acceptance(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner,
-    *,
-    settings_manager: SettingsManager,
-) -> CodingLegacyRemovedAcceptanceV1 | None:
-    """Reopen acceptance against the current authenticated first-B review."""
-
-    return _acceptance_journal.read_acceptance(
-        lifecycle, epoch_runtime, settings_manager=settings_manager
-    )
+accept_coding_first_b_removed_local = _acceptance_journal.accept_review
+read_coding_first_b_removed_local_acceptance = _acceptance_journal.read_acceptance
 
 
 __all__ = [

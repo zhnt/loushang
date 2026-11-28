@@ -436,45 +436,45 @@ class _FirstAcceptanceJournal(
 
     def accept_review(
         self,
-        layout: _AcceptanceLayoutT,
-        runtime: _AcceptanceRuntimeT,
+        lifecycle: _AcceptanceLayoutT,
+        epoch_runtime: _AcceptanceRuntimeT,
         *,
         settings_manager: SettingsManager,
         accepted_review_id: str,
     ) -> _FirstReceiptT:
-        authenticated = self.review(layout, runtime, settings_manager=settings_manager)
+        authenticated = self.review(lifecycle, epoch_runtime, settings_manager=settings_manager)
         if accepted_review_id != authenticated.review_id:
             raise self.error_type(self.changed_review)
         proposed = self.create(authenticated)
-        self._require_store(runtime, self.resolve_epoch(layout).store_id)
-        return self.accept(runtime, proposed)
+        self._require_store(epoch_runtime, self.resolve_epoch(lifecycle).store_id)
+        return self.accept(epoch_runtime, proposed)
 
     def read_acceptance(
         self,
-        layout: _AcceptanceLayoutT,
-        runtime: _AcceptanceRuntimeT,
+        lifecycle: _AcceptanceLayoutT,
+        epoch_runtime: _AcceptanceRuntimeT,
         *,
         settings_manager: SettingsManager,
     ) -> _FirstReceiptT | None:
-        self._require_store(runtime, self.resolve_epoch(layout).store_id)
+        self._require_store(epoch_runtime, self.resolve_epoch(lifecycle).store_id)
         if self.check_epoch_before_read:
-            runtime.assert_current()
-        path = runtime.control_root / "product-state" / self.filename
+            epoch_runtime.assert_current()
+        path = epoch_runtime.control_root / "product-state" / self.filename
         if self.check_epoch_before_read:
             records = self.records(
                 path,
-                windows=isinstance(runtime, PackageProductWindowsFencedRuntimeOwner),
+                windows=isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner),
             )
         else:
             records = self.records(path)
         if records is None or (self.empty_is_missing and not records):
             if self.check_epoch_before_read:
-                runtime.assert_current()
+                epoch_runtime.assert_current()
             return None
-        current_review = self.review(layout, runtime, settings_manager=settings_manager)
+        current_review = self.review(lifecycle, epoch_runtime, settings_manager=settings_manager)
         if len(records) != 1 or records[0] != self.create(current_review):
             raise self.error_type(self.read_conflict)
-        runtime.assert_current()
+        epoch_runtime.assert_current()
         return records[0]
 
     def _require_store(self, runtime: _FencedRuntime, expected_store_id: str) -> None:
