@@ -160,12 +160,11 @@ def test_g8_concrete_join_preserves_dependency_and_activation_boundaries() -> No
 
 def test_g8_join_adopts_before_inspection_and_recovers_before_effect() -> None:
     source = _read(CODING_JOIN)
-    assert source.index("owner = _WorkerAttemptOwner(raw)") < source.index(
-        "receipt = owner.receipt()"
+    lifecycle = _read(Path("src/loushang/harness/worker/_product_attempt_lifecycle.py"))
+    assert lifecycle.index("owners.adopt(self)") < lifecycle.index(
+        'receipt = read_receipt("product")'
     )
-    assert source.index("await owner.recover()") < source.index(
-        "status = await owner.start("
-    )
+    assert lifecycle.index("await recover()") < lifecycle.index("await start(")
     custody = _read(Path("src/loushang/harness/runtime/_owned_tasks.py"))
     assert "self._active: set[_ProductOwnerT]" in custody
     assert "self._debt: set[_ProductOwnerT]" in custody

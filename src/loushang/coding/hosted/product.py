@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import inspect
 import re
 from collections.abc import Callable
@@ -210,28 +209,14 @@ class CodingAppHostProductFactoryV1:
             raise CodingAppHostProductError(
                 code="coding_apphost_attempt_unowned"
             ) from None
-        self._unpublished.adopt(owner)
-        try:
-            owner.bind()
-            receipt = owner.receipt()
-            _require_receipt_binding(receipt, key)
-            await owner.recover()
-            status = await owner.start(correlation_id=self._correlation_id())
-            binding = _bind_status(key, receipt, status)
-            if owner.status != status:
-                raise CodingAppHostProductError(code="coding_apphost_status_changed")
-        except BaseException as error:
-            await self._unpublished.abort(
-                owner,
-                failure=CodingAppHostProductError(code="coding_apphost_cleanup_incomplete"),
-                join_close=True,
-            )
-            if isinstance(error, (asyncio.CancelledError, CodingAppHostProductError)):
-                raise
-            raise CodingAppHostProductError(
-                code="coding_apphost_runtime_unavailable"
-            ) from None
-        self._unpublished.publish(owner)
+        binding = await owner.activate_unpublished(
+            self._unpublished,
+            key,
+            require_receipt=_require_receipt_binding,
+            bind_status=_bind_status,
+            correlation_id_factory=self._correlation_id_factory,
+            product_error=CodingAppHostProductError,
+        )
         return _CodingScopedProductRuntime(owner, binding)
 
     async def settle_pending_cleanup(self) -> None:
@@ -240,19 +225,6 @@ class CodingAppHostProductFactoryV1:
 
     async def close(self) -> None:
         await self.settle_pending_cleanup()
-
-    def _correlation_id(self) -> str:
-        value = self._correlation_id_factory()
-        if (
-            not isinstance(value, str)
-            or not value
-            or len(value.encode("utf-8")) > 128
-            or any(character.isspace() for character in value)
-        ):
-            raise CodingAppHostProductError(
-                code="coding_apphost_correlation_invalid"
-            )
-        return value
 
 
 def coding_apphost_product_registration(

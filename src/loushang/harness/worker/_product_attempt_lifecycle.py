@@ -11,7 +11,16 @@ import asyncio
 import inspect
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from typing import Generic, Literal, NamedTuple, NoReturn, Protocol, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Generic,
+    Literal,
+    NoReturn,
+    Protocol,
+    Self,
+    TypeVar,
+    cast,
+)
 
 from loushang.hosting.contracts import ChildSessionHostingPort
 
@@ -42,6 +51,9 @@ from .product_activation import (
 from .session import ManagedWorkerSessionLaunchPort
 from .supervisor import WorkerSupervisor
 
+if TYPE_CHECKING:
+    from ..runtime._owned_tasks import _UnpublishedProductOwners
+
 _WorkerReadiness = Literal[
     "current", "selected", "starting", "ready", "degraded", "unavailable", "rolled_back"
 ]
@@ -55,12 +67,8 @@ class _LifecycleStatus(Protocol):
 
 
 _StatusT = TypeVar("_StatusT", bound=_LifecycleStatus)
-
-
-class _WorkerAttemptEffects(NamedTuple):
-    receipt: Callable[[str], object]
-    recover: Callable[[], Awaitable[object]]
-    start: Callable[..., Awaitable[object]]
+_CandidateKeyT = TypeVar("_CandidateKeyT")
+_ActivationBindingT = TypeVar("_ActivationBindingT")
 
 
 class _BoundProductWorkerAttempt(Generic[_StatusT]):
@@ -70,12 +78,11 @@ class _BoundProductWorkerAttempt(Generic[_StatusT]):
         "_close",
         "_close_lock",
         "_closed",
-        "_effects",
         "_status_owner",
     )
 
     _status_type: type[_StatusT]
-    _failure: Callable[[str], Exception]
+    _failure: Callable[[str], RuntimeError]
 
     def __init__(self, raw: object) -> None:
         close = getattr(raw, "close", None)
@@ -84,49 +91,69 @@ class _BoundProductWorkerAttempt(Generic[_StatusT]):
         self._close = cast(Callable[[], Awaitable[None]], close)
         self._close_lock = asyncio.Lock()
         self._closed = False
-        self._effects: _WorkerAttemptEffects | None = None
         self._status_owner: object | None = raw
 
-    def bind(self) -> None:
-        raw = self._status_owner
-        if raw is None:
-            raise self._failure("attempt_invalid")
-        receipt = getattr(raw, "receipt_for_entrypoint", None)
-        recover = getattr(raw, "recover", None)
-        start = getattr(raw, "start", None)
-        if (
-            not callable(receipt)
-            or not inspect.iscoroutinefunction(recover)
-            or not inspect.iscoroutinefunction(start)
-        ):
-            raise self._failure("attempt_invalid")
-        self._effects = _WorkerAttemptEffects(receipt, recover, start)
+    async def activate_unpublished(
+        self: Self,
+        owners: _UnpublishedProductOwners[Self],
+        key: _CandidateKeyT,
+        *,
+        require_receipt: Callable[[ProductWorkerActivationReceiptV1, _CandidateKeyT], None],
+        bind_status: Callable[[
+            _CandidateKeyT, ProductWorkerActivationReceiptV1, _StatusT
+        ], _ActivationBindingT],
+        correlation_id_factory: Callable[[], str],
+        product_error: type[RuntimeError],
+    ) -> _ActivationBindingT:
+        """Keep the attempt owned from effect binding through recovery and start."""
 
-    def _require_effects(self) -> _WorkerAttemptEffects:
-        effects = self._effects
-        if effects is None:
-            raise self._failure("attempt_invalid")
-        return effects
+        owners.adopt(self)
+        try:
+            raw = self._status_owner
+            if raw is None:
+                raise self._failure("attempt_invalid")
+            read_receipt = getattr(raw, "receipt_for_entrypoint", None)
+            recover = getattr(raw, "recover", None)
+            start = getattr(raw, "start", None)
+            if (
+                not callable(read_receipt)
+                or not inspect.iscoroutinefunction(recover)
+                or not inspect.iscoroutinefunction(start)
+            ):
+                raise self._failure("attempt_invalid")
 
-    def receipt(self) -> ProductWorkerActivationReceiptV1:
-        value = self._require_effects().receipt("product")
-        if type(value) is not ProductWorkerActivationReceiptV1:
-            raise self._failure("receipt_required")
-        return value
-
-    async def recover(self) -> tuple[str, ...]:
-        value = await self._require_effects().recover()
-        if (
-            not isinstance(value, tuple)
-            or not value
-            or any(not isinstance(item, str) or not item for item in value)
-        ):
-            raise self._failure("recovery_invalid")
-        return value
-
-    async def start(self, *, correlation_id: str) -> _StatusT:
-        value = await self._require_effects().start(correlation_id=correlation_id)
-        return self._checked_status(value)
+            receipt = read_receipt("product")
+            if type(receipt) is not ProductWorkerActivationReceiptV1:
+                raise self._failure("receipt_required")
+            require_receipt(receipt, key)
+            recovered = await recover()
+            if (
+                not isinstance(recovered, tuple)
+                or not recovered
+                or any(not isinstance(item, str) or not item for item in recovered)
+            ):
+                raise self._failure("recovery_invalid")
+            correlation_id = correlation_id_factory()
+            if (
+                not isinstance(correlation_id, str)
+                or not correlation_id
+                or len(correlation_id.encode("utf-8")) > 128
+                or any(character.isspace() for character in correlation_id)
+            ):
+                raise self._failure("correlation_invalid")
+            status = self._checked_status(await start(correlation_id=correlation_id))
+            binding = bind_status(key, receipt, status)
+            if self.status != status:
+                raise self._failure("status_changed")
+        except BaseException as error:
+            await owners.abort(
+                self, failure=self._failure("cleanup_incomplete"), join_close=True,
+            )
+            if isinstance(error, (asyncio.CancelledError, product_error)):
+                raise
+            raise self._failure("runtime_unavailable") from None
+        owners.publish(self)
+        return binding
 
     @property
     def status(self) -> _StatusT:
