@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 
-from loushang.appservice.execution_contract import ExecutionOutcomeV1, ExecutionStatusV1
 from loushang.coding.adapters._goal_repository_review import review_value
 from loushang.harnesswork.goal.records import canonical, freeze
 
@@ -50,9 +49,7 @@ async def drive_repository(invocation):
     owner, setup = invocation.owner, invocation.setup
     goal_id, task = setup.goal_id, setup.repository.task
 
-    def fail(reason):
-        invocation.reason = reason
-        return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, reason)
+    fail = invocation._fail_goal
 
     async def command(name, **fields):
         invocation.checkpoint()
@@ -81,13 +78,8 @@ async def drive_repository(invocation):
         view = await owner.query(goal_id)
         invocation.checkpoint()
         if view.goal.status == "completed":
-            if (
-                view.validity == "current"
-                and not view.execution_unresolved
-                and invocation._recording_available()
-            ):
-                invocation.reason = "goal_completed"
-                return ExecutionOutcomeV1(ExecutionStatusV1.SUCCEEDED)
+            if invocation._has_current_goal_evidence(view) and invocation._recording_available():
+                return invocation._complete_goal()
             return fail("goal_evidence_unavailable")
         if view.goal.status != "active" or setup.allowance.fenced:
             return fail("goal_stopped")
@@ -194,15 +186,10 @@ async def drive_repository(invocation):
             return fail("work_recording_unavailable")
         view = await owner.query(goal_id)
         invocation.checkpoint()
-        if (
-            view.goal.status == "completed"
-            and view.validity == "current"
-            and not view.execution_unresolved
-        ):
+        if view.goal.status == "completed" and invocation._has_current_goal_evidence(view):
             if not invocation._recording_available():
                 return fail("work_recording_unavailable")
-            invocation.reason = "goal_completed"
-            return ExecutionOutcomeV1(ExecutionStatusV1.SUCCEEDED)
+            return invocation._complete_goal()
         if view.reason == "review_rejected":
             return fail("review_rejected")
     return fail("advance_budget_exhausted")

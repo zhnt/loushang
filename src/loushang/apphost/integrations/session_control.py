@@ -117,12 +117,14 @@ if TYPE_CHECKING:
     from loushang.agent.types import AgentEvent
     from loushang.ai.model import Model, ModelSelection
     from loushang.apphost.integrations._session_commands import HostedSessionCommands
+    from loushang.apphost.integrations._session_projection import _GoalAssessmentView
     from loushang.appservice.execution_guard import ExecutionWorkV1
     from loushang.harness.session._resume_continuation import (
         _PublishedResumeInput,
         _ResumeContinuationSession,
     )
     from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harness.session.call_allowance import ModelCallAllowance
     from loushang.harnesswork.integrations.session import (
         RuntimeEventListener,
         SessionWorkRuntime,
@@ -1158,6 +1160,66 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
     async def _drive(self) -> ExecutionOutcomeV1:
         raise NotImplementedError
 
+    def _recording_available(self) -> bool:
+        try:
+            for batch in self.owner.controller.history.batches:
+                if batch.not_submitted:
+                    continue
+                run = self.owner._work.get_run_for_operation(batch.operation_id)
+                if run is None:
+                    return False
+                record = self.owner._work.get_recording(run.run_id)
+                if record.contract is None or record.run.status != run.status:
+                    return False
+            return True
+        except Exception:
+            return False
+
+    def _fail_goal(self, reason: str) -> ExecutionOutcomeV1:
+        self.reason = reason
+        return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, reason)
+
+    def _complete_goal(self) -> ExecutionOutcomeV1:
+        self.reason = "goal_completed"
+        return ExecutionOutcomeV1(ExecutionStatusV1.SUCCEEDED)
+
+    @staticmethod
+    def _has_current_goal_evidence(view: _GoalAssessmentView) -> bool:
+        return view.validity == "current" and not view.execution_unresolved
+
+    async def _drive_bounded_advances(
+        self, max_advances: int, query: Callable[[str], Awaitable[_GoalAssessmentView]],
+        allowance: ModelCallAllowance,
+    ) -> ExecutionOutcomeV1:
+        """Advance a Goal with no external phase between its bounded commands."""
+        goal_id = self._goal_id
+        for index in range(max_advances):
+            self.checkpoint()
+            if not self._recording_available():
+                return self._fail_goal("work_recording_unavailable")
+            state = self.owner.controller.query(goal_id)
+            if state.status != "active":
+                break
+            self.reason = "advancing"
+            self.advances += 1
+            await self.owner.advance(
+                goal_id, command_id=f"{self.execution_id}:{index}",
+                revision=state.revision, epoch=state.epoch,
+            )
+            self.checkpoint()
+            view = await query(goal_id)
+            if not self._recording_available():
+                return self._fail_goal("work_recording_unavailable")
+            if view.goal.status == "completed":
+                if self._has_current_goal_evidence(view):
+                    return self._complete_goal()
+                return self._fail_goal("goal_evidence_unavailable")
+            if self.owner.controller.fenced or allowance.fenced:
+                break
+        return self._fail_goal(
+            "goal_stopped" if self.advances < max_advances else "advance_budget_exhausted"
+        )
+
     async def _run_with_deadline(
         self, total_seconds: float, reserve_seconds: float,
     ) -> ExecutionOutcomeV1:
@@ -1182,8 +1244,7 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
             cast(asyncio.Task[ExecutionOutcomeV1], self.task).cancel()
             raise
         except Exception:
-            self.reason = self._stop_reason or "goal_unavailable"
-            return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, self.reason)
+            return self._fail_goal(self._stop_reason or "goal_unavailable")
         finally:
             self._timer = None
 
