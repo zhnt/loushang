@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import re
 from collections.abc import Callable, Mapping
-from contextlib import suppress
+from contextlib import ExitStack, suppress
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
@@ -43,6 +43,9 @@ from .plugin_runtime import (
 )
 
 _STABLE_BOOTSTRAP_CODE = re.compile(r"^[a-z][a-z0-9_]{0,95}$")
+_ConfiguredCompositionT = TypeVar(
+    "_ConfiguredCompositionT", bound="_ContinuityCompositionLifetime"
+)
 
 
 def configured_continuity_request_fingerprint(
@@ -158,6 +161,39 @@ class _ContinuityBootstrapStatus:
             )
 
     @classmethod
+    def _finish_configured_startup(
+        cls,
+        runtime: object,
+        diagnostics: DiagnosticsService | None,
+        *,
+        lease: ExitStack,
+        existing: _ConfiguredCompositionT | None,
+        bind_base: Callable[[], _ConfiguredCompositionT],
+        request_fingerprint: str,
+        has_sources: bool,
+        cwd: str | Path,
+        all_sessions: bool,
+        conflict: Callable[[], Exception],
+        record_ready: Callable[[int, int, int], None],
+    ) -> _ConfiguredCompositionT:
+        """Complete a base binding or reuse a compatible published composition."""
+        if existing is None:
+            composition = bind_base()
+            composition.configured_request_fingerprint = request_fingerprint
+            record_ready(0, 0, 0)
+        else:
+            composition = existing
+            if existing.admit_configured_reentry(
+                request_fingerprint, has_sources=has_sources, cwd=cwd,
+                all_sessions=all_sessions, conflict=conflict,
+            ):
+                cls._restore_ready_status(runtime, diagnostics)
+            else:
+                record_ready(0, 0, 0)
+        lease.close()
+        return composition
+
+    @classmethod
     def _raise_bootstrap_failure(
         cls,
         runtime: object,
@@ -167,7 +203,17 @@ class _ContinuityBootstrapStatus:
         configured_source_count: int,
         public_error: type[Exception],
         make_error: Callable[[str], Exception],
+        startup_lease: ExitStack | None = None,
+        preserve_ready_code: str | None = None,
     ) -> NoReturn:
+        if startup_lease is not None:
+            startup_lease.close()
+        if (
+            preserve_ready_code is not None
+            and isinstance(error, public_error)
+            and getattr(error, "code") == preserve_ready_code
+        ):
+            raise error
         if not isinstance(error, Exception):
             raise error
         code = getattr(error, "code", None)

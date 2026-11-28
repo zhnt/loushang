@@ -288,15 +288,7 @@ async def bind_coding_configured_continuity(
 
     configured_count = len(sources)
     startup_lease = ExitStack()
-
-    def finish_base_binding() -> CodingContinuityComposition:
-        result = bind_coding_continuity(
-            runtime, cwd=cwd, all_sessions=all_sessions
-        )
-        result.configured_request_fingerprint = request_fingerprint
-        record_ready(0, 0, 0)
-        startup_lease.close()
-        return result
+    installing = False
 
     try:
         layout = state_layout or resolve_coding_continuity_state_layout(cwd)
@@ -350,38 +342,26 @@ async def bind_coding_configured_continuity(
             runtime, diagnostics_service, configured_source_count=configured_count,
         )
 
-        if existing is not None:
-            if existing.admit_configured_reentry(
-                request_fingerprint,
-                has_sources=bool(sources),
-                cwd=cwd,
-                all_sessions=all_sessions,
-                conflict=lambda: CodingContinuityBootstrapError(
-                    code=_CONTINUITY_ALREADY_BOUND, retryable=False
-                ),
-            ):
-                CodingContinuityBootstrapStatus._restore_ready_status(runtime, diagnostics_service)
-            else:
-                record_ready(0, 0, 0)
-            startup_lease.close()
-            return existing
-
-        if not sources:
-            return finish_base_binding()
-    except BaseException as error:
-        startup_lease.close()
-        if (
-            isinstance(error, CodingContinuityBootstrapError)
-            and error.code == _CONTINUITY_ALREADY_BOUND
-        ):
-            # The already-published composition remains healthy.  Reject the
-            # conflicting rebind without overwriting its ready status.
-            raise
-        _raise_bootstrap_failure(
-            runtime, diagnostics_service, error, configured_source_count=configured_count
+        finish_binding = partial(
+            CodingContinuityBootstrapStatus._finish_configured_startup,
+            runtime, diagnostics_service,
+            lease=startup_lease,
+            bind_base=lambda: bind_coding_continuity(runtime, cwd=cwd, all_sessions=all_sessions),
+            existing=existing,
+            request_fingerprint=request_fingerprint,
+            has_sources=bool(sources),
+            cwd=cwd,
+            all_sessions=all_sessions,
+            conflict=lambda: CodingContinuityBootstrapError(
+                code=_CONTINUITY_ALREADY_BOUND, retryable=False
+            ),
+            record_ready=record_ready,
         )
 
-    try:
+        if existing is not None or not sources:
+            return finish_binding()
+
+        installing = True
         resolved_runtime_id = runtime_id or _new_runtime_id()
         if materializer is not None:
             _require_continuity_package_authority(layout, materializer)
@@ -421,7 +401,7 @@ async def bind_coding_configured_continuity(
                 validate_subject=partial(_validate_activation_subject, layout=layout),
                 authorization=_approval_authorization,
             ),
-            bind_base=finish_base_binding,
+            bind_base=finish_binding,
             bind_generation=partial(
                 bind_coding_plugin_continuity,
                 runtime,
@@ -434,9 +414,10 @@ async def bind_coding_configured_continuity(
             record_ready=record_ready,
         )
     except BaseException as error:
-        startup_lease.close()
         _raise_bootstrap_failure(
-            runtime, diagnostics_service, error, configured_source_count=configured_count
+            runtime, diagnostics_service, error, configured_source_count=configured_count,
+            startup_lease=startup_lease,
+            preserve_ready_code=None if installing else _CONTINUITY_ALREADY_BOUND,
         )
 
 
