@@ -17,6 +17,9 @@ from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Literal, Protocol
 
+from loushang.harness.config.agent._settings_codec import CONTROL_CONFIG_CODEC
+from loushang.harness.config.agent.types import ControlConfig
+from loushang.harness.config.store import read_optional_settings_leaf
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.records import (
     PluginInstallationKeyV1,
@@ -296,6 +299,48 @@ _PREVIEW_OWNER_ERRORS = (OSError, RuntimeError, ValueError)
 _PREVIEW_SETTINGS_ERRORS = (*_PREVIEW_OWNER_ERRORS, TypeError)
 
 
+@dataclass(frozen=True, slots=True)
+class PreviewSettingsReader:
+    """Capture the configured Agent settings used by preview and discovery."""
+
+    global_path: Callable[[], Path]
+    project_path: Callable[[Path], Path]
+    disabled_skills_domain: bytes
+    maximum_bytes: int
+
+    def read_leaf(self, path: Path) -> bytes | None:
+        return read_optional_settings_leaf(
+            path,
+            maximum_bytes=self.maximum_bytes,
+            unsafe_message="Plugin preview settings file is unsafe",
+            oversized_message="Plugin preview settings file is too large",
+        )
+
+    def read(self, workspace: Path) -> ControlConfig:
+        settings = CONTROL_CONFIG_CODEC.default()
+        for layer, path in (
+            ("global", self.global_path()),
+            ("project", self.project_path(workspace)),
+        ):
+            body = self.read_leaf(path)
+            if body is None:
+                continue
+            document = json.loads(body.decode("utf-8"))
+            if not isinstance(document, dict):
+                raise ValueError("Plugin preview settings must be a JSON object")
+            result = CONTROL_CONFIG_CODEC.apply(settings, document, layer=layer)
+            if result.issues:
+                raise ValueError("Plugin preview settings have invalid fields")
+            settings = result.value
+        return settings
+
+    def disabled_skills(self, workspace: Path) -> tuple[tuple[str, ...], str]:
+        disabled = self.read(workspace).disabled_skills
+        digest = sha256(self.disabled_skills_domain)
+        digest.update(json.dumps(disabled, ensure_ascii=True, separators=(",", ":")).encode("utf-8"))
+        return disabled, f"sha256:{digest.hexdigest()}"
+
+
 class _FencedProductPreviewQuery:
     """Read fenced Product evidence and compare its Settings before publication."""
 
@@ -303,6 +348,7 @@ class _FencedProductPreviewQuery:
     workspace: Path
     workspace_guard: Callable[[], None] | None
     _preview_product_id: ClassVar[str]
+    _preview_settings: ClassVar[PreviewSettingsReader]
 
     def _preview_error(self, code: str) -> RuntimeError:
         raise NotImplementedError
@@ -316,8 +362,13 @@ class _FencedProductPreviewQuery:
     def _require_preview_composition(self, composition_set_id: str) -> None:
         raise NotImplementedError
 
-    def _capture_disabled_skill_settings(self) -> tuple[tuple[str, ...], str]:
-        raise NotImplementedError
+    def configured_capabilities(self) -> dict[str, str]:
+        """Read composition inference inputs under the same bounded settings policy."""
+        with WorkspaceOperationGuard(self.workspace_guard):
+            self._require_preview_fence()
+            with self._map_preview_error("plugin_preview_settings_unavailable"):
+                settings = self._preview_settings.read(self.workspace)
+        return dict(settings.capabilities)
 
     def _open_preview_owner(self) -> AbstractContextManager[_PreviewOwner]:
         raise NotImplementedError
@@ -336,12 +387,12 @@ class _FencedProductPreviewQuery:
         with WorkspaceOperationGuard(self.workspace_guard):
             self._require_preview_fence()
             with self._map_preview_error("plugin_preview_owner_unavailable"):
-                _, settings_revision = self._capture_disabled_skill_settings()
+                _, settings_revision = self._preview_settings.disabled_skills(self.workspace)
                 with self._open_preview_owner() as owner:
                     policy_revision = owner.policy.policy_revision
                     authority_revision = owner.policy.authority_revision
                     owner.epoch_runtime.assert_current()
-                _, after_settings_revision = self._capture_disabled_skill_settings()
+                _, after_settings_revision = self._preview_settings.disabled_skills(self.workspace)
         if settings_revision != after_settings_revision:
             raise self._preview_error("plugin_preview_settings_stale")
         return policy_revision, authority_revision, settings_revision
@@ -365,7 +416,7 @@ class _FencedProductPreviewQuery:
             ):
                 self._require_preview_composition(request.composition_set_id)
             with self._map_preview_error("plugin_preview_settings_unavailable"):
-                disabled_skills, settings_revision = self._capture_disabled_skill_settings()
+                disabled_skills, settings_revision = self._preview_settings.disabled_skills(self.workspace)
             if self.workspace_guard is not None:
                 self.workspace_guard()
             with self._map_preview_error(
@@ -378,7 +429,7 @@ class _FencedProductPreviewQuery:
                         disabled_skills=disabled_skills,
                     )
             with self._map_preview_error("plugin_preview_settings_unavailable"):
-                _, after_revision = self._capture_disabled_skill_settings()
+                _, after_revision = self._preview_settings.disabled_skills(self.workspace)
         gaps = set(preview.evidence_gaps)
         if settings_revision != after_revision:
             gaps.add("stale_snapshot")
