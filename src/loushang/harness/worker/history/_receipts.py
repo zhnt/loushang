@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import ClassVar, Self, TypeVar, cast
+from typing import TYPE_CHECKING, ClassVar, Self, TypeVar, cast
 
 from loushang.harness.journal import (
     JournalCodecError,
@@ -31,6 +31,9 @@ from ..product_activation import (
     ProductWorkerActivationReceiptV1,
 )
 from ._base_codec import _BaseWireMethods, _unchanged
+
+if TYPE_CHECKING:
+    from ._opt_in import _OptInDecisionMethods
 
 _MAX_RECEIPTS = 4096
 _MAX_RECEIPT_SEGMENT_BYTES = 32 * 1024 * 1024
@@ -158,6 +161,22 @@ def first_receipt_record(
     if fingerprint is None:
         return None
     return next((item for item in records if item.receipt.fingerprint == fingerprint), None)
+
+
+def historical_opt_in_matches_receipt(
+    record: _ReceiptRecordMethods, decision: _OptInDecisionMethods | None
+) -> bool:
+    """Verify that a retained allow belongs to the issued receipt."""
+    if decision is None or decision.action != "allow":
+        return False
+    policy = record.receipt.policy
+    return (
+        decision.decision_digest == record.opt_in_decision_digest
+        and decision.plugin_id == policy.plugin_id
+        and decision.scope_id == record.scope_id
+        and decision.generation == policy.owner_selection_generation
+        and decision.kill_switch_generation == policy.kill_switch_generation
+    )
 
 
 def receipt_matches_issuance(

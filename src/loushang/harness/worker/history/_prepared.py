@@ -18,7 +18,11 @@ from ._checkpoint import _CheckpointMethods, checkpoint_chain_matches
 from ._cutover import _IndexMethods, _StreamCutoverMethods
 from ._no_effect import _NoEffectArchiveMethods
 from ._opt_in import _OptInBaseMethods, _OptInDecisionMethods, parse_opt_in_segment
-from ._receipts import _ReceiptBaseMethods, _ReceiptRecordMethods
+from ._receipts import (
+    _ReceiptBaseMethods,
+    _ReceiptRecordMethods,
+    historical_opt_in_matches_receipt,
+)
 from ._snapshot import CODING_WORKER_HISTORY_STREAM_STEMS
 from ._start_gate import (
     _StartGateBaseMethods,
@@ -65,16 +69,8 @@ def require_retained_reference_closure(
     for decision in decisions:
         by_digest.setdefault(decision.decision_digest, []).append(decision)
     for record in retained_receipts:
-        policy = record.receipt.policy
         matching = by_digest.get(record.opt_in_decision_digest, [])
-        if (
-            len(matching) != 1
-            or matching[0].action != "allow"
-            or matching[0].plugin_id != policy.plugin_id
-            or matching[0].scope_id != record.scope_id
-            or matching[0].generation != policy.owner_selection_generation
-            or matching[0].kill_switch_generation != policy.kill_switch_generation
-        ):
+        if len(matching) != 1 or not historical_opt_in_matches_receipt(record, matching[0]):
             raise ValueError("Coding Worker V2 retained receipt opt-in unproved")
 
 

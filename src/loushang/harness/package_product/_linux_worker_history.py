@@ -60,6 +60,10 @@ from loushang.harness.worker.history._preparation import _PreparationIntentMetho
 from loushang.harness.worker.history._prepared import _PreparedMethods
 from loushang.harness.worker.history._publication import HistoryPublication
 from loushang.harness.worker.history._receipt_store import ReceiptHistory
+from loushang.harness.worker.history._receipts import (
+    first_receipt_record,
+    historical_opt_in_matches_receipt,
+)
 from loushang.harness.worker.history._retention import (
     AttemptReference,
     BackupObservation,
@@ -304,17 +308,8 @@ def review_history_under_guard(
     gated = review_gated_offline(bindings, product, attempt_id=attempt_id)
     gate = gated.gate_record
     receipts = bindings.receipts(product).read_records(retained_only=True)
-    receipt = (
-        None
-        if gate is None
-        else next(
-            (
-                record
-                for record in receipts
-                if record.receipt.fingerprint == gate.receipt_fingerprint
-            ),
-            None,
-        )
+    receipt = first_receipt_record(
+        receipts, gate.receipt_fingerprint if gate is not None else None,
     )
     opt_in = (
         None
@@ -328,14 +323,8 @@ def review_history_under_guard(
     unverified_opt_in: list[tuple[str, str]] = []
     for retained_receipt in receipts:
         decisions = decisions_by_digest.get(retained_receipt.opt_in_decision_digest, [])
-        policy = retained_receipt.receipt.policy
-        if (
-            len(decisions) != 1
-            or decisions[0].action != "allow"
-            or decisions[0].plugin_id != policy.plugin_id
-            or decisions[0].scope_id != retained_receipt.scope_id
-            or decisions[0].generation != policy.owner_selection_generation
-            or decisions[0].kill_switch_generation != policy.kill_switch_generation
+        if len(decisions) != 1 or not historical_opt_in_matches_receipt(
+            retained_receipt, decisions[0],
         ):
             unverified_opt_in.append(
                 (
@@ -777,13 +766,9 @@ def require_settled_history(
             for decision in opt_in_projection.reference_decisions
         }
         if any(
-            (decision := opt_in_by_digest.get(record.opt_in_decision_digest)) is None
-            or decision.action != "allow"
-            or decision.plugin_id != record.receipt.policy.plugin_id
-            or decision.scope_id != record.scope_id
-            or decision.generation != record.receipt.policy.owner_selection_generation
-            or decision.kill_switch_generation
-            != record.receipt.policy.kill_switch_generation
+            not historical_opt_in_matches_receipt(
+                record, opt_in_by_digest.get(record.opt_in_decision_digest)
+            )
             for record in receipts
         ):
             raise ValueError("Linux Worker GC opt-in history is incomplete")

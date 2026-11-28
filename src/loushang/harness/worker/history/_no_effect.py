@@ -16,7 +16,7 @@ from ..journal import WorkerAttemptRecordV1
 from ._activation import _RetainedAttemptFields
 from ._base_codec import _BASE_ERRORS, _BaseWireMethods, _record_tuple_field, _unchanged
 from ._opt_in import _OptInDecisionMethods
-from ._receipts import _ReceiptRecordMethods
+from ._receipts import _ReceiptRecordMethods, historical_opt_in_matches_receipt
 from ._start_gate import _StartGateRecordMethods
 
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
@@ -119,15 +119,7 @@ class _NoEffectProofMethods:
                 supervisor=None,
                 product_id=self._product_id,
             )
-            or self.historical_allow.action != "allow"
-            or self.historical_allow.decision_digest
-            != self.receipt.opt_in_decision_digest
-            or self.historical_allow.plugin_id != self.receipt.receipt.policy.plugin_id
-            or self.historical_allow.scope_id != self.receipt.scope_id
-            or self.historical_allow.generation
-            != self.receipt.receipt.policy.owner_selection_generation
-            or self.historical_allow.kill_switch_generation
-            != self.receipt.receipt.policy.kill_switch_generation
+            or not historical_opt_in_matches_receipt(self.receipt, self.historical_allow)
         ):
             raise ValueError("Coding Worker no-effect V2 proof is invalid")
 
