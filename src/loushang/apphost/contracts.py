@@ -132,6 +132,20 @@ class SessionBindingKeyV1:
         _opaque_token("session_id", self.session_id)
 
 
+class _SessionBindingIdentity(Protocol):
+    @property
+    def product_id(self) -> str: ...
+    @property
+    def continuity_id(self) -> str: ...
+    @property
+    def session_id(self) -> str: ...
+
+
+def _session_binding_key(identity: _SessionBindingIdentity) -> SessionBindingKeyV1:
+    """Project the same path-free key from a discovery envelope or Session identity."""
+    return SessionBindingKeyV1(identity.product_id, identity.continuity_id, identity.session_id)
+
+
 @dataclass(frozen=True, slots=True)
 class SessionCandidateRefV1:
     """Path-free reference to one exact discovery candidate revision."""

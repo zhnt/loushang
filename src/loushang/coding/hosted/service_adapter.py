@@ -24,6 +24,7 @@ from loushang.appserver.protocol import (
     SessionIdentityV1,
     SessionModelsV1,
     SessionOpenSpecV1,
+    SessionScopeV1,
     TranscriptRecordV1,
     UserChoicePromptV1,
 )
@@ -153,10 +154,23 @@ def coding_hosted_identity_from_envelope(
 ) -> SessionIdentityV1:
     """Project a canonical path-free AppHost envelope into the App Contract."""
 
-    from loushang.coding.hosted.catalog import _coding_hosted_identity_from_envelope
-
-    return _coding_hosted_identity_from_envelope(
-        envelope, discovery_scope=discovery_scope, scope_fingerprint=scope_fingerprint,
+    if type(envelope) is not SessionIdentityEnvelopeV1 or envelope.product_id != (
+        CODING_PRODUCT_ID
+    ):
+        raise ValueError("Coding hosted Session envelope is invalid")
+    if type(discovery_scope) is not SessionDiscoveryScope:
+        raise TypeError("Coding hosted discovery scope is invalid")
+    scope = (
+        SessionScopeV1.CWD
+        if discovery_scope is SessionDiscoveryScope.CURRENT_DIRECTORY
+        else SessionScopeV1.USER_HOME
+    )
+    return SessionIdentityV1(
+        product_id=envelope.product_id,
+        continuity_id=envelope.continuity_id,
+        session_id=envelope.session_id,
+        scope=scope,
+        scope_fingerprint=scope_fingerprint,
     )
 
 

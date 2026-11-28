@@ -22,7 +22,6 @@ from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar, cast
 from loushang.apphost._ownership import _ClaimedCandidateView, _OpenedCandidateView
 from loushang.apphost.contracts import (
     ClaimedSessionCandidateV1,
-    SessionBindingKeyV1,
     SessionCandidateRefV1,
     SessionCreateIntentV1,
     SessionCreateRequestV1,
@@ -30,6 +29,7 @@ from loushang.apphost.contracts import (
     SessionIdentityCatalogPortV1,
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
+    _session_binding_key,
 )
 from loushang.apphost.workspace_registry import (
     Workspace,
@@ -348,13 +348,7 @@ class _CanonicalOpenedCandidate(_OpenedCandidateView[RecordBindingT]):
     """A Product construction borrow whose claimed candidate still owns cleanup."""
 
     def __init__(self, binding: RecordBindingT) -> None:
-        identity = binding.record.identity
-        super().__init__(
-            SessionBindingKeyV1(
-                identity.product_id, identity.continuity_id, identity.session_id
-            ),
-            binding,
-        )
+        super().__init__(_session_binding_key(binding.record.identity), binding)
 
     async def close(self) -> None:
         return None

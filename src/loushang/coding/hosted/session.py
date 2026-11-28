@@ -12,6 +12,7 @@ from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.ai.types import ImagePart
 from loushang.apphost import SessionBindingKeyV1
+from loushang.apphost.contracts import _session_binding_key
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     close_unpublished_candidate,
 )
@@ -312,9 +313,7 @@ class CodingRealHostedSessionFactoryV1:
             opaque_session_binding,
         )
         identity = opaque_session_binding.record.identity
-        if binding_key != SessionBindingKeyV1(
-            identity.product_id, identity.continuity_id, identity.session_id
-        ):
+        if binding_key != _session_binding_key(identity):
             raise CodingHostedCatalogError()
         if (
             isinstance(opaque_session_binding, CodingHostedHistoryCandidateBindingV1)

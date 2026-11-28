@@ -32,6 +32,7 @@ from loushang.apphost.contracts import (
     SessionIdentityCatalogPortV1,
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
+    _session_binding_key,
 )
 from loushang.apphost.runtime import AppHostRuntimeV1, _BoundProfileView
 from loushang.appserver.protocol import SessionIdentityV1, SessionOpenSpecV1
@@ -119,12 +120,7 @@ class _StaticOpenedCandidate(_OpenedCandidateView[object]):
     __slots__ = ()
 
     def __init__(self, envelope: SessionIdentityEnvelopeV1) -> None:
-        super().__init__(
-            SessionBindingKeyV1(
-                envelope.product_id, envelope.continuity_id, envelope.session_id
-            ),
-            None,
-        )
+        super().__init__(_session_binding_key(envelope), None)
 
     @property
     def opaque_binding(self) -> object:
@@ -274,9 +270,7 @@ class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
             self._runtime is not runtime
             or self._lease.profile_id != profile_id
             or self._lease.profile_binding is not self._binding
-            or self._lease.binding_key != SessionBindingKeyV1(
-                original.product_id, original.continuity_id, original.session_id
-            )
+            or self._lease.binding_key != _session_binding_key(original)
             or not admits(request)
             or self.identity != _foreground_selection_identity(original, request)
             or not session_identity_matches_open(request, self.identity)

@@ -49,7 +49,10 @@ from loushang.coding.composition.plan import (
 )
 from loushang.coding.composition.provenance import composition_header_metadata
 from loushang.coding.composition.sets import resolve_coding_composition_set
-from loushang.coding.hosted.service_adapter import CodingHostedSessionBindingV1
+from loushang.coding.hosted.service_adapter import (
+    CodingHostedSessionBindingV1,
+    coding_hosted_identity_from_envelope,
+)
 from loushang.coding.resume.history import (
     MAX_CODING_RESUME_HISTORY_BYTES,
     CodingResumeHeaderPreview,
@@ -89,6 +92,7 @@ _METADATA_KEY = "coding.hosted"
 _MAX_CANDIDATES = 256
 _MAX_TRANSCRIPT_BYTES = MAX_CODING_RESUME_HISTORY_BYTES
 _DISCOVERY_BYTES = 32 * 1024 * 1024
+_coding_hosted_identity_from_envelope = coding_hosted_identity_from_envelope
 
 
 class CodingHostedCatalogError(RuntimeError):
@@ -721,31 +725,3 @@ __all__ = [
     "CodingHostedScopeV1",
     "CodingHostedSessionCatalogV1",
 ]
-
-
-def _coding_hosted_identity_from_envelope(
-    envelope: SessionIdentityEnvelopeV1,
-    *,
-    discovery_scope: SessionDiscoveryScope,
-    scope_fingerprint: str,
-) -> SessionIdentityV1:
-    """Project a canonical path-free AppHost envelope into the App Contract."""
-
-    if type(envelope) is not SessionIdentityEnvelopeV1 or envelope.product_id != (
-        CODING_PRODUCT_ID
-    ):
-        raise ValueError("Coding hosted Session envelope is invalid")
-    if type(discovery_scope) is not SessionDiscoveryScope:
-        raise TypeError("Coding hosted discovery scope is invalid")
-    scope = (
-        SessionScopeV1.CWD
-        if discovery_scope is SessionDiscoveryScope.CURRENT_DIRECTORY
-        else SessionScopeV1.USER_HOME
-    )
-    return SessionIdentityV1(
-        product_id=envelope.product_id,
-        continuity_id=envelope.continuity_id,
-        session_id=envelope.session_id,
-        scope=scope,
-        scope_fingerprint=scope_fingerprint,
-    )
