@@ -6,6 +6,7 @@ from loushang.harness.package_product._windows_worker_backend_release import (
     _WindowsBackendInstalledMethods,
 )
 from loushang.harness.package_product._worker_product_authority import (
+    _WindowsWorkerPreparationBindings,
     _WindowsWorkerProductReceiptAuthority,
     _WorkerPayloadCustody,
 )
@@ -65,6 +66,11 @@ class CodingWindowsWorkerProductReceiptOwner(
     _receipt_journal_factory = staticmethod(CodingWindowsWorkerReceiptJournal)
 
     __init__ = _WindowsWorkerProductReceiptAuthority._initialize_receipt_owner
+
+    def _worker_preparation(self) -> _WindowsWorkerPreparationBindings:
+        from .worker_preparation_inputs import _WINDOWS_PREPARATION
+
+        return _WINDOWS_PREPARATION
 
     def _worker_payload_custody(self) -> _WorkerPayloadCustody:
         from .product_worker_windows_payload import _PAYLOAD_PROGRAM

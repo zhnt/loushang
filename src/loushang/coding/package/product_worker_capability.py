@@ -23,6 +23,7 @@ from loushang.harness.worker.facet_owner import (
 )
 from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
 
+from .product_worker_provider import CodingWorkerBaseCompositionPolicyBinding
 from .product_worker_query_consumer import bind_coding_worker_query_facet_owner
 from .product_worker_receipt import (
     CodingWorkerProductReceiptOwner,
@@ -40,6 +41,8 @@ class CodingProductWorkerCapabilityAuthority(
 ):
     """Current Product selection joined to a separate Capability owner policy."""
 
+    _capability_receipt_owner_types = CodingWorkerBaseCompositionPolicyBinding._base_receipt_owner_types
+    _capability_invalid_inputs = "Coding Worker Capability authority inputs are invalid"
     _capability_failure = staticmethod(
         lambda code: CodingWorkerCapabilityBindingError("coding_worker_" + code)
     )
@@ -54,18 +57,6 @@ class CodingProductWorkerCapabilityAuthority(
         binding: CapabilityWorkerBindingV1,
         owner_policy: CapabilityWorkerFacetOwnerPolicy,
     ) -> None:
-        if (
-            type(receipt_owner)
-            not in (
-                CodingWorkerProductReceiptOwner,
-                CodingWindowsWorkerProductReceiptOwner,
-            )
-            or not isinstance(receipt, ProductWorkerActivationReceiptV1)
-            or (not isinstance(request, ManagedWorkerLaunchRequestV1))
-            or (not isinstance(binding, CapabilityWorkerBindingV1))
-            or (not isinstance(owner_policy, CapabilityWorkerFacetOwnerPolicy))
-        ):
-            raise TypeError("Coding Worker Capability authority inputs are invalid")
         self._initialize_capability(
             receipt_owner=receipt_owner,
             receipt=receipt,

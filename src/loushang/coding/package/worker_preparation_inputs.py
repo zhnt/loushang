@@ -27,9 +27,6 @@ from loushang.coding.package.product_worker_query_consumer import (
     CODING_WORKER_QUERY_FACET_ID,
 )
 from loushang.coding.package.product_worker_receipt import (
-    CodingWorkerProductReceiptOwner,
-)
-from loushang.coding.package.product_worker_receipt import (
     open_coding_product_selected_worker_receipt_owner as open_coding_product_selected_worker_receipt_owner,
 )
 from loushang.coding.package.product_worker_resume import (
@@ -52,41 +49,29 @@ from loushang.coding.package.product_worker_windows_launch_intent import (
 from loushang.coding.package.product_worker_windows_provisioning import (
     CodingWindowsProductWorkerProvisioningStateStore,
 )
-from loushang.coding.package.product_worker_windows_receipt import (
-    CodingWindowsWorkerProductReceiptOwner,
-)
 from loushang.coding.package.product_worker_windows_supervisor_journal import (
     open_coding_windows_product_worker_supervisor_journal,
+)
+from loushang.harness.package_product._worker_product_authority import (
+    _PosixWorkerPreparationBindings,
+    _WindowsWorkerPreparationBindings,
 )
 from loushang.harness.session._worker_provider import (
     _PendingWorkerSessionInputs,
 )
 
-# Native preparation uses these Product-owned journals and cleanup evidence.
-CodingWorkerProductReceiptOwner._worker_state_store_factory = staticmethod(
-    open_coding_product_worker_activation_state_store
+_POSIX_PREPARATION = _PosixWorkerPreparationBindings(
+    open_state=open_coding_product_worker_activation_state_store,
+    open_supervisor=open_coding_product_worker_supervisor_journal,
+    evidence=CodingPosixWorkerCleanupEvidenceAuthority,
+    start_gate=CodingProductWorkerStartGate,
 )
-CodingWorkerProductReceiptOwner._worker_supervisor_factory = staticmethod(
-    open_coding_product_worker_supervisor_journal
-)
-CodingWorkerProductReceiptOwner._worker_evidence_type = (
-    CodingPosixWorkerCleanupEvidenceAuthority
-)
-CodingWorkerProductReceiptOwner._worker_start_gate_type = CodingProductWorkerStartGate
-CodingWindowsWorkerProductReceiptOwner._worker_state_store_factory = staticmethod(
-    open_coding_windows_product_worker_activation_state_store
-)
-CodingWindowsWorkerProductReceiptOwner._worker_supervisor_factory = staticmethod(
-    open_coding_windows_product_worker_supervisor_journal
-)
-CodingWindowsWorkerProductReceiptOwner._worker_evidence_type = (
-    CodingWindowsWorkerCleanupEvidenceAuthority
-)
-CodingWindowsWorkerProductReceiptOwner._worker_commit_intent_factory = staticmethod(
-    _INTENT_RECORDS.commit_bound
-)
-CodingWindowsWorkerProductReceiptOwner._worker_provisioning_factory = staticmethod(
-    CodingWindowsProductWorkerProvisioningStateStore
+_WINDOWS_PREPARATION = _WindowsWorkerPreparationBindings(
+    open_state=open_coding_windows_product_worker_activation_state_store,
+    open_supervisor=open_coding_windows_product_worker_supervisor_journal,
+    evidence=CodingWindowsWorkerCleanupEvidenceAuthority,
+    commit_intent=_INTENT_RECORDS.commit_bound,
+    open_provisioning=CodingWindowsProductWorkerProvisioningStateStore,
 )
 
 

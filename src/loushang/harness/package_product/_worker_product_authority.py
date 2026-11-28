@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
+from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -148,6 +149,24 @@ MaterialT = TypeVar("MaterialT", bound=ProductWorkerNativeLaunchMaterialFacts)
 MaterialCo = TypeVar(
     "MaterialCo", bound=ProductWorkerNativeLaunchMaterialFacts, covariant=True
 )
+
+
+@dataclass(frozen=True, slots=True)
+class _WorkerPreparationBindings:
+    open_state: Callable[..., _ActivationStateStore]
+    open_supervisor: Callable[..., WorkerSupervisorJournal]
+    evidence: Callable[..., _Evidence]
+
+
+@dataclass(frozen=True, slots=True)
+class _PosixWorkerPreparationBindings(_WorkerPreparationBindings):
+    start_gate: Callable[..., _Gate]
+
+
+@dataclass(frozen=True, slots=True)
+class _WindowsWorkerPreparationBindings(_WorkerPreparationBindings):
+    commit_intent: Callable[..., object]
+    open_provisioning: Callable[..., _WindowsLpacProvisioningStateStore]
 
 
 class _IssuingWorkerReceiptOwner(Protocol):
@@ -402,9 +421,8 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         raise NotImplementedError
 
     _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform]
-    _worker_state_store_factory: ClassVar[Callable[..., _ActivationStateStore]]
-    _worker_supervisor_factory: ClassVar[Callable[..., WorkerSupervisorJournal]]
-    _worker_evidence_type: ClassVar[type[_Evidence]]
+    def _worker_preparation(self) -> _WorkerPreparationBindings:
+        raise NotImplementedError
 
     @classmethod
     def _capture_selected_receipt_inputs(
@@ -482,10 +500,10 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         return cast(ProductWorkerActivationAuthorityPort, self)
 
     def _open_worker_state_store(self) -> _ActivationStateStore:
-        return self._worker_state_store_factory(self.product_owner)
+        return self._worker_preparation().open_state(self.product_owner)
 
     def _open_worker_supervisor_journal(self) -> WorkerSupervisorJournal:
-        return self._worker_supervisor_factory(self.product_owner)
+        return self._worker_preparation().open_supervisor(self.product_owner)
 
     def _worker_payload_custody(self) -> _WorkerPayloadCustody:
         raise NotImplementedError("the existing platform payload custody is required")
@@ -979,6 +997,9 @@ class _ProductWorkerBaseCompositionPolicyMethods(Generic[PayloadT]):
 class _ProductWorkerCapabilityAuthority(Generic[PayloadT]):
     """Product freshness and exact facet-owner binding on the original object."""
 
+    _capability_receipt_owner_types: ClassVar[tuple[type[object], ...]]
+    _capability_invalid_inputs: ClassVar[str]
+
     @staticmethod
     def _capability_failure(code: str) -> RuntimeError:
         raise NotImplementedError
@@ -992,6 +1013,14 @@ class _ProductWorkerCapabilityAuthority(Generic[PayloadT]):
         binding: CapabilityWorkerBindingV1,
         owner_policy: CapabilityWorkerFacetOwnerPolicy,
     ) -> None:
+        if (
+            type(receipt_owner) not in self._capability_receipt_owner_types
+            or not isinstance(receipt, ProductWorkerActivationReceiptV1)
+            or not isinstance(request, ManagedWorkerLaunchRequestV1)
+            or not isinstance(binding, CapabilityWorkerBindingV1)
+            or not isinstance(owner_policy, CapabilityWorkerFacetOwnerPolicy)
+        ):
+            raise TypeError(self._capability_invalid_inputs)
         identity = request.identity
         authority = binding.authority
         if (
@@ -1075,7 +1104,9 @@ class _PosixWorkerProductReceiptAuthority(
     Generic[R, PayloadT, MaterialT],
 ):
     _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform] = "linux-x86_64"
-    _worker_start_gate_type: ClassVar[Callable[..., _Gate]]
+
+    def _worker_preparation(self) -> _PosixWorkerPreparationBindings:
+        raise NotImplementedError
 
     def _materialize_worker_payload(
         self, receipt: ProductWorkerActivationReceiptV1, attempt_id: str
@@ -1089,9 +1120,7 @@ class _PosixWorkerProductReceiptAuthority(
         receipt: ProductWorkerActivationReceiptV1,
         request: ManagedWorkerLaunchRequestV1 | None = None,
     ) -> _Evidence:
-        return cast(Callable[..., _Evidence], self._worker_evidence_type)(
-            self.product_owner
-        )
+        return self._worker_preparation().evidence(self.product_owner)
 
     def _worker_start_gate(
         self,
@@ -1099,7 +1128,7 @@ class _PosixWorkerProductReceiptAuthority(
         request: ManagedWorkerLaunchRequestV1,
         attempt_id: str,
     ) -> _Gate:
-        return self._worker_start_gate_type(
+        return self._worker_preparation().start_gate(
             receipt_owner=self,
             receipt=receipt,
             worker_request=request,
@@ -1445,24 +1474,22 @@ class _WindowsWorkerProductReceiptAuthority(
     _ProductWorkerReceiptAuthority[PayloadT], Generic[R, PayloadT]
 ):
     _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform] = "windows-amd64"
-    _worker_commit_intent_factory: ClassVar[Callable[..., object]]
-    _worker_provisioning_factory: ClassVar[
-        Callable[..., _WindowsLpacProvisioningStateStore]
-    ]
+
+    def _worker_preparation(self) -> _WindowsWorkerPreparationBindings:
+        raise NotImplementedError
 
     def _worker_evidence(
         self,
         receipt: ProductWorkerActivationReceiptV1,
         request: ManagedWorkerLaunchRequestV1 | None = None,
     ) -> _Evidence:
+        evidence = self._worker_preparation().evidence
         if request is None:
             return cast(
                 Callable[..., _Evidence],
-                getattr(self._worker_evidence_type, "for_resume_parent_enrollment"),
+                getattr(evidence, "for_resume_parent_enrollment"),
             )(receipt_owner=self, receipt=receipt)
-        return cast(Callable[..., _Evidence], self._worker_evidence_type)(
-            receipt_owner=self, receipt=receipt, request=request
-        )
+        return evidence(receipt_owner=self, receipt=receipt, request=request)
 
     def _commit_worker_launch_intent(
         self,
@@ -1470,7 +1497,7 @@ class _WindowsWorkerProductReceiptAuthority(
         request: ManagedWorkerLaunchRequestV1,
         payload: object,
     ) -> None:
-        self._worker_commit_intent_factory(
+        self._worker_preparation().commit_intent(
             self.product_owner,
             receipt_owner=self,
             receipt=receipt,
@@ -1486,7 +1513,7 @@ class _WindowsWorkerProductReceiptAuthority(
         request: ManagedWorkerLaunchRequestV1,
         plan: _WindowsLpacProductWorkerProfilePlan,
     ) -> _WindowsLpacProvisioningStateStore:
-        return self._worker_provisioning_factory(
+        return self._worker_preparation().open_provisioning(
             self.product_owner,
             runtime=self.product_runtime,
             selected=selected,

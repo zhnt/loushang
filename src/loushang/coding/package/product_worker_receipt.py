@@ -22,6 +22,7 @@ from loushang.harness.journal import (
 from loushang.harness.package_product._worker_product_authority import (
     ProductNativeClosureReadPort,
     ProductSessionDiscoveryReadPort,
+    _PosixWorkerPreparationBindings,
     _PosixWorkerProductReceiptAuthority,
     _ProductWorkerReceiptAuthority,
     _WorkerPayloadCustody,
@@ -167,6 +168,11 @@ class CodingWorkerProductReceiptOwner(
     _receipt_history_type = _CodingReceiptHistory
 
     __init__ = _PosixWorkerProductReceiptAuthority._initialize_receipt_owner
+
+    def _worker_preparation(self) -> _PosixWorkerPreparationBindings:
+        from .worker_preparation_inputs import _POSIX_PREPARATION
+
+        return _POSIX_PREPARATION
 
     def _worker_payload_custody(self) -> _WorkerPayloadCustody:
         from .product_worker_payload import _PAYLOAD_CUSTODY

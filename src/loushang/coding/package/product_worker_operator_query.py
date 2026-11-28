@@ -9,9 +9,6 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from loushang.coding.package.worker_preparation_inputs import (
-    open_coding_product_selected_worker_receipt_owner,
-)
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -29,6 +26,7 @@ from .product_worker_query_consumer import (
     bind_coding_worker_query_consumer,
     validate_coding_worker_query_symbol,
 )
+from .product_worker_receipt import open_coding_product_selected_worker_receipt_owner
 from .product_worker_session_composition import (
     _WORKER_SESSION_COMPOSITION,
     prepare_coding_product_worker_session_inputs,
