@@ -2720,6 +2720,14 @@ Transcript 共用 Activation Attempt 与 RuntimeBinding 的标识符、原叶节
 
 Linux 两组受管回归共 163 项通过，覆盖 v1/v2 历史记录、Hosted 模型选择、Embedded 首条输入、普通启动拦截未结算意图、恢复规划和发布。与父提交对照的 211 组构造和序列化结果一致，包括多字段同时无效时的错误优先级。公开 v1 记录通过所有 pickle 协议往返。Ruff、mypy、包依赖与文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
 
+### Resume 权限确认请求
+
+Harness Session 接管 Resume 权限扩张合并、执行作用域投影、请求指纹与精确批准提案构造，复用既有 Harness 授权比较和 Approval 请求契约。Hosted 与 Embedded 的主体核验、原始 Policy 类型、产品文案和指纹域由 Coding 提供。发起确认和复核原确认均通过同一个请求构造入口。
+
+相对 `c5bcad464`，Coding 减少 62 行至 61,872，Harness 增加 75 行至 414,982。Package 为 16,545 行，Hosting 为 14,577 行，其他生产 Python 为 165,067 行。系统净增 13 行至 656,498，测试源码持平。
+
+Linux 受管回归 55 项通过，覆盖真实 Hosted 主体、Embedded Root、当前 Policy 复核、确认约束和实际首条输入。与父提交相比，400 组请求、批准指纹及失败结果一致，覆盖缺失或变更的作用域、原生类型拒绝、序列化限额和无效扩张代码。Ruff、mypy、包依赖与文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

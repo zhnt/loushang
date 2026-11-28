@@ -32,6 +32,11 @@ from loushang.ai.options import CallOptions, RetryOptions
 from loushang.ai.types import ImagePart, UserMessage
 from loushang.foundation.file_identity import is_file_status_fingerprint
 from loushang.foundation.json import JSONValue
+from loushang.harness.approval.requests import (
+    ApprovalGrantProposal,
+    ApprovalRequest,
+    ensure_approval_action_id,
+)
 from loushang.harness.authorization import (
     EffectiveExecutionProfile,
     execution_profile_expansion_codes,
@@ -51,6 +56,7 @@ from loushang.harness.resume_effects import (
     is_resume_digest,
     is_resume_identifier,
     native_resume_effect_owner_ids,
+    valid_resume_effect_codes,
 )
 from loushang.harness.transcript._resume_continuation import (
     _ResumeContinuationTranscript,
@@ -311,22 +317,91 @@ def project_activation_plan_identity(
     )
 
 
-def resume_execution_scope(
-    profile: EffectiveExecutionProfile, *, name: str, max_bytes: int, digest_domain: bytes
-) -> tuple[dict[str, object], str]:
-    execution_profile_expansion_codes(profile, None)  # Native type/root budget.
-    document: dict[str, object] = {
-        "readableRoots": sorted(str(root) for root in profile.readable_roots),
-        "writableRoots": sorted(str(root) for root in profile.writable_roots),
-        "deniedRoots": sorted(str(root) for root in profile.denied_roots),
-        "network": profile.network,
-        "policyCode": profile.policy_code,
-        "approvalActionId": profile.approval_action_id,
-    }
-    encoded = canonical_binding_bytes(document, name=name)
-    if len(encoded) > max_bytes:
-        raise ValueError(f"{name} exceeds its byte budget")
-    return document, sha256(digest_domain + encoded).hexdigest()
+@dataclass(frozen=True, slots=True)
+class ResumePermissionRequestBuilder:
+    """Build the exact Approval request from a Product-admitted Resume subject."""
+
+    label: str
+    capability: str
+    reason_prefix: str
+    summary: str
+    scope_domain: bytes
+    request_domain: bytes
+
+    def request(
+        self,
+        attempt_document: Callable[[], Mapping[str, object]],
+        *,
+        actor_id: str,
+        action_id: str | None,
+        expansion_codes: tuple[str, ...],
+        execution_profile: EffectiveExecutionProfile | None,
+        baseline_execution_profile: EffectiveExecutionProfile | None,
+        subject_owner: str | None,
+        policy_fingerprint: Callable[[], str] | None,
+    ) -> ApprovalRequest:
+        label = self.label
+        if not valid_resume_effect_codes(expansion_codes, required=True):
+            raise ValueError(f"{label} permission expansion codes are invalid")
+        if execution_profile is None and baseline_execution_profile is not None:
+            raise ValueError(f"{label} baseline requires a current execution scope")
+        if execution_profile is not None:
+            observed = execution_profile_expansion_codes(
+                execution_profile, baseline_execution_profile
+            )
+            expansion_codes = tuple(sorted({*expansion_codes, *observed}))
+            if len(expansion_codes) > 16:
+                raise ValueError(f"{label} permission expansion codes exceed their budget")
+        arguments: dict[str, object] = {
+            **attempt_document(),
+            "permissionExpansion": list(expansion_codes),
+        }
+        if subject_owner is not None:
+            arguments["subjectOwner"] = subject_owner
+        if policy_fingerprint is not None:
+            arguments["policyConfigurationFingerprint"] = policy_fingerprint()
+        if execution_profile is not None:
+            scope, fingerprint = self._execution_scope(execution_profile)
+            arguments["executionScope"] = scope
+            arguments["executionProfileFingerprint"] = fingerprint
+            arguments["baselineExecutionProfileFingerprint"] = (
+                self._execution_scope(baseline_execution_profile)[1]
+                if baseline_execution_profile is not None else None
+            )
+        encoded = canonical_binding_bytes(arguments, name=f"{label} permission confirmation")
+        fingerprint = sha256(self.request_domain + encoded).hexdigest()
+        return ensure_approval_action_id(ApprovalRequest(
+            tool_name="resume",
+            actor_id=actor_id,
+            action_id=action_id,
+            action_fingerprint=fingerprint,
+            arguments=arguments,
+            policy_code="resume_permission_expansion",
+            reason=self.reason_prefix + ", ".join(expansion_codes),
+            session_grant=ApprovalGrantProposal(
+                capability=self.capability,
+                constraints=(("confirmationFingerprint", fingerprint),),
+                summary=self.summary,
+            ),
+        ))
+
+    def _execution_scope(
+        self, profile: EffectiveExecutionProfile,
+    ) -> tuple[dict[str, object], str]:
+        execution_profile_expansion_codes(profile, None)  # Native type/root budget.
+        document: dict[str, object] = {
+            "readableRoots": sorted(str(root) for root in profile.readable_roots),
+            "writableRoots": sorted(str(root) for root in profile.writable_roots),
+            "deniedRoots": sorted(str(root) for root in profile.denied_roots),
+            "network": profile.network,
+            "policyCode": profile.policy_code,
+            "approvalActionId": profile.approval_action_id,
+        }
+        name = f"{self.label} execution scope"
+        encoded = canonical_binding_bytes(document, name=name)
+        if len(encoded) > 16 * 1024:
+            raise ValueError(f"{name} exceeds its byte budget")
+        return document, sha256(self.scope_domain + encoded).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
