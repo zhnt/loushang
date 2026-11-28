@@ -5,7 +5,6 @@ from __future__ import annotations
 import inspect
 import json
 import os
-import re
 import secrets
 import sys
 from argparse import SUPPRESS, Action, ArgumentParser, Namespace
@@ -42,6 +41,8 @@ from loushang.harness.resources.packages.product_contract import (
     PackageRepairActionV1,
     PackageRepairResultPort,
     canonicalize_package_product_scope,
+    is_package_operator_code,
+    package_operator_error_code,
 )
 from loushang.harness.workspace.paths import require_workspace_directory
 
@@ -75,7 +76,6 @@ if TYPE_CHECKING:
     )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
-_OPERATOR_ERROR_CODE = re.compile(r"[a-z][a-z0-9_]{1,127}\Z")
 _RecordT = TypeVar("_RecordT")
 _CutoverLayoutT = TypeVar("_CutoverLayoutT", bound="_LegacyStateRoots")
 
@@ -485,13 +485,6 @@ def package_operator_workspace(value: str, *, not_directory: str) -> Path:
     return require_workspace_directory(value, unavailable=not_directory)
 
 
-def package_operator_error_code(error: Exception, *, fallback: str) -> str:
-    code = getattr(error, "code", None)
-    if isinstance(code, str) and _OPERATOR_ERROR_CODE.fullmatch(code) is not None:
-        return code
-    return fallback
-
-
 def write_package_operator_result(
     document: dict[str, object],
     *,
@@ -596,7 +589,7 @@ def execute_package_repair_terminal_command(
                 )
             )
         code = result.failure_code
-        if not isinstance(code, str) or _OPERATOR_ERROR_CODE.fullmatch(code) is None:
+        if not is_package_operator_code(code):
             code = "package_repair_not_committed"
         return HostActionResult(
             error_message=f"Package repair refused: {code}; operation {operation_id}"

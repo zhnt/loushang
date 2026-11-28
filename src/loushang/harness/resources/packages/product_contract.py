@@ -11,7 +11,7 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from hashlib import sha256
-from typing import Literal, Protocol, TypeVar, get_args
+from typing import Literal, Protocol, TypeGuard, TypeVar, get_args
 
 PACKAGE_PRODUCT_INTENT_VERSION = 1
 PACKAGE_PRODUCT_RETRY_INTENT_VERSION = 1
@@ -69,6 +69,19 @@ PACKAGE_REPAIR_ACTIONS_V1: tuple[PackageRepairActionV1, ...] = get_args(
     PackageRepairActionV1
 )
 PACKAGE_REPAIR_INSPECTIONS_V1 = frozenset({"inspect-staging", "inspect-published"})
+
+
+_OPERATOR_ERROR_CODE = re.compile(r"[a-z][a-z0-9_]{1,127}\Z")
+
+
+def is_package_operator_code(value: object) -> TypeGuard[str]:
+    return isinstance(value, str) and _OPERATOR_ERROR_CODE.fullmatch(value) is not None
+
+
+def package_operator_error_code(error: Exception, *, fallback: str) -> str:
+    """Expose only operator-safe codes, with the transport's original fallback."""
+    code = getattr(error, "code", None)
+    return code if is_package_operator_code(code) else fallback
 
 
 class PackageRepairResultPort(Protocol):

@@ -32,13 +32,12 @@ from loushang.coding.package.product_worker_start_gate_recovery import (
     _GATED_RECOVERY,
 )
 from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.cli.worker_candidate import (
+    NativeWorkerCandidateCommandError,
     NativeWorkerCandidateOperator,
     execute_linux_worker_release_action,
-    read_worker_candidate_status,
 )
 from loushang.harness.cli.worker_recovery import (
     execute_posix_worker_recovery_action,
@@ -55,10 +54,8 @@ _RELEASE_INPUT = NativeWorkerReleaseInput(
 )
 
 
-class CodingWorkerNativeCandidateCommandError(ValueError):
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
+class CodingWorkerNativeCandidateCommandError(NativeWorkerCandidateCommandError):
+    """A classified operator refusal for this native Product route."""
 
 
 _CANDIDATE_OPERATOR = NativeWorkerCandidateOperator(
@@ -93,23 +90,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
 
-def _observe_candidate_status(
-    lifecycle: CodingPluginLifecycleStateLayout, plugin_id: str,
-) -> dict[str, object]:
-    with CodingFencedProductReadOnlyPreviewOwner.open(
-        lifecycle, worker_candidates=True
-    ) as read_owner:
-        return _read_candidate_status_document(read_owner, plugin_id)
-
-
-def _read_candidate_status_document(
-    owner: CodingFencedProductReadOnlyPreviewOwner, plugin_id: str
-) -> dict[str, object]:
-    return read_worker_candidate_status(
-        owner,
-        plugin_id,
-        ordinary_session_routing=_CANDIDATE_OPERATOR.ordinary_session_routing,
-    )
+_observe_candidate_status = partial(
+    _CANDIDATE_OPERATOR.observe_candidate_status,
+    open_read=lambda layout: CodingFencedProductReadOnlyPreviewOwner.open(
+        layout, worker_candidates=True,
+    ),
+)
+_read_candidate_status_document = _CANDIDATE_OPERATOR.read_candidate_status
 
 
 def _release(

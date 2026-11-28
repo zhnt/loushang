@@ -8,6 +8,7 @@ import platform
 import sys
 from argparse import SUPPRESS, ArgumentParser, Namespace, _SubParsersAction
 from collections.abc import Callable, Coroutine, Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -352,6 +353,14 @@ class _WorkerQuery(Protocol[_ProductContraT]):
     ) -> Coroutine[object, object, str]: ...
 
 
+class NativeWorkerCandidateCommandError(ValueError):
+    """Keep the stable code and original diagnostic message for operator refusal."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
 @dataclass(frozen=True, slots=True)
 class NativeWorkerCandidateOperator:
     """Route native candidate commands through the existing Package CLI owners."""
@@ -492,6 +501,24 @@ class NativeWorkerCandidateOperator:
             refused=self.refused,
             failure_reason=partial(package_operator_error_code, fallback=self.failure_code),
             compact=self.compact,
+        )
+
+    def observe_candidate_status(
+        self,
+        layout: _LayoutT,
+        plugin_id: str,
+        *,
+        open_read: Callable[[_LayoutT], AbstractContextManager[_CandidateStatusReader]],
+    ) -> dict[str, object]:
+        """Hold the original read-only owner throughout status observation."""
+        with open_read(layout) as owner:
+            return self.read_candidate_status(owner, plugin_id)
+
+    def read_candidate_status(
+        self, owner: _CandidateStatusReader, plugin_id: str,
+    ) -> dict[str, object]:
+        return read_worker_candidate_status(
+            owner, plugin_id, ordinary_session_routing=self.ordinary_session_routing,
         )
 
     def bind_product_actions(

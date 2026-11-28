@@ -2894,6 +2894,14 @@ AppHost 合同层用同一个绑定键构造校验目录候选、路由交接、
 
 Linux AppHost 路由、合同与前台所有权回归 63 项通过。Hosted 目录、SDK 和历史探针组合在父提交与当前源码中均为 79 项通过，43 项失败的测试 ID 完全一致，均为历史探针。对照确认身份信封投影的函数实现保持一致。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows、macOS 与宿主运行时专项未执行。
 
+### Package 修复输出与原生 Worker 只读状态
+
+CLI、TUI 和 RPC 沿用原 Harness Package Product 修复执行器。Package 合同层统一判断可公开的操作码与回退码，各入口沿用原请求校验、结果字段及退出行为。Linux Worker CLI 的只读状态交接由现有 Harness Native Worker 操作组件负责，在原作用域内打开、读取和释放 preview owner。Windows 沿原命令路径执行，两个 Coding 原生入口保留名义错误类型及产品准入。
+
+相对 `ddcf3ad11`，Coding 与 CLI 各减少 16 行，Coding 为 61,516 行。Package 为 16,495 行。Harness 增加 28 行至 415,334，Hosting 为 14,577，其他生产 Python 为 165,134。系统生产 Python 增加 12 行至 656,561，增量提供共享只读交接及错误映射。测试源码持平。距 Coding 20,000 行与 Package 2,000 行上限分别还差 41,516 与 14,495 行。
+
+Linux 受管回归 34 项通过、1 项跳过、1 项按原选择器排除，覆盖真实 Package handoff 重试、SDK 工作区替换、Worker CLI 和 RPC 修复输出。与父提交对照的 63 组错误码投影和 8 组只读状态生命周期轨迹一致。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。职责复核采用本地架构方法 `0f9bd3f`。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

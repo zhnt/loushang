@@ -39,6 +39,7 @@ from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.cli.worker_candidate import (
+    NativeWorkerCandidateCommandError,
     NativeWorkerCandidateOperator,
     execute_windows_worker_release_action,
 )
@@ -57,12 +58,8 @@ _RELEASE_INPUT = NativeWorkerReleaseInput(
 )
 
 
-class WindowsWorkerCandidateCommandError(ValueError):
-    """A classified operator refusal; no state transition is implied."""
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
+class WindowsWorkerCandidateCommandError(NativeWorkerCandidateCommandError):
+    """A classified operator refusal for this native Product route."""
 
 
 _CANDIDATE_OPERATOR = NativeWorkerCandidateOperator(

@@ -13,11 +13,12 @@ from loushang.harness.resources.packages.product_contract import (
     PACKAGE_REPAIR_ACTIONS_V1,
     PACKAGE_REPAIR_INSPECTIONS_V1,
     PackageRepairResultPort,
+    is_package_operator_code,
+    package_operator_error_code,
     package_repair_result_document,
 )
 
 _COMMAND = "repair_plugin_package_v1"
-_SAFE_CODE = re.compile(r"[a-z][a-z0-9_]{1,127}\Z")
 _SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}\Z")
 _ACTIONS = frozenset(PACKAGE_REPAIR_ACTIONS_V1)
 
@@ -86,10 +87,9 @@ class RpcPackageRepairCommands:
                 result, action=cast(str, action), operation_id=operation_id
             )
         except Exception as exc:
-            code = getattr(exc, "code", None)
-            if not isinstance(code, str) or _SAFE_CODE.fullmatch(code) is None:
-                code = "package_repair_unavailable"
-            self._error(command_id, code)
+            self._error(command_id, package_operator_error_code(
+                exc, fallback="package_repair_unavailable",
+            ))
             return
         self._output.success(
             command=_COMMAND,
@@ -108,8 +108,7 @@ def _safe_result(
 ) -> dict[str, object]:
     if (
         result.operation_id != operation_id
-        or not isinstance(result.phase, str)
-        or _SAFE_CODE.fullmatch(result.phase) is None
+        or not is_package_operator_code(result.phase)
     ):
         raise ValueError("Package repair result changed identity")
     if action in PACKAGE_REPAIR_INSPECTIONS_V1:
@@ -150,16 +149,12 @@ def _safe_result(
             raise ValueError("Exact Package handoff result is invalid")
     elif (
         result.staged_node_count is not None
-        or not isinstance(result.disposition, str)
-        or _SAFE_CODE.fullmatch(result.disposition) is None
+        or not is_package_operator_code(result.disposition)
         or not isinstance(result.decision_id, str)
         or _SAFE_ID.fullmatch(result.decision_id) is None
         or (
             result.failure_code is not None
-            and (
-                not isinstance(result.failure_code, str)
-                or _SAFE_CODE.fullmatch(result.failure_code) is None
-            )
+            and not is_package_operator_code(result.failure_code)
         )
     ):
         raise ValueError("Package repair mutation result is invalid")
