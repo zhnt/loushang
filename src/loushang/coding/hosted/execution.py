@@ -8,6 +8,12 @@ from typing import TYPE_CHECKING, cast
 from loushang.apphost.integrations.session_control import (
     _ExecutionSessionServiceAdapter,
 )
+from loushang.apphost.integrations.session_control import (
+    _HostedMethodInvocation as _HostedMethodInvocation,
+)
+from loushang.apphost.integrations.session_control import (
+    _HostedMethodPrompt as _HostedMethodPrompt,
+)
 from loushang.apphost.integrations.session_product import _owns_execution_projection
 from loushang.appserver.protocol import (
     AppErrorCodeV1,

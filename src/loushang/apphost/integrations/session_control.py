@@ -11,7 +11,8 @@ import inspect
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
 from functools import partial
-from typing import TYPE_CHECKING, Any, Generic, Protocol, Self, TypeVar, cast
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, Self, TypeVar, cast
 from uuid import uuid4
 
 from loushang.ai.model import model_selection_ref, normalize_model_selection
@@ -55,6 +56,7 @@ from loushang.appserver.execution.session_commands import (
     SessionCommandInvocationV1,
     SessionCommandResultV1,
 )
+from loushang.appserver.method_work import MethodWorkObservationV1
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppFailureV1,
@@ -106,6 +108,7 @@ from loushang.harness.session.model_selection import (
     iter_available_model_details,
     model_choice_data_from_details,
 )
+from loushang.harnesswork.integrations.session import _RetainedSessionPlan
 
 if TYPE_CHECKING:
     from loushang.agent import AbortSignal
@@ -118,6 +121,13 @@ if TYPE_CHECKING:
         _ResumeContinuationSession,
     )
     from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harnesswork.integrations.session import (
+        RuntimeEventListener,
+        SessionWorkRuntime,
+        SessionWorkTurn,
+    )
+    from loushang.harnesswork.runtime import WorkRuntime
+    from loushang.harnesswork.types import WorkRun
 
 
 SnapshotT = TypeVar("SnapshotT", bound=_SnapshotProjection)
@@ -605,6 +615,27 @@ class _ExecutionSessionServiceAdapter(
             ),
         )
 
+    def _observe_method_execution(
+        self, runtime: WorkRuntime, execution_id: str,
+        *, read_latest: Callable[[], _HostedMethodInvocation | None], max_steps: int,
+    ) -> MethodWorkObservationV1:
+        try:
+            run = runtime.get_run_for_operation(execution_id)
+        except Exception:
+            return MethodWorkObservationV1("unknown", errors=("work_observation_unavailable",))
+        if run is not None:
+            return self._observe_work_run(runtime, run, max_steps=max_steps)
+        latest, state = read_latest(), self.execution_state
+        if latest is not None and latest.execution_id == execution_id and latest.not_submitted:
+            return MethodWorkObservationV1("not_submitted")
+        if (
+            state is not None and state.execution_id == execution_id and not state.status.terminal
+            and not state.interrupt_requested and latest is not None
+            and (latest.task is None or not latest.task.done())
+        ):
+            return MethodWorkObservationV1("not_yet_observed")
+        return MethodWorkObservationV1("unknown")
+
     @property
     def execution_state(self) -> ExecutionStateV1 | None:
         return self._guard.state
@@ -1088,6 +1119,126 @@ class _HostedPromptExecutionWork(_HostedAgentExecutionWork):
         if self._start_title is not None and self._agent_succeeded():
             start_title, self._start_title = self._start_title, None
             start_title()
+
+
+class _PreparedHostedMethod(Protocol):
+    def prepare(self, text: str, cwd: Path) -> tuple[SessionWorkTurn, ...]: ...
+
+
+class _HostedMethodInvocation(_RetainedSessionPlan):
+    """Retain plan submission and its active step in the Hosted execution guard."""
+
+    session: AgentProductSession
+    _step_type: ClassVar[type[_HostedPromptExecutionWork]]
+    _step_failure: ClassVar[type[RuntimeError]]
+
+    def __init__(
+        self, session: AgentProductSession, runtime: SessionWorkRuntime, method: _PreparedHostedMethod,
+        execution_id: str, text: str, cancel_requested: Callable[[], bool],
+    ) -> None:
+        self.session = session
+        self.runtime = runtime
+        self.method = method
+        self.execution_id = execution_id
+        self.text = text
+        self.cancel_requested = cancel_requested
+        self.cancelled = False
+        self.not_submitted = False
+        self.submit_started = False
+        self.recording_unavailable = False
+        self.task: asyncio.Task[WorkRun] | None = None
+        self.step: _HostedPromptExecutionWork | None = None
+        self.control: ExecutionControlV1 | None = None
+
+    async def run(self, control: ExecutionControlV1) -> ExecutionOutcomeV1:
+        self.control = control
+        try:
+            self.checkpoint()
+            turns = self.method.prepare(self.text, Path(self.session.session_manager.get_cwd()))
+        except asyncio.CancelledError:
+            self.not_submitted = True
+            self.cancelled = True
+            raise
+        except (ValueError, TypeError):
+            self.not_submitted = True
+            return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, "method_preparation_failed")
+        return await self._run_plan(turns, self._plan_outcome)
+
+    def _plan_outcome(self, status: str) -> ExecutionOutcomeV1:
+        if status == "completed":
+            return ExecutionOutcomeV1(ExecutionStatusV1.SUCCEEDED)
+        if status == "recording_unavailable":
+            return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, "work_recording_unavailable")
+        return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, "method_work_failed")
+
+    async def run_step(self, text: str, session: AgentProductSession) -> None:
+        self.checkpoint()
+        assert self.control is not None
+        step = self._step_type(session, text, lambda: self.cancelled or self.cancel_requested())
+        self.step = step
+        outcome = await step.run(self.control)
+        # Keep the same step through failed settlement so retry can join it.
+        await step.settle()
+        self.step = None
+        if outcome.status is ExecutionStatusV1.INTERRUPTED:
+            self.cancelled = True
+            raise asyncio.CancelledError
+        if outcome.status is not ExecutionStatusV1.SUCCEEDED:
+            raise self._step_failure("method_step_failed")
+
+    async def settle(self) -> None:
+        await self._settle_plan()
+        if self.step is not None:
+            await self.step.settle()
+            self.step = None
+        await self.session.settle_execution(interrupted=self.cancelled)
+        self.control = None
+
+    def release_work(self) -> None:
+        # The guard can keep the retired invocation alive for observation.
+        self.task = None
+        self.step = None
+        self.runtime = None  # type: ignore[assignment]
+
+
+class _HostedMethodPrompt:
+    """Send prepared Work turns through the invocation on the same Session."""
+
+    def __init__(
+        self, session: AgentProductSession, current: Callable[[], _HostedMethodInvocation]
+    ) -> None:
+        self.session = session
+        self.current = current
+
+    def subscribe_runtime_events(self, listener: RuntimeEventListener) -> Callable[[], None]:
+        return self.session.subscribe_runtime_events(listener)
+
+    @property
+    def work_execution_backend(self) -> object | None:
+        return self.session.work_execution_backend
+
+    def bind_work_execution_backend(
+        self, backend: object, *, busy: Callable[[], bool],
+        settle: Callable[[], Awaitable[None]] | None = None,
+    ) -> None:
+        self.session.bind_work_execution_backend(backend, busy=busy, settle=settle)
+
+    def before_work_accept(self) -> None:
+        self.session.before_work_accept()
+
+    def abort(self) -> None:
+        self.session.abort()
+
+    async def wait_for_idle(self) -> None:
+        await self.session.wait_for_idle()
+
+    async def prompt(
+        self, text: str, *, images: Sequence[object] | None = None,
+        streaming_behavior: str | None = None, source: str | None = None,
+    ) -> None:
+        if images or streaming_behavior:
+            raise ValueError("hosted Method only accepts prepared text steps")
+        await self.current().run_step(text, self.session)
 
 
 class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
