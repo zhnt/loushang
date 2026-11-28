@@ -33,7 +33,7 @@ from loushang.harness.package_product._legacy_management_evidence import (
     decode_legacy_desired_evidence,
     read_legacy_desired_journal,
     read_settled_management_history,
-    require_empty_lock_markers,
+    require_captured_package_lock_marker,
 )
 from loushang.harness.package_product._legacy_runtime import (
     LEGACY_PRODUCT_STATE_DOMAINS,
@@ -77,7 +77,6 @@ from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
 from loushang.harness.resources.plugins.dependencies import PluginDependencyClosureLock
 
 _InstalledState = Literal["installed_disabled", "installed_enabled"]
-_PACKAGE_LOCK_MARKER = "package-lock.json.lock"
 
 LEGACY_REVIEW_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 LEGACY_REVIEW_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}\Z")
@@ -939,7 +938,7 @@ class LegacyInventoryReader:
         bindings: tuple[LegacyLocalBindingEvidence, ...] = ()
         if binding_members:
             lock = read_required_legacy_binding_lock(
-                reader.read_member, error_type=self.lock_error, label=f"{self.label} legacy"
+                reader.read_required_member, error_type=self.lock_error, label=f"{self.label} legacy"
             )
             bindings = self.decode_binding_heads(lock)
 
@@ -962,13 +961,10 @@ class LegacyInventoryReader:
             desired_snapshot, desired_digest, transitions = self.decode_desired(
                 desired_raw
             )
-            if _PACKAGE_LOCK_MARKER in lock_members:
-                require_empty_lock_markers(
-                    reader.read_member,
-                    (("lock_history", _PACKAGE_LOCK_MARKER),),
-                    error_type=self.inventory_error,
-                    message=f"{self.label} old Package lock changed",
-                )
+            require_captured_package_lock_marker(
+                reader.read_member, lock_members,
+                error_type=self.inventory_error, message=f"{self.label} old Package lock changed",
+            )
             if has_operations:
                 self._check_management_history(
                     reader.read_member, desired_snapshot, transitions,

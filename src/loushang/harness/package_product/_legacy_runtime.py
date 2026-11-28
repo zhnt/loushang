@@ -605,21 +605,19 @@ class _LegacyFirstSnapshot:
     """Reauthenticate the first fence and its receipt for each observation."""
 
     runtime: _FencedRuntime
-    store_id: str
-    control_root: Path
-    snapshot_root: Path
+    layout: LegacyProductEpochLayout
     error_type: type[Exception]
     label: str
 
     def _open(self) -> tuple[_SnapshotStore, PackageOfflineRestoreSnapshotEvidenceV1]:
         runtime = self.runtime
+        layout = self.layout
         runtime.assert_current()
         fence = runtime.cutover_result.fence
         if (
-            runtime.registry.store_id != self.store_id
-            or runtime.control_root != self.control_root
+            not matches_epoch_layout(runtime, layout)
             or fence is None
-            or fence.store_id != self.store_id
+            or fence.store_id != layout.store_id
             or fence.epoch != 1
             or fence.request.prior_epoch != 0
         ):
@@ -629,7 +627,7 @@ class _LegacyFirstSnapshot:
             if isinstance(runtime, PackageProductWindowsFencedRuntimeOwner)
             else PackagePosixEpochSnapshotEvidenceStore
         )
-        snapshots = snapshot_owner(self.snapshot_root, store_id=self.store_id)
+        snapshots = snapshot_owner(layout.snapshot_root, store_id=layout.store_id)
         receipt_id = fence.request.snapshot_receipt_id
         evidence = snapshots.snapshot(receipt_id)
         if (

@@ -40,7 +40,7 @@ def read_coding_legacy_local_binding_heads(
 
     return parse_coding_legacy_local_binding_heads(
         read_required_legacy_binding_lock(
-            _snapshot_reader(lifecycle, epoch_runtime).read_member,
+            _snapshot_reader(lifecycle, epoch_runtime).read_required_member,
             error_type=CodingLegacyLockError,
             label="Coding legacy",
         )

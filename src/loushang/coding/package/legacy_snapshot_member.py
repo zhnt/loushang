@@ -106,9 +106,7 @@ def _snapshot_reader(
         raise ValueError("Coding Package Product workspace authority changed")
     return _LegacyFirstSnapshot(
         epoch_runtime,
-        store_id=epoch.store_id,
-        control_root=epoch.control_root,
-        snapshot_root=epoch.snapshot_root,
+        layout=epoch,
         error_type=CodingLegacySnapshotError,
         label="Coding legacy Package",
     )

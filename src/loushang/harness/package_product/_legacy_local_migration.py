@@ -2184,7 +2184,7 @@ class FreshProductInputs(Generic[_FreshLayoutT]):
         reader = self.snapshot_reader(lifecycle, runtime)
         raw = read_fresh_product_source_snapshot(
             reader,
-            namespace_id=self.namespace_id(reader.store_id),
+            namespace_id=self.namespace_id(reader.layout.store_id),
             source_member=self.projection.projection_name,
             maximum_bytes=self.projection.maximum_bytes,
             label=self.projection.label,

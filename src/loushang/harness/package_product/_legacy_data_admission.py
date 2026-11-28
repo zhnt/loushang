@@ -36,7 +36,7 @@ from ._legacy_inventory import (
 from ._legacy_local_migration import _LegacyResourceKind, _LegacySourceProjection
 from ._legacy_management_evidence import (
     read_settled_management_history,
-    require_empty_lock_markers,
+    require_captured_package_lock_marker,
 )
 from ._legacy_runtime import (
     LegacyPluginLifecycleLayout,
@@ -46,7 +46,6 @@ from ._legacy_runtime import (
     require_legacy_snapshot_members,
 )
 
-_PACKAGE_LOCK_MARKER = "package-lock.json.lock"
 _LayoutT = TypeVar("_LayoutT", bound=LegacyPluginLifecycleLayout)
 
 
@@ -114,13 +113,9 @@ class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
             has_binding=True,
         )
         read = partial(owner.read_regular_member, receipt)
-        if _PACKAGE_LOCK_MARKER in lock_members:
-            require_empty_lock_markers(
-                read,
-                (("lock_history", _PACKAGE_LOCK_MARKER),),
-                error_type=ValueError,
-                message="Legacy Package lock changed",
-            )
+        require_captured_package_lock_marker(
+            read, lock_members, error_type=ValueError, message="Legacy Package lock changed"
+        )
         source_raw = read(
             domain="source_configuration", member_name=self.source_projection.projection_name
         )

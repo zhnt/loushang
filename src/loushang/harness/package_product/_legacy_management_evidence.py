@@ -65,9 +65,10 @@ _SERVICE_RETIRED_RUNTIME_INSTANCE_MEMBERS = (
     *_RUNTIME_LOCK_MARKERS,
     *_SERVICE_RETIRED_INSTANCE_MEMBERS,
 )
+_PACKAGE_LOCK_MARKER = "package-lock.json.lock"
 _LOCK_HISTORY_MEMBERS = {
     ("package-lock.json",),
-    ("package-lock.json", "package-lock.json.lock"),
+    ("package-lock.json", _PACKAGE_LOCK_MARKER),
 }
 SERVICE_LOCK_MARKERS = (
     ("desired_state", "desired-state.jsonl.lock"),
@@ -185,6 +186,17 @@ def require_service_lock_markers(
     require_empty_lock_markers(
         read_member, markers, error_type=error_type, message=message
     )
+
+
+def require_captured_package_lock_marker(
+    read_member: Callable[..., bytes | None], lock_members: tuple[str, ...],
+    *, error_type: type[ValueError], message: str,
+) -> None:
+    if _PACKAGE_LOCK_MARKER in lock_members:
+        require_empty_lock_markers(
+            read_member, (("lock_history", _PACKAGE_LOCK_MARKER),),
+            error_type=error_type, message=message,
+        )
 
 
 @dataclass(frozen=True, slots=True)
