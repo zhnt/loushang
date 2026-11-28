@@ -69,10 +69,16 @@ from loushang.harness.transcript._resume_records import (
     _ResumeCompositionFacts,
     canonical_binding_bytes,
 )
+from loushang.harness.transcript.kinds import (
+    MODEL_SELECTION_KIND,
+    THINKING_SELECTION_KIND,
+)
+from loushang.harness.transcript.product_session import ProductTranscriptSession
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
 from ._cleanup import get_session_construction_cleanup
 from .agent_product import AgentProductSession
+from .composition_evidence import CompositionStartupEvidence, _CompositionChoice
 
 IntentT = TypeVar("IntentT", bound=_ResumeIntentRead)
 IntentCo = TypeVar("IntentCo", bound=_ResumeIntentRead, covariant=True)
@@ -566,6 +572,7 @@ class _ResumeTranscript(Protocol[IntentCo]):
     @property
     def resume_runtime_publication_pending(self) -> bool: ...
     def require_no_unsettled_resume_activation(self) -> None: ...
+    def mark_composition_startup_prepared(self) -> None: ...
     async def prepare_resume_activation_guard(self) -> None: ...
     def _require_resume_runtime_preparation(self, attempt_id: str) -> IntentCo: ...
     def _require_resume_staged_input(
@@ -599,6 +606,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     _resume_label: ClassVar[str]
     _resume_recovery_error: ClassVar[type[RuntimeError]]
     _resume_candidate_fingerprint_domain: ClassVar[str]
+    _session_startup_evidence: ClassVar[CompositionStartupEvidence]
 
     @property
     def execution_available(self) -> bool:
@@ -634,11 +642,12 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         await super().prepare_model_call_runtime()
         self._activate_prepared_runtime_tools()
         self._require_session_owner_generation_evidence()
-        await self._record_ordinary_runtime_startup()
+        await self._record_session_startup()
         self._mark_runtime_preflight_complete()
 
-    def _init_resume_runtime_state(self) -> None:
+    def _init_resume_runtime_state(self, transcript: ProductTranscriptSession) -> None:
         # Called at the Product's original construction point, before graph IO.
+        self._composition_startup_lock = asyncio.Lock()
         self._resume_runtime_preparation_lock = asyncio.Lock()
         self._resume_graph_attempt_id: str | None = None
         self._resume_candidate: _ResumeRuntimeCandidate[IntentT] | None = None
@@ -647,6 +656,11 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         self._resume_input_commit_claimed = False
         self._resume_input_preflight_claimed = False
         self._resume_preflight_input_digest: str | None = None
+        # Model settings can be saved before the first input prepares the Session.
+        self._composition_had_entries_at_construction = any(
+            entry.kind not in {MODEL_SELECTION_KIND, THINKING_SELECTION_KIND}
+            for entry in transcript.get_entries()
+        )
 
     @property
     def _resume_transcript(self) -> _ResumeTranscript[IntentT]:
@@ -662,8 +676,42 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     def _claim_runtime_owners(self) -> None:
         raise NotImplementedError
 
-    async def _record_ordinary_runtime_startup(self) -> None:
+    def _session_startup_plan(self) -> _CompositionChoice | None:
         raise NotImplementedError
+
+    def _has_session_startup_worker(self) -> bool:
+        raise NotImplementedError
+
+    async def _preflight_worker_preparation(self, catalog_snapshot: object | None) -> None:
+        if not self._has_session_startup_worker():
+            return
+        attempt_id = self._resume_graph_attempt_id
+        if attempt_id is not None:
+            self._resume_transcript._require_resume_runtime_preparation(attempt_id)
+            self._require_current_runtime_selection()
+            self._build_resume_composition_receipt(prepared_catalog_snapshot=catalog_snapshot)
+            return
+        await self._record_session_startup(
+            existing_only=True, prepared_catalog_snapshot=catalog_snapshot
+        )
+
+    async def _record_session_startup(
+        self, *, existing_only: bool = False, prepared_catalog_snapshot: object | None = None,
+    ) -> None:
+        async with self._composition_startup_lock:
+            plan = self._session_startup_plan()
+            if plan is None or not self.session_manager.persist:
+                return
+            await self._session_startup_evidence.publish(
+                self.session_manager,
+                set_id=plan.set_id,
+                existing_only=existing_only,
+                had_entries_at_construction=lambda: self._composition_had_entries_at_construction,
+                build_current_receipt=lambda: self._build_resume_composition_receipt(
+                    prepared_catalog_snapshot=prepared_catalog_snapshot
+                ),
+                mark_prepared=self._resume_transcript.mark_composition_startup_prepared,
+            )
 
     def _require_resume_worker_effect_settlement(self, attempt: IntentT) -> None:
         raise NotImplementedError
@@ -674,7 +722,9 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     def _mark_runtime_preflight_complete(self) -> None:
         raise NotImplementedError
 
-    def _build_resume_composition_receipt(self) -> dict[str, object]:
+    def _build_resume_composition_receipt(
+        self, *, prepared_catalog_snapshot: object | None = None,
+    ) -> dict[str, object]:
         raise NotImplementedError
 
     async def _prepare_resume_runtime_graph(

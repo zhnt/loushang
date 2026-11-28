@@ -3038,6 +3038,14 @@ Linux 的 Embedded Resume 定向回归 151 项通过，覆盖原始 Root、拒�
 
 同批评估了将 Hosted 历史候选与 Resume 读视图转交给 AppHost 的方案。原型减少 Coding 32 行，系统增加 55 行，并改变了兼容探针检查的方法身份。撤回原型后抽查的 5 项探针仍在父版本上复现差异，其中包括来源标识和历史转交。Hosted 原型收益未计入。
 
+### Session 启动回执与 Worker 预检
+
+既有 Harness Resume Session owner 管理普通启动写回执和 Worker 启动前验证共用的锁，并在创建 Session 时判断除模型与思考级别记录之外是否已有历史。普通启动沿原 Writer 校验并发布一次，Worker 预检用同一回执合同且只读。恢复期间先复核激活尝试和已选运行时，再读取候选 Catalog 回执证据。Coding 保留已选 Product 计划与 Worker 绑定、回执的产品内容和既有 wire 格式。职责复核采用本地架构方法 `0f9bd3f`。
+
+相对 `9ca707b7b`，Coding 减少 40 行至 61,356，全部来自 Session，该组件现有 2,580 行。Package 为 16,556 行。Harness 增加 50 行至 415,827，用于统一启动入口并接收产品事实。Hosting 为 14,577 行，其他生产 Python 为 165,134 行，系统生产 Python 增加 10 行至 656,894。测试源码行数持平。距 Coding 和 Package 的上限分别还有 41,356 与 14,556 行。
+
+Linux 上 75 项定向回归通过，覆盖首次发布、并发单份回执、历史快照及 Resume 发布拒绝。最终源码复验通过 4 项，其中包括 Worker 准入拒绝。另通过 3 项架构边界检查与 5 个内存预检场景。原生已安装 Worker 测试按宿主运行时筛选器排除，未在原生 Windows 或 macOS 验证。Ruff、定向 mypy 和文档检查通过。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
@@ -179,10 +178,6 @@ from loushang.harness.transcript import (
     BranchSummaryOutput,
     CompactionPreparation,
     CompactionResult,
-)
-from loushang.harness.transcript.kinds import (
-    MODEL_SELECTION_KIND,
-    THINKING_SELECTION_KIND,
 )
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
@@ -576,13 +571,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         )
         self._product_session_selection = product_selection
         self._coding_composition_plan = coding_composition_plan
-        self._coding_composition_record_lock = asyncio.Lock()
-        self._init_resume_runtime_state()
-        # A model can be saved before the session has prepared its first input.
-        self._coding_composition_had_entries_at_construction = any(
-            entry.kind not in {MODEL_SELECTION_KIND, THINKING_SELECTION_KIND}
-            for entry in session_manager.get_entries()
-        )
+        self._init_resume_runtime_state(session_manager)
         owner_publication_hooks = self._create_coding_owner_publication_bindings()
         self._coding_lsp_plugin_capture: CapabilityFacetSet | None = None
         self.delegated_execution_profile = delegated_execution_profile
@@ -1019,8 +1008,22 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     def _resume_transcript(self) -> SessionManager:
         return self._coding_session_manager
 
-    def _build_resume_composition_receipt(self) -> dict[str, object]:
-        return self._build_current_coding_composition_receipt()
+    _session_startup_evidence = _COMPOSITION_STARTUP
+
+    def _session_startup_plan(self) -> CodingCompositionSetPlan | None:
+        return self._coding_composition_plan
+
+    def _has_session_startup_worker(self) -> bool:
+        return self._coding_product_worker_ordinary_binding is not None
+
+    def _build_resume_composition_receipt(
+        self, *, prepared_catalog_snapshot: object | None = None,
+    ) -> dict[str, object]:
+        if prepared_catalog_snapshot is None:
+            return self._build_current_coding_composition_receipt()
+        return self._build_current_coding_composition_receipt(
+            prepared_catalog_snapshot=prepared_catalog_snapshot
+        )
 
     def _activate_prepared_runtime_tools(self) -> None:
         worker_tool_lease = self._coding_worker_turn_tool_lease
@@ -1042,29 +1045,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         _require_coding_worker_resume_settlement(
             attempt, None if binding is None else binding.resume_settlement,
         )
-
-    async def _preflight_worker_preparation(
-        self, catalog_snapshot: object | None
-    ) -> None:
-        if self._coding_product_worker_ordinary_binding is None:
-            return
-        attempt_id = self._resume_graph_attempt_id
-        if attempt_id is not None:
-            self._coding_session_manager._require_resume_runtime_preparation(attempt_id)
-            self._require_current_runtime_selection()
-            self._build_current_coding_composition_receipt(
-                prepared_catalog_snapshot=catalog_snapshot
-            )
-            return
-        async with self._coding_composition_record_lock:
-            await self._record_coding_composition_startup_locked(
-                existing_only=True,
-                prepared_catalog_snapshot=catalog_snapshot,
-            )
-
-    async def _record_ordinary_runtime_startup(self) -> None:
-        async with self._coding_composition_record_lock:
-            await self._record_coding_composition_startup_locked()
 
     def _build_current_coding_composition_receipt(
         self,
@@ -1091,26 +1071,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             **composition_identity_fields(plan.set_id, plan.fingerprint),
             **evidence,
         }
-
-    async def _record_coding_composition_startup_locked(
-        self,
-        *,
-        existing_only: bool = False,
-        prepared_catalog_snapshot: object | None = None,
-    ) -> None:
-        plan = self._coding_composition_plan
-        if plan is None or not self.session_manager.persist:
-            return
-        await _COMPOSITION_STARTUP.publish(
-            self.session_manager,
-            set_id=plan.set_id,
-            existing_only=existing_only,
-            had_entries_at_construction=lambda: self._coding_composition_had_entries_at_construction,
-            build_current_receipt=lambda: self._build_current_coding_composition_receipt(
-                prepared_catalog_snapshot=prepared_catalog_snapshot
-            ),
-            mark_prepared=self._coding_session_manager.mark_composition_startup_prepared,
-        )
 
     def _get_builtin_session_info(self) -> dict[str, object]:
         info = super()._get_builtin_session_info()
