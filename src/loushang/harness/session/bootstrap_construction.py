@@ -84,6 +84,7 @@ from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.runtime import ResolvedRuntimeProfile
 from loushang.harness.runtime.registration import RegistrationLease
+from loushang.harness.sandbox.authorization import select_session_workspace_profiles
 from loushang.harness.session._cleanup import (
     CleanupStep,
     ExplicitTemporaryDirectory,
@@ -122,6 +123,7 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.tools.workspace.selection import registered_tool_names
+from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.operations import LOCAL_TOOL_OPERATIONS
 
 if TYPE_CHECKING:
@@ -130,6 +132,8 @@ if TYPE_CHECKING:
     from loushang.harness.capabilities.provider_binding import (
         CapabilityBundleProviderBinding,
     )
+    from loushang.harness.multiagent import DelegatedExecutionProfile
+    from loushang.harness.permissions import PermissionProfileSnapshot
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.resource_catalog.product_inputs import (
         InitialResourceCatalogProductAdapter,
@@ -1013,12 +1017,37 @@ def require_catalog_receipt(
 _RuntimeT = TypeVar("_RuntimeT", bound="ProcessLauncherBinder")
 
 
+class _AttachedWorkspaceExecutionRoots(Protocol):
+    @property
+    def roots(self) -> tuple[Path, ...]: ...
+
+    @property
+    def private_roots(self) -> tuple[Path, ...]: ...
+
+    @property
+    def current_roots(self) -> Callable[[], tuple[Path, ...]]: ...
+
+
 def bind_workspace_execution(
+    services: BootstrapServices,
+    get_cwd: Callable[[], str],
     *,
-    ceiling: EffectiveExecutionProfile,
-    requested_profiles: Iterable[object],
-    authority_factory: Callable[[EffectiveExecutionProfile], WorkspaceExecutionSelection],
-    bind_runtime: Callable[[WorkspaceExecutionSelection], _RuntimeT],
+    session_id: str,
+    writable_workspace: bool,
+    allow_host_access: bool,
+    hosted_workspace: _AttachedWorkspaceExecutionRoots | None,
+    delegated_execution_profile: DelegatedExecutionProfile | None,
+    authority_factory: Callable[
+        [
+            Path,
+            EffectiveExecutionProfile,
+            EffectiveExecutionProfile,
+            Callable[[], PermissionProfileSnapshot],
+            Callable[[], tuple[Path, ...]] | None,
+        ],
+        WorkspaceExecutionSelection,
+    ],
+    bind_runtime: Callable[..., _RuntimeT],
     operations_factory: Callable[
         [Path, ToolOperations, EffectiveExecutionProfile, ExecutionProfileProvider],
         ToolOperations,
@@ -1031,10 +1060,26 @@ def bind_workspace_execution(
     fingerprint_namespace: str,
     product_label: str,
 ) -> tuple[_RuntimeT, CapabilityBundleProviderBinding]:
-    """Use the same admitted execution ceiling for Sandbox, processes and files."""
+    """Select and bind one live workspace authority for sandbox, processes and files."""
     from loushang.harness.tools.process_hosting import ProcessExecutionScope
 
-    for profile in requested_profiles:
+    base_exec_service = services.exec_service or ExecService()
+    workspace_root = Path(get_cwd()).resolve()
+    settings = services.settings_manager.get_sandbox_settings()
+    workspace_profile, ceiling, settings = select_session_workspace_profiles(
+        workspace_root,
+        settings,
+        writable=writable_workspace,
+        allow_host_access=allow_host_access,
+        attached_roots=hosted_workspace.roots if hosted_workspace is not None else None,
+        private_roots=hosted_workspace.private_roots if hosted_workspace is not None else (),
+    )
+    for profile in (
+        getattr(base_exec_service, "execution_profile", None),
+        delegated_execution_profile.execution_profile_ceiling
+        if delegated_execution_profile is not None
+        else None,
+    ):
         if profile is None:
             continue
         if not isinstance(profile, EffectiveExecutionProfile):
@@ -1042,8 +1087,23 @@ def bind_workspace_execution(
                 f"{product_label} workspace execution ceiling must be an EffectiveExecutionProfile"
             )
         ceiling = constrain_execution_profile(ceiling, profile)
-    authority = authority_factory(ceiling)
-    runtime = bind_runtime(authority)
+    authority = authority_factory(
+        workspace_root,
+        workspace_profile,
+        ceiling,
+        services.settings_manager.get_permission_profile_snapshot,
+        hosted_workspace.current_roots if hosted_workspace is not None else None,
+    )
+    runtime = bind_runtime(
+        workspace_root=get_cwd(),
+        writable_workspace=writable_workspace,
+        settings=settings,
+        base_exec_service=base_exec_service,
+        diagnostics_service=services.diagnostics_service,
+        session_id=session_id,
+        execution_profile=authority.ceiling,
+        execution_profile_provider=authority,
+    )
     if (
         not isinstance(authority, WorkspaceExecutionSelection)
         or ceiling is not authority.ceiling

@@ -2288,6 +2288,14 @@ POSIX V2 的五条语义流、历史切换、准备、删除和无效果证明�
 
 最终代码在 Linux 通过 1,170 项 Worker 历史、发布、重放与原始 wire 和 pickle 探针，另有 8 项旧工作区启动及回退用例通过。Ruff、定向 mypy、包依赖和文档检查通过。Windows 测试覆盖记录和受控输入，原生 Windows、macOS 和宿主运行时路线待验证。
 
+### Session 工作区执行绑定
+
+普通、Hosted 和委派 Session 从同一个 Harness Session 入口读取 Sandbox 设置、选择工作区范围并收紧执行上限。该入口继续使用现有 Sandbox、授权和 Workspace Provider，统一为文件、命令和进程绑定同一份实时权限。Coding 通过既有类型和函数声明主机范围准入、批准、策略和 Provider 身份，原私有 workspace_bootstrap 模块的编排退出。Hosted 根目录的实时读取与委派上限仍在原顺序生效。
+
+相对 `2d06bad97`，Coding 减少 86 行至 63,382，Package 持平于 16,750。Harness 增加 60 行至 414,168，Hosting 和其他生产 Python 分别为 14,577 与 164,146，系统净减 26 行至 656,273。测试净减 1 行，故障注入改接实际构造入口。工作区执行职责复核采用本地架构方法 `0f9bd3f`。距离 Coding 和 Package 的行数目标分别还有 43,382 与 14,750 行。
+
+Linux 上普通启动、权限降级、委派、Sandbox 和唯一 Workspace Provider 的 93 项检查通过，Hosted 及 AppHost 工作区的 11 项回归通过。32 组父提交对照覆盖本地、委派和有根或无根的 Hosted workspace，确认上限、Provider 身份、调用顺序及失败结果一致。Ruff、定向 mypy、包依赖及文档检查通过。原生 Windows、macOS 和宿主运行时路线待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

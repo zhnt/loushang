@@ -83,7 +83,10 @@ from loushang.coding.composition.sets import (
     infer_coding_composition_set,
     resolve_coding_composition_set,
 )
-from loushang.coding.composition.workspace_bootstrap import bind_session_workspace
+from loushang.coding.control.sandbox import (
+    CodingExecutionAuthority,
+    bind_coding_sandbox_runtime,
+)
 from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.coding.diagnostics.profile import coding_runtime_identity
 from loushang.coding.lsp._deferred_generation import CodingDeferredLspGeneration
@@ -152,6 +155,7 @@ from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 from loushang.coding.runtime import AgentSessionRuntime
 from loushang.coding.session import AgentSession
 from loushang.coding.session.manager import SessionManager
+from loushang.coding.workspace.operations import CodingWorkspaceOperations
 from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.approval import (
     InteractiveApprovalResolver,
@@ -237,6 +241,7 @@ from loushang.harness.session._resume_continuation import (
 )
 from loushang.harness.session.bootstrap_construction import (
     AgentProductSessionCompletion,
+    bind_workspace_execution,
     populate_startup_tool_registry,
     require_catalog_receipt,
 )
@@ -1180,16 +1185,24 @@ def _create_agent_session(
             prepare_adapter=initial_catalog.build_refresh_adapter,
         )
 
-        sandbox_runtime, workspace_binding = bind_session_workspace(
+        sandbox_runtime, workspace_binding = bind_workspace_execution(
             services,
             session_manager.get_cwd,
             session_id=session_id,
             writable_workspace=sandbox_workspace_writable,
+            allow_host_access=True,
             hosted_workspace=session_manager._hosted_workspace,
             delegated_execution_profile=delegated_execution_profile,
-            tool_policy_evaluator=tool_policy_evaluator,
+            authority_factory=CodingExecutionAuthority,
+            bind_runtime=bind_coding_sandbox_runtime,
+            operations_factory=CodingWorkspaceOperations,
+            policy_evaluator=tool_policy_evaluator,
             approval_resolver=approval_resolver,
             audit_sink=initial_catalog.emit_workspace_audit,
+            provider_id="coding.workspace.standard",
+            source_id=CODING_PRODUCT_ID,
+            fingerprint_namespace="coding.workspace.standard.v1",
+            product_label="Coding",
         )
 
         capability_tool_modes = (
