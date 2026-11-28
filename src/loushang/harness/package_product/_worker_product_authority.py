@@ -1200,6 +1200,7 @@ class _PosixWorkerProductReceiptAuthority(
     _product: PosixLocalWheelProductSessionOwner
     _native_closure_reader: ProductNativeClosureReadPort
     _native_reader_type: type[ProductNativeLaunchReadPort[MaterialT]]
+    _open_installed_native_reader: Callable[[PosixLocalWheelProductSessionOwner], ProductNativeLaunchReadPort[MaterialT]]
     _native_error: ClassVar[type[Exception]]
     _native_profile_id: ClassVar[str]
 
@@ -1253,6 +1254,28 @@ class _PosixWorkerProductReceiptAuthority(
     @staticmethod
     def _receipt_opt_in_journal_type() -> Callable[..., CurrentOptIn]:
         raise NotImplementedError
+
+    @classmethod
+    def _open_product_selected(
+        cls,
+        *,
+        product_owner: PosixLocalWheelProductSessionOwner,
+        runtime: PackageProductRuntimeBindingV1,
+        plugin_id: str,
+        transcript_directory: AgentTranscriptDirectoryRuntime,
+        session_manager: _AttachedTranscriptReadPort,
+        active_session: bool = False,
+    ) -> Self:
+        """Bind a selected Session using only the original Product's installed reader."""
+        return cls._open_selected(
+            product_owner=product_owner,
+            runtime=runtime,
+            plugin_id=plugin_id,
+            native_closure_reader=cls._open_installed_native_reader(product_owner),
+            transcript_directory=transcript_directory,
+            session_manager=session_manager,
+            active_session=active_session,
+        )
 
     @classmethod
     def _open_selected(
@@ -1326,6 +1349,13 @@ class _PosixWorkerProductReceiptAuthority(
             product.state_root / WORKER_RECEIPT_JOURNAL_NAME,
             access=PosixProductWorkerHistoryAccess(product),
         )
+
+    @classmethod
+    def _read_receipt_records(
+        cls, product: PosixLocalWheelProductSessionOwner, *, retained_only: bool = False
+    ) -> tuple[R, ...]:
+        """Read complete V1 history or explicitly retained V2 receipts."""
+        return cls._history_for_product(product).read_records(retained_only=retained_only)
 
     @classmethod
     def _read_retained_receipt(

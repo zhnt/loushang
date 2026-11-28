@@ -27,12 +27,8 @@ from loushang.harness.package_product._worker_product_authority import (
     _ProductWorkerReceiptAuthority,
     _WorkerPayloadCustody,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
-)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeActivationError,
-    PackageProductRuntimeBindingV1,
 )
 from loushang.harness.package_product.product_worker_candidate import (
     ProductWorkerSelectedPayloadFacts,
@@ -40,7 +36,6 @@ from loushang.harness.package_product.product_worker_candidate import (
 from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
-from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntime
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._receipt_store import (
@@ -152,6 +147,7 @@ class CodingWorkerProductReceiptOwner(
     """Issue/recheck through the original storage and Core authority."""
 
     _native_reader_type = CodingProductInstalledWorkerReleaseReader
+    _open_installed_native_reader = staticmethod(open_coding_product_installed_worker_release_reader)
     _native_error = CodingWorkerNativeClosureReadError
 
     _receipt_factory_label = "Coding Worker"
@@ -183,16 +179,7 @@ class CodingWorkerProductReceiptOwner(
 read_coding_product_worker_receipt_record = CodingWorkerProductReceiptOwner._read_retained_receipt
 
 
-def read_coding_product_worker_receipt_records(
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    retained_only: bool = False,
-) -> tuple[CodingWorkerReceiptRecordV1, ...]:
-    """Read complete V1 history or explicitly retained V2 receipts."""
-
-    return CodingWorkerProductReceiptOwner._history_for_product(product).read_records(
-        retained_only=retained_only
-    )
+read_coding_product_worker_receipt_records = CodingWorkerProductReceiptOwner._read_receipt_records
 
 
 _parse_receipt_segment = partial(
@@ -205,31 +192,9 @@ open_coding_selected_worker_receipt_owner = (
 )
 
 
-def open_coding_product_selected_worker_receipt_owner(
-    *,
-    product_owner: PosixLocalWheelProductSessionOwner,
-    runtime: PackageProductRuntimeBindingV1,
-    plugin_id: str,
-    transcript_directory: AgentTranscriptDirectoryRuntime,
-    session_manager: SessionManager,
-    active_session: bool = False,
-) -> CodingWorkerProductReceiptOwner:
-    """Open native closure from Product custody for one selected Session.
-
-    This path accepts no caller-provided launcher digest, profile digest,
-    release directory, or native-closure reader.
-    """
-
-    native_reader = open_coding_product_installed_worker_release_reader(product_owner)
-    return open_coding_selected_worker_receipt_owner(
-        product_owner=product_owner,
-        runtime=runtime,
-        plugin_id=plugin_id,
-        native_closure_reader=native_reader,
-        transcript_directory=transcript_directory,
-        session_manager=session_manager,
-        active_session=active_session,
-    )
+open_coding_product_selected_worker_receipt_owner = (
+    CodingWorkerProductReceiptOwner._open_product_selected
+)
 
 
 __all__ = [
