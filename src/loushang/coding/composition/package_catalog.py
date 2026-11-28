@@ -130,33 +130,22 @@ class InitialCatalogHandoff(
         builtin = None
 
         def prepare_capabilities(
-            base: CodingBaseProductCompilation | None, enabled: list[str]
+            base: CodingBaseProductCompilation | None,
+            state_root: Path,
+            configurations: Mapping[str, CodingCapabilityPluginConfig],
+            external_ids: tuple[str, ...],
         ) -> tuple[CodingBaseProductCompilation | None, CodingCapabilityPluginCompositionPreparation]:
             nonlocal builtin
-            state_root, configurations = prepare_capability_inputs(enabled)
-            try:
-                prepared = _prepare_fenced_capabilities(
-                    runtime,
-                    base_compilation=base,
-                    session_id=self.session_id,
-                    configurations=configurations,
-                    external_data_plugin_ids=(
-                        runtime.selected_external_data_plugin_ids() if base is not None else ()
-                    ),
-                    state_root=state_root,
-                    clock=self.clock,
-                    resume_parents=resume_parents,
-                )
-            except BaseException as error:
-                if base is None:
-                    self.cleanup_roots_sequentially()
-                else:
-                    self.cleanup_roots_with_notes(
-                        error,
-                        state_label="Coding Product Capability state cleanup",
-                        private_label="Coding Product Arch private-state cleanup",
-                    )
-                raise
+            prepared = _prepare_fenced_capabilities(
+                runtime,
+                base_compilation=base,
+                session_id=self.session_id,
+                configurations=configurations,
+                external_data_plugin_ids=external_ids,
+                state_root=state_root,
+                clock=self.clock,
+                resume_parents=resume_parents,
+            )
             if isinstance(prepared, CodingCapabilityPluginCompositionPreparation):
                 return None, prepared
             builtin = prepared
@@ -175,7 +164,9 @@ class InitialCatalogHandoff(
                 compile_coding_selected_data_resources,
                 composition_set=composition_set, session_id=self.session_id,
             ),
+            prepare_capability_inputs=prepare_capability_inputs,
             prepare_capabilities=prepare_capabilities,
+            private_cleanup_label="Coding Product Arch private-state cleanup",
             build_adapter=partial(
                 self._build_fenced_catalog_adapter,
                 enabled_data_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,

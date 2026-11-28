@@ -1342,21 +1342,6 @@ class PreparationRootCustody(Generic[_PreparationT]):
         if self.private_root is not None:
             self.private_root.cleanup()
 
-    def cleanup_roots_with_notes(
-        self, error: BaseException, *, state_label: str, private_label: str
-    ) -> None:
-        run_cleanup_steps(
-            error,
-            tuple(
-                (name, cleanup)
-                for name, cleanup in (
-                    (state_label, self.state_cleanup),
-                    (private_label, self.private_cleanup),
-                )
-                if cleanup is not None
-            ),
-        )
-
 
 _StartupSessionT = TypeVar("_StartupSessionT", bound="AgentProductSession")
 _CatalogBaseT = TypeVar("_CatalogBaseT", bound=ProductBaseSelectionEvidence)
@@ -1432,9 +1417,12 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
             [_CatalogBaseT | None, tuple[PackageProductSelectedPluginManifestV1, ...], int],
             tuple[_CatalogBaseT | None, _CatalogDataT | None],
         ],
+        prepare_capability_inputs: Callable[[list[str]], tuple[Path, _ConfigurationT]],
         prepare_capabilities: Callable[
-            [_CatalogBaseT | None, list[str]], tuple[_CatalogBaseT | None, _PreparationT]
+            [_CatalogBaseT | None, Path, _ConfigurationT, tuple[str, ...]],
+            tuple[_CatalogBaseT | None, _PreparationT],
         ],
+        private_cleanup_label: str,
         build_adapter: Callable[
             [ResourceCatalogInputReceipt, _CatalogBaseT | None, _CatalogDataT | None, int | None],
             InitialResourceCatalogProductAdapter,
@@ -1464,7 +1452,27 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
             runtime, capability_requests, self.admission_failure
         )
         if enabled:
-            base, self.preparation = prepare_capabilities(base, enabled)
+            state_root, configuration = prepare_capability_inputs(enabled)
+            try:
+                external_ids = (
+                    runtime.selected_external_data_plugin_ids() if base is not None else ()
+                )
+                base, self.preparation = prepare_capabilities(
+                    base, state_root, configuration, external_ids,
+                )
+            except BaseException as error:
+                if base is None:
+                    self.cleanup_roots_sequentially()
+                else:
+                    state_label = f"{self.product_label} Product Capability state cleanup"
+                    steps = (
+                        (state_label, self.state_cleanup),
+                        (private_cleanup_label, self.private_cleanup),
+                    )
+                    run_cleanup_steps(
+                        error, ((label, step) for label, step in steps if step is not None)
+                    )
+                raise
             self.attach_cleanup(self.preparation)
         elif require_capabilities:
             raise self.admission_failure(("resume_plugin_participation_changed",))

@@ -118,7 +118,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [_hosted_method_work.py](../../../../src/loushang/coding/hosted/_method_work.py) | C02 | 203 | B | C02 托管与受管运行接入 | 62e18f9b05e8 | 124 | fdf7fe211fef |
 | [_hosted_repository_config.py](../../../../src/loushang/coding/hosted/_repository_config.py) | C02 | 114 | B | C02 托管与受管运行接入 | 72cc176f4c99 | 114 | 72cc176f4c99 |
 | [_hosted_repository_work.py](../../../../src/loushang/coding/hosted/_repository_work.py) | C02 | 218 | B | C02 托管与受管运行接入 | 7f15566e9445 | 218 | 7f15566e9445 |
-| [_hosted_work_observation.py](../../../../src/loushang/coding/hosted/_work_observation.py) | C02 | 53 | B | C02 托管与受管运行接入 | 1f704eb3af9e | 53 | 1f704eb3af9e |
+| [_hosted_work_observation.py](../../../../src/loushang/apphost/integrations/_session_projection.py) | C02 | 53 | B | C02 托管与受管运行接入 | 1f704eb3af9e | 53 | 1f704eb3af9e |
 | [_invocation_product_profile.py](../../../../src/loushang/coding/composition/invocation_profile.py) | C06 | 108 | K | C06 其余根目录入口与策略 | 9673507c092c | 108 | 9673507c092c |
 | [_plugin_lifecycle.py](../../../../src/loushang/coding/plugin_manager/lifecycle.py) | C01 | 2,176 | M | A207公开default完整事务归原PM；保profile/名义生命周期/原字段 | 051d5f64dab3 | 1,035 | 444ebb21a3e4 |
 | [_plugin_owner_generations.py](../../../../src/loushang/coding/plugin_manager/owner_generations.py) | C01 | 548 | M | C01 启动、Plugin 与资源装配 | e7fe9e4474dc | 301 | cca9ccac7744 |
