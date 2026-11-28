@@ -180,11 +180,16 @@ def _record_drafts(
     )
 
 
-def _register_workspace_tool(
-    registry: WorkspaceToolRegistry,
-    tool: ToolDefinition,
-) -> None:
-    registry.register_tool(tool)
+def populate_startup_tool_registry(
+    tools: Sequence[ToolDefinition],
+    registry_factory: Callable[[], RegistryT],
+    register_tool: Callable[[RegistryT, ToolDefinition], object],
+) -> RegistryT:
+    """Register the supplied Tools in order on a fresh startup registry."""
+    registry = registry_factory()
+    for tool in tools:
+        register_tool(registry, tool)
+    return registry
 
 
 @dataclass(frozen=True)
@@ -292,7 +297,7 @@ class AgentSessionConstructionRuntime(
             None,
         ],
         registry_factory: Callable[[], RegistryT],
-        register_tool: Callable[[RegistryT, ToolDefinition], None],
+        register_tool: Callable[[RegistryT, ToolDefinition], object],
         session_factory: Callable[
             [
                 AgentT,
@@ -310,10 +315,9 @@ class AgentSessionConstructionRuntime(
         if request.no_tools_mode == "all":
             allowed_tool_names = frozenset()
         if resolved_registry is None and request.tools:
-            new_registry = registry_factory()
-            for tool in request.tools:
-                register_tool(new_registry, tool)
-            resolved_registry = new_registry
+            resolved_registry = populate_startup_tool_registry(
+                request.tools, registry_factory, register_tool,
+            )
 
         resource_bundle, resolved_registry, extension_diagnostics = (
             register_extension_tools(request.resource_bundle, resolved_registry)
@@ -528,7 +532,7 @@ class AgentProductConstructionRuntime(Generic[AgentT, SessionT, StandardExtensio
                     session_id=request.configuration.session_id,
                 ),
                 registry_factory=WorkspaceToolRegistry,
-                register_tool=_register_workspace_tool,
+                register_tool=WorkspaceToolRegistry.register_tool,
                 session_factory=lambda agent, bundle, registry, active, prompt, mode: (
                     request.session_factory(
                         agent,

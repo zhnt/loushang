@@ -115,7 +115,8 @@ class _CodingResumeHistory:
 
 
 _LIFECYCLE = AgentTranscriptLifecycle(
-    bind_runtime=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle
+    bind_runtime=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle,
+    bind_runtime_owned=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle_owned,
 )
 
 
@@ -380,10 +381,6 @@ def _create_owned_session_factory(
 ]:
     """Create an application-owned factory; never replace the legacy singleton."""
     return _FACTORY._for_layout(
-        lifecycle=AgentTranscriptLifecycle(
-            bind_runtime=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle,
-            bind_runtime_owned=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle_owned,
-        ),
         owned_product_id=CODING_PRODUCT_ID,
         session_file_factory=session_file_factory,
         store_state_root=store_state_root,

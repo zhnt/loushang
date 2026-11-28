@@ -237,6 +237,7 @@ from loushang.harness.session._resume_continuation import (
 )
 from loushang.harness.session.bootstrap_construction import (
     AgentProductSessionCompletion,
+    populate_startup_tool_registry,
     require_catalog_receipt,
 )
 from loushang.harness.session.extension_profiles import (
@@ -823,19 +824,16 @@ def _create_agent_session(
                     host_environment=session_host_environment,
                 ),
             )
-    session_tool_registry = (
-        tool_registry.copy()
-        if (enable_multiagent_tools or capability_plugins_enabled_for_session)
-        and tool_registry is not None
-        else tool_registry
-    )
-    construction_tools = tools
-    if capability_plugins_enabled_for_session and session_tool_registry is None:
-        session_tool_registry = WorkspaceToolRegistry()
-        for definition in tools or ():
-            session_tool_registry.register_tool(definition)
-        if tools is not None:
-            construction_tools = None
+    session_tool_registry, construction_tools = tool_registry, tools
+    if tool_registry is None and capability_plugins_enabled_for_session:
+        session_tool_registry = populate_startup_tool_registry(
+            tools or (), WorkspaceToolRegistry, WorkspaceToolRegistry.register_tool,
+        )
+        construction_tools = None
+    elif tool_registry is not None and (
+        enable_multiagent_tools or capability_plugins_enabled_for_session
+    ):
+        session_tool_registry = tool_registry.copy()
     resolved_package_materializer = (
         None
         if package_product_runtime_factory is not None
