@@ -28,12 +28,11 @@ from loushang.harnesswork.integrations.delegation import (
 
 from ._goal_calculator import put
 from ._goal_execution_context import (
+    _CONTEXT_HISTORY,
     OPERATION_KIND,
     ROLE,
     TOOLS,
     SessionChoice,
-    context_material,
-    detach_message,
     ref_data,
 )
 from ._work_evidence import EVIDENCE_CODEC
@@ -78,7 +77,7 @@ class DelegatedSessions(SessionGoalDelegation):
     _choice_type = SessionChoice
     _view_type = ExecutionContextView
     _ref_data = staticmethod(ref_data)
-    _detach_message = staticmethod(detach_message)
+    _context_history = _CONTEXT_HISTORY
     _payload_key, _operation_kind = KEY, OPERATION_KIND
     _worker_type, _tools, _phase = WORKER, TOOLS, "repair"
     _report_role = ROLE
@@ -175,15 +174,6 @@ class DelegatedSessions(SessionGoalDelegation):
     @property
     def _context_prompt(self):
         return self.profile.system_prompt
-
-    def _context_material(self, choice, plan, watermark):
-        return context_material(
-            session_id=self.owner._session.session_id,
-            source_identity=self.source_identity,
-            choice=choice,
-            plan=plan,
-            watermark=watermark,
-        )
 
     def _freeze(self, basis, operation, spec, turn, choice, history, child):
         return {

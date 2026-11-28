@@ -8,16 +8,82 @@ Products supply value policies and the existing child factory.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import asdict, replace
+import json
+from dataclasses import asdict, dataclass, replace
+from hashlib import sha256
 
+from loushang.ai.json_codec import deserialize_message, serialize_message
+from loushang.ai.tool.transform import MessagePairingError, transform_messages_result
 from loushang.harness.multiagent import HostCaller, MultiAgentError
 from loushang.harness.session.model_selection import model_identity_data
 from loushang.harness.session.multiagent import build_agent_context_plan
 from loushang.harnesswork import WorkCancellationOutcome
 from loushang.harnesswork.goal import GoalError
-from loushang.harnesswork.goal.records import plain
+from loushang.harnesswork.goal.records import canonical, plain
 
 from .session_goal import publish_goal_report
+
+
+def delegated_message_digest(messages):
+    payload = canonical([serialize_message(message) for message in messages])
+    return sha256(payload.encode()).hexdigest()
+
+
+def detach_delegated_message(message):
+    return deserialize_message(json.loads(canonical(serialize_message(message))))
+
+
+@dataclass(frozen=True, slots=True)
+class DelegatedContextHistory:
+    """Build the same strict history proof for admission and cold replay."""
+
+    mapper: str
+    allowed_tools: tuple[str, ...]
+
+    def build(self, *, session, blobs, choice, system_prompt, source_identity, watermark=None):
+        plan, watermark = build_agent_context_plan(
+            session=session,
+            blobs=blobs,
+            choice=choice,
+            watermark=watermark,
+            system_prompt=system_prompt,
+            allowed_tools=self.allowed_tools,
+            error_type=GoalError,
+            detach_message=detach_delegated_message,
+        )
+        return plan, self.material(
+            session_id=session.session_id, source_identity=source_identity,
+            choice=choice, plan=plan, watermark=watermark,
+        )
+
+    def material(self, *, session_id, source_identity, choice, plan, watermark):
+        history = plan.history
+        if (
+            choice.mode == "inherit"
+            and history.effective_tier.mode == "none"
+            and not choice.allow_empty
+        ):
+            raise GoalError("inherited history is empty; fallback was not authorized")
+        try:
+            normalized = transform_messages_result(
+                list(history.messages), pairing_mode="strict"
+            )
+        except MessagePairingError as error:
+            raise GoalError("inherited history needs tool/message repair") from error
+        if normalized.diagnostics or normalized.messages != list(history.messages):
+            raise GoalError("inherited history needs tool/message repair")
+        return {
+            "mapper": self.mapper,
+            "source_session_id": session_id if watermark else None,
+            "source_store_identity": source_identity if watermark else None,
+            "watermark": watermark,
+            "requested_tier": choice.tier.mode,
+            "turns": choice.tier.turns,
+            "effective_tier": history.effective_tier.mode,
+            "allow_empty": choice.allow_empty,
+            "messages_sha256": delegated_message_digest(history.messages),
+            "diagnostics": [diagnostic.code for diagnostic in history.diagnostics],
+        }
 
 
 class SessionGoalDelegation:
@@ -25,8 +91,8 @@ class SessionGoalDelegation:
 
     The Product binds the actual control/runtime and child factory after this
     state initialization. Private policy attributes declare choice/view/Work
-    types, ref and message value codecs, tool/phase/worker vocabulary, operation
-    and report role. _binding, _context_material, _freeze and _report are
+    types, history format, ref codec, tool/phase/worker vocabulary, operation
+    and report role. _binding, _freeze and _report are
     pure value policies. _context_prompt reads the Product
     prompt; _work_type retains its real compatibility class. These hooks do not
     own Task, Transcript, Blob or round operations; those stay in this bridge
@@ -189,17 +255,10 @@ class SessionGoalDelegation:
         await self.runtime.dispose()
 
     def _build_context(self, choice, watermark=None):
-        plan, watermark = build_agent_context_plan(
-            session=self.session,
-            blobs=self.blobs,
-            choice=choice,
-            watermark=watermark,
-            system_prompt=self._context_prompt,
-            allowed_tools=self._tools,
-            error_type=GoalError,
-            detach_message=self._detach_message,
+        return self._context_history.build(
+            session=self.session, blobs=self.blobs, choice=choice, watermark=watermark,
+            system_prompt=self._context_prompt, source_identity=self.source_identity,
         )
-        return plan, self._context_material(choice, plan, watermark)
 
     def _publish_report(self, context, report, session_id):
         publish_goal_report(
