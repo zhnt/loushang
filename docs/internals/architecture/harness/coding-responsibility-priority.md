@@ -3004,6 +3004,14 @@ Linux 定向回归 158 项通过，覆盖 SDK 和 CLI 路由、恢复确认、�
 
 Linux 上 122 项 Composition、Catalog 及旧 Tool 绑定合同回归通过，另有 14 项实际启动和装配回归通过，159 项按定向选择器排除。最终源码复跑旧管理态与 Arch/LSP 装配的两个实际入口，均通过。Ruff、定向 mypy 和文档检查通过。未执行原生 Windows 与 macOS。
 
+### C01 Catalog 从 Store 捕获到资源记录
+
+Harness Resource Catalog 在完成已选 Store、实例和资源路径的原核验后，直接构造带正文摘要的资源记录。Base 编译、外部数据扩展和 Capability 合并共用该入口。Coding 保留原记录类型、字段验证及拒绝代码。32 组父提交对照核对了根路径、技能目录、缺失正文和来源不匹配，返回记录字段、摘要和异常一致。
+
+相对 `2da0f815f`，Coding 减少 6 行至 61,531，全部来自 Composition，现为 7,254 行。Package 为 16,590 行。Harness 增加 10 行至 415,637，Hosting 14,577 行及其他生产 Python 165,134 行持平，系统生产 Python 增加 4 行至 656,879。测试源码持平。距两项上限分别还有 41,531 与 14,590 行。
+
+Linux 上 117 项现有回归通过，覆盖实际 POSIX Store、Catalog 源、产品装配和冻结预览。Ruff、定向 mypy 与文档检查通过。原生 Windows 与 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

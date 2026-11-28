@@ -306,17 +306,11 @@ def _resource_bodies(
     external_selected: tuple[PackageProductSelectedPluginManifestV1, ...] = (),
 ) -> tuple[CodingBaseProductResourceBody, ...]:
     return tuple(
-        CodingBaseProductResourceBody(
-            admission_fingerprint=admission.fingerprint,
-            contribution_id=admission.candidate.contribution_id,
-            logical_path=locator,
-            content_digest=sha256(body).hexdigest(),
-            body=body,
-        )
-        for admission, locator, body in capture_selected_resource_bodies(
+        capture_selected_resource_bodies(
             compilation.resource_admissions,
             ((selected,) if selected is not None else ()) + external_selected,
             reject=_resource_capture_error,
+            record_type=CodingBaseProductResourceBody,
         )
     )
 
