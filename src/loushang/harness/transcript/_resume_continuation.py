@@ -292,9 +292,17 @@ class _ResumeContinuationTranscript(
         tuple[tuple[AgentTranscriptRecord, str], ...] | None
     ) = None
     _activation_guard_binding_record_id: str | None = None
+    _composition_startup_prepared: bool = False
 
     def _require_ordinary_input_policy(self, message: object) -> None:
         """Product policy at the ordinary-only boundary; staged input bypasses it."""
+
+    def _publish_resume_runtime(self, attempt_id: str, record_id: str) -> None:
+        self._require_committed_resume_input(attempt_id, record_id)
+        if not self._resume_runtime_publication_pending or self.leaf_id != record_id:
+            raise self._resume_recovery_error("runtime.publication_target_changed")
+        self._composition_startup_prepared = True
+        self._resume_runtime_publication_pending = False
 
     @classmethod
     def _require_resume_writer_capabilities(

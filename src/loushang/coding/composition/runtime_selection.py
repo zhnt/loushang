@@ -10,7 +10,6 @@ from loushang.harness.package_product._selected_plugin_revisions import (
 )
 from loushang.harness.session.composition_evidence import (
     observe_session_composition_evidence,
-    publish_composition_startup,
 )
 
 if TYPE_CHECKING:
@@ -117,34 +116,4 @@ def observe_composition_selection(
         worker_receipt=worker_binding.activation_receipt
         if worker_binding is not None
         else None,
-    )
-
-
-async def record_composition_startup(
-    session: AgentSession,
-    *,
-    existing_only: bool,
-    prepared_catalog_snapshot: object | None,
-    header_key: str,
-    extension_type: str,
-    label: str,
-) -> None:
-    """Correlate sealed history before appending the first startup receipt."""
-    plan = session._coding_composition_plan
-    if plan is None or not session.session_manager.persist:
-        return
-    await publish_composition_startup(
-        session.session_manager,
-        set_id=plan.set_id,
-        existing_only=existing_only,
-        had_entries_at_construction=lambda: (
-            session._coding_composition_had_entries_at_construction
-        ),
-        build_current_receipt=lambda: session._build_current_coding_composition_receipt(
-            prepared_catalog_snapshot=prepared_catalog_snapshot
-        ),
-        mark_prepared=session._coding_session_manager.mark_composition_startup_prepared,
-        header_key=header_key,
-        extension_type=extension_type,
-        label=label,
     )

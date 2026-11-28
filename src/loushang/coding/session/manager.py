@@ -14,10 +14,8 @@ from loushang.coding.composition.plan import (
     CODING_TRANSCRIPT_RUNTIME,
 )
 from loushang.coding.composition.provenance import (
-    CODING_COMPOSITION_HEADER_KEY,
+    _COMPOSITION_STARTUP,
     composition_header_metadata,
-    historical_composition_provenance,
-    historical_startup_composition_record,
 )
 from loushang.coding.composition.sets import (
     CodingCompositionSetPlan,
@@ -68,10 +66,6 @@ from loushang.harness.runtime import (
     ResolvedRuntimeProfile,
     RuntimeProfileBinding,
     RuntimeProfileSnapshot,
-)
-from loushang.harness.session.composition_evidence import (
-    composition_identity_fields,
-    composition_receipt_matches,
 )
 from loushang.harness.transcript import (
     AgentTranscriptLifecycle,
@@ -218,17 +212,7 @@ class SessionManager(
         return self._hosted_workspace.legacy_plugin_origin if self._hosted_workspace is not None else None
 
     def _require_ordinary_input_policy(self, message: object) -> None:
-        if (
-            self.persist
-            and isinstance(message, UserMessage)
-            and historical_composition_provenance(self.get_header().metadata)
-            is not None
-            and not getattr(self, "_coding_composition_ready", False)
-        ):
-            raise ValueError(
-                "Coding Session composition startup is not prepared; "
-                "prepare the Session before committing input"
-            )
+        _COMPOSITION_STARTUP.require_input_ready(self, message)
 
     @classmethod
     async def _load_resume_writer(
@@ -329,15 +313,6 @@ class SessionManager(
             defer_materialization=defer_materialization,
         )
 
-    def _publish_resume_runtime(self, attempt_id: str, record_id: str) -> None:
-        """Finish the activation owner's synchronous publication after its checks."""
-
-        self._require_committed_resume_input(attempt_id, record_id)
-        if not self._resume_runtime_publication_pending or self.leaf_id != record_id:
-            raise CodingResumeRecoveryRequired("runtime.publication_target_changed")
-        self._coding_composition_ready = True
-        self._resume_runtime_publication_pending = False
-
     async def lookup_resume_input(
         self,
         query: CodingResumeInputLookupQueryV1,
@@ -375,17 +350,7 @@ class SessionManager(
         return self.runtime_profile
 
     def _fork_header_metadata(self) -> Mapping[str, JSONValue] | None:
-        provenance = historical_composition_provenance(self.get_header().metadata)
-        if provenance is None:
-            # A legacy transcript may still be branched as transcript data.
-            # Its fork remains unproven and cannot be opened as a Product
-            # composition until a new Session is created with a sealed choice.
-            return None
-        return {
-            CODING_COMPOSITION_HEADER_KEY: composition_identity_fields(
-                provenance.set_id, provenance.plan_fingerprint
-            )
-        }
+        return _COMPOSITION_STARTUP.fork_header(self.get_header().metadata)
 
     def get_runtime_capability(self, slot: str) -> object | tuple[object, ...]:
         return self._lifecycle_session.product_binding.value(slot)
@@ -395,43 +360,13 @@ class SessionManager(
     ) -> CodingCompositionSetPlan:
         """Seal the canonical creation choice before the first durable record."""
 
-        self._coding_composition_ready = False
-        if self.persist:
-            self.require_no_unsettled_resume_activation()
-        provenance = historical_composition_provenance(self.get_header().metadata)
-        if provenance is not None:
-            if provenance.set_id != plan.set_id:
-                raise ValueError(
-                    "Coding Session is pinned to "
-                    f"{provenance.set_id}; requested {plan.set_id}"
-                )
-            return plan
-        if not self.persist:
-            return plan
-        try:
-            self._transcript.bind_unmaterialized_header_metadata(
-                composition_header_metadata(plan)
-            )
-        except RuntimeError as exc:
-            raise ValueError(
-                "Coding Session has no proven composition choice; create a new Session"
-            ) from exc
-        return plan
+        return _COMPOSITION_STARTUP.bind_choice(
+            self, plan, build_header=composition_header_metadata
+        )
 
     def mark_composition_startup_prepared(self) -> None:
-        if self.persist:
-            self.require_no_unsettled_resume_activation()
-        provenance = historical_composition_provenance(self.get_header().metadata)
-        if provenance is None:
-            raise ValueError("Coding Session has no pinned composition plan")
-        startup = historical_startup_composition_record(self.get_entries())
-        if startup is None:
-            raise ValueError("Coding Session has no startup composition receipt")
-        if not composition_receipt_matches(
-            startup, provenance.set_id, provenance.plan_fingerprint
-        ):
-            raise ValueError("Coding Session startup receipt differs from its header")
-        self._coding_composition_ready = True
+        _COMPOSITION_STARTUP.mark_prepared(self)
+
 
 def _create_owned_session_factory(
     *,

@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Iterable, Mapping
 from copy import deepcopy
+from dataclasses import dataclass
 from hashlib import sha256
 from itertools import chain
 from re import fullmatch
-from typing import TYPE_CHECKING, TypeGuard, cast
+from typing import TYPE_CHECKING, Protocol, TypeGuard, TypeVar, cast
 
+from loushang.ai.types import UserMessage
 from loushang.foundation.json import JSONValue
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.plugin_management.current_preview import (
@@ -32,6 +34,9 @@ if TYPE_CHECKING:
         PluginInstanceRevisionRef,
     )
     from loushang.harness.runtime.registration import OwnerGenerationRetirementReceipt
+    from loushang.harness.transcript._resume_continuation import (
+        _ResumeContinuationTranscript,
+    )
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.worker.product_activation import (
         ProductWorkerActivationReceiptV1,
@@ -494,47 +499,137 @@ def observe_session_composition_evidence(
     return evidence
 
 
-async def publish_composition_startup(
-    transcript: ProductTranscriptSession,
-    *,
-    set_id: str,
-    existing_only: bool,
-    had_entries_at_construction: Callable[[], bool],
-    build_current_receipt: Callable[[], dict[str, object]],
-    mark_prepared: Callable[[], None],
-    header_key: str,
-    extension_type: str,
-    label: str,
-) -> None:
-    """Correlate sealed history under the caller's existing startup lock."""
-    identity = read_composition_header(
-        transcript.get_header().metadata, header_key=header_key, label=label
-    )
-    if identity is None or identity[0] != set_id:
-        raise ValueError(f"{label} composition startup changed its pinned set")
-    set_id, plan_fingerprint = identity
-    existing = read_composition_receipt(
-        transcript.get_entries(), extension_type=extension_type, label=label
-    )
-    if existing is not None:
+class _CompositionChoice(Protocol):
+    @property
+    def set_id(self) -> str: ...
+
+
+_ChoiceT = TypeVar("_ChoiceT", bound=_CompositionChoice)
+
+
+@dataclass(frozen=True, slots=True)
+class CompositionStartupEvidence:
+    """Correlate the pinned header, startup receipt and original Writer's gate."""
+
+    header_key: str
+    extension_type: str
+    label: str
+
+    def read_header(self, metadata: Mapping[str, object]) -> tuple[str, str] | None:
+        return read_composition_header(
+            metadata, header_key=self.header_key, label=self.label
+        )
+
+    def read_receipt(
+        self,
+        entries: Iterable[object],
+        *,
+        require_current: Callable[[str, str], None] | None = None,
+    ) -> dict[str, object] | None:
+        return read_composition_receipt(
+            entries, extension_type=self.extension_type, label=self.label,
+            require_current=require_current,
+        )
+
+    def fork_header(self, metadata: Mapping[str, object]) -> dict[str, JSONValue] | None:
+        identity = self.read_header(metadata)
+        if identity is None:
+            # A legacy fork remains unproven until it has a pinned composition.
+            return None
+        return {self.header_key: composition_identity_fields(*identity)}
+
+    def bind_choice(
+        self,
+        writer: _ResumeContinuationTranscript,
+        plan: _ChoiceT,
+        *,
+        build_header: Callable[[_ChoiceT], dict[str, JSONValue]],
+    ) -> _ChoiceT:
+        writer._composition_startup_prepared = False
+        if writer.persist:
+            writer.require_no_unsettled_resume_activation()
+        identity = self.read_header(writer.get_header().metadata)
+        if identity is not None:
+            if identity[0] != plan.set_id:
+                raise ValueError(
+                    f"{self.label} is pinned to {identity[0]}; requested {plan.set_id}"
+                )
+            return plan
+        if writer.persist:
+            try:
+                writer._transcript.bind_unmaterialized_header_metadata(build_header(plan))
+            except RuntimeError as exc:
+                raise ValueError(
+                    f"{self.label} has no proven composition choice; create a new Session"
+                ) from exc
+        return plan
+
+    def require_input_ready(
+        self, writer: _ResumeContinuationTranscript, message: object
+    ) -> None:
         if (
-            existing.get("setId") != set_id
-            or existing.get("planFingerprint") != plan_fingerprint
+            writer.persist
+            and isinstance(message, UserMessage)
+            and self.read_header(writer.get_header().metadata) is not None
+            and not writer._composition_startup_prepared
         ):
-            raise ValueError(f"{label} composition startup differs from its header")
+            raise ValueError(
+                f"{self.label} composition startup is not prepared; "
+                "prepare the Session before committing input"
+            )
+
+    def mark_prepared(self, writer: _ResumeContinuationTranscript) -> None:
+        if writer.persist:
+            writer.require_no_unsettled_resume_activation()
+        identity = self.read_header(writer.get_header().metadata)
+        if identity is None:
+            raise ValueError(f"{self.label} has no pinned composition plan")
+        receipt = self.read_receipt(writer.get_entries())
+        if receipt is None:
+            raise ValueError(f"{self.label} has no startup composition receipt")
+        if not composition_receipt_matches(receipt, *identity):
+            raise ValueError(f"{self.label} startup receipt differs from its header")
+        writer._composition_startup_prepared = True
+
+    def describe(self, transcript: ProductTranscriptSession) -> dict[str, object]:
+        identity = self.read_header(transcript.get_header().metadata)
+        receipt = self.read_receipt(transcript.get_entries())
+        if receipt is not None and (
+            identity is None or not composition_receipt_matches(receipt, *identity)
+        ):
+            raise ValueError(f"{self.label} composition startup differs from its header")
+        return {
+            "set_id": None if identity is None else identity[0],
+            "plan_fingerprint": None if identity is None else identity[1],
+            "startup": receipt,
+        }
+
+    async def publish(
+        self,
+        transcript: ProductTranscriptSession,
+        *,
+        set_id: str,
+        existing_only: bool,
+        had_entries_at_construction: Callable[[], bool],
+        build_current_receipt: Callable[[], dict[str, object]],
+        mark_prepared: Callable[[], None],
+    ) -> None:
+        """Correlate sealed history under the caller's existing startup lock."""
+        identity = self.read_header(transcript.get_header().metadata)
+        if identity is None or identity[0] != set_id:
+            raise ValueError(f"{self.label} composition startup changed its pinned set")
+        existing = self.read_receipt(transcript.get_entries())
+        if existing is not None:
+            if not composition_receipt_matches(existing, *identity):
+                raise ValueError(f"{self.label} composition startup differs from its header")
+        else:
+            startup_data = build_current_receipt()
+            if had_entries_at_construction():
+                raise ValueError(
+                    f"{self.label} has input without startup composition evidence; "
+                    "create a new Session"
+                )
+            if not existing_only:
+                await transcript.append_custom_entry(self.extension_type, startup_data)
         if not existing_only:
             mark_prepared()
-        return
-    startup_data = build_current_receipt()
-    if had_entries_at_construction():
-        raise ValueError(
-            f"{label} has input without startup composition evidence; "
-            "create a new Session"
-        )
-    if existing_only:
-        return
-    await transcript.append_custom_entry(
-        extension_type,
-        startup_data,
-    )
-    mark_prepared()
