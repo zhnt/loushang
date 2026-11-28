@@ -2048,14 +2048,13 @@ class WindowsLocalWheelProductSessionOwner:
     def assert_private_data_read_authority_current(self) -> None:
         """Recheck the selected Windows Product without preparing absent roots."""
 
-        self.epoch_runtime.assert_current()
+        self.epoch_runtime.observe_current_epoch_fence()
         if _windows_workspace_identities(self.workspace) != self._workspace_identities:
             raise ValueError("Windows Package Product workspace changed")
         inspect_windows_product_private_directory_identity(
             self.epoch_runtime.control_root / "product-state"
         )
-        self.epoch_runtime.selected_store_root()
-        self.epoch_runtime.assert_current()
+        self.epoch_runtime.observe_current_epoch_fence()
 
     def assert_session_runtime_current(
         self, runtime: PackageProductRuntimeBindingV1

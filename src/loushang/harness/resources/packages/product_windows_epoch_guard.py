@@ -407,6 +407,30 @@ class PackageProductWindowsFencedRuntimeOwner:
             finally:
                 self._assert_current_unlocked()
 
+    @contextmanager
+    def borrow_existing_product_state_root_descriptor(self) -> Iterator[int]:
+        """Borrow a read handle to the existing state root under the current fence."""
+        with self._close_lock:
+            self._assert_current_unlocked(observe_only=True)
+            descriptor = open_windows_directory(
+                "product-state",
+                dir_fd=self._pinned_control.descriptor,
+                writable=False,
+                read_control=True,
+            )
+            try:
+                self._acl.validate(descriptor)
+                pinned = self._children.get("product-state")
+                if pinned is not None and _directory_native_identity(descriptor) != pinned[1]:
+                    raise ValueError("Windows Package Product child root changed")
+                try:
+                    yield descriptor
+                finally:
+                    self._acl.validate(descriptor)
+                    self._assert_current_unlocked(observe_only=True)
+            finally:
+                os.close(descriptor)
+
     def prepare_product_source_root(self) -> Path:
         """Create or reopen one pinned Product Source directory."""
 

@@ -149,7 +149,7 @@ def test_windows_restore_preview_borrows_descriptor_inside_read_fence(
 
     proof = object()
     product = SimpleNamespace(
-        epoch_runtime=SimpleNamespace(borrow_product_state_root_descriptor=borrow_descriptor)
+        epoch_runtime=SimpleNamespace(borrow_existing_product_state_root_descriptor=borrow_descriptor)
     )
     monkeypatch.setattr(type(targets.roots), "installation_root", resolve_root)
     monkeypatch.setattr(type(targets), "require_bound", lambda *_args: trace.append("bound"))

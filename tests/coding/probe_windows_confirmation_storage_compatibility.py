@@ -116,7 +116,10 @@ def observe(case):
     product = SimpleNamespace(
         state_root=state_root,
         desired_state=State(),
-        epoch_runtime=SimpleNamespace(borrow_product_state_root_descriptor=borrowed),
+        epoch_runtime=SimpleNamespace(
+            borrow_product_state_root_descriptor=borrowed,
+            borrow_existing_product_state_root_descriptor=borrowed,
+        ),
         assert_private_data_read_authority_current=lambda: trace.append(
             "read_authority"
         ),

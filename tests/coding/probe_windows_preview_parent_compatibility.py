@@ -353,7 +353,10 @@ def observe(kind, case, patch):
             patch.setattr(bindings, "capture_windows_arch_backup_archive", archive)
     product = NS(
         state_root=base / "state",
-        epoch_runtime=NS(borrow_product_state_root_descriptor=state),
+        epoch_runtime=NS(
+            borrow_product_state_root_descriptor=state,
+            borrow_existing_product_state_root_descriptor=state,
+        ),
         desired_state=NS(
             snapshot=lambda: NS(
                 inventory_revision=7,

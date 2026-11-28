@@ -669,7 +669,7 @@ class WindowsProductRestoreEvidence(
                 root,
                 key,
                 backup_id,
-                borrow_state=self.product.epoch_runtime.borrow_product_state_root_descriptor,
+                borrow_state=self.product.epoch_runtime.borrow_existing_product_state_root_descriptor,
             )
 
 
@@ -679,7 +679,7 @@ def windows_private_data_read_descriptor(
 ) -> Iterator[None]:
     """Pin existing state for one exact read and recheck Product authority."""
     product.assert_private_data_read_authority_current()
-    with product.epoch_runtime.borrow_product_state_root_descriptor():
+    with product.epoch_runtime.borrow_existing_product_state_root_descriptor():
         yield
     product.assert_private_data_read_authority_current()
 
