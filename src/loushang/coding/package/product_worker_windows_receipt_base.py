@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history._receipts import _ReceiptReplayFields
 from loushang.harness.worker.history._windows_receipt_base import (
     _WindowsReceiptBaseMethods,
 )
@@ -26,11 +28,9 @@ from .product_worker_windows_history_sources import (
 )
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerReceiptReplayV1:
-    last_issue_sequence: int
+@history_record
+class CodingWindowsWorkerReceiptReplayV1(_ReceiptReplayFields):
     retained_records: tuple[CodingWorkerReceiptRecordV1, ...]
-    receipt_fingerprints: frozenset[str]
 
 
 @dataclass(frozen=True, slots=True)

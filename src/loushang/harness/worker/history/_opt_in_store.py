@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import replace
 from pathlib import Path
 from typing import Generic, Literal, TypeVar, cast
@@ -16,21 +16,19 @@ from loushang.harness.journal import (
     JournalRecordCodec,
     append_jsonl_record,
 )
-from loushang.harness.journal._rooted_io import RootedFile, bind_private_journal
+from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
 
 from .._segmented_history import (
-    CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
-    _acquire_worker_history_stream_lock,
+    _bind_worker_history_stream,
     _decode_numbered_worker_history,
+    _read_worker_history_for_journal,
     append_coding_worker_active_record,
-    read_coding_worker_segmented_history,
 )
 from ._checkpoint import _CheckpointMethods
-from ._checkpoint_history import _CodedFailure
 from ._opt_in import (
     _MAX_EVENTS,
     _MAX_SEGMENT_BYTES,
@@ -347,25 +345,14 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
                     "coding_worker_opt_in_checkpoint_high_water_changed"
                 )
 
-    @contextmanager
-    def _bound_journal(self, *, create_lock: bool = True) -> Iterator[RootedFile]:
-        with bind_private_journal(
-            self._path,
-            error_type=self._error_type,
-            label="coding_worker_opt_in_state_root",
-            durable=True,
-        ) as rooted:
-            _acquire_worker_history_stream_lock(
-                rooted,
-                v2_owned=self._v2_owner_exists(rooted),
-                journal_name=self._path.name,
-                stem=_STEM,
-                error_type=self._error_type,
-                error_prefix="coding_worker_opt_in_",
-                create_lock=create_lock,
-                require_v1_pair=True,
-            )
-            yield rooted
+    def _bound_journal(
+        self, *, create_lock: bool = True
+    ) -> AbstractContextManager[RootedFile]:
+        return _bind_worker_history_stream(
+            self._path, stem=_STEM, root_label="coding_worker_opt_in_state_root",
+            error_type=self._error_type, error_prefix="coding_worker_opt_in_",
+            owner_exists=self._v2_owner_exists, create_lock=create_lock, require_v1_pair=True,
+        )
 
     def _load(self, rooted: RootedFile) -> tuple[_DecisionT, ...]:
         events, _history = self._load_history(rooted)
@@ -406,15 +393,10 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
     def _load_history(
         self, rooted: RootedFile
     ) -> tuple[tuple[_DecisionT, ...], CodingWorkerSegmentedHistoryV1]:
-        try:
-            history = read_coding_worker_segmented_history(
-                rooted,
-                stem=_STEM,
-                stream_id=_STEM,
-                max_segment_bytes=self._max_history_bytes(),
-            )
-        except CodingWorkerHistorySegmentError as exc:
-            raise self._error_type(cast(_CodedFailure, exc).code) from exc
+        history = _read_worker_history_for_journal(
+            rooted, stem=_STEM,
+            max_segment_bytes=self._max_history_bytes(), error_type=self._error_type,
+        )
 
         result = _decode_numbered_worker_history(
             history,

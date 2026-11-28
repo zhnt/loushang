@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 from operator import attrgetter
@@ -17,7 +18,7 @@ from pathlib import Path
 from typing import TypeVar
 
 from loushang.harness.journal import JournalLoadPolicy, JournalRecordCodec, decode_jsonl
-from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.journal._rooted_io import RootedFile, bind_private_journal
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
@@ -357,6 +358,47 @@ def _acquire_worker_history_stream_lock(
     )
     if created:
         initialize_coding_worker_active_head(rooted, stem=stem, stream_id=stem)
+
+
+@contextmanager
+def _bind_worker_history_stream(
+    path: Path,
+    *,
+    stem: str,
+    root_label: str,
+    error_type: type[RuntimeError],
+    error_prefix: str,
+    owner_exists: Callable[[RootedFile], bool],
+    create_lock: bool = True,
+    require_v1_pair: bool = False,
+    reject_open: bool = False,
+) -> Iterator[RootedFile]:
+    """Hold the original private parent and the stream's matching lock."""
+    with bind_private_journal(
+        path, error_type=error_type, label=root_label, reject_open=reject_open,
+    ) as rooted:
+        _acquire_worker_history_stream_lock(
+            rooted, journal_name=path.name, stem=stem, v2_owned=owner_exists(rooted),
+            error_type=error_type, error_prefix=error_prefix, create_lock=create_lock,
+            require_v1_pair=require_v1_pair,
+        )
+        yield rooted
+
+
+def _read_worker_history_for_journal(
+    rooted: RootedFile,
+    *,
+    stem: str,
+    max_segment_bytes: int,
+    error_type: type[RuntimeError],
+) -> CodingWorkerSegmentedHistoryV1:
+    """Open the physical history with the caller's exact error identity."""
+    try:
+        return read_coding_worker_segmented_history(
+            rooted, stem=stem, stream_id=stem, max_segment_bytes=max_segment_bytes,
+        )
+    except CodingWorkerHistorySegmentError as exc:
+        raise error_type(exc.code) from exc
 
 
 def commit_coding_worker_active_segment(

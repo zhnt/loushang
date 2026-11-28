@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from functools import partial
-from typing import cast
 
 from loushang.harness.package_product._worker_history_access import (
     PosixProductWorkerHistoryAccess,
@@ -49,10 +48,7 @@ def capture_coding_worker_history_streams_under_gc_guard(
     product: PosixLocalWheelProductSessionOwner,
 ) -> tuple[CodingWorkerHistoryStreamSnapshotV1, ...]:
     """Capture all five strict streams while Product GC admission is held."""
-    return cast(
-        tuple[CodingWorkerHistoryStreamSnapshotV1, ...],
-        _SNAPSHOT_HISTORY.capture(_require_stream_access(product)),
-    )
+    return _SNAPSHOT_HISTORY.capture(_require_stream_access(product))
 
 
 def verify_coding_worker_history_stream_extensions_under_gc_guard(
@@ -63,13 +59,12 @@ def verify_coding_worker_history_stream_extensions_under_gc_guard(
 ) -> bool:
     """Reopen all five exact streams and prove their checkpointed byte prefixes."""
     unavailable = "Coding Worker stream extension requires its Product"
-    access = _require_stream_access(product, unavailable=unavailable)
-    if (
-        tuple(item.stem for item in previous) != CODING_WORKER_HISTORY_STREAM_STEMS
-        or tuple(item.stem for item in current) != CODING_WORKER_HISTORY_STREAM_STEMS
-    ):
-        raise ValueError(unavailable)
-    return _SNAPSHOT_HISTORY.verify_extensions(access, previous=previous, current=current)
+    return _SNAPSHOT_HISTORY.verify_extensions(
+        _require_stream_access(product, unavailable=unavailable),
+        previous=previous,
+        current=current,
+        invalid_streams=unavailable,
+    )
 
 
 __all__ = [

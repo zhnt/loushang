@@ -41,14 +41,9 @@ class _WindowsPersistedBasesMethods(_WindowsHistoryBaseFields):
             raise ValueError("Windows Worker persisted bases are invalid")
         source = self.checkpoint.source_snapshot
         if (
-            any(
-                type(base) is not expected
-                or base.scope_id != source.scope_id
-                or base.store_id != source.store_id
-                or base.source_snapshot_digest != source.snapshot_digest
-                for base, expected in zip(
-                    self._base_records(), self._join_type._base_types(), strict=True
-                )
+            not self._bases_match_source(
+                self._join_type._base_types(), scope_id=source.scope_id,
+                store_id=source.store_id, source_snapshot_digest=source.snapshot_digest,
             )
             or self.checkpoint.base_digests != self._base_digests()
             or self.checkpoint.opt_in_operation_ids != self.opt_in.retired_operation_ids

@@ -7,7 +7,7 @@ from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Generic, Protocol, TypeVar, cast
 
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
 
@@ -38,9 +38,12 @@ class HistorySnapshotAccess(Protocol):
     def pin_state_read(self) -> AbstractContextManager[int]: ...
 
 
+_SnapshotT = TypeVar("_SnapshotT", bound=_SnapshotMethods)
+
+
 @dataclass(frozen=True, slots=True)
-class SnapshotHistory:
-    snapshot_type: type[_SnapshotMethods]
+class SnapshotHistory(Generic[_SnapshotT]):
+    snapshot_type: type[_SnapshotT]
     reader: Callable[[], RetainedHistoryReader]
     max_segment_bytes: int = _MAX_SEGMENT_BYTES
     max_manifest_bytes: int = _MAX_MANIFEST_BYTES
@@ -72,7 +75,7 @@ class SnapshotHistory:
 
     def read_v2_snapshot(
         self, rooted: RootedFile, *, stem: str
-    ) -> tuple[_SnapshotMethods, bytes]:
+    ) -> tuple[_SnapshotT, bytes]:
         """Reconstruct a full snapshot only after V2 proves deleted generations."""
         reader = self.reader()
         rooted.sibling(stem + ".jsonl.lock").acquire_lock(
@@ -95,7 +98,7 @@ class SnapshotHistory:
             *(seal.digest for seal in manifest.sealed),
             sha256(active).hexdigest(),
         )
-        snapshot = cast(Callable[..., _SnapshotMethods], self.snapshot_type)(
+        snapshot = cast(Callable[..., _SnapshotT], self.snapshot_type)(
             stem=stem,
             active_generation=manifest.active_generation,
             last_sealed_revision=manifest.last_sealed_revision,
@@ -115,14 +118,14 @@ class SnapshotHistory:
 
     def read_v2_snapshots(
         self, access: HistorySnapshotAccess
-    ) -> tuple[tuple[_SnapshotMethods, bytes], ...] | None:
+    ) -> tuple[tuple[_SnapshotT, bytes], ...] | None:
         with self._bound_history(access) as file_io:
             with file_io.bind(
                 access.state_root / PRODUCT_OWNER_INDEX_NAME, durable=False
             ) as rooted:
                 if not RetainedHistoryReader.owner_exists(rooted):
                     return None
-            snapshots: list[tuple[_SnapshotMethods, bytes]] = []
+            snapshots: list[tuple[_SnapshotT, bytes]] = []
             for stem in CODING_WORKER_HISTORY_STREAM_STEMS:
                 with file_io.bind(
                     access.state_root / f"{stem}.jsonl", durable=False
@@ -130,7 +133,7 @@ class SnapshotHistory:
                     snapshots.append(self.read_v2_snapshot(rooted, stem=stem))
             return tuple(snapshots)
 
-    def capture(self, access: HistorySnapshotAccess) -> tuple[_SnapshotMethods, ...]:
+    def capture(self, access: HistorySnapshotAccess) -> tuple[_SnapshotT, ...]:
         """Capture all five strict streams while Product GC admission is held."""
         v2_snapshots = self.read_v2_snapshots(access)
         if v2_snapshots is not None:
@@ -156,8 +159,14 @@ class SnapshotHistory:
         *,
         previous: tuple[_SnapshotMethods, ...],
         current: tuple[_SnapshotMethods, ...],
+        invalid_streams: str | None = None,
     ) -> bool:
         """Reopen all five exact streams and prove their checkpointed byte prefixes."""
+        if invalid_streams is not None and (
+            tuple(item.stem for item in previous) != CODING_WORKER_HISTORY_STREAM_STEMS
+            or tuple(item.stem for item in current) != CODING_WORKER_HISTORY_STREAM_STEMS
+        ):
+            raise ValueError(invalid_streams)
         v2_snapshots = self.read_v2_snapshots(access)
         if v2_snapshots is not None:
             return all(

@@ -61,6 +61,22 @@ class _WindowsHistoryBaseFields:
             self.native_provisioning,
         )
 
+    def _bases_match_source(
+        self,
+        base_types: tuple[type[_WindowsPreparedSourceMethods], ...],
+        *,
+        scope_id: str,
+        store_id: str,
+        source_snapshot_digest: str,
+    ) -> bool:
+        return all(
+            type(base) is expected
+            and base.scope_id == scope_id
+            and base.store_id == store_id
+            and base.source_snapshot_digest == source_snapshot_digest
+            for base, expected in zip(self._base_records(), base_types, strict=True)
+        )
+
     def _base_digests(self) -> tuple[tuple[str, str], ...]:
         return tuple(
             (key, base.record_digest)
@@ -114,14 +130,9 @@ class _WindowsHistoryJoinMethods(_WindowsPreparationBinding, _WindowsHistoryBase
             or len(self.store_id) > 128
             or type(self.source_snapshot_digest) is not str
             or _DIGEST.fullmatch(self.source_snapshot_digest) is None
-            or any(
-                type(base) is not expected
-                or base.scope_id != self.scope_id
-                or base.store_id != self.store_id
-                or base.source_snapshot_digest != self.source_snapshot_digest
-                for base, expected in zip(
-                    self._base_records(), self._base_types(), strict=True
-                )
+            or not self._bases_match_source(
+                self._base_types(), scope_id=self.scope_id, store_id=self.store_id,
+                source_snapshot_digest=self.source_snapshot_digest,
             )
             or type(self.observed_attempt_ids) is not tuple
             or any(

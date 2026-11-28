@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Generic, TypeVar, cast
@@ -19,12 +19,11 @@ from loushang.harness.journal import (
 from loushang.harness.journal._rooted_io import RootedFile, bind_private_journal
 
 from .._segmented_history import (
-    CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
-    _acquire_worker_history_stream_lock,
+    _bind_worker_history_stream,
+    _read_worker_history_for_journal,
     _replay_worker_history_segments,
     append_coding_worker_active_record,
-    read_coding_worker_segmented_history,
 )
 from ..product_activation import (
     ProductWorkerActivationPolicyV1,
@@ -250,23 +249,13 @@ class ReceiptHistory(Generic[_RecordT]):
             rooted, self._access, error_type=self._error_type
         )
 
-    @contextmanager
-    def _bound_journal(self) -> Iterator[RootedFile]:
-        with bind_private_journal(
-            self._path,
-            error_type=self._error_type,
-            label="coding_worker_receipt_state_root",
-            durable=True,
-        ) as rooted:
-            _acquire_worker_history_stream_lock(
-                rooted,
-                v2_owned=self._v2_owner_exists(rooted),
-                journal_name=self._path.name,
-                stem="worker-activation-receipts",
-                error_type=self._error_type,
-                error_prefix="coding_worker_receipt_",
-            )
-            yield rooted
+    def _bound_journal(self) -> AbstractContextManager[RootedFile]:
+        return _bind_worker_history_stream(
+            self._path, stem="worker-activation-receipts",
+            root_label="coding_worker_receipt_state_root",
+            error_type=self._error_type, error_prefix="coding_worker_receipt_",
+            owner_exists=self._v2_owner_exists,
+        )
 
     def _load(self, rooted: RootedFile) -> tuple[_RecordT, ...]:
         if self._v2_owner_exists(rooted):
@@ -276,12 +265,13 @@ class ReceiptHistory(Generic[_RecordT]):
                 store_id=self._access.store_id,
             )
             return cast(tuple[_RecordT, ...], replay.retained_records)
-        return self._records_from(
+        records, _history = self._read_history(
             rooted,
             path=self._path,
             scope_id=self._access.scope_id,
             load_policy=self._load_policy,
         )
+        return records
 
     def find_retained_record(self, receipt_fingerprint: str) -> _RecordT | None:
         """Find the first exact receipt in the original admitted retained read."""
@@ -329,7 +319,7 @@ class ReceiptHistory(Generic[_RecordT]):
                         ),
                     )
                 else:
-                    records = self._records_from(
+                    records, _history = self._read_history(
                         rooted,
                         path=self._path,
                         scope_id=self._access.scope_id,
@@ -360,22 +350,6 @@ class ReceiptHistory(Generic[_RecordT]):
             )
             return history, replay
 
-    def _records_from(
-        self,
-        rooted: RootedFile,
-        *,
-        path: Path,
-        scope_id: str,
-        load_policy: JournalLoadPolicy,
-    ) -> tuple[_RecordT, ...]:
-        records, _history = self._read_history(
-            rooted,
-            path=path,
-            scope_id=scope_id,
-            load_policy=load_policy,
-        )
-        return records
-
     def _read_history(
         self,
         rooted: RootedFile,
@@ -384,15 +358,10 @@ class ReceiptHistory(Generic[_RecordT]):
         scope_id: str,
         load_policy: JournalLoadPolicy,
     ) -> tuple[tuple[_RecordT, ...], CodingWorkerSegmentedHistoryV1]:
-        try:
-            history = read_coding_worker_segmented_history(
-                rooted,
-                stem="worker-activation-receipts",
-                stream_id="worker-activation-receipts",
-                max_segment_bytes=self._max_history_bytes(),
-            )
-        except CodingWorkerHistorySegmentError as exc:
-            raise self._error_type(cast(_CodedFailure, exc).code) from exc
+        history = _read_worker_history_for_journal(
+            rooted, stem="worker-activation-receipts",
+            max_segment_bytes=self._max_history_bytes(), error_type=self._error_type,
+        )
 
         seen_receipts: set[str] = set()
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Generic, Literal, TypeVar, cast
@@ -17,23 +17,21 @@ from loushang.harness.journal import (
     JournalRecordCodec,
     append_jsonl_record,
 )
-from loushang.harness.journal._rooted_io import RootedFile, bind_private_journal
+from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 
 from .._segmented_history import (
-    CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
-    _acquire_worker_history_stream_lock,
+    _bind_worker_history_stream,
     _decode_numbered_worker_history,
+    _read_worker_history_for_journal,
     append_coding_worker_active_record,
-    read_coding_worker_segmented_history,
 )
 from ..gated_start import WorkerNativeProcessIdentityV1
 from ._activation_store import SegmentedActivationJournal
 from ._checkpoint import _CheckpointMethods
-from ._checkpoint_history import _CodedFailure
 from ._read_v2 import RetainedHistoryReader
 from ._rooted_supervisor import WorkerHistoryAccess
 from ._start_gate import (
@@ -318,25 +316,14 @@ class StartGateHistory(Generic[_RecordT]):
             rooted, self._access, error_type=self._error_type
         )
 
-    @contextmanager
-    def _bound_journal(self, *, create_lock: bool = True) -> Iterator[RootedFile]:
-        with bind_private_journal(
-            self._path,
-            error_type=self._error_type,
-            label="coding_worker_start_gate_root",
-            durable=True,
-            reject_open=True,
-        ) as rooted:
-            _acquire_worker_history_stream_lock(
-                rooted,
-                v2_owned=self._v2_owner_exists(rooted),
-                journal_name=self._path.name,
-                stem="worker-start-gates",
-                error_type=self._error_type,
-                error_prefix="coding_worker_start_gate_",
-                create_lock=create_lock,
-            )
-            yield rooted
+    def _bound_journal(
+        self, *, create_lock: bool = True
+    ) -> AbstractContextManager[RootedFile]:
+        return _bind_worker_history_stream(
+            self._path, stem="worker-start-gates", root_label="coding_worker_start_gate_root",
+            error_type=self._error_type, error_prefix="coding_worker_start_gate_",
+            owner_exists=self._v2_owner_exists, create_lock=create_lock, reject_open=True,
+        )
 
     def _load(self, rooted: RootedFile) -> tuple[_RecordT, ...]:
         records, _history = self._load_history(rooted)
@@ -366,15 +353,10 @@ class StartGateHistory(Generic[_RecordT]):
     def _load_history(
         self, rooted: RootedFile
     ) -> tuple[tuple[_RecordT, ...], CodingWorkerSegmentedHistoryV1]:
-        try:
-            history = read_coding_worker_segmented_history(
-                rooted,
-                stem="worker-start-gates",
-                stream_id="worker-start-gates",
-                max_segment_bytes=self._max_history_bytes(),
-            )
-        except CodingWorkerHistorySegmentError as exc:
-            raise self._error_type(cast(_CodedFailure, exc).code) from exc
+        history = _read_worker_history_for_journal(
+            rooted, stem="worker-start-gates",
+            max_segment_bytes=self._max_history_bytes(), error_type=self._error_type,
+        )
         try:
             records = _decode_numbered_worker_history(
                 history,
