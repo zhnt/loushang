@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import secrets
 import sys
 import time
@@ -238,9 +237,9 @@ from loushang.harness.session._resume_continuation import (
 from loushang.harness.session.bootstrap_construction import (
     AgentProductSessionCompletion,
     bind_workspace_execution,
+    prepare_services_catalog_preview,
     prepare_startup_tool_registry,
     read_startup_legacy_disabled_plugins,
-    require_catalog_receipt,
     require_package_product_catalog_route,
 )
 from loushang.harness.session.extension_profiles import (
@@ -320,33 +319,6 @@ def _create_agent_session_services(
         resource_catalog_source_policy
     )
 
-    def prepare_catalog_preview(
-        loader: DefaultResourceLoader,
-        resolved_cwd: Path,
-    ) -> ResourceBundle:
-        if not any(
-            (
-                resolved_source_policy.include_native_resources,
-                resolved_source_policy.include_package_resources,
-                resolved_source_policy.include_embedded_resources,
-            )
-        ):
-            # This compatibility preview exists only to collect Extension
-            # flags before the Product Session is constructed.  A Product
-            # profile that admits no Resource sources must not import an
-            # excluded Extension merely to discover those flags.
-            return ResourceBundle(cwd=resolved_cwd)
-        preview_id = hashlib.sha256(str(resolved_cwd).encode("utf-8")).hexdigest()
-        evaluated_at = int(time.time())
-        _, projection = prepare_coding_catalog_projection(
-            require_catalog_receipt(loader, resolved_cwd, CodingResourceCatalogAdmissionError),
-            cwd=resolved_cwd,
-            session_id=f"services-preview:{preview_id}",
-            admission_now=evaluated_at,
-            source_policy=resolved_source_policy,
-        )
-        return projection.bundle
-
     def create_cwd_services(resolved_cwd: Path) -> BootstrapServices:
         return create_services(
             ai_model_registry=ai_model_registry,
@@ -386,7 +358,18 @@ def _create_agent_session_services(
         configure_resource_loader=lambda loader, options: loader.set_runtime_options(
             **dict(options)
         ),
-        prepare_catalog_projection=prepare_catalog_preview,
+        prepare_catalog_projection=partial(
+            prepare_services_catalog_preview,
+            resources_admitted=(
+                resolved_source_policy.include_native_resources
+                or resolved_source_policy.include_package_resources
+                or resolved_source_policy.include_embedded_resources
+            ),
+            admission_failure=CodingResourceCatalogAdmissionError,
+            prepare_catalog=partial(
+                prepare_coding_catalog_projection, source_policy=resolved_source_policy,
+            ),
+        ),
         extension_flag_values=extension_flag_values,
     )
 

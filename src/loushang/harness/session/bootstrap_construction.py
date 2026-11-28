@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -137,6 +138,9 @@ if TYPE_CHECKING:
     from loushang.harness.multiagent import DelegatedExecutionProfile
     from loushang.harness.permissions import PermissionProfileSnapshot
     from loushang.harness.policy import PolicyEvaluator
+    from loushang.harness.resource_catalog.bootstrap_projection import (
+        ResourceCatalogBootstrapResult,
+    )
     from loushang.harness.resource_catalog.product_inputs import (
         InitialResourceCatalogProductAdapter,
     )
@@ -1066,6 +1070,28 @@ def require_catalog_receipt(
     if not isinstance(receipt, ResourceCatalogInputReceipt):
         raise admission_failure(("catalog_receipt_unavailable",))
     return receipt
+
+
+def prepare_services_catalog_preview(
+    loader: ResourceLoader,
+    cwd: Path,
+    *,
+    resources_admitted: bool,
+    admission_failure: ProductAdmissionFailure,
+    prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
+) -> ResourceBundle:
+    """Project the admitted Catalog for Extension flag discovery."""
+    if not resources_admitted:
+        return ResourceBundle(cwd=cwd)
+    scope_id = hashlib.sha256(str(cwd).encode("utf-8")).hexdigest()
+    evaluated_at = int(time.time())
+    _, projection = prepare_catalog(
+        require_catalog_receipt(loader, cwd, admission_failure),
+        cwd=cwd,
+        session_id=f"services-preview:{scope_id}",
+        admission_now=evaluated_at,
+    )
+    return projection.bundle
 
 
 _RuntimeT = TypeVar("_RuntimeT", bound="ProcessLauncherBinder")
