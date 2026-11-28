@@ -10,7 +10,12 @@ from types import MappingProxyType
 
 from loushang.harnesswork.goal import GoalError, Requirement
 
-from ._goal_repository_task import RepositoryTask, digest
+from ._goal_repository_task import (
+    RepositoryTask,
+    digest,
+    is_task_file,
+    require_accepted_manifest,
+)
 
 
 def member(root, name, *, directory=False):
@@ -33,11 +38,7 @@ def member(root, name, *, directory=False):
     info = path.stat()
     if directory and stat.S_ISDIR(info.st_mode):
         return path
-    if (
-        not stat.S_ISREG(info.st_mode)
-        or info.st_nlink != 1
-        or info.st_size > 1024 * 1024
-    ):
+    if not is_task_file(info):
         raise GoalError("task member is not a bounded single-link file")
     return path
 
@@ -46,16 +47,9 @@ class HostedRepositoryTask(RepositoryTask):
     def __init__(self, manifest, expected_digest):
         self.path = manifest.resolve()
         self.digest = expected_digest
-        raw = self.path.read_bytes()
-        if digest(raw) != expected_digest:
-            raise GoalError("task manifest changed")
+        raw = self._read_manifest()
         config = json.loads(raw)
-        if (
-            type(config.get("version")) is not int
-            or config["version"] != 1
-            or config.get("accepted") is not True
-        ):
-            raise GoalError("repository task package is not accepted")
+        require_accepted_manifest(config)
         rows = config["requirements"]
         if len(rows) != 6 or {r["id"] for r in rows} != {
             f"RC-0{i}" for i in range(1, 7)

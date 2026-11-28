@@ -22,6 +22,12 @@ def terminate_group(child):
         child.wait()
 
 
+def candidate_inventory(root, names):
+    return {
+        name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in names
+    }
+
+
 def main():
     request = json.load(sys.stdin)
     package = Path(request["package"])
@@ -33,10 +39,7 @@ def main():
         if hashlib.sha256((package.parent / name).read_bytes()).hexdigest() != digest:
             raise ValueError("protected verifier input changed")
     root = Path(config["workspace"])
-    before = {
-        name: hashlib.sha256((root / name).read_bytes()).hexdigest()
-        for name in config["allowed_files"]
-    }
+    before = candidate_inventory(root, config["allowed_files"])
     if before != request["inventory"]:
         raise ValueError("candidate changed before verification")
     mode = request["check"]
@@ -123,10 +126,7 @@ def main():
                     "output": output.decode(errors="replace"),
                 }
             )
-    after = {
-        name: hashlib.sha256((root / name).read_bytes()).hexdigest()
-        for name in config["allowed_files"]
-    }
+    after = candidate_inventory(root, config["allowed_files"])
     result = {
         "version": 1,
         "identity": request["identity"],
