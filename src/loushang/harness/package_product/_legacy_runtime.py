@@ -80,7 +80,10 @@ from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.config.agent import SettingsManager
     from loushang.harness.resources.packages.materializer import PackageMaterializer
+
+    from ._legacy_local_migration import _LegacySourceProjection
 
 _MaterializerT = TypeVar("_MaterializerT", bound="PackageMaterializer")
 
@@ -853,6 +856,7 @@ class _SnapshotPreparation(Protocol):
 
 
 _SnapshotPreparationT = TypeVar("_SnapshotPreparationT", bound=_SnapshotPreparation)
+_CutoverResultT = TypeVar("_CutoverResultT")
 
 
 def prepare_legacy_product_cutover_roots(
@@ -891,31 +895,44 @@ def legacy_product_fence_exists(control_root: Path) -> bool:
 
 @contextmanager
 def hold_legacy_pre_b_snapshot_owner(
-    epoch: _LegacySnapshotLayout,
-    source_projection: AbstractContextManager[Path],
+    settings: SettingsManager,
+    source_projection: _LegacySourceProjection,
     *,
+    resolve_epoch: Callable[[], _LegacySnapshotLayout],
     projection_parent: Path,
-    projection_name: str,
-    projection_label: str,
     pointer_prefix: str,
     observe_store: Callable[[], LegacyPackagePreBStoreMembers],
     observe_lifecycle: Callable[[], LegacyLifecyclePreBMembers],
-    classify_source: Callable[[object], LegacySourceSelection],
     bind_classification: Callable[[LegacyWorkspaceFacts], _SnapshotEvidenceT],
 ) -> Iterator[tuple[_PreBSnapshotOwner, Path, _SnapshotEvidenceT]]:
-    """Pin the Source and pointer projections for the full native snapshot lifetime."""
+    """Pin settings and the two projections for the full native snapshot lifetime."""
+    from loushang.harness.config.agent import SettingsManager
+
+    label = source_projection.label
+    if not isinstance(settings, SettingsManager):
+        raise TypeError(f"{label} settings manager is required")
+    global_path, project_path = settings.global_settings_path, settings.project_settings_path
+    if not isinstance(global_path, Path) or not isinstance(project_path, Path):
+        raise ValueError(f"{label} pre-B Source settings paths are required")
+    epoch = resolve_epoch()
+    projection_name = source_projection.projection_name
     with (
-        source_projection as source_root,
+        source_projection.hold(
+            settings,
+            global_settings_path=global_path,
+            project_settings_path=project_path,
+            projection_parent=projection_parent,
+        ) as source_root,
         hold_legacy_product_projection_root(
             projection_parent,
             prefix=pointer_prefix,
             projection_name=projection_name,
-            projection_label=projection_label,
+            projection_label=f"{label} Source projection",
         ) as pointer_root,
     ):
         store, lifecycle = observe_store(), observe_lifecycle()
         projection = json.loads(read_legacy_product_projection(source_root, name=projection_name))
-        selection = classify_source(projection)
+        selection = source_projection.classify(projection)
         lifecycle_domains, store_domains = lifecycle.domain_members(), store.domain_members()
         evidence = bind_classification(
             classify_legacy_workspace_members(selection, lifecycle_domains, store_domains)
@@ -952,7 +969,6 @@ def hold_legacy_pre_b_snapshot_owner(
         yield owner, source_root, evidence
 
 
-@contextmanager
 def commit_legacy_product_snapshot(
     epoch: _LegacySnapshotLayout,
     preparation: AbstractContextManager[_SnapshotPreparationT],
@@ -961,7 +977,8 @@ def commit_legacy_product_snapshot(
     minimum_runtime_version: str,
     minimum_runtime_protocol_epoch: int,
     snapshot_admission: Callable[[_SnapshotPreparationT, PackageEpochCutoverSnapshotReceiptV1], None] | None,
-) -> Iterator[tuple[_CutoverAttempt, _PreBSnapshotOwner]]:
+    bind_result: Callable[[_CutoverAttempt, _PreBSnapshotOwner], _CutoverResultT],
+) -> _CutoverResultT:
     """Keep snapshot inputs pinned through admission, native commit and result binding."""
     with preparation as prepared:
         owner = prepared.owner
@@ -978,7 +995,7 @@ def commit_legacy_product_snapshot(
                 else lambda snapshot: snapshot_admission(prepared, snapshot)
             ),
         )
-        yield attempt, owner
+        return bind_result(attempt, owner)
 
 
 def reopen_legacy_product_cutover(

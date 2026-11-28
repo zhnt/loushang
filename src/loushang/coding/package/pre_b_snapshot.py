@@ -33,7 +33,6 @@ from loushang.coding.package.product_runtime import (
     require_fresh_coding_product_inputs,
 )
 from loushang.coding.package.source_snapshot import (
-    _PROJECTION_NAME,
     _source_projection,
 )
 from loushang.coding.package.source_snapshot import (
@@ -180,16 +179,15 @@ def cutover_coding_package_store_from_legacy(
 ) -> CodingPackagePreBCutover:
     """Hold real Coding Source state until Product finishes the first B fence."""
 
-    epoch = resolve_coding_package_epoch_layout(lifecycle)
-    with commit_legacy_product_snapshot(
-        epoch,
+    return commit_legacy_product_snapshot(
+        resolve_coding_package_epoch_layout(lifecycle),
         hold_coding_pre_b_snapshot_owner(lifecycle, settings_manager, projection_parent=projection_parent),
         namespace_id=namespace_id,
         minimum_runtime_version=minimum_runtime_version,
         minimum_runtime_protocol_epoch=minimum_runtime_protocol_epoch,
         snapshot_admission=snapshot_admission,
-    ) as (attempt, snapshots):
-        return CodingPackagePreBCutover(attempt=attempt, snapshots=snapshots)
+        bind_result=CodingPackagePreBCutover,
+    )
 
 
 @contextmanager
@@ -203,29 +201,14 @@ def hold_coding_pre_b_snapshot_owner(
 
     if not isinstance(lifecycle, CodingPluginLifecycleStateLayout):
         raise TypeError("Coding Plugin lifecycle layout is required")
-    if not isinstance(settings_manager, SettingsManager):
-        raise TypeError("Coding settings manager is required")
-    global_path = settings_manager.global_settings_path
-    project_path = settings_manager.project_settings_path
-    if not isinstance(global_path, Path) or not isinstance(project_path, Path):
-        raise ValueError("Coding pre-B Source settings paths are required")
-    epoch = resolve_coding_package_epoch_layout(lifecycle)
-
     with hold_legacy_pre_b_snapshot_owner(
-        epoch,
-        hold_coding_pre_b_source_configuration(
-            settings_manager,
-            global_settings_path=global_path,
-            project_settings_path=project_path,
-            projection_parent=projection_parent,
-        ),
+        settings_manager,
+        _source_projection,
         projection_parent=projection_parent,
-        projection_name=_PROJECTION_NAME,
-        projection_label="Coding Source projection",
         pointer_prefix="coding-pre-b-legacy-pointer-",
+        resolve_epoch=partial(resolve_coding_package_epoch_layout, lifecycle),
         observe_store=partial(resolve_coding_package_pre_b_store_members, lifecycle),
         observe_lifecycle=partial(resolve_coding_lifecycle_pre_b_members, lifecycle),
-        classify_source=_source_projection.classify,
         bind_classification=_bind_legacy_workspace_classification,
     ) as (owner, source_root, classification):
         yield CodingPreBSnapshotPreparation(
