@@ -23,11 +23,19 @@ from loushang.harness.plugin_management._private_data_backup_windows import (
 from loushang.harness.plugin_management._private_data_deletion_windows import (
     require_windows_private_data_removal,
 )
+from loushang.harness.plugin_management._private_data_records import _valid_digest
 from loushang.harness.plugin_management._private_data_restore_windows import (
     WindowsPrivateRestoreEvidence,
     _RestorePlan,
 )
-from loushang.harness.plugin_management.private_data_backup import R
+from loushang.harness.plugin_management.private_data_backup import (
+    PrivateArchiveCodec,
+    PrivateTreePreparePort,
+    R,
+    S,
+    retain_private_archive,
+    verify_retained_private_archive,
+)
 from loushang.harness.plugin_management.private_data_confirmation import (
     WindowsPrivateDataConfirmationCustody,
 )
@@ -39,6 +47,7 @@ from loushang.harness.plugin_management.private_data_deletion import (
     read_windows_deletion_history,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.resources.packages._private_tree_posix import PrivatePosixTreeIO
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
@@ -143,7 +152,7 @@ _SessionLayoutT = TypeVar("_SessionLayoutT", bound=_PrivateSessionLayout)
 
 @dataclass(frozen=True, slots=True)
 class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
-    """Derive private paths and create a child for an admitted Product Session."""
+    """Bind private paths, Session storage and archive access to an Installation."""
 
     layout_type: type[_SessionLayoutT]
     product_id: str
@@ -217,6 +226,44 @@ class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
             ),
             require_write=False,
         )
+
+    def backup_parent(self, layout: _SessionLayoutT, key: PluginInstallationKeyV1) -> Path:
+        installation_id = self.installation_root(layout, key).name
+        return layout.package_root / "installation-backups" / installation_id
+
+    def retain_posix_backup(
+        self, layout: _SessionLayoutT, product: PosixLocalWheelProductSessionOwner,
+        key: PluginInstallationKeyV1, *, io: PrivatePosixTreeIO,
+        codec: PrivateArchiveCodec[S, R], capture_target: Callable[..., S],
+        prepare_tree: PrivateTreePreparePort,
+    ) -> R:
+        source_root = self.installation_root(layout, key)
+        with self.hold_posix_product(layout, product):
+            require_private_backup_installation_history(product, key, label=self.label)
+            return retain_private_archive(
+                source_root, key, private_base=layout.private_data_base,
+                parent_for=partial(self.backup_parent, layout, key),
+                io=io, codec=codec,
+                capture_source=partial(capture_target, private_base=layout.private_data_base),
+                prepare=prepare_tree,
+            )
+
+    def verify_posix_backup(
+        self, layout: _SessionLayoutT, key: PluginInstallationKeyV1, backup_id: str,
+        *, offline: Callable[[], AbstractContextManager[None]], io: PrivatePosixTreeIO,
+        codec: PrivateArchiveCodec[S, R], validate_installation_first: bool = False,
+    ) -> R:
+        # Read-only inspection checks the Installation before the backup ID.
+        parent = self.backup_parent(layout, key) if validate_installation_first else None
+        if not _valid_digest(backup_id):
+            raise ValueError(f"{self.label} backup ID is invalid")
+        if parent is None:
+            parent = self.backup_parent(layout, key)
+        with offline():
+            return verify_retained_private_archive(
+                layout.private_data_base, parent, backup_id, key, io=io, codec=codec,
+                installation_error=f"{self.label} backup Installation changed",
+            )
 
     def windows_state_root(self, layout: _SessionLayoutT) -> Path:
         return self.epoch_for(layout).control_root / "product-state"

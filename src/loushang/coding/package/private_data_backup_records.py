@@ -14,7 +14,7 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
     compatibility_record,
 )
 
-from .installation_private_data import coding_arch_installation_private_data_root
+from .installation_private_data import _ROOTS
 from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 
 _PLUGIN_ID = "coding.arch.default"
@@ -34,8 +34,7 @@ class CodingArchPrivateDataBackupReceiptV1(PrivateDataBackupReceiptWire):
 def backup_parent(
     layout: CodingPluginLifecycleStateLayout, key: PluginInstallationKeyV1
 ) -> Path:
-    installation_id = coding_arch_installation_private_data_root(layout, key).name
-    return layout.package_root / "installation-backups" / installation_id
+    return _ROOTS.backup_parent(layout, key)
 
 
 def backup_id(

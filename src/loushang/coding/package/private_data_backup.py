@@ -19,7 +19,6 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.harness.package_product._backup_topology import (
     read_posix_private_backup_retention,
-    require_private_backup_installation_history,
 )
 from loushang.harness.package_product._legacy_runtime import matches_epoch_layout
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -33,8 +32,6 @@ from loushang.harness.plugin_management.application import (
 )
 from loushang.harness.plugin_management.private_data_backup import (
     enumerate_private_archives,
-    retain_private_archive,
-    verify_retained_private_archive,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._private_tree_posix import PrivatePosixTreeIO
@@ -44,9 +41,9 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 
 from .epoch_layout import resolve_coding_package_epoch_layout
 from .installation_private_data import (
+    _ROOTS,
     _bind_posix_arch_private_data,
     _hold_posix_arch_private_data,
-    coding_arch_installation_private_data_root,
     coding_arch_workspace_installation_key,
 )
 from .private_data_backup_records import (
@@ -66,12 +63,11 @@ _private_io = PrivatePosixTreeIO("Coding Arch", _MAX_READ_BYTES)
 
 
 _archive_codec = backup_manifest_codec(windows=False)
-_verify_retained_archive = partial(
-    verify_retained_private_archive,
-    io=_private_io,
-    codec=_archive_codec,
-    installation_error="Coding Arch backup Installation changed",
+_retain_backup = partial(
+    _ROOTS.retain_posix_backup, io=_private_io, codec=_archive_codec,
+    capture_target=_capture_target_snapshot, prepare_tree=_prepare_private_tree,
 )
+_verify_backup = partial(_ROOTS.verify_posix_backup, io=_private_io, codec=_archive_codec)
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,21 +84,7 @@ class CodingArchPrivateDataBackupOwner:
     def retain(
         self, key: PluginInstallationKeyV1
     ) -> CodingArchPrivateDataBackupReceiptV1:
-        source_root = coding_arch_installation_private_data_root(self.layout, key)
-        with _hold_posix_arch_private_data(self.layout, self.product):
-            require_private_backup_installation_history(self.product, key, label="Coding Arch")
-            return retain_private_archive(
-                source_root,
-                key,
-                private_base=self.layout.private_data_base,
-                parent_for=partial(_backup_parent, self.layout, key),
-                io=_private_io,
-                codec=_archive_codec,
-                capture_source=partial(
-                    _capture_target_snapshot, private_base=self.layout.private_data_base
-                ),
-                prepare=_prepare_private_tree,
-            )
+        return _retain_backup(self.layout, self.product, key)
 
     def snapshot(self) -> PluginBackupRetentionSnapshotV1:
         with _hold_posix_arch_private_data(self.layout, self.product):
@@ -115,13 +97,10 @@ class CodingArchPrivateDataBackupOwner:
     ) -> CodingArchPrivateDataBackupReceiptV1:
         """Reopen one exact archive without requiring its source to survive."""
 
-        if not _digest(backup_id):
-            raise ValueError("Coding Arch backup ID is invalid")
-        parent = _backup_parent(self.layout, key)
-        with _hold_posix_arch_private_data(self.layout, self.product):
-            return _verify_retained_archive(
-                self.layout.private_data_base, parent, backup_id, key
-            )
+        return _verify_backup(
+            self.layout, key, backup_id,
+            offline=partial(_hold_posix_arch_private_data, self.layout, self.product),
+        )
 
 
 @dataclass(frozen=True, slots=True)

@@ -39,10 +39,7 @@ from .installation_private_data import (
 )
 from .private_data_backup import (
     CodingArchPrivateDataBackupReceiptV1,
-    _verify_retained_archive,
-)
-from .private_data_backup import (
-    _backup_parent as _backup_parent,
+    _verify_backup,
 )
 from .private_data_backup import (
     _digest as _digest,
@@ -104,13 +101,10 @@ class CodingArchPrivateDataReadOwner(PosixPrivateDataReadCustody):
     def verify_backup(
         self, key: PluginInstallationKeyV1, backup_id: str
     ) -> CodingArchPrivateDataBackupReceiptV1:
-        parent = _backup_parent(self.layout, key)
-        if not _digest(backup_id):
-            raise ValueError("Coding Arch backup ID is invalid")
-        with self.offline():
-            return _verify_retained_archive(
-                self.layout.private_data_base, parent, backup_id, key
-            )
+        return _verify_backup(
+            self.layout, key, backup_id, offline=self.offline,
+            validate_installation_first=True,
+        )
 
     def deletion_preview(
         self, key: PluginInstallationKeyV1
