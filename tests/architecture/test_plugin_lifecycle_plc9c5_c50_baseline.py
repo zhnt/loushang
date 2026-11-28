@@ -1098,17 +1098,16 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
             for imported in _imports_containing(path, "hosting")
         )
     }
-    optional_shared_receipt_owner = {
+    optional_shared_hosting_consumers = {
         CODING_ROOT / "package/product_worker_windows_receipt.py",
+        CODING_ROOT / "control/sandbox.py",
     }
-    assert hosting_consumers - optional_shared_receipt_owner == {
+    assert hosting_consumers - optional_shared_hosting_consumers == {
         CODING_ROOT / 'hosted/managed/service.py',
         CODING_APPHOST_CANARY,
         CODING_ROOT / "package/product_worker_windows_backend_release.py",
         CODING_ROOT / "package/product_worker_windows_installed_backend.py",
-        CODING_ROOT / "package/product_worker_windows_receipt.py",
         CODING_ROOT / "cli/hosted_client.py",
-        CODING_ROOT / "control/sandbox.py",
         APPHOST_ROOT / "launcher.py",
         APPHOST_ROOT / "local_application.py",
         APPHOST_ROOT / "managed/handoff.py",
@@ -1123,7 +1122,7 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         APPHOST_ROOT / "managed/launchd.py",
         APPHOST_ROOT / "managed/systemd.py",
         CODING_ROOT / 'hosted/managed/process.py',
-    } - optional_shared_receipt_owner
+    }
     # Managed AppHost composition consumes public Hosting contracts only. Keep the reviewed
     # module and symbol edges exact rather than exempting the managed package.
     managed_edges = {

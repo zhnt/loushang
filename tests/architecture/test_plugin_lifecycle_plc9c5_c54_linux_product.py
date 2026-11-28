@@ -560,7 +560,8 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         "product_worker_windows_partial_stage_review.py",
         "product_worker_windows_reserved_review.py",
     }
-    replay_fields = {
+    bounded_history_types = {
+        "product_worker_start_gate_recovery.py": ("_retention", "GroupStatus"),
         "product_worker_windows_opt_in_base.py": ("_opt_in", "_OptInReplayFields"),
         "product_worker_windows_receipt_base.py": ("_receipts", "_ReceiptReplayFields"),
     }
@@ -577,8 +578,8 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         record_helpers = {}
         if path.name in windows_wire_records:
             record_helpers["_base_codec"] = {"bind_history_schema", "history_record"}
-        if path.name in replay_fields:
-            module, symbol = replay_fields[path.name]
+        if path.name in bounded_history_types:
+            module, symbol = bounded_history_types[path.name]
             record_helpers[module] = {symbol}
         if record_helpers:
             source = _read(path)

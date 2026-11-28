@@ -2828,6 +2828,14 @@ Calculator、Repository 和互动 Goal 共用 HarnessWork 的规划输入字节�
 
 31 项 Linux 受管回归通过，覆盖 Repository 宿主核验、审阅、取消与重放，以及 Embedded、Interactive 和 Hosted 入口。54 组父提交对照核对完整提示词与无效 UTF-8 失败。Ruff、定向 mypy、包级依赖与文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
 
+### Worker 候选版本校验与 Windows Provisioning
+
+候选状态、Opt-in 与删除重放直接复用 Package Product 原有的安装身份和版本匹配。Opt-in 继续要求已启用的选中版本、GC 对照及唯一提交集合，删除继续核对原命令和终态证据。Windows Provisioning 将一次性接线并入已有 owner 的构造，按原顺序核对 Product、运行时、候选、回执、启动意图和根所有权。原 Journal 类型由 Harness 指定，Coding 保留工作区范围、历史绑定和原导入入口。
+
+相对 `996713474`，Harness 减少 46 行至 415,170。Coding 与 Package 因保留原 Journal 导出各增加 1 行，分别为 61,615 和 16,513。Hosting 为 14,577，其他生产 Python 为 165,139。系统生产 Python 净减 45 行至 656,501。测试源码持平。距 Coding 20,000 行和 Package 2,000 行分别还有 41,615 和 14,513 行。
+
+候选及历史回归首轮 162 项通过，C54 暴露此前已共享的 `GroupStatus` 仍按旧导入校验。调整仅覆盖该共享类型，并取消 C50 对旧 Coding Sandbox 直接引用 Hosting 的必需条件。两套架构检查复跑共 16 项通过。另有 15 项 Linux 定向回归通过，13 组父提交对照覆盖 Provisioning 构造的失败优先级、路径和锁内访问顺序。原生 Windows、macOS 和宿主运行时专项待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

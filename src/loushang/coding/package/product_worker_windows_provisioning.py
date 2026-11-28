@@ -21,7 +21,9 @@ from loushang.harness.worker._native_profile_bridge import (
 )
 from loushang.harness.worker._windows_provisioning_journal import (
     WindowsWorkerProvisioningAttemptV1,
-    WindowsWorkerProvisioningStateJournal,
+)
+from loushang.harness.worker._windows_provisioning_journal import (
+    WindowsWorkerProvisioningStateJournal as WindowsWorkerProvisioningStateJournal,
 )
 from loushang.harness.worker.contracts import (
     ManagedWorkerLaunchRequestV1,
@@ -39,7 +41,6 @@ class CodingWindowsProductWorkerProvisioningStateStore(
 ):
     """Bind one exact LPAC attempt to the current Product state root."""
 
-    _provisioning_journal_type = WindowsWorkerProvisioningStateJournal
     _session_scope_id = staticmethod(coding_worker_session_scope_id)
 
     _histories = _HISTORY_INVENTORY

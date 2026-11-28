@@ -621,7 +621,7 @@ class WindowsProductWorkerProvisioningAccess:
     _journal: WindowsWorkerProvisioningStateJournal
 
     _histories: WindowsProductWorkerHistoryJournals[Any, Any, Any, Any, Any]
-    _provisioning_journal_type: type[WindowsWorkerProvisioningStateJournal]
+    _provisioning_journal_type = WindowsWorkerProvisioningStateJournal
     _selected: PackageProductSelectedPluginManifestV1
 
     @staticmethod
@@ -655,25 +655,6 @@ class WindowsProductWorkerProvisioningAccess:
             or (runtime.product_runtime_id != receipt.policy.product_runtime_id)
         ):
             raise ValueError("Windows Worker Product runtime binding is invalid")
-        self._bind_provisioning_attempt(
-            product,
-            runtime=runtime,
-            selected=selected,
-            receipt=receipt,
-            worker_request=worker_request,
-            plan=plan,
-        )
-
-    def _bind_provisioning_attempt(
-        self,
-        product: WindowsLocalWheelProductSessionOwner,
-        *,
-        runtime: PackageProductRuntimeBindingV1,
-        selected: PackageProductSelectedPluginManifestV1,
-        receipt: ProductWorkerActivationReceiptV1,
-        worker_request: ManagedWorkerLaunchRequestV1,
-        plan: _WindowsLpacProductWorkerProfilePlan,
-    ) -> None:
         assert runtime.session_id is not None
         session_scope_id = self._session_scope_id(runtime.session_id)
         product.assert_session_runtime_current(runtime)
@@ -683,29 +664,19 @@ class WindowsProductWorkerProvisioningAccess:
             contribution_id=receipt.policy.contribution_id,
             native_platform="windows-amd64",
         )
-        candidate = (
-            tuple(
-                binding
-                for binding in product.policy.bindings
-                if binding.source_trust_class == "local-worker-candidate"
-                and binding.plugin_id == receipt.policy.plugin_id
-                and binding.artifact_digest == receipt.policy.plugin_revision_digest
-                and binding.worker_admission is not None
-                and binding.worker_admission.contribution_id
-                == receipt.policy.contribution_id
-                and binding.worker_admission.owner_id
-                == worker_request.identity.owner_id
-                and binding.worker_admission.native_platform == "windows-amd64"
-            )
-            if type(receipt) is ProductWorkerActivationReceiptV1
-            and type(worker_request) is ManagedWorkerLaunchRequestV1
-            else ()
+        candidate = tuple(
+            binding
+            for binding in product.policy.bindings
+            if binding.source_trust_class == "local-worker-candidate"
+            and binding.plugin_id == receipt.policy.plugin_id
+            and binding.artifact_digest == receipt.policy.plugin_revision_digest
+            and binding.worker_admission is not None
+            and binding.worker_admission.contribution_id == receipt.policy.contribution_id
+            and binding.worker_admission.owner_id == worker_request.identity.owner_id
+            and binding.worker_admission.native_platform == "windows-amd64"
         )
         if (
-            type(receipt) is not ProductWorkerActivationReceiptV1
-            or type(worker_request) is not ManagedWorkerLaunchRequestV1
-            or type(plan) is not _WindowsLpacProductWorkerProfilePlan
-            or product.policy.product_id != self._histories.product_id
+            product.policy.product_id != self._histories.product_id
             or len(candidate) != 1
             or candidate[0].source_identity
             != selected.snapshot.package_revision.package_source_identity
