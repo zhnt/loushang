@@ -55,15 +55,7 @@ class CodingRuntimeBindingV1:
         _require_v1_budget(self._document())
 
     def _validate_v1_fields(self) -> None:
-        for name in ("attempt_id", "input_id", "record_id", "session_id"):
-            _require_identifier(getattr(self, name), name=name)
-        if self.original_leaf_id is not None:
-            _require_identifier(self.original_leaf_id, name="original leaf id")
-        for name in (
-            "ancestry_digest", "subject_digest", "planned_fingerprint",
-            "actual_fingerprint", "payload_digest",
-        ):
-            _require_digest(getattr(self, name), name=name)
+        _records.require_legacy_resume_identity(self, kind="binding")
         origin = self.origin_composition
         if origin is not None:
             if not isinstance(origin, CodingCompositionProvenanceV1):

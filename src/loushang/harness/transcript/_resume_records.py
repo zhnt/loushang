@@ -13,7 +13,11 @@ from loushang.ai.types import ImagePart, UserMessage
 from loushang.foundation.json import JSONValue, dump_json_value, require_json_mapping
 from loushang.harness.conversation import ConversationRecord
 from loushang.harness.conversation.jsonl_codec import ConversationJsonlRecordCodec
-from loushang.harness.resume_effects import is_resume_identifier
+from loushang.harness.resume_effects import (
+    is_resume_digest,
+    is_resume_identifier,
+    valid_resume_effect_codes,
+)
 from loushang.harness.transcript.codecs import (
     STANDARD_PAYLOAD_VERSION,
     create_agent_transcript_payload_registry,
@@ -283,6 +287,34 @@ def encode_attempt_document(attempt: object) -> dict[str, JSONValue]:
         **{wire: getattr(attempt, attr) for wire, attr in _ATTEMPT_FIELDS},
         "effectClasses": list(getattr(attempt, "effect_classes")),
     }
+
+
+def require_legacy_resume_identity(record: object, *, kind: Literal["intent", "binding"]) -> None:
+    """Validate the shared v1 fields used by both current wire versions."""
+    identifiers: tuple[str, ...]
+    digests: tuple[str, ...]
+    if kind == "intent":
+        label, leaf_label = "activation attempt", "original leaf"
+        identifiers = ("attempt_id", "request_id", "session_id")
+        digests = ("ancestry_digest", "plan_fingerprint", "epoch_fingerprint", "subject_digest")
+    else:
+        label, leaf_label = "RuntimeBinding", "original leaf id"
+        identifiers = ("attempt_id", "input_id", "record_id", "session_id")
+        digests = (
+            "ancestry_digest", "subject_digest", "planned_fingerprint",
+            "actual_fingerprint", "payload_digest",
+        )
+    for name in identifiers:
+        if not is_resume_identifier(getattr(record, name)):
+            raise ValueError(f"{label} {name} is invalid")
+    leaf = getattr(record, "original_leaf_id")
+    if leaf is not None and not is_resume_identifier(leaf):
+        raise ValueError(f"{label} {leaf_label} is invalid")
+    for name in digests:
+        if not is_resume_digest(getattr(record, name)):
+            raise ValueError(f"{label} {name} is invalid")
+    if kind == "intent" and not valid_resume_effect_codes(getattr(record, "effect_classes")):
+        raise ValueError("activation attempt effect classes are invalid")
 
 
 def _binding_text(document: Mapping[str, object], key: str) -> str:

@@ -18,11 +18,7 @@ from loushang.coding.resume.binding import (
     inspect_coding_runtime_binding,
 )
 from loushang.foundation.json import JSONValue
-from loushang.harness.resume_effects import (
-    is_resume_digest,
-    is_resume_identifier,
-    valid_resume_effect_codes,
-)
+from loushang.harness.resume_effects import is_resume_identifier
 from loushang.harness.transcript import _resume_records as _records
 from loushang.harness.transcript._resume_records import SelectedAncestry
 from loushang.harness.transcript.kinds import EXTENSION_DATA_KIND
@@ -50,21 +46,7 @@ class CodingActivationAttemptV1:
         _require_v1_budget(self.to_data())
 
     def _validate_v1_fields(self) -> None:
-        for name in ("attempt_id", "request_id", "session_id"):
-            value = getattr(self, name)
-            if not is_resume_identifier(value):
-                raise ValueError(f"activation attempt {name} is invalid")
-        if self.original_leaf_id is not None and not is_resume_identifier(self.original_leaf_id):
-            raise ValueError("activation attempt original leaf is invalid")
-        for name in (
-            "ancestry_digest", "plan_fingerprint", "epoch_fingerprint",
-            "subject_digest",
-        ):
-            value = getattr(self, name)
-            if not is_resume_digest(value):
-                raise ValueError(f"activation attempt {name} is invalid")
-        if not valid_resume_effect_codes(self.effect_classes):
-            raise ValueError("activation attempt effect classes are invalid")
+        _records.require_legacy_resume_identity(self, kind="intent")
 
     def to_data(self) -> dict[str, JSONValue]:
         return _records.encode_attempt_document(self)
