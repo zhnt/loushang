@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, fields
 from hashlib import sha256
 from pathlib import Path
-from typing import Self
+from typing import Self, TypeVar
 
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
     _pack_product_wheel_members,
@@ -33,6 +33,7 @@ _LEGACY_SOURCE_MAX_CONTENT_BYTES = 1024 * 1024
 _LEGACY_SOURCE_MAX_WHEEL_BYTES = 2 * 1024 * 1024
 _SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}\Z")
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+_WheelT = TypeVar("_WheelT", bound="_LegacyLocalWheelFields")
 
 
 def legacy_source_wheel_prefix(plugin_id: str, content_digest: str) -> str:
@@ -50,7 +51,8 @@ def _reacquire_legacy_local_plugin_wheel(
     expected_content_digest: str,
     expected_manifest_digest: str,
     expected_dependency_lock: PluginDependencyClosureLock,
-) -> _LegacyWheelCapture:
+    record_type: Callable[[str, str, str, str, str, str, str, str, bytes], _WheelT],
+) -> _WheelT:
     """Recapture admitted original Source bytes; this grants no Product authority."""
     if os.name != "posix":
         raise RuntimeError("POSIX local Plugin Source reacquisition is required")
@@ -153,7 +155,7 @@ def _reacquire_legacy_local_plugin_wheel(
             if len(wheel) > _LEGACY_SOURCE_MAX_WHEEL_BYTES:
                 raise ValueError("Legacy Plugin Wheel exceeds byte budget")
             handle.verify()
-            return _LegacyWheelCapture(
+            return record_type(
                 plugin_id,
                 original_source_identity,
                 expected_content_digest,

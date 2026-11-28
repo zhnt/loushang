@@ -1025,6 +1025,7 @@ def reacquire_legacy_bound_wheel(
             expected_content_digest=binding.content_digest,
             expected_manifest_digest=binding.manifest_digest,
             expected_dependency_lock=binding.dependency_lock,
+            record_type=_LegacyWheelCapture,
         )
 
 

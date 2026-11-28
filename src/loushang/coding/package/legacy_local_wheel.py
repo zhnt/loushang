@@ -37,7 +37,7 @@ def reacquire_coding_legacy_local_plugin_wheel(
     not authorize the resulting Wheel or commit a Product transaction.
     """
 
-    capture = _reacquire_legacy_local_plugin_wheel(
+    return _reacquire_legacy_local_plugin_wheel(
         source_root,
         legacy_package_root=legacy_package_root,
         staging_parent=staging_parent,
@@ -46,8 +46,8 @@ def reacquire_coding_legacy_local_plugin_wheel(
         expected_content_digest=expected_content_digest,
         expected_manifest_digest=expected_manifest_digest,
         expected_dependency_lock=expected_dependency_lock,
+        record_type=CodingLegacyLocalWheelCandidateV1,
     )
-    return CodingLegacyLocalWheelCandidateV1._from_capture(capture)
 
 
 __all__ = [
