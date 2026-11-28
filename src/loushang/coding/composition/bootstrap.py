@@ -239,7 +239,9 @@ from loushang.harness.session.bootstrap_construction import (
     AgentProductSessionCompletion,
     bind_workspace_execution,
     prepare_startup_tool_registry,
+    read_startup_legacy_disabled_plugins,
     require_catalog_receipt,
+    require_package_product_catalog_route,
 )
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
@@ -465,6 +467,12 @@ class CodingPackageProductLegacyPathError(RuntimeError):
     code = "coding_package_product_legacy_plugin_path"
 
 
+_package_product_legacy_conflict = partial(
+    CodingPackageProductLegacyPathError,
+    "Package Product runtime cannot coexist with legacy Plugin inputs",
+)
+
+
 class _CodingResumeBootstrapAdmission(
     ResumeBootstrapAdmission[CodingCompositionSetPlan, CodingActivationAttemptV1],
 ):
@@ -645,25 +653,18 @@ def _create_agent_session(
         raise CodingWorkerOrdinaryBootstrapError(
             "coding_worker_query_turn_scope_unsupported"
         )
-    if package_product_runtime_factory is not None and (
-        initial_resource_catalog_product_composition_assembly is not None
-        or package_materializer is not None
-        or (
-            product_base_requested
-            and resource_catalog_source_policy
-            != CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
-        )
-        or (
-            not product_base_requested
-            and (
-                requested_plugin_ids
-                or resource_catalog_source_policy.include_package_resources
-            )
-        )
-    ):
-        raise CodingPackageProductLegacyPathError(
-            "Package Product runtime cannot coexist with legacy Plugin inputs"
-        )
+    require_package_product_catalog_route(
+        package_product_runtime_factory,
+        requested_plugins=requested_plugin_ids,
+        product_base_requested=product_base_requested,
+        use_standard_catalog_policy=(
+            resource_catalog_source_policy == CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY
+        ),
+        include_package_resources=resource_catalog_source_policy.include_package_resources,
+        legacy_materializer=package_materializer,
+        custom_composition=initial_resource_catalog_product_composition_assembly,
+        conflict=_package_product_legacy_conflict,
+    )
     enable_multiagent_tools = (
         enable_multiagent
         and allowed_tool_names is ToolSelection.ALL
@@ -685,18 +686,9 @@ def _create_agent_session(
             raise ValueError(
                 "child approval actor must match its delegated execution profile"
             )
-    if package_product_runtime_factory is not None:
-        settings = services.settings_manager.get_settings()
-        if settings.package_roots or settings.plugin_sources:
-            raise CodingPackageProductLegacyPathError(
-                "Package Product runtime cannot coexist with legacy Plugin inputs"
-            )
-    legacy_disabled_plugin_ids = (
-        frozenset(
-            getattr(services.settings_manager.get_settings(), "disabled_plugins", ())
-        )
-        if package_product_runtime_factory is None
-        else frozenset()
+    legacy_disabled_plugin_ids = read_startup_legacy_disabled_plugins(
+        services.settings_manager, package_product_runtime_factory,
+        conflict=_package_product_legacy_conflict,
     )
     lsp_mode = coding_capability_mount_mode(
         services.settings_manager,
@@ -902,6 +894,9 @@ def _create_agent_session(
         product_label="Coding",
         session_id=session_id,
         admission_failure=CodingResourceCatalogAdmissionError,
+        startup_tool_registry=session_tool_registry,
+        startup_tools=construction_tools,
+        exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
         source_policy=resource_catalog_source_policy,
         base_assembly=coding_base_plugin_assembly,
         supplied=initial_resource_catalog_product_composition_assembly,
@@ -1032,12 +1027,6 @@ def _create_agent_session(
         if compatibility is not None:
             compatibility.reconcile()
 
-    require_catalog_unprepared = partial(
-        initial_catalog.require_catalog_unprepared,
-        tool_registry=session_tool_registry,
-        tools=construction_tools,
-        exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
-    )
     legacy_catalog_clock = (
         coding_plugin_clock
         if coding_base_plugin_assembly is not None or capability_plugins_enabled_for_session
@@ -1045,7 +1034,6 @@ def _create_agent_session(
     )
     prepare_initial_resource_catalog_projection = partial(
         initial_catalog.prepare_legacy_catalog,
-        require_unprepared=require_catalog_unprepared,
         admission_error=CodingResourceCatalogAdmissionError,
         record_failure=initial_catalog.record_admission_failure,
         clock=legacy_catalog_clock,
@@ -1066,7 +1054,6 @@ def _create_agent_session(
     ) -> ResourceBundle:
         if not product_base_requested or initial_catalog.base is not None:
             raise RuntimeError("Coding Product base Catalog was already prepared")
-        require_catalog_unprepared("Coding Product base cannot mix Catalog routes")
 
         def prepare_capability_inputs(
             enabled_ids: list[str],

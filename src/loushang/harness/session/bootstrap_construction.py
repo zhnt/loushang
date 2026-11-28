@@ -133,6 +133,7 @@ if TYPE_CHECKING:
     from loushang.harness.capabilities.provider_binding import (
         CapabilityBundleProviderBinding,
     )
+    from loushang.harness.config.agent import SettingsManager
     from loushang.harness.multiagent import DelegatedExecutionProfile
     from loushang.harness.permissions import PermissionProfileSnapshot
     from loushang.harness.policy import PolicyEvaluator
@@ -143,6 +144,9 @@ if TYPE_CHECKING:
         InitialSessionResourceCatalogBootstrap,
     )
     from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harness.session.product_composition_assembly import (
+        ProductCompositionAssemblyRequest,
+    )
     from loushang.harness.tools.process_hosting import (
         ProcessAuditSink,
         ProcessLauncherBinder,
@@ -183,6 +187,42 @@ def _record_drafts(
         source="bootstrap",
         session_id=session_id,
     )
+
+
+def require_package_product_catalog_route(
+    factory: PackageProductRuntimeFactoryPort | None,
+    *,
+    requested_plugins: set[str],
+    product_base_requested: bool,
+    use_standard_catalog_policy: bool,
+    include_package_resources: bool,
+    legacy_materializer: PackageMaterializer | None,
+    custom_composition: ProductCompositionAssemblyRequest | None,
+    conflict: Callable[[], Exception],
+) -> None:
+    """Keep legacy Catalog authorities out of a startup with a Product factory."""
+    if factory is not None and (
+        custom_composition is not None
+        or legacy_materializer is not None
+        or (product_base_requested and not use_standard_catalog_policy)
+        or (not product_base_requested and (requested_plugins or include_package_resources))
+    ):
+        raise conflict()
+
+
+def read_startup_legacy_disabled_plugins(
+    settings_manager: SettingsManager,
+    factory: PackageProductRuntimeFactoryPort | None,
+    *,
+    conflict: Callable[[], Exception],
+) -> frozenset[str]:
+    """Read the active route's settings without joining legacy sources to a Product."""
+    settings = settings_manager.get_settings()
+    if factory is None:
+        return frozenset(getattr(settings, "disabled_plugins", ()))
+    if settings.package_roots or settings.plugin_sources:
+        raise conflict()
+    return frozenset()
 
 
 def prepare_startup_tool_registry(
@@ -1340,6 +1380,9 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
     product_label: str
     session_id: str
     admission_failure: ProductAdmissionFailure
+    startup_tool_registry: WorkspaceToolRegistry | None = field(repr=False)
+    startup_tools: Iterable[object] | None = field(repr=False)
+    exact_tool_names: frozenset[str]
     catalog_adapter: InitialResourceCatalogProductAdapter | None = field(
         default=None, init=False, repr=False
     )
@@ -1398,6 +1441,9 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
         ],
     ) -> tuple[ResourceBundle, _CatalogBaseT | None, _CatalogDataT | None]:
         """Prepare and retain one fenced selection for Session handoff and refresh."""
+        self.require_catalog_unprepared(
+            f"{self.product_label} Product base cannot mix Catalog routes"
+        )
         disabled_base = capture_catalog_base_selection(runtime, base_plugin_id, self.admission_failure)
         capture_manifests = partial(
             capture_selected_manifests, runtime.capture_selected_plugin_manifest_for,
@@ -1453,7 +1499,6 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
         loader: ResourceLoader,
         cwd: Path,
         *,
-        require_unprepared: Callable[[str], None],
         admission_error: type[Exception],
         record_failure: Callable[[BaseException], None],
         clock: Callable[[], int] | None,
@@ -1468,7 +1513,7 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
     ) -> ResourceBundle:
         """Settle the selected legacy Plugin plan before staging its Catalog."""
         try:
-            require_unprepared("Initial Resource Catalog projection was already prepared")
+            self.require_catalog_unprepared("Initial Resource Catalog projection was already prepared")
             receipt = self.require_catalog_input(loader, cwd)
             evaluated_at = clock() if clock is not None else int(time.time())
             composition = compile_composition(receipt, evaluated_at)
@@ -1523,24 +1568,17 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
     def require_catalog_input(self, loader: ResourceLoader, cwd: Path) -> ResourceCatalogInputReceipt:
         return require_catalog_receipt(loader, cwd, self.admission_failure)
 
-    def require_catalog_unprepared(
-        self,
-        error: str,
-        *,
-        tool_registry: WorkspaceToolRegistry | None,
-        tools: Iterable[object] | None,
-        exact_tool_names: frozenset[str],
-    ) -> None:
+    def require_catalog_unprepared(self, error: str) -> None:
         """Require an empty Catalog and preserve its exact Tool owners."""
         if self.catalog_adapter is not None:
             raise RuntimeError(error)
-        supplied_names = set(registered_tool_names(tool_registry))
+        supplied_names = set(registered_tool_names(self.startup_tool_registry))
         supplied_names.update(
             name
-            for definition in tools or ()
+            for definition in self.startup_tools or ()
             if isinstance((name := getattr(definition, "name", None)), str)
         )
-        if supplied_names.intersection(exact_tool_names):
+        if supplied_names.intersection(self.exact_tool_names):
             raise self.admission_failure(("peer_exact_tool_publisher",))
 
     def take_catalog_adapter(self) -> InitialResourceCatalogProductAdapter:
