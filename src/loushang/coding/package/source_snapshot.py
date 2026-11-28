@@ -77,18 +77,6 @@ def read_coding_settings_patch_without_writes(
     return _source_projection.read_patch(path)
 
 
-def require_coding_fresh_settings_without_writes(*paths: Path) -> None:
-    """Refuse legacy Plugin settings before SettingsManager writes lock files."""
-
-    _source_projection.require_fresh_inputs(_source_projection.has_pre_fence_inputs(*paths))
-
-
-def coding_settings_have_pre_b_inputs_without_writes(*paths: Path) -> bool:
-    """Recognize settings needing the compatible Session storage route."""
-
-    return _source_projection.has_pre_fence_inputs(*paths)
-
-
 @contextmanager
 def hold_coding_windows_private_cutover_directory(
     parent_path: Path,
