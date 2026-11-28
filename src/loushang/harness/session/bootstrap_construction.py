@@ -121,6 +121,7 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+from loushang.harness.tools.workspace.selection import registered_tool_names
 from loushang.harness.workspace.operations import LOCAL_TOOL_OPERATIONS
 
 if TYPE_CHECKING:
@@ -1367,8 +1368,11 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
     def prepare_legacy_catalog(
         self,
         loader: ResourceLoader,
-        *,
         cwd: Path,
+        *,
+        require_unprepared: Callable[[str], None],
+        admission_error: type[Exception],
+        record_failure: Callable[[BaseException], None],
         clock: Callable[[], int] | None,
         compile_composition: Callable[
             [ResourceCatalogInputReceipt, int], ProductCompositionCompilation | None
@@ -1380,15 +1384,20 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
         ],
     ) -> ResourceBundle:
         """Settle the selected legacy Plugin plan before staging its Catalog."""
-        receipt = self.require_catalog_input(loader, cwd)
-        evaluated_at = clock() if clock is not None else int(time.time())
-        composition = compile_composition(receipt, evaluated_at)
-        reconcile_compatibility()
-        if composition is not None:
-            evaluated_at = composition.authority_context.evaluated_at
-        return self.prepare_initial_catalog(
-            build_adapter(receipt, composition, evaluated_at), cwd=cwd
-        )
+        try:
+            require_unprepared("Initial Resource Catalog projection was already prepared")
+            receipt = self.require_catalog_input(loader, cwd)
+            evaluated_at = clock() if clock is not None else int(time.time())
+            composition = compile_composition(receipt, evaluated_at)
+            reconcile_compatibility()
+            if composition is not None:
+                evaluated_at = composition.authority_context.evaluated_at
+            return self.prepare_initial_catalog(
+                build_adapter(receipt, composition, evaluated_at), cwd=cwd
+            )
+        except admission_error as error:
+            record_failure(error)
+            raise
 
     def prepare_initial_catalog(
         self,
@@ -1431,9 +1440,25 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
     def require_catalog_input(self, loader: ResourceLoader, cwd: Path) -> ResourceCatalogInputReceipt:
         return require_catalog_receipt(loader, cwd, self.admission_failure)
 
-    def require_catalog_unprepared(self, error: str) -> None:
+    def require_catalog_unprepared(
+        self,
+        error: str,
+        *,
+        tool_registry: WorkspaceToolRegistry | None,
+        tools: Iterable[object] | None,
+        exact_tool_names: frozenset[str],
+    ) -> None:
+        """Require an empty Catalog and preserve its exact Tool owners."""
         if self.catalog_adapter is not None:
             raise RuntimeError(error)
+        supplied_names = set(registered_tool_names(tool_registry))
+        supplied_names.update(
+            name
+            for definition in tools or ()
+            if isinstance((name := getattr(definition, "name", None)), str)
+        )
+        if supplied_names.intersection(exact_tool_names):
+            raise self.admission_failure(("peer_exact_tool_publisher",))
 
     def take_catalog_adapter(self) -> InitialResourceCatalogProductAdapter:
         adapter = self.catalog_adapter

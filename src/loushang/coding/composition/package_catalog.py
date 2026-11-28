@@ -97,9 +97,9 @@ class InitialCatalogHandoff(
         default=None, init=False
     )
 
-    def record_admission_failure(
-        self, error: CodingResourceCatalogAdmissionError
-    ) -> None:
+    def record_admission_failure(self, error: BaseException) -> None:
+        if not isinstance(error, CodingResourceCatalogAdmissionError):
+            return
         self.services.diagnostics_service.capture_failure(
             code=error.code,
             error=str(error),

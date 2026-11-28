@@ -266,23 +266,6 @@ _CATALOG_MANIFEST_MAX_FILES = 64
 _CATALOG_MANIFEST_MAX_BYTES = 1024 * 1024
 
 
-def _reject_peer_coding_exact_tools(
-    *,
-    tool_registry: WorkspaceToolRegistry | None,
-    tools: Iterable[object] | None,
-) -> None:
-    """Keep reserved Tool identities under their exact Plugin owners."""
-
-    supplied_names = set(registered_tool_names(tool_registry))
-    supplied_names.update(
-        name
-        for definition in tools or ()
-        if isinstance((name := getattr(definition, "name", None)), str)
-    )
-    if supplied_names.intersection(_RESERVED_CODING_EXACT_TOOL_NAMES):
-        raise CodingResourceCatalogAdmissionError(("peer_exact_tool_publisher",))
-
-
 ExtensionFlagValues = Mapping[str, bool | str]
 CwdBoundServicesAuditIssue = _CwdBoundServicesAuditIssue
 _CODING_PLUGIN_HOST_BOOT_ID = secrets.token_hex(16)
@@ -1069,52 +1052,43 @@ def _create_agent_session(
         else ()
     )
 
-    def prepare_initial_resource_catalog_projection(
-        loader: ResourceLoader,
-        resolved_cwd: Path,
-    ) -> ResourceBundle:
-        def reconcile_compatibility() -> None:
-            compatibility = bind_coding_plugin_enablement_compatibility(
-                resolve_coding_plugin_lifecycle_state_layout(
-                    session_manager.package_product_workspace(),
-                    historical_origin=session_manager.legacy_plugin_workspace(),
-                ),
-                services.settings_manager,
-            )
-            if compatibility is not None:
-                compatibility.reconcile()
+    def reconcile_compatibility() -> None:
+        compatibility = bind_coding_plugin_enablement_compatibility(
+            resolve_coding_plugin_lifecycle_state_layout(
+                session_manager.package_product_workspace(),
+                historical_origin=session_manager.legacy_plugin_workspace(),
+            ),
+            services.settings_manager,
+        )
+        if compatibility is not None:
+            compatibility.reconcile()
 
-        try:
-            initial_catalog.require_catalog_unprepared(
-                "Initial Resource Catalog projection was already prepared"
-            )
-            _reject_peer_coding_exact_tools(
-                tool_registry=session_tool_registry,
-                tools=construction_tools,
-            )
-            clock = (
-                coding_plugin_clock
-                if coding_base_plugin_assembly is not None or capability_plugins_enabled_for_session
-                else None
-            )
-            return initial_catalog.prepare_legacy_catalog(
-                loader,
-                cwd=resolved_cwd,
-                clock=clock,
-                compile_composition=partial(
-                    initial_catalog.compile_legacy_composition,
-                    prepare_capabilities=(
-                        prepare_capability_plugins
-                        if eager_capability_plugins_enabled_for_session
-                        else None
-                    ),
-                ),
-                reconcile_compatibility=reconcile_compatibility,
-                build_adapter=partial(initial_catalog.build_adapter, clock=clock),
-            )
-        except CodingResourceCatalogAdmissionError as error:
-            initial_catalog.record_admission_failure(error)
-            raise
+    require_catalog_unprepared = partial(
+        initial_catalog.require_catalog_unprepared,
+        tool_registry=session_tool_registry,
+        tools=construction_tools,
+        exact_tool_names=_RESERVED_CODING_EXACT_TOOL_NAMES,
+    )
+    legacy_catalog_clock = (
+        coding_plugin_clock
+        if coding_base_plugin_assembly is not None or capability_plugins_enabled_for_session
+        else None
+    )
+    prepare_initial_resource_catalog_projection = partial(
+        initial_catalog.prepare_legacy_catalog,
+        require_unprepared=require_catalog_unprepared,
+        admission_error=CodingResourceCatalogAdmissionError,
+        record_failure=initial_catalog.record_admission_failure,
+        clock=legacy_catalog_clock,
+        compile_composition=partial(
+            initial_catalog.compile_legacy_composition,
+            prepare_capabilities=(
+                prepare_capability_plugins if eager_capability_plugins_enabled_for_session else None
+            ),
+        ),
+        reconcile_compatibility=reconcile_compatibility,
+        build_adapter=partial(initial_catalog.build_adapter, clock=legacy_catalog_clock),
+    )
 
     def prepare_package_product_catalog_projection(
         loader: ResourceLoader,
@@ -1123,11 +1097,7 @@ def _create_agent_session(
     ) -> ResourceBundle:
         if not product_base_requested or initial_catalog.base is not None:
             raise RuntimeError("Coding Product base Catalog was already prepared")
-        initial_catalog.require_catalog_unprepared("Coding Product base cannot mix Catalog routes")
-        _reject_peer_coding_exact_tools(
-            tool_registry=session_tool_registry,
-            tools=construction_tools,
-        )
+        require_catalog_unprepared("Coding Product base cannot mix Catalog routes")
 
         def prepare_capability_inputs(
             enabled_ids: list[str],
@@ -1184,10 +1154,6 @@ def _create_agent_session(
             prepare_capability_inputs=prepare_capability_inputs,
             resume_parents=_resume_plugin_parents,
         )
-
-    def record_package_product_catalog_failure(error: BaseException) -> None:
-        if isinstance(error, CodingResourceCatalogAdmissionError):
-            initial_catalog.record_admission_failure(error)
 
     @initial_catalog.guard_capability_handoff()
     def _create_session(
@@ -1485,7 +1451,7 @@ def _create_agent_session(
             ),
             package_product_catalog_failure=(
                 (
-                    record_package_product_catalog_failure,
+                    initial_catalog.record_admission_failure,
                     "Coding Product runtime bootstrap cleanup",
                 )
                 if product_base_requested
