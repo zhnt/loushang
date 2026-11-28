@@ -139,8 +139,6 @@ from loushang.harness.cli import (
     CliParseResult,
     CliPhaseResult,
     CliSessionContext,
-    MethodListingError,
-    MethodListingRequest,
     PreparedAgentCliHostInput,
     agent_cli_output_mode,
     agent_image_auto_resize,
@@ -158,7 +156,6 @@ from loushang.harness.cli import (
     resolve_effective_tui,
     run_agent_cli_application,
     run_machine_resource_command,
-    run_method_listing,
     run_resource_toggle_operation,
     run_standard_cli_operations,
 )
@@ -172,6 +169,7 @@ from loushang.harness.cli.application import (
     run_standalone_plugin_management,
 )
 from loushang.harness.cli.host_operations import run_agent_cli_pre_runtime_operations
+from loushang.harness.cli.method_listing import run_method_listing_operation
 from loushang.harness.cli.package_listing import run_session_package_listing_operation
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery,
@@ -741,13 +739,7 @@ def _coding_state_preparation_ports(
 ) -> AgentCliStatePreparationPorts[CliArgs]:
     return AgentCliStatePreparationPorts(
         build_services=build_default_services,
-        product_catalog_operation=lambda args: any(
-            (
-                args.list_methods,
-                args.show_method is not None,
-                args.show_method_plan is not None,
-            )
-        ),
+        product_catalog_operation=lambda args: args.method_listing.requested,
         pre_runtime_operation=lambda context: _run_coding_pre_runtime_operation(
             context,
             workflow_runner=workflow_runner,
@@ -926,24 +918,23 @@ async def _run_coding_cli_operations(
         agent_standard_cli_operation_request(args),
         stdout=bootstrap.stdout,
         stderr=bootstrap.stderr,
-        additional_listing_requested=any(
-            (
-                args.list_packages,
-                args.list_methods,
-                args.show_method is not None,
-                args.show_method_plan is not None,
-            )
-        ),
+        additional_listing_requested=args.list_packages or args.method_listing.requested,
         plugin_management=context.state.plugin_management,
         insertions=(
             CliOperationInsertion(
                 CliOperationStage(
                     "method_visibility",
-                    lambda: _run_method_visibility(
-                        args,
-                        bootstrap.project_root,
-                        bootstrap.stdout,
-                        bootstrap.stderr,
+                    lambda: run_method_listing_operation(
+                        args.method_listing,
+                        discover_methods=lambda: _coding_method_loader().discover_methods(
+                            bootstrap.project_root
+                        ),
+                        compile_plan=lambda method: MethodCompiler().compile(
+                            method, context=MethodContext(domain="coding")
+                        ),
+                        stdout=bootstrap.stdout,
+                        stderr=bootstrap.stderr,
+                        format_error=_format_cli_error,
                     ),
                 ),
                 target_operation_id="list_skills",
@@ -1053,46 +1044,6 @@ def _model_result_warning(result: object) -> str | None:
         return None
     selection = getattr(result, "selection")
     return f"Model changed to {model_selection_ref(selection)}, but {warning}"
-
-
-def _run_method_visibility(
-    args: CliArgs,
-    project_root: Path,
-    stdout: TextIO,
-    stderr: TextIO,
-) -> int | None:
-    if (
-        not args.list_methods
-        and args.show_method is None
-        and args.show_method_plan is None
-    ):
-        return None
-
-    request = MethodListingRequest(
-        list_methods=args.list_methods,
-        list_format=args.list_methods_format,
-        show_method=args.show_method,
-        show_format=args.show_method_format,
-        show_method_plan=args.show_method_plan,
-        show_plan_format=args.show_method_plan_format,
-    )
-    if not request.has_operation:
-        return None
-    try:
-        result = run_method_listing(
-            request,
-            discover_methods=lambda: _coding_method_loader().discover_methods(
-                project_root
-            ),
-            compile_plan=lambda method: MethodCompiler().compile(
-                method, context=MethodContext(domain="coding")
-            ),
-        )
-    except MethodListingError as error:
-        stderr.write(f"Error: {_format_cli_error(error)}\n")
-        return 1
-    stdout.write(result.output)
-    return 0
 
 
 def _coding_method_loader() -> MethodLoader:

@@ -44,22 +44,7 @@ async def run_early_apphost_command(
 
 
 def _cli_launch_plan(args: CliArgs) -> CliLaunchPlan:
-    product_command_operation = any(
-        (
-            args.list_methods,
-            args.show_method is not None,
-            args.show_method_plan is not None,
-            args.work_log_inspect is not None,
-        )
-    )
-    product_structured_operation = any(
-        (
-            args.list_methods and args.list_methods_format == "json",
-            args.show_method is not None and args.show_method_format == "json",
-            args.show_method_plan is not None
-            and args.show_method_plan_format == "json",
-        )
-    )
+    method_listing = args.method_listing
     return agent_cli_launch_plan(
         args,
         overlay=AgentCliLaunchOverlay(
@@ -67,8 +52,8 @@ def _cli_launch_plan(args: CliArgs) -> CliLaunchPlan:
             work_log_requested=args.work_log is not None,
             method_requested=args.method is not None,
             method_disabled=args.no_method,
-            command_operation=product_command_operation,
-            structured_operation_output=product_structured_operation,
+            command_operation=method_listing.requested or args.work_log_inspect is not None,
+            structured_operation_output=method_listing.structured_output,
         ),
     )
 
