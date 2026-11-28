@@ -2844,6 +2844,14 @@ Harness Package CLI 在通用启动之前识别 Wheel 安装与更新，按原�
 
 Linux 两组定向回归分别通过 10 和 15 项，最终版本的两项真实 fenced Wheel CLI 复验通过。25 组父提交对照覆盖全新、历史输入、已围栏、路径错误及三种操作的作用域诊断。Ruff、定向 mypy 和文档检查通过。Coding CLI 文件原有 43 项 mypy 诊断经父提交对照一致。原生 Windows、macOS 及宿主运行时专项待验证。
 
+### Capability 根目录准备与历史 Catalog 编译
+
+普通会话的历史管理态和已围栏 Product 共用 LSP、Arch 配置准备以及 Harness Session 的根目录保管。仍按原次序建立临时根和准备受控目录，围栏分支继续用原 Product 私有数据 owner。旧版 Catalog 的首次发布与刷新共用 Harness 编译入口。刷新从当前资源计划种子编译，并沿用原有 Capability owner。
+
+相对 `368ec5f5e`，Coding 与 Composition 各减少 21 行，Coding 共 61,579 行，Package 为 16,508 行。Harness 为 415,201，Hosting 为 14,577，其他生产 Python 为 165,139。系统净减 21 行至 656,496。测试源码持平。距 Coding 20,000 行和 Package 2,000 行分别还有 41,579 和 14,508 行。
+
+145 项 Linux 受管回归通过，覆盖普通会话、历史 Catalog 和 Resume。4 项实际 fenced Product 外部资源回归通过。128 组父提交对照核对持久根和临时根、旧版计划选择及失败顺序。Ruff、定向 mypy、包级依赖与文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

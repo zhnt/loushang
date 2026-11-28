@@ -194,7 +194,7 @@ class InitialCatalogHandoff(
             )
         return self.build_adapter(
             receipt,
-            composition=self._refresh_legacy_composition(receipt, evaluated_at),
+            composition=self.compile_legacy_composition(receipt, evaluated_at, refresh=True),
             evaluated_at=evaluated_at,
             clock=clock if base is not None else None,
         )
@@ -284,39 +284,33 @@ class InitialCatalogHandoff(
         prepare_capabilities: Callable[
             [ProductPluginPlanSeed | None],
             CodingCapabilityPluginCompositionPreparation | None,
-        ] | None,
+        ] | None = None,
+        refresh: bool = False,
     ) -> ProductCompositionCompilation | None:
+        """Reuse Catalog compilation while keeping refresh free of new Capability owners."""
         base = self.base_assembly
-        seed = self._legacy_plan_seed(
-            receipt, evaluated_at, base.plan_seed if base is not None else None
-        )
+        if refresh:
+            base_seed = prepare_coding_base_resource_plan_seed(base) if base is not None else None
+            seed = (
+                self._legacy_plan_seed(receipt, evaluated_at, base_seed)
+                if base_seed is not None else None
+            )
+        else:
+            seed = self._legacy_plan_seed(
+                receipt, evaluated_at, base.plan_seed if base is not None else None
+            )
         composition, base_preparation = self.compile_legacy_catalog_selection(
             seed,
             evaluated_at=evaluated_at,
-            supplied=self.supplied,
-            prepare_capabilities=prepare_capabilities,
+            supplied=self.supplied if not refresh or base is None else None,
+            prepare_capabilities=None if refresh else prepare_capabilities,
             prepare_base=partial(_bind_base_catalog_plan, base, evaluated_at=evaluated_at)
             if base is not None else None,
-            require_base=base is not None,
+            require_base=base is not None
+            and (not refresh or self.source_policy.include_package_resources),
         )
-        if base_preparation is not None:
+        if not refresh and base_preparation is not None:
             self.legacy_preparation = base_preparation
-        return composition
-
-    def _refresh_legacy_composition(
-        self, receipt: ResourceCatalogInputReceipt, evaluated_at: int
-    ) -> ProductCompositionCompilation | None:
-        base = self.base_assembly
-        base_seed = prepare_coding_base_resource_plan_seed(base) if base is not None else None
-        seed = self._legacy_plan_seed(receipt, evaluated_at, base_seed) if base_seed is not None else None
-        composition, _ = self.compile_legacy_catalog_selection(
-            seed,
-            evaluated_at=evaluated_at,
-            supplied=self.supplied if base is None else None,
-            prepare_base=partial(_bind_base_catalog_plan, base, evaluated_at=evaluated_at)
-            if base is not None else None,
-            require_base=base is not None and self.source_policy.include_package_resources,
-        )
         return composition
 
 

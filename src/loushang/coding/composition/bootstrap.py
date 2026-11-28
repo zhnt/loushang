@@ -3,7 +3,7 @@ from __future__ import annotations
 import secrets
 import sys
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import replace
 from functools import partial
@@ -891,13 +891,17 @@ def _create_agent_session(
         clock=coding_plugin_clock,
     )
 
-    def prepare_capability_roots(
-        state_prefix: str, private_prefix: str, *, arch_enabled: bool
-    ) -> Path:
+    requested_capabilities = (
+        ("coding.lsp.default", eager_lsp_enabled_for_session),
+        ("coding.arch.default", arch_enabled_for_session),
+    )
+
+    def prepare_capability_roots(*, fenced: bool, arch_enabled: bool) -> Path:
+        prefix = "loushang-coding-product-" if fenced else "loushang-coding-"
         return initial_catalog.prepare_roots(
-            state_prefix=None if session_manager.persist else state_prefix,
+            state_prefix=None if session_manager.persist else f"{prefix}capability-plugins-",
             private_prefix=(
-                private_prefix if arch_enabled and not session_manager.persist else None
+                f"{prefix}arch-private-" if arch_enabled and not session_manager.persist else None
             ),
             persistent_root=lambda: _coding_capability_plugin_state_root(
                 session_manager, session_id=session_id
@@ -906,26 +910,33 @@ def _create_agent_session(
         )
 
     def build_capability_configurations(
-        *, lsp_enabled: bool, arch_enabled: bool, make_arch_root: Callable[[], Path]
+        plugin_ids: Collection[str],
+        state_root: Path,
+        *,
+        product_runtime: PackageProductRuntimeBindingV1 | None = None,
     ) -> dict[str, CodingLspPluginConfigV1 | CodingArchPluginConfigV1]:
-        configurations: dict[
-            str,
-            CodingLspPluginConfigV1 | CodingArchPluginConfigV1,
-        ] = {}
-        if lsp_enabled:
+        configurations: dict[str, CodingLspPluginConfigV1 | CodingArchPluginConfigV1] = {}
+        if "coding.lsp.default" in plugin_ids:
             configurations["coding.lsp.default"] = lsp_configuration(
                 resolved_lsp_definitions
             )
-        if arch_enabled:
-            configurations["coding.arch.default"] = (
-                CodingArchPluginConfigV1.from_runtime_inputs(
-                    workspace_root=session_manager.get_cwd(),
-                    private_data_root=(
-                        Path(initial_catalog.private_root.name)
-                        if initial_catalog.private_root is not None
-                        else make_arch_root()
+        if "coding.arch.default" in plugin_ids:
+            workspace_root = session_manager.get_cwd()
+            if initial_catalog.private_root is not None:
+                private_data_root = Path(initial_catalog.private_root.name)
+            elif product_runtime is None:
+                private_data_root = state_root / "private-data" / "coding-arch-default"
+            else:
+                private_data_root = prepare_coding_product_arch_private_data_root(
+                    resolve_coding_plugin_lifecycle_state_layout(
+                        session_manager.package_product_workspace(),
+                        historical_origin=session_manager.legacy_plugin_workspace(),
                     ),
+                    product_runtime,
+                    session_id=session_id,
                 )
+            configurations["coding.arch.default"] = CodingArchPluginConfigV1.from_runtime_inputs(
+                workspace_root=workspace_root, private_data_root=private_data_root,
             )
         return configurations
 
@@ -937,18 +948,13 @@ def _create_agent_session(
             "Coding Capability Plugins were already prepared"
         )
         state_root = prepare_capability_roots(
-            "loushang-coding-capability-plugins-",
-            "loushang-coding-arch-private-",
-            arch_enabled=arch_enabled_for_session,
+            fenced=False, arch_enabled=arch_enabled_for_session,
         )
         policy_revision = (
             plan_seed.plan.context.policy_revision if plan_seed is not None else None
         )
         plugin_ids = frozenset(
-            {
-                *(("coding.lsp.default",) if eager_lsp_enabled_for_session else ()),
-                *(("coding.arch.default",) if arch_enabled_for_session else ()),
-            }
+            plugin_id for plugin_id, requested in requested_capabilities if requested
         )
         request = (
             create_coding_capability_plugin_composition_request(
@@ -962,11 +968,7 @@ def _create_agent_session(
                 plugin_ids=plugin_ids,
             )
         )
-        configurations = build_capability_configurations(
-            lsp_enabled=eager_lsp_enabled_for_session,
-            arch_enabled=arch_enabled_for_session,
-            make_arch_root=lambda: state_root / "private-data" / "coding-arch-default",
-        )
+        configurations = build_capability_configurations(plugin_ids, state_root)
         assert managed is not None
         try:
             return managed.prepare_capabilities(
@@ -1041,29 +1043,12 @@ def _create_agent_session(
         def prepare_capability_inputs(
             enabled_ids: list[str],
         ) -> tuple[Path, dict[str, CodingLspPluginConfigV1 | CodingArchPluginConfigV1]]:
-            arch_enabled = "coding.arch.default" in enabled_ids
             state_root = prepare_capability_roots(
-                "loushang-coding-product-capability-plugins-",
-                "loushang-coding-product-arch-private-",
-                arch_enabled=arch_enabled,
+                fenced=True, arch_enabled="coding.arch.default" in enabled_ids,
             )
             return state_root, build_capability_configurations(
-                lsp_enabled="coding.lsp.default" in enabled_ids,
-                arch_enabled=arch_enabled,
-                make_arch_root=lambda: prepare_coding_product_arch_private_data_root(
-                    resolve_coding_plugin_lifecycle_state_layout(
-                        session_manager.package_product_workspace(),
-                        historical_origin=session_manager.legacy_plugin_workspace(),
-                    ),
-                    product_runtime,
-                    session_id=session_id,
-                ),
+                enabled_ids, state_root, product_runtime=product_runtime,
             )
-
-        requested_capabilities = (
-            ("coding.lsp.default", eager_lsp_enabled_for_session),
-            ("coding.arch.default", arch_enabled_for_session),
-        )
 
         def compile_base(
             selected: PackageProductSelectedPluginManifestV1, evaluated_at: int
