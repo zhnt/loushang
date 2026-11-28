@@ -250,12 +250,10 @@ class CodingWindowsArchBackupCandidateClientV1:
         )
 
     def _require_restore_plan(self, plan: CodingArchPrivateDataRestorePlanV1) -> None:
-        if (
-            not isinstance(plan, CodingArchPrivateDataRestorePlanV1)
-            or plan.installation_key != self.installation_key
-            or plan.target_state != "absent"
-        ):
-            raise ValueError("Windows Coding Arch restore plan is foreign")
+        CodingArchPrivateDataRestorePlanV1._require_binding(
+            plan, key=lambda: self.installation_key, require_absent=True,
+            invalid="Windows Coding Arch restore plan is foreign",
+        )
 
     @contextmanager
     def _owner(

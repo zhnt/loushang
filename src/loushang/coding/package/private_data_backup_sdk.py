@@ -124,11 +124,9 @@ class CodingArchPrivateDataBackupClientV1:
     ) -> CodingArchPrivateDataRestoreResultV1:
         """Apply one explicitly supplied plan under the offline Product fence."""
 
-        if (
-            not isinstance(plan, CodingArchPrivateDataRestorePlanV1)
-            or plan.installation_key != self.installation_key
-        ):
-            raise ValueError("Coding Arch restore plan is foreign")
+        CodingArchPrivateDataRestorePlanV1._require_binding(
+            plan, key=lambda: self.installation_key,
+        )
         with self._product() as product:
             return CodingArchPrivateDataRestoreOwner(self.layout, product).restore(
                 self.installation_key, plan.backup_id, expected_plan=plan

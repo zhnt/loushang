@@ -231,6 +231,15 @@ class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
         installation_id = self.installation_root(layout, key).name
         return layout.package_root / "installation-backups" / installation_id
 
+    def posix_restore_target(
+        self, layout: _SessionLayoutT, key: PluginInstallationKeyV1, backup_id: str,
+    ) -> Path:
+        """Resolve the Installation and admit the requested archive in order."""
+        target = self.installation_root(layout, key)
+        if not _valid_digest(backup_id):
+            raise ValueError(f"{self.label} restore backup ID is invalid")
+        return target
+
     def retain_posix_backup(
         self, layout: _SessionLayoutT, product: PosixLocalWheelProductSessionOwner,
         key: PluginInstallationKeyV1, *, io: PrivatePosixTreeIO,

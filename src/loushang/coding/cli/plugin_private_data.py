@@ -149,8 +149,9 @@ def _run_posix_product_action(
             key = coding_arch_workspace_installation_key(layout.scope_id)
             restore_owner = CodingArchPrivateDataRestoreOwner(layout, product)
             plan = _read_restore_plan(Path(args.plan_file))
-            if plan.installation_key != key:
-                raise ValueError(_RESTORE_REFUSED)
+            CodingArchPrivateDataRestorePlanV1._require_binding(
+                plan, key=lambda: key, invalid=_RESTORE_REFUSED,
+            )
             return run_private_data_restore(
                 args, plan,
                 restore=lambda accepted: restore_owner._restore(
@@ -213,10 +214,10 @@ def _read_windows_restore_plan(
 ) -> CodingArchPrivateDataRestorePlanV1:
     if args.plan_file is None:
         raise ValueError("Windows Coding Arch restore confirmation needs its plan")
-    plan = _read_restore_plan(Path(args.plan_file))
-    if plan.backup_id != args.backup_id:
-        raise ValueError("Windows Coding Arch restore plan is foreign")
-    return plan
+    return CodingArchPrivateDataRestorePlanV1._require_binding(
+        _read_restore_plan(Path(args.plan_file)), backup_id=args.backup_id,
+        invalid="Windows Coding Arch restore plan is foreign",
+    )
 
 
 def _run_deletion(

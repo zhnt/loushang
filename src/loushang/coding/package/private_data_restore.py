@@ -29,6 +29,7 @@ from loushang.harness.plugin_management.private_data_backup import (
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .installation_private_data import (
+    _ROOTS,
     _bind_posix_arch_private_data,
     _hold_posix_arch_private_data,
 )
@@ -172,15 +173,11 @@ class CodingArchPrivateDataRestoreOwner:
         expected_plan: CodingArchPrivateDataRestorePlanV1 | None,
         operator_submission: bool = False,
     ) -> CodingArchPrivateDataRestoreResultV1:
-        target = coding_arch_installation_private_data_root(self.layout, key)
-        if not _digest(backup_id):
-            raise ValueError("Coding Arch restore backup ID is invalid")
-        if expected_plan is not None and (
-            not isinstance(expected_plan, CodingArchPrivateDataRestorePlanV1)
-            or expected_plan.installation_key != key
-            or expected_plan.backup_id != backup_id
-        ):
-            raise ValueError("Coding Arch restore plan is foreign")
+        target = _ROOTS.posix_restore_target(self.layout, key, backup_id)
+        if expected_plan is not None:
+            CodingArchPrivateDataRestorePlanV1._require_binding(
+                expected_plan, key=lambda: key, backup_id=backup_id,
+            )
         with _hold_posix_arch_private_data(self.layout, self.product):
             return self._archive().restore(
                 target,
@@ -201,9 +198,7 @@ def _preview_restore(
     archive: Callable[[], _CodingArchiveRestore],
     offline: Callable[[], AbstractContextManager[None]],
 ) -> CodingArchPrivateDataRestorePlanV1:
-    root = coding_arch_installation_private_data_root(layout, key)
-    if not _digest(backup_id):
-        raise ValueError("Coding Arch restore backup ID is invalid")
+    root = _ROOTS.posix_restore_target(layout, key, backup_id)
     with offline():
         return archive().preview(root, backup_id, key, create_plan=CodingArchPrivateDataRestorePlanV1)
 

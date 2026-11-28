@@ -178,6 +178,26 @@ class PrivateDataRestorePlanWire(PrivateDataRecordWire):
     def fingerprint(self) -> str:
         return private_data_identity_digest(self._fingerprint_domain, self.to_dict())
 
+    @classmethod
+    def _require_binding(
+        cls,
+        plan: object,
+        *,
+        key: Callable[[], PluginInstallationKeyV1] | None = None,
+        backup_id: str | None = None,
+        require_absent: bool = False,
+        invalid: str | None = None,
+    ) -> Self:
+        """Check a submitted plan against the entry point's existing scope."""
+        if (
+            not isinstance(plan, cls)
+            or (key is not None and plan.installation_key != key())
+            or (backup_id is not None and plan.backup_id != backup_id)
+            or (require_absent and plan.target_state != "absent")
+        ):
+            raise ValueError(invalid or f"{cls._label} restore plan is foreign")
+        return plan
+
 
 PrivateDataRestorePlanWire._bind_wire_schema(PRIVATE_DATA_INSTALLATION_KEY_FIELD)
 
