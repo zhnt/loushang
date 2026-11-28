@@ -14,10 +14,16 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Any, cast
 
+from loushang.foundation.json import _unique_json_object_hook
 from loushang.harness.journal._io_loops import write_all as _complete_write
-from loushang.harness.resources.packages._file_consumption import closing_descriptor
+from loushang.harness.resources.packages._file_consumption import (
+    closing_descriptor,
+    open_relative_directory,
+)
 from loushang.harness.resources.packages.plugin_lifecycle._snapshot_evidence import (
+    _copy_verified_snapshot_contents,
     _EntryKind,
+    _flush_snapshot_directories,
     _NativeIdentity,
     _SnapshotBundleReader,
     _state_manifest,
@@ -310,27 +316,10 @@ def _copy_tree(
                         or source_before.st_nlink != 1
                     ):
                         raise OSError("Snapshot file identity changed before copy")
-                    digest = sha256()
-                    byte_count = 0
-                    while chunk := os.read(source_file, 64 * 1024):
-                        _write_all(target_file, chunk)
-                        digest.update(chunk)
-                        byte_count += len(chunk)
-                        if (
-                            entry.byte_count is not None
-                            and byte_count > entry.byte_count
-                        ):
-                            raise OSError("Snapshot file grew during copy")
-                    source_after = os.fstat(source_file)
-                    if _stable_file_metadata(source_before) != _stable_file_metadata(
-                        source_after
-                    ):
-                        raise OSError("Snapshot file changed during copy")
-                    if (
-                        byte_count != entry.byte_count
-                        or digest.hexdigest() != entry.content_digest
-                    ):
-                        raise OSError("Snapshot file content changed during copy")
+                    _copy_verified_snapshot_contents(
+                        source_file, target_file, entry, source_before,
+                        write=_write_all, stable_metadata=_stable_file_metadata,
+                    )
                     os.fchmod(target_file, entry.mode)
                     os.fsync(target_file)
             finally:
@@ -348,16 +337,7 @@ def _copy_tree(
 
 
 def _fsync_tree(root_fd: int, entries: tuple[_TreeEntry, ...]) -> None:
-    directories = [
-        tuple(entry.logical_path.split("/"))
-        for entry in entries
-        if entry.kind == "directory"
-    ]
-    for parts in sorted(
-        directories, key=lambda value: (len(value), value), reverse=True
-    ):
-        with closing_descriptor(_open_relative_directory(root_fd, parts)) as descriptor:
-            os.fsync(descriptor)
+    _flush_snapshot_directories(root_fd, entries, open_relative=_open_relative_directory, flush=os.fsync)
 
 
 def _remove_owned_namespace(
@@ -456,14 +436,7 @@ def _write_all(descriptor: int, contents: bytes) -> None:
 
 
 def _strict_json_object(payload: bytes, *, name: str) -> dict[str, object]:
-    def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        result: dict[str, Any] = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError(f"{name} contains a duplicate key")
-            result[key] = value
-        return result
-
+    reject_duplicates = _unique_json_object_hook(lambda: f"{name} contains a duplicate key")
     try:
         value = json.loads(payload.decode("utf-8"), object_pairs_hook=reject_duplicates)
     except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
@@ -534,16 +507,7 @@ def _open_regular_file(
 
 
 def _open_relative_directory(root_fd: int, parts: tuple[str, ...]) -> int:
-    current = os.dup(root_fd)
-    try:
-        for part in parts:
-            child = _open_directory_at(current, part)
-            os.close(current)
-            current = child
-        return current
-    except Exception:
-        os.close(current)
-        raise
+    return open_relative_directory(root_fd, parts, open_child=_open_directory_at)
 
 
 def _entry_exists(directory_fd: int, name: str) -> bool:

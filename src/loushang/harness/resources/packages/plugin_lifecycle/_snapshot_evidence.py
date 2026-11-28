@@ -62,6 +62,40 @@ class _TreeInspection:
     byte_count: int
 
 
+def _copy_verified_snapshot_contents(
+    source: int, target: int, entry: _TreeEntry, before: os.stat_result, *,
+    write: Callable[[int, bytes], None],
+    stable_metadata: Callable[[os.stat_result], tuple[int, ...]],
+) -> None:
+    """Copy the admitted descriptor and verify the captured file before publication."""
+    digest = sha256()
+    byte_count = 0
+    while chunk := os.read(source, 64 * 1024):
+        write(target, chunk)
+        digest.update(chunk)
+        byte_count += len(chunk)
+        if entry.byte_count is not None and byte_count > entry.byte_count:
+            raise OSError("Snapshot file grew during copy")
+    after = os.fstat(source)
+    if stable_metadata(before) != stable_metadata(after):
+        raise OSError("Snapshot file changed during copy")
+    if byte_count != entry.byte_count or digest.hexdigest() != entry.content_digest:
+        raise OSError("Snapshot file content changed during copy")
+
+
+def _flush_snapshot_directories(
+    root_fd: int, entries: tuple[_TreeEntry, ...], *,
+    open_relative: Callable[[int, tuple[str, ...]], int],
+    flush: Callable[[int], None],
+) -> None:
+    directories = [
+        tuple(entry.logical_path.split("/")) for entry in entries if entry.kind == "directory"
+    ]
+    for parts in sorted(directories, key=lambda value: (len(value), value), reverse=True):
+        with closing_descriptor(open_relative(root_fd, parts)) as descriptor:
+            flush(descriptor)
+
+
 def _state_manifest(
     receipt: PackageEpochCutoverSnapshotReceiptV1, tree_digest: str, *, version: int
 ) -> dict[str, object]:
