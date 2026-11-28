@@ -24,6 +24,7 @@ from loushang.harness.plugin_management._private_data_deletion_windows import (
     require_windows_private_data_removal,
 )
 from loushang.harness.plugin_management._private_data_records import (
+    PrivateDataMemberV1,
     PrivateDataRestorePlanWire,
     _valid_digest,
 )
@@ -55,7 +56,11 @@ from loushang.harness.plugin_management.private_data_deletion import (
     read_windows_deletion_history,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages._private_tree_posix import PrivatePosixTreeIO
+from loushang.harness.resources.packages._private_tree_posix import (
+    MetadataIdentity,
+    PrivatePosixTreeIO,
+    capture_private_tree,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
@@ -157,6 +162,25 @@ class _PrivateSessionLayout(Protocol):
 
 _SessionLayoutT = TypeVar("_SessionLayoutT", bound=_PrivateSessionLayout)
 _PosixPlanT = TypeVar("_PosixPlanT", bound=PrivateDataRestorePlanWire)
+_PrivateMemberT = TypeVar("_PrivateMemberT", bound=PrivateDataMemberV1)
+_TargetSnapshotT = TypeVar("_TargetSnapshotT")
+
+
+def capture_posix_private_target(
+    root: Path, *, private_base: Path, label: str, max_entries: int,
+    max_file_bytes: int, max_total_bytes: int, member_type: type[_PrivateMemberT],
+    project: Callable[[Path, MetadataIdentity | None, tuple[_PrivateMemberT, ...]], _TargetSnapshotT],
+) -> _TargetSnapshotT:
+    """Project a bounded native observation into the Product's record types."""
+    identity, members = capture_private_tree(
+        root, private_base=private_base, label=label, max_entries=max_entries,
+        max_file_bytes=max_file_bytes, max_total_bytes=max_total_bytes,
+    )
+    return project(root, identity, tuple(
+        member_type(item.relative_path, item.kind, item.identity, item.content_sha256)
+        for item in members
+    ))
+
 
 
 @dataclass(frozen=True, slots=True)
@@ -239,6 +263,16 @@ class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
     def backup_parent(self, layout: _SessionLayoutT, key: PluginInstallationKeyV1) -> Path:
         installation_id = self.installation_root(layout, key).name
         return layout.package_root / "installation-backups" / installation_id
+
+    @contextmanager
+    def hold_posix_target(
+        self, layout: _SessionLayoutT, key: PluginInstallationKeyV1,
+        offline: Callable[[], AbstractContextManager[None]],
+    ) -> Iterator[Path]:
+        """Resolve the Installation before acquiring its existing Product fence."""
+        root = self.installation_root(layout, key)
+        with offline():
+            yield root
 
     def posix_restore_target(
         self, layout: _SessionLayoutT, key: PluginInstallationKeyV1, backup_id: str,

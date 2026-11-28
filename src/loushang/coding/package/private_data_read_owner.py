@@ -37,6 +37,7 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 from .epoch_layout import (
     resolve_coding_package_epoch_layout,
 )
+from .installation_private_data import _ROOTS
 from .installation_private_data import (
     coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
 )
@@ -109,8 +110,7 @@ class CodingArchPrivateDataReadOwner(PosixPrivateDataReadCustody):
     def deletion_preview(
         self, key: PluginInstallationKeyV1
     ) -> PluginPrivateDataDeletionPlanV1:
-        root = coding_arch_installation_private_data_root(self.layout, key)
-        with self.offline():
+        with _ROOTS.hold_posix_target(self.layout, key, self.offline) as root:
             return CodingArchPrivateDataDeletionJournal(self.state_root).preview_target(
                 key, root, private_base=self.layout.private_data_base,
             )

@@ -8,6 +8,7 @@ durable receipt; Package removal and root GC never call this module.
 from __future__ import annotations
 
 import os
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from functools import partial
 
@@ -31,9 +32,9 @@ from loushang.harness.plugin_management.private_data_deletion_journal import (
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .installation_private_data import (
+    _ROOTS,
     _bind_posix_arch_private_data,
     _hold_posix_arch_private_data,
-    coding_arch_installation_private_data_root,
 )
 from .private_data_backup import _private_io
 from .private_data_deletion_journal import (
@@ -66,8 +67,7 @@ class CodingArchPrivateDataDeletionOwner:
             raise ValueError("Coding Arch private-data owners are not bound")
 
     def plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
-        root = coding_arch_installation_private_data_root(self.layout, key)
-        with _hold_posix_arch_private_data(self.layout, self.product):
+        with _ROOTS.hold_posix_target(self.layout, key, self._offline) as root:
             return self.journal.preview_target(
                 key, root, private_base=self.layout.private_data_base,
             )
@@ -77,8 +77,7 @@ class CodingArchPrivateDataDeletionOwner:
         plan: PluginPrivateDataDeletionPlanV1,
         confirmation: PluginPrivateDataDeletionConfirmationV1,
     ) -> PluginPrivateDataDeletionReceiptV1 | None:
-        coding_arch_installation_private_data_root(self.layout, plan.installation_key)
-        with _hold_posix_arch_private_data(self.layout, self.product):
+        with _ROOTS.hold_posix_target(self.layout, plan.installation_key, self._offline):
             return self.journal.receipt_for(plan, confirmation)
 
     def delete_confirmed(
@@ -90,8 +89,7 @@ class CodingArchPrivateDataDeletionOwner:
             plan, confirmation, owner_id=_OWNER_ID,
             invalid="Coding Arch private-data deletion command is invalid",
         )
-        root = coding_arch_installation_private_data_root(self.layout, plan.installation_key)
-        with _hold_posix_arch_private_data(self.layout, self.product):
+        with _ROOTS.hold_posix_target(self.layout, plan.installation_key, self._offline) as root:
             return self.journal.execute_confirmed_posix(
                 plan,
                 confirmation,
@@ -105,6 +103,9 @@ class CodingArchPrivateDataDeletionOwner:
                 tombstone_name=_tombstone_name,
                 receipt_id=partial(_receipt_id, plan, confirmation),
             )
+
+    def _offline(self) -> AbstractContextManager[None]:
+        return _hold_posix_arch_private_data(self.layout, self.product)
 
 
 __all__ = ["CodingArchPrivateDataDeletionOwner"]

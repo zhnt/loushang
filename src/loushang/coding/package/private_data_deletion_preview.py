@@ -8,10 +8,13 @@ from __future__ import annotations
 
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from pathlib import Path
+from functools import partial
 from typing import ClassVar
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._private_data_custody import (
+    capture_posix_private_target,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -23,15 +26,11 @@ from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionPlanV1,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages._private_tree_posix import (
-    capture_private_tree,
-    metadata_identity,
-)
+from loushang.harness.resources.packages._private_tree_posix import metadata_identity
 
 from .installation_private_data import (
     _ROOTS,
     _bind_posix_arch_private_data,
-    coding_arch_installation_private_data_root,
 )
 
 _OWNER_ID = "coding.arch.private-data:posix-v1"
@@ -81,8 +80,7 @@ class CodingArchPrivateDataDeletionPreview:
     def snapshot_for(
         self, key: PluginInstallationKeyV1
     ) -> CodingArchPrivateDataTargetSnapshotV1:
-        root = coding_arch_installation_private_data_root(self.layout, key)
-        with self._offline():
+        with _ROOTS.hold_posix_target(self.layout, key, self._offline) as root:
             return _capture_target_snapshot(
                 root, private_base=self.layout.private_data_base
             )
@@ -91,27 +89,15 @@ class CodingArchPrivateDataDeletionPreview:
         return _ROOTS.hold_bound_posix_product(self.product)
 
 
-def _capture_target_snapshot(
-    root: Path, *, private_base: Path
-) -> CodingArchPrivateDataTargetSnapshotV1:
-    identity, members = capture_private_tree(
-        root,
-        private_base=private_base,
-        label="Coding Arch",
-        max_entries=_MAX_ENTRIES,
-        max_file_bytes=_MAX_FILE_BYTES,
-        max_total_bytes=_MAX_TOTAL_BYTES,
-    )
-    return CodingArchPrivateDataTargetSnapshotV1.for_observed_root(
-        root,
-        identity,
-        tuple(
-            CodingArchPrivateDataMemberV1(
-                item.relative_path, item.kind, item.identity, item.content_sha256
-            )
-            for item in members
-        ),
-    )
+_capture_target_snapshot = partial(
+    capture_posix_private_target,
+    label="Coding Arch",
+    max_entries=_MAX_ENTRIES,
+    max_file_bytes=_MAX_FILE_BYTES,
+    max_total_bytes=_MAX_TOTAL_BYTES,
+    member_type=CodingArchPrivateDataMemberV1,
+    project=CodingArchPrivateDataTargetSnapshotV1.for_observed_root,
+)
 
 
 __all__ = [
