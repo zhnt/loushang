@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Sequence
 from functools import partial
 from importlib.metadata import version
-from pathlib import Path
-from typing import Literal, cast
+from typing import Literal
 
 from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.coding.package.cutover_backup import inspect_coding_package_cutover_backup
@@ -45,7 +43,6 @@ from loushang.coding.package.product_runtime import (
     bootstrap_coding_accepted_disabled_only_product_plugins,
 )
 from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.cli.package_lifecycle import (
@@ -62,50 +59,6 @@ _LEGACY_DATA_ROUTES: tuple[tuple[_LegacyResourceKind, str], ...] = (
     ("prompt", "Prompt"),
     ("theme", "Theme"),
 )
-
-
-def _require_cutover_platform(candidate: bool, action: str, kind: str | None) -> bool:
-    if os.name == "nt":
-        if (
-            not candidate
-            or not _WINDOWS_CANDIDATE_ROUTE_ADMITTED
-            or (action != "fresh" and kind != "builtin")
-        ):
-            raise RuntimeError(
-                "Windows Coding Product write CLI requires an admitted candidate"
-            )
-        return True
-    if candidate:
-        raise ValueError("Windows Product candidate requires Windows")
-    return False
-
-
-def _adopt_local_document(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    *,
-    workspace: Path,
-    plugin_id: str,
-    accepted_review_id: str,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    resource_kind: str,
-) -> dict[str, object]:
-    adopted = adopt_coding_legacy_local_data_review(
-        lifecycle, workspace=workspace, plugin_id=plugin_id,
-        accepted_review_id=accepted_review_id, runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        resource_kind=cast(_LegacyResourceKind, resource_kind),
-    )
-    return {
-        "disposition": "adopted",
-        "pluginId": plugin_id,
-        "reviewId": accepted_review_id,
-        "acceptanceId": adopted.acceptance.acceptance_id,
-        "installOperationId": adopted.installation.operation_id,
-        "enableOperationId": (
-            None if adopted.enablement is None else adopted.enablement.enable_operation_id
-        ),
-    }
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -148,7 +101,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             ),
         },
         resource_kinds=_LEGACY_DATA_ROUTES,
-        require_platform=_require_cutover_platform,
+        admit_windows_candidate=_WINDOWS_CANDIDATE_ROUTE_ADMITTED,
+        windows_review_kinds=frozenset({"builtin"}),
         inspect_backup=inspect_coding_package_cutover_backup,
         read_local=partial(
             review_coding_legacy_installed_local_source,
@@ -156,7 +110,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ),
         require_local=require_coding_fenced_single_legacy_data,
         admit_local=admit_coding_single_legacy_skill_snapshot,
-        adopt_local=_adopt_local_document,
+        adopt_local=adopt_coding_legacy_local_data_review,
         replay_posix=replay_coding_posix_legacy_product_cutover,
     )
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import os
 import re
 import secrets
 import sys
@@ -85,6 +86,27 @@ class PackageCutoverReviewRoute(NamedTuple):
     adopt: Callable[..., _FirstAcceptanceRecord[Any]]
 
 
+class _LocalAdoptionInstall(Protocol):
+    @property
+    def operation_id(self) -> str: ...
+
+
+class _LocalAdoptionEnablement(Protocol):
+    @property
+    def enable_operation_id(self) -> str: ...
+
+
+class _LocalAdoptionReceipt(Protocol):
+    @property
+    def acceptance(self) -> _FirstAcceptanceRecord[Any]: ...
+
+    @property
+    def installation(self) -> _LocalAdoptionInstall: ...
+
+    @property
+    def enablement(self) -> _LocalAdoptionEnablement | None: ...
+
+
 class _SelectCutoverAction(Action):
     def __call__(
         self, parser: ArgumentParser, namespace: Namespace,
@@ -105,12 +127,13 @@ def run_package_cutover_operator(
     runtime_version: Callable[[], str],
     review_routes: Mapping[str, PackageCutoverReviewRoute],
     resource_kinds: tuple[tuple[str, str], ...],
-    require_platform: Callable[[bool, str, str | None], bool],
+    admit_windows_candidate: bool,
+    windows_review_kinds: frozenset[str],
     inspect_backup: Callable[[_CutoverLayoutT], _CutoverReview],
     read_local: Callable[..., _CutoverReview],
     require_local: Callable[..., None],
     admit_local: Callable[..., None],
-    adopt_local: Callable[..., dict[str, object]],
+    adopt_local: Callable[..., _LocalAdoptionReceipt],
     replay_posix: Callable[..., None],
 ) -> int:
     """Dispatch offline review and adoption through the Product bootstrap owner."""
@@ -167,7 +190,18 @@ def run_package_cutover_operator(
         epoch = bootstrap.resolve_epoch(layout)
         if action == "backup":
             return write_package_operator_result(inspect_backup(layout).to_dict())
-        windows = require_platform(args.windows_candidate, action, selected_kind)
+        windows = os.name == "nt"
+        if windows:
+            if (
+                not args.windows_candidate
+                or not admit_windows_candidate
+                or (action != "fresh" and selected_kind not in windows_review_kinds)
+            ):
+                raise RuntimeError(
+                    f"Windows {label} Product write CLI requires an admitted candidate"
+                )
+        elif args.windows_candidate:
+            raise ValueError("Windows Product candidate requires Windows")
         if action in {"review", "prepare"}:
             route = review_routes[cast(str, selected_kind)]
             settings = open_settings(workspace)
@@ -218,12 +252,23 @@ def run_package_cutover_operator(
             })
         if action == "adopt_local":
             local_id, review_id = cast("list[str]", value)
-            return write_package_operator_result(adopt_local(
+            local_receipt = adopt_local(
                 layout, workspace=workspace, plugin_id=local_id,
                 accepted_review_id=review_id, resource_kind=selected_kind,
                 runtime_version=runtime_version(),
                 runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
-            ))
+            )
+            acceptance_id = local_receipt.acceptance.acceptance_id
+            installation_id = local_receipt.installation.operation_id
+            enablement = local_receipt.enablement
+            return write_package_operator_result({
+                "disposition": "adopted",
+                "pluginId": local_id,
+                "reviewId": review_id,
+                "acceptanceId": acceptance_id,
+                "installOperationId": installation_id,
+                "enableOperationId": None if enablement is None else enablement.enable_operation_id,
+            })
         namespace_id = bootstrap.operator(
             layout, epoch, workspace=workspace, windows=windows,
             runtime_version=runtime_version, open_settings=open_settings,
