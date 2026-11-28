@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import inspect
-import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -43,6 +42,7 @@ from loushang.apphost.application import (
     HostedApplicationRuntimeV1,
     create_hosted_application_runtime,
 )
+from loushang.apphost.contracts import _OPAQUE_TOKEN, _STABLE_ID
 from loushang.apphost.integrations.session_control import (
     _validate_foreground_binding,
 )
@@ -90,10 +90,6 @@ CODING_HOSTED_APPLICATION_PROFILE_ID = "coding.hosted-mux"
 CODING_MANAGED_APPLICATION_PROFILE_ID = "coding.managed-mux"
 CODING_HOSTED_APPLICATION_PROFILE_VERSION = "1"
 CODING_HOSTED_APPLICATION_MAX_CANDIDATES = 256
-
-_OPAQUE_TOKEN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._~-]{0,511})\Z")
-_STABLE_ID = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,127})\Z")
-
 
 class CodingForegroundSessionFactoryV1(Protocol):
     """Create one independently owned Coding Session from an opened candidate."""

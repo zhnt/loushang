@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import re
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from enum import Enum
@@ -35,16 +34,25 @@ from loushang.foundation._owned_tasks import (
 )
 
 from ._ownership import _report_task_needs_retry, _require_async_method
-from .contracts import AppHostShutdownBudgetV1, AppHostShutdownReportV1
+from .contracts import (
+    _OPAQUE_TOKEN,
+    _STABLE_ID,
+    AppHostShutdownBudgetV1,
+    AppHostShutdownReportV1,
+)
 
 if TYPE_CHECKING:
     from loushang.appservice import client_scope
 
 HOSTED_APPLICATION_CONTRACT_VERSION = "loushang.apphost.application/v1"
 
-_STABLE_ID = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,127})\Z")
-_OPAQUE_TOKEN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._~-]{0,511})\Z")
 _CONSTRUCTION_TOKEN = object()
+
+
+def _require_hosted_timeouts(*timeouts: float, label: str) -> None:
+    for value in timeouts:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= 60:
+            raise ValueError(f"invalid {label} timeout")
 
 
 def _validate_application_launch_roots(
@@ -144,16 +152,9 @@ class HostedApplicationRequestV1:
         _require_async_method(self.product_owner, "close", label="hosted application")
         if type(self.shutdown_budget) is not AppHostShutdownBudgetV1:
             raise TypeError("invalid hosted application shutdown budget")
-        for value in (
-            self.phase_timeout_seconds,
-            self.service_close_timeout_seconds,
-        ):
-            if (
-                isinstance(value, bool)
-                or not isinstance(value, (int, float))
-                or not 0 < value <= 60
-            ):
-                raise ValueError("invalid hosted application timeout")
+        _require_hosted_timeouts(
+            self.phase_timeout_seconds, self.service_close_timeout_seconds, label="hosted application"
+        )
         if self.service_id_factory is not None and not callable(
             self.service_id_factory
         ):

@@ -2238,6 +2238,14 @@ Package Product 按会话的显式 Worker 选择使用产品预先声明的借�
 
 Linux 定向回归 66 项通过，覆盖 SDK、Hosted 与 Resume 的工厂和准入。Worker 组合兼容与依赖边界合计 51 项通过。56 组父提交对照的工厂选择、工作区凭据、失败异常和原租约释放顺序一致。两平台对照使用本地可控工厂。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
 
+### Hosted 与 Continuity 请求准入
+
+Coding 和 AppHost 的 Continuity 请求共用应用身份、Mux 对应关系、owner epoch 与异步 Store 形状校验。Foreground 与 Continuity 共用 AppHost 的阶段超时规则和标识格式。Coding 继续提供显式产品激活和准入配置，AppHost 继续执行互斥的 Store 与已取得租约校验。错误标签、拒绝先后及原名义记录字段保持一致。
+
+相对 `d0da27794`，Coding 减少 18 行至 63,719，Package 为 16,812。Harness 为 413,894，Hosting 为 14,577，其他生产 Python 增加 10 行至 164,086，增量均在 AppHost。系统生产 Python 净减 8 行至 656,276。测试源码持平。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上 44 项功能和兼容回归、12 项架构检查通过。3,240 组复合准入输入的接受结果、错误类型及消息与父提交一致，4 个原始请求类型的字段和 slots 一致。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
