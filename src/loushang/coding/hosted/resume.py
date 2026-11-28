@@ -320,11 +320,10 @@ class CodingDeferredHostedSessionV1(
         policy = self._resume_policy()
         history = self._source.history
         plan = await self._planning_configuration(policy).foreground(history)
-        if self._planning is not None:
-            plan = self._planning.current(
-                self._source.history, current_owner_inputs=plan.owner_inputs
-            ) or plan
-            await self._planning.close()
+        planning = self._planning
+        if planning is not None:
+            plan = planning.promote(self._source.history, plan)
+            await planning.close()
             self._planning = None
         require_first_input_plan(plan)
         return plan
@@ -336,10 +335,9 @@ class CodingDeferredHostedSessionV1(
             await settled_io(load_workspace_models, self._services, project_cwd)
         self._source.require_current_source()
         policy = self._resume_policy()
-        planning = ResumePlanningSlot()
-        self._planning = planning
+        self._planning = self._planning or ResumePlanningSlot()
         history = self._source.history
-        await self._planning_configuration(policy).plan(planning.start, history)
+        await self._planning_configuration(policy).plan(self._planning.start, history)
 
     def create_resource_access(self) -> HostedResourceAccess:
         return self._resource_access

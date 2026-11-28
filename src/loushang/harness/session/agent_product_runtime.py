@@ -251,6 +251,12 @@ class _SessionPlanningSlot(
             return None
         return plan
 
+    def promote(self, history: _PlanningHistoryT, fresh: PlanningT) -> PlanningT:
+        """Reuse a background result only against the foreground owner's inputs."""
+        inputs = cast("_PlanWithOwnerInputs[_PlanningInputT]", fresh).owner_inputs
+        cached = self.current(history, current_owner_inputs=inputs)
+        return fresh if cached is None else cached
+
     async def _start_work(
         self,
         key: tuple[object, ...],
@@ -427,9 +433,9 @@ class _ConfiguredSessionResumePlanning(
         if configured is None or not self._resume_planning_available():
             raise RuntimeError(f"{self._resume_planning._error_prefix}_unavailable")
         fresh = await configured.foreground(history)
-        inputs = cast("_PlanWithOwnerInputs[_PlanningInputT]", fresh).owner_inputs
-        cached = self.current_resume_plan(history, current_owner_inputs=inputs)
-        return fresh if cached is None else cached
+        if self._resume_planning_available():
+            return self._resume_planning.promote(history, fresh)
+        return fresh
 
     def current_resume_plan(
         self, history: _PlanningHistoryT, *,
