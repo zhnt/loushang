@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from dataclasses import field
 from functools import partial
-from hashlib import sha256
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_inventory import (
     LegacyBuiltinReviewRecord,
     admit_legacy_builtin_snapshot,
+    legacy_operation_digest,
     legacy_review_scalar_schema,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
@@ -57,12 +57,8 @@ class CodingLegacyBuiltinOnlyReviewV1(LegacyBuiltinReviewRecord):
     def removed_builtin_operation_id(self, plugin_id: str) -> str:
         if plugin_id not in self.removed_builtin_ids:
             raise ValueError("Builtin removal is not reviewed")
-        return (
-            "coding-legacy-builtin-remove:"
-            + sha256(
-                f"{self.store_id}\0{self.review_id}\0{plugin_id}".encode()
-            ).hexdigest()
-        )
+        digest = legacy_operation_digest(self.store_id, self.review_id, plugin_id)
+        return "coding-legacy-builtin-remove:" + digest
 
 
 CodingLegacyBuiltinOnlyReviewV1._schema = legacy_review_scalar_schema(

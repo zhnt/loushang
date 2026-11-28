@@ -313,6 +313,11 @@ def legacy_record_digest(document: dict[str, object]) -> str:
     return sha256(canonical_json_bytes(document)).hexdigest()
 
 
+def legacy_operation_digest(*parts: str) -> str:
+    """Encode the deployed NUL-separated identity of an old replay operation."""
+    return sha256("\0".join(f"{part}" for part in parts).encode()).hexdigest()
+
+
 class LegacyReviewWireSelections(NamedTuple):
     disabled: list[dict[str, Any]]
     intent: list[dict[str, Any]]

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from functools import partial
-from hashlib import sha256
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._legacy_inventory import legacy_operation_digest
 from loushang.harness.package_product._plugin_bootstrap import (
     ReviewedPluginChoices,
 )
@@ -70,12 +70,9 @@ def _removed_operation_id(
         return shared_coding_legacy_builtin_removal_operation_id(
             receipt.review.first_fence_id, plugin_id
         )
-    return (
-        "coding-legacy-local-remove:"
-        + sha256(
-            f"{receipt.review.store_id}\0{receipt.review.review_id}\0{plugin_id}".encode()
-        ).hexdigest()
-    )
+    review = receipt.review
+    digest = legacy_operation_digest(review.store_id, review.review_id, plugin_id)
+    return "coding-legacy-local-remove:" + digest
 
 
 __all__ = ["adopt_coding_first_b_removed_local"]

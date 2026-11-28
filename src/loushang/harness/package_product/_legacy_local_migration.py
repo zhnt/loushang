@@ -109,6 +109,7 @@ from ._legacy_inventory import (
     LegacySnapshotReview,
     _BindingHead,
     _LegacyReviewSource,
+    legacy_operation_digest,
     legacy_record_digest,
     legacy_review_scalar_schema,
 )
@@ -1817,9 +1818,7 @@ class _LegacyLocalInstallPolicy:
         self, accepted: _AcceptedSource, *, scope_id: str, plugin_id: str
     ) -> tuple[PluginInstallationKeyV1, str, str]:
         key = PluginInstallationKeyV1.workspace(self.product_id, scope_id, plugin_id)
-        store_id = accepted.review.store_id
-        acceptance_id = accepted.acceptance_id
-        digest = sha256(f"{store_id}\0{acceptance_id}".encode()).hexdigest()
+        digest = legacy_operation_digest(accepted.review.store_id, accepted.acceptance_id)
         return key, self.install_prefix + digest, self.enable_prefix + digest
 
     def replay(
