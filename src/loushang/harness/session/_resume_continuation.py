@@ -37,13 +37,20 @@ from loushang.harness.authorization import (
 )
 from loushang.harness.package_product._application_runtime import (
     invoke_current_admission,
+    is_explicit_worker_plugin_id,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
     guard_unbound_factory,
 )
 from loushang.harness.resources._catalog_records import fingerprint_catalog_value
-from loushang.harness.resume_effects import is_resume_digest, is_resume_identifier
+from loushang.harness.resume_effects import (
+    WORKER_RESUME_EFFECT_OWNER_ID,
+    ResumeEffectParentContextV1,
+    is_resume_digest,
+    is_resume_identifier,
+    native_resume_effect_owner_ids,
+)
 from loushang.harness.transcript._resume_continuation import (
     _ResumeContinuationTranscript,
     _ResumeHistoryHeader,
@@ -348,6 +355,8 @@ class _ResumeBootstrapWriter(Protocol[_ResumeCompositionContra, IntentCo]):
     def _require_resume_bootstrap_composition(
         self, attempt_id: str, composition: _ResumeCompositionContra,
     ) -> IntentCo: ...
+    def require_no_unsettled_resume_activation(self) -> None: ...
+    def is_persisted(self) -> bool: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -359,6 +368,81 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
     composition: _ResumeCompositionT
     current_admission: Callable[[IntentT], None]
     _bootstrap_label: ClassVar[str]
+    _plugin_parents_type: ClassVar[type[object]]
+    _ordinary_worker_error: ClassVar[type[Exception]]
+    _unmaterialized_worker_code: ClassVar[str]
+
+    @classmethod
+    def require_startup_inputs(
+        cls,
+        manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
+        admission: ResumeBootstrapAdmission[_ResumeCompositionT, IntentT] | None,
+        *,
+        plugin_parents: object | None,
+        worker_parent: ResumeEffectParentContextV1 | None,
+        effect_owner_ids: frozenset[str] | None,
+        worker_selected: bool,
+    ) -> None:
+        """Admit ordinary startup or accept only the exact prepared Resume facts."""
+        label = cls._bootstrap_label
+        if admission is None:
+            manager.require_no_unsettled_resume_activation()
+        elif type(admission) is not cls:
+            raise TypeError(f"{label} bootstrap requires its current admission context")
+        if plugin_parents is not None and (
+            type(plugin_parents) is not cls._plugin_parents_type or admission is None
+        ):
+            raise TypeError(f"{label} Plugin parents require current Resume admission")
+        if worker_parent is not None and (
+            type(worker_parent) is not ResumeEffectParentContextV1
+            or worker_parent.owner_id != WORKER_RESUME_EFFECT_OWNER_ID
+            or admission is None
+            or not worker_selected
+        ):
+            raise TypeError(f"{label} Worker parent requires one selected Worker")
+        if effect_owner_ids is not None and (
+            type(effect_owner_ids) is not frozenset
+            or any(type(item) is not str for item in effect_owner_ids)
+            or admission is None
+        ):
+            raise TypeError(f"{label} effect owners require current Resume admission")
+
+    @classmethod
+    def require_startup_participation(
+        cls,
+        *,
+        plugin_parents: object | None,
+        effect_owner_ids: frozenset[str] | None,
+        plugins_selected: bool,
+        worker_selected: bool,
+        changed: Callable[[tuple[str, ...]], Exception],
+    ) -> None:
+        """Rejoin the admitted parents to the actual startup participants."""
+        if effect_owner_ids is not None and effect_owner_ids != native_resume_effect_owner_ids(
+            plugins=plugins_selected, worker=worker_selected,
+        ):
+            raise changed(("resume_plugin_participation_changed",))
+        if plugin_parents is not None and not plugins_selected:
+            raise ValueError(f"{cls._bootstrap_label} Plugin parents require selected capability Plugins")
+
+    @classmethod
+    def guard_ordinary_factory(
+        cls,
+        manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
+        factory: PackageProductRuntimeFactoryPort | None = None,
+        *,
+        acquire: Callable[[], PackageProductRuntimeFactoryPort | None],
+        worker_plugin_id: str | None = None,
+    ) -> AbstractContextManager[PackageProductRuntimeFactoryPort | None]:
+        """Check the original Writer before borrowing any ordinary factory."""
+        def admit() -> None:
+            manager.require_no_unsettled_resume_activation()
+            if worker_plugin_id is not None and (
+                not is_explicit_worker_plugin_id(worker_plugin_id) or not manager.is_persisted()
+            ):
+                raise cls._ordinary_worker_error(cls._unmaterialized_worker_code)
+
+        return guard_unbound_factory(factory, admit=admit, acquire=acquire)
 
     def require(
         self, manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
@@ -384,9 +468,10 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
         build: Callable[[PackageProductRuntimeFactoryPort | None], _SessionT],
         cleanup_error: type[ResumeContinuationCleanupFailure],
     ) -> _SessionT:
-        self.require(self.manager, self.composition)
-        factory = acquire_factory()
-        with guard_unbound_factory(factory):
+        def admit() -> None:
+            self.require(self.manager, self.composition)
+
+        with guard_unbound_factory(admit=admit, acquire=acquire_factory) as factory:
             self.require(self.manager, self.composition)
             candidate = build(factory)
         async with cleanup_error.guard_candidate_handoff(

@@ -199,9 +199,7 @@ from loushang.harness.resources.packages.product_contract import (
 from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.resume_effects import (
-    WORKER_RESUME_EFFECT_OWNER_ID,
     ResumeEffectParentContextV1,
-    native_resume_effect_owner_ids,
 )
 from loushang.harness.session import (
     AgentProductConstructionBinding,
@@ -487,6 +485,9 @@ class _CodingResumeBootstrapAdmission(
 ):
     __slots__ = ()
     _bootstrap_label = "Coding Resume"
+    _plugin_parents_type = CodingResumePluginParents
+    _ordinary_worker_error = CodingWorkerOrdinaryBootstrapError
+    _unmaterialized_worker_code = "coding_worker_ordinary_transcript_not_materialized"
 
 
 def _create_agent_session(
@@ -535,28 +536,13 @@ def _create_agent_session(
     _resume_worker_parent: ResumeEffectParentContextV1 | None = None,
     _resume_effect_owner_ids: frozenset[str] | None = None,
 ) -> AgentSession:
-    if _resume_bootstrap_admission is None:
-        session_manager.require_no_unsettled_resume_activation()
-    elif type(_resume_bootstrap_admission) is not _CodingResumeBootstrapAdmission:
-        raise TypeError("Coding Resume bootstrap requires its current admission context")
-    if _resume_plugin_parents is not None and (
-        type(_resume_plugin_parents) is not CodingResumePluginParents
-        or _resume_bootstrap_admission is None
-    ):
-        raise TypeError("Coding Resume Plugin parents require current Resume admission")
-    if _resume_worker_parent is not None and (
-        type(_resume_worker_parent) is not ResumeEffectParentContextV1
-        or _resume_worker_parent.owner_id != WORKER_RESUME_EFFECT_OWNER_ID
-        or _resume_bootstrap_admission is None
-        or worker_candidate_plugin_id is None
-    ):
-        raise TypeError("Coding Resume Worker parent requires one selected Worker")
-    if _resume_effect_owner_ids is not None and (
-        type(_resume_effect_owner_ids) is not frozenset
-        or any(type(item) is not str for item in _resume_effect_owner_ids)
-        or _resume_bootstrap_admission is None
-    ):
-        raise TypeError("Coding Resume effect owners require current Resume admission")
+    _CodingResumeBootstrapAdmission.require_startup_inputs(
+        session_manager, _resume_bootstrap_admission,
+        plugin_parents=_resume_plugin_parents,
+        worker_parent=_resume_worker_parent,
+        effect_owner_ids=_resume_effect_owner_ids,
+        worker_selected=worker_candidate_plugin_id is not None,
+    )
     if (
         initial_resource_catalog_product_composition_assembly is not None
         and not isinstance(
@@ -797,19 +783,13 @@ def _create_agent_session(
     capability_plugins_enabled_for_session = (
         lsp_enabled_for_session or arch_enabled_for_session
     )
-    if _resume_effect_owner_ids is not None:
-        expected_owners = native_resume_effect_owner_ids(
-            plugins=eager_capability_plugins_enabled_for_session,
-            worker=worker_candidate_plugin_id is not None,
-        )
-        if _resume_effect_owner_ids != expected_owners:
-            raise CodingResourceCatalogAdmissionError(
-                ("resume_plugin_participation_changed",)
-            )
-    if _resume_plugin_parents is not None and not eager_capability_plugins_enabled_for_session:
-        raise ValueError(
-            "Coding Resume Plugin parents require selected capability Plugins"
-        )
+    _CodingResumeBootstrapAdmission.require_startup_participation(
+        plugin_parents=_resume_plugin_parents,
+        effect_owner_ids=_resume_effect_owner_ids,
+        plugins_selected=eager_capability_plugins_enabled_for_session,
+        worker_selected=worker_candidate_plugin_id is not None,
+        changed=CodingResourceCatalogAdmissionError,
+    )
     if lsp_enabled_for_session and lsp_read_text is not None:
         raise ValueError("Coding LSP reads only through harness.workspace")
 
@@ -1791,18 +1771,9 @@ def hold_ordinary_coding_session_factory(
     package_product_runtime_factory: PackageProductRuntimeFactoryPort | None,
     worker_candidate_plugin_id: str | None = None,
 ) -> AbstractContextManager[PackageProductRuntimeFactoryPort | None]:
-    def admit() -> None:
-        session_manager.require_no_unsettled_resume_activation()
-        if worker_candidate_plugin_id is not None and (
-            not is_explicit_worker_plugin_id(worker_candidate_plugin_id)
-            or not session_manager.is_persisted()
-        ):
-            raise CodingWorkerOrdinaryBootstrapError(
-                "coding_worker_ordinary_transcript_not_materialized"
-            )
-    return guard_unbound_factory(
-        package_product_runtime_factory,
-        admit=admit,
+    return _CodingResumeBootstrapAdmission.guard_ordinary_factory(
+        session_manager, package_product_runtime_factory,
+        worker_plugin_id=worker_candidate_plugin_id,
         acquire=lambda: _select_direct_coding_product_factory(
             session_manager,
             services=services,
@@ -2012,8 +1983,8 @@ def _build_with_package_product_selection(
     build: Callable[[PackageProductRuntimeFactoryPort | None], AgentSession],
     worker_candidates: bool = False,
 ) -> AgentSession:
-    with guard_unbound_factory(
-        admit=lambda: manager.require_no_unsettled_resume_activation(),
+    with _CodingResumeBootstrapAdmission.guard_ordinary_factory(
+        manager,
         acquire=lambda: selection.borrow_factory_for_session(
             manager,
             settings_manager=services.settings_manager,
