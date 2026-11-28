@@ -333,7 +333,13 @@ def _foreground_selection_identity(
     return replace(original, scope=request.scope, scope_fingerprint=request.scope_fingerprint)
 
 
-async def attach_canonical_foreground_session(
+LeasedBindingT = TypeVar(
+    "LeasedBindingT", bound=_LeasedForegroundBindingMethods[Any, Any]
+)
+
+
+@asynccontextmanager
+async def open_foreground_session_binding(
     runtime: AppHostRuntimeV1,
     request: SessionOpenSpecV1,
     *,
@@ -343,63 +349,53 @@ async def attach_canonical_foreground_session(
     operation_id_factory: Callable[[], str],
     limit: int,
     missing_is_authoritative: bool,
-    label: str,
-) -> AppHostSessionLeaseV1:
-    """Attach through the canonical candidate route after Product scope admission."""
-    if request.session_id is None:
-        operation_id = operation_id_factory()
-        return await runtime.attach_create(
-            SessionCreateRequestV1(
-                product_id=request.product_id,
-                creator_scope_id=request.scope_fingerprint,
-                operation_id=operation_id,
-                requested_continuity_id=request.continuity_id,
-                requested_scope=canonical_discovery_scope(request.scope),
-            ),
-            profile_id=profile_id,
-        )
-    scope = canonical_discovery_scope(request.scope)
-    if workspace_catalog is None:
-        projections = await sessions.list_identities((scope,), limit=limit)
-    else:
-        projections = await workspace_catalog.workspace_identities(
-            request.scope_fingerprint,
-            scope,
-            limit=limit,
-        )
-    reference = canonical_resume_reference(
-        request,
-        projections,
-        scope=scope,
-        limit=limit,
-        missing_is_authoritative=missing_is_authoritative,
-        label=label,
-    )
-    return await runtime.attach_resume(
-        product_id=request.product_id,
-        reference=reference,
-        profile_id=profile_id,
-    )
-
-
-LeasedBindingT = TypeVar(
-    "LeasedBindingT", bound=_LeasedForegroundBindingMethods[Any, Any]
-)
-
-
-@asynccontextmanager
-async def bind_foreground_session_lease(
-    runtime: AppHostRuntimeV1,
-    lease: AppHostSessionLeaseV1,
-    request: SessionOpenSpecV1,
-    *,
     owner_type: type[LeasedBindingT],
+    execution_claimed: Callable[[object], bool],
     managed_selection: bool,
-    after_cleanup: Callable[[], None],
+    after_failed_open: Callable[[], None],
     cleanup_error: str,
     label: str,
 ) -> AsyncIterator[LeasedBindingT]:
-    """Validate and transfer one lease or settle both owners on failed delivery."""
+    """Acquire and transfer a foreground binding with its lease and cleanup authority."""
+    try:
+        if request.session_id is None:
+            operation_id = operation_id_factory()
+            lease = await runtime.attach_create(
+                SessionCreateRequestV1(
+                    product_id=request.product_id,
+                    creator_scope_id=request.scope_fingerprint,
+                    operation_id=operation_id,
+                    requested_continuity_id=request.continuity_id,
+                    requested_scope=canonical_discovery_scope(request.scope),
+                ),
+                profile_id=profile_id,
+            )
+        else:
+            scope = canonical_discovery_scope(request.scope)
+            if workspace_catalog is None:
+                projections = await sessions.list_identities((scope,), limit=limit)
+            else:
+                projections = await workspace_catalog.workspace_identities(
+                    request.scope_fingerprint, scope, limit=limit,
+                )
+            reference = canonical_resume_reference(
+                request,
+                projections,
+                scope=scope,
+                limit=limit,
+                missing_is_authoritative=missing_is_authoritative,
+                label=label,
+            )
+            lease = await runtime.attach_resume(
+                product_id=request.product_id, reference=reference, profile_id=profile_id,
+            )
+    except BaseException:
+        after_failed_open()
+        raise
+    if execution_claimed(lease.profile_binding):
+        # The original execution owner retains the Session.
+        await lease.close()
+        raise ValueError(f"{label} Session already has an execution owner")
     owner: LeasedBindingT | None = None
     try:
         binding = lease.profile_binding
@@ -434,7 +430,7 @@ async def bind_foreground_session_lease(
             )
         else:
             await owner.close()
-        after_cleanup()
+        after_failed_open()
         raise
 
 

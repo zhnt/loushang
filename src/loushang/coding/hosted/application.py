@@ -50,8 +50,7 @@ from loushang.apphost.integrations.session_product import (
     _BorrowedProfileLease,
     _ForegroundProductFactory,
     _LeasedForegroundBindingMethods,
-    attach_canonical_foreground_session,
-    bind_foreground_session_lease,
+    open_foreground_session_binding,
 )
 from loushang.appserver.protocol import SessionOpenSpecV1
 from loushang.appservice import HostedSessionPortV1
@@ -237,9 +236,7 @@ class CodingHostedProfileFactoryV1:
         if type(key) is not SessionBindingKeyV1:
             raise RuntimeError("coding_hosted_profile_invalid")
         _validate_hosted_binding(binding, key)
-        from loushang.coding.hosted.session import CodingRealHostedSessionV1
-
-        if type(binding) is CodingRealHostedSessionV1 and binding.execution_claimed:
+        if _coding_execution_claimed(binding):
             raise RuntimeError("Coding Session already has an execution owner")
         return _BorrowedProfileLease(
             self._profile_id,
@@ -327,41 +324,27 @@ class CodingAppHostHostedSessionResolverV1:
             if request.session_id is not None or self._method_used:
                 raise HostedSessionResolutionErrorV1(HostedSessionResolutionFailureV1.UNAVAILABLE)
             self._method_used = True
-        try:
-            from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
+        from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
 
-            sessions = self._sessions
-            lease = await attach_canonical_foreground_session(
-                self._runtime,
-                request,
-                sessions=sessions,
-                workspace_catalog=sessions if type(sessions) is CodingWorkspaceCatalog else None,
-                profile_id=self._profile_id,
-                operation_id_factory=self._operation_id,
-                limit=CODING_HOSTED_APPLICATION_MAX_CANDIDATES,
-                missing_is_authoritative=self._scopes is not None,
-                label="Coding",
-            )
-        except BaseException:
-            self._method_used = False
-            raise
-        from loushang.coding.hosted.session import CodingRealHostedSessionV1
-
-        existing = lease.profile_binding
-        if type(existing) is CodingRealHostedSessionV1 and existing.execution_claimed:
-            # Detach only this rejected lease; never close the original owner.
-            await lease.close()
-            raise ValueError("Coding Session already has an execution owner")
-        async with bind_foreground_session_lease(
+        sessions = self._sessions
+        async with open_foreground_session_binding(
             self._runtime,
-            lease,
             request,
+            sessions=sessions,
+            workspace_catalog=sessions if type(sessions) is CodingWorkspaceCatalog else None,
+            profile_id=self._profile_id,
+            operation_id_factory=self._operation_id,
+            limit=CODING_HOSTED_APPLICATION_MAX_CANDIDATES,
+            missing_is_authoritative=self._scopes is not None,
             owner_type=_LeasedCodingHostedBinding,
+            execution_claimed=_coding_execution_claimed,
             managed_selection=self._managed_selection,
-            after_cleanup=self._reset_method_attempt,
+            after_failed_open=self._reset_method_attempt,
             cleanup_error="coding_foreground_cleanup_incomplete",
             label="Coding",
         ) as wrapper:
+            from loushang.coding.hosted.session import CodingRealHostedSessionV1
+
             binding = cast(CodingHostedSessionBindingV1, wrapper._binding)
             if self._goal is not None:
                 from loushang.coding.hosted.goal import CodingHostedGoalSessionV1
@@ -542,6 +525,12 @@ def _coding_hosted_request_for_runtime(
         managed_mux=request.managed_mux,
         workspaces=request.workspaces,
     )
+
+
+def _coding_execution_claimed(binding: object) -> bool:
+    from loushang.coding.hosted.session import CodingRealHostedSessionV1
+
+    return type(binding) is CodingRealHostedSessionV1 and binding.execution_claimed
 
 
 def _validate_hosted_binding(
