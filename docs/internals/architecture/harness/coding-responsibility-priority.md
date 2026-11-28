@@ -2473,6 +2473,14 @@ Resume 的候选交接明确传入 Session。清理沿用该角色，在原 Sess
 
 Linux 上清理冻结探针、真实 Writer 续接、V1／V2 及 Plugin 父事务回归通过 92 项。另以原对象注入一次释放失败，核对 Session 与 Writer 分别重试原动作。Ruff、定向 mypy、包依赖图和文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
 
+### 插件 Desired State 的 SDK、TUI 与 RPC 执行入口
+
+SDK、TUI 和 RPC 共用 Harness Plugin Management 的提交、查询与重放路径。RPC 直接使用有类型的重放与查询结果，SDK 和 TUI 沿用字典投影及原校验顺序。各入口继续从同一个 Coding 围栏 Product 打开端口，保留各自的操作员身份和策略修订号。36 组父版本对照覆盖有效／无效请求、端口拒绝、身份错误与下游调用次序。
+
+相对 `f5a5b276f`，Coding 减少 16 行至 62,958，其中 Plugin Manager 为 2,200 行。Harness 增加 17 行至 414,577，Hosting 为 14,577 行，其他生产 Python 为 164,235 行，系统增加 1 行至 656,347。Package 为 16,679 行。测试源码行数持平。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上 Harness 与 CLI／TUI 回归 58 项通过、跳过 5 项，围栏 Product 与跨入口回归另有 15 项通过。最终源码复验 RPC 提交、重放与四入口互操作共 3 项通过，RPC 字段、slots 和公开方法签名与父提交一致。Ruff、定向 mypy、包依赖图和文档检查通过。原生 Windows、macOS 和宿主运行时专项待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

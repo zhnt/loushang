@@ -254,7 +254,37 @@ def resume_plugin_desired_operation(
     )
 
 
-class _PluginDesiredCommandClient(ABC):
+class _PluginDesiredCommandRoute(ABC):
+    """Open the original command owner before building or replaying an intent."""
+
+    __slots__ = ()
+
+    @abstractmethod
+    def _ports(self) -> PluginManagementApplicationPorts: ...
+
+    @abstractmethod
+    def _authority(self) -> PluginDesiredCommandAuthorityV1: ...
+
+    def _submit_desired_result(
+        self, request: Callable[[], PluginDesiredCommandRequestV1],
+    ) -> PluginManagementApplicationResultV1:
+        return submit_plugin_desired_command(self._ports(), self._authority(), request())
+
+    def _repair_desired_result(
+        self, operation_id: str, *, correlation_id: str,
+    ) -> PluginDesiredRepairResultV1:
+        return resume_plugin_desired_operation(
+            self._ports(), self._authority(), operation_id=operation_id,
+            correlation_id=correlation_id,
+        )
+
+    def _desired_operation_result(
+        self, operation_id: str, *, correlation_id: str,
+    ) -> PluginManagementApplicationResultV1 | None:
+        return self._ports().commands.operation(operation_id, correlation_id=correlation_id)
+
+
+class _PluginDesiredCommandClient(_PluginDesiredCommandRoute):
     """Query and act through the existing Desired State owner of one scope."""
 
     __slots__ = ()
@@ -265,12 +295,6 @@ class _PluginDesiredCommandClient(ABC):
     @property
     @abstractmethod
     def _scope_id(self) -> str: ...
-
-    @abstractmethod
-    def _ports(self) -> PluginManagementApplicationPorts: ...
-
-    @abstractmethod
-    def _authority(self) -> PluginDesiredCommandAuthorityV1: ...
 
     def snapshot(
         self, *, correlation_id: str, plugin_ids: tuple[str, ...] = ()
@@ -295,30 +319,23 @@ class _PluginDesiredCommandClient(ABC):
         operation_id: str,
         correlation_id: str,
     ) -> dict[str, object]:
-        ports = self._ports()
-        result = submit_plugin_desired_command(
-            ports,
-            self._authority(),
-            PluginDesiredCommandRequestV1(
+        return self._submit_desired_result(
+            lambda: PluginDesiredCommandRequestV1(
                 correlation_id=correlation_id,
                 operation_id=operation_id,
                 plugin_id=plugin_id,
                 action=action,
                 expected_inventory_revision=expected_inventory_revision,
             ),
-        )
-        return result.to_dict()
+        ).to_dict()
 
     def repair_own_desired_operation(
         self, operation_id: str, *, correlation_id: str
     ) -> dict[str, object]:
         """Settle only a pending command originally issued by this SDK owner."""
 
-        return resume_plugin_desired_operation(
-            self._ports(),
-            self._authority(),
-            operation_id=operation_id,
-            correlation_id=correlation_id,
+        return self._repair_desired_result(
+            operation_id, correlation_id=correlation_id,
         ).to_dict()
 
     def operation(
@@ -328,7 +345,7 @@ class _PluginDesiredCommandClient(ABC):
             raise ValueError(f"{self._product_label} management operation id is invalid")
         if not isinstance(correlation_id, str) or not correlation_id.strip():
             raise ValueError(f"{self._product_label} management correlation id is invalid")
-        result = self._ports().commands.operation(
+        result = self._desired_operation_result(
             operation_id, correlation_id=correlation_id
         )
         return None if result is None else result.to_dict()
