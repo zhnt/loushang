@@ -35,9 +35,6 @@ _receipt_io = WindowsPrivateReceiptIO(
     stage_suffix=_RECEIPT_STAGE_SUFFIX,
     rename=_rename_private_receipt,
 )
-_read_file = _receipt_io._read_file
-_require_simple_attributes = _receipt_io._require_simple_attributes
-_require_no_named_directory_streams = _receipt_io._require_no_named_directory_streams
 
 
 def read_windows_private_receipt(

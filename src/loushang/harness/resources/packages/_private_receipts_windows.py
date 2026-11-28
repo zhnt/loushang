@@ -30,6 +30,16 @@ from .plugin_lifecycle.windows_quarantine import (
 )
 
 
+def _receipt_file_status(metadata: os.stat_result) -> tuple[int, int, int, int, int]:
+    return (
+        metadata.st_dev,
+        metadata.st_ino,
+        metadata.st_nlink,
+        metadata.st_size,
+        metadata.st_mtime_ns,
+    )
+
+
 @dataclass(frozen=True)
 class WindowsPrivateReceiptIO:
     maximum_allowed_bytes: int
@@ -98,34 +108,8 @@ class WindowsPrivateReceiptIO:
             if (
                 len(raw) > maximum_bytes
                 or before.st_size != len(raw)
-                or (
-                    before.st_dev,
-                    before.st_ino,
-                    before.st_nlink,
-                    before.st_size,
-                    before.st_mtime_ns,
-                )
-                != (
-                    after.st_dev,
-                    after.st_ino,
-                    after.st_nlink,
-                    after.st_size,
-                    after.st_mtime_ns,
-                )
-                or (
-                    after.st_dev,
-                    after.st_ino,
-                    after.st_nlink,
-                    after.st_size,
-                    after.st_mtime_ns,
-                )
-                != (
-                    visible.st_dev,
-                    visible.st_ino,
-                    visible.st_nlink,
-                    visible.st_size,
-                    visible.st_mtime_ns,
-                )
+                or _receipt_file_status(before) != _receipt_file_status(after)
+                or _receipt_file_status(after) != _receipt_file_status(visible)
                 or (
                     validate_file_acl
                     and getattr(before, "st_file_attributes", None)
