@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from contextlib import redirect_stderr
-from io import StringIO
 from pathlib import Path
-from typing import Any, TextIO
+from typing import TextIO
 
 from loushang.coding.cli.args import (
     CliArgs,
@@ -18,10 +16,11 @@ from loushang.harness.cli.launch import (
     AgentCliLaunchOverlay,
     CliLaunchPlan,
     agent_cli_launch_plan,
-    cli_static_error,
-    resolve_effective_tui,
+    resolve_screen_startup_workspace,
 )
-from loushang.harness.host.product_host import stream_is_tty
+from loushang.harness.cli.launch import (
+    screen_startup_eligible as screen_startup_eligible,
+)
 
 
 async def run_early_apphost_command(
@@ -74,51 +73,16 @@ def _cli_launch_plan(args: CliArgs) -> CliLaunchPlan:
     )
 
 
-def screen_startup_eligible(
-    args: Any, plan: Any, *, stdin: TextIO, stdout: TextIO
-) -> bool:
-    """Only ordinary embedded conversations may acquire the early screen."""
-
-    return bool(
-        stream_is_tty(stdin)
-        and stream_is_tty(stdout)
-        and not args.help
-        and not args.version
-        and args.resume is not True
-        and not plan.command_operation
-        and not plan.prompt_requested
-        and not plan.workflow_requested
-        and not plan.message_input
-        and not plan.file_input
-        and not plan.follow_up_input
-        and not plan.work_log_requested
-        and not plan.method_requested
-        and plan.mode == "text"
-        and cli_static_error(plan) is None
-        and resolve_effective_tui(plan, stdin_is_tty=True, stdout_is_tty=True)
-    )
-
-
 def early_screen_project_root(
-    argv: tuple[str, ...], *, stdin: TextIO, stdout: TextIO
+    argv: tuple[str, ...], *, stdin: TextIO, stdout: TextIO, cwd: str | Path | None = None
 ) -> Path | None:
-    """Use the canonical grammar without consuming input or reporting errors.
+    """Probe the Coding grammar before opening a conversation screen."""
 
-    Positional command-family tokens remain message input in this grammar and
-    therefore cannot claim an early conversation screen. Real dispatch and
-    extension validation still run through the application after this preflight.
-    """
-    if not stream_is_tty(stdin) or not stream_is_tty(stdout):
-        return None
-    if removed_legacy_resource_option(argv) is not None:
-        return None
-    try:
-        with redirect_stderr(StringIO()):
-            args = parse_args(argv, allow_unknown=True)
-    except SystemExit:
-        return None
-    if not screen_startup_eligible(
-        args, _cli_launch_plan(args), stdin=stdin, stdout=stdout
-    ):
-        return None
-    return Path(args.cwd or Path.cwd()).resolve()
+    def parse(argv: tuple[str, ...]) -> CliArgs | None:
+        if removed_legacy_resource_option(argv) is not None:
+            return None
+        return parse_args(argv, allow_unknown=True)
+
+    return resolve_screen_startup_workspace(
+        argv, parse=parse, launch_plan=_cli_launch_plan, stdin=stdin, stdout=stdout, cwd=cwd
+    )

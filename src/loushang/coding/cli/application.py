@@ -37,7 +37,10 @@ from loushang.coding.cli.composition_choice import resolve_cli_composition_choic
 from loushang.coding.cli.lsp import extract_lsp_argv, run_coding_lsp_command
 from loushang.coding.cli.multiagent import run_coding_multiagent_command
 from loushang.coding.cli.prompt import run_prompt_command, run_prompt_plan_command
-from loushang.coding.cli.startup_route import _cli_launch_plan
+from loushang.coding.cli.startup_route import (
+    _cli_launch_plan,
+    early_screen_project_root,
+)
 from loushang.coding.cli.workspace import (
     extract_workspace_argv,
     run_coding_workspace_command,
@@ -621,31 +624,20 @@ async def run_cli(
     )
     if _prepared_screen_runner is not None:
         return await _prepared_screen_runner(binding, host_binding, host_runners)
-    if (
-        tui_runner is run_coding_tui
-        and stream_is_tty(host_lifecycle.streams.stdin)
-        and stream_is_tty(host_lifecycle.streams.stdout)
-    ):
-        from io import StringIO
-
-        from loushang.coding.cli.screen_startup import (
-            run_screen_first_cli,
-            screen_startup_eligible,
+    if tui_runner is run_coding_tui:
+        screen_project_root = early_screen_project_root(
+            raw_argv, stdin=host_lifecycle.streams.stdin,
+            stdout=host_lifecycle.streams.stdout, cwd=cwd,
         )
+        if screen_project_root is not None:
+            from loushang.coding.cli.screen_startup import run_screen_first_cli
 
-        candidate = _parse_application_args(raw_argv, StringIO(), None, True)
-        if candidate.args is not None and screen_startup_eligible(
-            candidate.args,
-            _cli_launch_plan(candidate.args),
-            stdin=host_lifecycle.streams.stdin,
-            stdout=host_lifecycle.streams.stdout,
-        ):
             return await run_screen_first_cli(
                 raw_argv,
                 binding=binding,
                 host_binding=host_binding,
                 host_runners=host_runners,
-                project_root=Path(cwd or candidate.args.cwd or Path.cwd()).resolve(),
+                project_root=screen_project_root,
                 cwd=cwd,
             )
     return await run_agent_cli_application(
