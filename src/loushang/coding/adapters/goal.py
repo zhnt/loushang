@@ -52,6 +52,7 @@ from loushang.harnesswork.integrations.session_goal import (
     _SessionGoalLifetime,
 )
 from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
+from loushang.harnesswork.integrations.verification import ScopedVerificationWork
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.harnesswork.types import WorkRecordingPolicy
 
@@ -430,8 +431,6 @@ class CodingGoal(_SessionGoalLifetime):
         )
         verification_executor: Any = executor
         if model_planning:
-            from ._goal_planning_work import ScopedVerificationWork
-
             verification_executor = ScopedVerificationWork(
                 executor, policy=planning_tool_policy, session=self._session, execution=self._current_execution
             )

@@ -21,6 +21,7 @@ from loushang.harness.session.bash import (
     check_bash_verification_report,
 )
 from loushang.harnesswork.event_log import EventLogBackend, EventLogEntry
+from loushang.harnesswork.goal.records import GoalError
 from loushang.harnesswork.ports import WorkExecutionContext
 from loushang.harnesswork.run_projection import project_work_runs
 from loushang.harnesswork.runtime import UnknownWorkRunError
@@ -33,6 +34,32 @@ from loushang.harnesswork.types import (
 )
 
 from .evidence import EvidenceRecord, SupportReference, WorkEvidenceCodec
+
+
+class ScopedVerificationWork:
+    """Authorize only the already admitted verifier's exact command and input."""
+
+    def __init__(self, delegate, *, policy, session=None, execution=None):
+        self.delegate, self.policy = delegate, policy
+        self.session, self.execution = session, execution
+
+    async def execute(self, operation, context):
+        if self.policy.verification is not None or self.policy.step is not None:
+            raise GoalError("overlapping Goal execution scope")
+        self.policy.verification = operation.payload
+        reservation = None
+        try:
+            reservation = self.execution() if self.execution is not None else None
+            if reservation is not None:
+                self.session.configure_execution(reservation, additional_policy=self.policy)
+            return await self.delegate.execute(operation, context)
+        finally:
+            self.policy.verification = None
+            if reservation is not None:
+                self.session.runtime.execution_configuration.release_execution(reservation)
+
+    async def cancel_and_wait(self, operation, context):
+        return await self.delegate.cancel_and_wait(operation, context)
 
 
 @dataclass(frozen=True)

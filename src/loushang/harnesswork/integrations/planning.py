@@ -1,12 +1,16 @@
 """Prepare Session planning batches and hand off their original reply evidence."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from hashlib import sha256
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, cast
 from uuid import uuid4
 
 from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
+from loushang.harness.effects import FilesystemEffect, ProcessEffect
+from loushang.harness.policy import PolicyDecision, ToolPolicySubject
 from loushang.harness.session.response_proof import ResponseBoundary
 from loushang.harness.transcript.jsonl_file import (
     AgentTranscriptFileLayout,
@@ -22,6 +26,7 @@ from loushang.harnesswork.goal.records import (
     GoalHistory,
     canonical,
     goal_work_report_fields,
+    plain,
 )
 from loushang.harnesswork.integrations.session import (
     SessionTurnExecutor,
@@ -131,11 +136,87 @@ class PlanningWork:
         return await self.delegate.cancel_and_wait(operation, context)
 
 
+class WorkScopeToolPolicy:
+    """Match a Work step or a verifier to the exact tool effects it admits."""
+
+    filesystem_step_tools = MappingProxyType({
+        "inspect": ("read",),
+        "repair": ("read", "edit", "write"),
+    })
+    default_write_names: tuple[str, ...] = ()
+
+    def __init__(self, workspace: Path, *, read_paths=None, write_paths=None):
+        self.workspace = workspace.resolve()
+        self.read_paths = None if read_paths is None else frozenset(read_paths)
+        self.write_paths = (
+            frozenset(write_paths)
+            if write_paths is not None
+            else {self.workspace / name for name in self.default_write_names}
+        )
+        self.step: str | None = None
+        self.verification: Mapping[str, object] | None = None
+
+    def evaluate(self, subject, /):
+        deny = PolicyDecision.deny(
+            "tool outside current Goal action", code="goal_action_scope"
+        )
+        if self.verification is not None and isinstance(subject, ToolPolicySubject):
+            verifier = self.verification
+            execution = verifier.get("execution", {})
+            if (
+                isinstance(execution, Mapping)
+                and subject.tool_name == "bash"
+                and subject.command is not None
+                and subject.command.shell_payload == verifier.get("command")
+                and subject.cwd == execution.get("cwd")
+                and subject.arguments.get("stdin") == execution.get("stdin")
+                and plain(subject.arguments.get("env")) == plain(execution.get("env"))
+                and subject.effects == (ProcessEffect(subject.command.command),)
+                and not subject.paths
+            ):
+                return PolicyDecision.allow()
+            return deny
+        if not isinstance(subject, ToolPolicySubject) or self.step is None:
+            return deny
+        names = self.filesystem_step_tools.get(self.step, ())
+        if (
+            subject.tool_name not in names
+            or subject.command is not None
+            or not subject.paths
+            or not subject.effects
+        ):
+            return deny
+        paths = set()
+        for item in subject.paths:
+            if item.resolved_path is None or not Path(item.resolved_path).is_absolute():
+                return deny
+            path = Path(item.resolved_path).resolve()
+            if not path.is_relative_to(self.workspace) or (
+                self.read_paths is not None and path not in self.read_paths
+            ):
+                return deny
+            paths.add(path)
+        expected = "read" if subject.tool_name == "read" else "write"
+        effect_paths = set()
+        for effect in subject.effects:
+            if not isinstance(effect, FilesystemEffect) or effect.operation != expected:
+                return deny
+            for value in effect.paths:
+                if not Path(value).is_absolute():
+                    return deny
+                effect_paths.add(Path(value).resolve())
+        if paths != effect_paths or (
+            expected == "write" and not paths <= self.write_paths
+        ):
+            return deny
+        return PolicyDecision.allow()
+
+
 class _ScopedSessionWork:
     """Retain an admitted model Work configuration until its Session is idle."""
 
     _scoped_phase: str
-    _step_tools: dict[str, tuple[str, ...]]
+    _step_tools: Mapping[str, tuple[str, ...]]
     _error_type: type[Exception]
     _binding_error: str
     _unsupported_step: str

@@ -3,20 +3,20 @@
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping
-from pathlib import Path
 
-from loushang.harness.effects import FilesystemEffect, ProcessEffect
-from loushang.harness.policy import PolicyDecision, ToolPolicySubject
 from loushang.harnesswork.goal import GoalError
-from loushang.harnesswork.goal.records import goal_work_report_fields, plain
+from loushang.harnesswork.goal.records import goal_work_report_fields
 from loushang.harnesswork.integrations.planning import (
     PlanningWork as _SharedPlanningWork,
 )
+from loushang.harnesswork.integrations.planning import WorkScopeToolPolicy
 from loushang.harnesswork.integrations.planning import (
     _ScopedSessionWork as _SharedScopedSessionWork,
 )
 from loushang.harnesswork.integrations.session_goal import publish_goal_report
+from loushang.harnesswork.integrations.verification import (
+    ScopedVerificationWork as ScopedVerificationWork,
+)
 
 from . import _goal_driver as driver
 from ._goal_calculator import put
@@ -32,113 +32,21 @@ def publish_report(blobs, context, value, *, role, session_id):
     )
 
 
-class PlanningToolPolicy:
-    """Only the current Method step may grant model file-tool access."""
+class PlanningToolPolicy(WorkScopeToolPolicy):
+    """Use the Coding calculator fixture's default write boundary."""
 
-    def __init__(self, workspace: Path, *, read_paths=None, write_paths=None):
-        self.workspace = workspace.resolve()
-        self.read_paths = None if read_paths is None else frozenset(read_paths)
-        self.write_paths = (
-            frozenset(write_paths)
-            if write_paths is not None
-            else {self.workspace / "calculator.py"}
-        )
-        self.step: str | None = None
-        self.verification: Mapping[str, object] | None = None
-
-    def evaluate(self, subject, /):
-        deny = PolicyDecision.deny(
-            "tool outside current Goal action", code="goal_action_scope"
-        )
-        if self.verification is not None and isinstance(subject, ToolPolicySubject):
-            verifier = self.verification
-            execution = verifier.get("execution", {})
-            if (
-                isinstance(execution, Mapping)
-                and subject.tool_name == "bash"
-                and subject.command is not None
-                and subject.command.shell_payload == verifier.get("command")
-                and subject.cwd == execution.get("cwd")
-                and subject.arguments.get("stdin") == execution.get("stdin")
-                and plain(subject.arguments.get("env")) == plain(execution.get("env"))
-                and subject.effects == (ProcessEffect(subject.command.command),)
-                and not subject.paths
-            ):
-                return PolicyDecision.allow()
-            return deny
-        if not isinstance(subject, ToolPolicySubject) or self.step not in {
-            "inspect",
-            "repair",
-        }:
-            return deny
-        names = {"read"} if self.step == "inspect" else {"read", "edit", "write"}
-        if (
-            subject.tool_name not in names
-            or subject.command is not None
-            or not subject.paths
-            or not subject.effects
-        ):
-            return deny
-        paths = set()
-        for item in subject.paths:
-            if item.resolved_path is None or not Path(item.resolved_path).is_absolute():
-                return deny
-            path = Path(item.resolved_path).resolve()
-            if not path.is_relative_to(self.workspace) or (
-                self.read_paths is not None and path not in self.read_paths
-            ):
-                return deny
-            paths.add(path)
-        expected = "read" if subject.tool_name == "read" else "write"
-        effect_paths = set()
-        for effect in subject.effects:
-            if not isinstance(effect, FilesystemEffect) or effect.operation != expected:
-                return deny
-            for value in effect.paths:
-                if not Path(value).is_absolute():
-                    return deny
-                effect_paths.add(Path(value).resolve())
-        if paths != effect_paths or (
-            expected == "write" and not paths <= self.write_paths
-        ):
-            return deny
-        return PolicyDecision.allow()
+    default_write_names = ("calculator.py",)
 
 
 class ScopedSessionWork(_SharedScopedSessionWork):
     """Bind Coding model steps to the original admitted Work lifetime."""
 
     _scoped_phase = "repair"
-    _step_tools = {"inspect": ("read",), "repair": ("read", "edit", "write")}
+    _step_tools = WorkScopeToolPolicy.filesystem_step_tools
     _error_type = GoalError
     _binding_error = "Goal model Work requires a Session execution binding"
     _unsupported_step = "unsupported Method step in model-planning profile"
     _failed_allowance = "repair model allowance failed"
-
-class ScopedVerificationWork:
-    """Authorize only the already admitted verifier's exact command and input."""
-
-    def __init__(self, delegate, *, policy, session=None, execution=None):
-        self.delegate, self.policy = delegate, policy
-        self.session, self.execution = session, execution
-
-    async def execute(self, operation, context):
-        if self.policy.verification is not None or self.policy.step is not None:
-            raise GoalError("overlapping Goal execution scope")
-        self.policy.verification = operation.payload
-        reservation = self.execution() if self.execution is not None else None
-        try:
-            if reservation is not None:
-                self.session.configure_execution(reservation, additional_policy=self.policy)
-            return await self.delegate.execute(operation, context)
-        finally:
-            self.policy.verification = None
-            if reservation is not None:
-                self.session.runtime.execution_configuration.release_execution(reservation)
-
-    async def cancel_and_wait(self, operation, context):
-        return await self.delegate.cancel_and_wait(operation, context)
-
 
 class PlanningWork(_SharedPlanningWork):
     """Legacy Coding evidence format over the shared reply handoff."""
