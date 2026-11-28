@@ -379,6 +379,8 @@ class _FirstAcceptancePosixDiagnostics:
 
 
 _FirstReceiptT = TypeVar("_FirstReceiptT", bound=_FirstAcceptanceRecord[Any])
+_ACCEPTANCE_READ_MAX_BYTES = 1024 * 1024
+_ACCEPTANCE_DESIRED_MAX_BYTES = 32 * 1024 * 1024
 
 
 def _decode_acceptance_desired(
@@ -387,6 +389,23 @@ def _decode_acceptance_desired(
     if raw and not raw.endswith(b"\n"):
         raise error_type(incomplete_message)
     return decode_plugin_desired_state_snapshot(raw.decode("utf-8"), path=path)
+
+
+def _encode_acceptance_record(
+    record: _FirstReceiptT, codec: JournalRecordCodec[_FirstReceiptT]
+) -> bytes:
+    return encode_jsonl_record(
+        record, record_codec=codec, format_profile=SORTED_UNICODE_JSONL_FORMAT
+    )
+
+
+def _require_untouched_acceptance_desired(
+    raw: bytes, path: Path, *, error_type: type[Exception],
+    incomplete_message: str, changed_message: str,
+) -> None:
+    snapshot = _decode_acceptance_desired(raw, path, error_type, incomplete_message)
+    if snapshot.inventory_revision != 0:
+        raise error_type(changed_message)
 
 
 def _decode_acceptance_records(
@@ -460,13 +479,11 @@ class _FirstAcceptanceJournal(
         if self.check_epoch_before_read:
             epoch_runtime.assert_current()
         path = epoch_runtime.control_root / "product-state" / self.filename
-        if self.check_epoch_before_read:
-            records = self.records(
-                path,
-                windows=isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner),
-            )
-        else:
-            records = self.records(path)
+        records = self.records(
+            path,
+            windows=self.check_epoch_before_read
+            and isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner),
+        )
         if records is None or (self.empty_is_missing and not records):
             if self.check_epoch_before_read:
                 epoch_runtime.assert_current()
@@ -521,11 +538,6 @@ class _FirstAcceptanceJournal(
             return ()
         return _decode_acceptance_records(raw, path, self.codec)
 
-    def encode(self, record: _FirstReceiptT) -> bytes:
-        return encode_jsonl_record(
-            record, record_codec=self.codec, format_profile=SORTED_UNICODE_JSONL_FORMAT
-        )
-
     def read_private(
         self,
         path: Path,
@@ -537,7 +549,7 @@ class _FirstAcceptanceJournal(
             assert self.windows_receipts is not None
             raw = self.windows_receipts.read_private_receipt(
                 path,
-                maximum_bytes=1024 * 1024,
+                maximum_bytes=_ACCEPTANCE_READ_MAX_BYTES,
                 allow_unpublished_stage=allow_windows_stage,
             )
             return None if raw is None else raw.decode("utf-8")
@@ -550,7 +562,7 @@ class _FirstAcceptanceJournal(
         )
 
     def publish(self, path: Path, record: _FirstReceiptT, *, windows: bool = False) -> None:
-        payload = self.encode(record)
+        payload = _encode_acceptance_record(record, self.codec)
         if windows:
             assert self.windows_receipts is not None
             self.windows_receipts.write_private_receipt(
@@ -569,15 +581,14 @@ class _FirstAcceptanceJournal(
         if windows:
             assert self.windows_receipts is not None
             raw = self.windows_receipts.read_ledger_bytes(
-                path, maximum_bytes=32 * 1024 * 1024
+                path, maximum_bytes=_ACCEPTANCE_DESIRED_MAX_BYTES
             )
-            if raw is None:
-                return
-            snapshot = _decode_acceptance_desired(
-                raw, path, self.error_type, "Windows Product Desired State journal is incomplete"
-            )
-            if snapshot.inventory_revision != 0:
-                raise self.error_type(self.windows_untouched_message)
+            if raw is not None:
+                _require_untouched_acceptance_desired(
+                    raw, path, error_type=self.error_type,
+                    incomplete_message="Windows Product Desired State journal is incomplete",
+                    changed_message=self.windows_untouched_message,
+                )
             return
         try:
             descriptor = os.open(
@@ -592,19 +603,21 @@ class _FirstAcceptanceJournal(
                 or metadata.st_nlink != 1
                 or metadata.st_uid != os.geteuid()
                 or stat.S_IMODE(metadata.st_mode) & 0o077
-                or metadata.st_size > 32 * 1024 * 1024
+                or metadata.st_size > _ACCEPTANCE_DESIRED_MAX_BYTES
             ):
                 raise self.posix.error_type(
                     "Product Desired State journal is unsafe"
                 )
             with os.fdopen(descriptor, "rb", closefd=False) as handle:
-                raw = handle.read(32 * 1024 * 1024 + 1)
+                raw = handle.read(_ACCEPTANCE_DESIRED_MAX_BYTES + 1)
             incomplete = "Product Desired State journal is incomplete"
-            if len(raw) > 32 * 1024 * 1024:
+            if len(raw) > _ACCEPTANCE_DESIRED_MAX_BYTES:
                 raise self.posix.error_type(incomplete)
-            snapshot = _decode_acceptance_desired(raw, path, self.posix.error_type, incomplete)
-            if snapshot.inventory_revision != 0:
-                raise self.posix.error_type(self.posix.untouched_message)
+            _require_untouched_acceptance_desired(
+                raw, path, error_type=self.posix.error_type,
+                incomplete_message=incomplete,
+                changed_message=self.posix.untouched_message,
+            )
         finally:
             os.close(descriptor)
 
@@ -658,8 +671,6 @@ class LegacyLocalAcceptance(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRecei
 
     error_type: type[Exception]
     label: str
-    max_acceptance_bytes: int
-    max_desired_bytes: int
     product_id: str
     record_type: type[_LocalReceiptT]
     resolve_epoch: Callable[[_LayoutT], _LegacyEpoch]
@@ -750,10 +761,8 @@ class _LocalAcceptanceProtocol(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRe
                     raise self.policy.error_type(
                         f"{self.policy.label} review changed before acceptance"
                     )
-                payload = encode_jsonl_record(
-                    proposed,
-                    record_codec=self.policy.record_type._record_codec(),
-                    format_profile=SORTED_UNICODE_JSONL_FORMAT,
+                payload = _encode_acceptance_record(
+                    proposed, self.policy.record_type._record_codec()
                 )
                 target.atomic_write(payload, exclusive=True)
                 epoch_runtime.assert_current()
@@ -824,7 +833,7 @@ class _LocalAcceptanceProtocol(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRe
 
     def _read_receipt(self, target: RootedFile) -> bytes | None:
         try:
-            return target.read_bytes(max_bytes=self.policy.max_acceptance_bytes)
+            return target.read_bytes(max_bytes=_ACCEPTANCE_READ_MAX_BYTES)
         except FileNotFoundError:
             return None
 
@@ -844,7 +853,7 @@ class _LocalAcceptanceProtocol(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRe
         review: _ApprovedLocalReviewT,
     ) -> None:
         try:
-            raw = desired.read_bytes(max_bytes=self.policy.max_desired_bytes)
+            raw = desired.read_bytes(max_bytes=_ACCEPTANCE_DESIRED_MAX_BYTES)
         except FileNotFoundError:
             return
         snapshot = _decode_acceptance_desired(

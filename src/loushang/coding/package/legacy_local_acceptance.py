@@ -31,10 +31,6 @@ from .legacy_review import (
     review_coding_legacy_installed_local_source as review_coding_legacy_installed_local_source,
 )
 
-_MAX_ACCEPTANCE_BYTES = 1024 * 1024
-_MAX_DESIRED_BYTES = 32 * 1024 * 1024
-
-
 _PRODUCT_ID = "coding"
 _ACCEPTANCE_LABEL = "Coding legacy local"
 _ACCEPTANCE_CODEC_ERROR_CODE = "coding_legacy_local_acceptance_invalid"
@@ -70,8 +66,6 @@ class CodingLegacyLocalAcceptanceV1(
 _acceptance = LegacyLocalAcceptance(
     error_type=CodingLegacyLocalAcceptanceError,
     label=_ACCEPTANCE_LABEL,
-    max_acceptance_bytes=_MAX_ACCEPTANCE_BYTES,
-    max_desired_bytes=_MAX_DESIRED_BYTES,
     product_id=_PRODUCT_ID,
     record_type=CodingLegacyLocalAcceptanceV1,
     resolve_epoch=resolve_coding_package_epoch_layout,
