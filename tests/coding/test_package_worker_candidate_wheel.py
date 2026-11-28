@@ -29,12 +29,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from loushang.coding.package.product_worker_history_segments import (
+    CodingWorkerHistorySegmentError,
+)
 
 import loushang.coding.package.product_backup_types as backup_types_module
 import loushang.coding.package.product_worker_activation_state_journal as activation_state_journal_module
 import loushang.coding.package.product_worker_history_checkpoint as checkpoint_module
 import loushang.coding.package.product_worker_history_retention as history_retention_module
-import loushang.coding.package.product_worker_history_stage_v2 as history_stage_v2_module
 import loushang.coding.package.product_worker_opt_in as opt_in_journal_module
 import loushang.coding.package.product_worker_payload as worker_payload_module
 import loushang.coding.package.product_worker_receipt as receipt_journal_module
@@ -111,9 +113,6 @@ from loushang.coding.package.product_worker_history_retire_v2 import (
 )
 from loushang.coding.package.product_worker_history_rotate_v2 import (
     seal_coding_product_worker_v1_history_for_v2,
-)
-from loushang.coding.package.product_worker_history_segments import (
-    CodingWorkerHistorySegmentError,
 )
 from loushang.coding.package.product_worker_history_stage_v2 import (
     stage_coding_product_worker_v2_preparation,
@@ -412,6 +411,7 @@ from loushang.harness.worker.journal import (
     WorkerSupervisorJournal,
     WorkerSupervisorJournalError,
 )
+from loushang.harness.worker.payload._repair import RepairJournal
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationCoordinator,
     WorkerCleanupSettlementV1,
@@ -7128,8 +7128,7 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
         gc_writer_finished = Event()
         gc_writer_errors: list[BaseException] = []
         gc_writer_thread: Thread | None = None
-        preflight_bindings = history_stage_v2_module._history_proof_bindings()
-        read_repair_intent = preflight_bindings.registered().read
+        read_repair_intent = RepairJournal.read
 
         def competing_gc_cutover_writer() -> None:
             gc_writer_started.set()
@@ -7141,25 +7140,20 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
             finally:
                 gc_writer_finished.set()
 
-        def read_repair_intent_while_gc_waits(*args, **kwargs):
+        def read_repair_intent_while_gc_waits(journal, root_fd, attempt_id):
             nonlocal gc_writer_thread
+            if attempt_id != gate.attempt_id:
+                return read_repair_intent(journal, root_fd, attempt_id)
             if gc_writer_thread is None:
                 gc_writer_thread = Thread(target=competing_gc_cutover_writer, daemon=True)
                 gc_writer_thread.start()
             assert gc_writer_started.wait(1)
             assert not gc_writer_finished.wait(0.05)
-            intent = read_repair_intent(*args, **kwargs)
+            intent = read_repair_intent(journal, root_fd, attempt_id)
             assert not gc_writer_finished.is_set()
             return intent
 
-        with patch.object(
-            history_stage_v2_module,
-            "_history_proof_bindings",
-            lambda: replace(
-                preflight_bindings,
-                registered=lambda: SimpleNamespace(read=read_repair_intent_while_gc_waits),
-            ),
-        ):
+        with patch.object(RepairJournal, "read", read_repair_intent_while_gc_waits):
             stage_coding_product_worker_v2_preparation(
                 product, first_retained_generations=cutoffs
             )

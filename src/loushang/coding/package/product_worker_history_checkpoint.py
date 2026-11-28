@@ -4,12 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.package_product._linux_worker_history import (
     PosixProductWorkerCheckpoints,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._checkpoint import _CheckpointMethods
@@ -65,42 +61,6 @@ _CHECKPOINT_HISTORY = CheckpointHistory(
 )
 
 
-def read_coding_product_worker_history_checkpoints_under_gc_guard(
-    product: PosixLocalWheelProductSessionOwner,
-) -> tuple[CodingWorkerHistoryCheckpointV1, ...]:
-    """Strictly replay Product checkpoints; this grants no pruning authority."""
-    return _PRODUCT_CHECKPOINTS.read(product)
-
-
-def read_coding_worker_checkpoint_writer_fence(
-    rooted: RootedFile, *, scope_id: str, store_id: str
-) -> tuple[CodingWorkerHistoryCheckpointV1, ...]:
-    "Read the anchored tip while the Product GC write gate excludes publishers.\n\n    The caller owns a pinned Product state root and the GC write gate. This\n    check never repairs an anchor or grants history-retirement authority.\n"
-
-    return _checkpoint_commands().read_writer_fence(rooted, scope_id=scope_id, store_id=store_id)
-
-
-def publish_coding_product_worker_history_checkpoint(
-    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
-) -> CodingWorkerHistoryCheckpointV1:
-    """Publish a closed Product snapshot under runtime and GC writer custody."""
-    return _PRODUCT_CHECKPOINTS.write(product, attempt_id=attempt_id, repair=False)
-
-
-def repair_coding_product_worker_history_checkpoint_append(
-    product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
-) -> CodingWorkerHistoryCheckpointV1:
-    """Commit one complete interrupted append only if its Product inputs still match."""
-    return _PRODUCT_CHECKPOINTS.write(product, attempt_id=attempt_id, repair=True)
-
-
-def rollback_coding_product_worker_history_checkpoint_tail(
-    product: PosixLocalWheelProductSessionOwner,
-) -> tuple[CodingWorkerHistoryCheckpointV1, ...]:
-    """Discard only bytes after the last committed checkpoint head."""
-    return _PRODUCT_CHECKPOINTS.rollback(product)
-
-
 __all__ = [
     "CodingWorkerHistoryCheckpointError",
     "CodingWorkerHistoryCheckpointV1",
@@ -129,7 +89,11 @@ _PRODUCT_CHECKPOINTS = PosixProductWorkerCheckpoints(
     product_label="Coding",
     bindings_for_product=_history_proof_bindings,
     commands=_checkpoint_commands,
-    closure_error=lambda: CodingWorkerHistoryCheckpointError(
-        "coding_worker_checkpoint_closure_unproven"
-    ),
+    closure_error=CodingWorkerHistoryCheckpointError,
 )
+
+read_coding_product_worker_history_checkpoints_under_gc_guard = _PRODUCT_CHECKPOINTS.read
+read_coding_worker_checkpoint_writer_fence = _PRODUCT_CHECKPOINTS.read_writer_fence
+publish_coding_product_worker_history_checkpoint = _PRODUCT_CHECKPOINTS.publish
+repair_coding_product_worker_history_checkpoint_append = _PRODUCT_CHECKPOINTS.repair
+rollback_coding_product_worker_history_checkpoint_tail = _PRODUCT_CHECKPOINTS.rollback

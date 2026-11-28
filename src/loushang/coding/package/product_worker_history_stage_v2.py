@@ -12,34 +12,13 @@ from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
-from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history._base_codec import history_record
-from loushang.harness.worker.history._preparation import (
-    PreparationHistory,
-    _PreparationIntentMethods,
-)
 
 from .product_worker_history_preflight_v2 import _PRODUCT_HISTORY_CUTOVER
-from .product_worker_history_prepared_v2 import CodingWorkerPreparedProductCutoverV2
-
-
-class CodingWorkerV2PreparationError(WorkerOperationError):
-    pass
-
-
-@history_record
-class CodingWorkerV2PreparationIntent(_PreparationIntentMethods):
-
-    _prepared_type = CodingWorkerPreparedProductCutoverV2
-
-
-CodingWorkerV2PreparationIntent._wire_schema = (
-    CodingWorkerV2PreparationIntent._make_wire_schema()
-)
-_PREPARATION_HISTORY = PreparationHistory(
+from .product_worker_history_prepared_v2 import (
+    _PREPARATION_HISTORY,
     CodingWorkerPreparedProductCutoverV2,
-    CodingWorkerV2PreparationIntent,
     CodingWorkerV2PreparationError,
+    CodingWorkerV2PreparationIntent,
 )
 
 
@@ -77,12 +56,7 @@ def stage_coding_product_worker_v2_preparation(
     )
 
 
-def rollback_coding_product_worker_v2_preparation(
-    product: PosixLocalWheelProductSessionOwner,
-) -> bool:
-    """Remove only matching staged bytes while V1 still owns all history."""
-
-    return _PRODUCT_HISTORY_CUTOVER.rollback(product)
+rollback_coding_product_worker_v2_preparation = _PRODUCT_HISTORY_CUTOVER.rollback
 
 
 __all__ = [

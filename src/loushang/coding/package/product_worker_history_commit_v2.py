@@ -18,7 +18,6 @@ from loushang.harness.worker.contracts import WorkerOperationError
 from .product_worker_history_cutover_v2 import CodingWorkerProductCutoverIndexV2
 from .product_worker_history_preflight_v2 import _PRODUCT_HISTORY_CUTOVER
 from .product_worker_history_prepared_v2 import CodingWorkerPreparedProductCutoverV2
-from .product_worker_history_read_v2 import _HISTORY_PUBLICATION
 
 
 class CodingWorkerV2OwnerCommitError(WorkerOperationError):
@@ -31,7 +30,7 @@ def commit_coding_worker_v2_owner_under_guard(
     """Publish one durable owner; a retry may only accept that exact owner."""
     return cast(
         CodingWorkerProductCutoverIndexV2,
-        _HISTORY_PUBLICATION.commit_under_guard(
+        _PRODUCT_HISTORY_CUTOVER.publication.commit_under_guard(
             rooted,
             prepared=prepared,
             error_type=CodingWorkerV2OwnerCommitError,
@@ -50,7 +49,6 @@ def commit_coding_product_worker_v2_owner(
         CodingWorkerProductCutoverIndexV2,
         _PRODUCT_HISTORY_CUTOVER.commit(
             product,
-            publication=_HISTORY_PUBLICATION,
             error_type=CodingWorkerV2OwnerCommitError,
             first_retained_generations=first_retained_generations,
         ),

@@ -11,6 +11,12 @@ from dataclasses import dataclass
 from loushang.harness.worker._segmented_history import (
     CodingWorkerSegmentedHistoryV1 as CodingWorkerSegmentedHistoryV1,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import history_record
+from loushang.harness.worker.history._preparation import (
+    PreparationHistory,
+    _PreparationIntentMethods,
+)
 from loushang.harness.worker.history._prepared import (
     _PreparedMethods,
     require_retained_reference_closure,
@@ -51,6 +57,29 @@ class CodingWorkerPreparedProductCutoverV2(_PreparedMethods):
     no_effect_archive: CodingWorkerNoEffectArchiveV2 | None = None
     _retained_type = CodingProductWorkerRetainedAttemptV1
     _index_type = CodingWorkerProductCutoverIndexV2
+
+
+class CodingWorkerV2PreparationError(WorkerOperationError):
+    pass
+
+
+@history_record
+class CodingWorkerV2PreparationIntent(_PreparationIntentMethods):
+    _prepared_type = CodingWorkerPreparedProductCutoverV2
+
+
+# The historical command module re-exports these values for old pickle data.
+for _record in (CodingWorkerV2PreparationIntent, CodingWorkerV2PreparationError):
+    _record.__module__ = "loushang.coding.package_product_worker_history_stage_v2"
+
+CodingWorkerV2PreparationIntent._wire_schema = (
+    CodingWorkerV2PreparationIntent._make_wire_schema()
+)
+_PREPARATION_HISTORY = PreparationHistory(
+    CodingWorkerPreparedProductCutoverV2,
+    CodingWorkerV2PreparationIntent,
+    CodingWorkerV2PreparationError,
+)
 
 
 require_coding_worker_no_effect_archive_sources = (

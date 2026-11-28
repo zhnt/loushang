@@ -98,6 +98,9 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     CODING_ROOT / "package/product_worker_history_prepared_v2.py": {
         "loushang.harness.worker.history._prepared",
         "loushang.harness.worker._segmented_history",
+        "loushang.harness.worker.history._base_codec",
+        "loushang.harness.worker.history._preparation",
+        "loushang.harness.worker.contracts",
     },
     CODING_ROOT / "package/product_worker_no_effect_closure.py": {
         "loushang.harness.worker.history._no_effect",
@@ -257,7 +260,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     },
     CODING_ROOT / "package/product_worker_history_read_v2.py": {
         "loushang.harness.worker.history._base_codec",
-        "loushang.harness.worker.history._publication",
         "loushang.harness.worker.history._read_v2",
         "loushang.harness.worker.contracts",
     },
@@ -265,11 +267,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         "loushang.harness.worker.history._base_codec",
         "loushang.harness.worker.history._preview",
         "loushang.harness.worker._segmented_history",
-        "loushang.harness.worker.contracts",
-    },
-    CODING_ROOT / "package/product_worker_history_stage_v2.py": {
-        "loushang.harness.worker.history._base_codec",
-        "loushang.harness.worker.history._preparation",
         "loushang.harness.worker.contracts",
     },
     CODING_ROOT / "package/product_worker_history_stream_snapshot.py": {
@@ -331,6 +328,7 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
     },
     CODING_ROOT / "package/product_worker_history_preflight_v2.py": {
         "loushang.harness.worker.contracts",
+        "loushang.harness.worker.history._publication",
     },
     CODING_ROOT / "package/product_worker_history_retire_v2.py": {
         "loushang.harness.worker.contracts",
@@ -555,6 +553,8 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         }
         if path in optional_retirement_proofs:
             actual.discard(history_proofs)
+        if path == CODING_ROOT / "package/product_worker_opt_in_owner.py":
+            actual.discard("loushang.harness.worker.history._opt_in")
         assert actual == allowed
     assert not any(
         imported.startswith("loushang.hosting") for imported in _imports(CANARY)

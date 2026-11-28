@@ -1101,6 +1101,7 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
     bindings_for_product: Callable[[], HistoryProofBindings[ReviewT]]
     prepared_type: type[_PreparedT]
     preflight_error_type: type[Exception]
+    publication: HistoryPublication
 
     def _require_product(
         self,
@@ -1137,6 +1138,7 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
         *,
         first_retained_generations: tuple[int, ...],
     ) -> _PreparedT:
+        """Reopen Product references and V1 bytes under one custody period."""
         self._require_product(product, "preflight requires its Product and cutoffs")
         bindings = self.bindings_for_product()
         with _product_history_write_guard(product) as (_, quiet):
@@ -1159,22 +1161,21 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
             with _bound_product_history_write(
                 product, PREPARATION_INTENT_NAME
             ) as rooted:
-                return bindings.snapshots.reader().preparation.stage(rooted, prepared=prepared)
+                return self.publication.reader.preparation.stage(rooted, prepared=prepared)
 
     def rollback(self, product: PosixLocalWheelProductSessionOwner) -> bool:
+        """Remove only matching staged bytes while V1 still owns all history."""
         self._require_product(product, "rollback requires its Product")
-        bindings = self.bindings_for_product()
         with _product_history_write_guard(product):
             with _bound_product_history_write(
                 product, PREPARATION_INTENT_NAME
             ) as rooted:
-                return bindings.snapshots.reader().preparation.rollback(rooted)
+                return self.publication.reader.preparation.rollback(rooted)
 
     def commit(
         self,
         product: PosixLocalWheelProductSessionOwner,
         *,
-        publication: HistoryPublication,
         error_type: type[RuntimeError],
         first_retained_generations: tuple[int, ...],
     ) -> _IndexMethods:
@@ -1187,7 +1188,7 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
             with _bound_product_history_write(
                 product, PREPARATION_INTENT_NAME
             ) as rooted:
-                prepared = bindings.snapshots.reader().preparation.read(rooted)
+                prepared = self.publication.reader.preparation.read(rooted)
                 if prepared is None:
                     raise error_type("coding_worker_v2_preparation_absent")
                 cutoffs = tuple(
@@ -1195,13 +1196,13 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
                 )
                 if cutoffs != first_retained_generations:
                     raise error_type("coding_worker_v2_cutoffs_changed")
-                if publication.owner_bytes(rooted) is None:
+                if self.publication.owner_bytes(rooted) is None:
                     current = self._capture_under_guard(
                         bindings, product, first_retained_generations, quiet
                     )
                     if current != prepared:
                         raise error_type("coding_worker_v2_preparation_stale")
-                return publication.commit_under_guard(
+                return self.publication.commit_under_guard(
                     rooted, prepared=prepared, error_type=error_type
                 )
 
@@ -1209,7 +1210,6 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
         self,
         product: PosixLocalWheelProductSessionOwner,
         *,
-        publication: HistoryPublication,
         error_type: type[RuntimeError],
     ) -> bool:
         self._require_product(
@@ -1217,7 +1217,7 @@ class PosixProductHistoryCutover(Generic[ReviewT, _PreparedT]):
         )
         with _product_history_write_guard(product, offline_error=error_type):
             with _bound_product_history_write(product, DELETION_LEDGER_NAME) as rooted:
-                return publication.retire_under_guard(rooted, error_type=error_type)
+                return self.publication.retire_under_guard(rooted, error_type=error_type)
 
     def seal(
         self,
@@ -1273,17 +1273,36 @@ class PosixProductWorkerCheckpoints(Generic[ReviewT, _CheckpointT, _AnchorT]):
     product_label: str
     bindings_for_product: Callable[[], HistoryProofBindings[ReviewT]]
     commands: Callable[[], CheckpointCommands[_CheckpointT, _AnchorT]]
-    closure_error: Callable[[], RuntimeError]
+    closure_error: type[RuntimeError]
 
     def read(
         self, product: PosixLocalWheelProductSessionOwner
     ) -> tuple[_CheckpointT, ...]:
+        """Strictly replay checkpoints without granting pruning authority."""
         return read_product_worker_history_checkpoints(
             product, commands=self.commands,
             product_id=self.product_id, product_label=self.product_label,
         )
 
-    def write(
+    def read_writer_fence(
+        self, rooted: RootedFile, *, scope_id: str, store_id: str
+    ) -> tuple[_CheckpointT, ...]:
+        """Read the anchored tip under the caller's GC write gate without repair."""
+        return self.commands().read_writer_fence(rooted, scope_id=scope_id, store_id=store_id)
+
+    def publish(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
+    ) -> _CheckpointT:
+        """Publish a closed Product snapshot under runtime and GC writer custody."""
+        return self._write(product, attempt_id=attempt_id, repair=False)
+
+    def repair(
+        self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str
+    ) -> _CheckpointT:
+        """Commit one interrupted append only if its Product inputs still match."""
+        return self._write(product, attempt_id=attempt_id, repair=True)
+
+    def _write(
         self, product: PosixLocalWheelProductSessionOwner, *, attempt_id: str, repair: bool
     ) -> _CheckpointT:
         """Publish or finish one exact append under the original Product fence."""
@@ -1310,7 +1329,7 @@ class PosixProductWorkerCheckpoints(Generic[ReviewT, _CheckpointT, _AnchorT]):
                 not repair
                 and (review.receipt_record is None or review.worker_backup_references is None)
             ):
-                raise self.closure_error()
+                raise self.closure_error("coding_worker_checkpoint_closure_unproven")
             commands = bindings.checkpoints()
             access = PosixProductWorkerHistoryAccess(product)
             with commands.bound(access) as rooted:

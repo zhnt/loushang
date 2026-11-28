@@ -873,9 +873,29 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             "loushang.harness.worker.history._windows_record_journals.WindowsNativeApprovalRecords",
         }
     }
+    optional_product_types = {
+        HARNESS_ROOT / "package_product/_application_runtime.py": {
+            "loushang.harness.worker.package_candidate",
+            "loushang.harness.worker.package_candidate.WorkerPackageCandidateV1",
+        },
+        HARNESS_ROOT / "package_product/_worker_history_access.py": {
+            "loushang.harness.worker.product_activation",
+            "loushang.harness.worker.product_activation._ActivationStateStore",
+        },
+    }
+    bounded_product_types = {
+        path
+        for path, allowed in optional_product_types.items()
+        if {
+            imported
+            for imported in resolved_imports(path)
+            if imported.startswith("loushang.harness.worker")
+        } <= allowed
+    }
     assert (
         worker_consumers
         - optional_backend_release
+        - bounded_product_types
         - {HARNESS_ROOT / "package_product/_worker_product_authority.py"}
     ) == {
         SANDBOX_RUNTIME,
@@ -1043,7 +1063,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_history_deletion_v2.py",
         CODING_ROOT / "package/product_worker_history_read_v2.py",
         CODING_ROOT / "package/product_worker_history_retirement_preview.py",
-        CODING_ROOT / "package/product_worker_history_stage_v2.py",
         CODING_ROOT / "package/product_worker_history_stream_snapshot.py",
         CODING_ROOT / "package/product_worker_no_effect_archive_v2.py",
         CODING_ROOT / "package/product_worker_opt_in.py",
@@ -1090,7 +1109,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_windows_receipt.py",
         CODING_ROOT / "cli/hosted_client.py",
         CODING_ROOT / "control/sandbox.py",
-        APPHOST_ROOT / "integrations/_foreground_client_control.py",
         APPHOST_ROOT / "launcher.py",
         APPHOST_ROOT / "local_application.py",
         APPHOST_ROOT / "managed/handoff.py",

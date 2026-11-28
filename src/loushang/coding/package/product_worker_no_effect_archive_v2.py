@@ -47,7 +47,7 @@ def read_bound_coding_worker_no_effect_archive_v2(
     rooted: RootedFile,
 ) -> CodingWorkerNoEffectArchiveV2 | None:
     """Read only the archive selected by the committed Product owner index."""
-    from .product_worker_history_stage_v2 import _PREPARATION_HISTORY
+    from .product_worker_history_prepared_v2 import _PREPARATION_HISTORY
 
     return cast(
         CodingWorkerNoEffectArchiveV2 | None,
