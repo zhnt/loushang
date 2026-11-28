@@ -1,7 +1,7 @@
 """Private Product-owned catalogs over existing Journal and controlled Source IO.
 
-Concrete Products retain record classes, codecs, kind admission and policy.
-The catalogs share binding identities, namespace checks and Source publication.
+Concrete Products retain record classes, kind admission and policy.
+The catalogs use those classes for the wire codec, identity and publication.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from hashlib import sha256
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
+    Any,
     ClassVar,
     Generic,
     Literal,
@@ -134,6 +135,12 @@ class _CatalogRecord(Protocol):
 class _SourceRecord(_CatalogRecord, Protocol):
     @property
     def original_source(self) -> str: ...
+
+    @classmethod
+    def _record_codec(cls) -> FunctionalJournalRecordCodec[Self]: ...
+
+    @classmethod
+    def create(cls, *args: Any, **kwargs: Any) -> Self: ...
 
 
 class _LegacyRecord(_CatalogRecord, Protocol):
@@ -521,7 +528,8 @@ class _SourceCatalogReadScopes(Generic[CatalogRecordT]):
 
 class _PosixSourceCatalog(_SourceCatalogReadScopes[RecordT]):
     _label: str
-    _path_label: str
+    _source_label: str
+    _record_type: type[RecordT]
     _error_factory: Callable[[str], Exception]
     _product_journal_name: str
     _catalog_regular_single_link = False
@@ -545,7 +553,7 @@ class _PosixSourceCatalog(_SourceCatalogReadScopes[RecordT]):
         read_only: bool = False,
     ) -> None:
         if not path.is_absolute() or not source_root.is_absolute():
-            raise ValueError(f"{self._path_label} catalog paths must be absolute")
+            raise ValueError(f"{self._source_label} catalog paths must be absolute")
         self.path = path
         self.source_root = source_root
         self.store_id = store_id
@@ -553,6 +561,7 @@ class _PosixSourceCatalog(_SourceCatalogReadScopes[RecordT]):
         self.scope_id = scope_id
         self._read_only = read_only
         self._durability = replace(DURABLE_LOCKED_JOURNAL, locking=False)
+        self._codec = self._record_type._record_codec()
 
     def _assert_epoch(
         self, epoch_runtime: PackageProductPosixFencedRuntimeOwner
@@ -615,7 +624,7 @@ class _StableWheelSource(Generic[RecordT]):
     store_id: str
     namespace_id: str
     scope_id: str
-    _create_binding: Callable[..., RecordT]
+    _record_type: type[RecordT]
     _persist_admission = False
     _binding_limit = 125
     _error_factory: Callable[[str], Exception]
@@ -635,7 +644,7 @@ class _StableWheelSource(Generic[RecordT]):
         admission: PackageProductLocalWorkerAdmissionV1 | None,
     ) -> RecordT:
         extra = {"admission": admission} if self._persist_admission else {}
-        return self._create_binding(
+        return self._record_type.create(
             record_revision=revision,
             store_id=self.store_id,
             namespace_id=self.namespace_id,
@@ -807,7 +816,6 @@ class _WheelSourceCatalog(_PosixSourceCatalog[RecordT], _StableWheelSource[Recor
 
 class _PluginSourcePolicy(_StableWheelSource[PluginRecordT]):
     _product_id: str
-    _record_type: type[PluginRecordT]
 
     def _matches_source_filename(self, name: str, *, required_suffix: str = "") -> bool:
         record = self._record_type
@@ -1090,7 +1098,6 @@ DependencyRecordT = TypeVar("DependencyRecordT", bound=_DependencySourceRecord)
 
 class _DependencyWheelSourceCatalog(_WheelSourceCatalog[DependencyRecordT]):
     _product_id: str
-    _record_type: type[DependencyRecordT]
     _inspection_budget: PackageInspectionBudgetV1
     _source_read_errors = (OSError, ValueError)
     _source_read_error_suffix = "Source changed or is invalid"

@@ -52,7 +52,6 @@ class _CodingWorkerWheelSource:
     """One inert Worker Wheel binding policy for both native catalogs."""
 
     _record_type = CodingExternalWorkerWheelBindingV1
-    _create_binding = staticmethod(CodingExternalWorkerWheelBindingV1.create)
     _product_id = "coding"
     _error_factory = CodingExternalWorkerWheelError
 
@@ -66,8 +65,6 @@ class CodingExternalWorkerWheelCatalog(
     """Pin explicit Linux Worker candidates under a fenced Product Source."""
 
     _label = "External Worker"
-    _path_label = "External Worker Wheel"
-    _codec = CodingExternalWorkerWheelBindingV1._record_codec()
     _product_journal_name = "external-worker-wheel-bindings.jsonl"
     _source_label = "External Worker Wheel"
     _read_errors = (

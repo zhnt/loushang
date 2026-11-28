@@ -39,10 +39,7 @@ class CodingExternalDataWheelCatalog(
     """Append-only Product Source authorization for a fenced B namespace."""
 
     _label = "External data Wheel"
-    _path_label = "External data Wheel"
     _error_factory = CodingExternalDataWheelError
-    _codec = CodingExternalDataWheelBindingV1._record_codec()
-    _create_binding = staticmethod(CodingExternalDataWheelBindingV1.create)
     _read_only_capture_error = "Read-only Source catalog cannot capture"
     _product_id = "coding"
     _product_journal_name = "external-data-wheel-bindings.jsonl"

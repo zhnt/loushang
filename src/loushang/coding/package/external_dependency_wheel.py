@@ -50,10 +50,7 @@ class CodingExternalDependencyWheelCatalog(
     """Append-only exact dependency Sources under one fenced Product namespace."""
 
     _label = "Dependency Wheel"
-    _path_label = "Dependency Wheel"
     _error_factory = CodingExternalDependencyWheelError
-    _codec = CodingExternalDependencyWheelBindingV1._record_codec()
-    _create_binding = staticmethod(CodingExternalDependencyWheelBindingV1.create)
 
     _source_label = "Dependency Wheel"
     _product_id = "coding"
