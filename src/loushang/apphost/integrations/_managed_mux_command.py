@@ -1,12 +1,13 @@
 """Prepare, execute and settle managed commands on the same resource owners.
 
-The Product CLI supplies argument parsing, interactive confirmation and launch policy.
+The Product CLI supplies argument parsing, launch policy and the terminal UI.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -31,7 +32,10 @@ from loushang.apphost.managed.contracts import (
     ManagedServiceKeyV1,
 )
 from loushang.apphost.managed.coordinator import ManagedServiceCoordinatorV1
-from loushang.apphost.managed.defaults import ManagedDefaultsV1
+from loushang.apphost.managed.defaults import (
+    ManagedDefaultsV1,
+    resolve_managed_defaults,
+)
 from loushang.apphost.managed.discovery import (
     ManagedDiscoverySnapshotV1,
     ManagedDiscoveryV1,
@@ -83,6 +87,7 @@ from loushang.appserver.protocol import (
 )
 
 from ._foreground_client_control import emit_local_mux_value, mux_member_scopes
+from ._foreground_process import run_local_mux_process
 
 
 class _ManagedShell(Protocol):
@@ -147,6 +152,40 @@ def _single_recorded_mux(
     return item
 
 
+class _ManagedMuxStopBatch(_ManagedServiceStopBatch):
+    def __init__(
+        self,
+        namespace: ManagedNamespaceAdmissionV1,
+        defaults: ManagedDefaultsV1,
+        snapshot: ManagedDiscoverySnapshotV1,
+        *,
+        deadline: float,
+        emit: Callable[[dict[str, object]], None],
+    ) -> None:
+        self.emit = emit
+        super().__init__(namespace, defaults, snapshot, deadline=deadline)
+
+    def _report(
+        self,
+        observation: ManagedServiceObservationV1,
+        status: str,
+        *,
+        reason: str | None = None,
+        code: str | None = None,
+    ) -> None:
+        result: dict[str, object] = {
+            "action": "stop_result",
+            "serviceId": observation.service.service_id,
+            "instanceId": None if observation.instance is None else observation.instance.instance_id,
+            "status": status,
+        }
+        if reason is not None:
+            result["reason"] = reason
+        if code is not None:
+            result["code"] = code
+        self.emit(result)
+
+
 class _ManagedMuxCommandLifecycle(Generic[ShellT]):
     defaults: ManagedDefaultsV1
     stdin: TextIO
@@ -154,7 +193,16 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
     _managed_product_id: ClassVar[str]
     _managed_command_name: ClassVar[str]
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        defaults: ManagedDefaultsV1,
+        environment: dict[str, str],
+        *,
+        stdin: TextIO,
+        stdout: TextIO,
+    ) -> None:
+        self.defaults, self.environment = defaults, dict(environment)
+        self.stdin, self.stdout = stdin, stdout
         self.namespace: ManagedNamespaceAdmissionV1 | None = None
         self.service: ManagedServiceAdmissionV1 | None = None
         self.journal: ManagedServiceJournalV1 | None = None
@@ -200,6 +248,42 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
     @property
     def _managed_request_factory(self) -> ManagedLaunchRequestFactoryV1:
         raise NotImplementedError
+
+    @classmethod
+    def run_command(
+        cls, args: argparse.Namespace, *, stdin: TextIO, stdout: TextIO, stderr: TextIO
+    ) -> int:
+        """Admit, run and settle a managed command in the foreground process."""
+        command = None
+        status = 0
+        diagnostic_prefix = cls._managed_command_name + "_"
+        try:
+            environment = dict(os.environ)
+            defaults = resolve_managed_defaults(environ=environment)
+            command = cls(defaults, environment, stdin=stdin, stdout=stdout)
+            if command.prepare(args):
+                status = run_local_mux_process(command.run, command.finish_native_if_idle)
+            status = status or command.result_status
+        except KeyboardInterrupt:
+            print(diagnostic_prefix + "interrupted", file=stderr)
+            status = 130
+        except ManagedStorageError as error:
+            print(diagnostic_prefix + error.code, file=stderr)
+            status = 1
+        except Exception:
+            print(diagnostic_prefix + "unavailable", file=stderr)
+            status = 1
+        finally:
+            if command is not None:
+                if command.active:
+                    print(diagnostic_prefix + "cleanup_incomplete", file=stderr, flush=True)
+                    os._exit(status or 1)
+                try:
+                    command.close_native()
+                except BaseException:
+                    print(diagnostic_prefix + "cleanup_incomplete", file=stderr, flush=True)
+                    os._exit(status or 1)
+        return status
 
     def _emit_value(self, value: object) -> None:
         emit_local_mux_value(value, self.stdout)
@@ -253,16 +337,37 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         raise NotImplementedError
 
     def _execute_probe(self) -> int:
-        raise NotImplementedError
+        return run_local_mux_process(self._run_probe, self._probe_pending)
 
-    def _confirm_yes(self, prompt: str, *, ignore_case: bool = False) -> bool:
-        raise NotImplementedError
+    def _confirm_yes(self, prompt: str, *, ignore_case: bool = False, end: str = "") -> bool:
+        print(prompt, file=self.stdout, end=end, flush=True)
+        answer = self.stdin.readline(8)
+        if not answer.endswith("\n"):
+            return False
+        value = answer.strip()
+        return (value.lower() if ignore_case else value) == "yes"
 
     def _confirm_close(self, will_send: bool) -> bool:
-        raise NotImplementedError
+        prompt = (
+            "This closes only the selected mux; persistent Session files are kept. Continue [yes/No]?"
+            if will_send
+            else "Query and reconcile only; no close request will be resent. Continue [yes/No]?"
+        )
+        return self._confirm_yes(prompt, ignore_case=True, end="\n")
 
     def _prepare_stop_all(self, args: argparse.Namespace, discovery: ManagedDiscoveryV1) -> bool:
-        raise NotImplementedError
+        assert self.namespace is not None
+        snapshot = self._preview_stop_all(discovery)
+        if not args.yes and not self._confirm_yes(
+            "Stop these exact instances using one shared 30s budget? Type yes: "
+        ):
+            return False
+        self.deadline = monotonic() + 30
+        self.stop_all = _ManagedMuxStopBatch(
+            self.namespace, self.defaults, snapshot, deadline=self.deadline, emit=self._emit_value
+        )
+        return True
+
 
     def _select_probe(self, snapshot: ManagedMuxProbeSnapshotV1) -> ManagedMuxObservationV1 | None:
         offset = 0

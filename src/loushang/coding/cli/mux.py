@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Callable, Coroutine, Sequence
+from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
@@ -21,9 +21,9 @@ from loushang.apphost.integrations._foreground_client_control import (
     _LocalMuxPresentation,
     emit_local_mux_value,
 )
-from loushang.apphost.integrations._foreground_process import run_foreground_process
-from loushang.appserver.local_record import LocalRecordError
-from loushang.appserver.protocol import AppServiceError
+from loushang.apphost.integrations._foreground_process import (
+    run_local_mux_process as _execute,
+)
 
 from . import mux_service
 
@@ -61,20 +61,6 @@ def _load_mux_presentation() -> _LocalMuxPresentation[HostedMuxShellV1]:
         return await run_hosted_mux_shell(shell, stdin=sys.stdin, stdout=output)
 
     return bind, run
-
-
-def _execute(
-    operation: Callable[[], Coroutine[object, object, None]],
-    pending: Callable[[], bool],
-) -> int:
-    return run_foreground_process(
-        operation,
-        pending,
-        reportable_errors=(AppServiceError, LocalRecordError),
-        interrupted="local_interrupted",
-        failed="local_operation_failed",
-        cleanup_incomplete="local_cleanup_incomplete",
-    )
 
 
 def _parser() -> argparse.ArgumentParser:

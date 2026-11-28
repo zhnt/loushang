@@ -106,7 +106,7 @@ def test_invalid_selection_rejects_without_page_io(monkeypatch, text):
 def test_bare_pending_snapshot_cancel_never_creates_main(managed_cli, monkeypatch):
     _, commands = managed_cli
     with monkeypatch.context() as patch:
-        patch.setattr(module, "_execute", lambda *args, **kwargs: 1)
+        patch.setattr(_managed_mux_command, "run_local_mux_process", lambda *args, **kwargs: 1)
         assert lmux.main(["new", "-s", "pending"]) == 1
     monkeypatch.setattr(sys, "stdin", StringIO("\n"))
     assert lmux.main([]) == 0
