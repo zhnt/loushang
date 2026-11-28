@@ -10,7 +10,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
@@ -22,11 +22,8 @@ from loushang.harness.resume_effects import (
 )
 from loushang.harness.transcript import _resume_records as _records
 from loushang.harness.transcript._resume_records import SelectedAncestry
+from loushang.harness.transcript._resume_records import matches_intent as matches_intent
 from loushang.harness.transcript.types import AgentTranscriptRecord
-
-if TYPE_CHECKING:
-    from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
-
 
 CODING_RUNTIME_BINDING_METADATA_KEY = "coding.runtimeBindingV1"
 CODING_RUNTIME_BINDING_VERSION = 1
@@ -168,25 +165,6 @@ def _decode_runtime_binding_fields(raw: Mapping[str, object]) -> CodingRuntimeBi
         raise ValueError("RuntimeBinding metadata fields are invalid")
     return _records.decode_resume_binding_document(
         raw, construct=CodingRuntimeBindingV1, construct_origin=CodingCompositionProvenanceV1
-    )
-
-
-def matches_intent(
-    binding: CodingRuntimeBindingV1,
-    attempt: CodingActivationAttemptV1,
-    *,
-    check_session: bool,
-) -> bool:
-    """Compare common fields after the caller selects the version and parent."""
-    return not (
-        binding.attempt_id != attempt.attempt_id
-        or binding.input_id != attempt.request_id
-        or (check_session and binding.session_id != attempt.session_id)
-        or binding.original_leaf_id != attempt.original_leaf_id
-        or binding.ancestry_digest != attempt.ancestry_digest
-        or binding.planned_fingerprint != attempt.plan_fingerprint
-        or binding.actual_fingerprint != attempt.epoch_fingerprint
-        or binding.subject_digest != attempt.subject_digest
     )
 
 

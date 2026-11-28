@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from datetime import datetime
 from pathlib import Path
 from threading import Event
 from typing import Self
@@ -55,7 +54,6 @@ from loushang.coding.resume.binding import (
     coding_user_input_digest,
     freeze_coding_user_input,
     inspect_coding_runtime_binding,
-    matches_intent,
     prepare_coding_resume_user_record,
 )
 from loushang.coding.resume.binding_v2 import (
@@ -76,7 +74,6 @@ from loushang.coding.resume.input_lookup import (
 from loushang.foundation.json import JSONValue
 from loushang.harness.conversation import (
     ConversationHeader,
-    ConversationRecord,
 )
 from loushang.harness.runtime import (
     SIDE_QUESTION_PROVIDER_SLOT,
@@ -99,40 +96,15 @@ from loushang.harness.transcript import (
 from loushang.harness.transcript._resume_continuation import (
     _AsyncResumeProjector,
     _ResumeContinuationTranscript,
-    _ResumePendingInput,
     _ResumeProjector,
+    _ResumeRecordCodec,
 )
 from loushang.harness.transcript.product_session import (
     _ApplicationProductTranscriptSession,
 )
 from loushang.harness.transcript.session_factory import SessionFileFactory
-from loushang.harness.transcript.types import ExtensionData
 
 _RESUME_WRITER_CAPABILITIES = frozenset({"coding.resume-continuation/v2"})
-
-
-def _validate_resume_attempt_record(
-    record: AgentTranscriptRecord,
-) -> CodingActivationAttemptV1:
-    payload = record.payload
-    if (
-        getattr(payload, "extension_type", None)
-        == CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE
-    ):
-        return validate_coding_activation_attempt_v2_record(record)
-    return validate_coding_activation_attempt_record(record)
-
-
-def _prepare_resume_attempt_record(
-    attempt: CodingActivationAttemptV1, *, created_at: datetime
-) -> AgentTranscriptRecord:
-    if type(attempt) is CodingActivationAttemptV2:
-        return prepare_coding_activation_attempt_v2_record(
-            attempt, created_at=created_at
-        )
-    if type(attempt) is CodingActivationAttemptV1:
-        return prepare_coding_activation_attempt_record(attempt, created_at=created_at)
-    raise TypeError("Coding Resume requires an exact supported intent version")
 
 
 class _CodingResumeMessages:
@@ -147,71 +119,6 @@ class _CodingResumeMessages:
     @staticmethod
     def record_digest(record: AgentTranscriptRecord) -> str:
         return coding_resume_input_record_digest(record)
-
-
-class _CodingResumeRecords:
-    @staticmethod
-    def validate_attempt(record: AgentTranscriptRecord) -> CodingActivationAttemptV1:
-        return _validate_resume_attempt_record(record)
-
-    @staticmethod
-    def input_binding_identity(
-        metadata: Mapping[str, JSONValue],
-    ) -> tuple[str, str] | None:
-        binding = inspect_coding_runtime_binding(metadata).binding
-        if binding is None and CODING_RUNTIME_BINDING_V2_METADATA_KEY in metadata:
-            binding = decode_coding_runtime_binding_v2(metadata)
-        if binding is None:
-            return None
-        return binding.session_id, binding.input_id
-
-    @staticmethod
-    def prepare_attempt(
-        attempt: CodingActivationAttemptV1, *, created_at: datetime
-    ) -> AgentTranscriptRecord:
-        return _prepare_resume_attempt_record(attempt, created_at=created_at)
-
-    @staticmethod
-    def prepare_first_input_record(
-        pending: _ResumePendingInput[
-            CodingActivationAttemptV1, CodingRuntimeBindingV1 | CodingRuntimeBindingV2
-        ],
-        persisted: UserMessage,
-        *,
-        read_session_id: Callable[[], str],
-        resource_metadata: dict[str, JSONValue],
-    ) -> AgentTranscriptRecord:
-        binding = pending.prepare_binding(persisted)
-        if type(binding) not in {
-            CodingRuntimeBindingV1,
-            CodingRuntimeBindingV2,
-        }:
-            raise TypeError("Coding Resume activation returned an invalid binding")
-        if binding.session_id != read_session_id() or not matches_intent(
-            binding, pending.attempt, check_session=False
-        ):
-            raise ValueError("Coding Resume binding differs from selected history")
-        if type(binding) is CodingRuntimeBindingV2:
-            if type(pending.attempt) is not CodingActivationAttemptV2:
-                raise ValueError("RuntimeBinding v2 requires its v2 intent")
-            record = prepare_coding_resume_v2_user_record(
-                binding,
-                persisted,
-                intent=pending.attempt,
-                created_at=pending.created_at,
-                resource_metadata=resource_metadata,
-            )
-        else:
-            if type(pending.attempt) is not CodingActivationAttemptV1:
-                raise ValueError("RuntimeBinding v1 cannot close a v2 intent")
-            record = prepare_coding_resume_user_record(
-                binding,
-                persisted,
-                commit_parent_id=pending.commit_parent_id,
-                created_at=pending.created_at,
-                resource_metadata=resource_metadata,
-            )
-        return record
 
 
 class _CodingResumeHistory:
@@ -303,7 +210,25 @@ class SessionManager(
     """Coding binding over the Harness-owned Agent transcript session API."""
 
     _resume_messages = _CodingResumeMessages()
-    _resume_records = _CodingResumeRecords()
+    _resume_records = _ResumeRecordCodec(
+        label="Coding Resume",
+        legacy_intent_type=CodingActivationAttemptV1,
+        versioned_intent_type=CodingActivationAttemptV2,
+        intent_extension_prefix="coding.activation-attempt/",
+        versioned_extension_type=CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE,
+        legacy_binding_type=CodingRuntimeBindingV1,
+        versioned_binding_type=CodingRuntimeBindingV2,
+        binding_key_prefix="coding.runtimeBinding",
+        versioned_binding_key=CODING_RUNTIME_BINDING_V2_METADATA_KEY,
+        validate_legacy_attempt=validate_coding_activation_attempt_record,
+        validate_versioned_attempt=validate_coding_activation_attempt_v2_record,
+        prepare_legacy_attempt=prepare_coding_activation_attempt_record,
+        prepare_versioned_attempt=prepare_coding_activation_attempt_v2_record,
+        inspect_legacy_binding=inspect_coding_runtime_binding,
+        decode_versioned_binding=decode_coding_runtime_binding_v2,
+        prepare_legacy_input=prepare_coding_resume_user_record,
+        prepare_versioned_input=prepare_coding_resume_v2_user_record,
+    )
     _resume_history = _CodingResumeHistory()
     _resume_recovery_error = CodingResumeRecoveryRequired
     _resume_label = "Coding Resume"
@@ -538,24 +463,6 @@ class SessionManager(
         ):
             raise ValueError("Coding Session startup receipt differs from its header")
         self._coding_composition_ready = True
-
-    @staticmethod
-    def _activation_neutral_record(record: AgentTranscriptRecord) -> bool:
-        # Only native immutable envelopes can extend a checked prefix. Nested
-        # ordinary message/extension data cannot change activation classification;
-        # new binding metadata and intent bodies require the full projector.
-        if type(record) is not ConversationRecord:
-            return False
-        payload = record.payload
-        if isinstance(payload, ExtensionData) and (
-            type(payload) is not ExtensionData
-            or payload.extension_type.startswith("coding.activation-attempt/")
-        ):
-            return False
-        return not any(
-            key.startswith("coding.runtimeBinding") for key in record.metadata
-        )
-
 
 def _create_owned_session_factory(
     *,

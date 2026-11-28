@@ -25,7 +25,13 @@ from loushang.harness.conversation import (
 )
 from loushang.harness.journal._owned_io import settled_io
 
-from ._resume_records import _HistoricalBinding, select_input_record
+from ._resume_records import (
+    _HistoricalBinding,
+    _LegacyBindingObservation,
+    _RuntimeBinding,
+    matches_intent,
+    select_input_record,
+)
 from .committer import CommitResult, PrebuiltUserMessageLookupResult
 from .interaction import require_model_history_compatibility
 from .product_session import BindingInputT, ProductBindingT, ProductTranscriptSession
@@ -52,6 +58,12 @@ class _ResumeIntentRead(Protocol):
 
     @property
     def plan_fingerprint(self) -> str: ...
+
+    @property
+    def epoch_fingerprint(self) -> str: ...
+
+    @property
+    def subject_digest(self) -> str: ...
 
 
 class _ResumePlanRead(Protocol):
@@ -100,7 +112,7 @@ class _ResumeWriterHistory(Protocol):
 
 IntentT = TypeVar("IntentT", bound=_ResumeIntentRead)
 IntentCo = TypeVar("IntentCo", bound=_ResumeIntentRead, covariant=True)
-BindingT = TypeVar("BindingT")
+BindingT = TypeVar("BindingT", bound=_RuntimeBinding)
 PlanT = TypeVar("PlanT", bound=_ResumePlanRead)
 WriterHistoryT = TypeVar("WriterHistoryT", bound=_ResumeWriterHistory)
 _SelectionWriterT = TypeVar("_SelectionWriterT", bound=ProductTranscriptSession)
@@ -151,14 +163,62 @@ class _ResumeMessageCodec(Protocol):
     def record_digest(self, record: AgentTranscriptRecord) -> str: ...
 
 
-class _ResumeRecordCodec(Protocol[IntentT, BindingT]):
-    def validate_attempt(self, record: AgentTranscriptRecord) -> IntentT: ...
+@dataclass(frozen=True, slots=True)
+class _ResumeRecordCodec(Generic[IntentT, BindingT]):
+    """Select exact intent and Binding versions before the Writer commits input."""
+
+    label: str
+    legacy_intent_type: type[IntentT]
+    versioned_intent_type: type[IntentT]
+    intent_extension_prefix: str
+    versioned_extension_type: str
+    legacy_binding_type: type[BindingT]
+    versioned_binding_type: type[BindingT]
+    binding_key_prefix: str
+    versioned_binding_key: str
+    validate_legacy_attempt: Callable[[AgentTranscriptRecord], IntentT]
+    validate_versioned_attempt: Callable[[AgentTranscriptRecord], IntentT]
+    prepare_legacy_attempt: Callable[..., AgentTranscriptRecord]
+    prepare_versioned_attempt: Callable[..., AgentTranscriptRecord]
+    inspect_legacy_binding: Callable[[Mapping[str, object]], _LegacyBindingObservation[BindingT]]
+    decode_versioned_binding: Callable[[Mapping[str, object]], BindingT]
+    prepare_legacy_input: Callable[..., AgentTranscriptRecord]
+    prepare_versioned_input: Callable[..., AgentTranscriptRecord]
+
+    def is_neutral_record(self, record: AgentTranscriptRecord) -> bool:
+        """Only native envelopes without intent or Binding markers may extend a proof."""
+        if type(record) is not ConversationRecord:
+            return False
+        payload = record.payload
+        if isinstance(payload, ExtensionData) and (
+            type(payload) is not ExtensionData
+            or payload.extension_type.startswith(self.intent_extension_prefix)
+        ):
+            return False
+        return not any(key.startswith(self.binding_key_prefix) for key in record.metadata)
+
+    def validate_attempt(self, record: AgentTranscriptRecord) -> IntentT:
+        if getattr(record.payload, "extension_type", None) == self.versioned_extension_type:
+            return self.validate_versioned_attempt(record)
+        return self.validate_legacy_attempt(record)
+
     def input_binding_identity(
         self, metadata: Mapping[str, JSONValue]
-    ) -> tuple[str, str] | None: ...
+    ) -> tuple[str, str] | None:
+        binding = self.inspect_legacy_binding(metadata).binding
+        if binding is None and self.versioned_binding_key in metadata:
+            binding = self.decode_versioned_binding(metadata)
+        return None if binding is None else (binding.session_id, binding.input_id)
+
     def prepare_attempt(
         self, attempt: IntentT, *, created_at: datetime
-    ) -> AgentTranscriptRecord: ...
+    ) -> AgentTranscriptRecord:
+        if type(attempt) is self.versioned_intent_type:
+            return self.prepare_versioned_attempt(attempt, created_at=created_at)
+        if type(attempt) is self.legacy_intent_type:
+            return self.prepare_legacy_attempt(attempt, created_at=created_at)
+        raise TypeError(f"{self.label} requires an exact supported intent version")
+
     def prepare_first_input_record(
         self,
         pending: _ResumePendingInput[IntentT, BindingT],
@@ -166,7 +226,33 @@ class _ResumeRecordCodec(Protocol[IntentT, BindingT]):
         *,
         read_session_id: Callable[[], str],
         resource_metadata: dict[str, JSONValue],
-    ) -> AgentTranscriptRecord: ...
+    ) -> AgentTranscriptRecord:
+        binding = pending.prepare_binding(persisted)
+        if type(binding) not in {self.legacy_binding_type, self.versioned_binding_type}:
+            raise TypeError(f"{self.label} activation returned an invalid binding")
+        if binding.session_id != read_session_id() or not matches_intent(
+            binding, pending.attempt, check_session=False
+        ):
+            raise ValueError(f"{self.label} binding differs from selected history")
+        if type(binding) is self.versioned_binding_type:
+            if type(pending.attempt) is not self.versioned_intent_type:
+                raise ValueError("RuntimeBinding v2 requires its v2 intent")
+            return self.prepare_versioned_input(
+                binding,
+                persisted,
+                intent=pending.attempt,
+                created_at=pending.created_at,
+                resource_metadata=resource_metadata,
+            )
+        if type(pending.attempt) is not self.legacy_intent_type:
+            raise ValueError("RuntimeBinding v1 cannot close a v2 intent")
+        return self.prepare_legacy_input(
+            binding,
+            persisted,
+            commit_parent_id=pending.commit_parent_id,
+            created_at=pending.created_at,
+            resource_metadata=resource_metadata,
+        )
 
 
 class _ResumeProjector(Protocol[IntentCo]):
@@ -302,10 +388,6 @@ class _ResumeContinuationTranscript(
 
     def _require_ordinary_input_policy(self, message: object) -> None:
         """Product policy at the ordinary-only boundary; staged input bypasses it."""
-
-    @staticmethod
-    def _activation_neutral_record(record: AgentTranscriptRecord) -> bool:
-        raise NotImplementedError("The Product must classify neutral records")
 
     @classmethod
     def _require_resume_writer_capabilities(
@@ -555,7 +637,7 @@ class _ResumeContinuationTranscript(
             and all(old is new for old, new in zip(guarded_path, selected))
             and selected[-1].parent_id
             == (guarded_path[-1].record_id if guarded_path else None)
-            and self._activation_neutral_record(selected[-1])
+            and self._resume_records.is_neutral_record(selected[-1])
         ):
             # A commit without Binding cannot change activation classification.
             # Retain the guard so subsequent messages avoid a full replay.
@@ -990,7 +1072,7 @@ class _ResumeContinuationTranscript(
         for record in records:
             if type(record) is not ConversationRecord:
                 return None
-            if cls._activation_neutral_record(record):
+            if cls._resume_records.is_neutral_record(record):
                 continue
             if type(record.payload) not in {ExtensionData, UserMessage}:
                 return None
@@ -1065,7 +1147,7 @@ class _ResumeContinuationTranscript(
             if (
                 record.parent_id != parent_id
                 or record.record_id in seen
-                or not self._activation_neutral_record(record)
+                or not self._resume_records.is_neutral_record(record)
             ):
                 return False
             seen.add(record.record_id)

@@ -169,7 +169,18 @@ class _HistoricalBinding(Protocol):
 
 
 class _RuntimeBinding(_HistoricalBinding, _ResumeMessageBinding, Protocol):
-    pass
+    @property
+    def attempt_id(self) -> str: ...
+    @property
+    def original_leaf_id(self) -> str | None: ...
+    @property
+    def ancestry_digest(self) -> str: ...
+    @property
+    def planned_fingerprint(self) -> str: ...
+    @property
+    def actual_fingerprint(self) -> str: ...
+    @property
+    def subject_digest(self) -> str: ...
 
 
 _IntentT = TypeVar("_IntentT", bound="_ResumeIntentRead")
@@ -184,6 +195,22 @@ class _LegacyBindingObservation(Protocol[_LegacyBindingCo]):
     def status(self) -> Literal["absent", "known", "unknown_version"]: ...
     @property
     def binding(self) -> _LegacyBindingCo | None: ...
+
+
+def matches_intent(
+    binding: _RuntimeBinding, attempt: _ResumeIntentRead, *, check_session: bool
+) -> bool:
+    """Compare a Binding to its intent after the caller checks version and parent."""
+    return not (
+        binding.attempt_id != attempt.attempt_id
+        or binding.input_id != attempt.request_id
+        or (check_session and binding.session_id != attempt.session_id)
+        or binding.original_leaf_id != attempt.original_leaf_id
+        or binding.ancestry_digest != attempt.ancestry_digest
+        or binding.planned_fingerprint != attempt.plan_fingerprint
+        or binding.actual_fingerprint != attempt.epoch_fingerprint
+        or binding.subject_digest != attempt.subject_digest
+    )
 
 
 _BINDING_ID_FIELDS = (
