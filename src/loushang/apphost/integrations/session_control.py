@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from collections.abc import Awaitable, Callable, Mapping, Sequence
-from contextlib import suppress
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from contextlib import asynccontextmanager, suppress
+from functools import partial
 from typing import TYPE_CHECKING, Any, Generic, Protocol, Self, TypeVar, cast
 from uuid import uuid4
 
@@ -70,6 +71,7 @@ from loushang.appserver.protocol import (
     SessionThinkingV1,
 )
 from loushang.appservice import HostedSessionEventListenerV1
+from loushang.appservice.client_scope import ScopedAppServicePortV1
 from loushang.appservice.execution_contract import (
     ExecutionContentEventV1,
     ExecutionObservationV1,
@@ -1101,6 +1103,37 @@ class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
         self._on_success = on_success
         self._session: _ResumeContinuationSession[Any] | None = None
 
+    @classmethod
+    def from_current_subject(
+        cls,
+        text: str,
+        cancel_requested: Callable[[], bool],
+        *,
+        activate: Callable[..., Awaitable[_PublishedResumeInput]],
+        on_success: Callable[[], None],
+        images: list[ImagePart] | None,
+        input_metadata: Mapping[str, JSONValue] | None,
+    ) -> Self:
+        """Capture the admitted subject and input identity before scheduling work."""
+        scope, control, digest = ScopedAppServicePortV1.current_resume_subject()
+        submission_id = ScopedAppServicePortV1.current_resume_submission_id()
+        if submission_id is None:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        return cls(
+            cancel_requested,
+            activate=partial(
+                activate,
+                text,
+                scope=scope,
+                subject_control=control,
+                subject_digest=digest,
+                submission_id=submission_id,
+                images=images,
+                input_metadata=input_metadata,
+            ),
+            on_success=on_success,
+        )
+
     async def run(self, control: ExecutionControlV1) -> ExecutionOutcomeV1:
         if self._cancel_requested():
             return ExecutionOutcomeV1(ExecutionStatusV1.INTERRUPTED)
@@ -1163,6 +1196,14 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
     def execution_available(self) -> bool:
         return not self.closing and not self._resume_handoff_failed
 
+    @asynccontextmanager
+    async def hold_resume_activation(self) -> AsyncIterator[None]:
+        """Serialize the first input with detached settings and Session closing."""
+        async with self.transition_lock:
+            if not self.execution_available or self.resume_binding is not None:
+                raise self._invalid_activation()
+            yield
+
     async def change_resume_setting(
         self,
         value: ModelSelection | str,
@@ -1209,7 +1250,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
         *,
         close_history: Callable[[], Awaitable[None]],
         bind: Callable[[], _HostedBindingT],
-        committed_input_event: RuntimeEvent[object],
+        text: str,
     ) -> None:
         """Deliver one prepared Session through the original deferred control."""
         try:
@@ -1229,7 +1270,11 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
             raise
         self.resume_binding = binding
         # The live binding owns the Session before readers observe the input.
-        await self.emit(committed_input_event)
+        await self.emit(cast(RuntimeEvent[object], {
+            "type": "hosted_resume_committed_input",
+            "hosted_resume_committed_input": True,
+            "text": text,
+        }))
 
     async def settle_resume_handoff(self) -> None:
         cleanup = self._resume_handoff_cleanup

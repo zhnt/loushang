@@ -355,20 +355,15 @@ class CodingDeferredHostedSessionV1(
         images: list[ImagePart] | None = None,
         input_metadata: Mapping[str, JSONValue] | None = None,
     ) -> ExecutionWorkV1:
-        from loushang.coding.hosted._execution_work import (
-            current_coding_hosted_resume_subject,
-            current_coding_hosted_resume_submission_id,
-        )
-
         if self._active is not None:
             return self._active.create_execution_work(text, cancel_requested, images, input_metadata)
-        scope, control, subject_digest = current_coding_hosted_resume_subject()
-        submission_id = current_coding_hosted_resume_submission_id()
-        if submission_id is None:
-            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        return _HostedResumeExecutionWorkV1(
-            self, text, cancel_requested, scope, control, subject_digest,
-            submission_id, images, input_metadata,
+        return _HostedResumeInputExecutionWork.from_current_subject(
+            text,
+            cancel_requested,
+            activate=self.activate,
+            on_success=self.start_title_if_unnamed,
+            images=images,
+            input_metadata=input_metadata,
         )
 
     def _history_presentation(self) -> CodingHostedHistoryBindingV1:
@@ -427,12 +422,7 @@ class CodingDeferredHostedSessionV1(
             require_first_input_attempt,
         )
 
-        async with self._control.transition_lock:
-            if not self.execution_available:
-                raise CodingHostedCatalogError()
-            if self._active is not None:
-                raise CodingHostedCatalogError()
-
+        async with self._control.hold_resume_activation():
             def require_subject() -> None:
                 scope.require_current_resume_subject(
                     subject_control,
@@ -531,11 +521,7 @@ class CodingDeferredHostedSessionV1(
                 continuation.session,
                 close_history=self._source.close,
                 bind=bind,
-                committed_input_event=cast(RuntimeEvent[object], {
-                    "type": "hosted_resume_committed_input",
-                    "hosted_resume_committed_input": True,
-                    "text": text,
-                }),
+                text=text,
             )
             return _ActivatedHostedResumeV1(
                 continuation.session,
@@ -564,36 +550,6 @@ class _ActivatedHostedResumeV1:
     session: AgentSession
     attempt_id: str
     input_record_id: str
-
-
-class _HostedResumeExecutionWorkV1(_HostedResumeInputExecutionWork):
-    def __init__(
-        self,
-        binding: CodingDeferredHostedSessionV1,
-        text: str,
-        cancel_requested: Callable[[], bool],
-        scope: ScopedAppServicePortV1,
-        control: SessionSnapshotRequestV1,
-        subject_digest: str,
-        submission_id: str,
-        images: list[ImagePart] | None = None,
-        input_metadata: Mapping[str, JSONValue] | None = None,
-    ) -> None:
-        async def activate() -> _ActivatedHostedResumeV1:
-            return await binding.activate(
-                text,
-                scope=scope,
-                subject_control=control,
-                subject_digest=subject_digest,
-                submission_id=submission_id,
-                images=images,
-                input_metadata=input_metadata,
-            )
-
-        super().__init__(
-            cancel_requested, activate=activate,
-            on_success=lambda: binding.start_title_if_unnamed(),
-        )
 
 
 __all__ = ["CodingDeferredHostedSessionV1"]
