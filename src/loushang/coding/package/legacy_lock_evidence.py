@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_binding_evidence import (
     decode_legacy_local_binding_heads,
-    read_legacy_local_binding_heads,
+    read_required_legacy_binding_lock,
 )
 from loushang.harness.resources.plugins.dependencies import PluginDependencyClosureLock
 
@@ -38,9 +38,8 @@ def read_coding_legacy_local_binding_heads(
 ) -> tuple[CodingLegacyLocalBindingEvidenceV1, ...]:
     """Project only exact first-fence snapshot binding heads for later review."""
 
-    return tuple(
-        CodingLegacyLocalBindingEvidenceV1(*evidence)
-        for evidence in read_legacy_local_binding_heads(
+    return parse_coding_legacy_local_binding_heads(
+        read_required_legacy_binding_lock(
             _snapshot_reader(lifecycle, epoch_runtime).read_member,
             error_type=CodingLegacyLockError,
             label="Coding legacy",

@@ -26,7 +26,7 @@ from loushang.harness.package_product._legacy_binding_evidence import (
     LegacyLocalBindingEvidence,
     decode_legacy_local_binding_heads,
     read_legacy_binding_lock,
-    read_legacy_local_binding_heads,
+    read_required_legacy_binding_lock,
 )
 from loushang.harness.package_product._legacy_management_evidence import (
     LegacyManagementCapturePaths,
@@ -934,12 +934,12 @@ class LegacyInventoryReader:
             raise self.inventory_error(
                 f"{self.label} legacy state without a binding lock is unsupported"
             )
-        bindings = (
-            read_legacy_local_binding_heads(
+        bindings: tuple[LegacyLocalBindingEvidence, ...] = ()
+        if binding_members:
+            lock = read_required_legacy_binding_lock(
                 reader.read_member, error_type=self.lock_error, label=f"{self.label} legacy"
             )
-            if binding_members else ()
-        )
+            bindings = self.decode_binding_heads(lock)
 
         desired_members = reader.list_members(domain="desired_state")
         instance_members = reader.list_members(domain="instance_state")
