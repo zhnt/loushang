@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 import asyncio as asyncio
-import inspect
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
@@ -34,11 +32,7 @@ from loushang.coding.session.manager import (
     create_owned_coding_session_factory as _create_owned_session_factory,
 )
 from loushang.foundation.json import JSONValue
-from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.package_product._application_runtime import (
-    invoke_current_admission,
-)
 from loushang.harness.runtime.session_operations import SessionOperationResult
 from loushang.harness.session import AgentProductSessionRuntime
 from loushang.harness.session.agent_product_runtime import (
@@ -77,7 +71,6 @@ if TYPE_CHECKING:
     from loushang.coding.resume.continuation import CodingResumePreparedContinuation
     from loushang.coding.resume.input_lookup import CodingResumeInputLookupQueryV1
     from loushang.harness.approval import InteractiveApprovalResolver
-    from loushang.harness.config.agent import SettingsManager
     from loushang.harness.policy import PolicyEvaluator
 
 SessionFactory = Callable[..., AgentSession]
@@ -121,6 +114,8 @@ class AgentSessionRuntime(
 
     _resume_shutdown_error_prefix = "coding_resume"
     _resume_view_label = "Coding Resume"
+    _embedded_resume_label = "Coding Embedded Resume"
+    _embedded_resume_subject_domain = b"loushang.coding.embedded-resume-subject/v1\0"
     _resume_history_type = CodingResumeHistoryPreview
     _resume_planning_configuration = ResumePlanningConfiguration
 
@@ -173,7 +168,6 @@ class AgentSessionRuntime(
         self._product_owner_selection: CodingFencedProductApplicationSelection | None = (
             product_owner_selection
         )
-        self._embedded_resume_approval_owner: InteractiveApprovalResolver | None = None
         self._initialize_session_history_reads()
         self._resume_planning: ResumePlanningSlot = ResumePlanningSlot()
         self._configured_resume_planning: ResumePlanningConfiguration | None = None
@@ -202,75 +196,6 @@ class AgentSessionRuntime(
             session_index_flush_delay=session_index_flush_delay,
         )
 
-    def _bind_embedded_resume_approval_owner(self, owner: InteractiveApprovalResolver) -> None:
-        """Bind the native CLI's original Root approval owner once at startup."""
-
-        if type(owner) is not InteractiveApprovalResolver:
-            raise TypeError("Coding Embedded Resume requires its native Root Approval owner")
-        if self._resume_history_closed or self.current_session is not None or self.lifecycle._retained_preparation_tasks:
-            raise PermissionError("Coding Embedded Resume Root binding is no longer available")
-        if self._embedded_resume_approval_owner is not None and self._embedded_resume_approval_owner is not owner:
-            raise PermissionError("Coding Embedded Resume Approval owner cannot be replaced")
-        owner.require_current_root_subject()
-        self._embedded_resume_approval_owner = owner
-
-    def _current_embedded_resume_subject_digest(self) -> str:
-        owner = self._embedded_resume_approval_owner
-        if self._resume_history_closed or owner is None:
-            raise PermissionError("Coding Embedded Resume subject is unavailable")
-        owner.require_current_root_subject()
-        # Original object custody, not a serialized actor/configuration claim.
-        # A confirmation retains the actual Root and owner, preventing identity
-        # reuse for its lifetime. This digest grants no execution permission.
-        identity = f"root={id(self):x};approval={id(owner):x};actor=root".encode("ascii")
-        return sha256(b"loushang.coding.embedded-resume-subject/v1\0" + identity).hexdigest()
-
-    def embedded_resume_subject_digest(self) -> str:
-        """Observe the native CLI Root subject from its current history input."""
-
-        self._require_resume_history_input_scope(
-            "Coding Embedded Resume requires its original history input scope"
-        )
-        return self._current_embedded_resume_subject_digest()
-
-    def embedded_resume_approval_owner(self) -> InteractiveApprovalResolver:
-        """Borrow the original native Approval owner from the current history input."""
-
-        # Reuse the view and Root lifetime checks instead of exposing the
-        # retained owner as general application state.
-        self.embedded_resume_subject_digest()
-        owner = self._embedded_resume_approval_owner
-        assert owner is not None
-        return owner
-
-    def prepare_embedded_resume_epoch(
-        self,
-        workspace: Path,
-        *,
-        settings_manager: SettingsManager | None = None,
-    ) -> str:
-        """Select the native Product epoch from the current history input.
-
-        Epoch initialization can write Product state, so it is deliberately
-        separate from history display and background planning. The original
-        Root is checked before, during and after the Product selection entry.
-        """
-
-        self.embedded_resume_subject_digest()
-        selection = self._product_owner_selection
-        if selection is None:
-            raise RuntimeError("Coding Resume Product owner is unavailable")
-
-        def current() -> None:
-            self.embedded_resume_subject_digest()
-
-        return selection.prepare_resume_epoch(
-            workspace,
-            require_current_admission=current,
-            settings_manager=settings_manager,
-            recheck_caller_after_selection=True,
-        )
-
     def embedded_resume_worker_effect_owner(
         self, workspace: Path
     ) -> CodingResumeEffectOwnerV1:
@@ -283,16 +208,6 @@ class AgentSessionRuntime(
         owner = selection.resume_worker_effect_owner(workspace)
         self.embedded_resume_subject_digest()
         return owner
-
-    def require_current_embedded_resume_subject(
-        self, attempt: CodingActivationAttemptV1, *, approval_owner: InteractiveApprovalResolver | None = None,
-    ) -> None:
-        """Recheck retained native Root custody after the history input scope."""
-
-        if approval_owner is not None and approval_owner is not self._embedded_resume_approval_owner:
-            raise PermissionError("Coding Embedded Resume Approval owner changed")
-        if attempt.subject_digest != self._current_embedded_resume_subject_digest():
-            raise PermissionError("Coding Embedded Resume subject changed")
 
     async def prepare_resume_continuation(
         self,
@@ -343,28 +258,12 @@ class AgentSessionRuntime(
         self.lifecycle.require_retained_preparation_idle(
             error_prefix='coding_resume'
         )
-        if not callable(require_current_admission) or inspect.iscoroutinefunction(
-            require_current_admission
-        ):
-            raise TypeError('Coding Resume requires synchronous current owner checks')
-
-        def admit_current(observed: CodingActivationAttemptV1) -> None:
-            if self._embedded_resume_approval_owner is not None:
-                self.require_current_embedded_resume_subject(observed)
-            invoke_current_admission(
-                lambda: require_current_admission(observed),
-                invalid_return="Coding Resume owner check must return None",
-            )
-            # Borrow the original selected native epoch, including before the
-            # first Writer acquisition. This read cannot select/create an owner.
-            # The caller's effect settlement remains an independent gate.
-            if (
-                selection.resume_epoch_fingerprint(Path(plan.workspace_root))
-                != observed.epoch_fingerprint
-            ):
-                raise CodingResumeRecoveryRequired(
-                    'input.epoch_changed'
-                )
+        admit_current = self._bind_embedded_resume_admission(
+            selection,
+            plan=plan,
+            require_current_admission=require_current_admission,
+            recovery_required=CodingResumeRecoveryRequired,
+        )
 
         async def prepare(
             admit: Callable[[CodingActivationAttemptV1], None],

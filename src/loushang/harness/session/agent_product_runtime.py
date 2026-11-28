@@ -8,11 +8,13 @@ from collections.abc import Awaitable, Callable, Coroutine, Iterator, Mapping, S
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
+from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar, cast
 from weakref import ref
 
 from loushang.foundation.json import JSONValue
+from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.diagnostics.types import DiagnosticPhase
 from loushang.harness.extensions.context import (
@@ -61,6 +63,7 @@ from loushang.harness.transcript.session_catalog import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.config.agent import SettingsManager
     from loushang.harness.resources.loader import ResourceLoader
     from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
     from loushang.harness.session._resume_continuation import (
@@ -70,7 +73,10 @@ if TYPE_CHECKING:
         _PublishedResumeInput,
         _ResumeCleanupSession,
     )
-    from loushang.harness.transcript._resume_continuation import _ResumePlanRead
+    from loushang.harness.transcript._resume_continuation import (
+        _ResumeIntentRead,
+        _ResumePlanRead,
+    )
     from loushang.harness.transcript.session_factory import (
         AgentTranscriptSessionFactory,
     )
@@ -95,6 +101,7 @@ _PlanningInputT = TypeVar("_PlanningInputT")
 _PlanningInputCo = TypeVar("_PlanningInputCo", covariant=True)
 _PlanningResultT = TypeVar("_PlanningResultT")
 _ResumeAttemptT = TypeVar("_ResumeAttemptT")
+_EmbeddedAttemptT = TypeVar("_EmbeddedAttemptT", bound="_ResumeIntentRead")
 _ContinuationT = TypeVar("_ContinuationT")
 
 
@@ -681,6 +688,13 @@ def build_agent_product_session_runtime_ports(
 
 
 class _SessionRuntimeSelectionOwner(Protocol):
+    def prepare_resume_epoch(
+        self, workspace: Path, *, require_current_admission: Callable[[], None],
+        settings_manager: SettingsManager | None = None,
+        recheck_caller_after_selection: bool = False,
+    ) -> str: ...
+
+    def resume_epoch_fingerprint(self, workspace: Path) -> str: ...
     def fence(self) -> None: ...
     def close(self) -> None: ...
 
@@ -720,12 +734,15 @@ class AgentProductSessionRuntime(
 
     _resume_shutdown_error_prefix: ClassVar[str] = "session_resume"
     _resume_view_label: ClassVar[str] = "Session Resume"
+    _embedded_resume_label: ClassVar[str] = "Embedded Resume"
+    _embedded_resume_subject_domain: ClassVar[bytes] = b"loushang.session.embedded-resume-subject/v1\0"
     _resume_history_type: ClassVar[type[_DisplayedResumeHistory] | None] = None
     _owned_transcript_factory: (
         AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]
         | None
     )
     _product_owner_selection: _SessionRuntimeSelectionOwner | None
+    _embedded_resume_approval_owner: InteractiveApprovalResolver | None
     _resume_planning: _SessionRuntimePlanningOwner
 
     def __init__(
@@ -896,6 +913,116 @@ class AgentProductSessionRuntime(
             raise PermissionError(missing_message)
         view.recheck(self._resume_view_label)
 
+    def _bind_embedded_resume_approval_owner(self, owner: InteractiveApprovalResolver) -> None:
+        """Bind the native CLI's original Root approval owner once at startup."""
+
+        if type(owner) is not InteractiveApprovalResolver:
+            raise TypeError(f"{self._embedded_resume_label} requires its native Root Approval owner")
+        if self._resume_history_closed or self.current_session is not None or self.lifecycle._retained_preparation_tasks:
+            raise PermissionError(f"{self._embedded_resume_label} Root binding is no longer available")
+        if self._embedded_resume_approval_owner is not None and self._embedded_resume_approval_owner is not owner:
+            raise PermissionError(f"{self._embedded_resume_label} Approval owner cannot be replaced")
+        owner.require_current_root_subject()
+        self._embedded_resume_approval_owner = owner
+
+    def _current_embedded_resume_subject_digest(self) -> str:
+        owner = self._embedded_resume_approval_owner
+        if self._resume_history_closed or owner is None:
+            raise PermissionError(f"{self._embedded_resume_label} subject is unavailable")
+        owner.require_current_root_subject()
+        # Original object custody, not a serialized actor/configuration claim.
+        # A confirmation retains the actual Root and owner, preventing identity
+        # reuse for its lifetime. This digest grants no execution permission.
+        identity = f"root={id(self):x};approval={id(owner):x};actor=root".encode("ascii")
+        return sha256(self._embedded_resume_subject_domain + identity).hexdigest()
+
+    def embedded_resume_subject_digest(self) -> str:
+        """Observe the native CLI Root subject from its current history input."""
+
+        self._require_resume_history_input_scope(
+            f"{self._embedded_resume_label} requires its original history input scope"
+        )
+        return self._current_embedded_resume_subject_digest()
+
+    def embedded_resume_approval_owner(self) -> InteractiveApprovalResolver:
+        """Borrow the original native Approval owner from the current history input."""
+
+        # Reuse the view and Root lifetime checks instead of exposing the
+        # retained owner as general application state.
+        self.embedded_resume_subject_digest()
+        owner = self._embedded_resume_approval_owner
+        assert owner is not None
+        return owner
+
+    def prepare_embedded_resume_epoch(
+        self,
+        workspace: Path,
+        *,
+        settings_manager: SettingsManager | None = None,
+    ) -> str:
+        """Select the native Product epoch from the current history input.
+
+        Epoch initialization can write Product state, so it is deliberately
+        separate from history display and background planning. The original
+        Root is checked before, during and after the Product selection entry.
+        """
+
+        self.embedded_resume_subject_digest()
+        selection = self._product_owner_selection
+        if selection is None:
+            raise RuntimeError(f"{self._resume_view_label} Product owner is unavailable")
+
+        def current() -> None:
+            self.embedded_resume_subject_digest()
+
+        return selection.prepare_resume_epoch(
+            workspace,
+            require_current_admission=current,
+            settings_manager=settings_manager,
+            recheck_caller_after_selection=True,
+        )
+
+    def require_current_embedded_resume_subject(
+        self, attempt: _ResumeIntentRead, *, approval_owner: InteractiveApprovalResolver | None = None,
+    ) -> None:
+        """Recheck retained native Root custody after the history input scope."""
+
+        if approval_owner is not None and approval_owner is not self._embedded_resume_approval_owner:
+            raise PermissionError(f"{self._embedded_resume_label} Approval owner changed")
+        if attempt.subject_digest != self._current_embedded_resume_subject_digest():
+            raise PermissionError(f"{self._embedded_resume_label} subject changed")
+
+    def _bind_embedded_resume_admission(
+        self,
+        selection: _SessionRuntimeSelectionOwner,
+        *,
+        plan: _ResumePlanRead,
+        require_current_admission: Callable[[_EmbeddedAttemptT], None],
+        recovery_required: Callable[[str], RuntimeError],
+    ) -> Callable[[_EmbeddedAttemptT], None]:
+        from loushang.harness.package_product._application_runtime import (
+            invoke_current_admission,
+        )
+
+        label = self._resume_view_label
+        if not callable(require_current_admission) or inspect.iscoroutinefunction(
+            require_current_admission
+        ):
+            raise TypeError(f"{label} requires synchronous current owner checks")
+
+        def admit_current(observed: _EmbeddedAttemptT) -> None:
+            if self._embedded_resume_approval_owner is not None:
+                self.require_current_embedded_resume_subject(observed)
+            invoke_current_admission(
+                lambda: require_current_admission(observed),
+                invalid_return=f"{label} owner check must return None",
+            )
+            # Borrow the selected epoch, including before acquiring the Writer.
+            if selection.resume_epoch_fingerprint(Path(plan.workspace_root)) != observed.epoch_fingerprint:
+                raise recovery_required("input.epoch_changed")
+
+        return admit_current
+
     def _prepare_resume_history_view(
         self, session_ref: str | Path, plan: _ActivationSourcePlan,
     ) -> Callable[[], None]:
@@ -1044,6 +1171,7 @@ class AgentProductSessionRuntime(
         await self._drain_session_history_reads()
 
     def _initialize_session_history_reads(self) -> None:
+        self._embedded_resume_approval_owner = None
         self._resume_history_reads: set[asyncio.Task[_SessionHistoryPreview]] = set()
         self._resume_history_loop: asyncio.AbstractEventLoop | None = None
         self._resume_history_closed = False

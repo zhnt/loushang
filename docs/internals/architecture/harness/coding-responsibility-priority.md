@@ -3028,6 +3028,16 @@ Harness Worker 私有载荷 IO 统一定义尝试目录、目录名校验、标�
 
 Linux 上 501 项 Windows 合同回归通过，覆盖库存与句柄关闭、启动时原生调用顺序、残留阶段审阅和退休故障。两项原生 Windows 用例按平台条件跳过。Ruff、定向 mypy 和文档检查通过。
 
+### Embedded Resume 的 Root 和 Epoch 准入
+
+既有 Harness Agent Product Session Runtime 持有 Embedded Resume 的 Root 审批所有者、历史输入作用域和当前主体复核。初始化 Product Epoch 时在原时点复核 Root，首条输入准备前以只读方式复核已经选定的 Epoch，仍由原 Product Package 选择器执行平台操作。Coding 提供原摘要命名空间、产品错误和 Worker 效果接线，具体批准与效果收据继续由原所有者消费。职责复核采用本地架构方法 `0f9bd3f`。
+
+相对 `e57776c5a`，Coding 减少 101 行至 61,396，全部来自 Runtime，该组件现有 492 行。Package 为 16,556 行。Harness 增加 128 行至 415,777，新增行用于持有 Root 准入、声明对 Product 选择器的既有调用和参数化产品错误。Hosting 为 14,577 行，其他生产 Python 为 165,134 行，系统生产 Python 增加 27 行至 656,884。测试源码行数持平。距 Coding 和 Package 两项上限分别还有 41,396 与 14,556 行。
+
+Linux 的 Embedded Resume 定向回归 151 项通过，覆盖原始 Root、拒绝换绑、历史输入、首条输入及候选释放。CLI 入口另通过 9 项，SDK 兼容和 Session 适配通过 19 项。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
+
+同批评估了将 Hosted 历史候选与 Resume 读视图转交给 AppHost 的方案。原型减少 Coding 32 行，系统增加 55 行，并改变了兼容探针检查的方法身份。撤回原型后抽查的 5 项探针仍在父版本上复现差异，其中包括来源标识和历史转交。Hosted 原型收益未计入。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
