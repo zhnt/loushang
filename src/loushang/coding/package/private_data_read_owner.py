@@ -23,6 +23,9 @@ from loushang.harness.plugin_management.ledger import (
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
+from loushang.harness.plugin_management.private_data_backup import (
+    preview_posix_backup_expiry,
+)
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionPlanV1,
 )
@@ -40,9 +43,6 @@ from .installation_private_data import (
 from .private_data_backup import (
     CodingArchPrivateDataBackupReceiptV1,
     _verify_backup,
-)
-from .private_data_backup import (
-    _digest as _digest,
 )
 from .private_data_backup_expiry_records import CodingArchPrivateDataBackupExpiryPlanV1
 from .private_data_deletion_journal import (
@@ -133,15 +133,10 @@ class CodingArchPrivateDataReadOwner(PosixPrivateDataReadCustody):
     def expiry_preview(
         self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str
     ) -> CodingArchPrivateDataBackupExpiryPlanV1:
-        if not _digest(backup_id):
-            raise ValueError("Coding Arch backup expiry ID is invalid")
-        with self.offline():
-            return self._restore_archive().preview_expiry(
-                key,
-                backup_id,
-                confirmation_id,
-                create_plan=CodingArchPrivateDataBackupExpiryPlanV1,
-            )
+        return preview_posix_backup_expiry(
+            key, backup_id, confirmation_id, offline=self.offline,
+            restores=self._restore_archive, create_plan=CodingArchPrivateDataBackupExpiryPlanV1,
+        )
 
     def _restore_archive(self) -> _CodingArchiveRestore:
         return _archive_restore(self.layout, self.state_root, self._read_desired_snapshot)

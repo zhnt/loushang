@@ -14,6 +14,7 @@ from loushang.harness.plugin_management._private_data_expiry import (
 )
 from loushang.harness.plugin_management.private_data_backup import (
     execute_posix_expiry,
+    preview_posix_backup_expiry,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
@@ -21,7 +22,6 @@ from .installation_private_data import (
     _bind_posix_arch_private_data,
     _hold_posix_arch_private_data,
 )
-from .private_data_backup import _digest
 from .private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryPlanV1,
     require_expiry_acceptance,
@@ -31,6 +31,7 @@ from .private_data_backup_expiry_records import (
 )
 from .private_data_restore import (
     _archive_restore,
+    _CodingArchiveRestore,
 )
 
 if TYPE_CHECKING:
@@ -56,18 +57,15 @@ class CodingArchPrivateDataBackupExpiryOwner:
     ) -> CodingArchPrivateDataBackupExpiryPlanV1:
         """Read the exact restore and archive evidence under offline quiescence."""
 
-        if not _digest(backup_id):
-            raise ValueError("Coding Arch backup expiry ID is invalid")
-        with _hold_posix_arch_private_data(self.layout, self.product):
-            _bind_posix_arch_private_data(self.layout, self.product)
-            return _archive_restore(
-                self.layout, self.product.state_root, self.product.desired_state.snapshot
-            ).preview_expiry(
-                key,
-                backup_id,
-                confirmation_id,
-                create_plan=CodingArchPrivateDataBackupExpiryPlanV1,
-            )
+        return preview_posix_backup_expiry(
+            key, backup_id, confirmation_id,
+            offline=lambda: _hold_posix_arch_private_data(self.layout, self.product),
+            restores=self._preview_archive, create_plan=CodingArchPrivateDataBackupExpiryPlanV1,
+        )
+
+    def _preview_archive(self) -> _CodingArchiveRestore:
+        _bind_posix_arch_private_data(self.layout, self.product)
+        return _archive_restore(self.layout, self.product.state_root, self.product.desired_state.snapshot)
 
     def confirm(
         self,
