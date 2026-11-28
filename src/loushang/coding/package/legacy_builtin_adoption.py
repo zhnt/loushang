@@ -15,9 +15,7 @@ from .legacy_builtin_acceptance import (
     accept_coding_first_b_builtin_only as accept_coding_first_b_builtin_only,
 )
 from .legacy_review import _reviewed_local_builtin_choices
-from .product_runtime import (
-    _adopt_coding_reviewed_plugins,
-)
+from .product_runtime import _adopt_coding_reviewed_plugins
 from .product_runtime import (
     open_coding_fenced_product_application_owner as open_coding_fenced_product_application_owner,
 )
@@ -47,7 +45,6 @@ def adopt_coding_first_b_builtin_only(
         lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
         runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
         windows_candidate=windows_candidate,
-        open_application=open_coding_fenced_product_application_owner,
         accept_review=accept_coding_first_b_builtin_only,
         removal_label=_REMOVAL_LABEL,
         reviewed_choices=lambda receipt: _reviewed_local_builtin_choices(receipt.review),

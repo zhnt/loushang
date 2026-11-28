@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import field
-from hashlib import sha256
 from typing import TYPE_CHECKING
 
 from loushang.harness.package_product._legacy_inventory import (
     LEGACY_REVIEW_DIGEST,
+    legacy_operation_digest,
     legacy_review_scalar_schema,
 )
 from loushang.harness.package_product._legacy_local_review import (
@@ -97,14 +97,8 @@ def shared_coding_legacy_builtin_removal_operation_id(
         or plugin_id not in _BUILTINS
     ):
         raise ValueError("Coding legacy builtin removal identity is invalid")
-    return (
-        "coding-legacy-builtin-remove:"
-        + sha256(
-            b"loushang.coding-legacy-builtin-removal/v1\0"
-            + first_fence_id.encode("ascii")
-            + b"\0"
-            + plugin_id.encode("ascii")
-        ).hexdigest()
+    return "coding-legacy-builtin-remove:" + legacy_operation_digest(
+        "loushang.coding-legacy-builtin-removal/v1", first_fence_id, plugin_id
     )
 
 

@@ -3781,7 +3781,7 @@ def test_builtin_only_cli_review_is_frozen_and_does_not_claim_adoption(
         review["reviewId"],
     )
     with patch(
-        "loushang.coding.package_legacy_builtin_adoption.open_coding_fenced_product_application_owner",
+        "loushang.coding.package.product_runtime.open_coding_fenced_product_application_owner",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1

@@ -19,9 +19,7 @@ from .legacy_removed_acceptance import (
     accept_coding_first_b_removed_local as accept_coding_first_b_removed_local,
 )
 from .legacy_review import shared_coding_legacy_builtin_removal_operation_id
-from .product_runtime import (
-    _adopt_coding_reviewed_plugins,
-)
+from .product_runtime import _adopt_coding_reviewed_plugins
 from .product_runtime import (
     open_coding_fenced_product_application_owner as open_coding_fenced_product_application_owner,
 )
@@ -43,7 +41,6 @@ def adopt_coding_first_b_removed_local(
     return _adopt_coding_reviewed_plugins(
         lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
         runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
-        open_application=open_coding_fenced_product_application_owner,
         accept_review=accept_coding_first_b_removed_local,
         removal_label=_REMOVAL_LABEL, reviewed_choices=_removed_choices,
     )

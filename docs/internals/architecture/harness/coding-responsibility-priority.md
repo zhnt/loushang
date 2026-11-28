@@ -3012,6 +3012,14 @@ Harness Resource Catalog 在完成已选 Store、实例和资源路径的原核�
 
 Linux 上 117 项现有回归通过，覆盖实际 POSIX Store、Catalog 源、产品装配和冻结预览。Ruff、定向 mypy 与文档检查通过。原生 Windows 与 macOS 未执行。
 
+### 首次采用的 Product 打开与重放
+
+旧版 builtin、removed 和 disabled 的三个采用入口共用 Product Runtime 的应用打开绑定，并由现有 Harness Package Product 完成审阅受理、退出旧 Epoch、打开应用和重放。Product 打开失败仍发生在接受回执提交后。重试沿用原回执和 Desired 状态。Coding 保留三条公开入口、历史打开器导入、Windows 显式准入、产品错误、具体审阅类型和信任规则。旧版 builtin 墓碑复用 Harness 已有的摘要编码，保持原域前缀和字段顺序。Skill、Prompt 和 Theme 的受信所有者和报告顺序均从原有映射得到。
+
+相对 `155eb0bb0`，Coding 与 Package 各净减 18 行，分别为 61,513 和 16,572。Harness 415,637 行，Hosting 14,577 行，其他生产 Python 165,134 行。系统生产 Python 净减 18 行至 656,861。既有 builtin 故障探针改接共用打开器，测试源码行数持平。距离 Coding 20,000 行与 Package 2,000 行上限分别还差 41,513 与 14,572 行。
+
+Linux 上 19 项定向回归通过，覆盖冻结审阅、应用打开失败后的接受回执重放和已提交墓碑后的恢复。对照父提交的 212 组操作身份和 3 项信任映射一致。原生 Windows 用例在 Linux 上跳过，macOS 未执行。Ruff、定向 mypy 与文档检查通过。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
