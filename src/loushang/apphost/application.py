@@ -6,7 +6,6 @@ import asyncio
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from enum import Enum
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
 
 from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
@@ -15,7 +14,6 @@ from loushang.appservice import (
     HostedSessionResolverV1,
     InProcessAppClientV1,
 )
-from loushang.appservice.continuity import require_application_id
 from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,
     require_discovery_context,
@@ -40,6 +38,9 @@ from .contracts import (
     AppHostShutdownBudgetV1,
     AppHostShutdownReportV1,
 )
+from .integrations._foreground_launch import (
+    _validate_application_launch_roots as _validate_application_launch_roots,
+)
 
 if TYPE_CHECKING:
     from loushang.appservice import client_scope
@@ -53,23 +54,6 @@ def _require_hosted_timeouts(*timeouts: float, label: str) -> None:
     for value in timeouts:
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value <= 60:
             raise ValueError(f"invalid {label} timeout")
-
-
-def _validate_application_launch_roots(
-    application_id: str,
-    host_root: Path,
-    application_root: Path,
-    *session_roots: Path,
-    canonical_error: str,
-    missing_error: str,
-) -> None:
-    """Check application identity and canonical deployment roots before admission."""
-    require_application_id(application_id)
-    for path in (host_root, application_root, *session_roots):
-        if not isinstance(path, Path) or not path.is_absolute() or path != path.resolve():
-            raise ValueError(canonical_error)
-    if not host_root.is_dir() or not application_root.parent.is_dir():
-        raise ValueError(missing_error)
 
 
 class HostedApplicationShutdownPhase(str, Enum):

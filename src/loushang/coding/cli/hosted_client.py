@@ -8,7 +8,6 @@ import os
 import sys
 import time
 from collections.abc import Sequence
-from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
 if TYPE_CHECKING:
@@ -68,7 +67,11 @@ class CodingHostedTuiCommandV1:
         started_at: float | None = None,
     ) -> None:
         started_at = time.monotonic() if started_at is None else started_at
-        _remaining_at(started_at)
+        from loushang.apphost.integrations._foreground_launch import (
+            require_foreground_startup_remaining,
+        )
+
+        require_foreground_startup_remaining(started_at, now=time.monotonic())
         from loushang.apphost.integrations._foreground_client_control import (
             _ForegroundClientControl,
             _LaunchPreparation,
@@ -83,7 +86,7 @@ class CodingHostedTuiCommandV1:
         selector = MuxSelectorV1(name=mux_name)
         request = _launch_request(launch)
         preparation = _LaunchPreparation(request)
-        remaining = _remaining_at(started_at)
+        remaining = require_foreground_startup_remaining(started_at, now=time.monotonic())
         owner = HostedForegroundClientV1(
             request,
             host=create_process_host(max_processes=1),
@@ -118,13 +121,6 @@ class CodingHostedTuiCommandV1:
 
     async def close(self, *, retry_timeout: float | None = None) -> None:
         await self._control.close(retry_timeout=retry_timeout)
-
-
-def _remaining_at(started_at: float) -> float:
-    remaining = 30 - (time.monotonic() - started_at)
-    if not 0 < remaining <= 30:
-        raise TimeoutError("hosted_startup_timeout")
-    return remaining
 
 
 def _bind_shell_factory(
@@ -171,13 +167,18 @@ def _execute(command: CodingHostedTuiCommandV1, output: TextIO) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     started_at = time.monotonic()
+    from loushang.apphost.integrations._foreground_launch import (
+        add_foreground_launch_arguments,
+        resolve_foreground_launch_arguments,
+    )
+
     parser = argparse.ArgumentParser(
         prog="loushang-hosted-tui",
         description="Explicit foreground Coding TUI; exit ends its application, never backgrounds it.",
     )
-    for flag in ("workspace", "application-root", "cwd-sessions", "home-sessions"):
-        parser.add_argument(f"--{flag}", required=True, type=Path)
-    parser.add_argument("--application-id", default="coding.default")
+    add_foreground_launch_arguments(
+        parser, default_application_id="coding.default", application_id_last=True,
+    )
     parser.add_argument("--mux", default="main", help="select this mux, creating it only if absent")
     parser.add_argument("--describe", action="store_true", help="path-free selectors without startup")
     args = parser.parse_args(argv)
@@ -192,11 +193,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
 
         MuxSelectorV1(name=args.mux)
-        launch = CodingHostedLaunchV1(
-            args.workspace.expanduser().resolve(),
-            args.application_root.expanduser().resolve(), args.application_id,
-            args.cwd_sessions.expanduser().resolve(), args.home_sessions.expanduser().resolve(),
-        )
+        launch = CodingHostedLaunchV1(*resolve_foreground_launch_arguments(args))
         if args.describe:
             value = launch.describe(
                 profile=AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION

@@ -21,6 +21,10 @@ from loushang.apphost.integrations._foreground_client_control import (
     _LocalMuxPresentation,
     emit_local_mux_value,
 )
+from loushang.apphost.integrations._foreground_launch import (
+    add_foreground_launch_arguments,
+    resolve_foreground_launch_arguments,
+)
 from loushang.apphost.integrations._foreground_process import (
     run_local_mux_process as _execute,
 )
@@ -80,11 +84,7 @@ def _parser() -> argparse.ArgumentParser:
     serve = commands.add_parser(
         "serve", help="run the application in this foreground process"
     )
-    serve.add_argument("--workspace", required=True, type=Path)
-    serve.add_argument("--application-root", required=True, type=Path)
-    serve.add_argument("--application-id", default="coding.default")
-    serve.add_argument("--cwd-sessions", required=True, type=Path)
-    serve.add_argument("--home-sessions", required=True, type=Path)
+    add_foreground_launch_arguments(serve, default_application_id="coding.default")
     serve.add_argument(
         "--session-discovery", action="store_true",
         help="explicitly advertise bounded discovery in the authenticated record",
@@ -140,13 +140,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             from ..hosted.local import CodingLocalCommandV1, CodingLocalLaunchV1
 
             launch = CodingLocalLaunchV1(
-                CodingHostedLaunchV1(
-                    args.workspace.expanduser().resolve(),
-                    args.application_root.expanduser().resolve(),
-                    args.application_id,
-                    args.cwd_sessions.expanduser().resolve(),
-                    args.home_sessions.expanduser().resolve(),
-                ),
+                CodingHostedLaunchV1(*resolve_foreground_launch_arguments(args)),
                 root,
                 args.endpoint,
                 session_discovery=args.session_discovery,

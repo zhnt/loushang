@@ -21,12 +21,12 @@ from loushang.apphost import (
     AppHostAdmissionSubjectKind,
     AppHostShutdownBudgetV1,
 )
-from loushang.apphost.application import (
-    HostedApplicationActivationV1,
-    _validate_application_launch_roots,
-)
+from loushang.apphost.application import HostedApplicationActivationV1
 from loushang.apphost.catalog import _InstalledAdmissionSource
 from loushang.apphost.continuity import HostedApplicationContinuityActivationV1
+from loushang.apphost.integrations._foreground_launch import (
+    _validate_application_launch_roots,
+)
 from loushang.appserver.protocol import SessionScopeV1
 from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
 from loushang.appservice.continuity_file import JsonFileApplicationContinuityStoreV1
@@ -81,18 +81,8 @@ class CodingHostedLaunchV1:
             self.cwd_sessions, self.home_sessions,
             canonical_error="hosted paths must be explicitly canonical",
             missing_error="hosted workspace and application parent must exist",
+            overlap_error="hosted application and Session roots must be separate",
         )
-        roots = (self.application_root, self.cwd_sessions, self.home_sessions)
-        if (
-            any(
-                left.is_relative_to(right)
-                for left in roots
-                for right in roots
-                if left != right
-            )
-            or len(set(roots)) != 3
-        ):
-            raise ValueError("hosted application and Session roots must be separate")
 
     @property
     def scopes(self) -> tuple[CodingHostedScopeV1, ...]:

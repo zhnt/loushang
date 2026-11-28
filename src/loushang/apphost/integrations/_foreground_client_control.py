@@ -37,6 +37,8 @@ if TYPE_CHECKING:
     from loushang.apphost.launcher import HostedForegroundClientV1
     from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
 
+from ._foreground_launch import require_foreground_startup_remaining
+
 
 class _LaunchLocation(Protocol):
     @property
@@ -277,10 +279,7 @@ class _ForegroundClientControl(Generic[ShellT]):
         self._closing = self._settled = False
 
     def _remaining(self) -> float:
-        remaining = 30 - (time.monotonic() - self._started_at)
-        if not 0 < remaining <= 30:
-            raise TimeoutError("hosted_startup_timeout")
-        return remaining
+        return require_foreground_startup_remaining(self._started_at, now=time.monotonic())
 
     def _admit_next(self) -> None:
         if self._closing:

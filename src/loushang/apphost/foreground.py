@@ -17,7 +17,7 @@ from loushang.appserver.framing import (
     AppFramedStreamV1,
     require_timeout,
 )
-from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
+from loushang.appserver.protocol.connection_profile import _stdio_connection_profile
 from loushang.appservice.client_scope import ScopedAppServicePortV1
 
 from .application import HostedApplicationError
@@ -73,15 +73,7 @@ class HostedForegroundRuntimeV1:
             service_port,
             AppFramedStreamV1(transport, io_timeout=connection_timeout),
             phase_timeout=connection_timeout,
-            profile=(
-                AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION
-                if session_discovery and session_execution
-                else AppConnectionProfileV1.STDIO_EXECUTION
-                if session_execution
-                else AppConnectionProfileV1.STDIO_DISCOVERY
-                if session_discovery
-                else AppConnectionProfileV1.STDIO
-            ),
+            profile=_stdio_connection_profile(session_discovery, session_execution),
             discovery=discovery,
             execution=execution,
         )

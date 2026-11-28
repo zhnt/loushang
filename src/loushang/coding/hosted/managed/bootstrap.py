@@ -12,7 +12,9 @@ from secrets import token_hex
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
-from loushang.apphost.application import _validate_application_launch_roots
+from loushang.apphost.integrations._foreground_launch import (
+    _validate_application_launch_roots,
+)
 from loushang.apphost.managed.invocation import (
     ManagedChildInvocationV1,
     _require_managed_product_invocation,

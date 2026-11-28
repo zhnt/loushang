@@ -6,16 +6,19 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
+from loushang.apphost.integrations._foreground_launch import (
+    add_foreground_launch_arguments,
+    resolve_foreground_launch_arguments,
+)
 from loushang.apphost.integrations._foreground_process import run_foreground_process
 from loushang.apphost.integrations._foreground_stdio import _InheritedStdioForeground
 from loushang.appserver.framing import require_timeout
 from loushang.appserver.protocol import AppServiceError
-from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
+from loushang.appserver.protocol.connection_profile import _stdio_connection_profile
 from loushang.harness.tools.core import ToolDefinition
 
 if TYPE_CHECKING:
@@ -100,31 +103,16 @@ def _parser(*, allow_discovery: bool = False) -> argparse.ArgumentParser:
         prog="loushang-hosted",
         description="Explicit foreground Coding application over inherited stdio; EOF shuts it down.",
     )
-    parser.add_argument(
-        "--workspace", type=Path, required=True, help="trusted execution workspace"
-    )
-    parser.add_argument(
-        "--application-root",
-        type=Path,
-        required=True,
-        help="private continuity directory (parent must exist)",
-    )
-    parser.add_argument(
-        "--application-id",
-        default="coding.default",
-        help="stable application key to recover",
-    )
-    parser.add_argument(
-        "--cwd-sessions",
-        type=Path,
-        required=True,
-        help="exact cwd canonical Session directory",
-    )
-    parser.add_argument(
-        "--home-sessions",
-        type=Path,
-        required=True,
-        help="exact user-global canonical Session directory",
+    add_foreground_launch_arguments(
+        parser,
+        default_application_id="coding.default",
+        help_text={
+            "workspace": "trusted execution workspace",
+            "application-root": "private continuity directory (parent must exist)",
+            "application-id": "stable application key to recover",
+            "cwd-sessions": "exact cwd canonical Session directory",
+            "home-sessions": "exact user-global canonical Session directory",
+        },
     )
     parser.add_argument(
         "--describe",
@@ -163,13 +151,7 @@ def _parse_options(
     from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
 
     try:
-        launch = CodingHostedLaunchV1(
-            workspace=args.workspace.expanduser().resolve(),
-            application_root=args.application_root.expanduser().resolve(),
-            application_id=args.application_id,
-            cwd_sessions=args.cwd_sessions.expanduser().resolve(),
-            home_sessions=args.home_sessions.expanduser().resolve(),
-        )
+        launch = CodingHostedLaunchV1(*resolve_foreground_launch_arguments(args))
     except (ValueError, OSError):
         parser.error("invalid hosted launch configuration")
     return (
@@ -198,15 +180,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv, allow_discovery=True
     )
     if describe:
-        profile = (
-            AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION
-            if discovery and execution
-            else AppConnectionProfileV1.STDIO_EXECUTION
-            if execution
-            else AppConnectionProfileV1.STDIO_DISCOVERY
-            if discovery
-            else AppConnectionProfileV1.STDIO
-        )
+        profile = _stdio_connection_profile(discovery, execution)
         print(
             json.dumps(
                 launch.describe(profile=profile), ensure_ascii=False, sort_keys=True
