@@ -161,6 +161,21 @@ class TrustedReviewRecord:
         self.validate(value)
         return value
 
+    def value_from_response(
+        self, response: object, *, command_id: str, review_id: str,
+        identity: Mapping[str, Any], reviewer: str,
+    ) -> dict[str, Any]:
+        """Bind a reviewer's response to the host-owned command and evidence identity."""
+        fields = ("decision", "reason", "coverage", "findings")
+        if not isinstance(response, dict) or set(response) - {"reviewer"} != set(fields):
+            raise ValueError("invalid reviewer response")
+        if response.get("reviewer", reviewer) != reviewer:
+            raise ValueError("reviewer identity mismatch")
+        return self.value(
+            command_id=command_id, review_id=review_id, identity=identity,
+            reviewer=reviewer, **{key: response[key] for key in fields},
+        )
+
     @staticmethod
     def fingerprint(value):
         return sha256(canonical(value).encode()).hexdigest()

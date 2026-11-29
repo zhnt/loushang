@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import json
 
-from loushang.coding.adapters._goal_repository_review import review_value
+from loushang.coding.adapters._goal_repository_review import review_value_from_response
 from loushang.harnesswork.goal.records import canonical, freeze
 
 
 def review_material(owner, goal_id):
-    identity, passed = owner.review_basis(goal_id)
-    if not passed:
+    identity, verification = owner._review_evidence(goal_id)
+    if not verification["passed"]:
         raise ValueError("current full verification required")
     task = owner._profile.task
     candidate = task.read_files(task.allowed, identity["inventory"])
@@ -22,16 +22,6 @@ def review_material(owner, goal_id):
         for n, v in initial.items()
     ):
         raise ValueError("initial material changed")
-    batch = next(
-        b
-        for b in owner.controller.history.batches
-        if b.operation_id == identity["verification_operation_id"]
-    )
-    run = owner._work.get_run_for_operation(batch.operation_id)
-    if run is None or run.run_id != identity["verification_run_id"]:
-        raise ValueError("verification identity unavailable")
-    # This is the original identity-bound Blob/Work reader, not unbound stdout.
-    verification = owner._policy._verification(batch, run)
     material = dict(
         identity=identity,
         requirements=task.config["requirements"],
@@ -103,28 +93,12 @@ async def drive_repository(invocation):
                 return fail("review_unavailable")
             invocation.checkpoint()
             try:
-                if (
-                    not isinstance(response, dict)
-                    or not {"decision", "reason", "coverage", "findings"}
-                    <= set(response)
-                    or set(response)
-                    - {"decision", "reason", "coverage", "findings", "reviewer"}
-                ):
-                    raise ValueError("invalid reviewer response")
-                if (
-                    response.get("reviewer", setup.config.reviewer_id)
-                    != setup.config.reviewer_id
-                ):
-                    raise ValueError("reviewer identity mismatch")
-                value = review_value(
+                value = review_value_from_response(
+                    response,
                     command_id=f"{invocation.execution_id}:review",
                     review_id=f"{invocation.execution_id}:review",
                     identity=identity,
                     reviewer=setup.config.reviewer_id,
-                    **{
-                        k: response[k]
-                        for k in ("decision", "reason", "coverage", "findings")
-                    },
                 )
             except Exception:
                 return fail("review_unavailable")

@@ -1040,6 +1040,10 @@ class _RepositoryGoal(CodingGoal):
             self._repository_busy = False
 
     def review_basis(self, goal_id):
+        identity, verification = self._review_evidence(goal_id)
+        return identity, verification["passed"]
+
+    def _review_evidence(self, goal_id):
         self._open_for_commands()
         basis, facts = self._read_review_basis(
             self.controller, goal_id, busy_error="review execution unresolved",
@@ -1049,7 +1053,7 @@ class _RepositoryGoal(CodingGoal):
         results = _current_full_verification_results(basis, evidence, snapshot)
         if not results:
             raise GoalError("no current full verification")
-        return self._policy._review_identity(basis, results[-1]), results[-1]["passed"]
+        return self._policy._review_identity(basis, results[-1]), results[-1]
 
     @contextmanager
     def _hold_repository_command(
