@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from typing import Any, TextIO
 
 from loushang.coding.adapters.harnesswork import create_coding_work_runtime
@@ -12,6 +13,7 @@ from loushang.harnesstui.conversation.agent_binding import (
 from loushang.harnesstui.conversation.plain_prompt_host import session_identity
 from loushang.harnesswork import EventLogBackend
 from loushang.harnesswork.integrations.session import (
+    SessionWorkHostPort,
     SessionWorkRuntime,
     SessionWorkTurn,
     require_session_work_turn,
@@ -112,23 +114,12 @@ async def run_prompt_plan_command(
     from loushang.coding.presentation.tui.plain import PlainCodingUiRenderer
 
     renderer = PlainCodingUiRenderer(stdout=stdout, stderr=stderr)
-
-    async def submit_plan(
-        prepared_turns: Sequence[object],
-        before_turn: Any,
-        after_turn: Any,
-    ) -> None:
-        resolved_work_runtime = work_runtime or create_coding_work_runtime(
-            session=session,
-            event_log=work_event_log,
-            session_id=lambda: session_identity(session),
+    read_session_id = partial(session_identity, session)
+    work_port = SessionWorkHostPort(
+        lambda: work_runtime or create_coding_work_runtime(
+            session=session, event_log=work_event_log, session_id=read_session_id,
         )
-        await resolved_work_runtime.submit_plan(
-            tuple(require_session_work_turn(turn) for turn in prepared_turns),
-            session_id=session_identity(session),
-            before_turn=before_turn,
-            after_turn=after_turn,
-        )
+    )
 
     return await run_agent_plain_prompt_plan(
         runtime=runtime,
@@ -136,7 +127,7 @@ async def run_prompt_plan_command(
         turns=turns,
         renderer=renderer,
         prepare=lambda: ensure_usable_session_model(session),
-        submit_plan=submit_plan,
+        submit_plan=partial(work_port.submit_plan, session_id=read_session_id),
         turn_text=lambda turn: require_session_work_turn(turn).text,
         stderr=stderr,
         verbose=verbose,

@@ -3158,6 +3158,14 @@ Linux 上 34 项既有回归通过，覆盖 CLI 列表与交接、worktree 保�
 
 Linux 上 42 项既有回归通过，涵盖 CLI 启动、恢复模型及多代理模型选择。Ruff 和文档检查通过。定向 mypy 对照得到与父提交相同的 43 条既有诊断。原生 Windows 和 macOS 未执行。
 
+### CLI 固定计划提交与终端结果
+
+Coding 的固定 MethodPlan 提示入口直接复用已有 HarnessWork Session 提交接口。Work owner 统一验证计划步骤并执行前后回调，按原时点读取 Session 身份。普通提示和固定计划的终端失败投影共用 HarnessTUI 的同一个实现。Coding 保留终端呈现和模型准备策略。
+
+相对 `51b1e9cdf`，Coding 减少 9 行至 60,947 行，Package 为 16,533 行。Harness 和 Hosting 分别为 416,140 行及 14,577 行。其他生产 Python 净减 2 行至 165,159 行，其中 HarnessWork 增加 5 行，HarnessTUI 减少 7 行。系统净减 11 行至 656,823 行。测试源码持平。距 Coding 和 Package 上限分别还差 40,947 行和 14,533 行。
+
+Linux 上 41 项既有回归通过，覆盖普通提示、失败呈现、固定计划及工作记录。Ruff、定向 mypy 和文档检查通过。原生 Windows 和 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

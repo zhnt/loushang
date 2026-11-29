@@ -794,13 +794,18 @@ class SessionWorkHostPort:
     async def submit_plan(
         self,
         turns: Sequence[object],
+        before_turn: SessionTurnHook | None = None,
+        after_turn: SessionTurnHook | None = None,
         *,
-        session_id: str,
-        after_turn: Callable[[object, int, int], Awaitable[None]],
+        session_id: str | SessionIdReader,
     ) -> None:
-        await self._runtime().submit_plan(
-            tuple(require_session_work_turn(turn) for turn in turns),
-            session_id=session_id,
+        runtime = self._runtime()
+        prepared = tuple(require_session_work_turn(turn) for turn in turns)
+        resolved_id = session_id() if callable(session_id) else session_id
+        await runtime.submit_plan(
+            prepared,
+            session_id=resolved_id,
+            before_turn=before_turn,
             after_turn=after_turn,
         )
 

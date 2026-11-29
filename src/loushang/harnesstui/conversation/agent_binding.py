@@ -559,6 +559,17 @@ async def run_agent_mode(
     )
 
 
+def _resolve_agent_prompt_failure(
+    session: object,
+    projection: ConversationProjectionBinding[dict[str, Any]],
+    previous_error: str | None,
+) -> str | None:
+    assistant_failure = last_assistant_failure_message(session)
+    if assistant_failure is None and projection.last_error_message != previous_error:
+        return projection.last_error_message
+    return assistant_failure
+
+
 async def run_agent_plain_prompt(
     *,
     runtime: object,
@@ -578,15 +589,6 @@ async def run_agent_plain_prompt(
         render_user_messages=False,
     )
 
-    def resolve_failure(previous_error: str | None) -> str | None:
-        assistant_failure = last_assistant_failure_message(session)
-        if (
-            assistant_failure is None
-            and event_projection.last_error_message != previous_error
-        ):
-            return event_projection.last_error_message
-        return assistant_failure
-
     return await run_plain_prompt_host(
         PreparedPlainPromptRun(
             prompts=tuple(prompts),
@@ -595,7 +597,7 @@ async def run_agent_plain_prompt(
                 subscribe=lambda: session.subscribe(event_projection.handle),
                 submit=submit,
                 capture_failure_state=lambda: event_projection.last_error_message,
-                resolve_failure=resolve_failure,
+                resolve_failure=partial(_resolve_agent_prompt_failure, session, event_projection),
                 render_user=renderer.render_user,
                 render_worked=renderer.render_worked,
                 render_error=renderer.render_error,
@@ -635,15 +637,6 @@ async def run_agent_plain_prompt_plan(
         render_user_messages=False,
     )
 
-    def resolve_failure(previous_error: str | None) -> str | None:
-        assistant_failure = last_assistant_failure_message(session)
-        if (
-            assistant_failure is None
-            and event_projection.last_error_message != previous_error
-        ):
-            return event_projection.last_error_message
-        return assistant_failure
-
     return await run_plain_prompt_plan_host(
         PreparedPlainPromptPlanRun(
             turns=tuple(turns),
@@ -653,7 +646,7 @@ async def run_agent_plain_prompt_plan(
                 submit_plan=submit_plan,
                 turn_text=turn_text,
                 capture_failure_state=lambda: event_projection.last_error_message,
-                resolve_failure=resolve_failure,
+                resolve_failure=partial(_resolve_agent_prompt_failure, session, event_projection),
                 render_user=renderer.render_user,
                 render_worked=renderer.render_worked,
                 render_error=renderer.render_error,
