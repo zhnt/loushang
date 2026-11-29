@@ -9,7 +9,7 @@ from __future__ import annotations
 import hashlib
 import os
 import threading
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -524,12 +524,6 @@ class CodingHostedSessionCatalogV1(
             ),
         )
 
-    async def _workspace_inspection_messages(
-        self, reference: SessionCandidateRefV1,
-    ) -> Iterable[object]:
-        history = await self.preview_history_snapshot(reference, max_bytes=_MAX_TRANSCRIPT_BYTES)
-        return (entry.payload for entry in history.selected_records)
-
     async def open_history_binding(
         self, reference: SessionCandidateRefV1, *, max_bytes: int,
         selected_leaf_id: str | None = None,
@@ -578,10 +572,11 @@ class CodingHostedSessionCatalogV1(
                 record,
                 binding,
                 self._accepting,
-                manager_type=(
-                    _OwnedHostedTranscript if self._owned_factory is not None else _HostedTranscript
+                manager_type=cast(
+                    type[SessionManager],
+                    self._owned_transcript_type if self._owned_factory is not None else self._legacy_transcript_type,
                 ),
-                writer_factory=self._owned_factory or _HOSTED_FACTORY,
+                writer_factory=self._owned_factory or self._legacy_transcript_factory,
             ))
 
         binding = await self.open_history_binding(

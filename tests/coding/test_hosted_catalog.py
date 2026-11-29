@@ -164,8 +164,9 @@ def test_hosted_resume_catalog_transfers_history_and_original_writer_owner(
         ] == [
             "history first"
         ]
+        assert source.writer_factory is catalog._owned_factory
         assert source.writer_factory.owns_persistent_sessions
-        assert issubclass(source.manager_type, SessionManager)
+        assert source.manager_type is catalog._owned_transcript_type
         source.require_current_source()
         await claimed.close()
         await candidate.close()

@@ -13,7 +13,7 @@ import os
 import sys
 import threading
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from hashlib import sha256
@@ -97,6 +97,7 @@ if TYPE_CHECKING:
     from loushang.foundation.reasoning import ThinkingLevel
     from loushang.harness.session._resume_continuation import _DisplayedResumeHistory
     from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harness.transcript._resume_continuation import _ResumeWriterHistory
 
 
 _WORKSPACE_CREATE_ERRORS: dict[int | None, AppErrorCodeV1] = {
@@ -1298,7 +1299,10 @@ class _WorkspaceSessionCatalogPort(SessionIdentityCatalogPortV1, Protocol):
         self, scope: HostedSessionDiscoveryScopeV1, *, stop: Callable[[], bool]
     ) -> HostedSessionDiscoverySnapshotV1: ...
     def _catalog_error_class(self) -> type[RuntimeError]: ...
-    async def _workspace_inspection_messages(self, reference: SessionCandidateRefV1) -> Iterable[object]: ...
+    def _maximum_transcript_bytes(self) -> int: ...
+    async def preview_history_snapshot(
+        self, reference: SessionCandidateRefV1, *, max_bytes: int
+    ) -> _ResumeWriterHistory: ...
     async def delete_session_history(self, identity: SessionIdentityV1) -> None: ...
     async def delete_workspace_history(self) -> None: ...
     def fence(self) -> None: ...
@@ -1419,8 +1423,10 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT]):
                 if item.envelope is not None and item.envelope.session_id == session_id
             ]
             if len(matches) == 1:
-                messages = await catalog._workspace_inspection_messages(matches[0])
-                report.update(inspect_session_changes(path, messages))
+                history = await catalog.preview_history_snapshot(
+                    matches[0], max_bytes=catalog._maximum_transcript_bytes()
+                )
+                report.update(inspect_session_changes(path, (entry.payload for entry in history.selected_records)))
         except (catalog._catalog_error_class(), OSError, ValueError):
             report["limited"] = True
         return report
