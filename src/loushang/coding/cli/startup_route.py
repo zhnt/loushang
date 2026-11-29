@@ -21,6 +21,7 @@ from loushang.harness.cli.launch import (
 from loushang.harness.cli.launch import (
     screen_startup_eligible as screen_startup_eligible,
 )
+from loushang.harness.cli.parser import dispatch_root_command
 
 
 async def run_early_apphost_command(
@@ -32,15 +33,15 @@ async def run_early_apphost_command(
         run_coding_apphost_command,
     )
 
-    apphost_argv = extract_apphost_argv(argv)
-    if (
-        apphost_argv is None
-        or removed_legacy_resource_option(argv) is not None
-        or package_mutation_option_requested(argv)
-        or plugin_management_option_requested(argv)
-    ):
-        return None
-    return await run_coding_apphost_command(apphost_argv, stdout=stdout, stderr=stderr)
+    return await dispatch_root_command(
+        argv, ((extract_apphost_argv, run_coding_apphost_command, False, {}),),
+        stdout=stdout, stderr=stderr,
+        defer=lambda values: (
+            removed_legacy_resource_option(values) is not None
+            or package_mutation_option_requested(values)
+            or plugin_management_option_requested(values)
+        ),
+    )
 
 
 def _cli_launch_plan(args: CliArgs) -> CliLaunchPlan:

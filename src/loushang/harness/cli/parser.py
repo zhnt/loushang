@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import sys
 from argparse import ArgumentParser, Namespace, RawTextHelpFormatter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, Never, TextIO, cast
 
 from loushang.harness.cli.profile import CliProfile
@@ -76,6 +77,31 @@ def extract_root_command(
     if command[0] not in families:
         return None
     return (*command[1:], *cwd) if append_cwd else (*cwd, *command[1:])
+
+
+async def dispatch_root_command(
+    argv: tuple[str, ...],
+    routes: Sequence[tuple[
+        Callable[[tuple[str, ...]], tuple[str, ...] | None],
+        Callable[..., Awaitable[int]],
+        bool,
+        Mapping[str, object],
+    ]],
+    *,
+    stdout: TextIO,
+    stderr: TextIO,
+    stdin: TextIO | None = None,
+    defer: Callable[[tuple[str, ...]], bool] | None = None,
+) -> int | None:
+    """Run the first matching standalone command before host initialization."""
+    for extract, run, use_stdin, options in routes:
+        selected = extract(argv)
+        if selected is not None:
+            if defer is not None and defer(argv):
+                return None
+            streams = {"stdin": stdin or sys.stdin} if use_stdin else {}
+            return await run(selected, stdout=stdout, stderr=stderr, **streams, **options)
+    return None
 
 
 def root_option_requested(

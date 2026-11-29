@@ -167,6 +167,7 @@ from loushang.harness.cli.host_operations import run_agent_cli_pre_runtime_opera
 from loushang.harness.cli.method_listing import run_method_listing_operation
 from loushang.harness.cli.package_lifecycle import preflight_product_package_wheels
 from loushang.harness.cli.package_listing import run_session_package_listing_operation
+from loushang.harness.cli.parser import dispatch_root_command
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery,
 )
@@ -485,33 +486,26 @@ async def run_cli(
             ),
             preview=_run_coding_current_preview_cli,
         )
-    no_options: dict[str, object] = {}
-    service_options = {"services": services, "build_services": build_default_services}
-    root_commands = (
-        (extract_apphost_argv, apphost_runner, False, no_options),
-        (extract_machine_resource_argv, machine_resource_runner, False, no_options),
-        (extract_workspace_argv, workspace_runner, True, no_options),
-        (extract_lsp_argv, lsp_runner, True, service_options),
+    command_options: dict[str, object] = {"cwd": cwd}
+    service_options = {**command_options, "services": services, "build_services": build_default_services}
+    command_status = await dispatch_root_command(
+        raw_argv,
         (
-            extract_multiagent_argv,
-            multiagent_runner,
-            True,
-            {**service_options, "build_tool_registry": build_builtin_tool_registry},
+            (extract_apphost_argv, apphost_runner, False, command_options),
+            (extract_machine_resource_argv, machine_resource_runner, False, command_options),
+            (extract_workspace_argv, workspace_runner, True, command_options),
+            (extract_lsp_argv, lsp_runner, True, service_options),
+            (
+                extract_multiagent_argv, multiagent_runner, True,
+                {**service_options, "build_tool_registry": build_builtin_tool_registry},
+            ),
         ),
+        stdin=stdin,
+        stdout=stdout or sys.stdout,
+        stderr=resolved_stderr,
     )
-    for extract, runner, use_stdin, options in root_commands:
-        command_argv = extract(raw_argv)
-        if command_argv is None:
-            continue
-        input_stream = {"stdin": stdin or sys.stdin} if use_stdin else {}
-        return await runner(
-            command_argv,
-            **input_stream,
-            stdout=stdout or sys.stdout,
-            stderr=resolved_stderr,
-            cwd=cwd,
-            **options,
-        )
+    if command_status is not None:
+        return command_status
     host_lifecycle = ProductHostLifecycle.resolve(
         stdin=stdin,
         stdout=stdout,
