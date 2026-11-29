@@ -16,10 +16,7 @@ from loushang.ai.provider._offline_adapter import OfflineModelAdapter
 from loushang.ai.types import ToolCall
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
+    bind_disposable_coding_product_bootstrap,
 )
 from loushang.coding.resources.runtime import CodingResourceLoader
 from loushang.coding.session.manager import SessionManager
@@ -170,18 +167,11 @@ def smoke_extension_source(
         extensions.mkdir(mode=0o700, parents=True)
         (extensions / source.name).write_bytes(source_bytes)
         try:
-            settings = SettingsManager(
-                global_settings_path=Path(scratch) / "global-settings.json",
-                project_settings_path=workspace / ".loushang" / "settings.json",
+            settings, bootstrap = bind_disposable_coding_product_bootstrap(
+                Path(scratch), workspace,
+                namespace_id=sha256(source_bytes).hexdigest(), runtime_version="0.1.0",
             )
-            cutover_and_bootstrap_coding_package_product(
-                resolve_coding_plugin_lifecycle_state_layout(workspace),
-                settings,
-                workspace=workspace,
-                namespace_id=sha256(source_bytes).hexdigest(),
-                runtime_version="0.1.0",
-                runtime_protocol_epoch=2,
-            )
+            bootstrap()
             asyncio.run(
                 _prove_tool_use(
                     workspace,

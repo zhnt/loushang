@@ -3654,6 +3654,14 @@ Harness Session 围栏 Catalog 直接使用当前保管对象的时钟。Coding 
 
 Linux 启动、围栏 Catalog、即时和延迟 LSP、失败回收及 Resume 的现有回归共 142 项通过。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows 与 macOS 未运行。
 
+### 扩展与 Wheel 的隔离 Product 初始化
+
+扩展源码、数据 Wheel 和 Worker Wheel 的入口复用 Harness Package Product 的 `FreshProductBootstrap`，由它绑定临时设置、工作区布局和现有切换事务。扩展保留源码摘要与固定版本，Wheel 使用原随机命名空间和已安装版本，Windows Worker 候选继续显式选择候选路线。各入口沿用原冒烟报告和清理程序。
+
+相对 `aa7f81f16`，Coding 净减 24 行至 60,087 行，其中 Authoring 净减 33 行，Package 的产品布局绑定增加 9 行至 16,311 行。Harness 增加 29 行至 416,507 行，Hosting 14,609 行与其他生产 Python 165,518 行持平。系统净增 5 行至 656,721 行，测试源码持平。
+
+Linux 离线作者链回归通过 9 项，覆盖扩展工具、数据 Wheel、原生 Worker 候选和失败阶段。1 项 Windows Worker 冒烟跳过，1 项按现有选择器排除。Ruff、定向 mypy 和文档检查通过。原生 Windows 和 macOS 未运行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

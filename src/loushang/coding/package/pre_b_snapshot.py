@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from loushang.coding.package.epoch_layout import (
@@ -33,7 +34,10 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.package.source_snapshot import (
     hold_coding_pre_b_source_configuration as hold_coding_pre_b_source_configuration,
 )
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.coding.plugin_manager.lifecycle import (
+    CodingPluginLifecycleStateLayout,
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_runtime import (
     LegacyProductSnapshotCutover,
@@ -188,6 +192,11 @@ _FRESH_BOOTSTRAP = FreshProductBootstrap(
     inputs=_FRESH_INPUTS,
     prepare=_SNAPSHOT_CUTOVER.prepare_and_commit,
     open_application=open_coding_fenced_product_application_owner,
+)
+
+bind_disposable_coding_product_bootstrap = partial(
+    _FRESH_BOOTSTRAP.bind_disposable_workspace,
+    layout_for=resolve_coding_plugin_lifecycle_state_layout,
 )
 
 

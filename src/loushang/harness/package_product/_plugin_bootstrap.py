@@ -9,6 +9,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
+from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING, Generic, NamedTuple, Protocol, TypeVar
 
@@ -181,6 +182,34 @@ class FreshProductBootstrap(Generic[_FreshLayoutT, _FreshCutoverT, _SessionManag
     inputs: FreshProductInputs[_FreshLayoutT]
     prepare: Callable[..., _FreshCutoverT]
     open_application: Callable[..., FencedOrdinaryProductApplication[_SessionManagerT]]
+
+    def bind_disposable_workspace(
+        self,
+        root: Path,
+        workspace: Path,
+        *,
+        layout_for: Callable[[Path], _FreshLayoutT],
+        namespace_id: str | None = None,
+        runtime_version: str | None = None,
+        windows_candidate: bool = False,
+    ) -> tuple[SettingsManager, Callable[[], None]]:
+        """Bind an isolated workspace for the original Product cutover."""
+        layout = layout_for(workspace)
+        settings = SettingsManager(
+            global_settings_path=root / "global-settings.json",
+            project_settings_path=workspace / ".loushang" / "settings.json",
+        )
+
+        def bootstrap() -> None:
+            self.first_cutover(
+                layout, settings, workspace=workspace,
+                namespace_id=secrets.token_hex(32) if namespace_id is None else namespace_id,
+                runtime_version=version("loushang") if runtime_version is None else runtime_version,
+                runtime_protocol_epoch=self.runtime_protocol_epoch,
+                windows_candidate=windows_candidate,
+            )
+
+        return settings, bootstrap
 
     def select_session_workspace(
         self,

@@ -7,9 +7,8 @@ import json
 import os
 import re
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from functools import partial
-from importlib.metadata import version
 from pathlib import Path
 from secrets import token_hex
 from types import SimpleNamespace
@@ -19,10 +18,7 @@ from loushang.ai.provider._offline_adapter import OfflineModelAdapter
 from loushang.coding.cli.application import run_cli
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.package.pre_b_snapshot import (
-    cutover_and_bootstrap_coding_package_product,
-)
-from loushang.coding.plugin_manager.lifecycle import (
-    resolve_coding_plugin_lifecycle_state_layout,
+    bind_disposable_coding_product_bootstrap as _bind_authoring_product,
 )
 from loushang.coding.session.manager import SessionManager
 from loushang.coding.ui.plugin_theme import (
@@ -201,25 +197,6 @@ def smoke_coding_data_wheel(
                 if kind == "theme" else None
             ),
         )
-
-
-def _bind_authoring_product(
-    root: Path, workspace: Path, *, windows_candidate: bool = False,
-) -> tuple[SettingsManager, Callable[[], object]]:
-    layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
-    settings = SettingsManager(
-        global_settings_path=root / "global-settings.json",
-        project_settings_path=workspace / ".loushang" / "settings.json",
-    )
-
-    def bootstrap() -> None:
-        cutover_and_bootstrap_coding_package_product(
-            layout, settings, workspace=workspace, namespace_id=token_hex(32),
-            runtime_version=version("loushang"), runtime_protocol_epoch=2,
-            windows_candidate=windows_candidate,
-        )
-
-    return settings, bootstrap
 
 
 async def _prove_new_session_use(
