@@ -1455,6 +1455,7 @@ _LegacyCatalogBaseT = TypeVar("_LegacyCatalogBaseT", bound=_LegacyCatalogBase)
 
 
 _CatalogDataT = TypeVar("_CatalogDataT", bound=_CatalogDataCompilation)
+_BuiltinPreparationT = TypeVar("_BuiltinPreparationT")
 _ConfigurationT = TypeVar("_ConfigurationT")
 _BoundPluginT = TypeVar("_BoundPluginT")
 _CatalogPolicyT = TypeVar("_CatalogPolicyT")
@@ -1542,10 +1543,12 @@ class SessionStartupCustody(
         prepare_capability_inputs: Callable[[list[str]], tuple[Path, _ConfigurationT]],
         prepare_capabilities: Callable[
             [_CatalogBaseT | None, Path, _ConfigurationT, tuple[str, ...]],
-            tuple[_CatalogBaseT | None, _CatalogPreparationT],
+            tuple[_CatalogBaseT | None, _CatalogPreparationT, _BuiltinPreparationT | None],
         ],
         private_cleanup_label: str,
-    ) -> tuple[ResourceBundle, _CatalogBaseT | None, _CatalogDataT | None]:
+    ) -> tuple[
+        ResourceBundle, _CatalogBaseT | None, _CatalogDataT | None, _BuiltinPreparationT | None
+    ]:
         """Prepare and retain one fenced selection for Session handoff and refresh."""
         self.require_catalog_unprepared(
             f"{self.product_label} Product base cannot mix Catalog routes"
@@ -1555,7 +1558,7 @@ class SessionStartupCustody(
             capture_selected_manifests, runtime.capture_selected_plugin_manifest_for,
             max_files=max_files, max_total_bytes=max_total_bytes,
         )
-        base = external = receipt = evaluated_at = None
+        base = external = receipt = evaluated_at = builtin = None
         if disabled_base is not None:
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
@@ -1575,7 +1578,7 @@ class SessionStartupCustody(
                 external_ids = (
                     runtime.selected_external_data_plugin_ids() if base is not None else ()
                 )
-                base, self.preparation = prepare_capabilities(
+                base, self.preparation, builtin = prepare_capabilities(
                     base, state_root, configuration, external_ids,
                 )
             except BaseException as error:
@@ -1621,7 +1624,7 @@ class SessionStartupCustody(
                 else external.selected_manifests if external is not None else ()
             ),
         )
-        return bundle, base, external
+        return bundle, base, external, builtin
 
     def compile_legacy_catalog_selection(
         self,

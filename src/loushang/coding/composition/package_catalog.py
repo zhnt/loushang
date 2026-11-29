@@ -135,31 +135,7 @@ class InitialCatalogHandoff(
         ],
         resume_parents: CodingResumePluginParents | None,
     ) -> ResourceBundle:
-        builtin = None
-
-        def prepare_capabilities(
-            base: CodingBaseProductCompilation | None,
-            state_root: Path,
-            configurations: Mapping[str, CodingCapabilityPluginConfig],
-            external_ids: tuple[str, ...],
-        ) -> tuple[CodingBaseProductCompilation | None, CodingCapabilityPluginCompositionPreparation]:
-            nonlocal builtin
-            prepared = _prepare_fenced_capabilities(
-                runtime,
-                base_compilation=base,
-                session_id=self.session_id,
-                configurations=configurations,
-                external_data_plugin_ids=external_ids,
-                state_root=state_root,
-                clock=self.clock,
-                resume_parents=resume_parents,
-            )
-            if isinstance(prepared, CodingCapabilityPluginCompositionPreparation):
-                return None, prepared
-            builtin = prepared
-            return builtin.base_compilation, builtin.capability_preparation
-
-        bundle, self.base, self.external = self.prepare_fenced_catalog(
+        bundle, self.base, self.external, self.builtin_preparation = self.prepare_fenced_catalog(
             runtime, loader, cwd=cwd,
             base_plugin_id=CODING_BASE_PLUGIN_ID,
             capability_requests=requested_capabilities,
@@ -173,10 +149,12 @@ class InitialCatalogHandoff(
                 composition_set=composition_set, session_id=self.session_id,
             ),
             prepare_capability_inputs=prepare_capability_inputs,
-            prepare_capabilities=prepare_capabilities,
+            prepare_capabilities=partial(
+                _prepare_fenced_capabilities,
+                runtime, session_id=self.session_id, clock=self.clock, resume_parents=resume_parents,
+            ),
             private_cleanup_label="Coding Product Arch private-state cleanup",
         )
-        self.builtin_preparation = builtin
         return bundle
 
     def build_refresh_adapter(

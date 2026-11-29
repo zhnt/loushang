@@ -6,7 +6,6 @@ import hashlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import cast
 
 from loushang.coding.composition.base_product import (
     _EXTERNAL_DATA_RESOURCES,
@@ -155,19 +154,12 @@ def prepare_coding_builtin_product_composition(
 
     if not isinstance(base_compilation, CodingBaseProductCompilation):
         raise TypeError("Coding Product base compilation is invalid")
-    return cast(
-        CodingBuiltinProductCompositionPreparation,
-        _prepare_fenced_capabilities(
-            product_runtime,
-            session_id=session_id,
-            configurations=configurations,
-            state_root=state_root,
-            clock=clock,
-            resume_parents=resume_parents,
-            base_compilation=base_compilation,
-            external_data_plugin_ids=external_data_plugin_ids,
-        ),
+    _, _, builtin = _prepare_fenced_capabilities(
+        product_runtime, base_compilation, state_root, configurations, external_data_plugin_ids,
+        session_id=session_id, clock=clock, resume_parents=resume_parents,
     )
+    assert builtin is not None
+    return builtin
 
 
 def prepare_coding_product_capability_plugin_composition(
@@ -187,35 +179,30 @@ def prepare_coding_product_capability_plugin_composition(
     requires the normal host-Provider binding and Session graph publication.
     """
 
-    return cast(
-        CodingCapabilityPluginCompositionPreparation,
-        _prepare_fenced_capabilities(
-            product_runtime,
-            session_id=session_id,
-            configurations=configurations,
-            state_root=state_root,
-            clock=clock,
-            resume_parents=resume_parents,
-            product_policy_revision=product_policy_revision,
-        ),
+    _, preparation, _ = _prepare_fenced_capabilities(
+        product_runtime, None, state_root, configurations, (),
+        session_id=session_id, clock=clock, resume_parents=resume_parents,
+        product_policy_revision=product_policy_revision,
     )
+    return preparation
 
 
 def _prepare_fenced_capabilities(
     product_runtime: PackageProductRuntimeBindingV1,
+    base_compilation: CodingBaseProductCompilation | None,
+    state_root: Path,
+    configurations: Mapping[str, CodingCapabilityPluginConfig],
+    external_data_plugin_ids: tuple[str, ...],
     *,
     session_id: str,
-    configurations: Mapping[str, CodingCapabilityPluginConfig],
-    state_root: Path,
     clock: Callable[[], int],
     resume_parents: CodingResumePluginParents | None,
     product_policy_revision: str = _PRODUCT_POLICY_REVISION,
-    base_compilation: CodingBaseProductCompilation | None = None,
-    external_data_plugin_ids: tuple[str, ...] = (),
-) -> (
-    CodingCapabilityPluginCompositionPreparation
-    | CodingBuiltinProductCompositionPreparation
-):
+) -> tuple[
+    CodingBaseProductCompilation | None,
+    CodingCapabilityPluginCompositionPreparation,
+    CodingBuiltinProductCompositionPreparation | None,
+]:
     if base_compilation is not None and not isinstance(
         base_compilation, CodingBaseProductCompilation
     ):
@@ -311,7 +298,7 @@ def _prepare_fenced_capabilities(
         )
         capability_preparation.selection_recheck = selected_runtime_recheck(runtime)
         if base_compilation is None:
-            return capability_preparation
+            return None, capability_preparation, None
         assert base is not None
         product = capability_preparation.product
         combined_base = replace(
@@ -329,10 +316,11 @@ def _prepare_fenced_capabilities(
             ),
             selected_external_data_manifests=external_selected,
         )
-        return CodingBuiltinProductCompositionPreparation(
+        builtin = CodingBuiltinProductCompositionPreparation(
             base_compilation=combined_base,
             capability_preparation=capability_preparation,
         )
+        return combined_base, capability_preparation, builtin
 
 
 __all__ = [

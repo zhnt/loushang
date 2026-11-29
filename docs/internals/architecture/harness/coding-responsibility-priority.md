@@ -3582,6 +3582,14 @@ Package 和 Plugin Manager 的 12 个模块直接从 Coding 的惰性包入口�
 
 测试增加 11 行。Linux 定向回归通过 11 项，覆盖冷导入、公开 SDK 签名、生命周期和修复入口。Ruff、定向 mypy 与文档检查通过。原生 Windows 与 macOS 未运行。
 
+### 围栏 Catalog 的 Capability 准备交接
+
+Harness Session 的 Catalog 启动保管在同一次准备中接收编译后的 base、Capability 预备对象和可用于绑定工作区的 builtin 预备对象。Coding 直接接入既有围栏编译器，删除额外的结果分派和闭包状态。Capability 单独准备和 builtin 准备的公开入口继续返回原名义类型，失败清理仍由原 Harness 启动保管负责。
+
+相对 `3642fc498`，Coding 净减 34 行至 60,210 行，Package 仍为 16,316 行。Harness 增加 3 行至 416,476 行，Hosting 14,609 行和其他生产 Python 165,416 行持平。系统净减 31 行至 656,711 行。测试源码持平。
+
+Linux 定向回归通过 15 项，覆盖 fenced base 与 Capability 装配、延迟 LSP、禁用 base 的资源投影、Hosted 构造与清理重试、Resume 准入。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未运行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
