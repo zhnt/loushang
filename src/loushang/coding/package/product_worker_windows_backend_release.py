@@ -9,19 +9,14 @@ the Wheel, approve it independently, and recheck both at receipt and launch.
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 
 from loushang.harness.package_product._windows_worker_backend_release import (
     _WindowsBackendCandidateMethods,
     _WindowsBackendMaterialMethods,
 )
-from loushang.harness.package_product._worker_windows_attempt import is_windows_product
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
-)
-from loushang.harness.resources.packages.product_local_wheel_policy import (
-    has_worker_candidate_binding,
 )
 from loushang.hosting.windows_backend_material import (
     WindowsBackendMaterialExpectationV1,
@@ -51,6 +46,8 @@ class CodingWindowsWorkerBackendCandidateV1(_WindowsBackendCandidateMethods):
 class CodingWindowsWorkerBackendMaterialReviewV1(_WindowsBackendMaterialMethods):
     review: CodingWorkerNativeReleaseReviewV1
     expectation: WindowsBackendMaterialExpectationV1
+
+    _product_id = "coding"
 
 
 def inspect_coding_windows_worker_backend_candidate(
@@ -103,11 +100,6 @@ __all__ = [
 ]
 
 
-def _require_candidate_product(product: WindowsLocalWheelProductSessionOwner) -> None:
-    if not is_windows_product(product, "coding", os.name) or not has_worker_candidate_binding(product.policy):
-        raise ValueError("Windows Worker candidate Product owner is required")
-
-
 CodingWindowsWorkerBackendCandidateV1._wheel_limit = _MAX_WHEEL_BYTES
 CodingWindowsWorkerBackendCandidateV1._member_limit = _MAX_MEMBERS
 CodingWindowsWorkerBackendCandidateV1._total_limit = _MAX_TOTAL_BYTES
@@ -119,7 +111,4 @@ CodingWindowsWorkerBackendMaterialReviewV1._candidate_type = (
 )
 CodingWindowsWorkerBackendMaterialReviewV1._review_type = (
     CodingWorkerNativeReleaseReviewV1
-)
-CodingWindowsWorkerBackendMaterialReviewV1._admit_product = staticmethod(
-    _require_candidate_product
 )

@@ -30,15 +30,14 @@ from .product_worker_native_approval import (
 )
 from .product_worker_policy import CodingWorkerNativeClosureV1
 from .product_worker_windows_backend_release import (
+    _MAX_WHEEL_BYTES,
     CodingWindowsWorkerBackendMaterialReviewV1,
-    _require_candidate_product,
 )
 from .product_worker_windows_native_approval_owner import (
     CodingWindowsWorkerNativeApprovalOwner,
 )
 
 _NAME = "worker-native-backend-release-v1.whl"
-_MAX_WHEEL_BYTES = 64 * 1024 * 1024
 
 
 class CodingWindowsWorkerInstalledBackendError(RuntimeError):
@@ -68,7 +67,7 @@ class CodingWindowsWorkerInstalledBackendReader(
 ):
     """Product-bound native closure port; this grants no launch authority."""
 
-    _require_product = staticmethod(lambda product: _require_product(product))
+    _require_product = staticmethod(CodingWindowsWorkerBackendMaterialReviewV1._require_current_product)
     _read_native_closure = staticmethod(
         lambda product: read_coding_windows_worker_installed_backend_release(
             product
@@ -86,7 +85,6 @@ def install_coding_windows_worker_backend_release(
     review_id: str,
 ) -> CodingWindowsWorkerInstalledBackendV1:
     """Publish an independently approved, exact Wheel once in Product state."""
-    _require_product(product)
     return CodingWindowsWorkerInstalledBackendV1._install(
         product, loushang_wheel=loushang_wheel, review_id=review_id
     )
@@ -96,13 +94,7 @@ def read_coding_windows_worker_installed_backend_release(
     product: WindowsLocalWheelProductSessionOwner,
 ) -> CodingWindowsWorkerInstalledBackendV1:
     """Recheck Product custody, native material, and approval on every read."""
-    _require_product(product)
     return CodingWindowsWorkerInstalledBackendV1._read(product)
-
-
-def _require_product(product: WindowsLocalWheelProductSessionOwner) -> None:
-    _require_candidate_product(product)
-    product.assert_root_gc_authority_current()
 
 
 __all__ = [

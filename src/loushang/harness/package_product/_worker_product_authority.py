@@ -138,6 +138,7 @@ from ._worker_history_access import (
     bind_posix_product_worker_opt_in_journal,
     bind_windows_product_worker_journal,
     is_posix_worker_candidate_product,
+    require_windows_worker_candidate_product,
 )
 
 _STALE_WITNESS: ActivationWitness = ("0" * 64, "0" * 64, "stale", 0, 0)
@@ -2047,10 +2048,9 @@ class _WindowsWorkerProductOptInAuthority(
     _journal: WindowsOptInRecords[D, P]
 
     _journal_type: type[WindowsOptInRecords[D, P]]
-    _admit_product: Callable[[WindowsLocalWheelProductSessionOwner], None]
 
     def __init__(self, product: WindowsLocalWheelProductSessionOwner) -> None:
-        self._admit_product(product)
+        require_windows_worker_candidate_product(product, product_id=self._product_id)
         product.assert_root_gc_authority_current()
         self._product = product
         self._journal = bind_windows_product_worker_journal(

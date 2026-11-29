@@ -240,6 +240,14 @@ def is_windows_product(
     )
 
 
+def require_windows_worker_candidate_product(
+    product: WindowsLocalWheelProductSessionOwner, *, product_id: str
+) -> None:
+    """Require an exact Windows Product with an admitted Worker candidate."""
+    if not is_windows_product(product, product_id, os.name) or not has_worker_candidate_binding(product.policy):
+        raise ValueError("Windows Worker candidate Product owner is required")
+
+
 @dataclass(frozen=True, slots=True)
 class WindowsProductWorkerHistoryAccess:
     _product: WindowsLocalWheelProductSessionOwner

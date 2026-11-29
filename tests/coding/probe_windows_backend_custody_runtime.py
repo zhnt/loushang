@@ -33,6 +33,7 @@ from loushang.coding.package.product_worker_native_approval import (
 from loushang.coding.package.product_worker_native_approval import (
     CodingWorkerNativeReleaseReviewV1 as Review,
 )
+from loushang.harness.package_product import _worker_history_access
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner as Product,
 )
@@ -341,9 +342,13 @@ def observe(data, monkeypatch):
     monkeypatch.setattr(
         Product, "assert_root_gc_authority_current", lambda self: tap("root.assert")
     )
-    for module in (release, installed, approval_owner):
-        if hasattr(module, "os"):
-            monkeypatch.setattr(module, "os", NS(name=data.get("platform", "nt")))
+    platform = NS(name=data.get("platform", "nt"))
+    if hasattr(_worker_history_access, "require_windows_worker_candidate_product"):
+        monkeypatch.setattr(_worker_history_access, "os", platform)
+    else:
+        for module in (release, installed, approval_owner):
+            if hasattr(module, "os"):
+                monkeypatch.setattr(module, "os", platform)
 
     def images():
         tap("image.capture")

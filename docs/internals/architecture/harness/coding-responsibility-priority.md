@@ -3198,6 +3198,14 @@ Linux 上 81 项现有回归通过，覆盖 AppHost 路由、Profile 挂接和�
 
 Linux 上 160 项现有回归通过，覆盖只读历史、Session 恢复、Writer 能力及接管。50 组父提交对照核对两类元数据的缺失、空值、有效值、格式错误和外部 Product 身份，比较了返回值、错误类型及信息。Ruff、定向 mypy 和文档检查通过。原生 Windows 和 macOS 未执行。
 
+### Windows Worker 后端候选与当前 Product 的复核
+
+Windows Worker opt-in、后端审阅、批准 journal、安装、读取和 closure reader 共用 Harness Package Product 的候选校验。安装和读取由既有后端 owner 在事务前复核当前 GC 权威，读取保留原错误映射范围。Coding 保留产品标识、公开记录类型、错误类和 Wheel 预算。Windows receipt 与 POSIX 流程各自使用原生保管。
+
+相对 `c44103b20`，Coding 和 Package 各减少 21 行，分别为 60,852 和 16,502 行。Harness 增加 15 行至 416,190 行，Hosting 为 14,577 行，其他生产 Python 为 165,160 行，系统净减 6 行至 656,779 行。测试探针净增 5 行，用于在共用 owner 处注入平台事实并保留旧探针入口。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上 37 项既有回归通过、1 项平台跳过。当前和父提交的 80 组后端故障轨迹逐项相同。固定历史夹具的 67 组差异在父提交复现，保留原夹具。Ruff、定向 mypy 和文档检查通过。原生 Windows 待验证。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
