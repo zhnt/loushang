@@ -201,26 +201,6 @@ def is_explicit_worker_plugin_id(plugin_id: object) -> bool:
     )
 
 
-def select_resume_worker_candidates(
-    include_candidates: bool,
-    plugin_id: str | None,
-    *,
-    has_application_owner: bool,
-    require_selected_plugin: bool = False,
-    invalid: str,
-) -> bool:
-    """Select the Worker-capable factory only with its application owner."""
-    selected = plugin_id is not None
-    if (
-        type(include_candidates) is not bool
-        or (selected and not is_explicit_worker_plugin_id(plugin_id))
-        or ((include_candidates or selected) and not has_application_owner)
-        or (require_selected_plugin and not selected)
-    ):
-        raise ValueError(invalid)
-    return include_candidates or selected
-
-
 class SourceCatalogIdentity(TypedDict):
     source_root: Path
     store_id: str
@@ -1615,6 +1595,28 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
         self._lock = RLock()
         self._selection_in_progress = False
         self._fenced = False
+
+    @classmethod
+    def require_resume_selection(
+        cls,
+        selection: Self | None,
+        include_candidates: bool,
+        plugin_id: str | None,
+        *,
+        require_selected_plugin: bool = False,
+    ) -> bool:
+        """Require the Product's original application owner for a Worker Resume."""
+        if selection is not None and not isinstance(selection, cls):
+            raise TypeError(f"{cls._application_label} Resume Product application owner is invalid")
+        selected = plugin_id is not None
+        if (
+            type(include_candidates) is not bool
+            or (selected and not is_explicit_worker_plugin_id(plugin_id))
+            or ((include_candidates or selected) and selection is None)
+            or (require_selected_plugin and not selected)
+        ):
+            raise ValueError(f"{cls._application_label} Resume Worker requires its application Product owner")
+        return include_candidates or selected
 
     @abstractmethod
     def _open_workspace_selection(

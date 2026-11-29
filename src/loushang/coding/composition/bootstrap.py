@@ -175,7 +175,6 @@ from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
 from loushang.harness.package_product._application_runtime import (
     is_explicit_worker_plugin_id,
-    select_resume_worker_candidates,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
@@ -1520,16 +1519,11 @@ async def _create_resume_agent_session(
     It must not be used for recovery of an uncertain or historical-only intent.
     """
 
-    if product_owner_selection is not None and not isinstance(
-        product_owner_selection, CodingFencedProductApplicationSelection,
-    ):
-        raise TypeError("Coding Resume Product application owner is invalid")
-    include_worker_candidates = select_resume_worker_candidates(
+    include_worker_candidates = CodingFencedProductApplicationSelection.require_resume_selection(
+        product_owner_selection,
         worker_candidates,
         worker_candidate_plugin_id,
-        has_application_owner=product_owner_selection is not None,
         require_selected_plugin=resume_worker_parent is not None,
-        invalid="Coding Resume Worker requires its application Product owner",
     )
     composition = _canonical_coding_composition_set(composition_set)
     admission = _CodingResumeBootstrapAdmission(
@@ -1853,24 +1847,6 @@ _CODING_AGENT_PRODUCT_CONSTRUCTION = AgentProductConstructionBinding[
 )
 
 
-def _build_with_package_product_selection(
-    selection: CodingFencedProductApplicationSelection,
-    manager: SessionManager,
-    services: BootstrapServices,
-    build: Callable[[PackageProductRuntimeFactoryPort | None], AgentSession],
-    worker_candidates: bool = False,
-) -> AgentSession:
-    with _CodingResumeBootstrapAdmission.guard_ordinary_factory(
-        manager,
-        acquire=lambda: selection.borrow_factory_for_session(
-            manager,
-            settings_manager=services.settings_manager,
-            include_worker=worker_candidates,
-        ),
-    ) as selected_factory:
-        return build(selected_factory)
-
-
 def _create_agent_session_runtime(
     *,
     session_dir: Path,
@@ -1958,11 +1934,14 @@ def _create_agent_session_runtime(
         ),
         fixed_services=fixed_services,
         build_session=lambda session_manager, session_services, start_event: (
-            _build_with_package_product_selection(
-                product_owner_selection,
+            _CodingResumeBootstrapAdmission.construct_ordinary(
                 cast(SessionManager, session_manager),
-                session_services,
-                lambda product_factory: _create_agent_session(
+                acquire_factory=lambda: product_owner_selection.borrow_factory_for_session(
+                    cast(SessionManager, session_manager),
+                    settings_manager=session_services.settings_manager,
+                    include_worker=worker_candidate_plugin_id is not None,
+                ),
+                build=lambda product_factory: _create_agent_session(
                     session_manager=cast(SessionManager, session_manager),
                     model=model,
                     stream_fn=stream_fn,
@@ -1994,7 +1973,6 @@ def _create_agent_session_runtime(
                     resource_catalog_source_policy=resource_catalog_source_policy,
                     invocation_product_profile=resolved_invocation_profile,
                 ),
-                worker_candidates=worker_candidate_plugin_id is not None,
             )
         ),
         session_cwd=lambda manager: cast(SessionManager, manager).get_cwd(),

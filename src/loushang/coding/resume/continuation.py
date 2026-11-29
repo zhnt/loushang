@@ -98,9 +98,6 @@ from loushang.harness.approval.plugin_execution import (
     PluginExecutionJournalError as PluginExecutionJournalError,
 )
 from loushang.harness.capabilities.tools import ToolSelection
-from loushang.harness.package_product._application_runtime import (
-    select_resume_worker_candidates,
-)
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.resume_effects import (
     ResumeEffectParentContextV1,
@@ -227,16 +224,8 @@ async def prepare_coding_resume_continuation(
         raise CodingResumeRecoveryRequired(
             'writer.resume_protocol_unsupported'
         )
-    if product_owner_selection is not None and not isinstance(
-        product_owner_selection,
-        CodingFencedProductApplicationSelection,
-    ):
-        raise TypeError('Coding Resume Product application owner is invalid')
-    select_resume_worker_candidates(
-        worker_candidates,
-        worker_candidate_plugin_id,
-        has_application_owner=product_owner_selection is not None,
-        invalid='Coding Resume Worker requires its application Product owner',
+    CodingFencedProductApplicationSelection.require_resume_selection(
+        product_owner_selection, worker_candidates, worker_candidate_plugin_id,
     )
     resume_plugin_parents: CodingResumePluginParents | None = None
     resume_worker_parent: ResumeEffectParentContextV1 | None = None

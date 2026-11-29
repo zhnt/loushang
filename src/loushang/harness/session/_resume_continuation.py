@@ -587,6 +587,18 @@ class ResumeBootstrapAdmission(Generic[_ResumeCompositionT, IntentT]):
 
         return guard_unbound_factory(factory, admit=admit, acquire=acquire)
 
+    @classmethod
+    def construct_ordinary(
+        cls,
+        manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
+        *,
+        acquire_factory: Callable[[], PackageProductRuntimeFactoryPort | None],
+        build: Callable[[PackageProductRuntimeFactoryPort | None], _SessionT],
+    ) -> _SessionT:
+        """Keep Writer admission and borrowed factory cleanup around construction."""
+        with cls.guard_ordinary_factory(manager, acquire=acquire_factory) as factory:
+            return build(factory)
+
     def require(
         self, manager: _ResumeBootstrapWriter[_ResumeCompositionT, IntentT],
         composition: _ResumeCompositionT,

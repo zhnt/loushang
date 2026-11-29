@@ -3234,6 +3234,16 @@ Linux 上 Hosted 会话、标题、模型、Writer 保管与 AppHost 边界共 8
 
 同口径统计全部 461 个 Coding Python 文件，函数体语句物理跨度为 23,436 行，函数体外导入为 10,377 行。即使所有函数体都能退出，距 20,000 行仍差 17,384 行。需要同时核对模块级绑定、类型和导入的实际消费者。Composition 的 `bootstrap.py` 仍有 2,126 行，其中函数体跨度 1,398 行，下一轮优先核对普通创建与 Resume 的 Package factory 交接、构造后发布及失败回收。
 
+### 普通 Runtime 的 factory 交接与 Resume 的选择校验
+
+普通 Runtime 通过既有 Harness Session 准入 owner 保管应用借出的 factory。先检查 Writer 的未结 Resume，再借用 factory 并构造 Session。未交接的 factory 在同一范围内回收。Resume 的两个阶段继续分别校验，从打开 Writer 前到构造候选都由既有 Harness Package Product 判断原应用 owner 和所选 Worker。Coding 提供具体产品类型、配置、factory 来源及构造器。
+
+相对 `c04f1ff25`，Coding 净减 33 行至 60,787 行，其中 Composition 净减 22 行至 7,011 行，Resume 净减 11 行至 2,543 行。Package 为 16,495 行。Harness 增加 14 行至 416,202 行，Hosting 14,577 行，其他生产 Python 165,173 行，系统净减 19 行至 656,739 行。测试源码净减 2 行，原有 Writer 拒绝断言沿用。职责复核采用本地架构方法 `0f9bd3f`。
+
+320 组父提交对照覆盖无 owner、无效 owner、正确及派生 owner、Worker 开关与插件名，返回值、异常类型及消息完全一致。普通 factory 另有 7 组父提交轨迹，覆盖拒绝、借用、构造、回收错误与中断，调用顺序和失败附注一致。Ruff、定向 mypy 和文档检查通过。
+
+Linux 上普通启动、Resume Writer、候选构造与发布回归 211 项通过。最终源码对 Application owner、Worker 选择及 Plugin parent 复验 31 项通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
