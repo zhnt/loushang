@@ -3284,6 +3284,30 @@ Harness 的现有 Workspace Plugin 绑定根据已准备的 Provider authority �
 
 Linux 定向启动回归 15 项通过，Resume 与架构回归 25 项通过。48 组父提交对照覆盖模式选择、发布顺序和异常。Ruff、定向 mypy 和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### Worker 历史与恢复剩余职责
+
+以 `3738834b4` 为准，Package 的 188 个 Python 文件为 16,460 行，包含 319 个顶层类。按 AST 对函数体语句的物理行跨度去重，排除首个文档字符串、单独的 `pass` 和 `...`，函数体覆盖 2,508 行。Worker 的 106 个文件为 7,455 行，函数体覆盖 819 行，包含 185 个顶层类。该计数包含产品规则和共享调用，用于区分实现与兼容面的规模。
+
+| 调用入口 | 当前执行 owner | Coding 的剩余职责 |
+| --- | --- | --- |
+| Linux CLI 已注册尝试恢复及 C5 结算 | Harness Package Product 的 `_linux_worker_recovery`，重开证据、逐步修复 lease 和载荷并结算 | 原 RecoveryBindings、错误类型、记录和入口 |
+| Windows CLI 崩溃恢复 | `WindowsProductWorkerCrashRecovery.recover`，重审每阶段证据后依次结算 Supervisor、native、lease、载荷和 C5 | 选择 Product、运行平台及记录类型 |
+| Windows 持久历史与切换预检 | `WindowsProductWorkerHistoryCommands` 与 `read_windows_product_worker_persisted_bases`，复核固定文件、围栏和重读结果 | 六类 Base、checkpoint 与 marker 的原名义类型和编解码绑定 |
+
+剩余 Package 行数比目标高 14,460 行。即使删掉所统计的全部 2,508 行函数体，Package 仍有 13,952 行。要逼近 2,000 行，后续按完整公开面核查，结合生产消费者、历史模块路径和记录兼容验证，再判断能否退出一整组类型、导入及接线。Windows 的恢复与切换未获原生验证，本批仅核对当前源码的调用边界。
+
+对这 106 个 Worker 文件核对静态导入后，组外生产源码直接使用其中 34 个，涉及 9 个调用文件。测试直接引用 105 个。其余模块仍可能经组内调用、历史别名和动态查找触达。下一批先从这 34 个入口沿恢复、回执和启动链追到各自的真实 owner，核查哪些组内路径可以随整条链一起退出。
+
+Linux Worker 状态查询删去只供测试使用的 CLI 私有别名。三个状态复核用例直接调用 CLI 当前使用的 Harness operator。Coding 和 CLI 各减 1 行，分别为 60,689 和 4,443 行，Package 为 16,460 行。Harness 为 416,267 行，Hosting 为 14,577 行，其他生产 Python 为 165,173 行，系统净减 1 行至 656,706 行。测试源码行数持平。四项状态查询回归通过，包括未围栏工作区的只读拒绝。
+
+### Linux Worker 的普通 Session 与显式查询共用 Supervisor 退出判断
+
+普通 Session 和显式查询的持有方统一调用现有 Worker Supervisor，健康时走原协议关闭，启动未完成时按原错误码围栏，终态直接返回。各调用方仍按原有顺序交接 Session、Hosting、载荷和 C5 的清理。显式查询复用原 POSIX 启动端口的共同声明，保留从当前产品重读 native material 的检查。Coding 启动直接使用传入的工具注册表。
+
+相对 `3738834b4`，合计 Coding 减少 2 行至 60,688 行，其中 CLI 和 Composition 各减 1 行。Package 为 16,460 行。Harness 减少 10 行至 416,257 行，Hosting 为 14,577 行，其他生产 Python 为 165,173 行，系统净减 12 行至 656,695 行。测试源码行数持平。
+
+Linux 上 Supervisor、Provider 交接和显式查询及清理回归 28 项通过，Coding 启动回归 16 项通过，Worker 与 Hosting 边界检查 10 项通过。16 组父提交对照逐项比较两条旧路径的所有 Supervisor 状态、调用选择、围栏错误码及异常传播。Ruff、定向 mypy 与文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

@@ -96,7 +96,6 @@ _observe_candidate_status = partial(
         layout, worker_candidates=True,
     ),
 )
-_read_candidate_status_document = _CANDIDATE_OPERATOR.read_candidate_status
 
 
 def _release(

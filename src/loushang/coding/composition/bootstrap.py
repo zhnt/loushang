@@ -1167,7 +1167,6 @@ def _create_agent_session(
                 resume_parent_context=_resume_worker_parent,
             )
         worker_turn_tool = None
-        worker_tool_registry = registry
         if worker_ordinary_binding is not None and worker_query_turn_tool:
             from loushang.coding.package.product_worker_turn_tool import (
                 CODING_WORKER_QUERY_TOOL_NAME,
@@ -1196,7 +1195,7 @@ def _create_agent_session(
                 resolved_initial_active_tool_names = initial_tool_names(
                     coding_default_active_tool_names(base.host_environment),
                     base_tool_names,
-                    worker_tool_registry,
+                    registry,
                 )
             return AgentSession(
                 agent=agent,
@@ -1207,7 +1206,7 @@ def _create_agent_session(
                 resource_loader=services.resource_loader,
                 resource_bundle=bundle,
                 extension_runner=extension_runner,
-                tool_registry=worker_tool_registry,
+                tool_registry=registry,
                 allowed_tool_names=[]
                 if session_no_tools_mode == "all"
                 else allowed_tool_names,

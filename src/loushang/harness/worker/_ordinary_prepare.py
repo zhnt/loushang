@@ -372,12 +372,9 @@ async def _prepare_posix_native_worker(
 
         async def settle_supervisor() -> None:
             try:
-                if supervisor.status.state == "healthy":
-                    await supervisor.shutdown()
-                elif supervisor.status.state not in {"stopped", "failed", "fenced"}:
-                    await supervisor.fence(
-                        code=failure_code_prefix + "_graph_prepare_failed"
-                    )
+                await supervisor._stop_after_product_use(
+                    failure_code=failure_code_prefix + "_graph_prepare_failed"
+                )
             finally:
                 try:
                     await host.close()

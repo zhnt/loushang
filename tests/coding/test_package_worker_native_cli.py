@@ -19,7 +19,7 @@ import loushang.coding.package.product_worker_operator_query as operator_query
 import loushang.coding.package.product_worker_payload as worker_payload_module
 from loushang.ai.types import UserMessage
 from loushang.coding.cli.package_worker_native import (
-    _read_candidate_status_document,
+    _CANDIDATE_OPERATOR,
 )
 from loushang.coding.cli.package_worker_native import (
     main as worker_native_main,
@@ -141,7 +141,7 @@ def test_worker_candidate_status_marks_changed_desired_revision_stale() -> None:
                 native_platform="linux-x86_64",
             )
 
-    observed = _read_candidate_status_document(_ReadOwner(), "reviewworker")
+    observed = _CANDIDATE_OPERATOR.read_candidate_status(_ReadOwner(), "reviewworker")
     assert observed["snapshotStatus"] == "stale_evidence"
     assert observed["candidateSelection"] == {"stage": "stale_evidence"}
     assert observed["candidateOptInAlignment"] == "stale_evidence"
@@ -174,7 +174,7 @@ def test_worker_candidate_status_marks_changed_opt_in_decision_stale() -> None:
                 native_platform="linux-x86_64",
             )
 
-    observed = _read_candidate_status_document(_ReadOwner(), "reviewworker")
+    observed = _CANDIDATE_OPERATOR.read_candidate_status(_ReadOwner(), "reviewworker")
     assert observed["snapshotStatus"] == "stale_evidence"
     assert observed["candidateSelection"] == {"stage": "stale_evidence"}
     assert observed["candidateOptInAlignment"] == "stale_evidence"
@@ -218,7 +218,7 @@ def test_worker_candidate_status_marks_old_opt_in_identity_mismatch() -> None:
                 native_platform="linux-x86_64",
             )
 
-    observed = _read_candidate_status_document(_ReadOwner(), "reviewworker")
+    observed = _CANDIDATE_OPERATOR.read_candidate_status(_ReadOwner(), "reviewworker")
     assert observed["candidateSelection"]["stage"] == "observed_in_read"
     assert observed["candidateOptInAlignment"] == "identity_mismatch"
     assert observed["productUse"] == "not_checked"

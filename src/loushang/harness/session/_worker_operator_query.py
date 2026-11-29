@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Awaitable, Callable
-from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
@@ -29,6 +28,7 @@ from loushang.harness.worker._ordinary_prepare import (
     _admitted_worker_coordinator,
     _begin_posix_worker_effect,
     _Gate,
+    _PosixSource,
     _publish_native_worker_activation,
 )
 from loushang.harness.worker.contracts import (
@@ -63,27 +63,14 @@ _TranscriptT = TypeVar("_TranscriptT", bound=ProductTranscriptSession[Any, Any])
 
 
 class _OperatorLaunchSource(
-    _ActivationInputs, _IssuingWorkerReceiptOwner, Protocol[_PayloadT, _NativeT]
+    _ActivationInputs,
+    _IssuingWorkerReceiptOwner,
+    _PosixSource[_PayloadT],
+    Protocol[_PayloadT, _NativeT],
 ):
-    def _materialize_worker_payload(
-        self, receipt: ProductWorkerActivationReceiptV1, attempt_id: str
-    ) -> AbstractContextManager[_PayloadT]: ...
-    def _bind_worker_launch_request(
-        self,
-        receipt: ProductWorkerActivationReceiptV1,
-        payload: _PayloadT,
-        *,
-        supervisor_epoch: int,
-    ) -> ManagedWorkerLaunchRequestV1: ...
     def current_native_launch_material(
         self, receipt: ProductWorkerActivationReceiptV1
     ) -> _NativeT: ...
-    def _worker_start_gate(
-        self,
-        receipt: ProductWorkerActivationReceiptV1,
-        request: ManagedWorkerLaunchRequestV1,
-        attempt_id: str,
-    ) -> _Gate: ...
     def _worker_profile_from_material(
         self,
         receipt: ProductWorkerActivationReceiptV1,
@@ -265,10 +252,9 @@ async def _query_selected_worker_once(
                             if session is not None:
                                 await session.dispose()
                         finally:
-                            if supervisor.status.state == "healthy":
-                                await supervisor.shutdown()
-                            elif supervisor.status.state not in {"stopped", "failed", "fenced"}:
-                                await supervisor.fence(code=error_prefix + "_failed")
+                            await supervisor._stop_after_product_use(
+                                failure_code=error_prefix + "_failed"
+                            )
                 finally:
                     gate.close()
                     try:
