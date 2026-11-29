@@ -69,8 +69,8 @@ from loushang.harness.session.product_composition_assembly import (
     assemble_agent_data_composition,
     bind_agent_host_session_inputs,
     prepare_product_selected_contribution_candidate,
-    project_selected_product_data_candidates,
     require_session_workspace_provider,
+    selected_data_declarations,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
 
@@ -230,21 +230,16 @@ def compile_coding_base_product_selection(
         include_skill_contribution=include_skill_contribution,
         include_command_contribution=include_command_contribution,
     )
-    candidates = project_selected_product_data_candidates(
+    product_composition, owner_bindings = assemble_agent_data_composition(
         plan,
-        (
-            (selected, reservation, declaration)
-            for reservation, declaration in selected.verified_data_only_declarations()
-        ),
+        selected_data_declarations(selected),
         prepare=_candidate,
+        bind_owners=lambda candidates: _owner_bindings({item.owner_id for item in candidates}),
+        evaluated_at=evaluated_at,
         incomplete=lambda: CodingBasePluginAssemblyError(
             "Selected Coding base Product declarations are incomplete",
             code="coding_base_product_selection_mismatch",
         ),
-    )
-    owner_bindings = _owner_bindings({item.owner_id for item in candidates})
-    product_composition = assemble_agent_data_composition(
-        plan, candidates, owner_bindings, evaluated_at=evaluated_at
     )
     return CodingBaseProductCompilation(
         plan=plan,

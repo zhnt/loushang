@@ -371,25 +371,6 @@ def bind_agent_host_session_inputs(
     )
 
 
-def assemble_agent_data_composition(
-    plan: PluginSelectionPlanV2,
-    candidates: tuple[OwnerContributionCandidateEnvelope, ...],
-    owner_bindings: tuple[ProductContributionOwnerBinding, ...],
-    *,
-    evaluated_at: int,
-) -> ProductCompositionCompilation:
-    """Compile selected data contributions against the standard Agent host."""
-    return _assemble_product_contribution_candidates(
-        plan=plan,
-        candidates=candidates,
-        owner_bindings=owner_bindings,
-        mandatory_roots=_AGENT_HOST_REQUIRED_ROOTS,
-        definitions=_AGENT_HOST_DEFINITIONS,
-        select_optional_requirements=lambda _: (),
-        evaluated_at=evaluated_at,
-    )
-
-
 _WorkerBindingT = TypeVar("_WorkerBindingT")
 
 
@@ -2917,14 +2898,28 @@ SelectedProductDataCandidatePreparer = Callable[
 ]
 
 
-def project_selected_product_data_candidates(
+def selected_data_declarations(
+    manifest: PackageProductSelectedPluginManifestV1,
+) -> Iterable[SelectedProductDataDeclaration]:
+    return (
+        (manifest, reservation, declaration)
+        for reservation, declaration in manifest.verified_data_only_declarations()
+    )
+
+
+def assemble_agent_data_composition(
     plan: PluginSelectionPlanV2,
     declarations: Iterable[SelectedProductDataDeclaration],
     *,
     prepare: SelectedProductDataCandidatePreparer,
+    bind_owners: Callable[
+        [tuple[OwnerContributionCandidateEnvelope, ...]],
+        tuple[ProductContributionOwnerBinding, ...],
+    ],
+    evaluated_at: int,
     incomplete: Callable[[], Exception] | None = None,
-) -> tuple[OwnerContributionCandidateEnvelope, ...]:
-    """Project precisely the plan's admitted declarations in capture order."""
+) -> tuple[ProductCompositionCompilation, tuple[ProductContributionOwnerBinding, ...]]:
+    """Compile exact Store declarations and their owners against the Agent host."""
     selected_refs = set(plan.selected_contributions)
     candidates = tuple(
         prepare(item, plan, reservation, declaration)
@@ -2937,7 +2932,17 @@ def project_selected_product_data_candidates(
         for item in candidates
     } != selected_refs:
         raise incomplete()
-    return candidates
+    owners = bind_owners(candidates)
+    compilation = _assemble_product_contribution_candidates(
+        plan=plan,
+        candidates=candidates,
+        owner_bindings=owners,
+        mandatory_roots=_AGENT_HOST_REQUIRED_ROOTS,
+        definitions=_AGENT_HOST_DEFINITIONS,
+        select_optional_requirements=lambda _: (),
+        evaluated_at=evaluated_at,
+    )
+    return compilation, owners
 
 
 @dataclass(frozen=True, slots=True)
@@ -3052,33 +3057,30 @@ class ProductDataResourcePolicy:
         )
         inputs: Iterable[SelectedProductDataDeclaration] = declarations
         if base is not None:
-            manifest = base.manifest
-            inputs = chain(
-                (
-                    (manifest, reservation, declaration)
-                    for reservation, declaration in manifest.verified_data_only_declarations()
-                ),
-                declarations,
+            inputs = chain(selected_data_declarations(base.manifest), declarations)
+
+        def bind_owners(
+            candidates: tuple[OwnerContributionCandidateEnvelope, ...],
+        ) -> tuple[ProductContributionOwnerBinding, ...]:
+            trust_by_owner = {
+                reservation.owner: self.trust_classes for _, reservation, _ in declarations
+            }
+            if base is not None:
+                base_plugin_id = base.plan.selected_plugin_ids[0]
+                for owner in {
+                    candidate.owner_id
+                    for candidate in candidates
+                    if candidate.plugin_id == base_plugin_id
+                } & trust_by_owner.keys():
+                    trust_by_owner[owner] = (*base.trust_classes, *self.trust_classes)
+            owners = self.bind_owners(
+                base.owner_bindings if base is not None else (), trust_by_owner
             )
-        candidates = project_selected_product_data_candidates(plan, inputs, prepare=self.prepare_candidate)
-        trust_by_owner = {
-            reservation.owner: self.trust_classes for _, reservation, _ in declarations
-        }
-        if base is not None:
-            base_plugin_id = base.plan.selected_plugin_ids[0]
-            for owner in {
-                candidate.owner_id
-                for candidate in candidates
-                if candidate.plugin_id == base_plugin_id
-            } & trust_by_owner.keys():
-                trust_by_owner[owner] = (*base.trust_classes, *self.trust_classes)
-        owners = self.bind_owners(
-            base.owner_bindings if base is not None else (), trust_by_owner
-        )
-        if base is not None:
-            owners = tuple(sorted(owners, key=lambda binding: binding.owner_key))
-        compilation = assemble_agent_data_composition(
-            plan, candidates, owners, evaluated_at=evaluated_at
+            return tuple(sorted(owners, key=lambda binding: binding.owner_key)) if base is not None else owners
+
+        compilation, owners = assemble_agent_data_composition(
+            plan, inputs, prepare=self.prepare_candidate, bind_owners=bind_owners,
+            evaluated_at=evaluated_at,
         )
         return plan, compilation, owners
 

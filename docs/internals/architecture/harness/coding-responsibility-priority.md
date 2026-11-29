@@ -4028,6 +4028,16 @@ Harness Package Product 的备份保留投影共用一个产品协议绑定，�
 
 Linux 上 33 项备份、CLI、到期状态和历史归档兼容回归通过。Ruff、定向 mypy、包依赖及文档检查通过。原生 Windows、macOS 与宿主运行时专项未执行。
 
+### 已围栏 Base 与外部资源的声明编译
+
+Harness Session 的 Product Composition 在同一个编译入口读取已选数据声明、投影候选、绑定所有者并编译到标准 Agent Host。真实 Base-only、独立外部资源及 Base 扩展均使用此入口。Base 仍核对声明是否覆盖整个已选计划，外部路线保留自身的信任合并和所有者排序。Coding 保留具体 Base 选项、Product 错误、名义结果类型和编译后的资源记录。
+
+相对 `6c5bde93e`，Coding 减少 5 行至 59,141，均在 Composition，该组件为 6,857 行。Package 为 16,268 行。Harness 增加 2 行至 417,129，Hosting 14,609 行，其他生产 Python 165,960 行，系统生产 Python 净减 3 行至 656,839。测试源码持平。距 Coding 的 20,000 行目标还差 39,141 行。
+
+12 组父提交对照覆盖主要成功路径、遗漏或重复声明、未选声明、各阶段异常与最终结果顺序。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上真实 Base 启动、围栏 Product 外部数据、Base 禁用后的外部资源以及历史声明投影回归共 41 项通过。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows、macOS 与宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
