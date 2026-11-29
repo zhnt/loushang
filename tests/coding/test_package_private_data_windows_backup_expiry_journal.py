@@ -168,15 +168,14 @@ def test_windows_expiry_recaptures_archive_from_admitted_parent(
         return observed
 
     monkeypatch.setattr(cls, "_require_current_plan", check_plan)
-    monkeypatch.setattr(journal, "backup_parent", lambda *_: tmp_path)
     monkeypatch.setattr(cls, "_archive_io", SimpleNamespace(
         read_manifest=read_manifest, capture_archive=capture
     ))
     if changed:
         with pytest.raises(ValueError, match="Windows Coding Arch backup archive changed"):
-            txn._require_pre_effect_archive(plan, 19, acl)
+            txn._require_pre_effect_archive(plan, tmp_path, 19, acl)
     else:
-        assert txn._require_pre_effect_archive(plan, 19, acl) is archive
+        assert txn._require_pre_effect_archive(plan, tmp_path, 19, acl) is archive
     assert calls == ["plan", "manifest", "capture"]
 
 
@@ -185,14 +184,9 @@ def test_windows_expiry_confirm_and_start_are_replayable_under_product_gate(
 ) -> None:
     plan, confirmation, archive = _candidate()
     saved: dict[str, bytes] = {}
-    monkeypatch.setattr(
-        journal.CodingWindowsArchBackupExpiryTransaction,
-        "_require_preview_binding",
-        lambda self: None,
-    )
-    monkeypatch.setattr(
-        journal, "backup_parent", lambda *_: tmp_path
-    )
+    monkeypatch.setattr(journal, "_bind_arch_private_data_product", lambda *_: None)
+    layout = SimpleNamespace()
+    product = SimpleNamespace(state_root=tmp_path)
     manifest = SimpleNamespace(
         receipt_id=plan.backup_receipt_id, source_target_id=plan.source_target_id
     )
@@ -228,6 +222,8 @@ def test_windows_expiry_confirm_and_start_are_replayable_under_product_gate(
         return SimpleNamespace(confirmation_id=confirmation_id)
 
     restore = SimpleNamespace(
+        layout=layout,
+        product=SimpleNamespace(state_root=tmp_path),
         state_fd=5,
         _require_active=lambda: None,
         _label="Windows Coding Arch",
@@ -266,10 +262,14 @@ def test_windows_expiry_confirm_and_start_are_replayable_under_product_gate(
         lambda self, path, raw, **kwargs: publish(path, raw, **kwargs),
     )
     transaction = journal.CodingWindowsArchBackupExpiryTransaction(
-        SimpleNamespace(),  # type: ignore[arg-type]
-        SimpleNamespace(state_root=tmp_path),  # type: ignore[arg-type]
+        layout,  # type: ignore[arg-type]
+        product,  # type: ignore[arg-type]
         restore,  # type: ignore[arg-type]
     )
+    with pytest.raises(ValueError, match="backup expiry restore owner changed"):
+        transaction.confirm(plan, actor_id="operator:test", policy_revision="test:1")
+    assert not saved
+    restore.product = product
     assert (
         transaction.confirm(plan, actor_id="operator:test", policy_revision="test:1")
         == confirmation

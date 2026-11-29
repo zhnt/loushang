@@ -100,7 +100,7 @@ class WindowsPrivateExpiryEvidence(Generic[_PlanT, _ArchiveT, _SourceT, R]):
     ) -> _PlanT:
         """Join the retained archive, latest deletion, and confirmed restore."""
         # Validate this Installation before reading the borrowed restore scope.
-        self._backup_parent(key)
+        parent = restore._backup_parent(key)
         if (
             not _valid_digest(backup_id)
             or not isinstance(confirmation_id, str)
@@ -115,7 +115,7 @@ class WindowsPrivateExpiryEvidence(Generic[_PlanT, _ArchiveT, _SourceT, R]):
             desired, key, error=f"{label} backup expiry requires removal"
         )
         receipt, source = self._archive_io.read_expiry_manifest(
-            restore._backup_parent(key), backup_id, key, label=label
+            parent, backup_id, key, label=label
         )
         events = restore._deletion_history()
         require_finished_windows_deletion(events, label=label)
@@ -135,7 +135,7 @@ class WindowsPrivateExpiryEvidence(Generic[_PlanT, _ArchiveT, _SourceT, R]):
         )
         confirmation = restore.verify_confirmation(plan, confirmation_id)
         completion, restored = restore._completed_restore(plan)
-        archive = self._capture_archive(key, backup_id, source, receipt)
+        archive = self._capture_archive(parent, key, backup_id, source, receipt)
         if archive.root_identity is None:
             raise ValueError(f"{label} backup archive disappeared")
         if restore.verify_confirmation(plan, confirmation_id) != confirmation:
@@ -153,14 +153,11 @@ class WindowsPrivateExpiryEvidence(Generic[_PlanT, _ArchiveT, _SourceT, R]):
             desired_inventory_revision=desired.inventory_revision,
         )
 
-    def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
-        raise NotImplementedError
-
     def _capture_archive(
-        self, key: PluginInstallationKeyV1, backup_id: str, source: _SourceT, receipt: R
+        self, parent: Path, key: PluginInstallationKeyV1, backup_id: str, source: _SourceT, receipt: R
     ) -> _ArchiveT:
         return self._archive_io.capture_archive(
-            self._backup_parent(key), backup_id, key, source, receipt,
+            parent, backup_id, key, source, receipt,
             snapshot_type=self._archive_type,
         )
 
@@ -238,12 +235,12 @@ class WindowsPrivateExpiryTransaction(
         raise NotImplementedError
 
     def _require_pre_effect_archive(
-        self, plan: _PlanT, parent_fd: int, acl: WindowsPrivateDirectoryAcl
+        self, plan: _PlanT, parent_path: Path, parent_fd: int, acl: WindowsPrivateDirectoryAcl
     ) -> _ArchiveT:
         self._require_current_plan(plan)
         receipt, source = self._archive_io.read_manifest(parent_fd, plan.backup_id, acl)
         archive = self._capture_archive(
-            plan.installation_key, plan.backup_id, source, receipt
+            parent_path, plan.installation_key, plan.backup_id, source, receipt
         )
         if archive.target_id != plan.archive_target_id:
             raise ValueError(f"{self._label} backup archive changed")
@@ -259,7 +256,7 @@ class WindowsPrivateExpiryTransaction(
         ):
             raise ValueError(f"{self._label} backup expiry is not confirmed")
         current = events[-1]
-        parent_path = self._backup_parent(plan.installation_key)
+        parent_path = self.restore._backup_parent(plan.installation_key)
         parent_identity = inspect_windows_product_private_directory_identity(
             parent_path
         )
@@ -289,7 +286,7 @@ class WindowsPrivateExpiryTransaction(
                 if current.phase == "confirmed" or (
                     current.phase == "started" and plan.backup_id in names
                 ):
-                    archive = self._require_pre_effect_archive(plan, parent_fd, acl)
+                    archive = self._require_pre_effect_archive(plan, parent_path, parent_fd, acl)
                     if current.phase == "confirmed":
                         current = self.begin(plan, confirmation, archive)
                     elif current.archive != archive:
@@ -297,7 +294,7 @@ class WindowsPrivateExpiryTransaction(
                 self._require_recovery_authority(plan)
                 if current.phase == "started":
                     current = self._rename_or_recover(
-                        current, parent_fd, tombstone, acl
+                        current, parent_path, parent_fd, tombstone, acl
                     )
                 if current.phase != "renamed" or current.archive is None:
                     raise ValueError(f"{self._label} expiry checkpoint changed")
@@ -331,6 +328,7 @@ class WindowsPrivateExpiryTransaction(
     def _rename_or_recover(
         self,
         started: _EventT,
+        parent_path: Path,
         parent_fd: int,
         tombstone: str,
         acl: WindowsPrivateDirectoryAcl,
@@ -363,7 +361,7 @@ class WindowsPrivateExpiryTransaction(
             raise ValueError(f"{self._label} backup archive disappeared")
         self._archive_io.require_expiry_tombstone_subset(
             parent_fd,
-            self._backup_parent(started.plan.installation_key) / tombstone,
+            parent_path / tombstone,
             tombstone,
             archive,
             acl,

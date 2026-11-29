@@ -23,7 +23,6 @@ from loushang.harness.plugin_management._private_data_expiry_windows import (
     WindowsPrivateExpiryEvidence,
     WindowsPrivateExpiryTransaction,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
 )
@@ -40,7 +39,6 @@ from .private_data_backup_expiry_records import (
 )
 from .private_data_backup_records import (
     CodingArchPrivateDataBackupReceiptV1,
-    backup_parent,
 )
 from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_windows_archive_snapshot import (
@@ -115,9 +113,6 @@ class _CodingWindowsExpiryEvidence(
     _plan_type = CodingArchPrivateDataBackupExpiryPlanV1
     _archive_type = CodingWindowsArchBackupArchiveSnapshotV1
 
-    def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
-        return backup_parent(self.layout, key)
-
 
 @dataclass(frozen=True, slots=True)
 class CodingWindowsArchBackupExpiryTransaction(
@@ -160,6 +155,8 @@ class CodingWindowsArchBackupExpiryTransaction(
 
     def _require_preview_binding(self) -> None:
         _bind_arch_private_data_product(self.layout, self.product)
+        if self.restore.layout != self.layout or self.restore.product is not self.product:
+            raise ValueError(f"{self._label} backup expiry restore owner changed")
 
 __all__ = [
     "CodingWindowsArchBackupExpiryEventV1",
