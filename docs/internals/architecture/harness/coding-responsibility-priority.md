@@ -4264,6 +4264,30 @@ HarnessWork 的既有 Session Goal owner 统一识别普通、验证与审阅命
 
 Linux 仓库 SDK、Hosted 与预算非 live 广回归通过 126 项。父提交对照的 18 组准入、重放、拒绝与暂存清理轨迹一致。最终源码的审阅重放、独立验证与预算拒绝定向回归通过 4 项。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows 和 macOS 未执行。
 
+### 产品工厂与 Resume 的剩余量复核
+
+以 `573a4daaa` 为基线。普通 SDK 和 Hosted 都通过 `ResumeBootstrapAdmission.guard_ordinary_factory` 先核验 Writer，再保管未绑定工厂。应用内借用与单会话转移已经由 Harness Package Product 的 `FencedProductApplicationSelection` 完成。Resume 仍需在产品选择前后检查原批准主体，并在候选构造后复核，随后才能交接。Coding 在这条链上保留候选范围、平台与持久性选择、配置和稳定入口。复核采用本地架构方法 `0f9bd3f`。
+
+Embedded 和 Hosted 共用 Harness Session 的后台计划槽和 Resource 的前台观测。Embedded 前台计算结束后仍由 Root 保留计划槽。Hosted 在前台计算完成后重新读取当前分离历史，复核匹配后关闭自己的计划槽。试改把两种策略塞进同一入口，Coding 少 4 行、系统增 18 行，并增加了延迟选择用的回调，已撤回。Hosted 关闭路径仅删除始终为空的私有交互表。
+
+| 范围 | Python 文件 | 物理行 | 函数体跨度 | 其余物理行 |
+| --- | ---: | ---: | ---: | ---: |
+| 全部 Coding | 461 | 58,536 | 21,668 | 36,868 |
+| Package | 188 | 16,254 | 2,415 | 13,839 |
+| 其中 `product_worker_*.py` | 106 | 7,373 | 801 | 6,572 |
+| Hosted | 48 | 7,054 | 3,048 | 4,006 |
+| Composition | 20 | 6,843 | 3,277 | 3,566 |
+| Adapters | 25 | 5,122 | 3,196 | 1,926 |
+| Plugin Manager | 16 | 2,054 | 570 | 1,484 |
+
+表以 Git 跟踪文件为准。函数体跨度以 AST 中函数和方法语句覆盖的物理行取并集，排除首段文档字符串，包含跨行语句内部空行。它用于辨认待核查的实现和边界，尚无据推导保留量下界。按基线算术，即使 Package、Hosted 和 Composition 三组全数退出，Coding 仍有 28,385 行。Package 自身比 2,000 行目标多 14,254 行，比整个组件的函数体跨度还多 11,839 行。
+
+大批次需要沿一条真实消费链同时核对执行入口、记录族和依赖边。Package 的 Worker 分组含 185 个顶层类，其中 169 个已有基类，另有 1,919 行模块级导入和 432 行显式导出声明。Linux 已注册孤儿恢复和 Windows 历史语义读取可分别从 Harness Package Product 的 `_linux_worker_recovery` 和 `_windows_worker_history` 向调用方追溯。已冻结的记录、方法 owner 及导入路径见 `worker_registered_recovery_values_v1.json`、`worker_history_composite_values_v1.json` 和 `worker_c07_inherited_method_owners_v1.json`。Windows 的检查点与六类历史基线入口共 8 个文件、432 行，主体已由共享历史 owner 执行，GC 也接入原共享清单；Linux 的已注册载荷修复、C5 结算和清理证据共用 `RecoveryBindings`。下一批应从这些真实消费者追踪哪些内部转换可以成组退出，并按冻结记录核对仍需保留的名义类型。剩余减量需要同时从 Catalog 启动、Hosted 与 CLI 的执行入口着手。
+
+本批 Coding 和系统生产 Python 各减 2 行，分别为 58,534 与 657,061。Harness 为 417,519，Hosting 为 14,609，其他生产 Python 为 166,399。测试源码持平。距 Coding 目标还差 38,534 行。
+
+Linux 受管非 live 回归通过 71 项，覆盖 Hosted 模型恢复与首次输入、Embedded 的后台计划与前台复核、Writer 和工厂准入，以及失败释放。Ruff、定向 mypy、包级依赖事实和文档检查通过。原生 Windows、macOS 与宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

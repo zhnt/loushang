@@ -158,7 +158,6 @@ class CodingDeferredHostedSessionV1(
             invalid_activation=CodingHostedCatalogError,
         )
         self._planning: ResumePlanningSlot | None = None
-        self._interactions: dict[str, str] = {}
         self._latest_input_query: CodingResumeInputLookupQueryV1 | None = None
 
     @property
@@ -435,7 +434,6 @@ class CodingDeferredHostedSessionV1(
     async def _finish_close(self) -> None:
         if self._planning is not None:
             await self._planning.close()
-        self._interactions.clear()
 
 
 @dataclass(frozen=True, slots=True)
