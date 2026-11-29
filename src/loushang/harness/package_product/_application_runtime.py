@@ -1427,6 +1427,7 @@ def hold_fenced_application_product(
     error: str,
     exact_type: bool = False,
     check_opened: Callable[[], None] | None = None,
+    check_completed: Callable[[], None] | None = None,
     cleanup_note: str = "Private-data Product cleanup also failed",
 ) -> Iterator[_NativeProductT]:
     """Hold the original application while a command uses its admitted Product."""
@@ -1443,6 +1444,8 @@ def hold_fenced_application_product(
         ):
             raise ValueError(error)
         yield cast(_NativeProductT, product)
+        if check_completed is not None:
+            check_completed()
 
 
 async def run_fenced_package_repair(

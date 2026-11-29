@@ -26,7 +26,7 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.harness.package_product._private_data_custody import (
     _WindowsPrivateDataProduct,
-    hold_private_data_product,
+    hold_windows_private_data_product,
     hold_windows_private_data_read_product,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -43,11 +43,8 @@ from loushang.harness.plugin_management.private_data_deletion import (
     require_confirmed_deletion_command,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages.product_windows_epoch_guard import (
-    PackageProductWindowsFencedRuntimeOwner,
-)
 from loushang.harness.workspace.paths import (
-    read_workspace_directory_identity,
+    assert_workspace_directory_identity,
     resolve_workspace_directory_identity,
 )
 
@@ -275,17 +272,14 @@ class CodingWindowsArchBackupCandidateClientV1:
             runtime_protocol_epoch=self.runtime_protocol_epoch,
             windows_candidate=True,
         )
-        with hold_private_data_product(
-            application,
-            WindowsLocalWheelProductSessionOwner,
-            PackageProductWindowsFencedRuntimeOwner,
-            error="Windows Coding Arch backup Product owner changed",
+        with hold_windows_private_data_product(
+            application, error="Windows Coding Arch backup Product owner changed",
+            check_completed=self._assert_workspace_identity,
         ) as product:
             if construct is not CodingWindowsArchPrivateDataBackupOwner:
                 # All candidate commands still enter through the original backup authority.
                 CodingWindowsArchPrivateDataBackupOwner(self.layout, product)
             yield construct(self.layout, product)
-            self._assert_workspace_identity()
 
     @contextmanager
     def _read_owner(
@@ -296,10 +290,10 @@ class CodingWindowsArchBackupCandidateClientV1:
         with hold_windows_private_data_read_product(
             self.layout, workspace=self.workspace, workspace_scope=_workspace_scope_id,
             source_catalogs=_SOURCE_CATALOGS, topology=_TOPOLOGY,
+            check_completed=self._assert_workspace_identity,
         ) as product:
             _require_arch_backup_kind()
             yield construct(self.layout, product)
-            self._assert_workspace_identity()
 
     def _require_fenced_workspace(self) -> None:
         self._assert_workspace_identity()
@@ -307,13 +301,11 @@ class CodingWindowsArchBackupCandidateClientV1:
             raise ValueError("Windows Coding Arch backup Product fence is absent")
 
     def _assert_workspace_identity(self) -> None:
-        identity = read_workspace_directory_identity(self.workspace)
-        if (
-            identity is None
-            or self.workspace.resolve(strict=True) != self.workspace
-            or identity != self.workspace_identity
-        ):
-            raise ValueError("Windows Coding Arch backup workspace changed")
+        assert_workspace_directory_identity(
+            self.workspace, self.workspace_identity,
+            changed=lambda: ValueError("Windows Coding Arch backup workspace changed"),
+            translate_os_errors=False,
+        )
 
 
 def open_coding_windows_arch_backup_candidate_client(

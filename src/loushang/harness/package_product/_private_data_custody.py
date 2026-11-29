@@ -126,6 +126,11 @@ hold_posix_private_data_product = partial(
     product_type=PosixLocalWheelProductSessionOwner,
     epoch_type=PackageProductPosixFencedRuntimeOwner,
 )
+hold_windows_private_data_product = partial(
+    hold_private_data_product,
+    product_type=WindowsLocalWheelProductSessionOwner,
+    epoch_type=PackageProductWindowsFencedRuntimeOwner,
+)
 
 
 class _NativePrivateDataTransaction(Protocol):
@@ -513,6 +518,7 @@ def hold_windows_private_data_read_product(
     workspace_scope: Callable[[Path], str],
     source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, Any, Any],
     topology: ProductBackupTopology,
+    check_completed: Callable[[], None] | None = None,
 ) -> Iterator[WindowsPrivateDataReadProduct]:
     """Reopen the same Product and source policy using existing, non-repairing authorities."""
     if workspace_scope(layout.historical_origin or workspace) != layout.scope_id:
@@ -543,6 +549,8 @@ def hold_windows_private_data_read_product(
         )
         product.assert_private_data_read_authority_current()
         yield product
+        if check_completed is not None:
+            check_completed()
         product.assert_private_data_read_authority_current()
 
 

@@ -109,13 +109,18 @@ def test_windows_restore_and_expiry_reads_use_read_product(
     observed = []
 
     @contextmanager
-    def hold_read_product(checked_layout, *, workspace, workspace_scope, source_catalogs, topology):
+    def hold_read_product(
+        checked_layout, *, workspace, workspace_scope, source_catalogs, topology, check_completed,
+    ):
         assert checked_layout is layout and workspace == tmp_path
         assert workspace_scope is clients._workspace_scope_id
         assert source_catalogs is clients._SOURCE_CATALOGS and topology is clients._TOPOLOGY
         observed.append("enter")
         try:
             yield product
+            assert check_completed.__self__ is client
+            check_completed()
+            observed.append("workspace checked")
         finally:
             observed.append("close")
 
@@ -156,7 +161,7 @@ def test_windows_restore_and_expiry_reads_use_read_product(
         "--workspace", str(tmp_path), "--plugin-id", "coding.arch.default",
         action, "--backup-id", "b" * 64, *extra,
     )) == 0
-    assert observed == ["enter", "preview", "close"] * 2
+    assert observed == ["enter", "preview", "workspace checked", "close"] * 2
     document = {field: {"plan": action}}
     if action != "restore-confirm-verify":
         document["fingerprint"] = "exact-proof"

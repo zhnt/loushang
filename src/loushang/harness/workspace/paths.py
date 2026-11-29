@@ -173,16 +173,21 @@ def assert_workspace_directory_identity(
     *,
     changed: Callable[[], Exception],
     read_identity: Callable[[Path], tuple[int, int] | None] | None = None,
+    translate_os_errors: bool = True,
 ) -> None:
-    """Recheck a captured workspace, optionally using the caller's identity reader."""
+    """Recheck a captured workspace, optionally preserving native lookup errors."""
     if read_identity is not None and (
         identity is None or read_identity(workspace) != identity
     ):
         raise changed()
     try:
         observed = read_workspace_directory_identity(workspace) if read_identity is None else identity
+        if not translate_os_errors and observed is None:
+            raise changed()
         current = workspace.resolve(strict=True)
     except OSError as exc:
+        if not translate_os_errors:
+            raise
         raise changed() from exc
     if observed is None or observed != identity or current != workspace:
         raise changed()
