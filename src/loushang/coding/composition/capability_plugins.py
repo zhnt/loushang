@@ -94,10 +94,9 @@ from loushang.harness.resources.plugins.selection import (
     PluginSelection,
 )
 from loushang.harness.resume_effects import (
-    PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID,
-    PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID,
     PLUGIN_RESUME_EFFECT_OWNER_IDS,
     ResumeEffectParentContextV1,
+    bind_native_plugin_resume_parents,
     require_exact_native_resume_effect_owners,
 )
 from loushang.harness.session.capability_composition_inputs import (
@@ -220,8 +219,7 @@ def require_coding_resume_plugin_effect_settlement(
         unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
     )
     parents = CodingResumePluginParents(
-        definition=attempt.parent_context(owners[PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID]),
-        activation=attempt.parent_context(owners[PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID]),
+        *bind_native_plugin_resume_parents(owners, attempt.parent_context)
     )
     parents.require_settled_revisions(
         receipt,

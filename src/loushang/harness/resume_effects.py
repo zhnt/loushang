@@ -254,6 +254,17 @@ def require_exact_native_resume_effect_owners(
     return owners
 
 
+def bind_native_plugin_resume_parents(
+    owners: Mapping[str, _NativeOwnerT],
+    parent: Callable[[_NativeOwnerT], ResumeEffectParentContextV1],
+) -> tuple[ResumeEffectParentContextV1, ResumeEffectParentContextV1]:
+    """Bind an already admitted pair in Definition, then Activation order."""
+    return (
+        parent(owners[PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID]),
+        parent(owners[PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID]),
+    )
+
+
 def select_native_resume_parents(
     effect_owners: tuple[_NativeOwnerT, ...],
     *,
@@ -291,7 +302,7 @@ def select_native_resume_parents(
     activation = owners[PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID]
     if definition.phases != ("declaration",) or activation.phases != ("activation",):
         raise unsupported()
-    return (parent(definition), parent(activation)), worker_parent
+    return bind_native_plugin_resume_parents(owners, parent), worker_parent
 
 
 __all__ = [
