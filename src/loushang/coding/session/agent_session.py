@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -155,7 +155,6 @@ from loushang.harness.session.footer import FooterDataProvider
 from loushang.harness.session.legacy_side_question import LegacySideQuestionBinding
 from loushang.harness.session.model_call import SessionModelCallCapabilityConsumer
 from loushang.harness.session.plugin_lifecycle._publication import (
-    OwnerContributions,
     _owner_set_publication,
     _OwnerPublicationHooks,
     _single_owner_publication,
@@ -951,47 +950,16 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     def _create_coding_owner_publication_bindings(
         self,
     ) -> tuple[_OwnerPublicationHooks, ...]:
-        def base_owner_contributions() -> OwnerContributions | None:
-            assembly = self._coding_base_plugin_assembly
-            if assembly is None or assembly.management_lease is None:
-                return None
-            return assembly.management_lease.owner_contributions
-
-        def capability_plugin_ids() -> Iterable[str]:
-            assembly = self._coding_capability_plugin_assembly
-            return () if assembly is None else assembly.management_leases
-
-        base = self._coding_base_plugin_assembly
-        capability = self._coding_capability_plugin_assembly
-        self._coding_base_owner_publication = (
-            _single_owner_publication(
-                base.management_lease,
-                plugin_id="coding.base",
-                owner_contributions=base_owner_contributions,
-                resource_owner_prefix="resources.",
-                missing_candidate_message=(
-                    "Coding base Resource owner generation is not mounted"
-                ),
-            )
-            if base is not None and base.management_lease is not None
-            else None
+        self._coding_base_owner_publication = _single_owner_publication(
+            lambda: self._coding_base_plugin_assembly,
+            plugin_id="coding.base",
+            missing_candidate_message="Coding base Resource owner generation is not mounted",
         )
-        self._coding_capability_owner_publication = (
-            _owner_set_publication(
-                capability.management_leases,
-                capability_plugin_ids,
-            )
-            if capability is not None
-            else None
+        self._coding_capability_owner_publication = _owner_set_publication(
+            lambda: self._coding_capability_plugin_assembly,
         )
-        return tuple(
-            publication
-            for publication in (
-                self._coding_capability_owner_publication,
-                self._coding_base_owner_publication,
-            )
-            if publication is not None
-        )
+        publications = (self._coding_capability_owner_publication, self._coding_base_owner_publication)
+        return tuple(publication for publication in publications if publication is not None)
 
     async def _dispose_session_runtime_profile(self) -> None:
         await self._retire_session_profile_owners(
