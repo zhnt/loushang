@@ -5,10 +5,11 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import stat
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -213,6 +214,53 @@ def _run_command(
     return CommandResult(ok=result.returncode == 0, stdout=result.stdout)
 
 
+def observe_plain_workspace_inventory(
+    root: Path,
+    *,
+    max_depth: int,
+    max_entries: int,
+    max_file_bytes: int,
+    max_bytes: int,
+    limit_label: str,
+    error_type: type[Exception],
+) -> dict[str, object]:
+    """Observe every file and directory in order, refusing links and special entries."""
+    result: dict[str, object] = {}
+    total = 0
+
+    def visit(parent: Path, depth: int) -> None:
+        nonlocal total
+        if depth > max_depth:
+            raise error_type(f"project nesting exceeds {limit_label}")
+        with os.scandir(parent) as entries:
+            for entry in sorted(entries, key=lambda item: item.name):
+                if len(result) >= max_entries:
+                    raise error_type(f"project inventory exceeds {limit_label}")
+                path = Path(entry.path)
+                relative = path.relative_to(root).as_posix()
+                info = entry.stat(follow_symlinks=False)
+                if stat.S_ISDIR(info.st_mode):
+                    result[relative] = {"type": "directory"}
+                    visit(path, depth + 1)
+                elif stat.S_ISREG(info.st_mode):
+                    if info.st_size > max_file_bytes:
+                        raise error_type(f"project file exceeds {limit_label}")
+                    content = path.read_bytes()
+                    total += len(content)
+                    if total > max_bytes:
+                        raise error_type(f"project bytes exceed {limit_label}")
+                    result[relative] = {
+                        "type": "file",
+                        "bytes": len(content),
+                        "sha256": hashlib.sha256(content).hexdigest(),
+                    }
+                else:
+                    raise error_type(f"unsupported project entry: {relative}")
+
+    visit(root, 0)
+    return result
+
+
 def observe_workspace_inventory(
     root: Path,
     *,
@@ -271,17 +319,33 @@ def observe_workspace_inventory(
                 raise error_type(file_limit_error)
     if len(names) > max_files:
         raise error_type(file_limit_error)
+    return _observe_inventory_names(
+        root, names, max_bytes=max_bytes, error_type=error_type,
+        external_link_error=external_link_error, byte_limit_error=byte_limit_error,
+    )
+
+
+def _observe_inventory_names(
+    root: Path,
+    names: Iterable[str],
+    *,
+    max_bytes: int | None = None,
+    error_type: type[Exception] = ValueError,
+    external_link_error: str | None = None,
+    byte_limit_error: str = "workspace inventory exceeds its byte budget",
+) -> dict[str, str]:
     result, size = {}, 0
     for name in names:
         path = root / name
-        if not path.resolve().is_relative_to(root):
+        if external_link_error is not None and not path.resolve().is_relative_to(root):
             raise error_type(external_link_error)
         if path.is_symlink():
             result[name] = "symlink:" + os.readlink(path)
         elif path.is_file():
-            size += path.stat().st_size
-            if size > max_bytes:
-                raise error_type(byte_limit_error)
+            if max_bytes is not None:
+                size += path.stat().st_size
+                if size > max_bytes:
+                    raise error_type(byte_limit_error)
             result[name] = hashlib.sha256(path.read_bytes()).hexdigest()
         else:
             result[name] = "missing"
@@ -298,17 +362,7 @@ def observe_git_inventory(root: Path) -> dict[str, str]:
         .decode()
         .split("\0")
     )
-    result = {}
-    for name in sorted(set(names) - {""}):
-        path = root / name
-        if path.is_symlink():
-            result[name] = "symlink:" + os.readlink(path)
-        elif path.is_file():
-            result[name] = hashlib.sha256(path.read_bytes()).hexdigest()
-        else:
-            result[name] = "missing"
-    return result
-
+    return _observe_inventory_names(root, sorted(set(names) - {""}))
 
 
 def _git(root: Path, deadline: float, *args: str) -> str | None:

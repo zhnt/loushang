@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
-import stat
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -18,6 +16,7 @@ from loushang.coding.adapters._verification_work import (
 )
 from loushang.coding.adapters.harnesswork import _create_coding_turn_executor
 from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
+from loushang.harness.workspace.git import observe_plain_workspace_inventory
 from loushang.harnesswork.goal import (
     GoalAssessment,
     GoalBasis,
@@ -76,39 +75,10 @@ RESULT_KEYS = {
 
 def inventory(root: Path) -> dict[str, object]:
     """Complete bounded inventory, including directories; never follow links."""
-    result: dict[str, object] = {}
-    total = 0
-
-    def visit(parent: Path, depth: int):
-        nonlocal total
-        if depth > 16:
-            raise GoalError("project nesting exceeds calculator profile")
-        with os.scandir(parent) as entries:
-            for entry in sorted(entries, key=lambda e: e.name):
-                if len(result) >= 256:
-                    raise GoalError("project inventory exceeds calculator profile")
-                path = Path(entry.path)
-                relative = path.relative_to(root).as_posix()
-                info = entry.stat(follow_symlinks=False)
-                if stat.S_ISDIR(info.st_mode):
-                    result[relative] = {"type": "directory"}
-                    visit(path, depth + 1)
-                elif stat.S_ISREG(info.st_mode):
-                    if info.st_size > 64 * 1024:
-                        raise GoalError("project file exceeds calculator profile")
-                    content = path.read_bytes()
-                    total += len(content)
-                    if total > 1024 * 1024:
-                        raise GoalError("project bytes exceed calculator profile")
-                    result[relative] = {
-                        "type": "file",
-                        "bytes": len(content),
-                        "sha256": driver.digest(content),
-                    }
-                else:
-                    raise GoalError(f"unsupported project entry: {relative}")
-
-    visit(root, 0)
+    result = observe_plain_workspace_inventory(
+        root, max_depth=16, max_entries=256, max_file_bytes=64 * 1024,
+        max_bytes=1024 * 1024, limit_label="calculator profile", error_type=GoalError,
+    )
     entry = result.get("calculator.py")
     if not isinstance(entry, dict) or entry.get("type") != "file":
         raise GoalError("calculator.py must be a regular file")
