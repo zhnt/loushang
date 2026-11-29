@@ -4240,6 +4240,14 @@ Harness Session Startup Custody 在同一个入口选择补入已配置资源、
 
 Linux 非 live 回归通过 53 项，覆盖 Catalog 初始化、组合准入、刷新发布、刷新取消、回滚和重试。父提交对照的 192 组计划选择、调用顺序、错误与保留对象一致。Ruff、定向 mypy、包依赖与文档检查通过。原生 Windows 和 macOS 未执行。
 
+### Hosted 交互 Goal 的命令、审阅锁与状态
+
+AppHost 的既有 Goal 附接对象同时持有命令提交和重放、已附接状态投影、审阅锁，以及审阅返回后的原 owner 和调用权限复核。Coding 提供当前模型、工具、工作区和 Transcript 的产品准入，以及审阅证据的原读取函数。历史只读查看继续通过原产品入口。职责复核采用本地架构方法 `0f9bd3f`。
+
+相对 `0ceb9b89a`，Coding 减少 47 行至 58,566，Hosted 为 7,054 行。Harness 417,496 行和 Hosting 14,609 行均持平，其他生产 Python 在 AppHost 增加 67 行至 166,353。系统增加 20 行至 657,024。已有依赖断言增加一行，允许原 AppServer Goal 状态、审阅与视图契约由新的实际使用方导入。
+
+Linux 非 live 回归 70 项和 AppHost 架构检查 6 项通过，覆盖命令断线与重放、审阅期间身份变化、附接清理失败后重试以及 Embedded 首次输入。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows 和 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

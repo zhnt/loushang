@@ -181,6 +181,7 @@ def test_a0_4_hosted_binder_stays_wiring_only_after_g11_consumers() -> None:
         },
         APPHOST / "integrations/_goal_commands.py": {
             "execution.goal_model": {
+                "ExecutionGoalStatusV1", "InteractiveGoalReviewV1", "InteractiveGoalViewV1",
                 "InteractiveGoalCommandStatusV1", "InteractiveGoalCommandV1",
                 "InteractiveGoalCommandViewV1", "InteractiveGoalReviewSubmissionV1",
             },
