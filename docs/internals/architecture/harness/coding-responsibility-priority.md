@@ -4428,6 +4428,16 @@ Linux 的绑定、意图和模型回执定向回归通过 102 项，真实首次
 
 下一批优先验证两条仍成块的执行链。Session 启动在 `composition/bootstrap.py` 保留了 Catalog 准备、工作区绑定、子 Session 交付和 Worker 或延迟 LSP 接管的同一闭包。先审查 `SessionStartupCustody.hold_catalog_workspace` 是否能直接承接这些交接状态，同时保留 Coding 对能力选择、产品批准和私有 Arch 根的约束。Hosted 普通和恢复入口继续核对候选、Writer 交付和失败回收，以已有 AppHost 和 Harness Session 为接收者。Package 后续按可退出的完整记录族及兼容入口计量，现有共享目录和回执执行器直接复用。
 
+### Catalog 启动与刷新共用编译证据
+
+同一 `SessionStartupCustody` 现在保管围栏选择、Base 编译、外部资源编译和内置 Capability 准备。原流程在 Harness 完成 Catalog 准备后把三个对象交给 Coding，再让 Coding 把其中两个传回 Harness 的刷新入口。刷新现在直接使用原保管者的编译结果，仍先复核围栏选择，再读取最新 Loader 输入。Coding 提供原来各具体编译器、资源准入策略和 Session 装配。
+
+相对 `87e068b94`，Coding 净减 6 行至 58,220，Harness 增加 3 行至 417,559。Hosting 为 14,609，其他生产 Python 为 166,683，系统净减 3 行至 657,071。Package 保持 16,225 行。距 Coding 的 20,000 行目标还有 38,220 行。
+
+四项 Linux 围栏集成观察通过，覆盖未安装 Capability 的拒绝、禁用 Base 后刷新、以及已采用 Skill 和 Theme 的刷新。刷新递增 Catalog 版本，外部资源仍可用。额外刷新断言只用于本地观察，测试源码与 PR 门禁持平。Ruff、定向 mypy 和包级依赖检查通过。原生 Windows 与 macOS 未执行。
+
+Catalog、启动、Hosted、Resume 和架构边界的选定回归共 210 项通过、4 项失败。四项失败均在独立父提交工作树复现，分别涉及核心层导入、AI／Agent 白名单、Harness 组件环和 RPC 命令目录清单。父提交与本批的架构组均为 161 项通过、4 项失败。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

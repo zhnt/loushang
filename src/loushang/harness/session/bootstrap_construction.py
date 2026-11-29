@@ -1527,7 +1527,9 @@ class _CombinedWorkspaceAssembly(Protocol[_WorkspaceAssemblyCo, _ProductBaseAsse
 @dataclass(slots=True, kw_only=True)
 class SessionStartupCustody(
     PreparationRootCustody[_CatalogPreparationT],
-    Generic[_CatalogPreparationT, _CatalogPolicyT],
+    Generic[
+        _CatalogPreparationT, _CatalogPolicyT, _CatalogBaseT, _CatalogDataT, _BuiltinPreparationT
+    ],
 ):
     """Hand prepared Catalog and Plugin owners to one original Session."""
 
@@ -1548,6 +1550,9 @@ class SessionStartupCustody(
     catalog_selection: ProductCatalogSelection = field(
         default_factory=ProductCatalogSelection, init=False, repr=False
     )
+    base: _CatalogBaseT | None = field(default=None, init=False)
+    external: _CatalogDataT | None = field(default=None, init=False)
+    builtin_preparation: _BuiltinPreparationT | None = field(default=None, init=False)
     _constructed_session: AgentProductSession | None = field(
         default=None, init=False, repr=False
     )
@@ -1576,9 +1581,7 @@ class SessionStartupCustody(
             tuple[_CatalogBaseT | None, _CatalogPreparationT, _BuiltinPreparationT | None],
         ],
         private_cleanup_label: str,
-    ) -> tuple[
-        ResourceBundle, _CatalogBaseT | None, _CatalogDataT | None, _BuiltinPreparationT | None
-    ]:
+    ) -> ResourceBundle:
         """Prepare and retain one fenced selection for Session handoff and refresh."""
         self.require_catalog_unprepared(
             f"{self.product_label} Product base cannot mix Catalog routes"
@@ -1654,7 +1657,8 @@ class SessionStartupCustody(
                 else external.selected_manifests if external is not None else ()
             ),
         )
-        return bundle, base, external, builtin
+        self.base, self.external, self.builtin_preparation = base, external, builtin
+        return bundle
 
     def compile_legacy_catalog_selection(
         self,
@@ -1809,8 +1813,6 @@ class SessionStartupCustody(
         *,
         loader: ResourceLoader,
         get_cwd: Callable[[], str],
-        base: _InstalledResourceCompilation | None,
-        external: _InstalledResourceCompilation | None,
         legacy_base_present: bool,
         compile_legacy: Callable[
             [ResourceCatalogInputReceipt, int], ProductCompositionCompilation | None
@@ -1824,12 +1826,13 @@ class SessionStartupCustody(
         receipt = self.require_catalog_input(loader, cwd)
         disabled_base = self.catalog_selection.disabled_base is not None
         clock = self.clock if legacy_base_present else None
+        base = self.base
         evaluated_at = (
             base.product_composition.authority_context.evaluated_at
             if base is not None else clock() if clock is not None else int(time.time())
         )
         if base is not None or disabled_base:
-            adapter = self._build_fenced_catalog_adapter(receipt, base, external, evaluated_at)
+            adapter = self._build_fenced_catalog_adapter(receipt, base, self.external, evaluated_at)
         else:
             adapter = self.build_adapter(
                 receipt, compile_legacy(receipt, evaluated_at), evaluated_at, clock=clock,

@@ -72,7 +72,11 @@ if TYPE_CHECKING:
 @dataclass(slots=True, kw_only=True)
 class InitialCatalogHandoff(
     SessionStartupCustody[
-        CodingCapabilityPluginCompositionPreparation, CodingResourceCatalogSourcePolicy
+        CodingCapabilityPluginCompositionPreparation,
+        CodingResourceCatalogSourcePolicy,
+        CodingBaseProductCompilation,
+        CodingExternalDataProductCompilation,
+        CodingBuiltinProductCompositionPreparation,
     ]
 ):
     """Keep startup Catalog projection and its Session intake in one place."""
@@ -87,14 +91,7 @@ class InitialCatalogHandoff(
     base_assembly: CodingBasePluginAssembly | None
     supplied: ProductCompositionAssemblyRequest | None
     include_configured: bool
-    base: CodingBaseProductCompilation | None = field(default=None, init=False)
-    external: CodingExternalDataProductCompilation | None = field(
-        default=None, init=False
-    )
     legacy_preparation: CodingBasePluginSessionPreparation | None = field(
-        default=None, init=False
-    )
-    builtin_preparation: CodingBuiltinProductCompositionPreparation | None = field(
         default=None, init=False
     )
     _bind_catalog_adapter = staticmethod(build_coding_initial_resource_catalog_adapter)
@@ -132,7 +129,7 @@ class InitialCatalogHandoff(
         ],
         resume_parents: CodingResumePluginParents | None,
     ) -> ResourceBundle:
-        bundle, self.base, self.external, self.builtin_preparation = self.prepare_fenced_catalog(
+        return self.prepare_fenced_catalog(
             runtime, loader, cwd=cwd,
             base_plugin_id=CODING_BASE_PLUGIN_ID,
             capability_requests=requested_capabilities,
@@ -151,7 +148,6 @@ class InitialCatalogHandoff(
             ),
             private_cleanup_label="Coding Product Arch private-state cleanup",
         )
-        return bundle
 
     def compile_legacy_composition(
         self,
