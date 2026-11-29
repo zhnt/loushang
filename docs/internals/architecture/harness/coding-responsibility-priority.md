@@ -4076,6 +4076,16 @@ Linux 上 44 项既有回归通过，覆盖 RPC 投影、错误脱敏、CLI/SDK 
 
 Linux 上 78 项既有回归通过，覆盖 Provider 和本地压缩、会话队列与中断、分支摘要、Hosted 命令及 Harness Session Composition。Ruff、定向 mypy、包依赖与文档检查通过。原生 Windows、macOS 与宿主运行时专项未执行。
 
+### 私有数据操作的计划文件读取
+
+Harness CLI 的现有 Package Operator Record Input 统一打开 CLI 路径并校验删除、恢复和备份过期的计划指纹。三个入口继续使用各自的记录解码器。Coding 保留 Installation 选择、POSIX 和 Windows 的 Product 准入、恢复确认输入与提交顺序。
+
+相对 `b5cf2fc65`，Coding 减少 9 行至 59,008，均在 CLI，该组件为 4,122 行。Package 为 16,268 行。Harness 增加 9 行至 417,210，Hosting 与其他生产 Python 分别为 14,609 与 166,002，系统合计 656,829 行。测试源码持平。距 Coding 的 20,000 行上限还差 39,008 行。
+
+按 Git 跟踪的 461 个 Coding Python 文件重新统计，函数体语句覆盖 22,028 行，函数体外导入覆盖 10,227 行，其他声明、签名、绑定、注释和空行为 26,753 行。函数体跨度按文件去重，排除首段文档字符串和单独的 `pass`、`...`。Composition、Adapters、Hosted 的函数体语句分别覆盖 3,281、3,253 和 3,228 行，包含产品语义和共享调用。以剩余可执行编排排序，优先核对三者的实际入口与 Harness 或 AppHost 的现有 owner。Package 继续按公开类型、历史记录和外部调用核对能退出的整组绑定。该统计是盘点证据，职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上 17 项既有回归通过，含 CLI 删除与重放、恢复、过期、工作区替换和 Windows 候选合同。30 组输入对照覆盖三个计划类型的成功、缺失、编码失败、重复键、上限和指纹不符。Ruff、定向 mypy、包依赖及文档检查通过。原生 Windows、macOS 与宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

@@ -8,7 +8,6 @@ import sys
 from collections.abc import Sequence
 from functools import partial
 from importlib.metadata import version
-from operator import attrgetter
 from pathlib import Path
 
 from loushang.coding.package.installation_private_data import (
@@ -80,7 +79,6 @@ _MAX_INPUT_BYTES = 16 * 1024
 _RECORD_INPUT = PackageOperatorRecordInput(
     label="Coding private-data command", maximum_bytes=_MAX_INPUT_BYTES
 )
-_FINGERPRINT = attrgetter("fingerprint")
 _DELETION_LABEL = "Coding private-data"
 _DELETION_CONFIRMATION_PREFIX = "arch-private-data:"
 _RESTORE_REFUSED = "Coding Arch restore plan was not accepted"
@@ -148,7 +146,7 @@ def _run_posix_product_action(
         if args.action == "restore":
             key = coding_arch_workspace_installation_key(layout.scope_id)
             restore_owner = CodingArchPrivateDataRestoreOwner(layout, product)
-            plan = _read_restore_plan(Path(args.plan_file))
+            plan = _read_restore_plan(args.plan_file)
             CodingArchPrivateDataRestorePlanV1._require_binding(
                 plan, key=lambda: key, invalid=_RESTORE_REFUSED,
             )
@@ -161,7 +159,7 @@ def _run_posix_product_action(
             )
         if args.action in {"backup-expiry-confirm", "backup-expire"}:
             key = coding_arch_workspace_installation_key(layout.scope_id)
-            expiry_plan = _read_expiry_plan(Path(args.plan_file))
+            expiry_plan = _read_expiry_plan(args.plan_file)
             require_expiry_plan_installation(expiry_plan, key)
             expiry_owner = CodingArchPrivateDataBackupExpiryOwner(layout, product)
             return _run_expiry_command(
@@ -184,12 +182,12 @@ def _run_windows_action(
         )
     if action == "restore":
         return run_private_data_restore(
-            args, _read_restore_plan(Path(args.plan_file)),
+            args, _read_restore_plan(args.plan_file),
             restore=client.restore, refused=_RESTORE_REFUSED,
         )
     if action in {"backup-expiry-confirm", "backup-expire"}:
         return _run_expiry_command(
-            args, _read_expiry_plan(Path(args.plan_file)),
+            args, _read_expiry_plan(args.plan_file),
             confirm=client.backup_expiry_confirm, expire=client.backup_expire,
             actor_id=lambda: _WINDOWS_ACTOR,
         )
@@ -215,7 +213,7 @@ def _read_windows_restore_plan(
     if args.plan_file is None:
         raise ValueError("Windows Coding Arch restore confirmation needs its plan")
     return CodingArchPrivateDataRestorePlanV1._require_binding(
-        _read_restore_plan(Path(args.plan_file)), backup_id=args.backup_id,
+        _read_restore_plan(args.plan_file), backup_id=args.backup_id,
         invalid="Windows Coding Arch restore plan is foreign",
     )
 
@@ -251,32 +249,25 @@ def _run_deletion(
     )
 
 
-def _read_restore_plan(path: Path) -> CodingArchPrivateDataRestorePlanV1:
-    return _RECORD_INPUT.read(
-        path, "restorePlan", CodingArchPrivateDataRestorePlanV1.from_dict,
-        label="Coding Arch restore preview", fingerprint=_FINGERPRINT,
-    )
-
-
-def _read_expiry_plan(path: Path) -> CodingArchPrivateDataBackupExpiryPlanV1:
-    return _RECORD_INPUT.read(
-        path, "backupExpiryPlan", CodingArchPrivateDataBackupExpiryPlanV1.from_dict,
-        label="Coding Arch backup expiry preview", fingerprint=_FINGERPRINT,
-    )
-
-
-def _read_expiry_confirmation(
-    path: Path,
-) -> CodingArchPrivateDataBackupExpiryConfirmationV1:
-    return _RECORD_INPUT.read(
-        path, "expiryConfirmation", CodingArchPrivateDataBackupExpiryConfirmationV1.from_dict,
-        label="Coding Arch backup expiry confirmation",
-    )
+_read_restore_plan = partial(
+    _RECORD_INPUT.read_plan, field="restorePlan",
+    decode=CodingArchPrivateDataRestorePlanV1.from_dict, label="Coding Arch restore preview",
+)
+_read_expiry_plan = partial(
+    _RECORD_INPUT.read_plan, field="backupExpiryPlan",
+    decode=CodingArchPrivateDataBackupExpiryPlanV1.from_dict,
+    label="Coding Arch backup expiry preview",
+)
+_read_expiry_confirmation = partial(
+    _RECORD_INPUT.read, field="expiryConfirmation",
+    decode=CodingArchPrivateDataBackupExpiryConfirmationV1.from_dict,
+    label="Coding Arch backup expiry confirmation",
+)
 
 
 _run_expiry_command = partial(
     run_private_data_expiry,
-    read_confirmation=lambda path: _read_expiry_confirmation(path),
+    read_confirmation=_read_expiry_confirmation,
     policy_revision=_EXPIRY_POLICY_REVISION,
     refused="Coding Arch backup expiry plan was not accepted",
 )

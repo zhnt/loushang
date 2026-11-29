@@ -438,9 +438,9 @@ def run_private_data_deletion(
     installation_key: PluginInstallationKeyV1 | None = None,
 ) -> dict[str, object]:
     """Confirm the exact preview or execute with a separate durable confirmation."""
-    plan = records.read(
-        Path(args.plan_file), "plan", PluginPrivateDataDeletionPlanV1.from_dict,
-        label=f"{label} preview", fingerprint=attrgetter("fingerprint"),
+    plan = records.read_plan(
+        args.plan_file, "plan", PluginPrivateDataDeletionPlanV1.from_dict,
+        label=f"{label} preview",
     )
     if installation_key is not None and plan.installation_key != installation_key:
         raise ValueError(f"{label} plan is foreign")
@@ -605,6 +605,15 @@ class PackageOperatorRecordInput:
 
     label: str
     maximum_bytes: int
+
+    def read_plan(
+        self, path: str | Path, field: str,
+        decode: Callable[[object], _PrivateDataPlanT], *, label: str,
+    ) -> _PrivateDataPlanT:
+        """Read a plan and check the fingerprint in its command envelope."""
+        return self.read(
+            Path(path), field, decode, label=label, fingerprint=attrgetter("fingerprint"),
+        )
 
     def read(
         self,
