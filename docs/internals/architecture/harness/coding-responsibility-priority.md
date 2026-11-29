@@ -4366,6 +4366,18 @@ Harness Package Product 的既有首次快照读取器接管原生 epoch owner �
 
 Linux 的旧版来源、首次快照、离线围栏重放和启动兼容回归共通过 36 项。216 组新旧绑定对照结果一致，覆盖两种原生 owner 类型、输入拒绝、权限变化、失败次序和动态解析入口。原生 Windows 与 macOS 未执行。
 
+### Session 启动边界复核与进程 JSON-RPC 重试
+
+从 SDK 普通入口、围栏 Product 入口与 Resume 入口复核了 `bootstrap`、`base_plugin`、`capability_plugins`、`product_capability_plugins`、`package_catalog` 和 `managed_plugin_preparation` 六个模块，共 4,605 行。公开创建入口的四个函数共 272 行，包含各自的签名、参数转交和结果组装。内部 `_create_agent_session` 共 946 行，其中实际构造子会话及其延迟所有者绑定的闭包占 241 行。Harness Session 已拥有 Catalog 选择、准备、刷新与工作区交接，以及旧版管理状态的回收。Coding 仍负责首选 LSP 配置、工具选择、首次 Worker 绑定和产品会话字段。围栏能力和外部数据的合并编译记录分别使用本次重新捕获与原先捕获的基座清单，必须保留记录构造和失败的先后顺序。合并两条记录构造路径的原型净增 5 行，且改变异常求值顺序，已撤回。后续以现有子会话构造与发布入口为界，检查普通、Hosted 和 Resume 是否保留了重复的执行事务。
+
+Hosted 直接调用同一子会话构造入口，使用 AppHost 已有 Writer 保管和首次模型记录；Resume 由 Harness Session 持有候选和发布。含签名的 `AgentSession.__init__` 共 368 行。下一批核对这 368 行与上述 241 行闭包内的 Tool 注册、所有权接线和失败交接，先分离已由现有 Session owner 执行的事务与必须保留的产品字段。
+
+现有 Harness 工作区进程 JSON-RPC 传输接管发送后的有限重试、调度让步和最终失败计数。Coding LSP 保留 Content Modified 响应识别、两次重试上限、初始化和退出协议。传输仍逐次使用原超时和取消路径，退出请求沿用单次发送。职责复核采用本地架构方法 `0f9bd3f`。
+
+相对 `978022bce`，Coding 减少 23 行至 58,299，LSP 为 4,810 行。Harness 增加 20 行至 417,490，Hosting 为 14,609，其他生产 Python 为 166,663，系统净减 3 行至 657,061。Package 保持 16,227 行，测试源码持平。Coding 距 20,000 行目标还差 38,299 行。
+
+Linux 的传输定向验证通过 58 项，覆盖真实子进程、重试成功与耗尽、取消、超时和关闭。插件集成初次运行受另一工作树的 editable 安装影响。以同一虚拟环境的解释器和依赖，用独立的当前工作树分发登记重新执行，通过全部 29 项。Ruff、定向 mypy、包级依赖和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
