@@ -30,9 +30,6 @@ from loushang.coding.package.legacy_data_trust import (
 from loushang.coding.package.legacy_data_trust import (
     permits_external_data_owner as permits_external_data_owner,
 )
-from loushang.harness.capabilities import (
-    WORKSPACE_CAPABILITY_DEFINITION,
-)
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation,
 )
@@ -73,6 +70,7 @@ from loushang.harness.session.product_composition_assembly import (
     bind_agent_host_session_inputs,
     prepare_product_selected_contribution_candidate,
     project_selected_product_data_candidates,
+    require_session_workspace_provider,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
 
@@ -185,11 +183,11 @@ class CodingBaseProductCompilation:
     ) -> CodingBaseProductSessionAssembly:
         """Close the data-only Product base over the Session's host Provider."""
 
-        if not isinstance(workspace_binding, CapabilityBundleProviderBinding):
-            raise TypeError("Coding base Product requires a workspace binding")
-        workspace = workspace_binding.provider
-        if workspace.capability_id != WORKSPACE_CAPABILITY_DEFINITION.capability_id:
-            raise ValueError("Coding base Product host Provider is not workspace")
+        workspace = require_session_workspace_provider(
+            workspace_binding,
+            invalid_binding="Coding base Product requires a workspace binding",
+            wrong_provider="Coding base Product host Provider is not workspace",
+        )
         return CodingBaseProductSessionAssembly(
             compilation=self,
             workspace_binding=workspace_binding,

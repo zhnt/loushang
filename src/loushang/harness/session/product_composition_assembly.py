@@ -177,20 +177,21 @@ _AGENT_HOST_CAPABILITY_IDS = tuple(
 )
 
 
-class _PreparedBaseSession(Protocol):
+class _PreparedSessionInputs(Protocol):
+    @property
+    def session_inputs(self) -> SessionCapabilityCompositionInputs: ...
+
+
+class _PreparedBaseSession(_PreparedSessionInputs, Protocol):
     @property
     def compilation(self) -> ProductBaseSelectionEvidence: ...
     @property
     def workspace_binding(self) -> CapabilityBundleProviderBinding: ...
-    @property
-    def session_inputs(self) -> SessionCapabilityCompositionInputs: ...
 
 
-class _PreparedCapabilitySession(Protocol):
+class _PreparedCapabilitySession(_PreparedSessionInputs, Protocol):
     @property
     def runtime(self) -> PluginRuntimeResolution: ...
-    @property
-    def session_inputs(self) -> SessionCapabilityCompositionInputs: ...
     @property
     def selection(self) -> PluginSelection: ...
     @property
@@ -305,6 +306,37 @@ def admit_prepared_product_session(
             raise ValueError(f"{product_label} Product workspace witness changed Session")
         workspace_witness.assert_current()
     return pinned
+
+def select_prepared_session_inputs(
+    *,
+    worker: _WorkerOrdinarySessionBindingMethods | None,
+    capabilities: _PreparedSessionInputs | None,
+    legacy_base: _PreparedSessionInputs | None,
+    product_base: _PreparedSessionInputs | None,
+) -> SessionCapabilityCompositionInputs | None:
+    """Use the complete Worker or Capability graph before any base-only graph."""
+    if worker is not None:
+        return worker.combined
+    for assembly in (capabilities, legacy_base, product_base):
+        if assembly is not None:
+            return assembly.session_inputs
+    return None
+
+
+def require_session_workspace_provider(
+    binding: CapabilityBundleProviderBinding,
+    *,
+    invalid_binding: str,
+    wrong_provider: str,
+) -> CapabilityBundleProvider:
+    """Admit only the standard workspace Provider for Product host assembly."""
+    if not isinstance(binding, CapabilityBundleProviderBinding):
+        raise TypeError(invalid_binding)
+    provider = binding.provider
+    if provider.capability_id != WORKSPACE_CAPABILITY_DEFINITION.capability_id:
+        raise ValueError(wrong_provider)
+    return provider
+
 
 def bind_agent_host_session_inputs(
     compilation: ProductCompositionCompilation,
@@ -2080,13 +2112,11 @@ class _PreparedCapabilityComposition(
             )
         selected_capability_ids = frozenset(self.provider_owner_authorities.keys())
         label = self._cleanup_label
-        if not isinstance(workspace_binding, CapabilityBundleProviderBinding):
-            raise TypeError(f"{label} Plugin workspace binding is invalid")
-        if (
-            workspace_binding.provider.capability_id
-            != WORKSPACE_CAPABILITY_DEFINITION.capability_id
-        ):
-            raise ValueError(f"{label} Plugins require harness.workspace")
+        provider = require_session_workspace_provider(
+            workspace_binding,
+            invalid_binding=f"{label} Plugin workspace binding is invalid",
+            wrong_provider=f"{label} Plugins require harness.workspace",
+        )
         if not isinstance(host_boot_id, str):
             raise TypeError(f"{label} Plugin Host boot id is invalid")
         if len(host_boot_id) != 32 or any(
@@ -2102,7 +2132,7 @@ class _PreparedCapabilityComposition(
         try:
             if self.selection_recheck is not None:
                 self.selection_recheck()
-            assembly = self.product.bind_host_providers((workspace_binding.provider,))
+            assembly = self.product.bind_host_providers((provider,))
             result = complete(self._assemble_workspace(
                 assembly, host_boot_id=host_boot_id, tool_modes=tool_modes, clock=clock,
             ))

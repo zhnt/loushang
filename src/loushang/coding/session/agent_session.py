@@ -163,6 +163,7 @@ from loushang.harness.session.plugin_lifecycle._session_lease import (
 )
 from loushang.harness.session.product_composition_assembly import (
     admit_prepared_product_session,
+    select_prepared_session_inputs,
 )
 from loushang.harness.session.resource_refresh_gate import (
     ResourceCatalogRefreshGatePort,
@@ -670,22 +671,11 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
                 approval_resolver=approval_resolver,
                 tool_policy_evaluator=tool_policy_evaluator,
                 workspace_capability_binding=workspace_capability_binding,
-                capability_composition_inputs=(
-                    coding_product_worker_ordinary_binding.combined
-                    if coding_product_worker_ordinary_binding is not None
-                    else (
-                        capability_plugin_assembly.session_inputs
-                        if capability_plugin_assembly is not None
-                        else (
-                            coding_base_plugin_session_assembly.session_inputs
-                            if coding_base_plugin_session_assembly is not None
-                            else (
-                                coding_base_product_session_assembly.session_inputs
-                                if coding_base_product_session_assembly is not None
-                                else None
-                            )
-                        )
-                    )
+                capability_composition_inputs=select_prepared_session_inputs(
+                    worker=worker,
+                    capabilities=capability_plugin_assembly,
+                    legacy_base=coding_base_plugin_session_assembly,
+                    product_base=coding_base_product_session_assembly,
                 ),
                 capability_component_host=(
                     capability_plugin_assembly.component_host

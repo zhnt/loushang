@@ -3752,6 +3752,14 @@ Linux 上最终源码的 45 项既有 Windows 私有数据回归和 5 项临时�
 
 Linux 上 15 项 Catalog 刷新及扩展重载回归、3 项 Harness 启动测试及 4 项临时路线探针通过。探针覆盖启用和禁用 base 的围栏、旧版路线及过期证据提前拒绝。Ruff、定向 mypy 与文档检查通过。原生 Windows 和 macOS 未执行。
 
+### Session 构造的工作区 Provider 和能力图选择
+
+围栏 Base 和 Capability 装配复用 Harness Session 对标准工作区 Provider 的准入校验，沿用各自错误类型和消息。Session 构造由同一个 Harness 选择逻辑按原顺序采用 Worker 完整图、Capability 图、旧版 Base 图或围栏 Base 图，只读取选中图。Coding 保留产品名义记录和各路径的能力贡献。
+
+相对 `40a98199e`，Coding 净减 12 行至 59,966 行，其中 Composition 减 2 行至 6,888，Session 减 10 行至 2,487。Package 为 16,309 行。Harness 增加 30 行至 416,598，增量来自共享规则及类型约束。Hosting 为 14,609 行，其他生产 Python 为 165,537 行，系统增加 18 行至 656,710。测试源码持平。
+
+Linux 上 16 项既有回归和 8 项临时探针通过，覆盖围栏 Base、旧版禁用、仅 Capability、最小 Session、构造失败回收、Worker 工具绑定、图优先级及 Provider 拒绝路径。Ruff、定向 mypy 和文档检查通过。原生 Windows 和 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
