@@ -126,6 +126,7 @@ from loushang.harness.session.model_resolution import (
     scoped_models_from_patterns,
 )
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
+    _PublishedCapabilityComposition,
     share_startup_cleanup,
 )
 from loushang.harness.tools.core import ToolDefinition
@@ -140,7 +141,7 @@ if TYPE_CHECKING:
     from loushang.harness.capabilities.provider_binding import (
         CapabilityBundleProviderBinding,
     )
-    from loushang.harness.config.agent import SettingsManager
+    from loushang.harness.config.agent import CapabilityMountMode, SettingsManager
     from loushang.harness.multiagent import DelegatedExecutionProfile
     from loushang.harness.permissions import PermissionProfileSnapshot
     from loushang.harness.policy import PolicyEvaluator
@@ -157,6 +158,7 @@ if TYPE_CHECKING:
     from loushang.harness.session.product_composition_assembly import (
         ProductCompositionAssemblyRequest,
         ProductPluginPlanSeed,
+        _PreparedCapabilityComposition,
     )
     from loushang.harness.tools.process_hosting import (
         ProcessAuditSink,
@@ -1448,6 +1450,38 @@ _BoundPluginT = TypeVar("_BoundPluginT")
 _CatalogPolicyT = TypeVar("_CatalogPolicyT")
 
 
+_WorkspaceAssemblyCo = TypeVar("_WorkspaceAssemblyCo", covariant=True)
+_ProductBaseAssemblyCo = TypeVar("_ProductBaseAssemblyCo", covariant=True)
+_CapabilityAssemblyT = TypeVar("_CapabilityAssemblyT", bound=_PublishedCapabilityComposition)
+_LegacyBaseAssemblyT = TypeVar("_LegacyBaseAssemblyT")
+_ProductBaseAssemblyT = TypeVar("_ProductBaseAssemblyT")
+
+
+class _PreparedWorkspacePlugin(Protocol[_WorkspaceAssemblyCo]):
+    def bind_workspace(
+        self,
+        workspace_binding: CapabilityBundleProviderBinding,
+        *,
+        host_boot_id: str,
+        tool_modes: Mapping[str, CapabilityMountMode],
+        clock: Callable[[], int],
+    ) -> _WorkspaceAssemblyCo: ...
+
+
+class _PreparedWorkspaceBase(Protocol[_WorkspaceAssemblyCo]):
+    def bind_workspace(
+        self, workspace_binding: CapabilityBundleProviderBinding, /
+    ) -> _WorkspaceAssemblyCo: ...
+
+
+class _CombinedWorkspaceAssembly(Protocol[_WorkspaceAssemblyCo, _ProductBaseAssemblyCo]):
+    @property
+    def capability_assembly(self) -> _WorkspaceAssemblyCo: ...
+
+    @property
+    def base_session(self) -> _ProductBaseAssemblyCo: ...
+
+
 @dataclass(slots=True, kw_only=True)
 class SessionStartupCustody(
     PreparationRootCustody[_CatalogPreparationT],
@@ -1476,29 +1510,7 @@ class SessionStartupCustody(
         default=None, init=False, repr=False
     )
 
-    _unpublished_capability_cleanup: CleanupStep | None = field(
-        default=None, init=False, repr=False
-    )
-
     _bind_catalog_adapter: ClassVar[Callable[..., InitialResourceCatalogProductAdapter]]
-
-    def retain_unpublished_capability(self, abort: Callable[[], None]) -> None:
-        self._unpublished_capability_cleanup = (
-            f"{self.product_label} Capability Plugin assembly cleanup", abort
-        )
-
-    @contextmanager
-    def guard_capability_handoff(self) -> Iterator[None]:
-        """Release a bound assembly before the outer Product runtime is closed."""
-        try:
-            yield
-        except BaseException as error:
-            cleanup = self._unpublished_capability_cleanup
-            if cleanup is not None:
-                run_cleanup_steps(error, (cleanup,))
-            raise
-        finally:
-            self._unpublished_capability_cleanup = None
 
     def prepare_fenced_catalog(
         self,
@@ -1809,13 +1821,87 @@ class SessionStartupCustody(
         if supplied_names.intersection(self.exact_tool_names):
             raise self.admission_failure(("peer_exact_tool_publisher",))
 
-    def take_catalog_adapter(self) -> InitialResourceCatalogProductAdapter:
-        adapter = self.catalog_adapter
-        if adapter is None:
-            raise RuntimeError("Initial Resource Catalog projection adapter is unavailable")
-        self.catalog_adapter = None
-        self.catalog_selection.require_current(product_label=self.product_label)
-        return adapter
+    @contextmanager
+    def hold_catalog_workspace(
+        self,
+        *,
+        bind_workspace: Callable[[], tuple[_RuntimeT, CapabilityBundleProviderBinding]],
+        builtin: _PreparedWorkspacePlugin[
+            _CombinedWorkspaceAssembly[_CapabilityAssemblyT, _ProductBaseAssemblyT]
+        ] | None,
+        capability: _PreparedCapabilityComposition[_CapabilityAssemblyT] | None,
+        legacy_base: _PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None,
+        product_base: _PreparedWorkspaceBase[_ProductBaseAssemblyT] | None,
+        host_boot_id: str,
+        tool_modes: Mapping[str, CapabilityMountMode],
+    ) -> Iterator[tuple[
+        InitialResourceCatalogProductAdapter, _RuntimeT, CapabilityBundleProviderBinding,
+        _CapabilityAssemblyT | None, _LegacyBaseAssemblyT | None, _ProductBaseAssemblyT | None,
+    ]]:
+        """Hold the unpublished workspace Plugin graph through Session construction."""
+        cleanup: CleanupStep | None = None
+        try:
+            adapter = self.catalog_adapter
+            if adapter is None:
+                raise RuntimeError("Initial Resource Catalog projection adapter is unavailable")
+            self.catalog_adapter = None
+            self.catalog_selection.require_current(product_label=self.product_label)
+            runtime, workspace_binding = bind_workspace()
+            selected_tool_modes = (
+                {
+                    capability_id: tool_modes[capability_id]
+                    for capability_id in capability.provider_owner_authorities
+                }
+                if capability is not None
+                else {}
+            )
+            builtin_product_session = (
+                builtin.bind_workspace(
+                    workspace_binding,
+                    host_boot_id=host_boot_id,
+                    tool_modes=selected_tool_modes,
+                    clock=self.clock,
+                )
+                if builtin is not None
+                else None
+            )
+            capability_plugin_assembly = (
+                builtin_product_session.capability_assembly
+                if builtin_product_session is not None
+                else capability.bind_workspace(
+                    workspace_binding=workspace_binding,
+                    host_boot_id=host_boot_id,
+                    tool_modes=selected_tool_modes,
+                    clock=self.clock,
+                )
+                if capability is not None
+                else None
+            )
+            if capability_plugin_assembly is not None:
+                cleanup = (
+                    f"{self.product_label} Capability Plugin assembly cleanup",
+                    capability_plugin_assembly.abort_unpublished,
+                )
+            base_plugin_session_assembly = (
+                legacy_base.bind_workspace(workspace_binding)
+                if legacy_base is not None
+                else None
+            )
+            product_base_session_assembly = (
+                builtin_product_session.base_session
+                if builtin_product_session is not None
+                else product_base.bind_workspace(workspace_binding)
+                if product_base is not None
+                else None
+            )
+            yield (
+                adapter, runtime, workspace_binding, capability_plugin_assembly,
+                base_plugin_session_assembly, product_base_session_assembly,
+            )
+        except BaseException as error:
+            if cleanup is not None:
+                run_cleanup_steps(error, (cleanup,))
+            raise
 
     def construct_catalog_session(
         self,
