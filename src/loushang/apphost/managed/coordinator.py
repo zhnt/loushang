@@ -9,6 +9,7 @@ through close. A cancelled waiter never stops the accepted background service.
 from __future__ import annotations
 
 import asyncio
+import sys
 from collections.abc import Callable
 from contextlib import AsyncExitStack
 from functools import partial
@@ -17,11 +18,14 @@ from time import monotonic
 from typing import Literal
 
 from loushang.appserver.client import AppConnectionClosedError
+from loushang.appserver.local_auth import LocalAuthenticationError
 from loushang.appserver.local_record import (
     LocalRecordError,
     LocalRecordErrorCodeV1,
     require_endpoint,
 )
+from loushang.appserver.protocol import AppServiceError, InvalidAppMessageError
+from loushang.hosting.errors import HostingError
 
 from ._files import ManagedStorageError, _check_deadline
 from .child import _spawn
@@ -32,7 +36,7 @@ from .contracts import (
     ManagedNamespaceV1,
     ManagedServiceKeyV1,
 )
-from .defaults import ManagedDefaultsV1
+from .defaults import ManagedDefaultsV1, resolve_managed_defaults
 from .lifecycle import ManagedServiceJournalV1, ManagedServiceStateV1
 from .namespace_admission import ManagedNamespaceAdmissionV1
 from .paths import resolve_managed_service_paths
@@ -283,6 +287,42 @@ class ManagedServiceCoordinatorV1:
         self._settled = True
 
 
+async def control_installed_managed_service(
+    operation: str,
+    expected: str | None,
+    *,
+    service_alias: str,
+    application_id: str,
+    endpoint: str,
+    select_request_factory: Callable[[], ManagedLaunchRequestFactoryV1],
+    error_factory: Callable[[str], Exception],
+) -> dict[str, object]:
+    """Run the installed service operation with the host budget and safe errors."""
+    try:
+        timeout = 60.0 if operation == "restart" else 30.0
+        if sys.platform == "win32" and operation in {"start", "restart"}:
+            timeout += 15.0  # Reserve additional time for Windows child admission.
+        deadline = monotonic() + timeout
+        return await control_managed_service(
+            operation, expected, defaults=resolve_managed_defaults(),
+            service_alias=service_alias, application_id=application_id, endpoint=endpoint,
+            deadline=deadline, select_request_factory=select_request_factory,
+            error_factory=error_factory, observe_start_contention=True,
+        )
+    except LocalAuthenticationError as error:
+        raise error_factory("authentication_failed") from error
+    except AppConnectionClosedError as error:
+        raise error_factory("connection_failed") from error
+    except InvalidAppMessageError as error:
+        raise error_factory("protocol_incompatible") from error
+    except (AppServiceError, LocalRecordError) as error:
+        raise error_factory(error.code.value) from error
+    except ManagedStorageError as error:
+        raise error_factory(error.code) from error
+    except HostingError as error:
+        raise error_factory(error.category.value) from error
+
+
 async def control_managed_service(
     operation: str,
     expected: str | None,
@@ -443,4 +483,4 @@ async def _control_managed_service_once(
         return _running(connection, state)
 
 
-__all__ = ["ManagedServiceCoordinatorV1", "control_managed_service"]
+__all__ = ["ManagedServiceCoordinatorV1", "control_installed_managed_service", "control_managed_service"]
