@@ -44,7 +44,7 @@ from loushang.harness.plugin_management.private_data_deletion import (
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.workspace.paths import (
-    assert_workspace_directory_identity,
+    _BoundWorkspaceDirectory,
     resolve_workspace_directory_identity,
 )
 
@@ -92,12 +92,13 @@ _OwnerT = TypeVar("_OwnerT")
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWindowsArchBackupCandidateClientV1:
+class CodingWindowsArchBackupCandidateClientV1(_BoundWorkspaceDirectory):
     workspace: Path
     layout: CodingPluginLifecycleStateLayout
     workspace_identity: tuple[int, int]
     runtime_version: str
     runtime_protocol_epoch: int
+    _translate_workspace_os_errors = False
 
     def __post_init__(self) -> None:
         if (
@@ -300,12 +301,9 @@ class CodingWindowsArchBackupCandidateClientV1:
         if not coding_fenced_product_exists(self.layout):
             raise ValueError("Windows Coding Arch backup Product fence is absent")
 
-    def _assert_workspace_identity(self) -> None:
-        assert_workspace_directory_identity(
-            self.workspace, self.workspace_identity,
-            changed=lambda: ValueError("Windows Coding Arch backup workspace changed"),
-            translate_os_errors=False,
-        )
+    @staticmethod
+    def _workspace_change_error() -> ValueError:
+        return ValueError("Windows Coding Arch backup workspace changed")
 
 
 def open_coding_windows_arch_backup_candidate_client(

@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterable
 from functools import partial
 from pathlib import Path
 from types import TracebackType
-from typing import Protocol, TypeVar
+from typing import ClassVar, Protocol, TypeVar
 
 PathNormalizer = Callable[[str], str]
 PathVariantProvider = Callable[[Path], Iterable[Path]]
@@ -210,6 +210,7 @@ class _BoundWorkspaceDirectory:
     __slots__ = ()
     workspace: Path
     workspace_identity: tuple[int, int]
+    _translate_workspace_os_errors: ClassVar[bool] = True
 
     @staticmethod
     def _workspace_change_error() -> Exception:
@@ -217,7 +218,8 @@ class _BoundWorkspaceDirectory:
 
     def _assert_workspace_identity(self) -> None:
         assert_workspace_directory_identity(
-            self.workspace, self.workspace_identity, changed=self._workspace_change_error
+            self.workspace, self.workspace_identity, changed=self._workspace_change_error,
+            translate_os_errors=self._translate_workspace_os_errors,
         )
 
     def _project_workspace_query(
