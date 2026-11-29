@@ -24,7 +24,6 @@ from loushang.apphost.integrations.resource_access import HostedResourceAccess
 from loushang.apphost.integrations.resource_tools import (
     SESSION_FILES,
     AttachedWorkspacePolicy,
-    HostReferencePolicy,
     bind_hosted_session_tools,
     hosted_tool_selected,
     workspace_tools_available,
@@ -83,7 +82,6 @@ from loushang.harness.approval import (
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
-    guard_unbound_factory,
 )
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.session import SessionControlPort
@@ -368,15 +366,10 @@ class CodingRealHostedSessionFactoryV1:
                 runtime_factory = self._default_product_factory_for_session(
                     manager, services
                 )
-            with guard_unbound_factory(runtime_factory):
-                created = opaque_session_binding.created
-                model = opaque_session_binding.resolve_opening_model(
-                    self._model, created=created,
-                    build_model=lambda selection: services.model_registry.build_model(selection),
-                )
-                tool_policy = HostReferencePolicy.bind_workspace(
-                    policy.policy_engine, workspace_policy,
-                ) if workspace_policy is not None or policy.policy_engine else None
+            created, model, tool_policy = opaque_session_binding.prepare_opening_environment(
+                self._model, lambda selection: services.model_registry.build_model(selection),
+                policy.policy_engine, workspace_policy, runtime_factory=runtime_factory,
+            )
             with hold_ordinary_coding_session_factory(
                 manager,
                 services=services,

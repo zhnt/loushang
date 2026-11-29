@@ -4126,6 +4126,14 @@ Harness Transcript 的原有 Resume 编解码器统一处理两版 Binding 的�
 
 Linux 上 98 项既有 Binding、版本续接和历史读取回归通过。15 组父提交校验、错误与线路文档对照一致，包含 pickle 往返。扩展投影套件的前 18 个通过结果与 12 个失败在父提交和候选一致。失败来自旧注入位置及调度断言复现，两次扩展运行均停在后续等待并手动终止。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows、macOS 与宿主运行时专项未执行。
 
+### Hosted Writer 的构造前配置与 Factory 保管
+
+AppHost 的现有可写候选在原 Factory 保护范围内解析已记录模型，并绑定工作区工具策略。模型解析先于策略绑定，失败由原 Package Product guard 释放 Factory 并保留首个异常。Coding 保留 Factory 选择、工作区策略来源、Session 构造与产品接线。
+
+相对 `54942da03`，Coding 减少 7 行至 58,853，均在 Hosted，该组件为 7,264 行。Package 为 16,268 行，Harness 为 417,414 行，Hosting 为 14,609 行，其他生产 Python 在 AppHost 增加 26 行至 166,040。系统增加 19 行至 656,916。测试源码持平。距 Coding 的 20,000 行上限还差 38,853 行。
+
+Linux 上 42 项既有模型选择、托管启动、Factory 回收和命令回归通过。48 组对照覆盖模型先于策略的顺序、原异常及失败释放行为。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

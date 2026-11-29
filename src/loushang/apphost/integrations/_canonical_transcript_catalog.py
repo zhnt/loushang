@@ -67,6 +67,7 @@ from loushang.appservice.discovery_ports import (
 from loushang.foundation.json import JSONValue
 from loushang.harness.conversation import ConversationHeader
 from loushang.harness.journal._owned_io import settled_io
+from loushang.harness.package_product.product_runtime import guard_unbound_factory
 from loushang.harness.session._cleanup import get_session_construction_cleanup
 from loushang.harness.transcript import (
     AgentTranscriptLifecycleContext,
@@ -95,6 +96,10 @@ if TYPE_CHECKING:
     from loushang.apphost.integrations.session_control import SessionModelsV1
     from loushang.apphost.workspace_registry import HostWorkspaceRegistryPort
     from loushang.foundation.reasoning import ThinkingLevel
+    from loushang.harness.package_product.product_runtime import (
+        PackageProductRuntimeFactoryPort,
+    )
+    from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.session._resume_continuation import _DisplayedResumeHistory
     from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.transcript._resume_continuation import (
@@ -396,6 +401,27 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
         return resolve_recorded_session_model(
             manager.build_session_context().model, model, build_model=build_model,
         )
+
+    def prepare_opening_environment(
+        self,
+        model: Model | ModelSelection | None,
+        build_model: Callable[[ModelSelection], Model],
+        policy: PolicyEvaluator | None,
+        workspace_policy: PolicyEvaluator | None,
+        *,
+        runtime_factory: PackageProductRuntimeFactoryPort | None,
+    ) -> tuple[bool, Model | ModelSelection | None, PolicyEvaluator | None]:
+        """Resolve the opening configuration while the current factory is protected."""
+        from .resource_tools import HostReferencePolicy
+
+        with guard_unbound_factory(runtime_factory):
+            created = self.created
+            selected_model = self.resolve_opening_model(model, created=created, build_model=build_model)
+            tool_policy = (
+                HostReferencePolicy.bind_workspace(policy, workspace_policy)
+                if workspace_policy is not None or policy else None
+            )
+            return created, selected_model, tool_policy
 
     async def prepare_session_publication(self, session: AgentProductSession, *, created: bool) -> None:
         """Retain the Session for cleanup and record its initial route before transfer."""
