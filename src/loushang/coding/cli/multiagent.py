@@ -7,10 +7,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, TextIO
 
-from loushang.ai.model import (
-    ModelSelection,
-    parse_model_selection_reference,
-)
+from loushang.ai.model import ModelSelection
 from loushang.ai.model.registry import ModelRegistry
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
@@ -20,7 +17,10 @@ from loushang.coding.session.multiagent import (
     coding_read_only_agent_types,
     coding_recipe_context_plan,
 )
-from loushang.harness.cli.agent_args import resolve_cli_session_dir
+from loushang.harness.cli.agent_args import (
+    resolve_agent_cli_model_selection,
+    resolve_cli_session_dir,
+)
 from loushang.harness.cli.multiagent import MultiAgentRunCommand, run_multiagent_command
 from loushang.harness.cli.session_resolution import prepare_platform_session_directory
 from loushang.harness.environment import resolve_platform_paths
@@ -141,11 +141,7 @@ def _resolve_default_model(
                 "--provider scripted uses the fixed multiagent-check model"
             )
         return SCRIPTED_MODEL
-    return parse_model_selection_reference(
-        command.model,
-        provider=command.provider,
-        registry=registry,
-    )
+    return resolve_agent_cli_model_selection(command, registry)
 
 
 __all__ = [

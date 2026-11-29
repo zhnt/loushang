@@ -11,10 +11,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, TextIO, cast
 
-from loushang.ai.model import (
-    model_selection_ref,
-    parse_model_selection_reference,
-)
+from loushang.ai.model import model_selection_ref
 from loushang.ai.model.registry import get_default_model_registry
 from loushang.coding.adapters.harnesswork import (
     create_coding_work_runtime,
@@ -162,7 +159,10 @@ from loushang.harness.cli import (
 from loushang.harness.cli import (
     format_cli_error as _format_cli_error,
 )
-from loushang.harness.cli.agent_args import prepare_agent_cli_runtime_options
+from loushang.harness.cli.agent_args import (
+    prepare_agent_cli_runtime_options,
+    resolve_agent_cli_model_selection,
+)
 from loushang.harness.cli.application import (
     cli_options_match_defaults,
     run_plugin_current_preview,
@@ -345,13 +345,6 @@ def default_runtime_builder(
         approval_resolver=approval_resolver,
         tool_policy_evaluator=tool_policy_evaluator,
     )
-    selection = parse_model_selection_reference(
-        getattr(args, "model", None),
-        provider=getattr(args, "provider", None),
-        registry=services.model_registry.ai_registry,
-    )
-    if selection is not None:
-        runtime_options["model"] = selection
     runtime_options["enable_multiagent"] = True
     runtime_factory = (
         _create_agent_invocation_session_runtime
@@ -870,14 +863,9 @@ async def _configure_coding_cli_session(
         session_name=args.session_name,
         extension_flag_values=args.extension_flag_values,
         model_selection=None,
-        resolve_model_selection=lambda: parse_model_selection_reference(
-            args.model,
-            provider=args.provider,
-            registry=getattr(
-                getattr(context.state.services, "model_registry", None),
-                "ai_registry",
-                None,
-            ),
+        resolve_model_selection=lambda: resolve_agent_cli_model_selection(
+            args,
+            getattr(getattr(context.state.services, "model_registry", None), "ai_registry", None)
         ),
         thinking_level=args.thinking,
         apply_model_selection=lambda session, selection: apply_model_selection(
