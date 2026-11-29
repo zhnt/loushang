@@ -33,7 +33,6 @@ from loushang.harnesswork.goal.tasks import (
 )
 from loushang.harnesswork.integrations.planning import trusted_planning_material
 from loushang.harnesswork.integrations.session import (
-    SessionTurnExecutor,
     project_prepared_session_work_turns,
 )
 from loushang.harnesswork.integrations.session_goal import (
@@ -58,7 +57,7 @@ from ._verification_work import (
     prepare_coding_verification_command,
 )
 from .goal import CodingGoal, _ordinary_goal_transport, _validate_goal_session
-from .harnesswork import CODING_WORK_PROFILE, project_coding_runtime_event
+from .harnesswork import _create_coding_turn_executor
 
 ACTION_EVIDENCE = {
     "inspect": frozenset({"task_report"}),
@@ -337,12 +336,7 @@ class _Domain:
                     turns, images=None, follow_up_messages=()
                 )
             )
-            original = SessionTurnExecutor(
-                self.execution_session,
-                CODING_WORK_PROFILE,
-                project_coding_runtime_event,
-                turns=prepared,
-            )
+            original = _create_coding_turn_executor(self.execution_session, turns=prepared)
             scoped = self._scope_session_work(
                 original,
                 phase="repair",
@@ -354,17 +348,9 @@ class _Domain:
             executor = _ReportWork(
                 self, delegate=scoped, final_step=prepared[-1].step_id
             )
-            operation = prepared[0].to_operation(
-                profile=CODING_WORK_PROFILE,
-                session_id=basis.header.session_id,
-                operation_id=opid,
-            )
-            spec = WorkRunSpec(
-                method_id=prepared[0].method_id,
-                plan_id=prepared[0].plan_id,
-                steps=tuple(
-                    t.to_step_spec(profile=CODING_WORK_PROFILE) for t in prepared
-                ),
+            operation, spec, _ = original.prepare_submission(
+                session_id=basis.header.session_id, operation_id=opid,
+                planned=True, include_initial_scope=False,
             )
             phase = "repair"
         self.prepared[opid] = WorkExecutionBinding(executor, executor)

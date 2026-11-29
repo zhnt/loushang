@@ -16,10 +16,7 @@ from loushang.coding.adapters._verification_work import (
     inspect_verification,
     prepare_coding_python_verification,
 )
-from loushang.coding.adapters.harnesswork import (
-    CODING_WORK_PROFILE,
-    project_coding_runtime_event,
-)
+from loushang.coding.adapters.harnesswork import _create_coding_turn_executor
 from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
 from loushang.harnesswork.goal import (
     GoalAssessment,
@@ -33,9 +30,6 @@ from loushang.harnesswork.goal import (
 from loushang.harnesswork.goal.records import canonical, document, plain
 from loushang.harnesswork.integrations.session import (
     PreparedSessionWorkTurn,
-    SessionTurnExecutor,
-    build_session_work_plan_spec,
-    prepare_session_work_source,
     project_prepared_session_work_turns,
 )
 from loushang.harnesswork.integrations.transcript import (
@@ -325,25 +319,11 @@ class CalculatorPolicy:
             images=None,
             follow_up_messages=(),
         )
-        executor = SessionTurnExecutor(
-            session=self.execution_session,
-            profile=CODING_WORK_PROFILE,
-            project_event_facts=project_coding_runtime_event,
-            turns=turns,
-        )
-        first = turns[0]
-        operation = first.to_operation(
-            profile=CODING_WORK_PROFILE,
-            session_id=basis.header.session_id,
-            operation_id=op_id,
-        )
-        spec = build_session_work_plan_spec(turns, profile=CODING_WORK_PROFILE)
-        operation, executor = prepare_session_work_source(
-            operation,
-            spec=spec,
-            session=self.execution_session,
-            executor=executor,
-            source=self.transcript_source,
+        operation, spec, executor = _create_coding_turn_executor(
+            self.execution_session, turns=turns,
+        ).prepare_submission(
+            session_id=basis.header.session_id, operation_id=op_id,
+            planned=True, source=self.transcript_source,
         )
         self.prepared[op_id] = WorkExecutionBinding(executor, executor)
         return WorkCandidate(basis, operation, spec, {**common, "phase": "repair"})

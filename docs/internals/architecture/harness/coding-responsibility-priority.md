@@ -4038,6 +4038,16 @@ Harness Session 的 Product Composition 在同一个编译入口读取已选数�
 
 Linux 上真实 Base 启动、围栏 Product 外部数据、Base 禁用后的外部资源以及历史声明投影回归共 41 项通过。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows、macOS 与宿主运行时专项未执行。
 
+### Goal 的 Session Work 提交
+
+HarnessWork 的现有 Session Turn Executor 生成原始 Work Operation、步骤规格及可选 Transcript handoff。计算器修复、仓库修复与交互任务共用该入口。交互任务仍只记录逐步骤作用域，计算器保留初始作用域，仓库保留单次修复规格及独立子 Session 委托准入。Coding 持有原有 Method 选择、工具边界、工作区、审阅与执行配置。
+
+相对 `a3b14f97b`，Coding 减少 43 行至 59,098，均在 Adapters，该组件为 5,183 行。Package 为 16,268 行，Harness 为 417,129 行，Hosting 为 14,609 行。其他生产 Python 在 HarnessWork 增加 29 行至 165,989，系统生产 Python 净减 14 行至 656,825。测试源码持平。距 Coding 的 20,000 行上限还差 39,098 行。
+
+18 组父提交差分对照核对单步、多步、三类原始记录形状及 Transcript 来源的成功和拒绝结果。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上 78 项 HarnessWork Session、旧记录、真实计算器及仓库修复、委托和交互 Goal 回归通过。Ruff、定向 mypy、包依赖及文档检查通过。原生 Windows、macOS 与宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

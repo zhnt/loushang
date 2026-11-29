@@ -211,12 +211,16 @@ def build_session_work_plan_spec(
     *,
     profile: SessionWorkProfile,
     run_id: str | None = None,
+    include_initial_scope: bool = True,
 ) -> WorkRunSpec:
     """Capture a multi-step run and the first turn's original scope evidence."""
     if not turns:
         raise ValueError("a session plan requires at least one turn")
     first = turns[0]
-    initial = first.to_run_spec(profile=profile, run_id=run_id)
+    initial = (
+        first.to_run_spec(profile=profile, run_id=run_id)
+        if include_initial_scope else WorkRunSpec()
+    )
     return WorkRunSpec(
         run_id=run_id,
         method_id=first.method_id,
@@ -262,6 +266,31 @@ class SessionTurnExecutor:
     _cooperation: dict[str, _TurnCooperation] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )
+
+    def prepare_submission(
+        self,
+        *,
+        session_id: str,
+        operation_id: str,
+        planned: bool = False,
+        include_initial_scope: bool = True,
+        source: WorkTranscriptSource | None = None,
+    ) -> tuple[WorkOperation, WorkRunSpec, SessionTurnExecutor]:
+        """Join the original turns, Work specification, and optional transcript handoff."""
+        first = self.turns[0]
+        operation = first.to_operation(
+            profile=self.profile, session_id=session_id, operation_id=operation_id,
+        )
+        spec = (
+            build_session_work_plan_spec(
+                self.turns, profile=self.profile, include_initial_scope=include_initial_scope,
+            )
+            if planned else first.to_run_spec(profile=self.profile, run_id=None)
+        )
+        operation, executor = prepare_session_work_source(
+            operation, spec=spec, session=self.session, executor=self, source=source,
+        )
+        return operation, spec, executor
 
     def _is_cancelled(self, context: WorkExecutionContext) -> bool:
         state = self._cooperation.get(context.run_id)

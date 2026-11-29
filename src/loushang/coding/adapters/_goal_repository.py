@@ -39,9 +39,7 @@ from loushang.harnesswork.integrations.planning import (
 )
 from loushang.harnesswork.integrations.session import (
     PreparedSessionWorkTurn,
-    SessionTurnExecutor,
     SessionWorkTurn,
-    prepare_session_work_source,
     project_prepared_session_work_turns,
 )
 from loushang.harnesswork.integrations.session_goal import settle_goal_report_work
@@ -68,7 +66,7 @@ from ._verification_work import (
     prepare_coding_python_verification,
 )
 from .goal import CodingGoal, CodingGoalView, _inspect_goal, _view
-from .harnesswork import CODING_WORK_PROFILE, project_coding_runtime_event
+from .harnesswork import _create_coding_turn_executor
 
 LIMITS = {**DEFAULT_LIMITS, "planning_intents": 8}
 _CLOSEOUT_PHASES = ("planning", "inspect", "repair", "verification", "review", "check")
@@ -726,18 +724,12 @@ class RepositoryDomain:
             )
             if repair_turn is None:
                 raise GoalError("protected repository Method changed")
-            original = SessionTurnExecutor(
-                session=self.execution_session,
-                profile=CODING_WORK_PROFILE,
-                project_event_facts=project_coding_runtime_event,
-                turns=(repair_turn,),
+            operation, spec, original = _create_coding_turn_executor(
+                self.execution_session, turns=(repair_turn,),
+            ).prepare_submission(
+                session_id=basis.header.session_id, operation_id=op_id,
+                source=self.transcript_source if self.delegation is None else None,
             )
-            operation = repair_turn.to_operation(
-                profile=CODING_WORK_PROFILE,
-                session_id=basis.header.session_id,
-                operation_id=op_id,
-            )
-            spec = repair_turn.to_run_spec(profile=CODING_WORK_PROFILE, run_id=None)
             if self.delegation is not None:
                 from loushang.harness.multiagent import MultiAgentError
 
@@ -751,13 +743,6 @@ class RepositoryDomain:
                     return PolicyStop("child_session_admission:" + error.code)
                 common[KEY] = selection
             else:
-                operation, original = prepare_session_work_source(
-                    operation,
-                    spec=spec,
-                    session=self.execution_session,
-                    executor=original,
-                    source=self.transcript_source,
-                )
                 scoped = self._scope_session_work(original, phase="repair")
             executor = RepositoryReport(self, snapshot, scoped)
         self.prepared[op_id] = WorkExecutionBinding(executor, cancellation=executor)
