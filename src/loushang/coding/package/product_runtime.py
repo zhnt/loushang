@@ -281,21 +281,6 @@ class CodingFencedProductApplicationSelection(
     _session_manager_type = SessionManager
     _worker_factory = staticmethod(CodingApplicationWorkerProductRuntimeFactory)
 
-    def __init__(
-        self,
-        *,
-        windows_candidate: bool = False,
-        worker_candidates: bool = False,
-    ) -> None:
-        if type(windows_candidate) is not bool:
-            raise TypeError(
-                "Coding Windows Product candidate selection must be explicit"
-            )
-        if type(worker_candidates) is not bool:
-            raise TypeError("Coding Worker candidate selection must be explicit")
-        self._windows_candidate = windows_candidate
-        super().__init__(worker_candidates=worker_candidates)
-
     def _session_workspace(self, manager: SessionManager) -> Path:
         return manager.package_product_workspace()
 
@@ -395,15 +380,10 @@ def open_coding_fenced_product_application_owner(
 ) -> CodingFencedProductApplicationOwner:
     """Reopen the exact B fence and bind all first-party Coding Packages."""
 
-    if type(worker_candidates) is not bool:
-        raise TypeError("Coding Worker candidate selection must be explicit")
-    if type(windows_candidate) is not bool:
-        raise TypeError("Coding Windows Product candidate selection must be explicit")
-    if os.name == "nt" and not windows_candidate:
-        raise RuntimeError("Coding Windows Product Session route is not yet admitted")
-    epoch = resolve_coding_package_epoch_layout(lifecycle)
     return open_fenced_product_application(
-        epoch,
+        partial(resolve_coding_package_epoch_layout, lifecycle),
+        worker_candidates=worker_candidates,
+        windows_candidate=windows_candidate,
         open_state=partial(
             open_coding_package_product_state, lifecycle,
             require_current_admission=require_current_admission,

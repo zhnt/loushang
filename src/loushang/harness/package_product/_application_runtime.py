@@ -1513,9 +1513,16 @@ _ApplicationStateT = TypeVar("_ApplicationStateT")
 _ApplicationRuntimeT = TypeVar("_ApplicationRuntimeT")
 
 
+def _require_explicit_candidate(value: bool, *, label: str) -> None:
+    if type(value) is not bool:
+        raise TypeError(f"{label} candidate selection must be explicit")
+
+
 def open_fenced_product_application(
-    layout: LegacyProductEpochLayout,
+    resolve_layout: Callable[[], LegacyProductEpochLayout],
     *,
+    worker_candidates: bool,
+    windows_candidate: bool,
     open_state: Callable[[_FencedRuntime], _ApplicationStateT],
     bind_runtime: Callable[[_FencedRuntime, _ApplicationStateT], _ApplicationRuntimeT],
     bind_application: Callable[[_FencedRuntime, _ApplicationRuntimeT], _ApplicationT],
@@ -1523,6 +1530,11 @@ def open_fenced_product_application(
     product_label: str,
 ) -> _ApplicationT:
     """Admit an epoch and publish its application only after runtime binding."""
+    _require_explicit_candidate(worker_candidates, label=f"{product_label} Worker")
+    _require_explicit_candidate(windows_candidate, label=f"{product_label} Windows Product")
+    if os.name == "nt" and not windows_candidate:
+        raise RuntimeError(f"{product_label} Windows Product Session route is not yet admitted")
+    layout = resolve_layout()
     label = f"{product_label} Product"
     require_current_product_admission(require_current_admission, label=label)
     epoch = open_native_fenced_product_epoch(**layout.fenced_runtime_open_kwargs())
@@ -1587,7 +1599,13 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
         [_ProductSessionFactory, Self], PackageProductRuntimeFactoryPort
     ] | None = None
 
-    def __init__(self, *, worker_candidates: bool) -> None:
+    def __init__(
+        self, *, windows_candidate: bool = False, worker_candidates: bool = False,
+    ) -> None:
+        label = self._application_label
+        _require_explicit_candidate(windows_candidate, label=f"{label} Windows Product")
+        _require_explicit_candidate(worker_candidates, label=f"{label} Worker")
+        self._windows_candidate = windows_candidate
         self._worker_candidates = worker_candidates
         self._owners: dict[Path, FencedOrdinaryProductApplication[_SessionManagerT]] = {}
         self._legacy_workspaces: dict[Path, LegacyProductWorkspace] = {}

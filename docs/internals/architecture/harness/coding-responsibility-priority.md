@@ -3332,6 +3332,14 @@ Harness Package Product 直接读取现有备份过期事件，并从事件取�
 
 Linux 上 POSIX 备份保留、过期日志与拓扑回归通过 92 项，Windows 过期投影、日志、owner 及恢复中可在 Linux 执行的用例通过 8 项。Ruff、定向 mypy 和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### Package 应用候选准入归现有 Harness owner
+
+Harness Package Product 在现有应用打开和工作区选择构造中复用候选开关的显式类型校验。直接打开应用仍先检查 Worker 开关，再检查 Windows 开关，然后处理 Windows 原生准入，随后才解析布局和打开 epoch。工作区选择构造继续先检查 Windows 开关。Coding 沿用原入口和类的构造参数，提供产品标签、布局及原有绑定。
+
+相对 `f4a9a038e`，Coding 和 Package 各减 20 行，分别为 60,658 和 16,438 行。Harness 增 18 行至 416,266 行，Hosting 为 14,577 行，其他生产 Python 为 165,194 行，系统净减 2 行至 656,695 行。测试源码无变化。
+
+29 项 Package 切换、修复和工作区兼容回归通过。10 项受测生命周期用例均已通过，其中两项初跑发生子进程握手超时，单独串行复验通过，父提交也复现其中一项超时。18 组父提交对照覆盖构造签名、两项非法参数的拒绝优先级、Windows 准入门以及打开和交接轨迹。2 项既有职责边界检查通过，另 1 项的 ExtensionRunner 循环导入在隔离父提交复现。Ruff、定向 mypy 和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
