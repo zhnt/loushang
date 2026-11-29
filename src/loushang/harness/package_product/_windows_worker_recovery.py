@@ -747,6 +747,10 @@ class WindowsProductWorkerStageReviews(Generic[_FullReviewT]):
     complete_type: type[_FullReviewT]
     complete_error_prefix: str
 
+    @property
+    def complete_settlement_unverified_code(self) -> str:
+        return self.complete_error_prefix + "_settlement_unverified"
+
     def inspection(self) -> WindowsStageInspection:
         return WindowsStageInspection(
             self.histories.intent_records.record_type,
@@ -875,7 +879,7 @@ class WindowsProductWorkerStageReviews(Generic[_FullReviewT]):
             or attempt.supervisor_revision is None
             or attempt.payload_directory_identity is None
         ):
-            raise record_type._record_error(error_prefix + "_settlement_unverified")
+            raise record_type._record_error(self.complete_settlement_unverified_code)
         intent = self.histories.intent_records.read_under_guard(product, attempt_id)
         if intent is None:
             raise record_type._record_error(error_prefix + "_intent_missing")

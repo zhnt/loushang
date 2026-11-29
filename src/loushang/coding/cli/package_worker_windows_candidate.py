@@ -25,15 +25,8 @@ from loushang.coding.package.product_worker_windows_native_approval_owner import
 from loushang.coding.package.product_worker_windows_opt_in_owner import (
     CodingWindowsWorkerProductOptInOwner,
 )
-from loushang.coding.package.product_worker_windows_recovery_inventory import (
-    _HISTORY_INVENTORY,
-)
 from loushang.coding.package.product_worker_windows_stage_retirement import (
     _operations as _NORMAL_STAGE_RETIREMENT,
-)
-from loushang.coding.package.product_worker_windows_stage_review import (
-    CodingWindowsWorkerStageReviewError,
-    review_coding_windows_product_worker_complete_stage,
 )
 from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
@@ -93,12 +86,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 _RECOVERY_OPERATOR = partial(
     execute_windows_worker_recovery_action,
-    histories=_HISTORY_INVENTORY,
     recover_crash=recover_coding_windows_product_worker_crash_attempt,
     retirement=_NORMAL_STAGE_RETIREMENT,
-    review_normal=review_coding_windows_product_worker_complete_stage,
-    retry_error=CodingWindowsWorkerStageReviewError,
-    retry_code="coding_worker_stage_review_settlement_unverified",
 )
 
 

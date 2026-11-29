@@ -313,16 +313,16 @@ class WindowsProductWorkerCompleteStageRetirement(
         product: WindowsLocalWheelProductSessionOwner,
         attempt_id: str,
         *,
-        review_current: Callable[[], _ReviewT],
         review_id: str,
-        retry_error: type[RuntimeError],
-        retry_code: str,
     ) -> _ReceiptT:
         """Retry only a persisted review after a matching live refusal."""
         try:
-            review = review_current()
-        except retry_error as error:
-            if getattr(error, "code", None) != retry_code:
+            review = self.reviews.review_complete(product, attempt_id=attempt_id)
+        except self.reviews.complete_type._record_error as error:
+            if (
+                getattr(error, "code", None)
+                != self.reviews.complete_settlement_unverified_code
+            ):
                 raise
             with product.gc_gate.guard():
                 product.assert_root_gc_authority_current()

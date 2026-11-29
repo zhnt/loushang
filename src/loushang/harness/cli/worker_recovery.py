@@ -13,11 +13,9 @@ if TYPE_CHECKING:
     )
     from loushang.harness.package_product._windows_worker_recovery import (
         WindowsCrashRecoveryCommand,
-        WindowsProductWorkerHistoryJournals,
     )
     from loushang.harness.package_product._windows_worker_retirement import (
         WindowsProductWorkerCompleteStageRetirement,
-        _IntentT,
         _ReceiptT,
         _ReviewT,
     )
@@ -262,17 +260,14 @@ def execute_windows_worker_recovery_action(
     product: WindowsLocalWheelProductSessionOwner,
     args: Namespace,
     *,
-    histories: WindowsProductWorkerHistoryJournals,
     recover_crash: WindowsCrashRecoveryCommand,
     retirement: WindowsProductWorkerCompleteStageRetirement[
-        _ReviewT, _ReceiptT, _IntentT
+        _ReviewT, _ReceiptT
     ],
-    review_normal: Callable[..., _ReviewT],
-    retry_error: type[RuntimeError],
-    retry_code: str,
 ) -> dict[str, object] | None:
     """Use the existing offline owners without granting writes from a preview."""
     action = args.action
+    histories = retirement.reviews.histories
     if action == "list-attempts":
         return {
             "attempts": [
@@ -312,7 +307,7 @@ def execute_windows_worker_recovery_action(
             "c5Revision": settled.last_seen_revision,
         }
     if action == "review-normal":
-        stage = review_normal(product, attempt_id=args.attempt_id)
+        stage = retirement.reviews.review_complete(product, attempt_id=args.attempt_id)
         return {
             "normalStageReview": {
                 "attemptId": stage.attempt_id,
@@ -323,10 +318,7 @@ def execute_windows_worker_recovery_action(
         receipt = retirement.retire_with_review_id(
             product,
             args.attempt_id,
-            review_current=lambda: review_normal(product, attempt_id=args.attempt_id),
             review_id=args.review_id,
-            retry_error=retry_error,
-            retry_code=retry_code,
         )
         return {
             "normalStageRetirement": {
