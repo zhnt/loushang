@@ -241,7 +241,7 @@ def bind_workspace_plugins(
     builtin_product_preparation: _PreparedWorkspacePlugin[
         _CombinedWorkspaceAssembly[_CapabilityAssemblyT, _ProductBaseAssemblyT]
     ] | None,
-    capability_preparation: _PreparedWorkspacePlugin[_CapabilityAssemblyT] | None,
+    capability_preparation: _PreparedCapabilityComposition[_CapabilityAssemblyT] | None,
     base_plugin_session_preparation: _PreparedWorkspaceBase[_LegacyBaseAssemblyT] | None,
     product_base_compilation: _PreparedWorkspaceBase[_ProductBaseAssemblyT] | None,
     host_boot_id: str,
@@ -250,11 +250,19 @@ def bind_workspace_plugins(
     retain_capability: Callable[[Callable[[], None]], None] | None = None,
 ) -> tuple[_CapabilityAssemblyT | None, _LegacyBaseAssemblyT | None, _ProductBaseAssemblyT | None]:
     """Bind one prepared Product graph, retaining the order of its owner handoffs."""
+    selected_tool_modes = (
+        {
+            capability_id: tool_modes[capability_id]
+            for capability_id in capability_preparation.provider_owner_authorities
+        }
+        if capability_preparation is not None
+        else {}
+    )
     builtin_product_session = (
         builtin_product_preparation.bind_workspace(
             workspace_binding,
             host_boot_id=host_boot_id,
-            tool_modes=tool_modes,
+            tool_modes=selected_tool_modes,
             clock=clock,
         )
         if builtin_product_preparation is not None
@@ -266,7 +274,7 @@ def bind_workspace_plugins(
         else capability_preparation.bind_workspace(
             workspace_binding=workspace_binding,
             host_boot_id=host_boot_id,
-            tool_modes=tool_modes,
+            tool_modes=selected_tool_modes,
             clock=clock,
         )
         if capability_preparation is not None

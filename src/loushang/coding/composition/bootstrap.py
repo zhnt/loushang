@@ -1125,19 +1125,6 @@ def _create_agent_session(
             product_label="Coding",
         )
 
-        capability_tool_modes = (
-            {
-                capability_id: {
-                    CODING_LSP_CAPABILITY: lsp_mode,
-                    CODING_ARCH_CAPABILITY: arch_mode,
-                }[capability_id]
-                for capability_id in (
-                    initial_catalog.preparation.provider_owner_authorities
-                )
-            }
-            if initial_catalog.preparation is not None
-            else {}
-        )
         (
             capability_plugin_assembly,
             base_plugin_session_assembly,
@@ -1149,7 +1136,7 @@ def _create_agent_session(
             base_plugin_session_preparation=initial_catalog.legacy_preparation,
             product_base_compilation=product_base_compilation,
             host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
-            tool_modes=capability_tool_modes,
+            tool_modes={CODING_LSP_CAPABILITY: lsp_mode, CODING_ARCH_CAPABILITY: arch_mode},
             clock=coding_plugin_clock,
             retain_capability=initial_catalog.retain_unpublished_capability,
         )

@@ -3276,6 +3276,14 @@ Linux 上修复 SDK、TUI 和 RPC 定向回归通过 16 项。客户端和结果
 
 重新核对剩余实现量。Package 的 `product_worker*` 文件为 7,455 行，函数体物理跨度为 821 行。`private_data*` 文件为 3,174 行，函数体跨度为 649 行。Composition 的 `bootstrap.py` 为 2,104 行，函数体跨度为 1,386 行。后续优先核对 C01 的能力装配与失败释放，Package 同时按已有 owner 接管的完整接口核查旧绑定是否仍有真实消费者。这里的函数体跨度包含包装和必须保留的规则，作为排序证据，实际迁移量以交接完成后删除的源码为准。
 
+### 启动发布从已准备的 Capability 选择 Tool 模式
+
+Harness 的现有 Workspace Plugin 绑定根据已准备的 Provider authority 选择 Tool 模式，然后沿原路径绑定能力和 Base。Coding 提供 LSP 与 Arch 的配置模式。保留未知能力的拒绝顺序、发布顺序和未交付时的清理。
+
+相对 `87a41d405`，Coding 和 Composition 分别为 60,690 和 6,998 行，各净减 13 行。Package 为 16,460 行。Harness 增加 8 行至 416,267 行，Hosting 为 14,577 行，其他生产 Python 为 165,173 行，系统净减 5 行至 656,707 行。测试源码无变化。
+
+Linux 定向启动回归 15 项通过，Resume 与架构回归 25 项通过。48 组父提交对照覆盖模式选择、发布顺序和异常。Ruff、定向 mypy 和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
