@@ -20,6 +20,8 @@ _RECORD = TrustedReviewRecord(
 validate_review = _RECORD.validate
 review_value = _RECORD.value
 review_fingerprint = _RECORD.fingerprint
+is_review_replay = _RECORD.is_replay
+require_unreviewed = _RECORD.require_unreviewed
 
 
 def review_candidate(policy, basis, value):

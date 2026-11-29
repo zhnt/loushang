@@ -59,6 +59,8 @@ from ._goal_planning_work import PlanningToolPolicy, publish_report
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
 from ._goal_proposal import Action, ProposalRejected, _strings, parse_proposal
 from ._goal_repository_review import (
+    is_review_replay,
+    require_unreviewed,
     review_candidate,
     review_fingerprint,
     review_value,
@@ -1047,11 +1049,9 @@ class _RepositoryGoal(CodingGoal):
 
     def review_basis(self, goal_id):
         self._open_for_commands()
-        core = self.controller
-        basis = GoalBasis(core.header, core.query(goal_id), core.history.sequence)
-        facts = core.facts()
-        if facts.busy or facts.unresolved:
-            raise GoalError("review execution unresolved")
+        basis, facts = self._read_review_basis(
+            self.controller, goal_id, busy_error="review execution unresolved",
+        )
         snapshot = self._policy._current_inputs(basis)[0]
         evidence, *_ = self._policy._observations(basis, facts)
         results = _current_full_verification_results(basis, evidence, snapshot)
@@ -1160,45 +1160,18 @@ class _RepositoryGoal(CodingGoal):
                 coverage=coverage,
                 findings=findings,
             )
-            fingerprint = review_fingerprint(value)
             core = self.controller
-            old = [
-                b
-                for b in core.history.batches
-                if b.command_id == command_id or b.source.get("review_id") == review_id
-            ]
-            if old:
-                if (
-                    len(old) != 1
-                    or old[0].goal_id != goal_id
-                    or old[0].command_id != command_id
-                    or old[0].source.get("review_sha256") != fingerprint
-                ):
-                    raise GoalError(
-                        "review id or command reused with different content"
-                    )
+            if is_review_replay(core.history, goal_id, value):
                 return await super().advance(
                     goal_id,
                     command_id=command_id,
                     revision=value["identity"]["revision"],
                     epoch=value["identity"]["epoch"],
                 )
-            if command_id in core.history.commands:
-                raise GoalError("command has no matching review intent")
             identity, passed = self.review_basis(goal_id)
             if value["identity"] != identity or (decision == "approved" and not passed):
                 raise GoalError("review basis changed or verification not passed")
-            for batch in core.history.batches:
-                if (
-                    batch.goal_id == goal_id
-                    and batch.source.get("phase") == "review"
-                    and batch.revision == identity["revision"]
-                    and batch.epoch == identity["epoch"]
-                    and plain(batch.source["inventory"]) == identity["inventory"]
-                ):
-                    raise GoalError(
-                        "same candidate already reviewed; conflicting review"
-                    )
+            require_unreviewed(core.history, goal_id, identity)
             basis = GoalBasis(core.header, core.query(goal_id), core.history.sequence)
             if not self._policy._closeout_admits(basis, "review"):
                 raise GoalError("repository closeout review budget exhausted")

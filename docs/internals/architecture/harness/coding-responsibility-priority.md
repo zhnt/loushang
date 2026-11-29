@@ -3590,6 +3590,14 @@ Harness Session 的 Catalog 启动保管在同一次准备中接收编译后的 
 
 Linux 定向回归通过 15 项，覆盖 fenced base 与 Capability 装配、延迟 LSP、禁用 base 的资源投影、Hosted 构造与清理重试、Resume 准入。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未运行。
 
+### Goal 审阅的当前依据和历史重放
+
+HarnessWork 的既有审阅记录负责命令与审阅 ID 的精确重放，以及同一验证候选的冲突检查。仓库和交互式 Goal 共用当前依据及忙碌状态复核。交互入口通过原 Session 观察范围刷新，在等待后复核 Session 与 Goal 序列，再由 Coding 投影操作者可见的审阅身份。仓库仍执行完整验证与 closeout 规则、审批覆盖及候选库存比较。历史记录格式与命令入口签名保留。
+
+相对 `d01917263`，Coding 净减 36 行至 60,174 行，Package 保持 16,316 行。Harness 416,476 行与 Hosting 14,609 行持平。其他生产 Python 增加 67 行至 165,483 行，变化位于 HarnessWork。系统增加 31 行至 656,742 行，增量来自共享的历史审阅合同及 Session 观察边界。测试源码持平。
+
+Linux 定向回归通过 22 个不同用例，覆盖审阅命令重试、冲突、证据过期、交互与 Hosted 取消。最终源码复验其中 3 项仓库和交互入口，均通过。Ruff、定向 mypy 与文档检查通过。原生 Windows 与 macOS 未运行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

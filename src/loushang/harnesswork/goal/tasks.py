@@ -7,12 +7,14 @@ module never opens a Session, reads files, calls a model or executes a tool.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from hashlib import sha256
+from typing import Any
 
 from .batch_planning import BatchPlanningPolicy
 from .contracts import GoalAssessment, PolicyStop
-from .records import GoalError, canonical, plain
+from .records import GoalError, GoalHistory, canonical, plain
 
 TASK_POLICY = "interactive-task/v1"
 TASK_LIMITS = {
@@ -162,6 +164,41 @@ class TrustedReviewRecord:
     @staticmethod
     def fingerprint(value):
         return sha256(canonical(value).encode()).hexdigest()
+
+    def is_replay(
+        self, history: GoalHistory, goal_id: str, value: Mapping[str, Any],
+    ) -> bool:
+        """Return only a replay of the exact recorded review, or reject reuse."""
+        command_id, review_id = value["command_id"], value["review_id"]
+        fingerprint = self.fingerprint(value)
+        matches = [
+            batch for batch in history.batches
+            if batch.command_id == command_id or batch.source.get("review_id") == review_id
+        ]
+        if matches:
+            if (
+                len(matches) != 1 or matches[0].goal_id != goal_id
+                or matches[0].command_id != command_id
+                or matches[0].source.get("review_sha256") != fingerprint
+            ):
+                raise GoalError("review id or command reused with different content")
+            return True
+        if command_id in history.commands:
+            raise GoalError("command has no matching review intent")
+        return False
+
+    @staticmethod
+    def require_unreviewed(
+        history: GoalHistory, goal_id: str, identity: Mapping[str, Any],
+    ) -> None:
+        """Reject a second review of the same verified candidate."""
+        for batch in history.batches:
+            if (
+                batch.goal_id == goal_id and batch.source.get("phase") == "review"
+                and batch.revision == identity["revision"] and batch.epoch == identity["epoch"]
+                and plain(batch.source["inventory"]) == identity["inventory"]
+            ):
+                raise GoalError("same candidate already reviewed; conflicting review")
 
 
 def host_verification_request(goal_id, command_id, revision, epoch, expected_inventory):

@@ -526,24 +526,13 @@ class InteractiveGoal(CodingGoal):
         return await super().advance(goal_id, **command)
 
     async def review_basis(self, goal_id):
-        async def inspect():
-            self._session.runtime.execution_admission.require_current()
-            core = self.controller
-            basis = GoalBasis(core.header, core.query(goal_id), core.history.sequence)
-            facts = core.facts()
-            if facts.busy or facts.unresolved:
-                raise GoalError("cannot review while execution is busy or unresolved")
-            await self._policy.refresh()
-            self._session.runtime.execution_admission.require_current()
-            if (
-                core.query(goal_id) != basis.goal
-                or core.history.sequence != basis.sequence
-            ):
-                raise GoalError("review basis changed")
+        def project(basis: GoalBasis) -> str:
             snapshot, _ = self._policy.planning_context(basis)
             return self._policy.action_identity(basis, snapshot)
 
-        return await self._observations.invoke(inspect)
+        return await self._observe_review_basis(
+            goal_id, refresh=lambda: self._policy.refresh(), project=project,
+        )
 
     def review_check_status(self, goal_id, snapshot) -> tuple[int, bool]:
         """Observe exactly the required check evidence used by review admission."""

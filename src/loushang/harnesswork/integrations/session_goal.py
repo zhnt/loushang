@@ -606,6 +606,36 @@ class _SessionGoalLifetime:
 
         return await self._observations.invoke(assess)
 
+    @staticmethod
+    def _read_review_basis(
+        core: GoalController, goal_id: str, *, busy_error: str,
+    ) -> tuple[GoalBasis, GoalFacts]:
+        basis = core._basis(goal_id)
+        facts = core.facts()
+        if facts.busy or facts.unresolved:
+            raise GoalError(busy_error)
+        return basis, facts
+
+    async def _observe_review_basis(
+        self, goal_id: str, *, refresh: Callable[[], Awaitable[None]],
+        project: Callable[[GoalBasis], _GoalResultT],
+    ) -> _GoalResultT:
+        """Observe a review only while its Session and Goal evidence are current."""
+        async def inspect() -> _GoalResultT:
+            admission = self._session.runtime.execution_admission
+            admission.require_current()
+            core = self.controller
+            basis, _ = self._read_review_basis(
+                core, goal_id, busy_error="cannot review while execution is busy or unresolved",
+            )
+            await refresh()
+            self._session.runtime.execution_admission.require_current()
+            if core.query(goal_id) != basis.goal or core.history.sequence != basis.sequence:
+                raise GoalError("review basis changed")
+            return project(basis)
+
+        return await self._observations.invoke(inspect)
+
     def steer(self, goal_id: str, text: str, *, images=None) -> None:
         self._input(goal_id, "steer", text, images)
 
