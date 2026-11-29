@@ -3072,6 +3072,16 @@ Linux 上 21 项 Hosted Catalog、关闭与模型选择回归通过。31 项历�
 
 Linux 上 99 项既有测试通过，覆盖声明、安装、两种 Capability 的激活、普通 Session 装配和审批。另有一项检查调用形式的架构断言在候选和隔离父提交均失败。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
 
+### Session 当前组合回执的事实汇总
+
+现有 Harness Session 回执实现直接读取已选 Package、已绑定 Capability 的管理租约及原 owner 发布回执。沿用原先的优先级，先取 Base 计划，再取独立外部数据编译，最后取 Capability 计划。存在 Base 编译或已固定 Capability manifest 时，回执仍不回退到管理租约。普通启动和 Resume 通过同一个现有回执入口读取这些事实。Coding 提供原已选组合标识、Catalog 版本域与具体 Worker 激活回执。
+
+相对 `a87193a6b`，Coding 减少 45 行至 61,273，Harness 增加 40 行至 415,863，Hosting 14,577 行和其他生产 Python 165,161 行持平。系统净减 5 行至 656,874，测试源码持平。Package 为 16,556 行。距 Coding 和 Package 上限分别还差 41,273 与 14,556 行。
+
+256 组父提交组合对照核对 Base、外部数据、管理租约、已选 manifest 和 owner 发布回执的优先级与结果。既有回执的 Catalog 指纹及 Worker 序列化继续使用原投影。
+
+Linux 上 68 项既有回归通过，覆盖启动回执、并发发布、Resume 发布及 Worker 缺失准入。三项现有装配边界测试通过，Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

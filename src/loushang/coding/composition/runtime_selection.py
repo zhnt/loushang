@@ -8,9 +8,6 @@ from loushang.harness.package_product._selected_plugin_revisions import (
     SelectionFailure,
     translate_selection_failure,
 )
-from loushang.harness.session.composition_evidence import (
-    observe_session_composition_evidence,
-)
 
 if TYPE_CHECKING:
     from loushang.coding.composition.base_product import (
@@ -62,58 +59,3 @@ def require_current_selection(session: AgentSession, failure: SelectionFailure) 
     if active_lsp is not None:
         with translate_selection_failure(failure, "deferred"):
             active_lsp.assert_current()
-
-
-def observe_composition_selection(
-    session: AgentSession,
-    *,
-    prepared_catalog_snapshot: object | None,
-    catalog_schema: str,
-) -> dict[str, object]:
-    """Return detached facts without opening or mutating the historical log."""
-    compilation = session._coding_base_product_compilation
-    external_compilation = session._coding_external_data_product_compilation
-    capability_assembly = session._coding_capability_plugin_assembly
-    selected = session._product_session_selection
-    worker_binding = session._coding_product_worker_ordinary_binding
-    managed_revisions = (
-        (
-            (plugin_id, lease.package_revision, lease.instance_revision_ref)
-            for plugin_id, lease in capability_assembly.management_leases.items()
-        )
-        if compilation is None
-        and not selected.capabilities
-        and capability_assembly is not None
-        else ()
-    )
-    policy_revision = (
-        compilation.plan.context.policy_revision
-        if compilation is not None
-        else external_compilation.product_composition.authority_context.product_policy_revision
-        if external_compilation is not None
-        else capability_assembly.selection.plan.context.policy_revision
-        if capability_assembly is not None
-        else None
-    )
-    base_publication = session._coding_base_owner_publication
-    capability_publication = session._coding_capability_owner_publication
-    return observe_session_composition_evidence(
-        selected.manifests(),
-        managed_revisions=managed_revisions,
-        policy_revision=policy_revision,
-        base_receipts=base_publication.receipts if base_publication is not None else (),
-        capability_receipts=(
-            capability_publication.receipts.values()
-            if capability_publication is not None
-            else ()
-        ),
-        catalog_snapshot=(
-            prepared_catalog_snapshot
-            if prepared_catalog_snapshot is not None
-            else session._resource_catalog_snapshot
-        ),
-        catalog_schema=catalog_schema,
-        worker_receipt=worker_binding.activation_receipt
-        if worker_binding is not None
-        else None,
-    )

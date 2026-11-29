@@ -23,6 +23,13 @@ from loushang.harness.resources._catalog_records import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.capabilities.consumer_requirements import (
+        ProductCompositionCompilation,
+    )
+    from loushang.harness.package_product._selected_plugin_revisions import (
+        ProductBaseSelectionEvidence,
+        ProductSessionSelection,
+    )
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
     )
@@ -34,6 +41,14 @@ if TYPE_CHECKING:
         PluginInstanceRevisionRef,
     )
     from loushang.harness.runtime.registration import OwnerGenerationRetirementReceipt
+    from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
+        _PublishedCapabilityComposition,
+    )
+    from loushang.harness.session.plugin_lifecycle._publication import (
+        OwnerReceiptGroups,
+        OwnerReceipts,
+        _OwnerPublication,
+    )
     from loushang.harness.transcript._resume_continuation import (
         _ResumeContinuationTranscript,
     )
@@ -466,21 +481,44 @@ def worker_composition_selection_evidence(
 
 
 def observe_session_composition_evidence(
-    selected: Iterable[PackageProductSelectedPluginManifestV1],
+    selected: ProductSessionSelection,
     *,
-    managed_revisions: Iterable[
-        tuple[str, PluginPackageRevisionRefV1, PluginInstanceRevisionRef]
-    ],
-    policy_revision: str | None,
-    base_receipts: Iterable[OwnerGenerationRetirementReceipt],
-    capability_receipts: Iterable[Iterable[OwnerGenerationRetirementReceipt]],
+    base: ProductBaseSelectionEvidence | None,
+    external: ProductCompositionCompilation | None,
+    capability: _PublishedCapabilityComposition | None,
+    base_publication: _OwnerPublication[OwnerReceipts] | None,
+    capability_publication: _OwnerPublication[OwnerReceiptGroups] | None,
     catalog_snapshot: object | None,
     catalog_schema: str,
     worker_receipt: ProductWorkerActivationReceiptV1 | None,
 ) -> dict[str, object]:
     """Project detached startup and Resume evidence from the selected authorities."""
+    managed_revisions = (
+        (
+            (plugin_id, lease.package_revision, lease.instance_revision_ref)
+            for plugin_id, lease in capability.management_leases.items()
+        )
+        if base is None and not selected.capabilities and capability is not None
+        else ()
+    )
+    policy_revision = (
+        base.plan.context.policy_revision
+        if base is not None
+        else external.authority_context.product_policy_revision
+        if external is not None
+        else capability.selection.plan.context.policy_revision
+        if capability is not None
+        else None
+    )
+    manifests = selected.manifests()
+    base_receipts = base_publication.receipts if base_publication is not None else ()
+    capability_receipts = (
+        capability_publication.receipts.values()
+        if capability_publication is not None
+        else ()
+    )
     revisions = composition_manifest_revision_evidence(
-        selected, managed_revisions=managed_revisions
+        manifests, managed_revisions=managed_revisions
     )
     generations = composition_generation_evidence(
         chain(base_receipts, chain.from_iterable(capability_receipts))

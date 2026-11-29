@@ -147,6 +147,7 @@ from loushang.harness.session.changelog import read_changelog_for_cwd
 from loushang.harness.session.composition import sleep_for_retry
 from loushang.harness.session.composition_evidence import (
     composition_identity_fields,
+    observe_session_composition_evidence,
 )
 from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
 from loushang.harness.session.event_types import AgentSessionEvent
@@ -1062,10 +1063,22 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             raise ValueError(
                 "Coding current composition receipt requires a selected plan"
             )
-        evidence = runtime_selection.observe_composition_selection(
-            self,
-            prepared_catalog_snapshot=prepared_catalog_snapshot,
+        external = self._coding_external_data_product_compilation
+        worker = self._coding_product_worker_ordinary_binding
+        evidence = observe_session_composition_evidence(
+            self._product_session_selection,
+            base=self._coding_base_product_compilation,
+            external=external.product_composition if external is not None else None,
+            capability=self._coding_capability_plugin_assembly,
+            base_publication=self._coding_base_owner_publication,
+            capability_publication=self._coding_capability_owner_publication,
+            catalog_snapshot=(
+                prepared_catalog_snapshot
+                if prepared_catalog_snapshot is not None
+                else self._resource_catalog_snapshot
+            ),
             catalog_schema="loushang.coding-composition-catalog-selection/v1",
+            worker_receipt=worker.activation_receipt if worker is not None else None,
         )
         return {
             **composition_identity_fields(plan.set_id, plan.fingerprint),

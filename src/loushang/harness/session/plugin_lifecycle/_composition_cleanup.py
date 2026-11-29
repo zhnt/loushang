@@ -14,6 +14,7 @@ from ._publication import OwnerReceiptGroups, _OwnerLeaseSet
 if TYPE_CHECKING:
     from loushang.harness.capabilities.component_host import CapabilityComponentHost
     from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
+    from loushang.harness.resources.plugins.selection import PluginSelection
     from loushang.harness.session.capability_composition_inputs import (
         SessionCapabilityCompositionInputs,
     )
@@ -367,6 +368,7 @@ class _PublishedCapabilityComposition(_PublishedCompositionCleanup):
     """Drive the same management leases for initial and on-demand publication."""
 
     __slots__ = ()
+    selection: PluginSelection
     management_leases: Mapping[str, _PluginSessionLease]
     component_host: CapabilityComponentHost
     session_inputs: SessionCapabilityCompositionInputs
