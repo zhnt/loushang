@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import re
-import sys
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
@@ -57,19 +55,13 @@ from loushang.harness.worker import (
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
 )
-from loushang.hosting import (
-    ProcessLaunchRequest,
-    ProcessStderrMode,
-    ProcessStdinMode,
-    ProcessStdoutMode,
-    ProcessStreamSpec,
-    create_process_host,
-)
+from loushang.hosting import create_process_host
 from loushang.hosting.process_probe import (
     ProcessHostFactory,
     ProcessProbe,
     ProcessProbeOutputError,
     ProcessProbeResultError,
+    python_module_probe_request,
 )
 
 CODING_APPHOST_CANARY_REPORT_VERSION = 1
@@ -290,28 +282,12 @@ class _NativeCanaryAttempt:
         if not correlation_id or self._probe.closed:
             self._failure_code = "coding_apphost_canary_attempt_invalid"
             raise CodingAppHostCanaryError(code=self._failure_code)
-        # Preserve a virtual-environment launcher path. Resolving its symlink to
-        # the base interpreter would discard the installed distribution's
-        # site-packages and make the private module unavailable.
-        executable = Path(sys.executable).absolute()
-        if not executable.is_absolute() or not executable.is_file():
+        request = python_module_probe_request(
+            "loushang.coding.hosted._canary_child", (self._nonce,), cwd=self._cwd,
+        )
+        if request is None:
             self._failure_code = "coding_apphost_canary_python_unavailable"
             raise CodingAppHostCanaryError(code=self._failure_code)
-        request = ProcessLaunchRequest(
-            argv=(
-                str(executable),
-                "-m",
-                "loushang.coding.hosted._canary_child",
-                self._nonce,
-            ),
-            cwd=str(self._cwd),
-            effective_environment=_child_environment(),
-            streams=ProcessStreamSpec(
-                stdin=ProcessStdinMode.CLOSED,
-                stdout=ProcessStdoutMode.PIPE,
-                stderr=ProcessStderrMode.CAPTURE_TAIL,
-            ),
-        )
         try:
             await self._probe.run_exact_line(
                 request,
@@ -637,18 +613,6 @@ def _worker_policy(
         product_policy_revision=f"g10-control-{selection_generation}",
         kill_switch_generation=max(0, selection_generation - 1),
     )
-
-
-def _child_environment() -> tuple[tuple[str, str], ...]:
-    selected = {
-        "PYTHONIOENCODING": "utf-8",
-        "PYTHONUTF8": "1",
-    }
-    for name in ("SYSTEMROOT", "WINDIR"):
-        value = os.environ.get(name)
-        if value:
-            selected[name] = value
-    return tuple(sorted(selected.items()))
 
 
 def _control_report(

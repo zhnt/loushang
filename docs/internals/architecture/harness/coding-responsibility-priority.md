@@ -3534,6 +3534,14 @@ Linux 定向验证覆盖 72 个不同用例，含三个审阅入口、快照接�
 
 Linux 定向回归通过 47 项，覆盖已有历史目录、工作区目录丢失与重绑、注销、历史删除、Hosted 启动及导入边界。Windows 目录布局用现有模拟夹具验证。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
 
+### 原生 canary 的 Python 探针启动
+
+现有 Hosting ProcessProbe 模块负责 Python 探针启动请求，保留当前虚拟环境的解释器路径，并明确设置最小环境和受限的标准流。Coding 提供已安装的 canary 模块、挑战 nonce、超时、批准、状态与产品错误映射。真实 canary 继续通过现有 ProcessProbe 验证输出、退出和 Hosting 观测。
+
+相对 `487aa985a`，Coding 净减 36 行至 60,259 行，Package 保持 16,324 行。Harness 保持 416,474 行，Hosting 增加 32 行至 14,609 行，其他生产 Python 保持 165,404 行。系统净减 4 行至 656,746 行，测试源码增加 2 行。距 Coding 的 20,000 行目标还差 40,259 行。
+
+Linux 通过现有 canary 套件 10 项，覆盖真实进程、失败与取消清理、最小环境及子进程协议。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
