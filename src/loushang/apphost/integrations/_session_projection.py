@@ -662,11 +662,17 @@ class _HostedLivePresentation(
         )
         self._execution_idle_for_goal: Callable[[], bool] | None = None
 
-    def _install_hosted_presenters(self) -> None:
+    def _install_hosted_presenters(self, *, user_choice_enabled: bool = False) -> None:
         self._user_choice = self._user_choice_type()
         self._session.set_approval_presenter(
             self._present_approval, dismisser=self._dismiss_approval
         )
+
+        if user_choice_enabled:
+            self.enable_user_choice()
+
+    def canonical_records(self) -> list[AgentTranscriptRecord]:
+        return self._session.session_manager.entries
 
     def _approval_dispatcher(self) -> Callable[[RuntimeEvent[object]], Awaitable[None]]:
         return self._session.runtime.dispatch_event

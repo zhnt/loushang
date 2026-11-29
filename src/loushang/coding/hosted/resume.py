@@ -467,13 +467,10 @@ class CodingDeferredHostedSessionV1(
                 resume_writer_factory=self._source.writer_factory,
             )
             def bind() -> CodingRealHostedSessionV1:
-                real = CodingRealHostedSessionV1(
+                return CodingRealHostedSessionV1(
                     continuation.session, self.identity, self._approval, workspace=self._workspace,
-                    resource_access=self._resource_access,
+                    resource_access=self._resource_access, user_choice_enabled=self._user_choice_enabled,
                 )
-                if self._user_choice_enabled:
-                    real.enable_user_choice()
-                return real
 
             await self._control.complete_resume_handoff(
                 continuation.session,

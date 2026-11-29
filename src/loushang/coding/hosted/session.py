@@ -87,7 +87,6 @@ from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.session import SessionControlPort
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace import workspace_tool_runtime_settings
-from loushang.harness.transcript.types import AgentTranscriptRecord
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 CodingHostedProductRuntimeFactoryForSession = Callable[
@@ -149,6 +148,7 @@ class CodingRealHostedSessionV1(
         *,
         workspace: Path | None = None,
         resource_access: HostedResourceAccess | None = None,
+        user_choice_enabled: bool = False,
     ) -> None:
         self._resource_access = resource_access
         super().__init__(session, identity, approval)
@@ -164,7 +164,7 @@ class CodingRealHostedSessionV1(
         self.interactive_goal_view = self._goal.interactive_goal_view
         self.interactive_goal_status = self._goal.interactive_goal_status
         self.close_interactive_goal = self._goal.close_interactive_goal
-        self._install_hosted_presenters()
+        self._install_hosted_presenters(user_choice_enabled=user_choice_enabled)
 
     @property
     def control(self) -> SessionControlPort:
@@ -197,9 +197,6 @@ class CodingRealHostedSessionV1(
     @property
     def execution_available(self) -> bool:
         return self._goal.execution_available
-
-    def canonical_records(self) -> list[AgentTranscriptRecord]:
-        return self._session.session_manager.entries
 
     def create_resource_access(self) -> HostedResourceAccess:
         if self._resource_access is None:
@@ -401,12 +398,10 @@ class CodingRealHostedSessionFactoryV1:
                     composition_set=resolve_coding_composition_set(),
                 )
             await opaque_session_binding.prepare_session_publication(session, created=created)
-            real_binding = CodingRealHostedSessionV1(
+            return CodingRealHostedSessionV1(
                 session, identity, approval, workspace=workspace, resource_access=access,
+                user_choice_enabled=self._user_choice_enabled and workspace_tools,
             )
-            if self._user_choice_enabled and workspace_tools:
-                real_binding.enable_user_choice()
-            return real_binding
 
 
 __all__ = [
