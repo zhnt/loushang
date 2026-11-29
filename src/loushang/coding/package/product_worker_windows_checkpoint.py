@@ -68,7 +68,7 @@ def read_coding_windows_worker_history_checkpoint(
 ) -> CodingWindowsWorkerHistoryCheckpointV1:
     """Reprove published checkpoint bytes against the current guarded Product."""
 
-    return _HISTORY_COMMANDS.read_checkpoint(product)
+    return _HISTORY_COMMANDS.checkpoint_publication(product, publish=False)
 
 
 def publish_coding_windows_worker_history_checkpoint(
@@ -80,7 +80,7 @@ def publish_coding_windows_worker_history_checkpoint(
     when its full record still equals the freshly joined Product state.
     """
 
-    return _HISTORY_COMMANDS.publish_checkpoint(product)
+    return _HISTORY_COMMANDS.checkpoint_publication(product, publish=True)
 
 
 __all__ = [

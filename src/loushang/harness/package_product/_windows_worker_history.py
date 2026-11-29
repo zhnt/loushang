@@ -693,72 +693,60 @@ class WindowsProductWorkerHistoryCommands(
             prepared, semantic, review, native_approvals
         )
 
-    def read_checkpoint(self, product: WindowsLocalWheelProductSessionOwner) -> _CheckpointT:
-        """Use existing proof and IO owners without granting an authority switch."""
+    def checkpoint_publication(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        publish: bool,
+    ) -> _CheckpointT:
+        """Reprove the guarded checkpoint and optionally publish exact staged bytes."""
         _require_windows_history_product(
             product, self.product_id, "Windows Worker checkpoint requires its Product"
         )
         with _hold_windows_worker_history(
             product, active_message="Windows Worker checkpoint runtime remains active"
         ) as (_, quiescence):
-            published = self.io.read_private_receipt(
-                product.state_root / WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME,
-                maximum_bytes=self.checkpoint_type._wire_maximum(),
-            )
-            if published is None:
-                raise ValueError("Windows Worker checkpoint is absent")
-            checkpoint = self.checkpoint_type.from_bytes(published)
-            current = self.checkpoint_under_guard(
-                product,
-                quiescence=quiescence,
-                gc_snapshot=product.gc_gate.snapshot(),
-                allow_checkpoint_stage=False,
-            )
-            if checkpoint != current:
-                raise ValueError("Windows Worker checkpoint source changed")
-            retained = self.io.read_private_receipt(
-                product.state_root / WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME,
-                maximum_bytes=self.checkpoint_type._wire_maximum(),
-            )
-            if retained != published:
-                raise ValueError("Windows Worker checkpoint publication changed")
-            product.assert_root_gc_authority_current()
-            return checkpoint
-
-    def publish_checkpoint(self, product: WindowsLocalWheelProductSessionOwner) -> _CheckpointT:
-        """Use existing proof and IO owners without granting an authority switch."""
-        _require_windows_history_product(
-            product, self.product_id, "Windows Worker checkpoint requires its Product"
-        )
-        with _hold_windows_worker_history(
-            product, active_message="Windows Worker checkpoint runtime remains active"
-        ) as (_, quiescence):
-            gc_snapshot = product.gc_gate.snapshot()
+            # Writers capture reservations before reading pending publication. Readers
+            # capture them only after validating the visible checkpoint.
+            if publish:
+                gc_snapshot = product.gc_gate.snapshot()
             path = product.state_root / WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME
-            published, staged = _read_pending_history_publication(
-                self.io, path,
-                maximum_bytes=self.checkpoint_type._wire_maximum(),
-            )
-            for raw in (published, staged):
-                if raw is not None:
-                    self.checkpoint_type.from_bytes(raw)
+            maximum_bytes = self.checkpoint_type._wire_maximum()
+            staged = None
+            existing = None
+            if publish:
+                published, staged = _read_pending_history_publication(
+                    self.io, path, maximum_bytes=maximum_bytes,
+                )
+                for raw in (published, staged):
+                    if raw is not None:
+                        self.checkpoint_type.from_bytes(raw)
+            else:
+                published = self.io.read_private_receipt(path, maximum_bytes=maximum_bytes)
+                if published is None:
+                    raise ValueError("Windows Worker checkpoint is absent")
+                existing = self.checkpoint_type.from_bytes(published)
+                gc_snapshot = product.gc_gate.snapshot()
             checkpoint = self.checkpoint_under_guard(
                 product,
                 quiescence=quiescence,
                 gc_snapshot=gc_snapshot,
                 allow_checkpoint_stage=staged is not None,
             )
-            candidate = checkpoint.to_bytes()
-            if any(raw is not None and raw != candidate for raw in (published, staged)):
-                raise ValueError("Windows Worker checkpoint source changed")
-            if published is None:
-                self.io.write_private_receipt(
-                    path, candidate, maximum_bytes=self.checkpoint_type._wire_maximum()
-                )
-            retained = self.io.read_private_receipt(
-                path, maximum_bytes=self.checkpoint_type._wire_maximum()
-            )
-            if retained != candidate:
+            if publish:
+                expected = checkpoint.to_bytes()
+                if any(raw is not None and raw != expected for raw in (published, staged)):
+                    raise ValueError("Windows Worker checkpoint source changed")
+                if published is None:
+                    self.io.write_private_receipt(path, expected, maximum_bytes=maximum_bytes)
+            else:
+                if existing != checkpoint:
+                    raise ValueError("Windows Worker checkpoint source changed")
+                assert existing is not None and published is not None
+                checkpoint = existing
+                expected = published
+            retained = self.io.read_private_receipt(path, maximum_bytes=maximum_bytes)
+            if retained != expected:
                 raise ValueError("Windows Worker checkpoint publication changed")
             product.assert_root_gc_authority_current()
             return checkpoint
@@ -820,19 +808,16 @@ class WindowsProductWorkerHistoryCommands(
             )
             retained_bases: list[bytes | None] = []
             for path, raw in expected:
-                retained = self.io.read_private_receipt(
-                    path,
-                    maximum_bytes=WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES,
-                    allow_unpublished_stage=publish,
-                )
-                staged = (
-                    self.io.read_private_receipt(
-                        path.with_name(path.name + ".stage"),
-                        maximum_bytes=WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES,
+                if publish:
+                    retained, staged = _read_pending_history_publication(
+                        self.io, path, maximum_bytes=WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES,
                     )
-                    if publish
-                    else None
-                )
+                else:
+                    retained = self.io.read_private_receipt(
+                        path, maximum_bytes=WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES,
+                        allow_unpublished_stage=False,
+                    )
+                    staged = None
                 if (retained is not None and retained != raw) or (
                     staged is not None and staged != raw
                 ):
