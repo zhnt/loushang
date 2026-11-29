@@ -39,6 +39,7 @@ from loushang.harness.plugin_management.assembly import (
     _prepare_managed_plugin_runtime,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.plugins.authority import (
     PluginResolutionAuthority,
     PluginRuntimeResolution,
@@ -161,6 +162,10 @@ class CodingBasePluginAssembly(_PreparedCompositionCleanup):
     _cleanup_label = "Coding base"
     _transferred = False
     _private_state_cleaned = True  # Base has no separate private-state root.
+
+    def selected_package_inputs(self) -> tuple[SelectedPluginPackageInput, ...]:
+        """Project the selected base for discovery and Session mount configuration."""
+        return (SelectedPluginPackageInput(self.package, self.binding),)
 
     def evaluate_management_change(self) -> CodingPluginManagementChange | None:
         if self.management_lease is None:

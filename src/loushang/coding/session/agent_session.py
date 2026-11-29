@@ -128,7 +128,6 @@ from loushang.harness.resources.packages.product_contract import (
     PackageProductLifecycleMode,
     PackageProductLifecycleOperationPort,
 )
-from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.runtime.registration import (
     RegistrationLease,
@@ -657,12 +656,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
                 package_product_inventory=package_product_inventory,
                 package_product_lifecycle_mode=package_product_lifecycle_mode,
                 selected_plugin_packages=(
-                    (
-                        SelectedPluginPackageInput(
-                            package=coding_base_plugin_assembly.package,
-                            binding=coding_base_plugin_assembly.binding,
-                        ),
-                    )
+                    coding_base_plugin_assembly.selected_package_inputs()
                     if coding_base_plugin_assembly is not None
                     else ()
                 ),
@@ -846,7 +840,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         await self.prepare_model_call_runtime()
         if normalize_command_name(invocation_name) == LSP_SESSION_COMMAND_NAME:
             return await self.execute_lsp_command(args)
-        return await super().execute_command_async(invocation_name, args)
+        return await self.commands.execute_command_async(invocation_name, args)
 
     async def execute_lsp_command(self, args: str) -> CommandExecutionResult:
         return await execute_lsp_session_command(

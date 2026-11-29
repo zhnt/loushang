@@ -192,7 +192,6 @@ from loushang.harness.resources.packages.product_contract import (
     PackageProductLifecycleMode,
     PackageProductLifecycleOperationPort,
 )
-from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.types import ResourceBundle
 from loushang.harness.resume_effects import (
     ResumeEffectParentContextV1,
@@ -974,12 +973,7 @@ def _create_agent_session(
             return None
 
     selected_plugin_packages = (
-        (
-            SelectedPluginPackageInput(
-                package=coding_base_plugin_assembly.package,
-                binding=coding_base_plugin_assembly.binding,
-            ),
-        )
+        coding_base_plugin_assembly.selected_package_inputs()
         if coding_base_plugin_assembly is not None
         else ()
     )
