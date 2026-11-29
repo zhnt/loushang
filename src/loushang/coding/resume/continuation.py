@@ -88,7 +88,7 @@ from loushang.coding.resume.input_lookup import (
     coding_resume_input_record_digest as coding_resume_input_record_digest,
 )
 from loushang.coding.session.agent_session import AgentSession
-from loushang.coding.session.manager import SessionManager
+from loushang.coding.session.manager import _RESUME_WRITER_CAPABILITIES, SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.approval.plugin_activation import (
@@ -158,9 +158,7 @@ def _require_v2_native_writer_protocols(
 ) -> None:
     """Negotiate all accepted v2 writers without opening any durable source."""
 
-    manager_type._require_resume_writer_capabilities(
-        frozenset({'coding.resume-continuation/v2'})
-    )
+    manager_type._require_resume_writer_capabilities(_RESUME_WRITER_CAPABILITIES)
     require_native_resume_journal_writers(
         unavailable=lambda: CodingResumeRecoveryRequired("writer.resume_protocol_unsupported")
     )
@@ -258,7 +256,7 @@ async def prepare_coding_resume_continuation(
             plan=plan,
             current_owner_inputs=current_owner_inputs,
             required_writer_capabilities=(
-                frozenset({"coding.resume-continuation/v2"})
+                _RESUME_WRITER_CAPABILITIES
                 if type(attempt) is CodingActivationAttemptV2
                 else frozenset()
             ),
@@ -269,22 +267,10 @@ async def prepare_coding_resume_continuation(
         manager._hosted_workspace = _hosted_workspace
         return manager
 
-    def enroll_native_owners(manager: SessionManager) -> Callable[[], None]:
-        parents = resume_plugin_parents
-        assert parents is not None
-        state_root = prepare_coding_product_approval_state_root(
+    def prepare_plugin_state_root(manager: SessionManager) -> Path:
+        return prepare_coding_product_approval_state_root(
             _coding_capability_plugin_state_root(manager, session_id=attempt.session_id)
         )
-
-        def clock() -> int:
-            return int(created_at.timestamp() * 1000)
-
-        parents.enroll(session_id=attempt.session_id, state_root=state_root, clock=clock)
-
-        def seal() -> None:
-            parents.seal(session_id=attempt.session_id, state_root=state_root, clock=clock)
-
-        return seal
 
     async def build_session(manager: SessionManager) -> AgentSession:
         return await _create_resume_agent_session(
@@ -328,7 +314,8 @@ async def prepare_coding_resume_continuation(
         require_current_epoch_settlement=require_current_epoch_settlement,
         open_writer=open_writer,
         build_session=build_session,
-        enroll_native_owners=enroll_native_owners if resume_plugin_parents is not None else None,
+        plugin_parents=resume_plugin_parents,
+        prepare_plugin_state_root=prepare_plugin_state_root,
         composition_comparison=plan.composition_comparison,
         input_query=CodingResumeInputLookupQueryV1,
         observe_input_identity=observe_input_identity,

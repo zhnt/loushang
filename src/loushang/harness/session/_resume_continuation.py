@@ -32,6 +32,7 @@ from loushang.ai.options import CallOptions, RetryOptions
 from loushang.ai.types import ImagePart, UserMessage
 from loushang.foundation.file_identity import is_file_status_fingerprint
 from loushang.foundation.json import JSONValue
+from loushang.harness.approval._plugin_resume_parents import _PluginResumeParentMethods
 from loushang.harness.approval.requests import (
     ApprovalGrantProposal,
     ApprovalRequest,
@@ -1284,7 +1285,8 @@ async def prepare_resume_continuation(
     require_current_epoch_settlement: Callable[[IntentT, Mapping[str, object]], None],
     open_writer: Callable[[], Awaitable[_WriterT]],
     build_session: Callable[[_WriterT], Awaitable[_SessionT]],
-    enroll_native_owners: Callable[[_WriterT], Callable[[], None]] | None,
+    plugin_parents: _PluginResumeParentMethods | None,
+    prepare_plugin_state_root: Callable[[_WriterT], Path],
     composition_comparison: _ResumeCompositionFacts,
     input_query: Callable[[str, str], _QueryT],
     observe_input_identity: Callable[[_QueryT], None] | None,
@@ -1330,11 +1332,18 @@ async def prepare_resume_continuation(
         await writer._commit_resume_activation_intent(
             writer._resume_records.prepare_attempt(attempt, created_at=created_at)
         )
-        seal = None
-        if enroll_native_owners is not None:
+        plugin_state_root = None
+
+        def plugin_clock() -> int:
+            return int(created_at.timestamp() * 1000)
+
+        if plugin_parents is not None:
             phase = "native_owner_enrollment"
             current()
-            seal = enroll_native_owners(writer)
+            plugin_state_root = prepare_plugin_state_root(writer)
+            plugin_parents.enroll(
+                session_id=attempt.session_id, state_root=plugin_state_root, clock=plugin_clock
+            )
             current()
 
         phase = "runtime_preparation"
@@ -1343,10 +1352,13 @@ async def prepare_resume_continuation(
             attempt_id=attempt.attempt_id,
             require_current_admission=require_current_admission,
         )
-        if seal is not None:
+        if plugin_parents is not None:
             phase = "native_owner_seal"
             current()
-            seal()
+            assert plugin_state_root is not None
+            plugin_parents.seal(
+                session_id=attempt.session_id, state_root=plugin_state_root, clock=plugin_clock
+            )
             current()
 
         def settled() -> None:
