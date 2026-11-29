@@ -20,7 +20,6 @@ from loushang.coding.compaction.adapter import (
 from loushang.coding.compaction.adapter import (
     execute_coding_compaction as _execute_coding_compaction,
 )
-from loushang.coding.composition import runtime_selection
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssembly,
     CodingBasePluginAssemblyError,
@@ -113,6 +112,7 @@ from loushang.harness.multiagent import DelegatedExecutionProfile
 from loushang.harness.package_product._selected_plugin_revisions import (
     SelectionError,
     SelectionPhase,
+    translate_selection_failure,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
@@ -194,6 +194,14 @@ if TYPE_CHECKING:
 SessionEventListener = Callable[[AgentSessionEvent], Awaitable[None] | None]
 # project_runtime_event_to_session_event remains an external migration label.
 RuntimeEventListener = Callable[[RuntimeEvent[object]], Awaitable[None] | None]
+
+
+def _worker_binding_type() -> type[CodingProductWorkerOrdinarySessionBinding]:
+    from loushang.coding.package.product_worker_session_composition import (
+        CodingProductWorkerOrdinarySessionBinding,
+    )
+
+    return CodingProductWorkerOrdinarySessionBinding
 
 
 class _DormantLspSessionAccess:
@@ -484,42 +492,30 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         ):
             raise ValueError("Coding base Product cannot mix Plugin session routes")
         worker = coding_product_worker_ordinary_binding
-        runtime_selection.require_prepared_worker(
-            base=coding_base_product_session_assembly,
-            worker=worker,
-            needs_worker_receipt=coding_worker_turn_tool is not None,
-            workspace_binding=workspace_capability_binding,
-        )
         product_selection = admit_prepared_product_session(
             base=coding_base_product_session_assembly,
             capabilities=capability_plugin_assembly,
             runtime=coding_base_product_runtime_binding,
             selected_capabilities=coding_selected_capability_manifests,
-            selected_external=(
+            select_external=lambda: (
                 coding_external_data_product_compilation.selected_manifests
                 if coding_base_product_session_assembly is None
                 and coding_external_data_product_compilation is not None
                 else ()
             ),
             desired_selections=coding_product_desired_selections,
-            selected_worker=worker.selected_worker_manifest if worker is not None else None,
+            worker=worker,
+            worker_type=_worker_binding_type,
+            needs_worker_receipt=coding_worker_turn_tool is not None,
             workspace_binding=workspace_capability_binding,
+            workspace_witness=coding_product_workspace_witness,
+            workspace_witness_type=CodingProductWorkspaceWitnessV1,
             has_peer_materializer=package_materializer is not None,
             has_catalog_bootstrap=initial_resource_catalog_bootstrap is not None,
             get_session_id=lambda: session_manager.get_header().conversation_id,
             product_id=CODING_PRODUCT_ID,
             product_label="Coding",
         )
-        if coding_product_workspace_witness is not None and (
-            not isinstance(
-                coding_product_workspace_witness, CodingProductWorkspaceWitnessV1
-            )
-            or coding_product_workspace_witness.session_id
-            != session_manager.get_header().conversation_id
-        ):
-            raise ValueError("Coding Product workspace witness changed Session")
-        if coding_product_workspace_witness is not None:
-            coding_product_workspace_witness.assert_current()
         if coding_base_plugin_assembly is not None and (
             capability_plugin_assembly is None
             and coding_base_plugin_session_assembly is None
@@ -925,7 +921,19 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         )
 
     def _require_current_runtime_selection(self) -> None:
-        runtime_selection.require_current_selection(self, self._current_selection_failure)
+        failure = self._current_selection_failure
+        witness = self.coding_product_workspace_witness
+        if witness is not None:
+            witness.assert_current()
+        self._product_session_selection.require_current(
+            failure,
+            check_desired=not self._coding_product_desired_preflight_completed,
+        )
+        slot = self._deferred_lsp_slot
+        active = slot.active if slot is not None else None
+        if active is not None:
+            with translate_selection_failure(failure, "deferred"):
+                active.assert_current()
 
     def _current_selection_failure(
         self,

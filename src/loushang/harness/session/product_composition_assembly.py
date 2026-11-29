@@ -196,6 +196,12 @@ class _PreparedCapabilitySession(Protocol):
     def plugin_assembly(self) -> ProductPluginCompositionAssembly: ...
 
 
+class _SessionWorkspaceWitness(Protocol):
+    @property
+    def session_id(self) -> str: ...
+    def assert_current(self) -> None: ...
+
+
 _WorkspaceAssemblyCo = TypeVar("_WorkspaceAssemblyCo", covariant=True)
 _ProductBaseAssemblyCo = TypeVar("_ProductBaseAssemblyCo", covariant=True)
 _CapabilityAssemblyT = TypeVar("_CapabilityAssemblyT", bound=_PublishedCapabilityComposition)
@@ -288,10 +294,14 @@ def admit_prepared_product_session(
     capabilities: _PreparedCapabilitySession | None,
     runtime: PackageProductRuntimeBindingV1 | None,
     selected_capabilities: tuple[PackageProductSelectedPluginManifestV1, ...],
-    selected_external: tuple[PackageProductSelectedPluginManifestV1, ...],
+    select_external: Callable[[], tuple[PackageProductSelectedPluginManifestV1, ...]],
     desired_selections: tuple[PackageProductPluginDesiredSelectionV1, ...],
-    selected_worker: PackageProductSelectedPluginManifestV1 | None,
+    worker: _WorkerOrdinarySessionBindingMethods | None,
+    worker_type: Callable[[], type[_WorkerOrdinarySessionBindingMethods]],
+    needs_worker_receipt: bool,
     workspace_binding: CapabilityBundleProviderBinding | None,
+    workspace_witness: _SessionWorkspaceWitness | None,
+    workspace_witness_type: type[_SessionWorkspaceWitness],
     has_peer_materializer: bool,
     has_catalog_bootstrap: bool,
     get_session_id: Callable[[], str],
@@ -306,6 +316,16 @@ def admit_prepared_product_session(
         PackageProductRuntimeBindingV1,
     )
 
+    if worker is not None:
+        worker_type()._require_prepared(
+            base=base,
+            worker=worker,
+            workspace_binding=workspace_binding,
+        )
+    if needs_worker_receipt and (worker is None or worker.activation_receipt is None):
+        raise ValueError(f"{product_label} Worker turn Tool requires a selected Worker receipt")
+    selected_external = select_external()
+    selected_worker = worker.selected_worker_manifest if worker is not None else None
     if (
         base is not None
         and capabilities is not None
@@ -362,6 +382,13 @@ def admit_prepared_product_session(
         or runtime.product_id != product_id
     ):
         raise ValueError(f"{product_label} Product runtime binding is invalid")
+    if workspace_witness is not None:
+        if (
+            not isinstance(workspace_witness, workspace_witness_type)
+            or workspace_witness.session_id != get_session_id()
+        ):
+            raise ValueError(f"{product_label} Product workspace witness changed Session")
+        workspace_witness.assert_current()
     return pinned
 
 def bind_agent_host_session_inputs(
@@ -1037,7 +1064,6 @@ class _WorkerOrdinarySessionBindingMethods:
         base: _PreparedBaseSession | None,
         worker: Self,
         workspace_binding: CapabilityBundleProviderBinding | None,
-        needs_worker_receipt: bool,
     ) -> None:
         """Readmit the original ordinary and Worker graph at Session construction."""
         label = cls._worker_session_label
@@ -1053,8 +1079,6 @@ class _WorkerOrdinarySessionBindingMethods:
             ordinary=worker.ordinary, combined=worker.combined,
             workspace_binding=cast(CapabilityBundleProviderBinding, workspace_binding),
         )
-        if needs_worker_receipt and worker.activation_receipt is None:
-            raise ValueError(f"{label} Worker turn Tool requires a selected Worker receipt")
 
 
 class ProductCompositionAssemblyError(RuntimeError):
