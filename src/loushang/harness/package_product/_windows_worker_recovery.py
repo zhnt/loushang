@@ -231,6 +231,11 @@ class WindowsProductWorkerHistoryJournals(
     error_prefix: str
     load_retirement_proofs: Callable[[], WindowsWorkerRetirementProofs]
 
+    def accepts_product(self, product: WindowsLocalWheelProductSessionOwner) -> bool:
+        return is_windows_product(
+            product, self.product_id, os.name, WindowsLocalWheelProductSessionOwner,
+        )
+
     def _require_product(
         self,
         product: WindowsLocalWheelProductSessionOwner,
@@ -1279,9 +1284,7 @@ class WindowsProductWorkerCrashRecovery:
         return self.stage_retirement.reviews.histories
 
     def _product_invalid(self, product: WindowsLocalWheelProductSessionOwner) -> bool:
-        return not is_windows_product(
-            product, self.histories.product_id, os.name, WindowsLocalWheelProductSessionOwner,
-        )
+        return not self.histories.accepts_product(product)
 
     @contextmanager
     def guard_settled_review(
@@ -1741,33 +1744,6 @@ class WindowsProductWorkerCrashRecovery:
             raise ValueError("Windows crash C5 settlement did not persist")
         return settled
 
-    def review_stage(
-        self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
-    ) -> _WindowsCrashStageReviewMethods:
-        if self._product_invalid(product) or not is_attempt_id(attempt_id):
-            raise ValueError("Windows Worker crash stage requires exact Product")
-        with windows_product_worker_offline_read(
-            product, active_message="Windows Worker crash stage has active leases"
-        ) as quiescence:
-            return self.stage_retirement.review_stage(
-                product, attempt_id=attempt_id, quiescence=quiescence
-            )
-
-    def retire_stage(
-        self,
-        product: WindowsLocalWheelProductSessionOwner,
-        *,
-        expected_review: _WindowsCrashStageReviewMethods,
-    ) -> _WindowsStageRetirementReceiptMethods:
-        if (
-            self._product_invalid(product)
-            or type(expected_review) is not self.stage_retirement.records.review_type
-        ):
-            raise ValueError(
-                "Windows Worker crash stage retirement requires exact Product"
-            )
-        return self.stage_retirement.retire(product, expected_review=expected_review)
-
     def recover(
         self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
     ) -> _RetainedAttemptFields:
@@ -1824,8 +1800,8 @@ class WindowsProductWorkerCrashRecovery:
         if attempt is None:
             raise ValueError("Windows Worker crash attempt disappeared")
         if attempt.payload_directory_identity is not None:
-            stage_review = self.review_stage(product, attempt_id=attempt_id)
-            self.retire_stage(product, expected_review=stage_review)
+            stage_review = self.stage_retirement.review_offline(product, attempt_id=attempt_id)
+            self.stage_retirement.retire(product, expected_review=stage_review)
         return self.settle_c5(product, attempt_id=attempt_id)
 
 

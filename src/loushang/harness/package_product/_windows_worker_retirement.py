@@ -70,9 +70,11 @@ from ._worker_windows_attempt import (
     WindowsWorkerRetirementRecords,
     _IntentRecord,
     inspect_windows_product_worker_retirement_ids,
+    is_attempt_id,
     list_windows_worker_state_root_names,
     require_windows_worker_retirement_entry,
     require_windows_worker_retirement_root,
+    windows_product_worker_offline_read,
     windows_product_worker_offline_write,
 )
 from .product_local_wheel_runtime import WindowsLocalWheelProductSessionOwner
@@ -880,6 +882,16 @@ class WindowsProductWorkerCrashStageRetirement(Generic[_CrashT, _ReceiptT]):
     reviews: WindowsProductWorkerStageReviews[_WindowsCompleteStageReviewMethods]
     remove_complete: _RemoveCompleteStage[_ReceiptT]
 
+    def review_offline(
+        self, product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
+    ) -> _CrashT:
+        if not self.reviews.histories.accepts_product(product) or not is_attempt_id(attempt_id):
+            raise ValueError("Windows Worker crash stage requires exact Product")
+        with windows_product_worker_offline_read(
+            product, active_message="Windows Worker crash stage has active leases"
+        ) as quiescence:
+            return self.review_stage(product, attempt_id=attempt_id, quiescence=quiescence)
+
     def review_stage(
         self,
         product: WindowsLocalWheelProductSessionOwner,
@@ -895,6 +907,11 @@ class WindowsProductWorkerCrashStageRetirement(Generic[_CrashT, _ReceiptT]):
     def retire(
         self, product: WindowsLocalWheelProductSessionOwner, *, expected_review: _CrashT
     ) -> _ReceiptT:
+        if (
+            not self.reviews.histories.accepts_product(product)
+            or type(expected_review) is not self.records.review_type
+        ):
+            raise ValueError("Windows Worker crash stage retirement requires exact Product")
         with _bound_retirement_root(
             product,
             self.reviews.inspection,

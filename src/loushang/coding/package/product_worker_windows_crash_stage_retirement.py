@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import cast
-
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -25,12 +23,7 @@ def retire_coding_windows_product_worker_crash_stage(
     expected_review: CodingWindowsWorkerCrashStageReviewV1,
 ) -> CodingWindowsWorkerStageRetirementReceiptV1:
     """Recheck durable crash proof, then delete only reviewed stage members."""
-    from .product_worker_windows_crash_recovery import _recovery_program
-
-    return cast(
-        "CodingWindowsWorkerStageRetirementReceiptV1",
-        _recovery_program().retire_stage(product, expected_review=expected_review),
-    )
+    return _operations.retire(product, expected_review=expected_review)
 
 
 _operations = _complete_stage_retirement.crash_stage(

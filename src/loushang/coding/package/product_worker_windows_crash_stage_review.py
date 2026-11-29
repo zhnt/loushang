@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import cast
 
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -26,12 +25,9 @@ def review_coding_windows_product_worker_crash_stage(
     product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
 ) -> CodingWindowsWorkerCrashStageReviewV1:
     """Capture a fully settled crash stage while Package leases are quiescent."""
-    from .product_worker_windows_crash_recovery import _recovery_program
+    from .product_worker_windows_crash_stage_retirement import _operations
 
-    return cast(
-        "CodingWindowsWorkerCrashStageReviewV1",
-        _recovery_program().review_stage(product, attempt_id=attempt_id),
-    )
+    return _operations.review_offline(product, attempt_id=attempt_id)
 
 
 __all__ = [
