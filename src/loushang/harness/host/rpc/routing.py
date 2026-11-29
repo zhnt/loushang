@@ -9,7 +9,7 @@ from typing import Any, Generic, Protocol, TypeVar
 
 from loushang.harness.host.jsonl_command_host import JsonlCommand
 from loushang.harness.host.jsonl_command_router import JsonlCommandRoute
-from loushang.harness.workspace.paths import WorkspaceOperationGuard
+from loushang.harness.workspace.paths import OpenWorkspaceQuery, WorkspaceOperationGuard
 
 LegacyRpcHandler = Callable[[str | None, dict[str, Any]], object]
 
@@ -62,12 +62,6 @@ class _LocalCommandClient(Protocol):
 
 
 _QueryT = TypeVar("_QueryT", covariant=True)
-
-
-class _OpenReadQuery(Protocol[_QueryT]):
-    def __call__(
-        self, workspace: Path, /, *, workspace_guard: Callable[[], None]
-    ) -> _QueryT: ...
 
 
 _WorkspaceClientT = TypeVar("_WorkspaceClientT", bound=_WorkspaceClient)
@@ -145,7 +139,7 @@ class RpcWorkspaceScope(Generic[_WorkspaceClientT]):
             raise self._unavailable()
         return bound
 
-    def query_for(self, cwd: str, open_query: _OpenReadQuery[_QueryT]) -> _QueryT:
+    def query_for(self, cwd: str, open_query: OpenWorkspaceQuery[_QueryT]) -> _QueryT:
         """Pass the original directory guard to a read-only query."""
         client = self.client_for(cwd)
         return open_query(client.workspace, workspace_guard=client.assert_workspace_current)

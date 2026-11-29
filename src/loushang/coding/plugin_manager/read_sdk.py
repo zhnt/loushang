@@ -131,18 +131,13 @@ class CodingPluginManagementReadClientV1(_BoundWorkspaceDirectory):
         correlation_id: str,
         composition_set_id: str = "coding-standard",
     ) -> dict[str, object]:
-        with WorkspaceOperationGuard(self._assert_workspace_identity):
-            return project_plugin_current_preview(
-                bind_coding_current_preview_query(
-                    self.workspace, workspace_guard=self._assert_workspace_identity
-                ),
-                PluginCurrentPreviewRequestV1(
-                    correlation_id=correlation_id,
-                    product_id=CODING_PRODUCT_ID,
-                    scope_id=self.layout.scope_id,
-                    composition_set_id=composition_set_id,
-                ),
-            )
+        return self._project_workspace_query(
+            bind_coding_current_preview_query,
+            lambda: PluginCurrentPreviewRequestV1(
+                correlation_id, CODING_PRODUCT_ID, self.layout.scope_id, composition_set_id,
+            ),
+            project_plugin_current_preview,
+        )
 
     def support_status(
         self,
@@ -176,18 +171,13 @@ class CodingPluginManagementReadClientV1(_BoundWorkspaceDirectory):
         *,
         correlation_id: str,
     ) -> dict[str, object]:
-        with WorkspaceOperationGuard(self._assert_workspace_identity):
-            return project_plugin_operation_explanation(
-                bind_coding_plugin_operation_explanation_query(
-                    self.workspace, workspace_guard=self._assert_workspace_identity
-                ),
-                PluginOperationExplanationRequestV1(
-                    correlation_id=correlation_id,
-                    product_id=CODING_PRODUCT_ID,
-                    scope_id=self.layout.scope_id,
-                    operation_id=operation_id,
-                ),
-            )
+        return self._project_workspace_query(
+            bind_coding_plugin_operation_explanation_query,
+            lambda: PluginOperationExplanationRequestV1(
+                correlation_id, CODING_PRODUCT_ID, self.layout.scope_id, operation_id,
+            ),
+            project_plugin_operation_explanation,
+        )
 
     _workspace_change_error = staticmethod(_workspace_changed)
 
