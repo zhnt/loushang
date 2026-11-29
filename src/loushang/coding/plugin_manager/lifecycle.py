@@ -85,7 +85,10 @@ from loushang.harness.session.plugin_lifecycle._membership import (
     _MembershipPolicy,
     _PluginSessionLifecycle,
 )
-from loushang.harness.session.plugin_lifecycle._session_lease import _PluginSessionLease
+from loushang.harness.session.plugin_lifecycle._session_lease import (
+    _PluginManagementChangeFields,
+    _PluginSessionLease,
+)
 
 _PRODUCT_POLICY_REVISION = "coding-plugin-lifecycle-v1"
 _DEFAULT_APPROVAL_REFERENCE = "coding-first-party-default"
@@ -357,49 +360,12 @@ class CodingPluginSessionLease(
     _membership_policy = CodingPluginLifecycle._membership_policy
 
     def evaluate_management_change(self) -> CodingPluginManagementChange:
-        inventory_revision, selection, disposition, reason = self._read_management_change()
-        return CodingPluginManagementChange(
-            disposition=disposition,
-            reason=reason,
-            inventory_revision=inventory_revision,
-            desired_state=selection.desired_state,
-            pinned_instance_revision_ref=self.instance_revision_ref,
-            current_instance_revision_ref=selection.instance_revision_ref,
-            pinned_package_revision=self.package_revision,
-            current_package_revision=selection.package_revision,
-        )
+        return self._project_management_change(CodingPluginManagementChange)
 
 
-@dataclass(frozen=True, slots=True)
-class CodingPluginManagementChange:
-    disposition: Literal["no_change", "restart_required"]
-    reason: str
-    inventory_revision: int
-    desired_state: Literal["absent", "installed_disabled", "installed_enabled"]
-    pinned_instance_revision_ref: PluginInstanceRevisionRef
-    current_instance_revision_ref: PluginInstanceRevisionRef | None
-    pinned_package_revision: PluginPackageRevisionRefV1
-    current_package_revision: PluginPackageRevisionRefV1 | None
-
-    def diagnostic_details(self) -> dict[str, object]:
-        return {
-            "currentInstanceRevisionRef": (
-                None
-                if self.current_instance_revision_ref is None
-                else self.current_instance_revision_ref.to_dict()
-            ),
-            "currentPackageRevision": (
-                None
-                if self.current_package_revision is None
-                else self.current_package_revision.to_dict()
-            ),
-            "desiredState": self.desired_state,
-            "inventoryRevision": self.inventory_revision,
-            "pinnedInstanceRevisionRef": self.pinned_instance_revision_ref.to_dict(),
-            "pinnedPackageRevision": self.pinned_package_revision.to_dict(),
-            "reason": self.reason,
-            "restartRequired": self.disposition == "restart_required",
-        }
+@compatibility_record
+class CodingPluginManagementChange(_PluginManagementChangeFields):
+    pass
 
 
 def _workspace_scope_id(workspace: Path) -> str:

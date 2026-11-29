@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from typing import Generic, Literal, Protocol, TypeVar
+from dataclasses import dataclass
+from typing import Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.harness.diagnostics.types import DiagnosticDraft
 from loushang.harness.plugin_management import (
-    PluginDesiredSelectionV1,
     PluginInstallationKeyV1,
     PluginInstanceLeaseFamilyV1,
     PluginPackageRevisionRefV1,
@@ -69,6 +69,42 @@ def plugin_management_restart_diagnostic(
     )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class _PluginManagementChangeFields:
+    __slots__ = ()
+
+    disposition: Literal["no_change", "restart_required"]
+    reason: str
+    inventory_revision: int
+    desired_state: Literal["absent", "installed_disabled", "installed_enabled"]
+    pinned_instance_revision_ref: PluginInstanceRevisionRef
+    current_instance_revision_ref: PluginInstanceRevisionRef | None
+    pinned_package_revision: PluginPackageRevisionRefV1
+    current_package_revision: PluginPackageRevisionRefV1 | None
+
+    def diagnostic_details(self) -> dict[str, object]:
+        return {
+            "currentInstanceRevisionRef": (
+                self.current_instance_revision_ref.to_dict()
+                if self.current_instance_revision_ref is not None else None
+            ),
+            "currentPackageRevision": (
+                self.current_package_revision.to_dict()
+                if self.current_package_revision is not None else None
+            ),
+            "desiredState": self.desired_state,
+            "inventoryRevision": self.inventory_revision,
+            "pinnedInstanceRevisionRef": self.pinned_instance_revision_ref.to_dict(),
+            "pinnedPackageRevision": self.pinned_package_revision.to_dict(),
+            "reason": self.reason,
+            "restartRequired": self.disposition == "restart_required",
+        }
+
+
+
+_ManagementChangeT = TypeVar("_ManagementChangeT", bound=_PluginManagementChangeFields)
+
+
 class _PluginSessionLease(Generic[RootsT, EventT, FamilyT, LeaseT]):
     __slots__ = ()
     lifecycle: _PluginSessionLifecycle[RootsT, EventT, FamilyT, LeaseT]
@@ -80,23 +116,32 @@ class _PluginSessionLease(Generic[RootsT, EventT, FamilyT, LeaseT]):
     _closed: bool
     _membership_policy: _MembershipPolicy
 
-    def _read_management_change(
-        self,
-    ) -> tuple[int, PluginDesiredSelectionV1, Literal["no_change", "restart_required"], str]:
-        """Compare the pinned lease with one current Desired State snapshot."""
+    def _project_management_change(
+        self, result_type: type[_ManagementChangeT],
+    ) -> _ManagementChangeT:
+        """Compare the lease with one current Desired State and project its evidence."""
         snapshot = self.lifecycle.desired.snapshot()
         selection = snapshot.installation(self.installation_key).selection
-        if (
+        unchanged = (
             selection.desired_state == "installed_enabled"
             and selection.instance_revision_ref == self.instance_revision_ref
             and selection.package_revision == self.package_revision
-        ):
-            return snapshot.inventory_revision, selection, "no_change", "selected_revision_unchanged"
-        return snapshot.inventory_revision, selection, "restart_required", {
+        )
+        reason = "selected_revision_unchanged" if unchanged else {
             "absent": "plugin_removed",
             "installed_disabled": "plugin_disabled",
             "installed_enabled": "plugin_updated",
         }[selection.desired_state]
+        return cast(Callable[..., _ManagementChangeT], result_type)(
+            disposition="no_change" if unchanged else "restart_required",
+            reason=reason,
+            inventory_revision=snapshot.inventory_revision,
+            desired_state=selection.desired_state,
+            pinned_instance_revision_ref=self.instance_revision_ref,
+            current_instance_revision_ref=selection.instance_revision_ref,
+            pinned_package_revision=self.package_revision,
+            current_package_revision=selection.package_revision,
+        )
 
     def claim_runtime(self, runtime_claim_id: str | None = None) -> None:
         policy = self._membership_policy
