@@ -75,9 +75,6 @@ from loushang.harness.continuity.plugin_runtime import (
     resolve_continuity_plugin_selection as resolve_continuity_plugin_selection,
 )
 from loushang.harness.diagnostics.service import DiagnosticsService
-from loushang.harness.package_product._legacy_runtime import (
-    claim_legacy_process_startup,
-)
 from loushang.harness.plugin_management.configured_sources import (
     read_configured_plugin_selection,
 )
@@ -101,6 +98,7 @@ from loushang.harness.resources.plugins import (
 from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
     InstalledContinuityLifecycle,
     bind_installed_continuity,
+    prepare_legacy_continuity_startup,
     resolve_installed_continuity_definitions,
 )
 
@@ -297,35 +295,19 @@ async def bind_coding_configured_continuity(
         existing = (
             prior if isinstance(prior, CodingContinuityComposition) else None
         )
+        compatibility = None
         if not product_route:
-            def hold_startup() -> bool:
-                if not (
-                    sources or settings_manager is not None
-                    or (existing is not None and existing.plugin_publication is not None)
-                ):
-                    return False
-                return _hold_process_startup_lease(
-                    common_layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID
-                )
-
-            rollback = claim_legacy_process_startup(
-                hold_startup,
-                partial(_release_process_startup_lease, common_layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
+            compatibility = prepare_legacy_continuity_startup(
+                startup_lease,
+                existing=existing,
+                registration_required=bool(sources) or settings_manager is not None,
+                hold=partial(_hold_process_startup_lease, common_layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
+                release=partial(_release_process_startup_lease, common_layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
+                bind_compatibility=partial(
+                    bind_coding_plugin_enablement_compatibility, common_layout, settings_manager,
+                ),
             )
-            if rollback is not None and (existing is None or existing.plugin_publication is None):
-                startup_lease.callback(rollback)
-        compatibility = (
-            None
-            if product_route
-            else bind_coding_plugin_enablement_compatibility(
-                common_layout,
-                settings_manager,
-            )
-        )
         if compatibility is not None:
-            # The settings writer now owns the pre-fence registration.
-            startup_lease.pop_all()
-            compatibility.reconcile()
             sources, disabled_plugins = _configured_sources(
                 settings_manager,
                 cwd=cwd,

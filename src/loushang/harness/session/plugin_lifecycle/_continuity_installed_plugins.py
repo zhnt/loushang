@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, TypeVar
@@ -91,6 +92,40 @@ _CompositionCo = TypeVar(
 _PreparedActivation = tuple[
     ResolvedContinuityPluginSelection, CapabilityOwnerComponentHost, dict[str, str]
 ]
+
+
+class _EnablementCompatibilityWriter(Protocol):
+    def reconcile(self) -> None: ...
+
+
+def prepare_legacy_continuity_startup(
+    lease: ExitStack,
+    *,
+    existing: _ContinuityCompositionLifetime | None,
+    registration_required: bool,
+    hold: Callable[[], bool],
+    release: Callable[[], None],
+    bind_compatibility: Callable[[], _EnablementCompatibilityWriter | None],
+) -> _EnablementCompatibilityWriter | None:
+    """Retain a new registration until the existing publication or writer owns it."""
+    from loushang.harness.package_product._legacy_runtime import (
+        claim_legacy_process_startup,
+    )
+
+    def published() -> bool:
+        return existing is not None and existing.plugin_publication is not None
+
+    rollback = claim_legacy_process_startup(
+        lambda: (registration_required or published()) and hold(), release,
+    )
+    if rollback is not None and not published():
+        lease.callback(rollback)
+
+    writer = bind_compatibility()
+    if writer is not None:
+        lease.pop_all()
+        writer.reconcile()
+    return writer
 
 
 @dataclass(slots=True)
