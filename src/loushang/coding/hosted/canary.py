@@ -15,7 +15,6 @@ from typing import Literal, cast
 from loushang.apphost import (
     AdmissionIdentityV1,
     AppHostAdmissionSubjectKind,
-    AppHostSessionLeaseV1,
     AppHostShutdownBudgetV1,
     ProfileDescriptorV1,
     ProfileRegistrationV1,
@@ -26,7 +25,7 @@ from loushang.apphost import (
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
 )
-from loushang.apphost._ownership import _settle_owned_closes
+from loushang.apphost._ownership import _run_ephemeral_resume
 from loushang.apphost.catalog import _InstalledAdmissionSource
 from loushang.apphost.integrations.session_product import (
     _BorrowedProfileLease,
@@ -54,8 +53,6 @@ from loushang.coding.hosted.product import (
     CodingAppHostProductBindingV1,
     CodingAppHostWorkerAttemptV1,
 )
-from loushang.foundation._owned_tasks import _try_settle_owned_closes
-from loushang.harness.runtime import await_owned_task
 from loushang.harness.worker import (
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
@@ -480,27 +477,14 @@ async def _run_native_canary(
         timeout_seconds=request.timeout_seconds,
         probe=probe,
     )
-    composition: CodingAppHostCompositionV1 | None = None
-    lease: AppHostSessionLeaseV1 | None = None
-    try:
-        composition, reference = await _create_canary_composition(
-            journal=journal,
-            attempts=attempts,
-        )
-        lease = await composition.attach_resume(
-            reference=reference,
-            profile_id=_PROFILE_ID,
-        )
-        profile_binding = lease.profile_binding
+
+    def read_binding(profile_binding: object) -> CodingAppHostProductBindingV1:
         binding = getattr(profile_binding, "opaque_binding", None)
         if type(binding) is not CodingAppHostProductBindingV1:
             raise CodingAppHostCanaryError(code="coding_apphost_canary_binding_invalid")
-        key = lease.binding_key
-        await lease.close()
-        lease = None
-        await composition.close_session(key)
-        await composition.close()
-        composition = None
+        return binding
+
+    def complete(binding: CodingAppHostProductBindingV1) -> CodingAppHostCanaryReportV1:
         attempt = attempts.attempt
         if attempt is None:
             raise CodingAppHostCanaryError(code="coding_apphost_canary_attempt_missing")
@@ -515,21 +499,8 @@ async def _run_native_canary(
             hosting_backend_id=backend,
             hosting_transitions=tuple(probe.transitions),
         )
-    except BaseException as error:
-        closes = (
-            None if lease is None else lease.close,
-            None if composition is None else composition.close,
-        )
-        if isinstance(error, asyncio.CancelledError):
-            await _settle_owned_closes(
-                *closes,
-                failure=CodingAppHostCanaryError(
-                    code="coding_apphost_canary_cleanup_incomplete"
-                ),
-                join_owned=await_owned_task,
-            )
-            raise
-        cleanup_complete = await _try_settle_owned_closes(*closes)
+
+    def failed(error: BaseException, cleanup_complete: bool) -> CodingAppHostCanaryReportV1:
         attempt = attempts.attempt
         code = (
             "coding_apphost_canary_cleanup_incomplete"
@@ -556,6 +527,17 @@ async def _run_native_canary(
             hosting_backend_id=probe.backend_id(),
             hosting_transitions=tuple(probe.transitions),
         )
+
+    return await _run_ephemeral_resume(
+        lambda: _create_canary_composition(journal=journal, attempts=attempts),
+        profile_id=_PROFILE_ID,
+        read_binding=read_binding,
+        complete=complete,
+        failed=failed,
+        cleanup_failure=lambda: CodingAppHostCanaryError(
+            code="coding_apphost_canary_cleanup_incomplete"
+        ),
+    )
 
 
 async def _create_canary_composition(

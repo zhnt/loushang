@@ -17,7 +17,10 @@ from typing import (
     cast,
 )
 
-from loushang.foundation._owned_tasks import _try_settle_owned_closes
+from loushang.foundation._owned_tasks import (
+    _join_failure_first,
+    _try_settle_owned_closes,
+)
 
 from .contracts import (
     AppHostSessionLeaseV1,
@@ -591,6 +594,49 @@ class _ExplicitProductAppHostLifecycle(Generic[_LatchT, _ReportT]):
             return False
         self._rollback_latch = raw_latch
         return True
+
+
+_ProbeResultT = TypeVar("_ProbeResultT")
+
+
+async def _run_ephemeral_resume(
+    open_candidate: Callable[
+        [],
+        Awaitable[tuple[_ExplicitProductAppHostLifecycle[_LatchT, _ReportT], SessionCandidateRefV1]],
+    ],
+    *,
+    profile_id: str,
+    read_binding: Callable[[object], PayloadT],
+    complete: Callable[[PayloadT], _ProbeResultT],
+    failed: Callable[[BaseException, bool], _ProbeResultT],
+    cleanup_failure: Callable[[], RuntimeError],
+) -> _ProbeResultT:
+    """Attach temporarily and settle the lease, Session and composition in order."""
+
+    composition: _ExplicitProductAppHostLifecycle[_LatchT, _ReportT] | None = None
+    lease: AppHostSessionLeaseV1 | None = None
+    try:
+        composition, reference = await open_candidate()
+        lease = await composition.attach_resume(reference=reference, profile_id=profile_id)
+        binding = read_binding(lease.profile_binding)
+        key = lease.binding_key
+        await lease.close()
+        lease = None
+        await composition.close_session(key)
+        await composition.close()
+        composition = None
+        return complete(binding)
+    except BaseException as error:
+        closes = (
+            None if lease is None else lease.close,
+            None if composition is None else composition.close,
+        )
+        if isinstance(error, asyncio.CancelledError):
+            await _settle_owned_closes(
+                *closes, failure=cleanup_failure(), join_owned=_join_failure_first,
+            )
+            raise
+        return failed(error, await _try_settle_owned_closes(*closes))
 
 
 def _method_descriptor(value: object, name: str) -> object:
