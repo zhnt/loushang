@@ -7,8 +7,9 @@ from uuid import uuid4
 from loushang.harnesswork.goal.tasks import TrustedReviewRecord
 from loushang.harnesswork.integrations.session_goal import (
     SnapshotReviewWork,
-    prepare_goal_review_work,
+    prepare_goal_report_work,
 )
+from loushang.harnesswork.ports import WorkExecutionBinding
 
 from ._goal_planning_work import publish_report
 
@@ -22,10 +23,11 @@ def review_candidate(policy, basis, value):
     inventory = policy._current_inputs(basis)[0]
     REPOSITORY_REVIEW.require_work_basis(basis, value, inventory)
     op_id = "goal-review-" + uuid4().hex
-    return prepare_goal_review_work(
+    executor = ReviewWork(policy, value)
+    return prepare_goal_report_work(
         basis, prepared=policy.prepared, operation_id=op_id,
         operation_kind="ReportRepositoryReview", domain="coding", plan_id="review:" + op_id,
-        executor=ReviewWork(policy, value),
+        step_id="review", binding=WorkExecutionBinding(executor, cancellation=executor),
         source=REPOSITORY_REVIEW.work_source(basis, value, inventory),
     )
 

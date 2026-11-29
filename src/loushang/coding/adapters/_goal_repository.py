@@ -14,7 +14,6 @@ from uuid import uuid4
 
 from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.transcript.source_reader import TranscriptSourceReader
-from loushang.harnesswork import WorkOperation, WorkRunSpec, WorkStepSpec
 from loushang.harnesswork.goal import (
     GoalAssessment,
     GoalBasis,
@@ -42,7 +41,10 @@ from loushang.harnesswork.integrations.session import (
     SessionWorkTurn,
     project_prepared_session_work_turns,
 )
-from loushang.harnesswork.integrations.session_goal import settle_goal_report_work
+from loushang.harnesswork.integrations.session_goal import (
+    prepare_goal_report_work,
+    settle_goal_report_work,
+)
 from loushang.harnesswork.integrations.transcript import CONTRACT_KEY
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.method.loader import MethodLoader
@@ -701,50 +703,49 @@ class RepositoryDomain:
             check = "all" if action.name == "verify_all" else action.targets[0]
             return self._verification_candidate(basis, snapshot, check, op_id)
         if action.name == "inspect":
-            operation = WorkOperation(
-                op_id, "InspectRepository", basis.header.session_id, "coding", {}
-            )
-            spec = WorkRunSpec(
-                plan_id="inspect:" + op_id, steps=(WorkStepSpec("inspect"),)
-            )
             executor = RepositoryReport(self, snapshot, targets=action.targets)
+            return prepare_goal_report_work(
+                basis, prepared=self.prepared, operation_id=op_id,
+                operation_kind="InspectRepository", domain="coding", plan_id="inspect:" + op_id,
+                step_id="inspect", binding=WorkExecutionBinding(executor, cancellation=executor),
+                source={**common, "phase": "inspect"},
+            )
+        repair_turn = _prepare_repository_repair_turn(
+            self.task.path,
+            self.root,
+            lambda: "Implement the admitted action.\n"
+            + canonical(
+                {
+                    "proposal": proposal.data(),
+                    "material": self.task.material(),
+                    "evidence": evidence,
+                    **(self.allowance.model_budget() if self.allowance is not None else {}),
+                }
+            ),
+        )
+        if repair_turn is None:
+            raise GoalError("protected repository Method changed")
+        operation, spec, original = _create_coding_turn_executor(
+            self.execution_session, turns=(repair_turn,),
+        ).prepare_submission(
+            session_id=basis.header.session_id, operation_id=op_id,
+            source=self.transcript_source if self.delegation is None else None,
+        )
+        if self.delegation is not None:
+            from loushang.harness.multiagent import MultiAgentError
+
+            from ._goal_delegation import KEY
+
+            try:
+                operation, scoped, selection = self.delegation.prepare(
+                    basis, operation, spec, repair_turn
+                )
+            except MultiAgentError as error:
+                return PolicyStop("child_session_admission:" + error.code)
+            common[KEY] = selection
         else:
-            repair_turn = _prepare_repository_repair_turn(
-                self.task.path,
-                self.root,
-                lambda: "Implement the admitted action.\n"
-                + canonical(
-                    {
-                        "proposal": proposal.data(),
-                        "material": self.task.material(),
-                        "evidence": evidence,
-                        **(self.allowance.model_budget() if self.allowance is not None else {}),
-                    }
-                ),
-            )
-            if repair_turn is None:
-                raise GoalError("protected repository Method changed")
-            operation, spec, original = _create_coding_turn_executor(
-                self.execution_session, turns=(repair_turn,),
-            ).prepare_submission(
-                session_id=basis.header.session_id, operation_id=op_id,
-                source=self.transcript_source if self.delegation is None else None,
-            )
-            if self.delegation is not None:
-                from loushang.harness.multiagent import MultiAgentError
-
-                from ._goal_delegation import KEY
-
-                try:
-                    operation, scoped, selection = self.delegation.prepare(
-                        basis, operation, spec, repair_turn
-                    )
-                except MultiAgentError as error:
-                    return PolicyStop("child_session_admission:" + error.code)
-                common[KEY] = selection
-            else:
-                scoped = self._scope_session_work(original, phase="repair")
-            executor = RepositoryReport(self, snapshot, scoped)
+            scoped = self._scope_session_work(original, phase="repair")
+        executor = RepositoryReport(self, snapshot, scoped)
         self.prepared[op_id] = WorkExecutionBinding(executor, cancellation=executor)
         return WorkCandidate(
             basis,

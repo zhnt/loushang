@@ -16,7 +16,6 @@ from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.policy import ToolPolicySubject
 from loushang.harness.session.call_allowance import ModelCallAllowance
 from loushang.harness.workspace.git import observe_workspace_inventory
-from loushang.harnesswork import WorkOperation, WorkRunSpec, WorkStepSpec
 from loushang.harnesswork.goal import (
     GoalBasis,
     GoalError,
@@ -36,7 +35,7 @@ from loushang.harnesswork.integrations.session import (
     project_prepared_session_work_turns,
 )
 from loushang.harnesswork.integrations.session_goal import (
-    prepare_goal_review_work,
+    prepare_goal_report_work,
     settle_goal_report_work,
 )
 from loushang.harnesswork.ports import WorkExecutionBinding
@@ -301,61 +300,60 @@ class _Domain:
             )
         if name == "inspect":
             executor = _ReportWork(self, value={"files": list(snapshot)})
-            operation = WorkOperation(
-                opid, "InspectGoalTask", basis.header.session_id, "coding", {}
+            return prepare_goal_report_work(
+                basis, prepared=self.prepared, operation_id=opid,
+                operation_kind="InspectGoalTask", domain="coding", plan_id=f"task:{opid}",
+                step_id="inspect", binding=WorkExecutionBinding(executor, executor),
+                source={"phase": "inspect", "inventory": snapshot},
             )
-            spec = WorkRunSpec(plan_id=f"task:{opid}", steps=(WorkStepSpec("inspect"),))
-            phase = "inspect"
-        else:
-            request = (
-                "Implement this development goal using the existing file tools. "
-                "Do not alter the accepted goal/checks/Method, do not claim completion.\n"
-                + basis.goal.requirements[0].text
-                + "\nNext action: "
-                + proposal.rationale
+        request = (
+            "Implement this development goal using the existing file tools. "
+            "Do not alter the accepted goal/checks/Method, do not claim completion.\n"
+            + basis.goal.requirements[0].text
+            + "\nNext action: "
+            + proposal.rationale
+        )
+        method = self.contract(basis)["method"]
+        turns = MethodDomainRuntime(
+            profile=MethodDomainProfile("coding")
+        ).prepare_turns(
+            MethodDomainRequest(
+                request,
+                self.root,
+                method_policy=MethodPolicy.explicit(method)
+                if method
+                else MethodPolicy.off(),
             )
-            method = self.contract(basis)["method"]
-            turns = MethodDomainRuntime(
-                profile=MethodDomainProfile("coding")
-            ).prepare_turns(
-                MethodDomainRequest(
-                    request,
-                    self.root,
-                    method_policy=MethodPolicy.explicit(method)
-                    if method
-                    else MethodPolicy.off(),
-                )
+        )
+        prepared = tuple(
+            replace(
+                t,
+                plan_id=t.plan_id or f"task:{opid}",
+                step_id=t.step_id or "repair",
             )
-            prepared = tuple(
-                replace(
-                    t,
-                    plan_id=t.plan_id or f"task:{opid}",
-                    step_id=t.step_id or "repair",
-                )
-                for t in project_prepared_session_work_turns(
-                    turns, images=None, follow_up_messages=()
-                )
+            for t in project_prepared_session_work_turns(
+                turns, images=None, follow_up_messages=()
             )
-            original = _create_coding_turn_executor(self.execution_session, turns=prepared)
-            scoped = self._scope_session_work(
-                original,
-                phase="repair",
-                step_aliases={
-                    t.step_id: "inspect" if t.step_id == "inspect" else "repair"
-                    for t in prepared
-                },
-            )
-            executor = _ReportWork(
-                self, delegate=scoped, final_step=prepared[-1].step_id
-            )
-            operation, spec, _ = original.prepare_submission(
-                session_id=basis.header.session_id, operation_id=opid,
-                planned=True, include_initial_scope=False,
-            )
-            phase = "repair"
+        )
+        original = _create_coding_turn_executor(self.execution_session, turns=prepared)
+        scoped = self._scope_session_work(
+            original,
+            phase="repair",
+            step_aliases={
+                t.step_id: "inspect" if t.step_id == "inspect" else "repair"
+                for t in prepared
+            },
+        )
+        executor = _ReportWork(
+            self, delegate=scoped, final_step=prepared[-1].step_id
+        )
+        operation, spec, _ = original.prepare_submission(
+            session_id=basis.header.session_id, operation_id=opid,
+            planned=True, include_initial_scope=False,
+        )
         self.prepared[opid] = WorkExecutionBinding(executor, executor)
         return WorkCandidate(
-            basis, operation, spec, {"phase": phase, "inventory": snapshot}
+            basis, operation, spec, {"phase": "repair", "inventory": snapshot}
         )
 
     def review_dependencies(self, basis, snapshot):
@@ -399,10 +397,11 @@ class _Domain:
                 "checks": checks,
             },
         )
-        return prepare_goal_review_work(
+        return prepare_goal_report_work(
             basis, prepared=self.prepared, operation_id=opid,
             operation_kind="ReviewGoalTask", domain="coding", plan_id=f"task:{opid}",
-            executor=executor, source={"phase": "review", "inventory": snapshot},
+            step_id="review", binding=WorkExecutionBinding(executor, cancellation=executor),
+            source={"phase": "review", "inventory": snapshot},
         )
 
 

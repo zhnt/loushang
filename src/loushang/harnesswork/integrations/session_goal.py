@@ -102,16 +102,29 @@ async def settle_goal_report_work(
     return await delegate.cancel_and_wait(operation, context)
 
 
-def prepare_goal_review_work(
-    basis, *, prepared, operation_id, operation_kind, domain, plan_id, executor, source,
+def build_goal_report_candidate(
+    basis: GoalBasis, *, operation_id: str, operation_kind: str, domain: str,
+    plan_id: str, step_id: str, source: Mapping[str, object],
 ) -> WorkCandidate:
-    """Bind one review to its original Goal Work and completion recording."""
-    prepared[operation_id] = WorkExecutionBinding(executor, cancellation=executor)
+    """Project a single admitted report step without starting execution."""
     return WorkCandidate(
         basis,
         WorkOperation(operation_id, operation_kind, basis.header.session_id, domain, {}),
-        WorkRunSpec(plan_id=plan_id, steps=(WorkStepSpec("review"),)),
+        WorkRunSpec(plan_id=plan_id, steps=(WorkStepSpec(step_id),)),
         source,
+    )
+
+
+def prepare_goal_report_work(
+    basis: GoalBasis, *, prepared: dict[str, WorkExecutionBinding],
+    operation_id: str, operation_kind: str, domain: str, plan_id: str,
+    step_id: str, binding: WorkExecutionBinding, source: Mapping[str, object],
+) -> WorkCandidate:
+    """Retain the original report executor and its cancellation authority."""
+    prepared[operation_id] = binding
+    return build_goal_report_candidate(
+        basis, operation_id=operation_id, operation_kind=operation_kind, domain=domain,
+        plan_id=plan_id, step_id=step_id, source=source,
     )
 
 
