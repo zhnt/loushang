@@ -51,21 +51,9 @@ async def drive_repository(invocation):
 
     fail = invocation._fail_goal
 
-    async def command(name, **fields):
+    async def command(action, **fields):
         invocation.checkpoint()
-        if invocation.advances >= setup.config.max_advances:
-            raise ValueError("command budget exhausted")
-        invocation.advances += 1
-        result = await getattr(owner, name)(goal_id, **fields)
-        invocation.checkpoint()
-        if name == "advance":
-            batches = owner.controller.history.batches
-            last = batches[-1] if batches else None
-            if last is not None and last.source.get("phase") == "repair" and last.run_receipt:
-                run = owner._work.get_run(last.run_receipt)
-                if run.status == "completed":
-                    invocation.begin_closeout()
-        return result
+        await invocation._execute_counted_goal_command(setup.config.max_advances, action, **fields)
 
     while invocation.advances < setup.config.max_advances:
         invocation.checkpoint()
@@ -99,8 +87,6 @@ async def drive_repository(invocation):
                 else "goal_evidence_unavailable"
             )
         if phase == "verification":
-            if invocation.advances + 1 > setup.config.max_advances:
-                return fail("advance_budget_exhausted")
             if view.reason != "review_required":
                 return fail("verification_failed")
             try:
@@ -153,7 +139,7 @@ async def drive_repository(invocation):
                 return fail("work_recording_unavailable")
             invocation.reason = "recording_review"
             await command(
-                "submit_review",
+                owner.submit_review,
                 expected_identity=value.pop("identity"),
                 **{k: v for k, v in value.items() if k != "version"},
             )
@@ -164,7 +150,7 @@ async def drive_repository(invocation):
                 return fail("advance_budget_exhausted")
             invocation.reason = "verifying"
             await command(
-                "verify_current",
+                owner.verify_current,
                 command_id=f"{invocation.execution_id}:verify",
                 revision=state.revision,
                 epoch=state.epoch,
@@ -175,11 +161,17 @@ async def drive_repository(invocation):
                 return fail("goal_stopped")
             invocation.reason = "planning"
             await command(
-                "advance",
+                owner.advance,
                 command_id=f"{invocation.execution_id}:advance:{invocation.advances}",
                 revision=state.revision,
                 epoch=state.epoch,
             )
+            batches = owner.controller.history.batches
+            last = batches[-1] if batches else None
+            if last is not None and last.source.get("phase") == "repair" and last.run_receipt:
+                run = owner._work.get_run(last.run_receipt)
+                if run.status == "completed":
+                    invocation.begin_closeout()
         # Final original command may be the sixth. Observe it without a seventh.
         invocation.checkpoint()
         if owner.controller.fenced or not invocation._recording_available():

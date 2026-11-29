@@ -1271,6 +1271,16 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
     def _has_current_goal_evidence(view: _GoalAssessmentView) -> bool:
         return view.validity == "current" and not view.execution_unresolved
 
+    async def _execute_counted_goal_command(
+        self, max_advances: int, command: Callable[..., Awaitable[object]], **fields: object,
+    ) -> None:
+        """Spend one command slot before entering the original Goal owner."""
+        if self.advances >= max_advances:
+            raise ValueError("command budget exhausted")
+        self.advances += 1
+        await command(self._goal_id, **fields)
+        self.checkpoint()
+
     async def _drive_bounded_advances(
         self, max_advances: int, query: Callable[[str], Awaitable[_GoalAssessmentView]],
         allowance: ModelCallAllowance,
@@ -1285,12 +1295,10 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
             if state.status != "active":
                 break
             self.reason = "advancing"
-            self.advances += 1
-            await self.owner.advance(
-                goal_id, command_id=f"{self.execution_id}:{index}",
+            await self._execute_counted_goal_command(
+                max_advances, self.owner.advance, command_id=f"{self.execution_id}:{index}",
                 revision=state.revision, epoch=state.epoch,
             )
-            self.checkpoint()
             view = await query(goal_id)
             if not self._recording_available():
                 return self._fail_goal("work_recording_unavailable")
