@@ -1061,7 +1061,10 @@ def _create_agent_session(
             initial_catalog.prepare_catalog_refresh,
             loader=services.resource_loader,
             get_cwd=session_manager.get_cwd,
-            prepare_adapter=initial_catalog.build_refresh_adapter,
+            base=product_base_compilation,
+            external=initial_catalog.external,
+            legacy_base_present=initial_catalog.base_assembly is not None,
+            compile_legacy=partial(initial_catalog.compile_legacy_composition, refresh=True),
         )
 
         bind_workspace = partial(

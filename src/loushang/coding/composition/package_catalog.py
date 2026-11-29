@@ -65,9 +65,6 @@ if TYPE_CHECKING:
     from loushang.coding.composition.capability_specs import (
         CodingCapabilityPluginConfig,
     )
-    from loushang.harness.resource_catalog.product_inputs import (
-        InitialResourceCatalogProductAdapter,
-    )
     from loushang.harness.resources.types import ResourceBundle
     from loushang.harness.session.bootstrap_services import BootstrapServices
 
@@ -155,18 +152,6 @@ class InitialCatalogHandoff(
             private_cleanup_label="Coding Product Arch private-state cleanup",
         )
         return bundle
-
-    def build_refresh_adapter(
-        self,
-        receipt: ResourceCatalogInputReceipt,
-    ) -> InitialResourceCatalogProductAdapter:
-        return self.build_catalog_refresh_adapter(
-            receipt,
-            base=self.base,
-            external=self.external,
-            legacy_base_present=self.base_assembly is not None,
-            compile_legacy=partial(self.compile_legacy_composition, refresh=True),
-        )
 
     def _legacy_plan_seed(
         self,

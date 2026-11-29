@@ -1795,18 +1795,25 @@ class SessionStartupCustody(
             source_policy=policy,
         )
 
-    def build_catalog_refresh_adapter(
+    def prepare_catalog_refresh(
         self,
-        receipt: ResourceCatalogInputReceipt,
+        catalog_generation: int,
         *,
+        loader: ResourceLoader,
+        get_cwd: Callable[[], str],
         base: _InstalledResourceCompilation | None,
         external: _InstalledResourceCompilation | None,
         legacy_base_present: bool,
         compile_legacy: Callable[
             [ResourceCatalogInputReceipt, int], ProductCompositionCompilation | None
         ],
-    ) -> InitialResourceCatalogProductAdapter:
-        """Refresh through the Catalog route pinned at Session construction."""
+    ) -> InitialSessionResourceCatalogBootstrap:
+        """Read and prepare a replacement using the Catalog route pinned at startup."""
+        self.catalog_selection.require_current(
+            product_label=self.product_label, refresh_failure=self.admission_failure
+        )
+        cwd = Path(get_cwd())
+        receipt = self.require_catalog_input(loader, cwd)
         disabled_base = self.catalog_selection.disabled_base is not None
         clock = self.clock if legacy_base_present else None
         evaluated_at = (
@@ -1814,27 +1821,11 @@ class SessionStartupCustody(
             if base is not None else clock() if clock is not None else int(time.time())
         )
         if base is not None or disabled_base:
-            return self._build_fenced_catalog_adapter(receipt, base, external, evaluated_at)
-        return self.build_adapter(
-            receipt, compile_legacy(receipt, evaluated_at), evaluated_at, clock=clock,
-        )
-
-    def prepare_catalog_refresh(
-        self,
-        catalog_generation: int,
-        *,
-        loader: ResourceLoader,
-        get_cwd: Callable[[], str],
-        prepare_adapter: Callable[
-            [ResourceCatalogInputReceipt], InitialResourceCatalogProductAdapter
-        ],
-    ) -> InitialSessionResourceCatalogBootstrap:
-        """Read and prepare a replacement only after rechecking startup evidence."""
-        self.catalog_selection.require_current(
-            product_label=self.product_label, refresh_failure=self.admission_failure
-        )
-        cwd = Path(get_cwd())
-        adapter = prepare_adapter(self.require_catalog_input(loader, cwd))
+            adapter = self._build_fenced_catalog_adapter(receipt, base, external, evaluated_at)
+        else:
+            adapter = self.build_adapter(
+                receipt, compile_legacy(receipt, evaluated_at), evaluated_at, clock=clock,
+            )
         return adapter.prepare_session_bootstrap(
             product_id=self.product_id,
             session_id=self.session_id,
