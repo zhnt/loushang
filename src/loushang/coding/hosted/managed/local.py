@@ -26,7 +26,11 @@ from loushang.apphost.managed.paths import (
     _session_storage_roots,
     require_separate_managed_session_storage,
 )
-from loushang.appserver.local_record import LocalConnectionRecordV1, LocalRecordScopeV1
+from loushang.appserver.local_record import (
+    LocalConnectionRecordV1,
+    LocalRecordScopeV1,
+    read_app_tunnel_record,
+)
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
 from loushang.coding.hosted.local import CodingLocalCommandV1
@@ -35,7 +39,6 @@ from loushang.coding.hosted.managed.bootstrap import (
     create_coding_managed_attempt,
 )
 from loushang.coding.hosted.session import CodingHostedProductRuntimeFactoryForSession
-from loushang.coding.hosted.tunnel import read_app_tunnel
 from loushang.harness.tools.core import ToolDefinition
 
 
@@ -152,7 +155,7 @@ def create_coding_managed_local_launch(
         invocation, session_root, store_state_root=application.store_state_root,
     )
     home = Path(invocation.namespace.platform_home)
-    tunnel = read_app_tunnel(home) if invocation.service.host_root == str(home) else None
+    tunnel = read_app_tunnel_record(home) if invocation.service.host_root == str(home) else None
     return CodingManagedLocalLaunchV1(
         application, Path(paths.connection), endpoint, session_discovery=session_discovery,
         instance_id=invocation.instance.instance_id,
