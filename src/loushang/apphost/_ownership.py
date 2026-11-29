@@ -400,6 +400,13 @@ def _observe_background_result(task: asyncio.Task[Any]) -> None:
         task.exception()
 
 
+def _settlement_completed(
+    child: _CompletionReport | None, *, ready: bool, blocked: bool,
+) -> bool:
+    """A phase completes only after its child and all prerequisites settle."""
+    return ready and not blocked and child is not None and child.completed
+
+
 def _report_task_needs_retry(task: asyncio.Task[_ReportT]) -> bool:
     return task.done() and (
         task.cancelled() or task.exception() is not None or not task.result().completed
@@ -552,16 +559,12 @@ class _ExplicitProductAppHostLifecycle(Generic[_LatchT, _ReportT]):
                 failed.append("product_cleanup")
 
         failed_phases = tuple(dict.fromkeys(failed))
-        completed = (
-            (mode == "close" or self._rollback_latch is not None)
-            and shutdown is not None
-            and shutdown.completed
-            and product_cleanup_complete
-            and not failed_phases
-        )
+        rollback_settled = mode == "close" or self._rollback_latch is not None
         return self._settlement_report_type(
             mode=mode,
-            completed=completed,
+            completed=_settlement_completed(
+                shutdown, blocked=bool(failed_phases), ready=product_cleanup_complete and rollback_settled,
+            ),
             admission_fenced=True,
             rollback_latch=(self._rollback_latch if mode == "rollback" else None),
             apphost_shutdown=shutdown,

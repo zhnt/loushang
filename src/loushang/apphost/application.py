@@ -31,7 +31,11 @@ from loushang.foundation._owned_tasks import (
     _task_failed_or_cancelled as _phase_task_failed,
 )
 
-from ._ownership import _report_task_needs_retry, _require_async_method
+from ._ownership import (
+    _report_task_needs_retry,
+    _require_async_method,
+    _settlement_completed,
+)
 from .contracts import (
     _OPAQUE_TOKEN,
     _STABLE_ID,
@@ -179,12 +183,9 @@ class HostedApplicationShutdownReportV1:
             AppHostShutdownReportV1
         ):
             raise TypeError("invalid nested AppHost shutdown report")
-        expected = (
-            not self.timed_out_phases
-            and not self.failed_phases
-            and self.apphost_shutdown is not None
-            and self.apphost_shutdown.completed
-            and self.product_cleanup_complete
+        expected = _settlement_completed(
+            self.apphost_shutdown, ready=self.product_cleanup_complete,
+            blocked=bool(self.timed_out_phases or self.failed_phases),
         )
         if self.completed != expected:
             raise ValueError("inconsistent hosted application shutdown report")
@@ -482,12 +483,8 @@ def _shutdown_report(
     timed_out_tuple = tuple(timed_out)
     failed_tuple = tuple(failed)
     return HostedApplicationShutdownReportV1(
-        completed=(
-            not timed_out_tuple
-            and not failed_tuple
-            and apphost is not None
-            and apphost.completed
-            and product_complete
+        completed=_settlement_completed(
+            apphost, ready=product_complete, blocked=bool(timed_out_tuple or failed_tuple),
         ),
         timed_out_phases=timed_out_tuple,
         failed_phases=failed_tuple,

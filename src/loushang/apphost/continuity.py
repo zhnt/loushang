@@ -34,7 +34,7 @@ from loushang.foundation._owned_tasks import (
     _task_failed_or_cancelled as _void_task_needs_retry,
 )
 
-from ._ownership import _report_task_needs_retry
+from ._ownership import _report_task_needs_retry, _settlement_completed
 from .application import (
     HostedApplicationError,
     HostedApplicationRequestV1,
@@ -186,13 +186,9 @@ class HostedApplicationContinuityShutdownReportV1:
             raise TypeError("invalid hosted continuity application report")
         if self.record_retired and not self.retired:
             raise ValueError("retained continuity report deleted its record")
-        expected = (
-            not self.timed_out_phases
-            and not self.failed_phases
-            and self.application_shutdown is not None
-            and self.application_shutdown.completed
-            and self.lease_released
-            and (not self.retired or self.record_retired)
+        expected = _settlement_completed(
+            self.application_shutdown, blocked=bool(self.timed_out_phases or self.failed_phases),
+            ready=self.lease_released and (not self.retired or self.record_retired),
         )
         if self.completed != expected:
             raise ValueError("inconsistent hosted continuity shutdown report")
@@ -613,13 +609,9 @@ def _report(
 ) -> HostedApplicationContinuityShutdownReportV1:
     retired = intent is _SettlementIntent.RETIRE
     return HostedApplicationContinuityShutdownReportV1(
-        completed=(
-            not timed_out
-            and not failed
-            and application is not None
-            and application.completed
-            and lease_released
-            and (not retired or record_retired)
+        completed=_settlement_completed(
+            application, blocked=bool(timed_out or failed),
+            ready=lease_released and (not retired or record_retired),
         ),
         retired=retired,
         timed_out_phases=tuple(timed_out),
