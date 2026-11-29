@@ -153,20 +153,6 @@ class InitialCatalogHandoff(
         )
         return bundle
 
-    def _legacy_plan_seed(
-        self,
-        receipt: ResourceCatalogInputReceipt,
-        evaluated_at: int,
-        base_seed: ProductPluginPlanSeed | None,
-    ) -> ProductPluginPlanSeed | None:
-        return prepare_coding_package_plugin_plan_seed(
-            receipt,
-            product_scope_id=self.session_id,
-            evaluated_at=evaluated_at,
-            plan_seed=base_seed,
-            include_configured_resource_plugins=self.include_configured,
-        )
-
     def compile_legacy_composition(
         self,
         receipt: ResourceCatalogInputReceipt,
@@ -183,19 +169,19 @@ class InitialCatalogHandoff(
         base_seed = None
         if base is not None:
             base_seed = prepare_coding_base_resource_plan_seed(base) if refresh else base.plan_seed
-        seed = (
-            self._legacy_plan_seed(receipt, evaluated_at, base_seed)
-            if base_seed is not None or not refresh else None
-        )
         composition, base_preparation = self.compile_legacy_catalog_selection(
-            seed,
+            base_seed,
             evaluated_at=evaluated_at,
-            supplied=self.supplied if not refresh or base is None else None,
-            prepare_capabilities=None if refresh else prepare_capabilities,
+            refresh=refresh,
+            include_package_resources=self.source_policy.include_package_resources,
+            merge_configured=lambda seed: prepare_coding_package_plugin_plan_seed(
+                receipt, product_scope_id=self.session_id, evaluated_at=evaluated_at,
+                plan_seed=seed, include_configured_resource_plugins=self.include_configured,
+            ),
+            supplied=self.supplied,
+            prepare_capabilities=prepare_capabilities,
             prepare_base=partial(_bind_base_catalog_plan, base, evaluated_at=evaluated_at)
             if base is not None else None,
-            require_base=base is not None
-            and (not refresh or self.source_policy.include_package_resources),
         )
         if not refresh and base_preparation is not None:
             self.legacy_preparation = base_preparation

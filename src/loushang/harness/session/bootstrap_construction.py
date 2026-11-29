@@ -1658,28 +1658,36 @@ class SessionStartupCustody(
 
     def compile_legacy_catalog_selection(
         self,
-        seed: ProductPluginPlanSeed | None,
+        base_seed: ProductPluginPlanSeed | None,
         *,
         evaluated_at: int,
+        refresh: bool,
+        include_package_resources: bool,
+        merge_configured: Callable[[ProductPluginPlanSeed | None], ProductPluginPlanSeed | None],
         supplied: ProductCompositionAssemblyRequest | None = None,
         prepare_capabilities: Callable[
             [ProductPluginPlanSeed | None], _CatalogPreparationT | None
         ] | None = None,
         prepare_base: Callable[[ProductPluginPlanSeed], _LegacyCatalogBaseT] | None = None,
-        require_base: bool = False,
     ) -> tuple[ProductCompositionCompilation | None, _LegacyCatalogBaseT | None]:
-        """Resolve the selected base or capability plan for startup and refresh."""
-        if require_base and seed is None:
+        """Compile startup or refresh from the pinned base and configured Resources."""
+        seed = (
+            merge_configured(base_seed) if base_seed is not None or not refresh else None
+        )
+        if (
+            prepare_base is not None and seed is None
+            and (not refresh or include_package_resources)
+        ):
             raise self.admission_failure(("product_selected_package_missing",))
-        if supplied is not None:
-            if prepare_capabilities is not None:
+        if supplied is not None and (not refresh or prepare_base is None):
+            if not refresh and prepare_capabilities is not None:
                 raise self.admission_failure(("peer_product_compilation",))
             from loushang.harness.session.product_composition_assembly import (
                 assemble_product_composition,
             )
 
             return assemble_product_composition(supplied, evaluated_at=evaluated_at), None
-        if prepare_capabilities is not None:
+        if not refresh and prepare_capabilities is not None:
             self.preparation = prepare_capabilities(seed)
             if self.preparation is not None:
                 return self.preparation.product_composition, None
