@@ -25,7 +25,6 @@ from loushang.harnesswork.goal.records import (
     GoalError,
     GoalHistory,
     canonical,
-    goal_work_report_fields,
     plain,
 )
 from loushang.harnesswork.integrations.session import (
@@ -116,7 +115,6 @@ class PlanningWork:
         finally:
             unsubscribe()
         report: dict[str, object] = {
-            **goal_work_report_fields(operation.operation_id, context.run_id),
             "session_id": operation.session_id,
             "input_ref": self.input_ref,
         }
@@ -138,7 +136,7 @@ class PlanningWork:
         except self.rejection_error as error:
             report["proposal"] = None
             report["rejection"] = str(error)
-        self._publish_report(context, report, operation.session_id)
+        self._publish_report(operation, context, report)
 
     async def cancel_and_wait(self, operation, context):
         return await self.delegate.cancel_and_wait(operation, context)

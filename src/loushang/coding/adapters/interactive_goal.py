@@ -24,7 +24,7 @@ from loushang.harnesswork.goal import (
     Requirement,
     WorkCandidate,
 )
-from loushang.harnesswork.goal.records import canonical, goal_work_report_fields, plain
+from loushang.harnesswork.goal.records import canonical, plain
 from loushang.harnesswork.goal.tasks import (
     TASK_LIMITS,
     TASK_POLICY,
@@ -156,15 +156,8 @@ class _ReportWork:
         inventory = await settled_io(workspace_snapshot, self.policy.root)
         if "inventory" in value and value["inventory"] != inventory:
             raise GoalError("review candidate changed after admission")
-        value.update(goal_work_report_fields(operation.operation_id, context.run_id))
         value["inventory"] = inventory
-        publish_report(
-            self.policy.blobs,
-            context,
-            value,
-            role="task_report",
-            session_id=operation.session_id,
-        )
+        publish_report(self.policy.blobs, operation, context, value, role="task_report")
         if failure is not None:
             raise failure
 

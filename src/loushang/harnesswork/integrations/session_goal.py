@@ -12,7 +12,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar
+from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar, cast
 
 from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
 from loushang.harness.session.execution_admission import (
@@ -78,6 +78,19 @@ def publish_goal_report(
     evidence.publish_evidence(context, blob, role=role, session_id=session_id)
 
 
+def publish_goal_operation_report(
+    blobs: SessionBlobStore, operation: WorkOperation, context: WorkExecutionContext,
+    value: Mapping[str, object], *, role: str, evidence: WorkEvidenceCodec,
+    write_blob: Callable[[SessionBlobStore, bytes, str], Mapping[str, object]],
+) -> None:
+    """Bind the report envelope to the Work that produced it."""
+    publish_goal_report(
+        blobs, context, {**value, **goal_work_report_fields(operation.operation_id, context.run_id)},
+        # The evidence codec validates the actual Session authority.
+        role=role, session_id=cast(str, operation.session_id), evidence=evidence, write_blob=write_blob,
+    )
+
+
 async def settle_goal_report_work(
     delegate: WorkDomainCancellation | None,
     operation: WorkOperation,
@@ -116,20 +129,14 @@ class SnapshotReviewWork:
     def _snapshot(self):
         raise NotImplementedError
 
-    def _publish_report(self, context, value, *, role, session_id):
+    def _publish_report(self, operation, context, value, *, role):
         raise NotImplementedError
 
     async def execute(self, operation, context):
         if self._snapshot() != plain(self.value["identity"]["inventory"]):
             raise GoalError(f"{self._scope_label} changed before review publication")
         self._publish_report(
-            context,
-            {
-                **goal_work_report_fields(operation.operation_id, context.run_id),
-                "review": self.value,
-            },
-            role=self._report_role,
-            session_id=operation.session_id,
+            operation, context, {"review": self.value}, role=self._report_role,
         )
         if self._snapshot() != self.value["identity"]["inventory"]:
             raise GoalError(f"{self._scope_label} changed during review publication")

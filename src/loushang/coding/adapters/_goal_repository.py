@@ -23,7 +23,7 @@ from loushang.harnesswork.goal import (
     PolicyStop,
     WorkCandidate,
 )
-from loushang.harnesswork.goal.records import canonical, goal_work_report_fields, plain
+from loushang.harnesswork.goal.records import canonical, plain
 from loushang.harnesswork.goal.tasks import (
     host_verification_has_capacity,
 )
@@ -1000,7 +1000,6 @@ class RepositoryReport:
         if self.delegate is not None:
             await self.delegate.execute(operation, context)
         report = {
-            **goal_work_report_fields(operation.operation_id, context.run_id),
             "before": self.before,
             "after": self.policy.task.snapshot(),
         }
@@ -1011,13 +1010,7 @@ class RepositoryReport:
                 for name in self.policy.task.config["inspect_files"][target]
             }
             report["files"] = self.policy.task.read_files(sorted(names), report["after"])
-        publish_report(
-            self.policy.blobs,
-            context,
-            report,
-            role="repository_report",
-            session_id=operation.session_id,
-        )
+        publish_report(self.policy.blobs, operation, context, report, role="repository_report")
 
     async def cancel_and_wait(self, operation, context):
         return await settle_goal_report_work(self.delegate, operation, context)

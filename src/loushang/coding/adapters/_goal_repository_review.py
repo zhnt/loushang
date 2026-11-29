@@ -57,5 +57,5 @@ class ReviewWork(SnapshotReviewWork):
     def _snapshot(self):
         return self.policy.task.snapshot()
 
-    def _publish_report(self, context, value, *, role, session_id):
-        publish_report(self.policy.blobs, context, value, role=role, session_id=session_id)
+    def _publish_report(self, operation, context, value, *, role):
+        publish_report(self.policy.blobs, operation, context, value, role=role)

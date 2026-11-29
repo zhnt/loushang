@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import ast
+from functools import partial
 
 from loushang.harnesswork.goal import GoalError
-from loushang.harnesswork.goal.records import goal_work_report_fields
 from loushang.harnesswork.integrations.planning import (
     PlanningWork as _SharedPlanningWork,
 )
@@ -13,7 +13,7 @@ from loushang.harnesswork.integrations.planning import WorkScopeToolPolicy
 from loushang.harnesswork.integrations.planning import (
     _ScopedSessionWork as _SharedScopedSessionWork,
 )
-from loushang.harnesswork.integrations.session_goal import publish_goal_report
+from loushang.harnesswork.integrations.session_goal import publish_goal_operation_report
 from loushang.harnesswork.integrations.verification import (
     ScopedVerificationWork as ScopedVerificationWork,
 )
@@ -24,12 +24,7 @@ from ._goal_planning_response import capture_response
 from ._goal_proposal import ProposalRejected, parse_proposal
 from ._work_evidence import EVIDENCE_CODEC
 
-
-def publish_report(blobs, context, value, *, role, session_id):
-    publish_goal_report(
-        blobs, context, value, role=role, session_id=session_id,
-        evidence=EVIDENCE_CODEC, write_blob=put,
-    )
+publish_report = partial(publish_goal_operation_report, evidence=EVIDENCE_CODEC, write_blob=put)
 
 
 class PlanningToolPolicy(WorkScopeToolPolicy):
@@ -61,9 +56,7 @@ class PlanningWork(_SharedPlanningWork):
             model_failed=lambda: allowance.failed, prompt=prompt, input_ref=input_ref,
             known_evidence=known_evidence, parser=parser, capture_response=capture_response,
             write_response=lambda operation, raw: put(blobs, raw, f"{operation.operation_id}/response.txt"),
-            publish_report=lambda context, report, session_id: publish_report(
-                blobs, context, report, role="goal_planning_report", session_id=session_id,
-            ),
+            publish_report=partial(publish_report, blobs, role="goal_planning_report"),
             rejection_error=ProposalRejected,
         )
 
@@ -80,7 +73,6 @@ class InspectionWork:
         cases = driver.validate_tests(self.tests)
         names = {"subtract" if t == "subtraction" else "clamp" for t in self.targets}
         report: dict[str, object] = {
-            **goal_work_report_fields(operation.operation_id, context.run_id),
             "source_sha256": driver.digest(self.source),
             "tests_sha256": driver.digest(self.tests),
             "targets": self.targets,
@@ -91,10 +83,4 @@ class InspectionWork:
             },
             "tests": [case for case in cases if case["function"] in names],
         }
-        publish_report(
-            self.blobs,
-            context,
-            report,
-            role="goal_inspection_report",
-            session_id=operation.session_id,
-        )
+        publish_report(self.blobs, operation, context, report, role="goal_inspection_report")
