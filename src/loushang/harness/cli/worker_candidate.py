@@ -312,6 +312,12 @@ def execute_windows_worker_release_action(
 _LayoutContraT = TypeVar("_LayoutContraT", contravariant=True)
 
 
+class _OpenWorkerProduct(Protocol[_LayoutContraT]):
+    def __call__(
+        self, layout: _LayoutContraT, /, *, workspace: Path,
+    ) -> FencedOrdinaryProductApplication: ...
+
+
 class _CaptureWorkerCandidate(Protocol[_LayoutContraT]):
     def __call__(
         self, layout: _LayoutContraT, /, *,
@@ -447,7 +453,7 @@ class NativeWorkerCandidateOperator:
         workspace_help: str,
         resolve_layout: Callable[[Path], _LayoutT],
         admit: _CaptureWorkerCandidate[_LayoutT],
-        open_application: Callable[[_LayoutT, Path], FencedOrdinaryProductApplication],
+        open_application: _OpenWorkerProduct[_LayoutT],
         product_type: type[_ProductT],
         execute: Callable[[_ProductT, Namespace], dict[str, object]],
         platform_unavailable: str,
@@ -473,7 +479,7 @@ class NativeWorkerCandidateOperator:
                 return observe_status(layout, args.plugin_id)
             if args.action != "candidate-capture":
                 with hold_fenced_application_product(
-                    open_application(layout, workspace),
+                    open_application(layout, workspace=workspace),
                     product_type,
                     exact_type=self.native_platform == "windows-amd64",
                     error=product_unavailable,

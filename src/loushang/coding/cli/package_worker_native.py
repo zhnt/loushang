@@ -79,9 +79,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         workspace_help="fenced Coding workspace",
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         admit=admit_coding_external_worker_wheel,
-        open_application=lambda layout, workspace: _open_installed_product(
-            layout, workspace=workspace, worker_candidates=True
-        ),
+        open_application=partial(_open_installed_product, worker_candidates=True),
         product_type=PosixLocalWheelProductSessionOwner,
         execute=_execute,
         platform_unavailable="platform_unsupported",

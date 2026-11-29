@@ -3952,6 +3952,14 @@ Linux 上 41 项旧版库存、锁证据和 Source 回归通过，依赖检查�
 
 9 组父提交对照的报告键顺序、Product 调用和工作区清理一致，覆盖无效或缺失源码、名称校验、引导失败和三个试跑阶段。Linux Authoring 与相邻回归通过 172 项，1 项跳过，1 项按选择器排除。最终目录绑定复验通过 3 项，另有 4 项依赖断言通过。插件读写边界清单有一项失败，与干净父提交的差异一致。Ruff、定向 mypy、包依赖与文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。职责复核采用本地架构方法 `0f9bd3f`。
 
+### Worker CLI 的 Product 打开与 Windows 锁标记
+
+Linux 和 Windows Worker CLI 用同一 CLI 执行入口按原关键字打开绑定的 Product，Coding 仍选择平台、候选模式和产品类型。Windows Supervisor 已用 C5 及其他 Windows 日志共用的 `WindowsJournalFileIO.mark_initialized` 写入锁内提交标记。Supervisor 原有的标记冲突和短写错误由同一文件操作按原顺序报告。
+
+相对 `9a89b2636`，Coding 减少 4 行至 59,397，均在 CLI，该组件现为 4,305 行。Package 为 16,281 行。Harness 减少 2 行至 417,005，Hosting 为 14,609 行，其他生产 Python 为 165,846 行。系统减少 6 行至 656,857。测试源码行数持平。距 Coding 20,000 行上限还差 39,397 行。
+
+Linux 上 Worker Journal、Supervisor、激活状态与双平台 CLI 定向回归通过 202 项，1 项跳过，2 项按选择器排除。最终代码在 Journal I/O 兼容探针和现有架构检查中通过 194 项，其中包含前一轮的兼容探针。Ruff、定向 mypy、包依赖与文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。职责复核采用本地架构方法 `0f9bd3f`。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

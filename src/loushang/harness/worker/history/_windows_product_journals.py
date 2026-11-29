@@ -129,6 +129,7 @@ class WindowsSupervisorJournal(WorkerSupervisorJournal):
             ),
             lock_write_error="Windows Worker Supervisor lock write failed",
             lock_commit_error="Windows Worker Supervisor lock commit failed",
+            lock_marker_error=lambda: ValueError("Windows Worker Supervisor lock state changed"),
             append_error="Windows Worker Supervisor append made no progress",
         )
 
@@ -185,7 +186,7 @@ class WindowsSupervisorJournal(WorkerSupervisorJournal):
                 code="worker_supervisor_journal_capacity",
             )
         if expected is None:
-            self._mark_lock_initialized(lock)
+            self._file_io.mark_initialized(lock)
         self._file_io.append(root, acl, expected=expected, line=line)
         self._active_raw = (expected or b"") + line
 
@@ -285,17 +286,6 @@ class WindowsSupervisorJournal(WorkerSupervisorJournal):
                 "Windows Worker Supervisor lock/history mismatch",
                 code="worker_supervisor_journal_corrupt",
             )
-
-    @staticmethod
-    def _mark_lock_initialized(lock: BinaryIO) -> None:
-        lock.seek(0)
-        if lock.read(1) != b"\x00":
-            raise ValueError("Windows Worker Supervisor lock state changed")
-        lock.seek(0)
-        if lock.write(b"\x01") != 1:
-            raise OSError("Windows Worker Supervisor lock commit failed")
-        lock.flush()
-        windows_flush_file(lock.fileno())
 
 
 _RecoveredAttemptT = TypeVar("_RecoveredAttemptT", bound=_RetainedAttemptFields)

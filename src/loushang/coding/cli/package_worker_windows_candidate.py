@@ -74,9 +74,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         workspace_help="fenced Coding workspace",
         resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
         admit=admit_coding_external_worker_wheel,
-        open_application=lambda layout, workspace: _open_installed_product(
-            layout, workspace=workspace, windows_candidate=True, worker_candidates=True
-        ),
+        open_application=partial(_open_installed_product, windows_candidate=True, worker_candidates=True),
         product_type=WindowsLocalWheelProductSessionOwner,
         execute=_execute,
         platform_unavailable="windows_worker_candidate_platform_closed",

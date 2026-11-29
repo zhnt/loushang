@@ -51,6 +51,7 @@ class WindowsJournalFileIO:
     lock_commit_error: str
     append_error: str
     lock_stream_policy: Literal["before_metadata", "after_metadata"] = "before_metadata"
+    lock_marker_error: Callable[[], Exception] | None = None
 
     def __post_init__(self) -> None:
         if self.lock_stream_policy not in ("before_metadata", "after_metadata"):
@@ -195,7 +196,8 @@ class WindowsJournalFileIO:
     def mark_initialized(self, handle: BinaryIO) -> None:
         handle.seek(0)
         if handle.read(1) != b"\0":
-            raise self.lock_error()
+            error = self.lock_error if self.lock_marker_error is None else self.lock_marker_error
+            raise error()
         handle.seek(0)
         if handle.write(b"\1") != 1:
             raise OSError(self.lock_commit_error)
