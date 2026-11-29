@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from loushang.coding.adapters._goal_repository_review import review_value_from_response
+from loushang.coding.adapters._goal_repository_review import REPOSITORY_REVIEW
 from loushang.harnesswork.goal.records import canonical, freeze
 
 
@@ -93,7 +93,7 @@ async def drive_repository(invocation):
                 return fail("review_unavailable")
             invocation.checkpoint()
             try:
-                value = review_value_from_response(
+                value = REPOSITORY_REVIEW.value_from_response(
                     response,
                     command_id=f"{invocation.execution_id}:review",
                     review_id=f"{invocation.execution_id}:review",

@@ -7,7 +7,7 @@ module never opens a Session, reads files, calls a model or executes a tool.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from typing import Any
@@ -201,6 +201,93 @@ class TrustedReviewRecord:
         if command_id in history.commands:
             raise GoalError("command has no matching review intent")
         return False
+
+    @staticmethod
+    def current_verification(
+        basis: GoalBasis, evidence: Iterable[Mapping[str, Any]], inventory: object,
+    ) -> dict[str, Any] | None:
+        """Select the last full verification for this revision and snapshot."""
+        latest = None
+        for row in evidence:
+            if (
+                row["phase"] == "verification"
+                and row["revision"] == basis.goal.revision
+                and row["epoch"] == basis.goal.epoch
+                and row["result"]["inventory"] == inventory
+            ):
+                latest = row["result"]
+        return latest
+
+    @staticmethod
+    def verification_identity(
+        basis: GoalBasis, result: Mapping[str, Any], *, policy_id: str, task_digest: str,
+        batch: GoalBatch | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "policy_id": policy_id,
+            "scope_id": basis.header.scope_id,
+            "session_id": basis.header.session_id,
+            "goal_id": basis.goal.id if batch is None else batch.goal_id,
+            "revision": basis.goal.revision if batch is None else batch.revision,
+            "epoch": basis.goal.epoch if batch is None else batch.epoch,
+            "task_sha256": task_digest,
+            "inventory": result["inventory"],
+            "verification_operation_id": result["identity"]["operation_id"],
+            "verification_run_id": result["run_id"],
+        }
+
+    def require_work_report(
+        self, basis: GoalBasis, batch: GoalBatch, value: dict[str, Any],
+        evidence: Iterable[Mapping[str, Any]], *, policy_id: str, task_digest: str,
+    ) -> None:
+        """Rejoin the recorded review with its exact verification and intent."""
+        self.validate(value)
+        original = next(
+            (
+                row["result"]
+                for row in evidence
+                if row["phase"] == "verification"
+                and row["id"] == value["identity"]["verification_operation_id"]
+            ),
+            None,
+        )
+        if original is None:
+            raise GoalError("review verification missing")
+        identity = self.verification_identity(
+            basis, original, policy_id=policy_id, task_digest=task_digest, batch=batch
+        )
+        if (
+            value["identity"] != identity
+            or value["command_id"] != batch.command_id
+            or self.fingerprint(value) != batch.source.get("review_sha256")
+            or value["review_id"] != batch.source.get("review_id")
+            or identity["inventory"] != plain(batch.source["inventory"])
+            or (value["decision"] == "approved" and not original["passed"])
+        ):
+            raise GoalError("review identity or content mismatch")
+
+    @staticmethod
+    def require_work_basis(basis: GoalBasis, value: Mapping[str, Any], inventory: object) -> None:
+        """Require the fresh inventory and the current Goal revision and epoch."""
+        identity = value["identity"]
+        if (
+            inventory != identity["inventory"]
+            or identity["goal_id"] != basis.goal.id
+            or identity["revision"] != basis.goal.revision
+            or identity["epoch"] != basis.goal.epoch
+        ):
+            raise GoalError("review basis changed")
+
+    def work_source(
+        self, basis: GoalBasis, value: Mapping[str, Any], inventory: object,
+    ) -> dict[str, object]:
+        return {
+            "phase": "review",
+            "basis": basis.identity,
+            "inventory": inventory,
+            "review_id": value["review_id"],
+            "review_sha256": self.fingerprint(value),
+        }
 
     @staticmethod
     def require_unreviewed(

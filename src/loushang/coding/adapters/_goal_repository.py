@@ -61,14 +61,7 @@ from ._goal_planning_shared import BatchPlanningPolicy
 from ._goal_planning_work import PlanningToolPolicy, publish_report
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
 from ._goal_proposal import Action, ProposalRejected, _strings, parse_proposal
-from ._goal_repository_review import (
-    is_review_replay,
-    require_unreviewed,
-    review_candidate,
-    review_fingerprint,
-    review_value,
-    validate_review,
-)
+from ._goal_repository_review import REPOSITORY_REVIEW, review_candidate
 from ._goal_repository_task import RepositoryTask, digest
 from ._verification_work import (
     inspect_verification,
@@ -255,17 +248,6 @@ def prompt(operation_id, content):
         + canonical({key: sorted(value) for key, value in EVIDENCE.items()})
         + trusted_planning_material(operation_id, content)
     )
-
-
-def _current_full_verification_results(basis, evidence, snapshot):
-    return [
-        row["result"]
-        for row in evidence
-        if row["phase"] == "verification"
-        and row["revision"] == basis.goal.revision
-        and row["epoch"] == basis.goal.epoch
-        and row["result"]["inventory"] == snapshot
-    ]
 
 
 class RepositoryProfile:
@@ -585,18 +567,9 @@ class RepositoryDomain:
         return self.assess_now(basis, facts)
 
     def _review_identity(self, basis, result):
-        return {
-            "policy_id": self.task.policy_id,
-            "scope_id": basis.header.scope_id,
-            "session_id": basis.header.session_id,
-            "goal_id": basis.goal.id,
-            "revision": basis.goal.revision,
-            "epoch": basis.goal.epoch,
-            "task_sha256": self.task.digest,
-            "inventory": result["inventory"],
-            "verification_operation_id": result["identity"]["operation_id"],
-            "verification_run_id": result["run_id"],
-        }
+        return REPOSITORY_REVIEW.verification_identity(
+            basis, result, policy_id=self.task.policy_id, task_digest=self.task.digest
+        )
 
     def assess_now(self, basis, facts):
         try:
@@ -623,7 +596,7 @@ class RepositoryDomain:
                 return GoalAssessment(
                     basis, "needs_user", reason, proof={"validity": "current"}
                 )
-            matches = _current_full_verification_results(basis, evidence, snapshot)
+            result = REPOSITORY_REVIEW.current_verification(basis, evidence, snapshot)
             reviews = [
                 row
                 for row in evidence
@@ -634,8 +607,7 @@ class RepositoryDomain:
             ]
             if any(row["result"]["decision"] == "rejected" for row in reviews):
                 return GoalAssessment(basis, "more_evidence", "review_rejected")
-            if matches and matches[-1]["passed"]:
-                result = matches[-1]
+            if result is not None and result["passed"]:
                 identity = self._review_identity(basis, result)
                 approved = [
                     row
@@ -868,33 +840,10 @@ class RepositoryPolicy(BatchPlanningPolicy, RepositoryDomain):
                 raise GoalError("review Work did not complete")
             result, record = self._report_with_record(batch, run, "repository_review")
             value = result["review"]
-            validate_review(value)
-            original = next(
-                (
-                    row["result"]
-                    for row in evidence
-                    if row["phase"] == "verification"
-                    and row["id"] == value["identity"]["verification_operation_id"]
-                ),
-                None,
+            REPOSITORY_REVIEW.require_work_report(
+                basis, batch, value, evidence,
+                policy_id=self.task.policy_id, task_digest=self.task.digest,
             )
-            if original is None:
-                raise GoalError("review verification missing")
-            identity = self._review_identity(basis, original)
-            identity.update(
-                goal_id=batch.goal_id, revision=batch.revision, epoch=batch.epoch
-            )
-            if (
-                value["identity"] != identity
-                or value["command_id"] != batch.command_id
-                or review_fingerprint(value)
-                != batch.source.get("review_sha256")
-                or value["review_id"] != batch.source.get("review_id")
-                or value["identity"]["inventory"]
-                != plain(batch.source["inventory"])
-                or (value["decision"] == "approved" and not original["passed"])
-            ):
-                raise GoalError("review identity or content mismatch")
             item["result"] = value
             item["report_ref"] = {
                 "run_id": record.run_id,
@@ -1023,10 +972,10 @@ class _RepositoryGoal(CodingGoal):
         )
         snapshot = self._policy._current_inputs(basis)[0]
         evidence, *_ = self._policy._observations(basis, facts)
-        results = _current_full_verification_results(basis, evidence, snapshot)
-        if not results:
+        result = REPOSITORY_REVIEW.current_verification(basis, evidence, snapshot)
+        if result is None:
             raise GoalError("no current full verification")
-        return self._policy._review_identity(basis, results[-1]), results[-1]
+        return self._policy._review_identity(basis, result), result
 
     @contextmanager
     def _hold_repository_command(
@@ -1107,7 +1056,7 @@ class _RepositoryGoal(CodingGoal):
     ):
         """Trusted host only; one original Work, no background queue or model call."""
         with self._hold_repository_command("pending_review"):
-            value = review_value(
+            value = REPOSITORY_REVIEW.value(
                 command_id=command_id,
                 review_id=review_id,
                 identity=expected_identity,
@@ -1118,7 +1067,7 @@ class _RepositoryGoal(CodingGoal):
                 findings=findings,
             )
             core = self.controller
-            if is_review_replay(core.history, goal_id, value):
+            if REPOSITORY_REVIEW.is_replay(core.history, goal_id, value):
                 return await super().advance(
                     goal_id,
                     command_id=command_id,
@@ -1128,7 +1077,7 @@ class _RepositoryGoal(CodingGoal):
             identity, passed = self.review_basis(goal_id)
             if value["identity"] != identity or (decision == "approved" and not passed):
                 raise GoalError("review basis changed or verification not passed")
-            require_unreviewed(core.history, goal_id, identity)
+            REPOSITORY_REVIEW.require_unreviewed(core.history, goal_id, identity)
             basis = GoalBasis(core.header, core.query(goal_id), core.history.sequence)
             if not self._policy._closeout_admits(basis, "review"):
                 raise GoalError("repository closeout review budget exhausted")
