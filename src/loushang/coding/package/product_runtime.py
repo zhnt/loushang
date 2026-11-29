@@ -240,9 +240,6 @@ class CodingPosixLocalWheelProductRuntimeOwner(OrdinaryProductSessionOwner[Sessi
     _runtime_id_prefix = _CODING_SESSION_RUNTIME_ID_PREFIX
     _session_manager_type = SessionManager
 
-    def _session_workspace(self, manager: SessionManager) -> Path:
-        return manager.package_product_workspace()
-
 
 @dataclass(frozen=True, slots=True)
 class CodingFencedProductApplicationOwner(FencedOrdinaryProductApplication[SessionManager]):
@@ -280,12 +277,6 @@ class CodingFencedProductApplicationSelection(
     _resume_epoch_domain = _RESUME_EPOCH_DOMAIN
     _session_manager_type = SessionManager
     _worker_factory = staticmethod(CodingApplicationWorkerProductRuntimeFactory)
-
-    def _session_workspace(self, manager: SessionManager) -> Path:
-        return manager.package_product_workspace()
-
-    def _historical_workspace(self, manager: SessionManager) -> Path | None:
-        return manager.legacy_plugin_workspace()
 
     def resume_worker_effect_owner(self, workspace: Path) -> CodingResumeEffectOwnerV1:
         """Freeze the selected Product's original Worker C5 obligation."""

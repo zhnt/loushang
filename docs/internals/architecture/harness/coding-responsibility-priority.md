@@ -3510,6 +3510,14 @@ POSIX 删除日志和 Windows 删除事务继续共用名义事件类型。Harne
 
 Linux 定向回归通过 23 项，覆盖 POSIX 日志回读、损坏识别、故障恢复、CLI 重放及 Windows 删除事件模拟。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
 
+### Package Product 的 Session 工作区身份
+
+Harness Package Product 的应用选择和原生 Session 工厂直接读取 Session 提供的 Product 工作区。工作区选择继续在原锁内读取旧布局来源，工厂在签发时保留原工作区检查。Coding Session 继续决定普通路径、Hosted 锚点和历史来源。删除了 Coding 的三处转发以及 Harness 的旧默认分支。
+
+相对 `3e9a1f967`，Coding 和 Package 各净减 9 行，分别为 60,339 行和 16,335 行。Harness 净减 9 行至 416,468 行，Hosting 14,577 行，其他生产 Python 165,340 行。系统净减 18 行至 656,724 行。测试源码无变化。
+
+Linux 定向回归通过 17 项，覆盖新版首次启动、旧工作区保留、失败重试、Hosted 及 Resume。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

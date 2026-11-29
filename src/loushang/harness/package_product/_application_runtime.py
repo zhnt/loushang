@@ -1326,7 +1326,8 @@ class _FencedProductApplication(Protocol):
 
 class _ProductSessionIdentity(Protocol):
     def get_header(self) -> ConversationHeader: ...
-    def get_cwd(self) -> str: ...
+    def package_product_workspace(self) -> Path: ...
+    def legacy_plugin_workspace(self) -> Path | None: ...
 
 
 _SessionManagerT = TypeVar("_SessionManagerT", bound=_ProductSessionIdentity)
@@ -1362,13 +1363,9 @@ class OrdinaryProductSessionOwner(Generic[_SessionManagerT]):
         session_id = manager.get_header().conversation_id
         return self.product_owner.factory_for_session(
             session_id=session_id,
-            cwd=self._session_workspace(manager),
+            cwd=manager.package_product_workspace(),
             runtime_id=self._runtime_id_prefix + sha256(session_id.encode()).hexdigest(),
         )
-
-
-    def _session_workspace(self, manager: _SessionManagerT) -> Path:
-        return Path(manager.get_cwd())
 
 
 class FencedOrdinaryProductApplication(Generic[_SessionManagerT]):
@@ -1687,13 +1684,13 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
                 f"{self._application_label} Product Session manager is required"
             )
         # A legacy Session may name a workspace that has yet to be created.
-        workspace = self._session_workspace(manager).resolve(strict=False)
+        workspace = manager.package_product_workspace().resolve(strict=False)
         with self._workspace_selection_scope():
             owner = self._select_workspace(
                 workspace,
                 settings_manager=settings_manager,
                 require_current_admission=None,
-                historical_origin=self._historical_workspace(manager),
+                historical_origin=manager.legacy_plugin_workspace(),
             )
             return owner.factory_for_session(manager) if owner is not None else None
 
@@ -1741,12 +1738,6 @@ class FencedProductApplicationSelection(Generic[_SessionManagerT, _SettingsT], A
             ):
                 raise TypeError(f"{self._application_label} Worker requires Product selection")
             return worker_factory(factory, self)
-
-    def _session_workspace(self, manager: _SessionManagerT) -> Path:
-        return Path(manager.get_cwd())
-
-    def _historical_workspace(self, manager: _SessionManagerT) -> Path | None:
-        return None
 
     def prepare_resume_epoch(
         self,
