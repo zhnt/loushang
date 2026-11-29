@@ -13,7 +13,7 @@ from importlib.metadata import version as version
 from pathlib import Path
 from typing import Literal, cast
 
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.owner_generations import (
     CodingOwnerGenerationEvidenceEventV1,
     CodingOwnerGenerationEvidenceLedger,

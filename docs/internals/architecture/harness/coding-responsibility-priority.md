@@ -3574,6 +3574,14 @@ Linux 定向回归通过 52 项，覆盖稳定提交重试、发现与恢复、�
 
 Linux 定向运行通过 24 个不同用例，覆盖原 Supervisor、载荷债务重试、选包回执和 Windows 历史契约。删除最后一处转发后复验 Windows 历史与回执的 10 项用例，并验证两个回执 owner 都取到原平台载荷保管实例。Ruff、定向 mypy 和文档检查通过。原生 Windows、macOS 及受管 host-runtime 路线未执行。
 
+### 插件管理入口的产品身份与会话装配
+
+Package 和 Plugin Manager 的 12 个模块直接从 Coding 的惰性包入口读取同一产品 ID，原 Composition Plan 导出保留。插件生命周期冷导入无需构造会话装配计划。现有管理读写 SDK 和 Package 入口仍能经产品预览、选包等实际依赖传递加载计划。依赖图中的 Package 与 Composition 双向边仍存在，需要继续处理真实装配路径。
+
+相对 `b77aa718d`，Coding 增加 2 行至 60,244 行，Package 为 16,316 行。Harness 416,473 行、Hosting 14,609 行、其他生产 Python 165,416 行，均无变化。系统增加 2 行至 656,742 行。此批改动用于解除直接导入，测试增加冷进程回归。
+
+测试增加 11 行。Linux 定向回归通过 11 项，覆盖冷导入、公开 SDK 签名、生命周期和修复入口。Ruff、定向 mypy 与文档检查通过。原生 Windows 与 macOS 未运行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

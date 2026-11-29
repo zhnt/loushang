@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.command_sdk import (
     CodingPluginManagementCommandClientV1,
     open_coding_plugin_management_command_client,

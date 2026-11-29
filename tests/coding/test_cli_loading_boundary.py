@@ -85,6 +85,17 @@ assert not any(name.startswith('loushang.harness') for name in sys.modules)
     )
 
 
+def test_plugin_lifecycle_identity_does_not_load_composition_plan(tmp_path):
+    _probe(
+        tmp_path,
+        """
+from loushang.coding.plugin_manager import lifecycle
+assert lifecycle.CODING_PRODUCT_ID == "coding"
+assert "loushang.coding.composition.plan" not in sys.modules
+""",
+    )
+
+
 def test_loading_screen_import_defers_action_host_and_command_catalog(tmp_path):
     _probe(
         tmp_path,

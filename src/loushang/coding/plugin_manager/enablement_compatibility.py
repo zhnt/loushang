@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextlib import nullcontext as nullcontext
 from dataclasses import dataclass, field
 
-from loushang.coding.composition.plan import CODING_PRODUCT_ID as CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
     project_coding_plugin_enablement_compatibility,

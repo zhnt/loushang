@@ -5,6 +5,8 @@ from contextlib import suppress as _suppress
 from importlib import import_module as _import_module
 from typing import Any as _Any
 
+_CODING_PRODUCT_ID = "coding"
+
 
 class _DeferredComponentImports:
     _coding_import_bootstrap = True

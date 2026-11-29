@@ -9,7 +9,7 @@ from dataclasses import replace as replace
 from functools import partial
 from pathlib import Path
 
-from loushang.coding.composition.plan import CODING_PRODUCT_ID as CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.epoch_layout import (
     coding_fenced_product_exists as coding_fenced_product_exists,
 )
