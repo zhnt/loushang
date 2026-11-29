@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, cast
 
-from loushang.ai.model import ModelSelection
 from loushang.apphost import SessionDiscoveryScope, SessionIdentityEnvelopeV1
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     session_identity_matches_open,
@@ -26,7 +25,6 @@ from loushang.appserver.protocol import (
     SessionEventKindV1,
     SessionEventV1,
     SessionIdentityV1,
-    SessionModelsV1,
     SessionOpenSpecV1,
     SessionScopeV1,
     TranscriptRecordV1,
@@ -38,9 +36,6 @@ from loushang.appservice.resume_ports import (
     ResumeInputLookupResultV1,
 )
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
-from loushang.foundation.reasoning import ThinkingLevel
-from loushang.harness.config.agent import SettingsManager
-from loushang.harness.journal._owned_io import settled_io
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,26 +107,12 @@ class CodingHostedSessionV1(
     _product_label = "Coding"
     _snapshot_type = CodingHostedSnapshotProjectionV1
     _event_type = CodingHostedEventProjectionV1
+    _remember_global_model = logging.getLogger(__name__)
 
     def __init__(self, binding: CodingHostedSessionBindingV1, *,
         execution_submission: bool = False,
     ) -> None:
         super().__init__(binding, execution_submission=execution_submission)
-
-    async def _select_model(self, model_id: str, thinking_level: str | None) -> SessionModelsV1:
-        result = await super()._select_model(model_id, thinking_level)
-        settings = getattr(self._binding.control, "settings_manager", None)
-        if isinstance(settings, SettingsManager) and result.current_id == model_id:
-            choice = next(model for model in result.models if model.id == model_id)
-            selection = ModelSelection(choice.provider, choice.endpoint_id, choice.model_id)
-            level = cast(ThinkingLevel | None, result.thinking.current_level if result.thinking else None)
-            try:
-                await settled_io(settings.update_settings, scope="global", default_model=selection, thinking_level=level)
-            except Exception:
-                # The Session's model and transcript already changed. A
-                # preference write failure cannot undo that confirmed state.
-                logging.getLogger(__name__).warning("Could not save the default model preference")
-        return result
 
     async def lookup_resume_input(
         self, query: ResumeInputLookupQueryV1,

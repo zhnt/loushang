@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
 from functools import partial
@@ -26,7 +27,11 @@ from typing import (
 )
 from uuid import uuid4
 
-from loushang.ai.model import model_selection_ref, normalize_model_selection
+from loushang.ai.model import (
+    ModelSelection,
+    model_selection_ref,
+    normalize_model_selection,
+)
 from loushang.ai.model.reasoning import available_thinking_levels
 from loushang.ai.model.selection import is_usable_model_selection
 from loushang.ai.types import AssistantMessage, ImagePart
@@ -115,6 +120,8 @@ from loushang.foundation._owned_tasks import (
     _task_failed_or_cancelled,
 )
 from loushang.foundation.json import JSONValue
+from loushang.foundation.reasoning import ThinkingLevel
+from loushang.harness.config.agent import SettingsManager
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.runtime._owned_tasks import _get_close_task
@@ -136,13 +143,12 @@ from loushang.harnesswork.integrations.session import _RetainedSessionPlan
 if TYPE_CHECKING:
     from loushang.agent import AbortSignal
     from loushang.agent.types import AgentEvent
-    from loushang.ai.model import Model, ModelSelection
+    from loushang.ai.model import Model
     from loushang.apphost.integrations._canonical_transcript_catalog import (
         CanonicalTranscriptRecord,
     )
     from loushang.apphost.integrations._session_commands import HostedSessionCommands
     from loushang.appservice.execution_guard import ExecutionWorkV1
-    from loushang.harness.config.agent import SettingsManager
     from loushang.harness.model_catalog import ModelCatalog
     from loushang.harness.session._resume_continuation import (
         _PublishedResumeInput,
@@ -195,6 +201,7 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
     _product_label: str
     _snapshot_type: type[SnapshotT]
     _event_type: type[EventT]
+    _remember_global_model: ClassVar[logging.Logger | None] = None
 
     __slots__ = (
         "_binding",
@@ -420,17 +427,30 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
             ):
                 raise ValueError(f"{self._product_id}_thinking_level_unavailable")
             await setter(thinking_level)
-            return await self.list_models()
-        choices = model_choice_data_from_details(
-            await iter_available_model_details(control)
-        )
-        selected = next(
-            (choice.selection for choice in choices if choice.value == model_id), None
-        )
-        if not is_usable_model_selection(normalize_model_selection(selected)):
-            raise ValueError(f"{self._product_id}_model_unavailable")
-        await self._apply_selected_model(control, selected)
-        return await self.list_models()
+        else:
+            choices = model_choice_data_from_details(
+                await iter_available_model_details(control)
+            )
+            selected = next(
+                (choice.selection for choice in choices if choice.value == model_id), None
+            )
+            if not is_usable_model_selection(normalize_model_selection(selected)):
+                raise ValueError(f"{self._product_id}_model_unavailable")
+            await self._apply_selected_model(control, selected)
+        result = await self.list_models()
+        logger = self._remember_global_model
+        if logger is not None:
+            settings = getattr(self._binding.control, "settings_manager", None)
+            if isinstance(settings, SettingsManager) and result.current_id == model_id:
+                choice = next(model for model in result.models if model.id == model_id)
+                selection = ModelSelection(choice.provider, choice.endpoint_id, choice.model_id)
+                level = cast(ThinkingLevel | None, result.thinking.current_level if result.thinking else None)
+                try:
+                    await settled_io(settings.update_settings, scope="global", default_model=selection, thinking_level=level)
+                except Exception:
+                    # The Session and Transcript have already confirmed the change.
+                    logger.warning("Could not save the default model preference")
+        return result
 
 
     async def _apply_selected_model(self, control: SessionControlPort | None, selected: object) -> None:
