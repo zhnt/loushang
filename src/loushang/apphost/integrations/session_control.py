@@ -11,6 +11,7 @@ import inspect
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
 from functools import partial
+from hashlib import sha256
 from pathlib import Path
 from typing import (
     TYPE_CHECKING,
@@ -1485,6 +1486,14 @@ class _HostedMethodPrompt:
 
 
 class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
+    @staticmethod
+    def durable_input_ids(identity: SessionIdentityV1, submission_id: str) -> tuple[str, str]:
+        """Bind the Hosted request and record to the same retryable submission."""
+        stable = sha256(
+            "\0".join((identity.continuity_id, identity.session_id, submission_id)).encode()
+        ).hexdigest()
+        return f"resume-input:{stable}", f"resume-record:{stable}"
+
     def __init__(
         self,
         cancel_requested: Callable[[], bool],
@@ -1664,6 +1673,10 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
         except (source_error, OSError, ValueError):
             return unavailable_goal_recovery("source_changed")
 
+    def require_resume_not_closing(self) -> None:
+        if self.closing:
+            raise self._invalid_activation()
+
     @asynccontextmanager
     async def hold_resume_activation(self) -> AsyncIterator[None]:
         """Serialize the first input with detached settings and Session closing."""
@@ -1690,8 +1703,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
                 scope, control, digest = ScopedAppServicePortV1.current_resume_subject()
 
                 def require_current() -> None:
-                    if self.closing:
-                        raise self._invalid_activation()
+                    self.require_resume_not_closing()
                     scope.require_current_resume_subject(
                         control, digest, expected_session_id=self.session_id,
                     )

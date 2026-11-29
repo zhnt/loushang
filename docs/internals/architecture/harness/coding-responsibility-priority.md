@@ -3542,6 +3542,14 @@ Linux 定向回归通过 47 项，覆盖已有历史目录、工作区目录丢�
 
 Linux 通过现有 canary 套件 10 项，覆盖真实进程、失败与取消清理、最小环境及子进程协议。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
 
+### Hosted Resume 首输入标识
+
+AppHost 的 Hosted 执行工作负责从 continuity、Session 和提交 ID 生成持久请求与记录标识。激活和历史设置更新复用 AppHost 控制的关闭检查，并保持原校验顺序。Coding 继续选择首输入影响和批准策略。Embedded 保留原独立标识生成方式。
+
+相对 `0f8700529`，Coding 净减 9 行至 60,250 行，Package 保持 16,324 行。Harness 保持 416,474 行，Hosting 保持 14,609 行，其他生产 Python 增加 12 行至 165,416 行，变化全在 AppHost。系统净增 3 行至 656,749 行。测试源码持平。
+
+Linux 定向回归通过 52 项，覆盖稳定提交重试、发现与恢复、模型切换及权限确认。Ruff、定向 mypy 和文档检查通过。原生 Windows 和 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

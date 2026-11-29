@@ -7,6 +7,7 @@ import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from secrets import token_hex
 from typing import cast
@@ -391,13 +392,6 @@ class CodingDeferredHostedSessionV1(
         )
 
         async with self._control.hold_resume_activation():
-            def require_subject() -> None:
-                scope.require_current_resume_subject(
-                    subject_control,
-                    subject_digest,
-                    expected_session_id=plan.session_id,
-                )
-
             self._source.require_current_source()
             policy_engine = self._resume_policy()
             model = self.current_model
@@ -408,6 +402,10 @@ class CodingDeferredHostedSessionV1(
             assert plan.ancestry_digest is not None
             workspace = Path(plan.workspace_root)
 
+            require_subject = partial(
+                scope.require_current_resume_subject, subject_control, subject_digest,
+                expected_session_id=plan.session_id,
+            )
             require_subject()
             epoch_fingerprint = self._product_owner_selection.prepare_resume_epoch(
                 self._hosted_workspace.anchor if self._hosted_workspace is not None else workspace,
@@ -423,18 +421,12 @@ class CodingDeferredHostedSessionV1(
                 session_dir=self._source.record.scope.session_dir,
                 settings_manager=self._services.settings_manager,
             )
-            stable = hashlib.sha256(
-                (
-                    self.identity.continuity_id
-                    + "\0"
-                    + self.identity.session_id
-                    + "\0"
-                    + submission_id
-                ).encode()
-            ).hexdigest()
+            request_id, record_id = _HostedResumeInputExecutionWork.durable_input_ids(
+                self.identity, submission_id,
+            )
             attempt, settle = effects.bind(
                 attempt_id=f"resume-attempt:{token_hex(16)}",
-                request_id=f"resume-input:{stable}",
+                request_id=request_id,
                 epoch_fingerprint=epoch_fingerprint,
                 subject_digest=subject_digest,
                 clock=lambda: time.time_ns() // 1_000_000,
@@ -443,8 +435,7 @@ class CodingDeferredHostedSessionV1(
             def admit(observed: CodingActivationAttemptV1) -> None:
                 require_first_input_attempt(observed)
                 require_subject()
-                if self._control.closing:
-                    raise CodingHostedCatalogError()
+                self._control.require_resume_not_closing()
 
             continuation = await prepare_coding_resume_continuation(
                 manager_type=self._source.manager_type,
@@ -452,7 +443,7 @@ class CodingDeferredHostedSessionV1(
                 plan=plan,
                 current_owner_inputs=plan.owner_inputs,
                 attempt=attempt,
-                input_record_id=f"resume-record:{stable}",
+                input_record_id=record_id,
                 text=text,
                 images=images,
                 input_metadata=input_metadata,
