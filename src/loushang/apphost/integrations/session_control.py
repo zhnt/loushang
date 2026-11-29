@@ -553,6 +553,11 @@ class _GoalAssessmentView(Protocol):
     def execution_unresolved(self) -> bool: ...
 
 
+class _GoalCloseoutView(_GoalAssessmentView, Protocol):
+    @property
+    def reason(self) -> str: ...
+
+
 class _HostedGoalReadOwner(Protocol):
     @property
     def controller(self) -> GoalController: ...
@@ -1333,6 +1338,104 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
             **{k: v for k, v in value.items() if k != "version"},
         )
         return None
+
+    async def _drive_verification_closeout(
+        self,
+        max_advances: int,
+        *,
+        query: Callable[[str], Awaitable[_GoalCloseoutView]],
+        allowance: ModelCallAllowance,
+        current_inventory: Callable[[], object],
+        verify_current: Callable[..., Awaitable[object]],
+        request_review: Callable[[], Awaitable[ExecutionOutcomeV1 | None]],
+    ) -> ExecutionOutcomeV1:
+        """Drive the original Goal through bounded advance, verification and review."""
+        owner = self.owner
+        goal_id = self._goal_id
+        fail = self._fail_goal
+
+        while self.advances < max_advances:
+            self.checkpoint()
+            if owner.controller.fenced or not self._recording_available():
+                return fail("work_recording_unavailable")
+            try:
+                current_inventory()
+            except Exception:
+                return fail("task_changed")
+            view = await query(goal_id)
+            self.checkpoint()
+            if view.goal.status == "completed":
+                if self._has_current_goal_evidence(view) and self._recording_available():
+                    return self._complete_goal()
+                return fail("goal_evidence_unavailable")
+            if view.goal.status != "active" or allowance.fenced:
+                return fail("goal_stopped")
+            last = next(reversed(owner.controller.history.batches), None)
+            phase = last.source.get("phase") if last is not None else None
+            run = (
+                owner._work.get_run_for_operation(last.operation_id)
+                if last is not None
+                else None
+            )
+            state = view.goal
+            if phase == "review":
+                return fail(
+                    "review_rejected"
+                    if view.reason == "review_rejected"
+                    else "goal_evidence_unavailable"
+                )
+            if phase == "verification":
+                if view.reason != "review_required":
+                    return fail("verification_failed")
+                failure = await request_review()
+                if failure is not None:
+                    return failure
+            elif phase == "repair":
+                if run is None or run.status != "completed":
+                    return fail("repair_failed")
+                if self.advances + 2 > max_advances:
+                    return fail("advance_budget_exhausted")
+                self.reason = "verifying"
+                expected_inventory = current_inventory()
+                self.checkpoint()
+                await self._execute_counted_goal_command(
+                    max_advances,
+                    verify_current,
+                    command_id=f"{self.execution_id}:verify",
+                    revision=state.revision,
+                    epoch=state.epoch,
+                    expected_inventory=expected_inventory,
+                )
+            else:
+                if run is not None and run.status != "completed":
+                    return fail("goal_stopped")
+                self.reason = "planning"
+                self.checkpoint()
+                await self._execute_counted_goal_command(
+                    max_advances,
+                    owner.advance,
+                    command_id=f"{self.execution_id}:advance:{self.advances}",
+                    revision=state.revision,
+                    epoch=state.epoch,
+                )
+                last = next(reversed(owner.controller.history.batches), None)
+                if last is not None and last.source.get("phase") == "repair" and last.run_receipt:
+                    run = owner._work.get_run(last.run_receipt)
+                    if run.status == "completed":
+                        self.begin_closeout()
+            # Observe a final command even when it spends the last slot.
+            self.checkpoint()
+            if owner.controller.fenced or not self._recording_available():
+                return fail("work_recording_unavailable")
+            view = await query(goal_id)
+            self.checkpoint()
+            if view.goal.status == "completed" and self._has_current_goal_evidence(view):
+                if not self._recording_available():
+                    return fail("work_recording_unavailable")
+                return self._complete_goal()
+            if view.reason == "review_rejected":
+                return fail("review_rejected")
+        return fail("advance_budget_exhausted")
 
     async def _drive_bounded_advances(
         self, max_advances: int, query: Callable[[str], Awaitable[_GoalAssessmentView]],

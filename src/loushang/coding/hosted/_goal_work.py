@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from functools import partial
 
 from loushang.coding.adapters.goal import CodingGoal
 from loushang.coding.hosted.execution import _HostedGoalInvocation
@@ -71,8 +72,30 @@ class GoalInvocation(_HostedGoalInvocation[CodingGoal]):
             self.initializing = False
             self.initialization_failed = not self.initialized
         if self.setup.repository is not None:
-            from loushang.coding.hosted._repository_work import drive_repository
-            return await drive_repository(self)
+            from loushang.coding.adapters._goal_repository_review import (
+                REPOSITORY_REVIEW,
+            )
+            from loushang.coding.hosted._repository_work import review_material
+
+            setup, owner = self.setup, self.owner
+            config = setup.config
+            return await self._drive_verification_closeout(
+                config.max_advances,
+                query=owner.query,
+                allowance=setup.allowance,
+                current_inventory=setup.repository.task.snapshot,
+                verify_current=owner.verify_current,
+                request_review=partial(
+                    self._request_trusted_goal_review,
+                    config.max_advances,
+                    read_material=partial(review_material, owner, setup.goal_id),
+                    reviewer=config.reviewer,
+                    reviewer_id=config.reviewer_id,
+                    record=REPOSITORY_REVIEW,
+                    read_basis=owner.review_basis,
+                    submit_review=owner.submit_review,
+                ),
+            )
         return await self._drive_bounded_advances(
             self.setup.config.max_advances, self.owner.query, self.setup.allowance,
         )
