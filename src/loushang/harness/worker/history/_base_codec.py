@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from typing import ClassVar, Protocol, Self, TypeVar, cast
+from dataclasses import field
+from typing import ClassVar, Protocol, Self, TypeVar, cast, dataclass_transform
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
@@ -40,6 +41,12 @@ def bind_history_schema(record_type: type[_WireRecordT]) -> type[_WireRecordT]:
     """Bind a Worker wire schema once the concrete record fields are defined."""
     record_type._bind_record_schema()
     return record_type
+
+
+@dataclass_transform(frozen_default=True, field_specifiers=(field,))
+def wire_history_record(record_type: type[_WireRecordT]) -> type[_WireRecordT]:
+    """Preserve nominal Worker record fields and bind their wire schema once."""
+    return bind_history_schema(history_record(record_type))
 
 
 def _record_tuple_field(

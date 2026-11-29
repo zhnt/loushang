@@ -12,10 +12,7 @@ from loushang.harness.worker._segmented_history import (
     CodingWorkerSegmentedHistoryV1 as CodingWorkerSegmentedHistoryV1,
 )
 from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history._base_codec import (
-    bind_history_schema,
-    history_record,
-)
+from loushang.harness.worker.history._base_codec import wire_history_record
 from loushang.harness.worker.history._preparation import (
     PreparationHistory,
     _PreparationIntentMethods,
@@ -66,8 +63,7 @@ class CodingWorkerV2PreparationError(WorkerOperationError):
     pass
 
 
-@bind_history_schema
-@history_record
+@wire_history_record
 class CodingWorkerV2PreparationIntent(_PreparationIntentMethods):
     _prepared_type = CodingWorkerPreparedProductCutoverV2
 

@@ -12,10 +12,7 @@ from loushang.harness.package_product._windows_worker_history import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.worker.history._base_codec import (
-    bind_history_schema,
-    history_record,
-)
+from loushang.harness.worker.history._base_codec import wire_history_record
 from loushang.harness.worker.history._windows_checkpoint import (
     _WindowsHistoryCheckpointMethods,
 )
@@ -41,8 +38,7 @@ from .product_worker_windows_package_references import (
 )
 
 
-@bind_history_schema
-@history_record
+@wire_history_record
 class CodingWindowsWorkerHistoryCheckpointV1(_WindowsHistoryCheckpointMethods):
     _join_type = CodingWindowsWorkerHistorySemanticJoinV1
     """An exact pre-cutover commitment to six source-bound semantic bases."""

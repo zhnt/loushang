@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from loushang.harness.worker.history._base_codec import (
-    bind_history_schema,
     history_record,
+    wire_history_record,
 )
 from loushang.harness.worker.history._supervisor import (
     _SupervisorBaseMethods,
@@ -26,8 +26,7 @@ class CodingWorkerSupervisorReplayV2(_SupervisorReplayFields):
     key_states: tuple[CodingWorkerSupervisorKeyBaseV2, ...]
 
 
-@bind_history_schema
-@history_record
+@wire_history_record
 class CodingWorkerSupervisorSemanticBaseV2(_SupervisorBaseMethods):
     key_states: tuple[CodingWorkerSupervisorKeyBaseV2, ...]
 

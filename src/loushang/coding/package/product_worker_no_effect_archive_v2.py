@@ -11,10 +11,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from loushang.harness.journal._rooted_io import RootedFile
-from loushang.harness.worker.history._base_codec import (
-    bind_history_schema,
-    history_record,
-)
+from loushang.harness.worker.history._base_codec import wire_history_record
 from loushang.harness.worker.history._no_effect import (
     _NoEffectArchiveMethods,
     _NoEffectProofMethods,
@@ -40,8 +37,7 @@ class CodingWorkerNoEffectProofV2(_NoEffectProofMethods):
     _product_id = "coding"
 
 
-@bind_history_schema
-@history_record
+@wire_history_record
 class CodingWorkerNoEffectArchiveV2(_NoEffectArchiveMethods):
     proofs: tuple[CodingWorkerNoEffectProofV2, ...]
     _proof_type = CodingWorkerNoEffectProofV2

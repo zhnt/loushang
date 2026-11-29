@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from loushang.harness.worker.history._base_codec import (
-    bind_history_schema,
     history_record,
+    wire_history_record,
 )
 from loushang.harness.worker.history._opt_in import (
     _OptInBaseMethods,
@@ -22,8 +22,7 @@ class CodingWorkerOptInReplayV2(_OptInReplayFields):
     latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
 
 
-@bind_history_schema
-@history_record
+@wire_history_record
 class CodingWorkerOptInSemanticBaseV2(_OptInBaseMethods):
     latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
 

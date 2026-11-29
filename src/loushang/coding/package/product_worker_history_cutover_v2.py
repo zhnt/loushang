@@ -11,8 +11,8 @@ from loushang.harness.worker._segmented_history import (
     CodingWorkerSealedSegmentV1 as CodingWorkerSealedSegmentV1,
 )
 from loushang.harness.worker.history._base_codec import (
-    bind_history_schema,
     history_record,
+    wire_history_record,
 )
 from loushang.harness.worker.history._cutover import (
     _IndexMethods,
@@ -30,8 +30,7 @@ from .product_worker_start_gate_base_v2 import CodingWorkerStartGateSemanticBase
 from .product_worker_supervisor_base_v2 import CodingWorkerSupervisorSemanticBaseV2
 
 
-@bind_history_schema
-@history_record
+@wire_history_record
 class CodingWorkerStreamCutoverV2(_StreamCutoverMethods):
     _activation_type = CodingWorkerActivationSemanticBaseV2
     _opt_in_type = CodingWorkerOptInSemanticBaseV2
