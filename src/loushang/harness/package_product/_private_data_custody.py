@@ -105,6 +105,7 @@ from .product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
     _windows_workspace_identities,
+    assert_windows_private_data_read_authority,
     bind_read_only_product_desired_state,
     hold_offline_product_gc_guard,
 )
@@ -495,12 +496,10 @@ class WindowsPrivateDataReadProduct:
             raise ValueError("Windows Package Product management needs recovery")
 
     def assert_private_data_read_authority_current(self) -> None:
-        self.epoch_runtime.observe_current_epoch_fence()
-        if _windows_workspace_identities(self.workspace) != self.workspace_identities:
-            raise ValueError("Windows Package Product workspace changed")
-        if inspect_windows_product_private_directory_identity(self.state_root) != self.state_identity:
-            raise ValueError("Windows Package Product state changed")
-        self.epoch_runtime.observe_current_epoch_fence()
+        assert_windows_private_data_read_authority(
+            self.epoch_runtime, self.workspace, self.workspace_identities,
+            state_root=self.state_root, state_identity=self.state_identity,
+        )
 
 
 _WindowsPrivateDataProduct = WindowsLocalWheelProductSessionOwner | WindowsPrivateDataReadProduct
@@ -511,10 +510,13 @@ def hold_windows_private_data_read_product(
     layout: _SourceLayoutT,
     *,
     workspace: Path,
+    workspace_scope: Callable[[Path], str],
     source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, Any, Any],
     topology: ProductBackupTopology,
 ) -> Iterator[WindowsPrivateDataReadProduct]:
     """Reopen the same Product and source policy using existing, non-repairing authorities."""
+    if workspace_scope(layout.historical_origin or workspace) != layout.scope_id:
+        raise ValueError(f"{topology.product_label} Product workspace scope changed")
     epoch = source_catalogs.resolve_epoch(layout)
     with (
         closing(PackageProductWindowsFencedRuntimeOwner.open(

@@ -109,8 +109,9 @@ def test_windows_restore_and_expiry_reads_use_read_product(
     observed = []
 
     @contextmanager
-    def hold_read_product(checked_layout, *, workspace, source_catalogs, topology):
+    def hold_read_product(checked_layout, *, workspace, workspace_scope, source_catalogs, topology):
         assert checked_layout is layout and workspace == tmp_path
+        assert workspace_scope is clients._workspace_scope_id
         assert source_catalogs is clients._SOURCE_CATALOGS and topology is clients._TOPOLOGY
         observed.append("enter")
         try:
@@ -140,7 +141,6 @@ def test_windows_restore_and_expiry_reads_use_read_product(
     monkeypatch.setattr(cli, "open_coding_windows_arch_backup_candidate_client", lambda *a, **kw: client)
     monkeypatch.setattr(cli, "version", lambda _: "2.0.0")
     monkeypatch.setattr(clients, "coding_fenced_product_exists", lambda _: True)
-    monkeypatch.setattr(clients, "_workspace_scope_id", lambda _: layout.scope_id)
     monkeypatch.setattr(clients, "open_coding_fenced_product_application_owner", refuse_write)
     monkeypatch.setattr(clients, "hold_windows_private_data_read_product", hold_read_product)
     monkeypatch.setattr(clients, "CodingWindowsArchPrivateDataRestorePreview", construct)

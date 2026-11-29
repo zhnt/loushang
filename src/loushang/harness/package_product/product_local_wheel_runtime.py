@@ -2048,13 +2048,10 @@ class WindowsLocalWheelProductSessionOwner:
     def assert_private_data_read_authority_current(self) -> None:
         """Recheck the selected Windows Product without preparing absent roots."""
 
-        self.epoch_runtime.observe_current_epoch_fence()
-        if _windows_workspace_identities(self.workspace) != self._workspace_identities:
-            raise ValueError("Windows Package Product workspace changed")
-        inspect_windows_product_private_directory_identity(
-            self.epoch_runtime.control_root / "product-state"
+        assert_windows_private_data_read_authority(
+            self.epoch_runtime, self.workspace, self._workspace_identities,
+            state_root=self.epoch_runtime.control_root / "product-state",
         )
-        self.epoch_runtime.observe_current_epoch_fence()
 
     def assert_session_runtime_current(
         self, runtime: PackageProductRuntimeBindingV1
@@ -2290,6 +2287,23 @@ class WindowsLocalWheelProductRuntimeFactory(_NativeProductRuntimeFactory):
                 recovery_identity=self.recovery_identity,
             )
             return self._finish_binding(binding, request)
+
+
+def assert_windows_private_data_read_authority(
+    epoch: PackageProductWindowsFencedRuntimeOwner,
+    workspace: Path,
+    workspace_identities: tuple[tuple[int, int], ...],
+    *,
+    state_root: Path,
+    state_identity: tuple[int, int] | None = None,
+) -> None:
+    epoch.observe_current_epoch_fence()
+    if _windows_workspace_identities(workspace) != workspace_identities:
+        raise ValueError("Windows Package Product workspace changed")
+    observed = inspect_windows_product_private_directory_identity(state_root)
+    if state_identity is not None and observed != state_identity:
+        raise ValueError("Windows Package Product state changed")
+    epoch.observe_current_epoch_fence()
 
 
 def _windows_workspace_identities(path: Path) -> tuple[tuple[int, int], ...]:

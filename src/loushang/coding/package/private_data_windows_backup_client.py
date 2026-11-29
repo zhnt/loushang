@@ -293,10 +293,9 @@ class CodingWindowsArchBackupCandidateClientV1:
         construct: Callable[[CodingPluginLifecycleStateLayout, _WindowsPrivateDataProduct], _OwnerT],
     ) -> Iterator[_OwnerT]:
         self._require_fenced_workspace()
-        if _workspace_scope_id(self.layout.historical_origin or self.workspace) != self.layout.scope_id:
-            raise ValueError("Coding Product workspace scope changed")
         with hold_windows_private_data_read_product(
-            self.layout, workspace=self.workspace, source_catalogs=_SOURCE_CATALOGS, topology=_TOPOLOGY,
+            self.layout, workspace=self.workspace, workspace_scope=_workspace_scope_id,
+            source_catalogs=_SOURCE_CATALOGS, topology=_TOPOLOGY,
         ) as product:
             _require_arch_backup_kind()
             yield construct(self.layout, product)
