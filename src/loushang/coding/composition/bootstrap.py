@@ -343,9 +343,7 @@ def _create_agent_session_services(
         },
         build_resource_bootstrap=lambda resolved_services: (
             create_standard_resource_bootstrap_runtime(
-                create_extension_runtime=lambda bundle: ExtensionRunner(
-                    bundle.extensions
-                ),
+                create_extension_runtime=_CODING_AGENT_PRODUCT_CONSTRUCTION.create_extension_runtime,
                 diagnostics_service=resolved_services.diagnostics_service,
             )
         ),

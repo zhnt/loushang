@@ -3960,6 +3960,18 @@ Linux 和 Windows Worker CLI 用同一 CLI 执行入口按原关键字打开绑�
 
 Linux 上 Worker Journal、Supervisor、激活状态与双平台 CLI 定向回归通过 202 项，1 项跳过，2 项按选择器排除。最终代码在 Journal I/O 兼容探针和现有架构检查中通过 194 项，其中包含前一轮的兼容探针。Ruff、定向 mypy、包依赖与文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。职责复核采用本地架构方法 `0f9bd3f`。
 
+### Session 启动工厂交接与资源预览
+
+SDK 的独占工厂由 Harness Package Product 转移，CLI 运行时借用应用工厂，Hosted 通过 AppHost 保有原 Writer 和失败后待清理的 Session。普通入口共用 Harness 的 Writer 准入和未绑定工厂回收，Resume 另有按原阶段执行的当前批准复核。三个入口的基础 Catalog 构造、Workspace 接线和刷新由现有 Harness Session 执行。合并保管范围会改变模型准备、批准或交付失败的清理责任。
+
+SDK 和 CLI 的服务预览现从 Session 构造绑定取用同一份 Extension Runner 工厂，实际 Session 构造和预览继续各自管理资源与诊断。曾尝试合并基础 Product 扩展外部资源和加入 Capability 后的名义记录更新。两条路线已使用 Harness 的资源字节捕获和编译证据复核。额外的记录组装方法增加 12 行生产代码，试改已撤回。
+
+相对 `418fd1b3a`，Coding 净减 2 行至 59,395，均在 Composition，该组件为 6,862 行。Package 为 16,281 行，Harness 为 417,005 行，Hosting 为 14,609 行，其他生产 Python 为 165,846 行，系统净减 2 行至 656,855。测试源码持平。距 Coding 20,000 行还差 39,395 行。
+
+重新核算 461 个 Coding Python 文件，函数或方法体语句物理跨度覆盖 22,348 行，函数体外的导入覆盖 10,259 行，余下 26,788 行含签名、记录、模块级接线、空行和注释。即使删除上述全部函数体与导入，仍超过目标 6,788 行。Package 的 110 个 Worker 文件共 7,594 行，函数体覆盖 802 行，函数体外的导入覆盖 2,014 行。仍需核对能够随现有共同实现一起退出的内部记录和调用路径。旧版升级仍由已安装的 `loushang-package-cutover` 使用，相关入口的退出需要已支持的替代升级路径。
+
+Linux 上 36 项启动与交接定向回归、4 项 CLI 扩展参数回归通过。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。职责复核采用本地架构方法 `0f9bd3f`。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
