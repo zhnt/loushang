@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from loushang.appserver.local_record import (
     LocalConnectionDirectoryV1,
@@ -24,6 +24,9 @@ from . import local
 from .application import HostedApplicationError
 from .continuity import HostedApplicationContinuityRuntimeV1
 from .local import _LocalStartup, _require_budget, _wait
+
+if TYPE_CHECKING:
+    from .managed.output_capture import ManagedOutputCaptureFactory
 
 
 def publish_local_service_endpoint(endpoint: Path, value: dict[str, object]) -> None:
@@ -141,6 +144,7 @@ class _LocalApplicationStartup(_LocalStartup):
     _launch: _LocalLaunchFacts
     _directory: LocalConnectionDirectoryV1
     _attempt: _ApplicationAttempt
+    _output_capture_factory: ManagedOutputCaptureFactory | None = None
 
     def __init__(self, startup_timeout: float, settlement_timeout: float) -> None:
         super().__init__(startup_timeout, settlement_timeout)
@@ -170,7 +174,10 @@ class _LocalApplicationStartup(_LocalStartup):
 
     @property
     def cleanup_pending(self) -> bool:
-        return not self._settled
+        if not self._settled:
+            return True
+        capture = self._output_capture_factory
+        return capture is not None and not capture.settled
 
     async def _start_once(self) -> None:
         self._remaining_startup()
@@ -251,14 +258,15 @@ class _LocalApplicationStartup(_LocalStartup):
     async def close(self, *, retry_timeout: float | None = None) -> None:
         if retry_timeout is not None:
             self._check_retry_budget(retry_timeout)
-        if self._settled:
-            return
-        self.fence()
-        if self._deadline is None:
-            self._deadline = asyncio.get_running_loop().time() + self._timeout
-        await asyncio.shield(
-            self._schedule_close(lambda: self._close_once(retry_timeout), retry_timeout)
-        )
+        if not self._settled:
+            self.fence()
+            if self._deadline is None:
+                self._deadline = asyncio.get_running_loop().time() + self._timeout
+            await asyncio.shield(
+                self._schedule_close(lambda: self._close_once(retry_timeout), retry_timeout)
+            )
+        if self._output_capture_factory is not None:
+            await self._output_capture_factory.close()
 
     def fence(self) -> None:
         """Revoke startup and client admission without creating a cleanup task."""

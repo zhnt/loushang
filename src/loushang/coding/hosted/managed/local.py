@@ -102,16 +102,6 @@ class CodingManagedLocalCommandV1(CodingLocalCommandV1):
                              package_product_runtime_factory_for_session
                          ))
 
-    @property
-    def cleanup_pending(self) -> bool:
-        return super().cleanup_pending or bool(self._output_capture_factory is not None
-                                               and not self._output_capture_factory.settled)
-
-    async def close(self, *, retry_timeout: float | None = None) -> None:
-        await super().close(retry_timeout=retry_timeout)
-        if self._output_capture_factory is not None:
-            await self._output_capture_factory.close()
-
     def _validate_launch(self, launch: _LocalLaunchFacts) -> None:
         if type(launch) is not CodingManagedLocalLaunchV1:
             raise TypeError("managed local command requires exact admitted launch facts")

@@ -40,6 +40,8 @@ from .service_admission import ManagedServiceAdmissionV1
 from .starter import ManagedLaunchRequestFactoryV1, ManagedServiceStarterV1
 from .stopper import ManagedServiceStopOperationV1
 
+_START_CONTENTION = frozenset({"busy", "conflict", "invalid_record", "unavailable"})
+
 
 class ManagedServiceCoordinatorV1:
     """Own one generated operation ID and at most one native start attempt.
@@ -292,13 +294,61 @@ async def control_managed_service(
     deadline: float,
     select_request_factory: Callable[[], ManagedLaunchRequestFactoryV1],
     error_factory: Callable[[str], Exception],
+    observe_start_contention: bool = False,
 ) -> dict[str, object]:
     """Control one explicitly selected service and settle its local owners.
 
     The caller selects Product identity, deadline, launch policy and safe error
     type. Selection of the launch factory remains lazy until start/restart.
     Closing local owners never implies stopping an accepted background service.
+    With contention observation enabled, a start may observe the winner.
     """
+    control = partial(
+        _control_managed_service_once, defaults=defaults, service_alias=service_alias,
+        application_id=application_id, endpoint=endpoint,
+        select_request_factory=select_request_factory, error_factory=error_factory,
+    )
+    try:
+        return await control(operation, expected, deadline=deadline)
+    except ManagedStorageError as error:
+        if (
+            not observe_start_contention or operation != "start"
+            or error.code not in _START_CONTENTION or getattr(error, "__notes__", False)
+        ):
+            raise
+        # Admission by a concurrent caller is visible only once it has settled.
+        # Observe the original instance only, without replaying start.
+        observe_until = monotonic() + 2.0
+        while monotonic() < observe_until:
+            try:
+                observed = await control("status", None, deadline=observe_until)
+            except ManagedStorageError as observation:
+                if observation.code not in _START_CONTENTION:
+                    raise
+            else:
+                state = observed["state"]
+                if state == "running":
+                    return observed
+                if state == "starting":
+                    observe_until = max(observe_until, deadline)
+                elif state not in {"not_running", "exited"}:
+                    break
+            await asyncio.sleep(0.05)
+        raise
+
+
+async def _control_managed_service_once(
+    operation: str,
+    expected: str | None,
+    *,
+    defaults: ManagedDefaultsV1,
+    service_alias: str,
+    application_id: str,
+    endpoint: str,
+    deadline: float,
+    select_request_factory: Callable[[], ManagedLaunchRequestFactoryV1],
+    error_factory: Callable[[str], Exception],
+) -> dict[str, object]:
     def _absent(operation: str, expected: str | None) -> dict[str, object]:
         if expected is not None or operation == "restart":
             raise error_factory("instance_changed")
