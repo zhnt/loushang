@@ -13,7 +13,7 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 
-from .legacy_installation_inventory import _legacy_inventory_query
+from .legacy_installation_inventory import _read_legacy_inventory
 from .legacy_local_acceptance import (
     CodingLegacyLocalAcceptanceV1,
     reopen_coding_legacy_installed_local_acceptance,
@@ -61,7 +61,7 @@ def coding_accepted_legacy_local_source_consumed(
 _consumption_protocol = partial(
     _SourceConsumptionProtocol.from_snapshot,
     read_source=read_coding_legacy_source_evidence,
-    inventory_query=_legacy_inventory_query,
+    read_inventory=_read_legacy_inventory,
     reopen_acceptance=reopen_coding_legacy_installed_local_acceptance,
     projection=_source_projection,
     other_source_keys=_CONSUMPTION_BLOCKING_SOURCE_KEYS,

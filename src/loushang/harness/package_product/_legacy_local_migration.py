@@ -1276,8 +1276,8 @@ class _SourceConsumptionProtocol:
         settings: _SourceConsumptionSettings,
         *,
         read_source: Callable[..., _LegacyReviewSource],
-        inventory_query: Callable[
-            [_LayoutT, PackageProductPosixFencedRuntimeOwner], Callable[[], LegacyInventoryEvidence]
+        read_inventory: Callable[
+            [_LayoutT, PackageProductPosixFencedRuntimeOwner], LegacyInventoryEvidence
         ],
         reopen_acceptance: Callable[..., _AcceptedSource | None],
         projection: _LegacySourceProjection,
@@ -1294,7 +1294,7 @@ class _SourceConsumptionProtocol:
             acceptance,
             evidence.projection_bytes,
             projection_digest=evidence.projection_digest,
-            read_inventory=lambda: inventory_query(lifecycle, epoch_runtime)(),
+            read_inventory=partial(read_inventory, lifecycle, epoch_runtime),
             source_projection=projection,
             error_type=error_type,
         )
@@ -1570,9 +1570,8 @@ _ReplayLayoutT = TypeVar("_ReplayLayoutT")
 class PosixLegacyProductReplay(Generic[_ReplayLayoutT]):
     """Replay the Product's accepted first-cutover routes after releasing the reader."""
 
-    inventory_query: Callable[
-        [_ReplayLayoutT, PackageProductPosixFencedRuntimeOwner],
-        Callable[[], LegacyInventoryEvidence],
+    read_inventory: Callable[
+        [_ReplayLayoutT, PackageProductPosixFencedRuntimeOwner], LegacyInventoryEvidence,
     ]
     read_local_acceptance: Callable[..., LegacyLocalAcceptanceRecord[Any] | None]
     local_adoption_settled: Callable[..., bool]
@@ -1604,7 +1603,7 @@ class PosixLegacyProductReplay(Generic[_ReplayLayoutT]):
         with handoff_product_open(owner, cleanup_note="Legacy Product replay epoch cleanup also failed"):
             settings = open_settings()
         with owner:
-            inventory = self.inventory_query(layout, owner)().inventory
+            inventory = self.read_inventory(layout, owner).inventory
             pending_removals = bool(inventory.unselected_source_identities)
             if before_local_adoption and not pending_removals:
                 return
@@ -2600,14 +2599,21 @@ class LegacySourceEvidenceReader(Generic[_LayoutT, RecordT, _LegacySourceEvidenc
     ) -> LegacySnapshotReview[_LegacySourceEvidenceT]:
         return LegacySnapshotReview(
             epoch, settings, partial(self.open_snapshot, lifecycle, epoch),
-            partial(self.read, lifecycle, epoch), lambda: lifecycle.scope_id,
+            self._read_from_snapshot, lambda: lifecycle.scope_id,
         )
 
     def read(
         self, lifecycle: _LayoutT, epoch_runtime: _FencedRuntime,
         *, global_settings_path: Path, project_settings_path: Path,
     ) -> _LegacySourceEvidenceT:
-        raw = self.open_snapshot(lifecycle, epoch_runtime).read_required_member(
+        return self._read_from_snapshot(
+            self.open_snapshot(lifecycle, epoch_runtime), (global_settings_path, project_settings_path),
+        )
+
+    def _read_from_snapshot(
+        self, reader: _LegacyFirstSnapshot, paths: tuple[Path, Path]
+    ) -> _LegacySourceEvidenceT:
+        raw = reader.read_required_member(
             domain="source_configuration",
             member_name=self.projection.projection_name,
             maximum_bytes=self.maximum_bytes,
@@ -2616,7 +2622,7 @@ class LegacySourceEvidenceReader(Generic[_LayoutT, RecordT, _LegacySourceEvidenc
             ),
         )
         return self.parse(
-            raw, global_settings_path=global_settings_path, project_settings_path=project_settings_path
+            raw, global_settings_path=paths[0], project_settings_path=paths[1]
         )
 
     def parse(

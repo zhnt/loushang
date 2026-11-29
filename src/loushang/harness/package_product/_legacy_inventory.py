@@ -211,7 +211,7 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
     epoch: _FencedRuntime
     settings: _LegacyReviewSettings
     open_snapshot: Callable[[], _LegacyFirstSnapshot]
-    read_source: Callable[..., _LegacySourceT]
+    read_source: Callable[[_LegacyFirstSnapshot, tuple[Path, Path]], _LegacySourceT]
     read_scope_id: Callable[[], str]
 
     def settings_paths(self) -> tuple[Path | None, Path | None]:
@@ -226,9 +226,6 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
             raise invalid
         return global_path, project_path
 
-    def source_for(self, paths: tuple[Path, Path]) -> _LegacySourceT:
-        return self.read_source(global_settings_path=paths[0], project_settings_path=paths[1])
-
     def disabled_only(
         self, *, label: str, review_error: type[ValueError],
         review_type: type[_DisabledReviewT],
@@ -239,11 +236,12 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
         identity = legacy_review_fence_identity(
             self.epoch, missing=review_error(f"{label} first-B fence is unavailable")
         )
-        source = self.source_for(paths)
+        reader = self.open_snapshot()
+        source = self.read_source(reader, paths)
         if not source.classification.disabled_plugins or source.classification.configured_source_keys:
             raise review_error(f"{label} first-B snapshot is not disabled-only")
         require_legacy_snapshot_members(
-            self.open_snapshot().list_members,
+            reader.list_members,
             dict.fromkeys(LEGACY_PRODUCT_STATE_DOMAINS, ()),
             error=review_error(f"{label} first-B snapshot contains old Plugin state"),
         )
@@ -262,7 +260,7 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
         source_member: str,
         review_type: type[_BuiltinReviewT],
         operation_error: type[ValueError],
-        read_inventory: Callable[[], LegacyInventoryEvidence],
+        inventory_reader: Callable[[], LegacyInventoryReader],
     ) -> _BuiltinReviewT:
         review_error = review_type._error_type
         paths = self.settings_paths()
@@ -272,17 +270,19 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
         verified_paths = self.require_settings_paths(
             paths, invalid=review_error(f"{label} legacy settings paths are unavailable")
         )
+        reader = self.open_snapshot()
         classify_legacy_builtin_snapshot(
-            self.open_snapshot().list_members,
+            reader.list_members,
             _builtin_snapshot_members(source_member),
             shape_error=review_error(f"{label} first-B snapshot is not builtin-only"),
             operation_error=operation_error,
             label=label,
         )
-        source = self.source_for(verified_paths)
+        source = self.read_source(reader, verified_paths)
         if source.classification.configured_source_keys:
             raise review_error(f"{label} first-B snapshot has configured Sources")
-        evidence = read_inventory()
+        self.epoch.assert_current()
+        evidence = inventory_reader().read(reader)
         evidence.inventory.require_builtin_only(
             desired_digest=evidence.desired_journal_digest,
             removable_ids=review_type._removable_builtin_ids,

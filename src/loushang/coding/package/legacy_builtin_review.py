@@ -24,7 +24,6 @@ from .legacy_classification import CodingScopedLegacyDisableV1
 from .legacy_installation_inventory import (
     _BUILTINS,
     CodingLegacyBuiltinIntentV1,
-    _legacy_inventory_query,
     _legacy_inventory_reader,
 )
 from .legacy_operation_evidence import CodingLegacyOperationEvidenceError
@@ -100,7 +99,7 @@ def review_coding_first_b_builtin_only(
         label="Coding", source_member=_PROJECTION_NAME,
         review_type=CodingLegacyBuiltinOnlyReviewV1,
         operation_error=CodingLegacyOperationEvidenceError,
-        read_inventory=lambda: _legacy_inventory_query(lifecycle, epoch_runtime)(),
+        inventory_reader=partial(_legacy_inventory_reader, lifecycle),
     )
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from re import Pattern
@@ -26,6 +27,7 @@ from loushang.harness.package_product._legacy_inventory import (
     LEGACY_REVIEW_DIGEST,
     LEGACY_REVIEW_ID,
     LegacyInventoryEvidence,
+    LegacyInventoryReader,
     LegacyReviewWireSelections,
     _InstalledState,
     _LegacyBuiltinIntent,
@@ -300,10 +302,7 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT]):
     """Read one Product's installed local Source for review and approval replay."""
 
     open_snapshot: Callable[[_LayoutT, PackageProductPosixFencedRuntimeOwner], _LegacyFirstSnapshot]
-    inventory_query: Callable[
-        [_LayoutT, PackageProductPosixFencedRuntimeOwner],
-        Callable[[], LegacyInventoryEvidence],
-    ]
+    inventory_reader: Callable[[_LayoutT], LegacyInventoryReader]
     source_member: str
     inventory_error: type[ValueError]
     label: str
@@ -335,8 +334,9 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT]):
     ) -> tuple[LegacyInventoryEvidence, int, _LegacyWheelCapture]:
         if not isinstance(plugin_id, str) or not plugin_id:
             raise ValueError(f"{self.label} legacy Plugin identity is required")
+        reader = self.open_snapshot(layout, runtime)
         return self._reacquire(
-            layout, runtime, plugin_id, self.inventory_query(layout, runtime)
+            layout, runtime, plugin_id, partial(self.inventory_reader(layout).read, reader)
         )
 
     def _reacquire(
@@ -373,8 +373,8 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT]):
         epoch_runtime.assert_current()
         if not isinstance(plugin_id, str) or not plugin_id:
             raise ValueError(f"{self.label} legacy Plugin identity is required")
-        read_inventory = self.inventory_query(lifecycle, epoch_runtime)
         reader = self.open_snapshot(lifecycle, epoch_runtime)
+        read_inventory = partial(self.inventory_reader(lifecycle).read, reader)
         captured, index, wheel = self._reacquire(lifecycle, epoch_runtime, plugin_id, read_inventory)
         fence = epoch_runtime.cutover_result.fence
         switch = epoch_runtime.cutover_result.switch_receipt
@@ -441,11 +441,11 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT]):
         policy_revision: str,
     ) -> None:
         """Reopen the authenticated approval evidence without consulting live Source."""
-        read_inventory = self.inventory_query(layout, runtime)
         reader = self.open_snapshot(layout, runtime)
+        inventory_reader = self.inventory_reader(layout)
         fence = runtime.cutover_result.fence
         switch = runtime.cutover_result.switch_receipt
-        inventory = read_inventory()
+        inventory = inventory_reader.read(reader)
         selected = next(
             (
                 item

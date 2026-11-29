@@ -17,7 +17,7 @@ from .legacy_builtin_acceptance import read_coding_first_b_builtin_only_acceptan
 from .legacy_builtin_adoption import adopt_coding_first_b_builtin_only
 from .legacy_data_trust import LEGACY_LOCAL_DATA_TRUST_CLASSES
 from .legacy_disabled_acceptance import read_coding_first_b_disabled_only_acceptance
-from .legacy_installation_inventory import _legacy_inventory_query
+from .legacy_installation_inventory import _read_legacy_inventory
 from .legacy_local_acceptance import (
     CodingLegacyLocalAcceptanceV1,
     reopen_coding_legacy_installed_local_acceptance,
@@ -120,7 +120,7 @@ def adopt_coding_legacy_local_data_review(
 
 
 replay_coding_posix_legacy_product_cutover = PosixLegacyProductReplay(
-    inventory_query=_legacy_inventory_query,
+    read_inventory=_read_legacy_inventory,
     read_local_acceptance=reopen_coding_legacy_installed_local_acceptance,
     local_adoption_settled=coding_legacy_local_data_adoption_settled,
     policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,

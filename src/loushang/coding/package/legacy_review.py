@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import field
+from functools import partial
 from typing import TYPE_CHECKING
 
 from loushang.harness.package_product._legacy_inventory import (
@@ -37,7 +38,7 @@ from .legacy_installation_inventory import (
 from .legacy_installation_inventory import (
     CodingLegacyBuiltinIntentV1,
     CodingLegacyInstalledState,
-    _legacy_inventory_query,
+    _legacy_inventory_reader,
 )
 from .legacy_installation_inventory import (
     CodingLegacyInventoryError as CodingLegacyInventoryError,
@@ -112,8 +113,8 @@ def _reviewed_local_builtin_choices(
 
 
 _LOCAL_REVIEWS = LegacyLocalReviews(
-    open_snapshot=_snapshot_reader,
-    inventory_query=_legacy_inventory_query,
+    open_snapshot=partial(_snapshot_reader, require_current=True),
+    inventory_reader=_legacy_inventory_reader,
     source_member=_PROJECTION_NAME,
     inventory_error=CodingLegacyInventoryError,
     label="Coding",

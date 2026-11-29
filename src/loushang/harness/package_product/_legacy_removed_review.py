@@ -503,14 +503,15 @@ def review_legacy_removed_snapshot(
     identity = legacy_review_fence_identity(
         review.epoch, missing=review_error(f"{label} first-B fence is missing")
     )
+    snapshot = review.open_snapshot()
     capture = LegacyRemovalSnapshot.after_fence(
-        review.open_snapshot(), source_member=source_member,
+        snapshot, source_member=source_member,
         review_error=review_error, operation_error=operation_error, label=label,
     )
     paths = review.require_settings_paths(
         review.settings_paths(), invalid=review_error("Old settings paths are unavailable")
     )
-    source = review.source_for(paths)
+    source = review.read_source(snapshot, paths)
     reader = inventory_reader()
     facts = capture.prove(
         inventory_reader=reader, maximum_bindings=review_type._maximum_entries,

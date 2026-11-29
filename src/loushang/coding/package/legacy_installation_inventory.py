@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 from typing import Literal
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
@@ -95,16 +94,16 @@ def read_coding_legacy_installation_inventory(
 ) -> CodingLegacyInstallationInventoryEvidenceV1:
     """Join authenticated old lock and desired state under the current B fence."""
     return _project_inventory_evidence(
-        _legacy_inventory_query(lifecycle, epoch_runtime)()
+        _read_legacy_inventory(lifecycle, epoch_runtime)
     )
 
 
-def _legacy_inventory_query(
+def _read_legacy_inventory(
     lifecycle: CodingPluginLifecycleStateLayout,
     epoch_runtime: CodingFencedEpochRuntime,
-) -> partial[LegacyInventoryEvidence]:
+) -> LegacyInventoryEvidence:
     reader = _snapshot_reader(lifecycle, epoch_runtime, require_current=True)
-    return partial(_legacy_inventory_reader(lifecycle).read, reader)
+    return _legacy_inventory_reader(lifecycle).read(reader)
 
 
 def _legacy_inventory_reader(
