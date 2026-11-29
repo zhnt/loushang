@@ -1298,6 +1298,65 @@ def _create_agent_session(
 
             return construct_catalog_session(construct_child_session, finish_child_session)
 
+    def finish_startup(session: AgentSession, audit: CwdBoundServicesAudit) -> None:
+        session.cwd_bound_services_audit = audit
+        if enable_multiagent:
+            from loushang.coding.session.multiagent import (
+                CodingSubagentFactory,
+                install_coding_multiagent_session,
+            )
+            from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
+
+            assert multiagent_types is not None
+            selected_capability_plugin_ids = (
+                frozenset(session._coding_capability_plugin_assembly.tool_owners)
+                if session._coding_capability_plugin_assembly is not None
+                else frozenset()
+            )
+            base: CodingBaseProductCompilation | CodingBasePluginAssembly | None = (
+                initial_catalog.base
+            )
+            if base is None:
+                base = coding_base_plugin_assembly
+            install_coding_multiagent_session(
+                session,
+                child_factory=CodingSubagentFactory(
+                    session_dir=session_manager.get_session_dir(),
+                    cwd=session_manager.get_cwd(),
+                    tool_registry=(session_tool_registry or WorkspaceToolRegistry()),
+                    default_model_provider=lambda: session.agent.model,
+                    services=services,
+                    approval_resolver=approval_resolver,
+                    host_environment=session_host_environment,
+                    selected_exact_tool_names=(
+                        *(base.tool_names if base is not None else ()),
+                        *(
+                            CODING_LSP_EXACT_OWNER_TOOL_NAMES
+                            if "coding.lsp.default" in selected_capability_plugin_ids
+                            else ()
+                        ),
+                        *(
+                            CODING_ARCH_EXACT_OWNER_TOOL_NAMES
+                            if "coding.arch.default" in selected_capability_plugin_ids
+                            else ()
+                        ),
+                    ),
+                    workspace_leases=CodingGitWorktreeLeasePort(
+                        cwd=session_manager.get_cwd(),
+                        exec_service=services.exec_service,
+                    ),
+                    runtime_builder=partial(
+                        _create_agent_session_runtime,
+                        stream_fn=stream_fn,
+                        agent_factory=agent_factory,
+                        tool_policy_evaluator=tool_policy_evaluator,
+                        composition_set=resolved_composition_set,
+                    ),
+                ),
+                agent_types=multiagent_types,
+                register_tools=enable_multiagent_tools,
+            )
+
     construction_binding = replace(
         _CODING_AGENT_PRODUCT_CONSTRUCTION,
         default_system_prompt=coding_kernel_prompt,
@@ -1363,70 +1422,9 @@ def _create_agent_session(
             set_scoped_models=lambda session, scoped_models: session.set_scoped_models(
                 cast(list[dict[str, object]], scoped_models)
             ),
+            finish_startup=finish_startup,
         )
-    with guard_session_construction_handoff(result.session):
-        result.session.cwd_bound_services_audit = (
-            result.configuration.cwd_bound_services_audit
-        )
-        if enable_multiagent:
-            from loushang.coding.session.multiagent import (
-                CodingSubagentFactory,
-                install_coding_multiagent_session,
-            )
-            from loushang.coding.workspace.worktree import CodingGitWorktreeLeasePort
-
-            assert multiagent_types is not None
-            selected_capability_plugin_ids = (
-                frozenset(result.session._coding_capability_plugin_assembly.tool_owners)
-                if result.session._coding_capability_plugin_assembly is not None
-                else frozenset()
-            )
-            base: CodingBaseProductCompilation | CodingBasePluginAssembly | None = (
-                initial_catalog.base
-            )
-            if base is None:
-                base = coding_base_plugin_assembly
-            install_coding_multiagent_session(
-                result.session,
-                child_factory=CodingSubagentFactory(
-                    session_dir=session_manager.get_session_dir(),
-                    cwd=session_manager.get_cwd(),
-                    tool_registry=(session_tool_registry or WorkspaceToolRegistry()),
-                    default_model_provider=lambda: result.session.agent.model,
-                    services=services,
-                    approval_resolver=approval_resolver,
-                    host_environment=session_host_environment,
-                    selected_exact_tool_names=(
-                        *(base.tool_names if base is not None else ()),
-                        *(
-                            CODING_LSP_EXACT_OWNER_TOOL_NAMES
-                            if "coding.lsp.default" in selected_capability_plugin_ids
-                            else ()
-                        ),
-                        *(
-                            CODING_ARCH_EXACT_OWNER_TOOL_NAMES
-                            if "coding.arch.default" in selected_capability_plugin_ids
-                            else ()
-                        ),
-                    ),
-                    workspace_leases=CodingGitWorktreeLeasePort(
-                        cwd=session_manager.get_cwd(),
-                        exec_service=services.exec_service,
-                    ),
-                    runtime_builder=partial(
-                        _create_agent_session_runtime,
-                        stream_fn=stream_fn,
-                        agent_factory=agent_factory,
-                        tool_policy_evaluator=tool_policy_evaluator,
-                        composition_set=resolved_composition_set,
-                    ),
-                ),
-                agent_types=multiagent_types,
-                register_tools=enable_multiagent_tools,
-            )
-        return result.session
-
-
+    return result.session
 
 
 

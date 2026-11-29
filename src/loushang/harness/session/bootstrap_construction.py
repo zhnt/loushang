@@ -115,6 +115,7 @@ from loushang.harness.session.bootstrap_utils import (
     resolve_base_system_prompt,
     resolve_initial_active_tool_names,
 )
+from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
 from loushang.harness.session.extension_profiles import (
     SessionExtensionProfileResolution,
     prepare_session_resource_candidate,
@@ -745,6 +746,7 @@ class AgentProductConstructionBinding(Generic[AgentT, SessionT, StandardExtensio
         on_default_model_unavailable: Callable[
             [ModelSelection, Exception, str], None
         ] | None = None,
+        finish_startup: Callable[[SessionT, CwdBoundServicesAudit], None] | None = None,
         use_default_model: bool = True,
         restore_history: bool = False,
     ) -> AgentProductConstructionResult[SessionT, StandardExtensionT]:
@@ -994,6 +996,14 @@ class AgentProductConstructionBinding(Generic[AgentT, SessionT, StandardExtensio
             run_cleanup_steps(error, cleanup_steps())
             raise
 
+        if finish_startup is not None:
+            from loushang.harness.session.agent_product import AgentProductSession
+
+            startup_session = result.session
+            if not isinstance(startup_session, AgentProductSession):
+                raise TypeError("Startup handoff requires an Agent Product Session")
+            with guard_session_construction_handoff(startup_session):
+                finish_startup(startup_session, result.configuration.cwd_bound_services_audit)
         return result
 
 
