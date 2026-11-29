@@ -3,21 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, TypeAlias, get_args
+from functools import partial
+from typing import Literal, get_args
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_runtime import (
-    _LegacyFirstSnapshot,
-    matches_epoch_layout,
+    _FencedRuntime as CodingFencedEpochRuntime,
 )
+from loushang.harness.package_product._legacy_runtime import _LegacyFirstSnapshot
 from loushang.harness.resources.packages.plugin_lifecycle.adoption import (
     PackageLegacyStateEvidenceV1,
-)
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
-)
-from loushang.harness.resources.packages.product_windows_epoch_guard import (
-    PackageProductWindowsFencedRuntimeOwner,
 )
 
 from .epoch_layout import resolve_coding_package_epoch_layout
@@ -33,9 +28,6 @@ _LegacyInventoryOnlyDomain = Literal["enablement_state", "store_bytes"]
 CodingLegacyInventoryDomain = CodingLegacyEvidenceDomain | _LegacyInventoryOnlyDomain
 _EVIDENCE_DOMAINS = get_args(CodingLegacyEvidenceDomain)
 _INVENTORY_DOMAINS = (*_EVIDENCE_DOMAINS, *get_args(_LegacyInventoryOnlyDomain))
-CodingFencedEpochRuntime: TypeAlias = (
-    PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
-)
 
 
 class CodingLegacySnapshotError(ValueError):
@@ -87,29 +79,13 @@ def list_coding_first_b_snapshot_domain_members(
     return _snapshot_reader(lifecycle, epoch_runtime).list_members(domain=domain)
 
 
-def _snapshot_reader(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: CodingFencedEpochRuntime,
-    *,
-    fresh: bool = False,
-    require_current: bool = False,
-) -> _LegacyFirstSnapshot:
-    invalid_owner = "Coding fresh Product snapshot owner is invalid" if fresh else None
-    if not isinstance(lifecycle, CodingPluginLifecycleStateLayout):
-        raise TypeError(invalid_owner or "Coding Plugin lifecycle layout is required")
-    if not isinstance(epoch_runtime, CodingFencedEpochRuntime):
-        raise TypeError(invalid_owner or "Fenced Product epoch owner is required")
-    if require_current:
-        epoch_runtime.assert_current()
-    epoch = resolve_coding_package_epoch_layout(lifecycle)
-    if fresh and not matches_epoch_layout(epoch_runtime, epoch):
-        raise ValueError("Coding Package Product workspace authority changed")
-    return _LegacyFirstSnapshot(
-        epoch_runtime,
-        layout=epoch,
-        error_type=CodingLegacySnapshotError,
-        label="Coding legacy Package",
-    )
+_snapshot_reader = partial(
+    _LegacyFirstSnapshot.bind_product,
+    layout_type=CodingPluginLifecycleStateLayout,
+    resolve_epoch=lambda lifecycle: resolve_coding_package_epoch_layout(lifecycle),
+    product_label="Coding",
+    error_type=CodingLegacySnapshotError,
+)
 
 
 __all__ = [

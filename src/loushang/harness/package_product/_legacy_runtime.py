@@ -615,6 +615,32 @@ class _LegacyFirstSnapshot:
     error_type: type[Exception]
     label: str
 
+    @classmethod
+    def bind_product(
+        cls,
+        lifecycle: _SnapshotLifecycleT,
+        epoch_runtime: _FencedRuntime,
+        *,
+        layout_type: type[_SnapshotLifecycleT],
+        resolve_epoch: Callable[[_SnapshotLifecycleT], LegacyProductEpochLayout],
+        product_label: str,
+        error_type: type[Exception],
+        fresh: bool = False,
+        require_current: bool = False,
+    ) -> Self:
+        """Admit the Product inputs before a caller can observe the first snapshot."""
+        invalid_fresh_owner = f"{product_label} fresh Product snapshot owner is invalid" if fresh else None
+        if not isinstance(lifecycle, layout_type):
+            raise TypeError(invalid_fresh_owner or f"{product_label} Plugin lifecycle layout is required")
+        if not isinstance(epoch_runtime, _FencedRuntime):
+            raise TypeError(invalid_fresh_owner or "Fenced Product epoch owner is required")
+        if require_current:
+            epoch_runtime.assert_current()
+        epoch = resolve_epoch(lifecycle)
+        if fresh and not matches_epoch_layout(epoch_runtime, epoch):
+            raise ValueError(f"{product_label} Package Product workspace authority changed")
+        return cls(epoch_runtime, epoch, error_type, f"{product_label} legacy Package")
+
     def _open(self) -> tuple[_SnapshotStore, PackageOfflineRestoreSnapshotEvidenceV1]:
         runtime = self.runtime
         layout = self.layout
