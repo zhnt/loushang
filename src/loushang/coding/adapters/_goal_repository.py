@@ -23,12 +23,16 @@ from loushang.harnesswork.goal import (
     PolicyStop,
     WorkCandidate,
 )
-from loushang.harnesswork.goal.records import canonical, plain
+from loushang.harnesswork.goal.records import GoalBatch, canonical, plain
 from loushang.harnesswork.goal.tasks import (
+    batches_before_pending_intent,
     host_verification_has_capacity,
 )
 from loushang.harnesswork.goal.tasks import host_verification_intent as _host_intent
 from loushang.harnesswork.goal.tasks import host_verification_request as _host_request
+from loushang.harnesswork.integrations.agent_session import (
+    first_agent_invocation_failure,
+)
 from loushang.harnesswork.integrations.planning import (
     read_planning_transcript,
     trusted_planning_material,
@@ -74,6 +78,14 @@ from .goal import CodingGoal, CodingGoalView, _inspect_goal, _view
 from .harnesswork import CODING_WORK_PROFILE, project_coding_runtime_event
 
 LIMITS = {**DEFAULT_LIMITS, "planning_intents": 8}
+_CLOSEOUT_PHASES = ("planning", "inspect", "repair", "verification", "review", "check")
+
+
+def _closeout_phase_counts(batches: Sequence[GoalBatch]) -> dict[str, int]:
+    return {
+        phase: sum(batch.source.get("phase") == phase for batch in batches)
+        for phase in _CLOSEOUT_PHASES
+    }
 
 
 def _prepare_repository_repair_turn(
@@ -522,28 +534,14 @@ class RepositoryDomain:
     def _closeout_admits(self, basis, phase, own_operation=None):
         if "inspect_intents" not in self.limits:
             return True
-        batches = [b for b in self.history().batches if b.goal_id == basis.goal.id]
-        own = [b for b in batches if b.operation_id == own_operation]
-        if own:
-            if (
-                len(own) != 1
-                or own[0].source.get("phase") != phase
-                or canonical(own[0].source.get("basis")) != canonical(basis.identity)
-                or own[0].intent_sequence != basis.sequence + 1
-            ):
-                return False
-            batches.remove(own[0])
-        counts = {
-            p: sum(b.source.get("phase") == p for b in batches)
-            for p in (
-                "planning",
-                "inspect",
-                "repair",
-                "verification",
-                "review",
-                "check",
-            )
-        }
+        batches = batches_before_pending_intent(
+            basis, self.history(), own_operation,
+            lambda batch: batch.source.get("phase") == phase
+            and canonical(batch.source.get("basis")) == canonical(basis.identity),
+        )
+        if batches is None:
+            return False
+        counts = _closeout_phase_counts(batches)
         if phase in {"planning", "inspect"} and counts["repair"]:
             return False
         required = {
@@ -808,37 +806,18 @@ class RepositoryPolicy(BatchPlanningPolicy, RepositoryDomain):
 
     def _planning_call_failure(self, batch, run):
         """Read existing Work facts; a failed call is not an invalid model plan."""
-        for entry in self.log.query(operation_id=batch.operation_id):
-            if (
-                entry.run_id != run.run_id
-                or entry.session_id != self.session.session_id
-                or entry.payload.get("kind") != "AgentInvocationCompleted"
-            ):
-                continue
-            for message in entry.payload.get("payload", {}).get("messages", []):
-                if message.get("stopReason") == "error":
-                    info = message.get("errorInfo") or {}
-                    code = info.get("code", "unknown")
-                    return code if isinstance(code, str) else "unknown"
-        return None
+        return first_agent_invocation_failure(
+            self.log.query(operation_id=batch.operation_id),
+            run_id=run.run_id,
+            session_id=self.session.session_id,
+        )
 
     def _observation_runs(self, basis, facts):
         history = self.history()
         if "inspect_intents" in self.limits:
-            batches = tuple(self._goal_batches(basis, history))
-            for phase in (
-                "planning",
-                "inspect",
-                "repair",
-                "verification",
-                "review",
-                "check",
-            ):
-                if (
-                    sum(b.source.get("phase") == phase for b in batches)
-                    > self.limits[f"{phase}_intents"]
-                ):
-                    raise GoalError("repository closeout history exceeds budget")
+            counts = _closeout_phase_counts(tuple(self._goal_batches(basis, history)))
+            if any(count > self.limits[f"{phase}_intents"] for phase, count in counts.items()):
+                raise GoalError("repository closeout history exceeds budget")
 
         from ._goal_delegation_report import observe_delegation
 
@@ -940,15 +919,9 @@ class RepositoryPolicy(BatchPlanningPolicy, RepositoryDomain):
         if "inspect_intents" in self.limits:
             remaining.update(
                 {
-                    f"{phase}_intents": self.limits[f"{phase}_intents"]
-                    - sum(b.source.get("phase") == phase for b in batches)
-                    for phase in (
-                        "inspect",
-                        "repair",
-                        "verification",
-                        "review",
-                        "check",
-                    )
+                    f"{phase}_intents": self.limits[f"{phase}_intents"] - count
+                    for phase, count in _closeout_phase_counts(batches).items()
+                    if phase != "planning"
                 }
             )
         return remaining

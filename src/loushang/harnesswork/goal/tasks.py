@@ -7,14 +7,14 @@ module never opens a Session, reads files, calls a model or executes a tool.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 from typing import Any
 
 from .batch_planning import BatchPlanningPolicy
-from .contracts import GoalAssessment, PolicyStop
-from .records import GoalError, GoalHistory, canonical, plain
+from .contracts import GoalAssessment, GoalBasis, PolicyStop
+from .records import GoalBatch, GoalError, GoalHistory, canonical, plain
 
 TASK_POLICY = "interactive-task/v1"
 TASK_LIMITS = {
@@ -294,19 +294,31 @@ def host_verification_intent(batch, history):
     return value
 
 
+def batches_before_pending_intent(
+    basis: GoalBasis,
+    history: GoalHistory,
+    own_operation: str | None,
+    matches: Callable[[GoalBatch], bool],
+) -> list[GoalBatch] | None:
+    """Exclude the caller's just-admitted intent after checking its identity."""
+    batches = [batch for batch in history.batches if batch.goal_id == basis.goal.id]
+    own = [batch for batch in batches if batch.operation_id == own_operation]
+    if own:
+        if len(own) != 1 or not matches(own[0]) or own[0].intent_sequence != basis.sequence + 1:
+            return None
+        batches.remove(own[0])
+    return batches
+
+
 def host_verification_has_capacity(
     basis, history, request, *, own_operation=None, minimum_slots,
 ):
-    batches = [batch for batch in history.batches if batch.goal_id == basis.goal.id]
-    own = [batch for batch in batches if batch.operation_id == own_operation]
-    if own and (
-        len(own) != 1
-        or host_verification_intent(own[0], history) != request
-        or own[0].source.get("basis") != basis.identity
-        or own[0].intent_sequence != basis.sequence + 1
-    ):
-        return False
-    return basis.goal.limit - len(batches) + len(own) >= minimum_slots
+    batches = batches_before_pending_intent(
+        basis, history, own_operation,
+        lambda batch: host_verification_intent(batch, history) == request
+        and batch.source.get("basis") == basis.identity,
+    )
+    return batches is not None and basis.goal.limit - len(batches) >= minimum_slots
 
 
 def is_host_verification_replay(history, command_id, request):

@@ -19,7 +19,6 @@ from loushang.harness.policy import PolicyEvaluatorChain
 from loushang.harness.session.multiagent import SessionMultiAgentRuntime
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harnesswork.goal import GoalError
-from loushang.harnesswork.goal.records import goal_work_report_fields
 from loushang.harnesswork.goal.records import plain as plain
 from loushang.harnesswork.integrations.delegation import (
     DelegatedSessionWork,
@@ -165,18 +164,6 @@ class DelegatedSessions(SessionGoalDelegation):
     @property
     def _context_prompt(self):
         return self.profile.system_prompt
-
-    def _report(self, operation, context, frozen, ref, round_id, child, completion):
-        return {
-            **goal_work_report_fields(operation.operation_id, context.run_id),
-            "session_id": operation.session_id,
-            "context": frozen,
-            "child_ref": ref_data(ref),
-            "child_session_id": child.session.session_id,
-            "origin_operation_id": child.origin,
-            "round_id": round_id,
-            "terminal": completion.terminal.status,
-        }
 
 
 class DelegatedWork(DelegatedSessionWork):

@@ -27,7 +27,7 @@ from loushang.harness.session.multiagent import build_agent_context_plan
 from loushang.harness.transcript.writer_lease import TranscriptWriterError
 from loushang.harnesswork import WorkCancellationOutcome
 from loushang.harnesswork.goal import GoalError
-from loushang.harnesswork.goal.records import canonical, plain
+from loushang.harnesswork.goal.records import canonical, goal_work_report_fields, plain
 from loushang.harnesswork.plan_projection import project_work_plan_runs
 
 from .evidence import WorkEvidenceCodec
@@ -368,8 +368,8 @@ class SessionGoalDelegation:
     The Product binds the actual control/runtime and child factory after this
     state initialization. Private policy attributes declare choice/view/Work
     types, history format, ref codec, tool/phase/worker vocabulary, operation
-    and report role. _report is a pure value policy. _context_prompt reads the Product
-    prompt; _work_type retains its real compatibility class. These hooks do not
+    and report role. _context_prompt reads the Product prompt; _work_type
+    retains its real compatibility class. These hooks do not
     own Task, Transcript, Blob or round operations; those stay in this bridge
     and the original owners it calls.
     """
@@ -674,10 +674,20 @@ class DelegatedSessionWork:
                 or allowance.failed
             ):
                 raise GoalError("child round did not complete successfully")
-            report = family._report(
-                operation, context, self.frozen, self.ref, self.round, child, completion
+            family._publish_report(
+                context,
+                {
+                    **goal_work_report_fields(operation.operation_id, context.run_id),
+                    "session_id": operation.session_id,
+                    "context": self.frozen,
+                    "child_ref": family._ref_data(self.ref),
+                    "child_session_id": child.session.session_id,
+                    "origin_operation_id": child.origin,
+                    "round_id": self.round,
+                    "terminal": completion.terminal.status,
+                },
+                operation.session_id,
             )
-            family._publish_report(context, report, operation.session_id)
             child.last_operation, child.last_round = operation.operation_id, self.round
             family.last_ref = self.ref
         except BaseException:
