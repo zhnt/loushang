@@ -100,10 +100,7 @@ def prepare_coding_activation_attempt_v2_record(
     if type(attempt) is not CodingActivationAttemptV2:
         raise TypeError("Coding Resume v2 record requires an exact v2 intent")
     return _records.make_resume_attempt_record(
-        CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE, attempt.to_data(),
-        record_id=attempt.attempt_id,
-        parent_id=attempt.original_leaf_id,
-        created_at=created_at,
+        CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE, attempt, created_at=created_at,
     )
 
 

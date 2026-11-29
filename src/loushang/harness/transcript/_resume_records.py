@@ -396,6 +396,8 @@ def decode_resume_binding_document(
     construct_origin: Callable[[str, str], object],
 ) -> _LegacyBindingT:
     """Read the shared fields after the Product selects its historical wire schema."""
+    if set(raw) != RESUME_BINDING_FIELDS:
+        raise ValueError("RuntimeBinding metadata fields are invalid")
     document = require_json_mapping(dict(raw), name="RuntimeBinding metadata")
     origin = document["originEvidence"]
     if not isinstance(origin, dict):
@@ -423,6 +425,31 @@ def decode_resume_binding_document(
         **{attr: _binding_text(document, wire) for wire, attr in _BINDING_DIGEST_FIELDS},
         difference_codes=tuple(differences),
     )
+
+
+def inspect_legacy_resume_binding(
+    metadata: Mapping[str, object],
+    *,
+    metadata_prefix: str,
+    metadata_key: str,
+    version: int,
+    observe: Callable[..., _ResultT],
+    decode: Callable[[Mapping[str, object]], _LegacyBindingT],
+) -> _ResultT:
+    """Read one known legacy envelope while preserving unknown future facts."""
+    if any(key.startswith(metadata_prefix) and key != metadata_key for key in metadata):
+        return observe("unknown_version")
+    if metadata_key not in metadata:
+        return observe("absent")
+    raw = metadata[metadata_key]
+    if not isinstance(raw, Mapping):
+        raise ValueError("RuntimeBinding metadata is malformed")
+    observed_version = raw.get("version")
+    if type(observed_version) is int and observed_version > version:
+        return observe("unknown_version")
+    if type(observed_version) is not int or observed_version != version:
+        raise ValueError("RuntimeBinding metadata version is invalid")
+    return observe("known", decode(raw))
 
 
 def decode_versioned_resume_binding(
@@ -580,19 +607,32 @@ def project_legacy_runtime_binding(
     )
 
 
+class _ResumeAttemptDocument(Protocol):
+    @property
+    def attempt_id(self) -> str: ...
+    @property
+    def original_leaf_id(self) -> str | None: ...
+
+    def to_data(self) -> dict[str, JSONValue]: ...
+
+
 def make_resume_attempt_record(
     extension_type: str,
-    data: dict[str, JSONValue],
+    attempt: _ResumeAttemptDocument,
     *,
-    record_id: str,
-    parent_id: str | None,
     created_at: datetime,
+    validate: Callable[[AgentTranscriptRecord], object] | None = None,
 ) -> AgentTranscriptRecord:
     """Encode the Product's admitted intent as one Transcript extension record."""
-    return make_resume_record(
+    data = attempt.to_data()
+    record_id, parent_id = attempt.attempt_id, attempt.original_leaf_id
+    record = make_resume_record(
         EXTENSION_DATA_KIND, ExtensionData(extension_type, data),
         record_id=record_id, parent_id=parent_id, created_at=created_at,
     )
+    if validate is not None:
+        validate(record)
+    return record
 
 
 def decode_resume_attempt_record(

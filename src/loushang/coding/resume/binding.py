@@ -26,7 +26,6 @@ CODING_RUNTIME_BINDING_VERSION = 1
 CODING_RUNTIME_BINDING_MAX_BYTES = 4096
 
 _ANCESTRY_DOMAIN = b"loushang.coding.resume-ancestry/v1\0"
-_FIELDS = _records.RESUME_BINDING_FIELDS
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,28 +109,16 @@ def inspect_coding_runtime_binding(
 ) -> CodingRuntimeBindingObservation:
     """Decode known metadata; leave later schema versions inert in history."""
 
-    if any(
-        key.startswith("coding.runtimeBinding")
-        and key != CODING_RUNTIME_BINDING_METADATA_KEY
-        for key in metadata
-    ):
-        return CodingRuntimeBindingObservation("unknown_version")
-    if CODING_RUNTIME_BINDING_METADATA_KEY not in metadata:
-        return CodingRuntimeBindingObservation("absent")
-    raw = metadata[CODING_RUNTIME_BINDING_METADATA_KEY]
-    if not isinstance(raw, Mapping):
-        raise ValueError("RuntimeBinding metadata is malformed")
-    version = raw.get("version")
-    if type(version) is int and version > CODING_RUNTIME_BINDING_VERSION:
-        return CodingRuntimeBindingObservation("unknown_version")
-    if type(version) is not int or version != CODING_RUNTIME_BINDING_VERSION:
-        raise ValueError("RuntimeBinding metadata version is invalid")
-    return CodingRuntimeBindingObservation("known", _decode_runtime_binding_fields(raw))
+    return _records.inspect_legacy_resume_binding(
+        metadata, metadata_prefix="coding.runtimeBinding",
+        metadata_key=CODING_RUNTIME_BINDING_METADATA_KEY,
+        version=CODING_RUNTIME_BINDING_VERSION,
+        observe=CodingRuntimeBindingObservation,
+        decode=_decode_runtime_binding_fields,
+    )
 
 
 def _decode_runtime_binding_fields(raw: Mapping[str, object]) -> CodingRuntimeBindingV1:
-    if set(raw) != _FIELDS:
-        raise ValueError("RuntimeBinding metadata fields are invalid")
     return _records.decode_resume_binding_document(
         raw, construct=CodingRuntimeBindingV1, construct_origin=CodingCompositionProvenanceV1
     )
