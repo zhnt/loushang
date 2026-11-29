@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 from loushang.agent.types import StreamFn
@@ -10,16 +11,14 @@ from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.local import (
     _failed as _failed,
 )
+from loushang.apphost.local import _require_budget as _require_local_budget
 from loushang.apphost.local_application import (
     _LocalApplicationStartup,
-    _require_connection_root_separation,
-    _require_private_connection_root,
-    _validate_local_launch_record,
+    _validate_local_launch,
 )
 from loushang.apphost.local_application import (
     _LocalLaunchFacts as _LocalLaunchFacts,
 )
-from loushang.appserver.framing import require_timeout
 from loushang.appserver.local_record import (
     LocalConnectionDirectoryV1,
     LocalRecordScopeV1,
@@ -47,18 +46,16 @@ class CodingLocalLaunchV1:
             raise TypeError("invalid discovery activation")
         if type(self.application) is not CodingHostedLaunchV1:
             raise ValueError("invalid private connection root")
-        root = self.connection_root
-        _require_private_connection_root(
-            root, self.application.workspace, error="invalid private connection root",
+        application = self.application
+        _validate_local_launch(
+            self,
+            host_root=application.workspace,
+            durable_roots=(application.application_root, application.cwd_sessions, application.home_sessions),
+            application_id=application.application_id,
+            product_id="coding",
+            root_error="invalid private connection root",
+            overlap_error="connection and durable roots must be separate",
         )
-        _require_connection_root_separation(
-            root,
-            self.application.application_root,
-            self.application.cwd_sessions,
-            self.application.home_sessions,
-            error="connection and durable roots must be separate",
-        )
-        _validate_local_launch_record(self, application_id=self.application.application_id, product_id="coding")
 
     @property
     def scopes(self) -> tuple[LocalRecordScopeV1, ...]:
@@ -158,10 +155,8 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
     _startup_error_prefix = "coding_local"
 
 
-def _require_budget(value: float) -> None:
-    require_timeout(value)
-    if value > 30:
-        raise ValueError("Coding local budget exceeds profile bound")
-
+_require_budget = partial(
+    _require_local_budget, exceeds_bound="Coding local budget exceeds profile bound"
+)
 
 __all__ = ["CodingLocalLaunchV1", "CodingLocalCommandV1"]

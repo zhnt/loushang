@@ -21,6 +21,7 @@ from loushang.hosting.errors import HostingError, HostingFailureCategory
 from loushang.hosting.machine_identity import linux_machine_key, windows_machine_key
 
 from .contracts import ManagedContractError, ManagedNamespaceV1
+from .paths import _overlaps
 
 MACHINE_DOMAIN = "loushang.managed.machine/v1"
 
@@ -64,13 +65,13 @@ def resolve_managed_defaults(
     runtime = paths.runtime / "hosts" / namespace.namespace_key
     # Reject conflicting default roots before granting any creation intent.
     for durable in (paths.home / "hosts", paths.state, paths.data):
-        if runtime.is_relative_to(durable) or durable.is_relative_to(runtime):
+        if _overlaps(runtime, durable):
             raise ManagedContractError()
     temporary_override = str(paths.temporary) if values.get("LOUSHANG_TMPDIR") else None
     if temporary_override is not None:
         temporary = Path(temporary_override) / "hosts" / namespace.namespace_key
         for other in (paths.home / "hosts", paths.state, paths.data, runtime):
-            if temporary.is_relative_to(other) or other.is_relative_to(temporary):
+            if _overlaps(temporary, other):
                 raise ManagedContractError()
     return ManagedDefaultsV1(namespace, paths, temporary_override)
 

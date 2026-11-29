@@ -24,6 +24,7 @@ from . import local
 from .application import HostedApplicationError
 from .continuity import HostedApplicationContinuityRuntimeV1
 from .local import _LocalStartup, _require_budget, _wait
+from .managed.paths import _overlaps
 
 if TYPE_CHECKING:
     from .managed.output_capture import ManagedOutputCaptureFactory
@@ -101,27 +102,33 @@ class _LocalLaunchFacts(Protocol):
     def scopes(self) -> tuple[LocalRecordScopeV1, ...]: ...
 
 
-def _require_private_connection_root(root: Path, workspace: Path, *, error: str) -> None:
+def _validate_local_launch(
+    launch: _LocalLaunchFacts,
+    *,
+    host_root: Path,
+    durable_roots: tuple[Path, ...],
+    application_id: str,
+    product_id: str,
+    root_error: str,
+    overlap_error: str,
+    admission_state: Path | None = None,
+    instance: str | None = None,
+    mux_management: bool = False,
+) -> None:
+    """Validate private connection roots before projecting the closed listener record."""
+    root = launch.connection_root
     if (
         not isinstance(root, Path)
         or not root.is_absolute()
         or root != root.resolve()
         or not root.parent.is_dir()
-        or workspace.is_relative_to(root)
+        or host_root.is_relative_to(root)
     ):
-        raise ValueError(error)
-
-
-def _require_connection_root_separation(root: Path, *durable: Path, error: str) -> None:
-    if any(root.is_relative_to(path) or path.is_relative_to(root) for path in durable):
-        raise ValueError(error)
-
-
-def _validate_local_launch_record(
-    launch: _LocalLaunchFacts, *, application_id: str, product_id: str,
-    instance: str | None = None, mux_management: bool = False,
-) -> None:
-    """Use the existing closed record's validation before opening a listener."""
+        raise ValueError(root_error)
+    if any(_overlaps(root, durable) for durable in durable_roots):
+        raise ValueError(overlap_error)
+    if admission_state is not None and _overlaps(root, admission_state):
+        raise ValueError("managed connection and store admission state must be separate")
     LocalConnectionRecordV1(
         endpoint=launch.endpoint, application_id=application_id, product_id=product_id,
         instance="0" * 32 if instance is None else instance, key=bytes(32), port=1,

@@ -7,6 +7,8 @@ from collections.abc import Mapping
 from itertools import combinations
 from pathlib import Path
 
+from ..managed.paths import _overlaps
+
 _PATH_OPTIONS = ("workspace", "application-root", "cwd-sessions", "home-sessions")
 
 
@@ -61,7 +63,7 @@ def _validate_application_launch_roots(
     if not host_root.is_dir() or not application_root.parent.is_dir():
         raise ValueError(missing_error)
     if overlap_error is not None and any(
-        left.is_relative_to(right) or right.is_relative_to(left)
+        _overlaps(left, right)
         for left, right in combinations((application_root, *session_roots), 2)
     ):
         raise ValueError(overlap_error)

@@ -13,9 +13,7 @@ from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.local_application import (
     _LocalLaunchFacts,
-    _require_connection_root_separation,
-    _require_private_connection_root,
-    _validate_local_launch_record,
+    _validate_local_launch,
 )
 from loushang.apphost.managed.contracts import ManagedContractError
 from loushang.apphost.managed.invocation import (
@@ -59,24 +57,18 @@ class CodingManagedLocalLaunchV1:
         if (type(self.application) is not CodingManagedApplicationLaunchV1
                 or type(self.session_discovery) is not bool):
             raise ValueError("invalid managed connection root")
-        root = self.connection_root
-        _require_private_connection_root(
-            root, self.application.host_root, error="invalid managed connection root",
-        )
-        _require_connection_root_separation(
-            root,
-            self.application.application_root,
-            *_session_storage_roots(self.application.session_root),
-            error="managed connection and Session authority must be separate",
-        )
-        state = self.application.store_state_root
-        if state is not None:
-            _require_connection_root_separation(
-                root, state, error="managed connection and store admission state must be separate",
-            )
-        _validate_local_launch_record(
-            self, application_id=self.application.application_id, product_id="coding",
-            instance=self.instance_id, mux_management=True,
+        application = self.application
+        _validate_local_launch(
+            self,
+            host_root=application.host_root,
+            durable_roots=(application.application_root, *_session_storage_roots(application.session_root)),
+            application_id=application.application_id,
+            product_id="coding",
+            root_error="invalid managed connection root",
+            overlap_error="managed connection and Session authority must be separate",
+            admission_state=application.store_state_root,
+            instance=self.instance_id,
+            mux_management=True,
         )
 
     @property
