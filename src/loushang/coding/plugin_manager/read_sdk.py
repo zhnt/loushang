@@ -47,7 +47,7 @@ from loushang.harness.plugin_management.support_evidence import (
 )
 from loushang.harness.workspace.paths import (
     WorkspaceOperationGuard,
-    assert_workspace_directory_identity,
+    _BoundWorkspaceDirectory,
     capture_workspace_directory_identity,
     is_workspace_directory_identity,
     require_workspace_directory,
@@ -67,7 +67,7 @@ def _workspace_changed() -> CodingPluginManagementReadSdkError:
 
 
 @dataclass(frozen=True, slots=True)
-class CodingPluginManagementReadClientV1:
+class CodingPluginManagementReadClientV1(_BoundWorkspaceDirectory):
     workspace: Path
     layout: CodingPluginLifecycleStateLayout
     workspace_identity: tuple[int, int]
@@ -189,10 +189,7 @@ class CodingPluginManagementReadClientV1:
                 ),
             )
 
-    def _assert_workspace_identity(self) -> None:
-        assert_workspace_directory_identity(
-            self.workspace, self.workspace_identity, changed=_workspace_changed
-        )
+    _workspace_change_error = staticmethod(_workspace_changed)
 
     def assert_workspace_current(self) -> None:
         """Keep the original workspace identity across a CLI or RPC operation."""

@@ -3254,6 +3254,16 @@ Linux 上 CLI、Continuity 和配置来源投影回归通过 84 项、平台跳�
 
 fenced CLI、SDK 与 RPC 管理重放定向回归 5 项通过。既有架构检查 2 项通过，Continuity 旧源码位置的断言在隔离父提交以相同错误复现。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### Plugin 管理与 POSIX 备份 SDK 共用工作区身份
+
+Harness Workspace 为管理读 SDK、管理命令 SDK、POSIX 私有数据备份 SDK 共用已有的工作区身份复核。捕获与复核使用同一份直接目录观察，错误继续由各 SDK 按原类型和错误码映射。各路仍按原顺序捕获身份、检查 Product 围栏、取得端口或释放 owner。Windows 候选依照原有单独的身份及错误语义。
+
+相对 `8c8eaeb4e`，Coding 减少 15 行至 60,741 行。Plugin Manager 减少 9 行至 2,110 行，Package 减少 6 行至 16,489 行。Harness 增加 13 行至 416,259 行，Hosting 为 14,577 行，其他生产 Python 为 165,173 行，系统净减 2 行至 656,750 行。测试源码无变化。
+
+10 组父提交对照核对存在、缺失、替换、链接、普通文件及自定义读取的结果、异常类型和原因。三个 SDK 的构造签名、字段、slots 和共 18 组 pickle 往返通过。Ruff、定向 mypy 与文档检查通过。
+
+Linux 上 Workspace、管控 CLI、备份和修复 SDK 回归 72 项通过、5 项跳过。实际 fenced CLI、SDK 与 RPC 回归 11 项通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

@@ -32,7 +32,7 @@ from loushang.harness.plugin_management.desired_command import (
 )
 from loushang.harness.workspace.paths import (
     WorkspaceOperationGuard,
-    assert_workspace_directory_identity,
+    _BoundWorkspaceDirectory,
     capture_workspace_directory_identity,
     is_workspace_directory_identity,
     require_workspace_directory,
@@ -48,7 +48,7 @@ class CodingPluginManagementCommandSdkError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingPluginManagementCommandClientV1(_PluginDesiredCommandClient):
+class CodingPluginManagementCommandClientV1(_PluginDesiredCommandClient, _BoundWorkspaceDirectory):
     workspace: Path
     layout: CodingPluginLifecycleStateLayout
     workspace_identity: tuple[int, int]
@@ -80,15 +80,9 @@ class CodingPluginManagementCommandClientV1(_PluginDesiredCommandClient):
                 self.layout, workspace_guard=self._assert_workspace_identity
             )
 
-    def _assert_workspace_identity(self) -> None:
-        assert_workspace_directory_identity(
-            self.workspace,
-            self.workspace_identity,
-            changed=lambda: CodingPluginManagementCommandSdkError(
-                "Coding management workspace changed",
-                code="coding_management_workspace_changed",
-            ),
-        )
+    @staticmethod
+    def _workspace_change_error() -> CodingPluginManagementCommandSdkError:
+        return CodingPluginManagementCommandSdkError("Coding management workspace changed", code="coding_management_workspace_changed")
 
     def _authority(self) -> PluginDesiredCommandAuthorityV1:
         actor_id, policy_revision = {

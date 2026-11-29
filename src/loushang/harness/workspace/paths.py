@@ -180,16 +180,29 @@ def assert_workspace_directory_identity(
     ):
         raise changed()
     try:
-        metadata = workspace.lstat() if read_identity is None else None
+        observed = read_workspace_directory_identity(workspace) if read_identity is None else identity
         current = workspace.resolve(strict=True)
     except OSError as exc:
         raise changed() from exc
-    if (
-        (metadata is not None and not stat.S_ISDIR(metadata.st_mode))
-        or current != workspace
-        or (metadata is not None and (metadata.st_dev, metadata.st_ino) != identity)
-    ):
+    if observed is None or observed != identity or current != workspace:
         raise changed()
+
+
+class _BoundWorkspaceDirectory:
+    """Recheck the directory pinned by a read or command client."""
+
+    __slots__ = ()
+    workspace: Path
+    workspace_identity: tuple[int, int]
+
+    @staticmethod
+    def _workspace_change_error() -> Exception:
+        raise NotImplementedError
+
+    def _assert_workspace_identity(self) -> None:
+        assert_workspace_directory_identity(
+            self.workspace, self.workspace_identity, changed=self._workspace_change_error
+        )
 
 
 class WorkspaceOperationGuard:

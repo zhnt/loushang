@@ -65,7 +65,7 @@ from loushang.harness.plugin_management.private_data_deletion import (
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.workspace.paths import (
-    assert_workspace_directory_identity,
+    _BoundWorkspaceDirectory,
     is_workspace_directory_identity,
     resolve_workspace_directory_identity,
 )
@@ -80,7 +80,7 @@ class CodingArchPrivateDataBackupSdkError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingArchPrivateDataBackupClientV1:
+class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
     workspace: Path
     layout: CodingPluginLifecycleStateLayout
     workspace_identity: tuple[int, int]
@@ -202,15 +202,9 @@ class CodingArchPrivateDataBackupClientV1:
                 foreign="Coding Arch backup status changed Installation",
             )
 
-    def _assert_workspace_identity(self) -> None:
-        assert_workspace_directory_identity(
-            self.workspace,
-            self.workspace_identity,
-            changed=lambda: CodingArchPrivateDataBackupSdkError(
-                "Coding Arch backup workspace changed",
-                code="coding_arch_backup_workspace_changed",
-            ),
-        )
+    @staticmethod
+    def _workspace_change_error() -> CodingArchPrivateDataBackupSdkError:
+        return CodingArchPrivateDataBackupSdkError("Coding Arch backup workspace changed", code="coding_arch_backup_workspace_changed")
 
     @contextmanager
     def _reader(self) -> Iterator[CodingArchPrivateDataReadOwner]:
