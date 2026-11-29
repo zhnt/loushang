@@ -7,8 +7,7 @@ publishes archive bytes or creates a private-data root by itself.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar
@@ -142,19 +141,10 @@ class _CodingWindowsRestoreReader(_CodingWindowsRestoreHistory):
         return self.product.epoch_runtime.control_root / "product-state"
 
 
-@contextmanager
 def _hold_restore_history(
     layout: CodingPluginLifecycleStateLayout, product: _WindowsPrivateDataProduct,
-) -> Iterator[_CodingWindowsRestoreReader]:
-    with (
-        _ARCH_TARGET_ACCESS.hold_read(layout, product, read_only=True),
-        product.epoch_runtime.borrow_existing_product_state_root_descriptor() as fd,
-    ):
-        history = _CodingWindowsRestoreReader(layout, product, fd)
-        try:
-            yield history
-        finally:
-            history._close()
+) -> AbstractContextManager[_CodingWindowsRestoreReader]:
+    return _ARCH_TARGET_ACCESS.hold_history(layout, product, create=_CodingWindowsRestoreReader)
 
 
 @dataclass(frozen=True, slots=True)
