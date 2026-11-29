@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from hashlib import sha256
@@ -18,6 +19,7 @@ from loushang.appserver.local_record import (
 )
 from loushang.appserver.managed_mux import ManagedMuxCreatedV1, ManagedMuxCreateV1
 from loushang.appservice.managed_mux import CommitMux, ManagedMuxServiceBindingV1
+from loushang.harness.machine_resources import prepare_private_directory_chain
 from loushang.hosting.foreground_service import foreground_stop_signals
 
 from . import local
@@ -84,6 +86,32 @@ class ForegroundNamedMuxProvisioner:
             self.service, self.instance, operation, name, token_hex(32),
         ))
         await commit(request)
+
+
+async def run_foreground_named_mux_application(
+    home: Path,
+    state: Path,
+    *,
+    provision: Callable[[Path], ForegroundNamedMuxProvisioner],
+    build: Callable[[Path, Path, ForegroundNamedMuxProvisioner], _LocalApplicationStartup],
+) -> None:
+    """Prepare local roots, publish readiness, and fence the original Mux owner."""
+    connections = state / "connections"
+    for directory in (home, state, connections):
+        prepare_private_directory_chain(directory)
+    application = state / "application"
+    provisioner = provision(application)
+    command = build(application, connections, provisioner)
+
+    def ready() -> None:
+        publish_local_service_endpoint(state / "endpoint.json", {
+            "pid": os.getpid(), "instanceId": provisioner.instance,
+            "recordRoot": str(connections),
+        })
+
+    await command.run_under_service_manager(
+        ready=ready, include_interrupt=True, fence_external_admission=provisioner.fence,
+    )
 
 
 class _LocalLaunchFacts(Protocol):
