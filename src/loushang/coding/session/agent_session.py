@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -176,7 +176,6 @@ from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.tools.workspace.selection import default_tool_names
 from loushang.harness.transcript import (
-    BranchSummaryOutput,
     CompactionPreparation,
     CompactionResult,
 )
@@ -279,25 +278,6 @@ def _coding_single_call_capacity_probe(
         settings_manager is not None
         and settings_manager.get_compaction_settings().strategy == "local_combined"
         and coding_single_call_capacity_pressure(preparation, model, request_limits)
-    )
-
-
-async def _execute_coding_branch_summary(
-    entries: Sequence[object],
-    *,
-    model: object,
-    signal: object | None,
-    custom_instructions: str | None = None,
-    replace_instructions: bool = False,
-    prepare_model_call: PrepareModelCallFn | None = None,
-) -> BranchSummaryOutput:
-    return await execute_coding_branch_summary(
-        entries,
-        model=model,
-        signal=signal,
-        custom_instructions=custom_instructions,
-        replace_instructions=replace_instructions,
-        prepare_model_call=prepare_model_call,
     )
 
 
@@ -647,7 +627,9 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
                     _coding_single_call_capacity_probe,
                     settings_manager=settings_manager,
                 ),
-                execute_branch_summary=_execute_coding_branch_summary,
+                execute_branch_summary=lambda entries, **options: execute_coding_branch_summary(
+                    entries, **options
+                ),
                 get_changelog=read_changelog_for_cwd,
                 copy_to_clipboard=_copy_to_clipboard,
                 retry_sleep=lambda delay, signal: sleep_for_retry(delay, signal),

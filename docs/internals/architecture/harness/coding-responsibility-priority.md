@@ -3142,6 +3142,14 @@ Linux 上 110 项既有回归和 3 项 Transcript 架构检查通过。覆盖历
 
 Linux 上 130 项既有回归通过，覆盖 Worker 父意图登记与回执丢失、精确结算及 Embedded Resume。Ruff、定向 mypy 和文档检查通过。原生 Windows 和 macOS 未执行。
 
+### Workspace 准入与分支摘要接线
+
+独立 Workspace CLI 和 multiagent worktree 租约复用 Harness Git Workspace 的工作目录校验。租约继续在首次访问时打开原 Git 管理器，Coding 保留状态目录与 checkout 布局。会话分支摘要删除一层转接，在调用时使用现有 Coding 摘要 Profile 接口，再由 Harness Transcript 执行。
+
+相对 `d01860955`，Coding 减少 17 行至 60,972 行，其中 Session 减少 18 行，Workspace 因引入共享校验增加 1 行。Package 为 16,533 行。Harness 增加 6 行至 416,127 行，Hosting 和其他生产 Python 分别为 14,577 行和 165,161 行。系统生产 Python 净减 11 行至 656,837 行。测试源码持平。距 Coding 和 Package 上限分别还差 40,972 行和 14,533 行。
+
+Linux 上 34 项既有回归通过，覆盖 CLI 列表与交接、worktree 保留与取消、分支摘要提交、覆盖和取消。分支摘要保留会话创建后替换执行器的原有行为。Ruff、定向 mypy 和文档检查通过。原生 Windows 和 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

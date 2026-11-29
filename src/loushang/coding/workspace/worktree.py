@@ -9,7 +9,10 @@ from pathlib import Path
 
 from loushang.harness.multiagent.workspace import GitWorktreeLeasePort
 from loushang.harness.workspace.exec import ExecService
-from loushang.harness.workspace.git_handoff import GitWorkspaceManager
+from loushang.harness.workspace.git_handoff import (
+    GitWorkspaceManager,
+    require_git_workspace_directory,
+)
 
 _UuidFactory = Callable[[], str]
 
@@ -70,9 +73,7 @@ class CodingGitWorktreeLeasePort(GitWorktreeLeasePort):
         uuid_factory: _UuidFactory | None = None,
         timeout_seconds: float = 60.0,
     ) -> None:
-        resolved_cwd = Path(cwd).expanduser().resolve()
-        if not resolved_cwd.is_dir():
-            raise NotADirectoryError(20, "Not a directory", str(resolved_cwd))
+        resolved_cwd = require_git_workspace_directory(cwd)
         if timeout_seconds <= 0:
             raise ValueError("worktree timeout_seconds must be positive")
         super().__init__(

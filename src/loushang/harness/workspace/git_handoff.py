@@ -134,6 +134,14 @@ class _Artifact:
         )
 
 
+def require_git_workspace_directory(cwd: str | Path) -> Path:
+    """Canonicalize the working directory before inspecting Git state."""
+    directory = Path(cwd).expanduser().resolve()
+    if not directory.is_dir():
+        raise NotADirectoryError(errno.ENOTDIR, "Not a directory", str(directory))
+    return directory
+
+
 class GitWorkspaceManager:
     """Git-only mechanics with persistent records and no Product dependency."""
 
@@ -147,9 +155,7 @@ class GitWorkspaceManager:
         uuid_factory: _UuidFactory | None = None,
         timeout_seconds: float = 60.0,
     ) -> None:
-        resolved_cwd = Path(cwd).expanduser().resolve()
-        if not resolved_cwd.is_dir():
-            raise NotADirectoryError(20, "Not a directory", str(resolved_cwd))
+        resolved_cwd = require_git_workspace_directory(cwd)
         git_paths = find_git_paths(resolved_cwd)
         if git_paths is None:
             raise GitWorkspaceError(f"Git workspace requires a repository: {cwd}")
