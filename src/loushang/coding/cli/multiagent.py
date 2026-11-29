@@ -17,18 +17,13 @@ from loushang.coding.session.multiagent import (
     coding_read_only_agent_types,
     coding_recipe_context_plan,
 )
-from loushang.harness.cli.agent_args import (
-    resolve_agent_cli_model_selection,
-    resolve_cli_session_dir,
+from loushang.harness.cli.agent_args import resolve_agent_cli_model_selection
+from loushang.harness.cli.multiagent import (
+    MultiAgentRunCommand,
+    prepare_multiagent_session_runtime,
+    run_multiagent_command,
 )
-from loushang.harness.cli.multiagent import MultiAgentRunCommand, run_multiagent_command
-from loushang.harness.cli.session_resolution import prepare_platform_session_directory
-from loushang.harness.environment import resolve_platform_paths
 from loushang.harness.multiagent.executor import RecipeContextBuilder
-from loushang.harness.policy_engine import PolicyEngine
-from loushang.harness.tools.workspace.factory import (
-    workspace_tool_runtime_settings,
-)
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 
 RuntimeBuilder = Callable[..., Any]
@@ -77,7 +72,6 @@ def _prepare_runtime(
     build_tool_registry: ToolRegistryBuilder,
     runtime_builder: RuntimeBuilder,
 ) -> Callable[[], Any]:
-    stream_fn = None
     if command.provider == "scripted":
         from loushang.coding.cli.multiagent_scripted import (
             scripted_multiagent_services,
@@ -85,39 +79,11 @@ def _prepare_runtime(
         )
 
         services = scripted_multiagent_services(services)
-        stream_fn = scripted_multiagent_stream
-    settings_manager = getattr(services, "settings_manager", None)
-    tool_settings = workspace_tool_runtime_settings(
-        settings_manager, policy_factory=PolicyEngine
+        runtime_builder = partial(runtime_builder, stream_fn=scripted_multiagent_stream)
+    return prepare_multiagent_session_runtime(
+        command, services, model,
+        build_tool_registry=build_tool_registry, runtime_builder=runtime_builder,
     )
-    session_dir = (
-        resolve_cli_session_dir(command.session_dir, settings_manager=settings_manager)
-        if command.session_dir or settings_manager is not None
-        else resolve_platform_paths().data / "sessions"
-    )
-    platform_sessions = resolve_platform_paths().data / "sessions"
-    if session_dir == platform_sessions:
-        prepare_platform_session_directory(platform_sessions)
-    tool_registry = build_tool_registry(
-        diagnostics_service=getattr(services, "diagnostics_service", None),
-        settings_manager=settings_manager,
-    )
-    def create_runtime() -> Any:
-        options = {"stream_fn": stream_fn} if stream_fn is not None else {}
-        return runtime_builder(
-            session_dir=session_dir,
-            model=model,
-            thinking_level=command.thinking,
-            tool_registry=tool_registry,
-            services=services,
-            persist=False,
-            enable_multiagent=True,
-            approval_resolver=tool_settings.approval_resolver,
-            tool_policy_evaluator=tool_settings.policy_engine,
-            **options,
-        )
-
-    return create_runtime
 
 
 def _bind_context() -> RecipeContextBuilder:
