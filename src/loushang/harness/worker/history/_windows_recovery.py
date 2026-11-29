@@ -911,6 +911,12 @@ class WindowsWorkerCleanupEvidence(ABC, Generic[_LiveReviewT]):
     @abstractmethod
     def current_tree_witness(self, *, attempt_id: str) -> _LiveReviewT: ...
 
+    def verify_changed_boot_absence(self, **_arguments: object) -> bool:
+        return False
+
+    def verify_registered_lease_expired(self, **_arguments: object) -> bool:
+        return False
+
     @classmethod
     def _from_crash_recovery(
         cls,

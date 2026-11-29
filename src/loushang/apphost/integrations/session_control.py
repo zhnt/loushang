@@ -40,6 +40,7 @@ from loushang.apphost.integrations._session_projection import (
 from loushang.apphost.integrations._session_projection import (
     observe_hosted_goal_details,
     observe_hosted_work_run,
+    uses_automatic_title,
 )
 from loushang.apphost.integrations.resource_access import (
     SUBMISSION_DIGEST,
@@ -260,13 +261,11 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
             )
         self._unsubscribe = unsubscribe
 
-    def _display_title(
-        self, automatic_title: Callable[[SessionIdentityV1], bool],
-    ) -> str | None:
+    def display_title(self) -> str | None:
         explicit_title = getattr(self._binding, "project_explicit_title", None)
         if callable(explicit_title) and (title := explicit_title()):
             return title
-        if not automatic_title(self.identity):
+        if not uses_automatic_title(self.identity):
             return None
         title = self._binding.project_title()
         return None if title == "New Session" else title

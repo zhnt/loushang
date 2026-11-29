@@ -56,13 +56,6 @@ class CodingWindowsWorkerCleanupEvidenceAuthority(
     _host_domain = "coding-windows-store:"
     _runtime_domain = "coding-windows-runtime:"
 
-    def verify_changed_boot_absence(self, **_arguments: object) -> bool:
-        return False
-
-    def verify_registered_lease_expired(self, **_arguments: object) -> bool:
-        return False
-
-
 __all__ = [
     "CodingWindowsWorkerCleanupEvidenceAuthority",
     "CodingWindowsWorkerLiveCleanupReviewV1",

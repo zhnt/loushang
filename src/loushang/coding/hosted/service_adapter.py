@@ -114,11 +114,6 @@ class CodingHostedSessionV1(
     ) -> None:
         super().__init__(binding, execution_submission=execution_submission)
 
-    def display_title(self) -> str | None:
-        from loushang.coding.hosted.session import _uses_automatic_title
-
-        return self._display_title(_uses_automatic_title)
-
     async def _select_model(self, model_id: str, thinking_level: str | None) -> SessionModelsV1:
         result = await super()._select_model(model_id, thinking_level)
         settings = getattr(self._binding.control, "settings_manager", None)

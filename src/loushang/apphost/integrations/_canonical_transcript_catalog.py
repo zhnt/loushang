@@ -94,6 +94,7 @@ if TYPE_CHECKING:
     from loushang.appserver.protocol import SessionModelsV1
     from loushang.foundation.reasoning import ThinkingLevel
     from loushang.harness.session._resume_continuation import _DisplayedResumeHistory
+    from loushang.harness.session.agent_product import AgentProductSession
 
 
 _WORKSPACE_CREATE_ERRORS: dict[int | None, AppErrorCodeV1] = {
@@ -246,14 +247,6 @@ class _AsyncBinding(Protocol):
     async def close(self) -> None: ...
 
 
-class _InitialModelState(Protocol):
-    @property
-    def model(self) -> object: ...
-
-    @property
-    def thinking_level(self) -> str | None: ...
-
-
 RecordT = TypeVar("RecordT", bound=CanonicalTranscriptRecord)
 CandidateT = TypeVar("CandidateT")
 BindingInputT = TypeVar("BindingInputT")
@@ -330,23 +323,37 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
             await self.close()
             raise
 
-    def retain_constructed_owner(self, dispose: Callable[[], Awaitable[None]]) -> None:
-        self.manager_for_construction()
-        self._dispose = dispose
+    def resolve_opening_model(
+        self, model: Model | ModelSelection | None, *, created: bool,
+        build_model: Callable[[ModelSelection], Model],
+    ) -> Model | ModelSelection | None:
+        if created or model is None:
+            return model
+        from loushang.harness.session.model_resolution import (
+            resolve_recorded_session_model,
+        )
 
-    async def record_initial_model(self, state: _InitialModelState, *, created: bool) -> None:
-        """Write the new Session's resolved route while this candidate holds the writer."""
+        manager = self.manager_for_construction()
+        return resolve_recorded_session_model(
+            manager.build_session_context().model, model, build_model=build_model,
+        )
+
+    async def prepare_session_publication(self, session: AgentProductSession, *, created: bool) -> None:
+        """Retain the Session for cleanup and record its initial route before transfer."""
+        manager = self.manager_for_construction()
+        self._dispose = session.dispose
+        agent = session.agent
+
         from loushang.ai.model import normalize_model_selection
         from loushang.ai.model.selection import is_usable_model_selection
 
-        selection = normalize_model_selection(state.model)
+        selection = normalize_model_selection(agent.model)
         if created and selection is not None and is_usable_model_selection(selection):
-            manager = self.manager_for_construction()
             await manager.append_model_change(
                 selection.provider, selection.model_id, endpoint_id=selection.endpoint_id,
             )
-            if state.thinking_level is not None:
-                await manager.append_thinking_level_change(state.thinking_level)
+            if agent.thinking_level is not None:
+                await manager.append_thinking_level_change(agent.thinking_level)
 
     def take_manager(self) -> ManagerT:
         if self._manager is None:
