@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from operator import methodcaller
 from pathlib import Path
-from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar, cast
 
 from loushang.ai.model import (
     Model,
@@ -61,6 +61,9 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
     PackageProductRuntimeRequestV1,
     activate_package_product_runtime,
+)
+from loushang.harness.resource_catalog.bootstrap_projection import (
+    _InstalledResourceCompilation,
 )
 from loushang.harness.resources._catalog_input_receipt import (
     ResourceCatalogInputReceipt,
@@ -1378,10 +1381,15 @@ class PreparationRootCustody(Generic[_PreparationT]):
 
 
 _StartupSessionT = TypeVar("_StartupSessionT", bound="AgentProductSession")
-_CatalogBaseT = TypeVar("_CatalogBaseT", bound=ProductBaseSelectionEvidence)
+
+class _CatalogBaseCompilation(ProductBaseSelectionEvidence, _InstalledResourceCompilation, Protocol):
+    pass
 
 
-class _CatalogDataCompilation(Protocol):
+_CatalogBaseT = TypeVar("_CatalogBaseT", bound=_CatalogBaseCompilation)
+
+
+class _CatalogDataCompilation(_InstalledResourceCompilation, Protocol):
     @property
     def selected_manifests(self) -> tuple[PackageProductSelectedPluginManifestV1, ...]: ...
 
@@ -1402,10 +1410,14 @@ _LegacyCatalogBaseT = TypeVar("_LegacyCatalogBaseT", bound=_LegacyCatalogBase)
 _CatalogDataT = TypeVar("_CatalogDataT", bound=_CatalogDataCompilation)
 _ConfigurationT = TypeVar("_ConfigurationT")
 _BoundPluginT = TypeVar("_BoundPluginT")
+_CatalogPolicyT = TypeVar("_CatalogPolicyT")
 
 
 @dataclass(slots=True, kw_only=True)
-class SessionStartupCustody(PreparationRootCustody[_CatalogPreparationT]):
+class SessionStartupCustody(
+    PreparationRootCustody[_CatalogPreparationT],
+    Generic[_CatalogPreparationT, _CatalogPolicyT],
+):
     """Hand prepared Catalog and Plugin owners to one original Session."""
 
     product_id: str
@@ -1415,6 +1427,10 @@ class SessionStartupCustody(PreparationRootCustody[_CatalogPreparationT]):
     startup_tool_registry: WorkspaceToolRegistry | None = field(repr=False)
     startup_tools: Iterable[object] | None = field(repr=False)
     exact_tool_names: frozenset[str]
+    source_policy: _CatalogPolicyT
+    disabled_source_policy: _CatalogPolicyT
+    initial_data_source_policy: _CatalogPolicyT
+    clock: Callable[[], int]
     catalog_adapter: InitialResourceCatalogProductAdapter | None = field(
         default=None, init=False, repr=False
     )
@@ -1428,6 +1444,8 @@ class SessionStartupCustody(PreparationRootCustody[_CatalogPreparationT]):
     _unpublished_capability_cleanup: CleanupStep | None = field(
         default=None, init=False, repr=False
     )
+
+    _bind_catalog_adapter: ClassVar[Callable[..., InitialResourceCatalogProductAdapter]]
 
     def retain_unpublished_capability(self, abort: Callable[[], None]) -> None:
         self._unpublished_capability_cleanup = (
@@ -1470,10 +1488,6 @@ class SessionStartupCustody(PreparationRootCustody[_CatalogPreparationT]):
             tuple[_CatalogBaseT | None, _CatalogPreparationT],
         ],
         private_cleanup_label: str,
-        build_adapter: Callable[
-            [ResourceCatalogInputReceipt, _CatalogBaseT | None, _CatalogDataT | None, int | None],
-            InitialResourceCatalogProductAdapter,
-        ],
     ) -> tuple[ResourceBundle, _CatalogBaseT | None, _CatalogDataT | None]:
         """Prepare and retain one fenced selection for Session handoff and refresh."""
         self.require_catalog_unprepared(
@@ -1532,7 +1546,10 @@ class SessionStartupCustody(PreparationRootCustody[_CatalogPreparationT]):
         if receipt is None:
             receipt = self.require_catalog_input(loader, cwd)
         bundle = self.prepare_initial_catalog(
-            build_adapter(receipt, base, external, evaluated_at if base is not None else None),
+            self._build_fenced_catalog_adapter(
+                receipt, base, external, evaluated_at if base is not None else None,
+                enabled_data_policy=self.initial_data_source_policy,
+            ),
             cwd=cwd,
         )
         self.catalog_selection = ProductCatalogSelection(
@@ -1626,6 +1643,95 @@ class SessionStartupCustody(PreparationRootCustody[_CatalogPreparationT]):
         )
         self.catalog_adapter = adapter
         return bundle
+
+    def build_adapter(
+        self,
+        receipt: ResourceCatalogInputReceipt,
+        composition: ProductCompositionCompilation | None,
+        evaluated_at: int | None,
+        *,
+        clock: Callable[[], int] | None,
+        snapshot: _InstalledResourceCompilation | None = None,
+        empty_snapshot: bool = False,
+        source_policy: _CatalogPolicyT | None = None,
+    ) -> InitialResourceCatalogProductAdapter:
+        disabled_skills = self._catalog_disabled_skills()
+        resources = (
+            snapshot.product_resource_inputs()
+            if snapshot is not None else () if empty_snapshot else None
+        )
+        if evaluated_at is None:
+            evaluated_at = clock() if clock is not None else int(time.time())
+        return self._bind_catalog_adapter(
+            receipt,
+            product_scope_id=self.session_id,
+            disabled_skills=disabled_skills,
+            product_composition=composition,
+            product_snapshot_resources=resources,
+            package_admission_now=evaluated_at,
+            clock=clock,
+            source_policy=self.source_policy if source_policy is None else source_policy,
+        )
+
+    def _catalog_disabled_skills(self) -> Sequence[str]:
+        raise NotImplementedError
+
+    def _build_fenced_catalog_adapter(
+        self,
+        receipt: ResourceCatalogInputReceipt,
+        base: _InstalledResourceCompilation | None,
+        external: _InstalledResourceCompilation | None,
+        evaluated_at: int | None,
+        *,
+        enabled_data_policy: _CatalogPolicyT | None = None,
+    ) -> InitialResourceCatalogProductAdapter:
+        """Use the installed snapshot, keeping an admitted empty graph explicit."""
+        disabled_composition = None
+        if base is None:
+            if external is not None:
+                disabled_composition = external.product_composition
+            elif (preparation := self.preparation) is not None:
+                disabled_composition = preparation.product_composition
+        policy = self.source_policy
+        if base is None:
+            policy = (
+                (enabled_data_policy or policy)
+                if disabled_composition is not None
+                else self.disabled_source_policy
+            )
+        return self.build_adapter(
+            receipt,
+            base.product_composition if base is not None else disabled_composition,
+            evaluated_at,
+            clock=self.clock,
+            snapshot=base if base is not None else external,
+            empty_snapshot=disabled_composition is not None,
+            source_policy=policy,
+        )
+
+    def build_catalog_refresh_adapter(
+        self,
+        receipt: ResourceCatalogInputReceipt,
+        *,
+        base: _InstalledResourceCompilation | None,
+        external: _InstalledResourceCompilation | None,
+        legacy_base_present: bool,
+        compile_legacy: Callable[
+            [ResourceCatalogInputReceipt, int], ProductCompositionCompilation | None
+        ],
+    ) -> InitialResourceCatalogProductAdapter:
+        """Refresh through the Catalog route pinned at Session construction."""
+        disabled_base = self.catalog_selection.disabled_base is not None
+        clock = self.clock if legacy_base_present else None
+        evaluated_at = (
+            base.product_composition.authority_context.evaluated_at
+            if base is not None else clock() if clock is not None else int(time.time())
+        )
+        if base is not None or disabled_base:
+            return self._build_fenced_catalog_adapter(receipt, base, external, evaluated_at)
+        return self.build_adapter(
+            receipt, compile_legacy(receipt, evaluated_at), evaluated_at, clock=clock,
+        )
 
     def prepare_catalog_refresh(
         self,

@@ -330,9 +330,10 @@ def test_rcp54_refresh_has_one_async_catalog_publication_authority() -> None:
     assert "request_resource_refresh=self.request_resource_refresh" in product_source
     assert "prepare_resource_catalog_refresh" in coding_source
     binding_source = CODING_CATALOG_BINDING_PATH.read_text(encoding="utf-8")
-    assert "build_coding_initial_resource_catalog_adapter(" in coding_catalog
+    assert "_bind_catalog_adapter = staticmethod(build_coding_initial_resource_catalog_adapter)" in coding_catalog
     assert "build_coding_initial_resource_catalog_adapter" in binding_source
     preparation_source = CATALOG_RECEIPT_PREPARATION_PATH.read_text(encoding="utf-8")
+    assert "return self._bind_catalog_adapter(" in preparation_source
     assert "self.require_catalog_input(loader, cwd)" in preparation_source
     assert "loader.prepare_catalog_input_receipt(cwd)" in preparation_source
     assert "catalog_generation=catalog_generation" in preparation_source
