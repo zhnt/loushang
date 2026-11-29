@@ -38,7 +38,10 @@ from loushang.harnesswork.goal.contracts import (
 )
 from loushang.harnesswork.goal.controller import GoalController
 from loushang.harnesswork.goal.records import canonical, goal_work_report_fields, plain
-from loushang.harnesswork.goal.tasks import is_host_verification_replay
+from loushang.harnesswork.goal.tasks import (
+    host_verification_request,
+    is_host_verification_replay,
+)
 from loushang.harnesswork.integrations.session import (
     SessionWorkProfile,
     SessionWorkRuntime,
@@ -645,6 +648,49 @@ class _SessionGoalLifetime:
         if facts.busy or facts.unresolved or self._session.pending_message_count:
             raise GoalError("host verification execution unresolved")
         return GoalBasis(core.header, state, core.history.sequence), facts
+
+    def _new_ordinary_command(self, command_id: object) -> bool:
+        """Keep typed verification and review replays on their original entry points."""
+        history = self.controller.history
+        if any(b.command_id == command_id and "host_verification" in b.source for b in history.batches):
+            raise GoalError("command belongs to host verification")
+        if any(b.command_id == command_id and b.source.get("phase") == "review" for b in history.batches):
+            raise GoalError("command belongs to review")
+        return command_id not in history.commands
+
+    async def _advance_host_verification(
+        self, goal_id: str, *, command_id: str, revision: int, epoch: int,
+        expected_inventory: object,
+        stage: Callable[[GoalBasis, GoalFacts, dict[str, object]], None],
+    ) -> object:
+        request = host_verification_request(goal_id, command_id, revision, epoch, expected_inventory)
+        admitted = self._admit_host_verification(goal_id, command_id, revision, epoch, request)
+        if admitted is not None:
+            basis, facts = admitted
+            stage(basis, facts, request)
+        return await _SessionGoalLifetime.advance(
+            self, goal_id, command_id=command_id, revision=revision, epoch=epoch,
+        )
+
+    async def _advance_trusted_review(
+        self, goal_id: str, *, command_id: str, decision: object,
+        record: TrustedReviewRecord, value: Mapping[str, object],
+        read_basis: Callable[[str], tuple[Mapping[str, object], bool]],
+        stage: Callable[[GoalBasis, Mapping[str, object]], None],
+    ) -> object:
+        core = self.controller
+        identity = cast(Mapping[str, object], value["identity"])
+        if not record.is_replay(core.history, goal_id, value):
+            current, passed = read_basis(goal_id)
+            if identity != current or (decision == "approved" and not passed):
+                raise GoalError("review basis changed or verification not passed")
+            record.require_unreviewed(core.history, goal_id, current)
+            stage(core._basis(goal_id), value)
+            identity = current
+        return await _SessionGoalLifetime.advance(
+            self, goal_id, command_id=command_id,
+            revision=cast(int, identity["revision"]), epoch=cast(int, identity["epoch"]),
+        )
 
     @staticmethod
     def _read_review_basis(

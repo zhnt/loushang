@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
 from functools import partial
@@ -28,7 +28,9 @@ from loushang.harnesswork.goal.tasks import (
     host_verification_has_capacity,
 )
 from loushang.harnesswork.goal.tasks import host_verification_intent as _host_intent
-from loushang.harnesswork.goal.tasks import host_verification_request as _host_request
+from loushang.harnesswork.goal.tasks import (
+    host_verification_request as _host_request,  # noqa: F401
+)
 from loushang.harnesswork.integrations.agent_session import (
     first_agent_invocation_failure,
 )
@@ -980,18 +982,7 @@ class _RepositoryGoal(CodingGoal):
 
     async def advance(self, goal_id, **kwargs):
         with self._hold_repository_command():
-            command_id = kwargs.get("command_id")
-            if any(
-                b.command_id == command_id and "host_verification" in b.source
-                for b in self.controller.history.batches
-            ):
-                raise GoalError("command belongs to host verification")
-            if any(
-                b.command_id == command_id and b.source.get("phase") == "review"
-                for b in self.controller.history.batches
-            ):
-                raise GoalError("command belongs to review")
-            if command_id not in self.controller.history.commands:
+            if self._new_ordinary_command(kwargs.get("command_id")):
                 view = await self.query(goal_id)
                 if view.reason == "review_required":
                     raise GoalError("review_required: supply a trusted review")
@@ -1008,24 +999,26 @@ class _RepositoryGoal(CodingGoal):
     ):
         """Trusted host selection of original full verification; never plans."""
         with self._hold_repository_command("pending_verification"):
-            value = _host_request(
-                goal_id, command_id, revision, epoch, expected_inventory
+            return await self._advance_host_verification(
+                goal_id, command_id=command_id, revision=revision, epoch=epoch,
+                expected_inventory=expected_inventory, stage=self._stage_verification,
             )
-            admitted = self._admit_host_verification(goal_id, command_id, revision, epoch, value)
-            if admitted is not None:
-                basis, facts = admitted
-                if self._policy._current_inputs(basis)[0] != value["expected_inventory"]:
-                    raise GoalError("host verification inventory changed")
-                if not self._policy._host_capacity(basis):
-                    raise GoalError("host verification requires two Work slots")
-                if not self._policy._closeout_admits(basis, "verification"):
-                    raise GoalError("repository closeout verification budget exhausted")
-                if self._policy.assess_now(basis, facts).reason == "review_required":
-                    raise GoalError("review_required: supply a trusted review")
-                self._policy.pending_verification = value
-            return await super().advance(
-                goal_id, command_id=command_id, revision=revision, epoch=epoch
-            )
+
+    def _stage_verification(self, basis: GoalBasis, facts: GoalFacts, value: dict[str, object]) -> None:
+        if self._policy._current_inputs(basis)[0] != value["expected_inventory"]:
+            raise GoalError("host verification inventory changed")
+        if not self._policy._host_capacity(basis):
+            raise GoalError("host verification requires two Work slots")
+        if not self._policy._closeout_admits(basis, "verification"):
+            raise GoalError("repository closeout verification budget exhausted")
+        if self._policy.assess_now(basis, facts).reason == "review_required":
+            raise GoalError("review_required: supply a trusted review")
+        self._policy.pending_verification = value
+
+    def _stage_review(self, basis: GoalBasis, value: Mapping[str, object]) -> None:
+        if not self._policy._closeout_admits(basis, "review"):
+            raise GoalError("repository closeout review budget exhausted")
+        self._policy.pending_review = value
 
     async def submit_review(
         self,
@@ -1052,27 +1045,10 @@ class _RepositoryGoal(CodingGoal):
                 coverage=coverage,
                 findings=findings,
             )
-            core = self.controller
-            if REPOSITORY_REVIEW.is_replay(core.history, goal_id, value):
-                return await super().advance(
-                    goal_id,
-                    command_id=command_id,
-                    revision=value["identity"]["revision"],
-                    epoch=value["identity"]["epoch"],
-                )
-            identity, passed = self.review_basis(goal_id)
-            if value["identity"] != identity or (decision == "approved" and not passed):
-                raise GoalError("review basis changed or verification not passed")
-            REPOSITORY_REVIEW.require_unreviewed(core.history, goal_id, identity)
-            basis = GoalBasis(core.header, core.query(goal_id), core.history.sequence)
-            if not self._policy._closeout_admits(basis, "review"):
-                raise GoalError("repository closeout review budget exhausted")
-            self._policy.pending_review = value
-            return await super().advance(
-                goal_id,
-                command_id=command_id,
-                revision=identity["revision"],
-                epoch=identity["epoch"],
+            return await self._advance_trusted_review(
+                goal_id, command_id=command_id, decision=decision,
+                record=REPOSITORY_REVIEW, value=value, read_basis=self.review_basis,
+                stage=self._stage_review,
             )
 
 
