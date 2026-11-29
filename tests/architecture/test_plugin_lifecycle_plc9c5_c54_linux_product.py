@@ -206,7 +206,6 @@ PRODUCT_WORKER_BOUNDED_IMPORTS = {
         'loushang.harness.worker.contracts',
         'loushang.harness.worker.journal',
         'loushang.harness.worker.payload._selected_payload',
-        'loushang.harness.worker.payload._windows_stage_io',
         'loushang.harness.worker._windows_provisioning_journal',
     },
     CODING_ROOT / "package/product_worker_windows_receipt_journal.py": {
@@ -573,6 +572,9 @@ def test_c54_has_one_product_root_and_one_way_dependencies() -> None:
         }
         if path in optional_retirement_proofs:
             actual.discard(history_proofs)
+        if path == CODING_ROOT / "package/product_worker_windows_payload.py":
+            # The stage format lives behind the shared attempt owner now.
+            actual.discard("loushang.harness.worker.payload._windows_stage_io")
         if path == CODING_ROOT / "package/product_worker_opt_in_owner.py":
             actual.discard("loushang.harness.worker.history._opt_in")
         record_helpers = {}

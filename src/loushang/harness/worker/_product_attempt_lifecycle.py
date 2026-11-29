@@ -71,6 +71,30 @@ _CandidateKeyT = TypeVar("_CandidateKeyT")
 _ActivationBindingT = TypeVar("_ActivationBindingT")
 
 
+def _project_worker_attempt_status(
+    status_type: Callable[..., _StatusT],
+    *,
+    code: str,
+    readiness: _WorkerReadiness,
+    policy: ProductWorkerActivationPolicyV1,
+    receipt: ProductWorkerActivationReceiptV1,
+    request: ManagedWorkerLaunchRequestV1,
+    requested_owner: Literal["current", "hosting"],
+    effective_owner: Literal["current", "hosting"] = "hosting",
+) -> _StatusT:
+    """Report a selected attempt from its existing policy and launch identity."""
+    return status_type(
+        code=code,
+        readiness=readiness,
+        required=policy.effective_required,
+        requested_owner=requested_owner,
+        effective_owner=effective_owner,
+        receipt_fingerprint=receipt.fingerprint,
+        attempt_id=request.identity.attempt_id,
+        owner_generation=request.identity.owner_generation,
+    )
+
+
 class _BoundProductWorkerAttempt(Generic[_StatusT]):
     """Adopt the returned close capability before inspecting attempt state."""
 
@@ -585,6 +609,8 @@ class _ActivationAdmissionLease(Protocol):
 
 
 class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
+    _status_type: type[_StatusT]
+
     def __init__(
         self,
         *,
@@ -624,6 +650,10 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
         self._adapter: CapabilityQueryWorkerAdapter | None = None
         self._operation_lock = asyncio.Lock()
         self._closed = False
+
+    @property
+    def status(self) -> _StatusT:
+        return self._status
 
     async def start(self, *, correlation_id: str) -> _StatusT:
         """Start, handshake, admit, and publish exactly one Hosting attempt."""
@@ -1027,4 +1057,14 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
         readiness: _WorkerReadiness,
         effective_owner: Literal["current", "hosting"] = "hosting",
     ) -> _StatusT:
-        raise NotImplementedError
+        policy = cast(ProductWorkerActivationPolicyV1, self._policy)
+        return _project_worker_attempt_status(
+            self._status_type,
+            code=code,
+            readiness=readiness,
+            policy=policy,
+            receipt=cast(ProductWorkerActivationReceiptV1, self._receipt),
+            request=cast(ManagedWorkerLaunchRequestV1, self._request),
+            requested_owner=policy.requested_owner,
+            effective_owner=effective_owner,
+        )

@@ -3356,6 +3356,14 @@ Harness Session 的插件生命周期组件根据现有管理快照选择首个�
 
 Linux 上 Session 资源刷新、Catalog 刷新和插件钉住版本相关回归 49 项通过。与父提交逐项对照 9 条刷新轨迹，覆盖无变化、无租约、基础插件变化、Capability 优先、读取失败与诊断失败。Ruff 和定向 mypy 通过。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### Hosted Worker canary 复用同一个尝试生命周期
+
+Coding canary 直接继承现有 Harness Worker 的构造和启动、回滚、恢复、关闭操作，删除了完全转发的子类方法。初次选择及后续状态更新共用回执指纹与尝试身份投影。Coding 保留名义状态类型、产品错误和入口规则。调用参数及结果保留，内部类继承的方法类型注解来自 Harness。
+
+相对 `0e33311b9`，Coding 与 Hosted 各减 81 行，Coding 剩 60,557 行，Hosted 为 7,631 行，Package 为 16,438 行。Harness 增 40 行至 416,365 行，Hosting 为 14,577 行，其他生产 Python 为 165,194 行，系统净减 41 行至 656,693 行。既有架构测试净增 2 行，改为允许 Windows 载荷绑定省略早已由共享 owner 接管的旧导入。
+
+Linux 上 Worker canary、AppHost 和职责边界回归通过 80 项。原生 Windows AMD64 跳过 28 项。父提交对照核实六个调用的参数形状及异步性质、默认状态投影、旧导入路径和六种 pickle 协议。Ruff、定向 mypy 和文档检查通过。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

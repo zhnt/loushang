@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, NoReturn, Protocol, cast
+from typing import TYPE_CHECKING, Literal, NoReturn, Protocol
 
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.package.product_worker_policy import (
@@ -25,11 +25,6 @@ from loushang.harness.worker import (
     CapabilityWorkerBindingV1,
     ManagedWorkerLaunchRequestV1,
     ManagedWorkerSessionLaunchPort,
-    ProductWorkerActivationAuthorityPort,
-    ProductWorkerActivationPolicyV1,
-    ProductWorkerActivationReceiptV1,
-    ProductWorkerNativeProfilePort,
-    WorkerSessionOwnerRouter,
     WorkerSupervisor,
 )
 from loushang.harness.worker._native_profile_bridge import (
@@ -39,13 +34,16 @@ from loushang.harness.worker._product_attempt_lifecycle import (
     _bind_selected_worker_components,
     _classify_worker_attempt_route,
     _ProductWorkerAttemptLifecycle,
+    _project_worker_attempt_status,
     _WorkerCleanupPort,
     _WorkerDomainPort,
     _WorkerReadiness,
     _WorkerRecoveryPort,
 )
 from loushang.harness.worker.product_activation import (
-    ProductWorkerActivationCoordinator,
+    ProductWorkerActivationAuthorityPort,
+    ProductWorkerActivationPolicyV1,
+    ProductWorkerActivationReceiptV1,
 )
 
 if TYPE_CHECKING:
@@ -160,48 +158,7 @@ class CodingProductWorkerCanary(
 ):
     """One selected attempt shared by every canary-capable Coding entrypoint."""
 
-    def __init__(
-        self,
-        *,
-        policy: ProductWorkerActivationPolicyV1 | None,
-        receipt: ProductWorkerActivationReceiptV1 | None,
-        coordinator: ProductWorkerActivationCoordinator | None,
-        supervisor: WorkerSupervisor | None,
-        request: ManagedWorkerLaunchRequestV1 | None,
-        session_port: WorkerSessionOwnerRouter | None,
-        native_profile: ProductWorkerNativeProfilePort | None,
-        capability_binding: CapabilityWorkerBindingV1 | None,
-        capability_authority_reader: Callable[[], CapabilityWorkerAuthorityV1] | None,
-        domain: CodingProductWorkerCanaryDomainPort | None,
-        cleanup: CodingProductWorkerCleanupPort | None,
-        recovery: CodingProductWorkerRecoveryPort | None,
-        host_identity: str | None,
-        boot_identity: str | None,
-        status: CodingProductWorkerCanaryStatusV1,
-        start_gate: CodingProductWorkerStartGate | None = None,
-    ) -> None:
-        super().__init__(
-            policy=policy,
-            receipt=receipt,
-            coordinator=coordinator,
-            supervisor=supervisor,
-            request=request,
-            session_port=session_port,
-            native_profile=native_profile,
-            capability_binding=capability_binding,
-            capability_authority_reader=capability_authority_reader,
-            domain=domain,
-            cleanup=cleanup,
-            recovery=recovery,
-            host_identity=host_identity,
-            boot_identity=boot_identity,
-            status=status,
-            start_gate=start_gate,
-        )
-
-    @property
-    def status(self) -> CodingProductWorkerCanaryStatusV1:
-        return self._status
+    _status_type = CodingProductWorkerCanaryStatusV1
 
     @property
     def rollback_steps(self) -> tuple[str, ...]:
@@ -221,43 +178,6 @@ class CodingProductWorkerCanary(
                 code="coding_worker_entrypoint_unsupported",
             )
         return self._receipt
-
-    async def start(self, *, correlation_id: str) -> CodingProductWorkerCanaryStatusV1:
-        """Start, handshake, admit, and publish exactly one Hosting attempt."""
-        return await super().start(correlation_id=correlation_id)
-
-    async def rollback(self) -> CodingProductWorkerCanaryStatusV1:
-        """Run the fixed latch-first rollback sequence without same-attempt fallback."""
-        return await super().rollback()
-
-    async def recover(self) -> tuple[str, ...]:
-        """Require the complete ordered durable recovery matrix."""
-        return await super().recover()
-
-    async def close(self) -> None:
-        """Settle this exact Product attempt without changing Product policy."""
-        return await super().close()
-
-    def _attempt_status(
-        self,
-        *,
-        code: str,
-        readiness: CodingWorkerCanaryReadiness,
-        effective_owner: Literal["current", "hosting"] = "hosting",
-    ) -> CodingProductWorkerCanaryStatusV1:
-        policy = cast(ProductWorkerActivationPolicyV1, self._policy)
-        receipt = cast(ProductWorkerActivationReceiptV1, self._receipt)
-        request = cast(ManagedWorkerLaunchRequestV1, self._request)
-        return CodingProductWorkerCanaryStatusV1(
-            code=code,
-            readiness=readiness,
-            required=policy.effective_required,
-            requested_owner=policy.requested_owner,
-            effective_owner=effective_owner,
-            receipt_fingerprint=receipt.fingerprint,
-            attempt_id=request.identity.attempt_id,
-            owner_generation=request.identity.owner_generation,
-        )
 
     @staticmethod
     def _lifecycle_code(reason: str) -> str:
@@ -393,15 +313,14 @@ def bind_coding_product_worker_canary(
         recovery=recovery,
         host_identity=host_identity,
         boot_identity=boot_identity,
-        status=CodingProductWorkerCanaryStatusV1(
+        status=_project_worker_attempt_status(
+            CodingProductWorkerCanaryStatusV1,
             code="coding_worker_selected",
             readiness="selected",
-            required=policy.effective_required,
+            policy=policy,
+            receipt=receipt,
+            request=worker_request,
             requested_owner="hosting",
-            effective_owner="hosting",
-            receipt_fingerprint=receipt.fingerprint,
-            attempt_id=worker_request.identity.attempt_id,
-            owner_generation=worker_request.identity.owner_generation,
         ),
         start_gate=start_gate,
     )
