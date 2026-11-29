@@ -3502,6 +3502,14 @@ Hosted 固定 Method、计算器 Goal 和仓库 Goal 直接构造所需的前台
 
 Linux 上 Session 回执与 Resume 发布通过 33 项，Hosted 启动和三种专用入口通过 9 项。G11 完整用例在原有的 `loushang.harness.events` 导入断言停止，受检的 Service Adapter 与父提交相同。独立执行了该用例的请求构造断言并通过。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
 
+### Package 私有数据删除事件编解码
+
+POSIX 删除日志和 Windows 删除事务继续共用名义事件类型。Harness Plugin Management 定义包括目标快照在内的日志字段，Coding 提供 Arch 目标快照的编解码与原错误标识。各平台沿用已有写入和回读事务。
+
+相对 `5ab463b11`，Coding 和 Package 各净减 7 行，分别为 60,348 和 16,344 行。Harness 增加 2 行至 416,477 行，Hosting 14,577 行，其他生产 Python 165,340 行，系统净减 5 行至 656,742 行。测试源码无变化。
+
+Linux 定向回归通过 23 项，覆盖 POSIX 日志回读、损坏识别、故障恢复、CLI 重放及 Windows 删除事件模拟。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

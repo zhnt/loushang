@@ -28,6 +28,7 @@ from loushang.harness.resources.packages._tree_observation import (
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
     RecordSchema,
+    ValueDecoder,
     decode_nullable,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.posix_materialization import (
@@ -316,7 +317,9 @@ class PluginPrivateDataDeletionEventV1(PrivateDataRecordWire, Generic[_TargetT_c
         )
 
     @classmethod
-    def _bind_target_schema(cls, target: RecordField) -> RecordSchema:
+    def _bind_target_schema(
+        cls, *, decode_target: ValueDecoder, encode_target: ValueDecoder
+    ) -> None:
         cls.schema = RecordSchema.for_dataclass(
             cls,
             _as_is,
@@ -330,14 +333,13 @@ class PluginPrivateDataDeletionEventV1(PrivateDataRecordWire, Generic[_TargetT_c
                 decoder=PluginPrivateDataDeletionConfirmationV1.from_dict,
                 encoder=PluginPrivateDataDeletionConfirmationV1.to_dict,
             ),
-            target,
+            RecordField("target", decoder=decode_target, encoder=encode_target),
             RecordField(
                 "receipt",
                 decoder=partial(decode_nullable, decoder=PluginPrivateDataDeletionReceiptV1.from_dict),
                 encoder=lambda value: None if value is None else value.to_dict(),
             ),
         )
-        return cls.schema
 
     @classmethod
     def _record_schema(cls) -> RecordSchema:

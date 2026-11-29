@@ -25,9 +25,6 @@ from loushang.harness.plugin_management.private_data_deletion_journal import (
     PrivateDataDeletionJournal,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    RecordField,
-)
 
 from .private_data_deletion_preview import (
     _OWNER_ID,
@@ -62,6 +59,10 @@ def _receipt_id(
 
 
 
+CodingArchPrivateDataDeletionEventV1._bind_target_schema(
+    decode_target=CodingArchPrivateDataTargetSnapshotV1.from_dict,
+    encode_target=CodingArchPrivateDataTargetSnapshotV1.to_dict,
+)
 _CODEC = CodingArchPrivateDataDeletionEventV1._bind_journal_codec(
     message="Coding Arch private-data deletion event is invalid",
     code="coding_arch_private_data_deletion_record_invalid",
@@ -92,14 +93,6 @@ class CodingArchPrivateDataDeletionJournal(
             capture_target=partial(_capture_target_snapshot, root, private_base=private_base),
         )
 
-
-_SCHEMA_DELETION_EVENT_V1 = CodingArchPrivateDataDeletionEventV1._bind_target_schema(
-    RecordField(
-        "target",
-        decoder=CodingArchPrivateDataTargetSnapshotV1.from_dict,
-        encoder=CodingArchPrivateDataTargetSnapshotV1.to_dict,
-    ),
-)
 
 __all__ = [
     "CodingArchPrivateDataDeletionEventV1",
