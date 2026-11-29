@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from typing import Generic, Literal, Protocol, TypeVar
 
+from loushang.harness.diagnostics.types import DiagnosticDraft
 from loushang.harness.plugin_management import (
     PluginDesiredSelectionV1,
     PluginInstallationKeyV1,
@@ -27,6 +29,44 @@ LeaseT = TypeVar("LeaseT", bound=_SessionOwnerLease)
 
 class _CloseState(Protocol):
     _closed: bool
+
+
+class _ManagementChange(Protocol):
+    @property
+    def disposition(self) -> Literal["no_change", "restart_required"]: ...
+
+    def diagnostic_details(self) -> dict[str, object]: ...
+
+
+def plugin_management_restart_diagnostic(
+    *,
+    capability_changes: Mapping[str, _ManagementChange],
+    read_base_change: Callable[[], _ManagementChange | None] | None,
+    base_plugin_id: str,
+    capability_code: str,
+    base_code: str,
+) -> DiagnosticDraft | None:
+    """Report the first changed pinned generation before resources are refreshed."""
+    for plugin_id, change in capability_changes.items():
+        if change.disposition == "restart_required":
+            code = capability_code
+            details = {"pluginId": plugin_id, **change.diagnostic_details()}
+            break
+    else:
+        base_change = read_base_change() if read_base_change is not None else None
+        if base_change is None or base_change.disposition != "restart_required":
+            return None
+        plugin_id = base_plugin_id
+        code = base_code
+        details = base_change.diagnostic_details()
+    return DiagnosticDraft(
+        code=code,
+        message=(
+            f"{plugin_id} management state changed; the active "
+            "Session retains its pinned generation and must restart."
+        ),
+        details=details,
+    )
 
 
 class _PluginSessionLease(Generic[RootsT, EventT, FamilyT, LeaseT]):

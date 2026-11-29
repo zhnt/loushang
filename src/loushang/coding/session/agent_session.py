@@ -166,6 +166,9 @@ from loushang.harness.session.plugin_lifecycle._publication import (
     _OwnerPublicationHooks,
     _single_owner_publication,
 )
+from loushang.harness.session.plugin_lifecycle._session_lease import (
+    plugin_management_restart_diagnostic,
+)
 from loushang.harness.session.product_composition_assembly import (
     admit_prepared_product_session,
 )
@@ -854,53 +857,34 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
 
     def _prepare_resource_refresh(self) -> None:
         capability_plugins = self._coding_capability_plugin_assembly
-        if capability_plugins is not None:
-            for (
-                plugin_id,
-                capability_change,
-            ) in capability_plugins.evaluate_management_changes().items():
-                if capability_change.disposition != "restart_required":
-                    continue
-                self._record_management_restart(
-                    plugin_id,
-                    "coding_capability_management_restart_required",
-                    {"pluginId": plugin_id, **capability_change.diagnostic_details()},
-                )
+        base_plugin = self._coding_base_plugin_assembly
+        capability_code = "coding_capability_management_restart_required"
+        restart = plugin_management_restart_diagnostic(
+            capability_changes=(
+                capability_plugins.evaluate_management_changes()
+                if capability_plugins is not None
+                else {}
+            ),
+            read_base_change=(
+                base_plugin.evaluate_management_change if base_plugin is not None else None
+            ),
+            base_plugin_id="coding.base",
+            capability_code=capability_code,
+            base_code="coding_base_management_restart_required",
+        )
+        if restart is not None:
+            self._record_runtime_diagnostic(restart, source="session", level="error")
+            if restart.code == capability_code:
                 raise CodingCapabilityPluginCompositionError(
                     "Active Coding Session requires restart after Capability "
                     "Plugin management change",
-                    code="coding_capability_management_restart_required",
+                    code=restart.code,
                 )
-        base_plugin = self._coding_base_plugin_assembly
-        if base_plugin is not None:
-            change = base_plugin.evaluate_management_change()
-            if change is not None and change.disposition == "restart_required":
-                self._record_management_restart(
-                    "coding.base",
-                    "coding_base_management_restart_required",
-                    change.diagnostic_details(),
-                )
-                raise CodingBasePluginAssemblyError(
-                    "Active Coding Session requires restart after coding.base change",
-                    code="coding_base_management_restart_required",
-                )
+            raise CodingBasePluginAssemblyError(
+                "Active Coding Session requires restart after coding.base change",
+                code=restart.code,
+            )
         super()._prepare_resource_refresh()
-
-    def _record_management_restart(
-        self, plugin_id: str, code: str, details: dict[str, object]
-    ) -> None:
-        self._record_runtime_diagnostic(
-            DiagnosticDraft(
-                code=code,
-                message=(
-                    f"{plugin_id} management state changed; the active "
-                    "Session retains its pinned generation and must restart."
-                ),
-                details=details,
-            ),
-            source="session",
-            level="error",
-        )
 
     def _require_current_runtime_selection(self) -> None:
         failure = self._current_selection_failure

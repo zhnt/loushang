@@ -3348,6 +3348,14 @@ Harness Package Product 在现有应用打开和工作区选择构造中复用�
 
 Extension 与 Coding Profile 回归 99 项通过。既有架构检查 6 项通过，包含此前独立运行失败的 Harness Product Runtime 检查。四种新进程导入顺序保持公开 Runner 类身份、继承与 Loader 绑定。父提交对照覆盖 Profile 签名、字段、类型、repr 和冻结赋值，六种 pickle 协议保持原名义类型。Ruff、定向 mypy 和文档检查通过。
 
+### Session 刷新前的插件管理版本核对
+
+Harness Session 的插件生命周期组件根据现有管理快照选择首个需要重启的插件，并构造钉住版本变化的诊断。按原顺序完整读取 Capability 的管理变化，再决定是否读取基础插件。Coding 保留诊断代码、异常类型和文案，只有管理状态允许时才继续刷新资源。
+
+相对 `69894ade8`，Coding 与 Session 各减 16 行，Coding 剩 60,638 行，Package 为 16,438 行。Harness 增 40 行至 416,325，Hosting 为 14,577 行，其他生产 Python 为 165,194 行，系统增 24 行至 656,734。新增行数来自现有生命周期 owner 接收两组管理快照、投影重启诊断及保留产品错误所需的接线。测试源码无变化。
+
+Linux 上 Session 资源刷新、Catalog 刷新和插件钉住版本相关回归 49 项通过。与父提交逐项对照 9 条刷新轨迹，覆盖无变化、无租约、基础插件变化、Capability 优先、读取失败与诊断失败。Ruff 和定向 mypy 通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
