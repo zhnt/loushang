@@ -7,7 +7,8 @@ import json
 import os
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from functools import partial
 from typing import TYPE_CHECKING, TextIO
 
 if TYPE_CHECKING:
@@ -74,38 +75,19 @@ class CodingHostedTuiCommandV1:
         require_foreground_startup_remaining(started_at, now=time.monotonic())
         from loushang.apphost.integrations._foreground_client_control import (
             _ForegroundClientControl,
-            _LaunchPreparation,
         )
-        from loushang.apphost.launcher import HostedForegroundClientV1
-        from loushang.appserver.protocol import MuxSelectorV1
-        from loushang.appserver.protocol.connection_profile import (
-            AppConnectionProfileV1,
-        )
-        from loushang.hosting.runtime import create_process_host
 
-        selector = MuxSelectorV1(name=mux_name)
-        request = _launch_request(launch)
-        preparation = _LaunchPreparation(request)
-        remaining = require_foreground_startup_remaining(started_at, now=time.monotonic())
-        owner = HostedForegroundClientV1(
-            request,
-            host=create_process_host(max_processes=1),
-            preparation=preparation,
-            startup_timeout=remaining,
-            profile=AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION,
-        )
-        # Preserve this original late import, including constructor failure.
-        from loushang.harnesstui.mux.shell import HostedMuxShellV1  # noqa: F401
+        def bind_shell(owner: HostedForegroundClientV1) -> Callable[
+            [type[MuxSelectorV1]], _ShellFactory[HostedMuxShellV1]
+        ]:
+            # Keep terminal presentation admission after construction of the process owner.
+            from loushang.harnesstui.mux.shell import HostedMuxShellV1  # noqa: F401
 
-        def bind_shell(
-            selector_type: type[MuxSelectorV1],
-        ) -> _ShellFactory[HostedMuxShellV1]:
-            return _bind_shell_factory(launch, owner, selector_type)
+            return partial(_bind_shell_factory, launch, owner)
 
-        self._control: _ForegroundClientControl[HostedMuxShellV1] = (
-            _ForegroundClientControl(
-                owner, selector, started_at, bind_shell, _bind_terminal_runner
-            )
+        self._control = _ForegroundClientControl.for_launch(
+            partial(_launch_request, launch), mux_name=mux_name, started_at=started_at,
+            bind_shell=bind_shell, bind_terminal=_bind_terminal_runner,
         )
 
     @property

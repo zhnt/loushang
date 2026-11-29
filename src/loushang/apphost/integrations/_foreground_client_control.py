@@ -36,6 +36,7 @@ from loushang.appserver.protocol import (
 if TYPE_CHECKING:
     from loushang.apphost.launcher import HostedForegroundClientV1
     from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
+    from loushang.hosting.contracts import ProcessLaunchRequest
 
 from ._foreground_launch import require_foreground_startup_remaining
 
@@ -262,6 +263,36 @@ def _observe(task: asyncio.Task[object]) -> None:
 
 
 class _ForegroundClientControl(Generic[ShellT]):
+    @classmethod
+    def for_launch(
+        cls,
+        build_request: Callable[[], ProcessLaunchRequest],
+        *,
+        mux_name: str,
+        started_at: float,
+        bind_shell: Callable[
+            [HostedForegroundClientV1], Callable[[type[MuxSelectorV1]], _ShellFactory[ShellT]]
+        ],
+        bind_terminal: Callable[[], _TerminalRunner[ShellT]],
+    ) -> _ForegroundClientControl[ShellT]:
+        """Bind one bounded process owner to its authoritative mux selector."""
+        from loushang.apphost.launcher import HostedForegroundClientV1
+        from loushang.appserver.protocol import MuxSelectorV1
+        from loushang.appserver.protocol.connection_profile import (
+            AppConnectionProfileV1,
+        )
+        from loushang.hosting.runtime import create_process_host
+
+        selector = MuxSelectorV1(name=mux_name)
+        request = build_request()
+        preparation = _LaunchPreparation(request)
+        remaining = require_foreground_startup_remaining(started_at, now=time.monotonic())
+        owner = HostedForegroundClientV1(
+            request, host=create_process_host(max_processes=1), preparation=preparation,
+            startup_timeout=remaining, profile=AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION,
+        )
+        return cls(owner, selector, started_at, bind_shell(owner), bind_terminal)
+
     def __init__(
         self,
         owner: HostedForegroundClientV1,
