@@ -3800,6 +3800,14 @@ Linux 上 Hosted 仓库 Goal 和独立仓库 Goal 共 105 项通过，覆盖实�
 
 Linux 上 16 项既有协作 CLI 回归通过，覆盖真实并行审阅、角色模型、无凭据脚本模型和清理。最终绑定方式复验其中 4 项脚本及清理用例，均通过。Ruff、定向 mypy 和文档检查通过。原生 Windows 和 macOS 未执行。
 
+### POSIX 私有数据确认删除的事务保管
+
+既有 Harness Plugin Management 删除 Journal 从 CLI 调用的实际 Coding owner 接管已确认命令的校验和离线围栏寿命。先校验命令，再定位 Installation 并取得原 Product 围栏，持有围栏复核确认和 Desired 移除状态，直至已有回执重放或新回执发布。Coding 保留产品准入、目标捕获政策、墓碑与回执域及名义类型。只读 SDK 和 Windows 原生事务沿用各自原路径。
+
+相对 `4b2319949`，Coding 和 Package 各净减 12 行，分别为 59,801 和 16,297 行。Harness 增加 7 行至 416,776，Hosting 为 14,609 行，其他生产 Python 为 165,552 行。系统生产 Python 净减 5 行至 656,738 行。测试源码行数持平。距 Coding 的 20,000 行上限还差 39,801 行。
+
+Linux 既有定向回归通过 40 项，覆盖确认删除、原生 POSIX 阶段中断与重试、回执重放、只读 SDK 和 Windows CLI 合同。另有 5 组定向探针通过，覆盖取锁前拒绝、共享确认与 Desired 校验顺序，以及成功和回执失败后的围栏释放。Ruff、定向 mypy、包依赖事实和文档检查通过。原生 Windows 和 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

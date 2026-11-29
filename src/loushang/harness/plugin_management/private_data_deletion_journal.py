@@ -1,13 +1,13 @@
 """Exact deletion action history over the original Journal and pathname admission.
 
-The caller retains Product quiescence. This owner keeps the original POSIX
-phase/replay contract and invokes a borrowed native deletion operation only
-after the caller has admitted and fenced the exact plan.
+Confirmed POSIX execution borrows the Product fence through receipt publication.
+The lower-level history operations use the caller's existing authority.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from functools import partial
 from pathlib import Path
 from typing import Generic, TypeVar
@@ -36,6 +36,7 @@ from .private_data_deletion import (
     _same_deletion_operation,
     _validate_deletion_sequence,
     remove_started_private_tree,
+    require_confirmed_deletion_command,
 )
 from .records import PluginInstallationKeyV1
 
@@ -161,7 +162,8 @@ class PrivateDataDeletionJournal(
         plan: PluginPrivateDataDeletionPlanV1,
         confirmation: PluginPrivateDataDeletionConfirmationV1,
         *,
-        root: Path,
+        hold_target: Callable[[PluginInstallationKeyV1], AbstractContextManager[Path]],
+        owner_id: str,
         io: PrivatePosixTreeIO,
         capture: Callable[[Path], _TargetT],
         confirmations: PluginPrivateDataConfirmationAuthorityPort,
@@ -169,28 +171,33 @@ class PrivateDataDeletionJournal(
         tombstone_name: Callable[[_EventT], str],
         receipt_id: Callable[[], str],
     ) -> PluginPrivateDataDeletionReceiptV1:
-        """Recheck authority and complete native deletion inside Product quiescence."""
-        if not confirmations.is_confirmed(plan, confirmation):
-            raise ValueError(f"{io.label} private-data confirmation is missing")
-        installation = desired_snapshot().installation(plan.installation_key)
-        if installation.selection.desired_state != "absent":
-            raise ValueError(f"{io.label} Installation must be removed first")
-
-        def remove_started(
-            started: _EventT,
-        ) -> tuple[PrivateDataDeletionDisposition, _EventT]:
-            return remove_started_private_tree(
-                root, started, io=io, capture=capture,
-                make_tombstone_name=partial(tombstone_name, started),
-                record_renamed=self.record_renamed,
-            )
-
-        return self.execute_deletion(
-            plan, confirmation, capture_target=partial(capture, root),
-            remove_started=remove_started, receipt_id=receipt_id,
-            stale_message=f"{io.label} private-data deletion plan is stale",
-            unfinished_message="Another private-data deletion is unfinished",
+        """Admit the command and keep Product quiescence through its receipt."""
+        require_confirmed_deletion_command(
+            plan, confirmation, owner_id=owner_id,
+            invalid=f"{io.label} private-data deletion command is invalid",
         )
+        with hold_target(plan.installation_key) as root:
+            if not confirmations.is_confirmed(plan, confirmation):
+                raise ValueError(f"{io.label} private-data confirmation is missing")
+            installation = desired_snapshot().installation(plan.installation_key)
+            if installation.selection.desired_state != "absent":
+                raise ValueError(f"{io.label} Installation must be removed first")
+
+            def remove_started(
+                started: _EventT,
+            ) -> tuple[PrivateDataDeletionDisposition, _EventT]:
+                return remove_started_private_tree(
+                    root, started, io=io, capture=capture,
+                    make_tombstone_name=partial(tombstone_name, started),
+                    record_renamed=self.record_renamed,
+                )
+
+            return self.execute_deletion(
+                plan, confirmation, capture_target=partial(capture, root),
+                remove_started=remove_started, receipt_id=receipt_id,
+                stale_message=f"{io.label} private-data deletion plan is stale",
+                unfinished_message="Another private-data deletion is unfinished",
+            )
 
     def record_start(
         self,

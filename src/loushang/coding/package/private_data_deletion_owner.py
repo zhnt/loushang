@@ -24,7 +24,6 @@ from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,
     PluginPrivateDataDeletionReceiptV1,
-    require_confirmed_deletion_command,
 )
 from loushang.harness.plugin_management.private_data_deletion_journal import (
     PRIVATE_DATA_DELETION_JOURNAL_NAME,
@@ -85,24 +84,13 @@ class CodingArchPrivateDataDeletionOwner:
         plan: PluginPrivateDataDeletionPlanV1,
         confirmation: PluginPrivateDataDeletionConfirmationV1,
     ) -> PluginPrivateDataDeletionReceiptV1:
-        require_confirmed_deletion_command(
-            plan, confirmation, owner_id=_OWNER_ID,
-            invalid="Coding Arch private-data deletion command is invalid",
+        return self.journal.execute_confirmed_posix(
+            plan, confirmation, owner_id=_OWNER_ID, io=_private_io,
+            hold_target=partial(_ROOTS.hold_posix_target, self.layout, offline=self._offline),
+            capture=partial(_capture_target_snapshot, private_base=self.layout.private_data_base),
+            confirmations=self.confirmations, desired_snapshot=lambda: self.product.desired_state.snapshot(),
+            tombstone_name=_tombstone_name, receipt_id=partial(_receipt_id, plan, confirmation),
         )
-        with _ROOTS.hold_posix_target(self.layout, plan.installation_key, self._offline) as root:
-            return self.journal.execute_confirmed_posix(
-                plan,
-                confirmation,
-                root=root,
-                io=_private_io,
-                capture=partial(
-                    _capture_target_snapshot, private_base=self.layout.private_data_base
-                ),
-                confirmations=self.confirmations,
-                desired_snapshot=lambda: self.product.desired_state.snapshot(),
-                tombstone_name=_tombstone_name,
-                receipt_id=partial(_receipt_id, plan, confirmation),
-            )
 
     def _offline(self) -> AbstractContextManager[None]:
         return _hold_posix_arch_private_data(self.layout, self.product)
