@@ -1,10 +1,12 @@
 """Typed in-process Agent integration for Harness extension runtimes.
 
-The profile is optional: neutral ``harness.extensions`` modules do not import
-it.  It composes extension input, Agent hooks, and lifecycle callbacks through
-public Agent/AI values and injected ports; it is neither an event bus nor a
-session runtime.
+The optional profile composes extension input, Agent hooks, and lifecycle
+callbacks through public Agent/AI values and injected ports.
 """
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 
 from loushang.harness.extensions.agent.api import ExtensionAPI
 from loushang.harness.extensions.agent.hooks import (
@@ -36,7 +38,6 @@ from loushang.harness.extensions.agent.policy import (
     policy_from_manifest,
 )
 from loushang.harness.extensions.agent.replacement import ExtensionReplacementRuntime
-from loushang.harness.extensions.agent.runner import ExtensionRunner
 from loushang.harness.extensions.context import (
     ExtensionCommandContext,
     ExtensionContext,
@@ -91,6 +92,24 @@ from loushang.harness.extensions.types import (
     ToolResultDecision,
 )
 from loushang.harness.resources.source import SourceInfo
+
+if TYPE_CHECKING:
+    from loushang.harness.extensions.agent.runner import ExtensionRunner
+
+
+def __getattr__(name: str) -> type[ExtensionRunner]:
+    if name != "ExtensionRunner":
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    # The shared runner imports the hooks above before it defines its base class.
+    from loushang.harness.extensions.agent.runner import ExtensionRunner
+
+    globals()[name] = ExtensionRunner
+    return ExtensionRunner
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))
+
 
 __all__ = [
     "ApplicationInputDeliveryPort",

@@ -14,7 +14,6 @@ from loushang.harness.extensions.types import LoadedExtension
 from loushang.harness.runtime import (
     SIDE_QUESTION_PROVIDER_SLOT,
     ResolvedRuntimeProfile,
-    RuntimeCapabilityImplementation,
 )
 from loushang.harness.session.extension_profiles import (
     SessionExtensionProfileResolution,
@@ -33,9 +32,6 @@ _EXTENSION_SLOT_PERMISSIONS = {
 @dataclass(frozen=True)
 class CodingCapabilityProfileResolution(SessionExtensionProfileResolution):
     """Pure resolved profile plus the Product-approved executable factories."""
-
-    profile: ResolvedRuntimeProfile
-    implementations: tuple[RuntimeCapabilityImplementation, ...]
 
 
 def resolve_coding_capability_profile(
