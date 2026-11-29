@@ -3442,6 +3442,14 @@ AppHost 的现有组合生命周期持有一次临时 Resume。先校验绑定�
 
 Linux 上 canary、控制 Journal、组合与 CLI 回归通过 43 项。最终版本复跑其中的原生入口、后端失败和取消共 3 项通过。40 组父提交对照逐项核对正常执行、失败重试和取消的关闭顺序、对外错误及报告。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
 
+### 跨平台 Worker 历史引用的回执投影
+
+现有 Harness Worker History 为 Linux 保留审阅和 Windows 恢复库存共用五个引用字段及一次回执投影。Linux 继续要求 gate 与原策略一致。Windows 继续先核对启动意图、回执、原生状态与 Supervisor 证据。Coding 保留两个名义记录类及各自的平台字段。
+
+相对 `48da5c9a7`，Coding 和 Package 各减 6 行，分别为 60,419 和 16,351 行。Harness 增 30 行至 416,462 行，Hosting 14,577 行，其他生产 Python 165,234 行，系统净增 24 行至 656,692 行。增长用于共享字段定义、投影与类型兼容绑定。测试源码无变化。
+
+Linux 上 Worker 历史、恢复库存和兼容探针通过 142 项。父提交对照核对两类构造签名、字段注解、slots、模式匹配和六种 pickle 协议。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

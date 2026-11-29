@@ -17,11 +17,15 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 from loushang.harness.worker._windows_provisioning_journal import (
     WindowsWorkerProvisioningAttemptV1,
 )
 from loushang.harness.worker.activation_state_journal import _StateRecord
 from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._retention import _AttemptReferenceFields
 from loushang.harness.worker.history._windows_recovery import (
     WindowsRecoveryAdmission,
     WindowsRecoveryAttemptV1,
@@ -98,19 +102,14 @@ class CodingWindowsWorkerOfflineRecoverySnapshotV1(_WindowsOfflineRecoveryMethod
     native_provisioning_attempts: tuple[WindowsWorkerProvisioningAttemptV1, ...] = ()
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerAttemptReferenceV1:
+@compatibility_record
+class CodingWindowsWorkerAttemptReferenceV1(_AttemptReferenceFields):
     """One retained launch intent joined to its exact Windows Product receipt.
 
     This is read-only evidence. It does not certify native cleanup or permit
     receipt retirement, backup expiry, Package GC, or history pruning.
     """
 
-    attempt_id: str
-    plugin_id: str
-    receipt_fingerprint: str
-    selected_package_revision_digest: str
-    selected_locator_revision: str
     native_platform: Literal["windows"]
     launch_request_fingerprint: str
 

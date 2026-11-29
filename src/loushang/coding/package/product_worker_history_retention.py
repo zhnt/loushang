@@ -7,7 +7,6 @@ lacks an attempt-level closure decision.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Literal
 
 from loushang.harness.package_product._linux_worker_history import (
@@ -28,6 +27,7 @@ from loushang.harness.worker.history._retention import (
 )
 from loushang.harness.worker.history._retention import (
     RetentionReviewMethods,
+    _AttemptReferenceFields,
 )
 from loushang.harness.worker.journal import (
     WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
@@ -52,8 +52,8 @@ from .product_worker_start_gate_journal import (
 )
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWorkerAttemptReferenceV1:
+@compatibility_record
+class CodingWorkerAttemptReferenceV1(_AttemptReferenceFields):
     """One retained Linux gate intent joined to its exact Product receipt.
 
     The start-gate journal supplies a durable reference for the ordinary
@@ -61,11 +61,6 @@ class CodingWorkerAttemptReferenceV1:
     separate authority. This projection grants no closure or pruning power.
     """
 
-    attempt_id: str
-    plugin_id: str
-    receipt_fingerprint: str
-    selected_package_revision_digest: str
-    selected_locator_revision: str
     native_platform: Literal["linux"]
     gate_revision: int
     gate_phase: Literal["intent", "bound"]

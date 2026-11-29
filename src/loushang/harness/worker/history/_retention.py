@@ -16,6 +16,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
 from loushang.harness.worker.journal import WorkerAttemptRecordV1
 from loushang.harness.worker.payload._records import PayloadPlan
 from loushang.harness.worker.payload._repair import repair_record_digest
+from loushang.harness.worker.product_activation import ProductWorkerActivationPolicyV1
 
 from ._activation import _RetainedAttemptFields
 from ._no_effect import _NoEffectProofMethods, is_no_effect_closure
@@ -27,6 +28,18 @@ from ._start_gate import _StartGateRecordMethods
 GroupStatus = Literal[
     "unobserved", "absent", "present", "prior_boot_absent", "context_stale", "unknown"
 ]
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class _AttemptReferenceFields:
+    """Identity shared by retained Worker references on both platforms."""
+
+    __slots__ = ()
+    attempt_id: str
+    plugin_id: str
+    receipt_fingerprint: str
+    selected_package_revision_digest: str
+    selected_locator_revision: str
 
 
 class AttemptReference(Protocol):
@@ -69,6 +82,26 @@ class RegisteredRepairReference(Protocol):
 
 ReferenceT = TypeVar("ReferenceT", bound=AttemptReference)
 
+_RecordT = TypeVar("_RecordT")
+
+
+def _project_attempt_reference(
+    reference_type: Callable[..., _RecordT],
+    policy: ProductWorkerActivationPolicyV1,
+    *,
+    attempt_id: str,
+    receipt_fingerprint: str,
+    **platform_fields: str | int,
+) -> _RecordT:
+    return reference_type(
+        attempt_id=attempt_id,
+        plugin_id=policy.plugin_id,
+        receipt_fingerprint=receipt_fingerprint,
+        selected_package_revision_digest=policy.plugin_revision_digest,
+        selected_locator_revision=policy.selected_locator_revision,
+        **platform_fields,
+    )
+
 
 def attempt_reference(
     gate: _StartGateRecordMethods | None,
@@ -87,12 +120,10 @@ def attempt_reference(
         or policy.product_id != product_id
     ):
         return None
-    return reference_type(
+    return _project_attempt_reference(
+        reference_type, policy,
         attempt_id=gate.attempt_id,
-        plugin_id=policy.plugin_id,
         receipt_fingerprint=gate.receipt_fingerprint,
-        selected_package_revision_digest=policy.plugin_revision_digest,
-        selected_locator_revision=policy.selected_locator_revision,
         native_platform="linux",
         gate_revision=gate.journal_revision,
         gate_phase=gate.phase,

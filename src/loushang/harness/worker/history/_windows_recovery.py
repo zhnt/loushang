@@ -33,6 +33,7 @@ from ._activation import _RetainedAttemptFields
 from ._base_codec import _BaseWireMethods, _unchanged
 from ._opt_in import _OptInDecisionMethods
 from ._receipts import _ReceiptRecordMethods
+from ._retention import _project_attempt_reference
 
 _FINGERPRINT = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -664,12 +665,10 @@ def project_windows_worker_attempt_references(
             raise error_type(error_prefix + "binding_changed")
         policy = receipt.receipt.policy
         references.append(
-            reference_type(
+            _project_attempt_reference(
+                reference_type, policy,
                 attempt_id=attempt.attempt_id,
-                plugin_id=policy.plugin_id,
                 receipt_fingerprint=receipt_fingerprint,
-                selected_package_revision_digest=policy.plugin_revision_digest,
-                selected_locator_revision=policy.selected_locator_revision,
                 native_platform="windows",
                 launch_request_fingerprint=request_fingerprint,
             )
