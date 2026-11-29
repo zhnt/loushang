@@ -4156,6 +4156,16 @@ Coding 的跨平台回执、Windows 历史来源与恢复库存、POSIX 注册�
 
 继续查验 `Composition.bootstrap` 的 Session 构造到发布链。该入口同时消费普通、围栏和显式 Worker 准备结果，可对照 `SessionStartupCustody`、`AgentProductConstructionRuntime` 与实际 Hosted / SDK 调用，优先核实工作区资源交接、构造失败释放和发布后的资源接管是否还有重复实现。Coding 的 Composition Profile、Worker 显式选择、工具与语言服务配置仍属于产品。
 
+### SDK 与 Hosted 的 Session 构造交接复核
+
+以 `ab45a57ca` 为准。Coding `_create_agent_session` 跨度 946 行，其中嵌套的 `_create_session` 为 241 行，包含 74 行名义 Session 构造和 59 行延期 LSP 与 Worker 工具绑定。Hosted `create_session` 为 121 行，覆盖只读与可写候选分流、工作区工具、产品服务、已打开 Writer 和发布。上述跨度包含已迁移机制的调用点、产品配置及名义构造合同。
+
+SDK 和 Hosted 都由 Harness 的 Writer 准入与工厂保管进入普通构造。Hosted 使用产品内部构造入口，工厂只在该入口外被守护一次。AppHost 构造前的模型与工具策略读取另有独立失败区间。Harness `SessionStartupCustody` 释放仍未发布的 Catalog 插件，`AgentProductConstructionRuntime` 负责完成构造后才失败的 Session。AppHost 在发布前保留可等待关闭的 Session 和原 Writer，包括初始模型写入失败后的清理重试。分别拥有这些区间是原生资源保持、批准和 Transcript 交付的现有契约。产品构造剩余的主要内容是可用工具、LSP、显式 Worker、工作区与多代理配置。
+
+Linux 定向回归 20 项通过，覆盖未绑定工厂的释放、插件准备失败、Catalog 与 owner generation 回滚、Hosted 失败后清理重试，以及外部异常携带其他 Session 回收状态的情况。原生 Windows、macOS 与宿主运行时专项未执行。本轮生产和测试代码持平。Coding 为 58,823 行、Harness 417,468、Hosting 14,609、其他生产 Python 166,040，系统共 656,940 行。距 Coding 上限还有 38,823 行。
+
+后续优先核对较大的 CLI 命令分派和会话外演进流程，按真实命令入口比较 SDK 与 Hosted 的共同执行层。构造后缀继续按产品边界逐项查验，已存在的回收守护范围保留。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
