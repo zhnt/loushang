@@ -34,6 +34,7 @@ from loushang.coding.composition.capabilities import (
     coding_lsp_should_defer,
 )
 from loushang.coding.composition.capability_plugins import (
+    _PRODUCT_POLICY_REVISION,
     CodingCapabilityPluginCompositionError,
     CodingCapabilityPluginCompositionPreparation,
     CodingResumePluginParents,
@@ -781,9 +782,6 @@ def _create_agent_session(
     product_workspace_witness = bind_coding_product_workspace_witness(
         package_product_runtime_factory, session_id=session_id
     )
-    coding_base_plugin_assembly: CodingBasePluginAssembly | None = None
-    capability_management_state_cleanup: Callable[[], None] | None = None
-    deferred_lsp_management_state_cleanup: Callable[[], None] | None = None
     managed = None
     use_managed_base = "coding.base" in requested_plugin_ids
     include_base_tools = session_no_tools_mode is None and (
@@ -846,9 +844,8 @@ def _create_agent_session(
             needs_eager=eager_capability_plugins_enabled_for_session,
             needs_deferred=defer_lsp_for_session,
         )
-        coding_base_plugin_assembly = managed.primary
-        capability_management_state_cleanup = managed.eager_cleanup
-        deferred_lsp_management_state_cleanup = managed.deferred_cleanup
+    coding_base_plugin_assembly = managed.primary if managed is not None else None
+    deferred_lsp_management_state_cleanup = managed.deferred_cleanup if managed is not None else None
 
     def coding_plugin_clock() -> int:
         return time.time_ns() // 1_000_000
@@ -932,23 +929,14 @@ def _create_agent_session(
         state_root = prepare_capability_roots(
             fenced=False, arch_enabled=arch_enabled_for_session,
         )
-        policy_revision = (
-            plan_seed.plan.context.policy_revision if plan_seed is not None else None
-        )
+        revision = plan_seed.plan.context.policy_revision if plan_seed is not None else None
         plugin_ids = frozenset(
             plugin_id for plugin_id, requested in requested_capabilities if requested
         )
-        request = (
-            create_coding_capability_plugin_composition_request(
-                clock=coding_plugin_clock,
-                plugin_ids=plugin_ids,
-                product_policy_revision=policy_revision,
-            )
-            if policy_revision is not None
-            else create_coding_capability_plugin_composition_request(
-                clock=coding_plugin_clock,
-                plugin_ids=plugin_ids,
-            )
+        request = create_coding_capability_plugin_composition_request(
+            clock=coding_plugin_clock,
+            plugin_ids=plugin_ids,
+            product_policy_revision=_PRODUCT_POLICY_REVISION if revision is None else revision,
         )
         configurations = build_capability_configurations(plugin_ids, state_root)
         assert managed is not None
@@ -961,7 +949,7 @@ def _create_agent_session(
                 state_root=state_root,
                 clock=coding_plugin_clock,
                 legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
-                management_cleanup=capability_management_state_cleanup,
+                management_cleanup=managed.eager_cleanup,
                 base=coding_base_plugin_assembly,
                 plan_seed=plan_seed,
                 state_cleanup=initial_catalog.state_cleanup,
@@ -1363,7 +1351,7 @@ def _create_agent_session(
     )
     with initial_catalog.guard_startup(
         read_failure_custodian=coding_capability_plugin_failure_custodian,
-        management_cleanup=capability_management_state_cleanup,
+        management_cleanup=managed.eager_cleanup if managed is not None else None,
         private_label="Coding Arch private-state cleanup",
         before=(
             "Deferred Coding LSP management-state cleanup",

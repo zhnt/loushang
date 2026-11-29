@@ -218,16 +218,13 @@ class InitialCatalogHandoff(
     ) -> ProductCompositionCompilation | None:
         """Reuse Catalog compilation while keeping refresh free of new Capability owners."""
         base = self.base_assembly
-        if refresh:
-            base_seed = prepare_coding_base_resource_plan_seed(base) if base is not None else None
-            seed = (
-                self._legacy_plan_seed(receipt, evaluated_at, base_seed)
-                if base_seed is not None else None
-            )
-        else:
-            seed = self._legacy_plan_seed(
-                receipt, evaluated_at, base.plan_seed if base is not None else None
-            )
+        base_seed = None
+        if base is not None:
+            base_seed = prepare_coding_base_resource_plan_seed(base) if refresh else base.plan_seed
+        seed = (
+            self._legacy_plan_seed(receipt, evaluated_at, base_seed)
+            if base_seed is not None or not refresh else None
+        )
         composition, base_preparation = self.compile_legacy_catalog_selection(
             seed,
             evaluated_at=evaluated_at,
