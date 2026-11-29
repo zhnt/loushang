@@ -220,7 +220,6 @@ def observe(platform, case, monkeypatch):
         def read_retention(_product, _key, *, retained_receipts, **_):
             return retained_receipts(allowed_tombstone, pending)
 
-        monkeypatch.setattr(code, "read_windows_private_backup_retention", read_retention)
         snapshot = code.CodingWindowsArchPrivateDataBackupOwner.snapshot
         if shared_windows_binding:
             owner = object.__new__(windows_owner)
@@ -232,10 +231,21 @@ def observe(platform, case, monkeypatch):
         def read_retention(_epoch, _key, *, retained_receipts, **_):
             return retained_receipts(allowed_tombstone)
 
-        monkeypatch.setattr(code, "read_posix_private_backup_retention", read_retention)
         snapshot = code.CodingArchPrivateDataBackupReadSource.snapshot
         epoch = SimpleNamespace(assert_current=lambda: None)
         owner = SimpleNamespace(layout=Layout(), epoch_runtime=epoch)
+    reader_name = f"read_{platform}_private_backup_retention"
+    if hasattr(code, reader_name):
+        monkeypatch.setattr(code, reader_name, read_retention)
+    else:
+        from loushang.harness.package_product._backup_topology import (
+            BackupRetentionProjection,
+        )
+
+        monkeypatch.setattr(
+            BackupRetentionProjection, f"read_{platform}",
+            lambda self, *args, **kwargs: read_retention(*args, **kwargs),
+        )
     try:
         result = snapshot(owner)
         outcome = {"backups": [r.backup_id for r in result]}

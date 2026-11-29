@@ -294,132 +294,129 @@ def _observe_retention(
     return "unknown", None, (), "verified"
 
 
-def read_posix_private_backup_retention(
-    epoch: PackageProductPosixFencedRuntimeOwner,
-    key: PluginInstallationKeyV1,
-    *,
-    read_expiry: Callable[[], tuple[PrivateDataBackupExpiryEventWire, ...]],
-    tombstone_name: Callable[[ExpiryPlan, PrivateDataBackupExpiryConfirmationWire], str],
-    retained_receipts: Callable[[str | None], tuple[PrivateDataBackupReceiptWire, ...]],
-    revision_domain: bytes,
-    revision_prefix: str,
-    label: str,
-) -> PluginBackupRetentionSnapshotV1:
-    """Project expiry and archive evidence under an already checked Product epoch."""
-    def read_latest() -> tuple[PrivateDataBackupExpiryEventWire | None, bool]:
-        events = read_expiry()
-        return (events[-1] if events else None), True
+@dataclass(frozen=True, slots=True, kw_only=True)
+class BackupRetentionProjection:
+    """Project one backup family's retention under its native read authority."""
 
-    status, receipt_id, receipts, trust = _observe_retention(
-        key,
-        read_latest=read_latest,
-        retained_receipts=lambda tombstone, _: retained_receipts(tombstone),
-        tombstone_name=tombstone_name,
-        closed_archive_phases=("completed",),
-        reappeared_error=f"{label} expired backup reappeared",
-        receipt_error=f"{label} backup expiry receipt changed",
-    )
-    epoch.assert_current()
-    return _retention_snapshot(
-        key, status, receipt_id, revision_prefix + _retention_revision(
-            status, receipt_id, receipts, trust, domain=revision_domain
-        )
-    )
+    revision_domain: bytes
+    revision_prefix: str
+    tombstone_name: Callable[[ExpiryPlan, PrivateDataBackupExpiryConfirmationWire], str]
 
+    def read_posix(
+        self,
+        epoch: PackageProductPosixFencedRuntimeOwner,
+        key: PluginInstallationKeyV1,
+        *,
+        read_expiry: Callable[[], tuple[PrivateDataBackupExpiryEventWire, ...]],
+        retained_receipts: Callable[[str | None], tuple[PrivateDataBackupReceiptWire, ...]],
+        label: str,
+    ) -> PluginBackupRetentionSnapshotV1:
+        """Project expiry and archive evidence under an already checked Product epoch."""
+        def read_latest() -> tuple[PrivateDataBackupExpiryEventWire | None, bool]:
+            events = read_expiry()
+            return (events[-1] if events else None), True
 
-def read_windows_private_backup_retention(
-    product: WindowsLocalWheelProductSessionOwner,
-    key: PluginInstallationKeyV1,
-    *,
-    tree_io: PrivateWindowsTreeIO,
-    read_expiry: Callable[[Path, int], tuple[tuple[PrivateDataBackupExpiryEventWire, ...], int | None]],
-    tombstone_name: Callable[[ExpiryPlan, PrivateDataBackupExpiryConfirmationWire], str],
-    retained_receipts: Callable[
-        [str | None, str | None], tuple[PrivateDataBackupReceiptWire, ...]
-    ],
-    revision_domain: bytes,
-    revision_prefix: str,
-    label: str,
-) -> PluginBackupRetentionSnapshotV1:
-    """Read one Product's complete receipt-backed retention under its GC scope."""
-    from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
-    from loushang.harness.resources.packages._private_tree_windows import (
-        private_windows_directory,
-    )
-
-    def read_latest() -> tuple[PrivateDataBackupExpiryEventWire | None, bool]:
-        state = product.desired_state.snapshot().installation(key)
-        state_identity = inspect_windows_product_private_directory_identity(product.state_root)
-        with (
-            WindowsPrivateDirectoryAcl() as acl,
-            private_windows_directory(product.state_root, acl=acl) as fd,
-        ):
-            if tree_io.directory_identity(fd) != state_identity:
-                raise ValueError(f"{label} expiry state changed")
-            events, staged = read_expiry(product.state_root, fd)
-        current_identity = inspect_windows_product_private_directory_identity(product.state_root)
-        if current_identity != state_identity:
-            raise ValueError(f"{label} expiry state changed")
-        if staged is not None:
-            raise ValueError(f"{label} expiry event needs recovery")
-        latest = events[-1] if events else None
-        if latest is not None and latest.plan.installation_key != key:
-            raise ValueError(f"{label} expiry Installation changed")
-        if latest is not None and state.latest_instance_revision_ref is None:
-            raise ValueError(f"{label} expiry Product history changed")
-        return latest, state.latest_instance_revision_ref is not None
-
-    product.assert_private_data_read_authority_current()
-    with product.gc_gate.read_guard():
-        status, expiry_receipt_id, receipts, trust = _observe_retention(
+        status, receipt_id, receipts, trust = _observe_retention(
             key,
             read_latest=read_latest,
-            retained_receipts=lambda tombstone, pending: retained_receipts(
-                tombstone, pending.plan.backup_id if pending is not None else None
-            ),
-            tombstone_name=tombstone_name,
-            closed_archive_phases=("renamed", "completed"),
-            reappeared_error=f"{label} expired archive reappeared",
-            receipt_error=f"{label} expiry receipt changed",
+            retained_receipts=lambda tombstone, _: retained_receipts(tombstone),
+            tombstone_name=self.tombstone_name,
+            closed_archive_phases=("completed",),
+            reappeared_error=f"{label} expired backup reappeared",
+            receipt_error=f"{label} backup expiry receipt changed",
         )
-        revision = _retention_revision(
-            status, expiry_receipt_id, receipts, trust, domain=revision_domain
+        epoch.assert_current()
+        return self._snapshot(
+            key, status, receipt_id, self._revision(status, receipt_id, receipts, trust)
         )
-    product.assert_private_data_read_authority_current()
-    return _retention_snapshot(key, status, expiry_receipt_id, revision_prefix + revision)
 
+    def read_windows(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        key: PluginInstallationKeyV1,
+        *,
+        tree_io: PrivateWindowsTreeIO,
+        read_expiry: Callable[[Path, int], tuple[tuple[PrivateDataBackupExpiryEventWire, ...], int | None]],
+        retained_receipts: Callable[
+            [str | None, str | None], tuple[PrivateDataBackupReceiptWire, ...]
+        ],
+        label: str,
+    ) -> PluginBackupRetentionSnapshotV1:
+        """Read one Product's complete receipt-backed retention under its GC scope."""
+        from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+        from loushang.harness.resources.packages._private_tree_windows import (
+            private_windows_directory,
+        )
 
-def _retention_revision(
-    status: PluginBackupRetentionStatus,
-    expiry_receipt_id: str | None,
-    receipts: tuple[PrivateDataBackupReceiptWire, ...],
-    trust: str,
-    *,
-    domain: bytes,
-) -> str:
-    return private_data_identity_digest(
-        domain,
-        {
-            "expiryPhase": status,
-            "expiryReceiptId": expiry_receipt_id,
-            "receipts": [item.to_dict() for item in receipts],
-            "trust": trust,
-        },
-    )
+        def read_latest() -> tuple[PrivateDataBackupExpiryEventWire | None, bool]:
+            state = product.desired_state.snapshot().installation(key)
+            state_identity = inspect_windows_product_private_directory_identity(product.state_root)
+            with (
+                WindowsPrivateDirectoryAcl() as acl,
+                private_windows_directory(product.state_root, acl=acl) as fd,
+            ):
+                if tree_io.directory_identity(fd) != state_identity:
+                    raise ValueError(f"{label} expiry state changed")
+                events, staged = read_expiry(product.state_root, fd)
+            current_identity = inspect_windows_product_private_directory_identity(product.state_root)
+            if current_identity != state_identity:
+                raise ValueError(f"{label} expiry state changed")
+            if staged is not None:
+                raise ValueError(f"{label} expiry event needs recovery")
+            latest = events[-1] if events else None
+            if latest is not None and latest.plan.installation_key != key:
+                raise ValueError(f"{label} expiry Installation changed")
+            if latest is not None and state.latest_instance_revision_ref is None:
+                raise ValueError(f"{label} expiry Product history changed")
+            return latest, state.latest_instance_revision_ref is not None
 
+        product.assert_private_data_read_authority_current()
+        with product.gc_gate.read_guard():
+            status, expiry_receipt_id, receipts, trust = _observe_retention(
+                key,
+                read_latest=read_latest,
+                retained_receipts=lambda tombstone, pending: retained_receipts(
+                    tombstone, pending.plan.backup_id if pending is not None else None
+                ),
+                tombstone_name=self.tombstone_name,
+                closed_archive_phases=("renamed", "completed"),
+                reappeared_error=f"{label} expired archive reappeared",
+                receipt_error=f"{label} expiry receipt changed",
+            )
+            revision = self._revision(status, expiry_receipt_id, receipts, trust)
+        product.assert_private_data_read_authority_current()
+        return self._snapshot(key, status, expiry_receipt_id, revision)
 
-def _retention_snapshot(
-    key: PluginInstallationKeyV1,
-    status: PluginBackupRetentionStatus,
-    expiry_receipt_id: str | None,
-    owner_revision: str,
-) -> PluginBackupRetentionSnapshotV1:
-    from loushang.harness.plugin_management.application import (
-        PluginBackupRetentionRecordV1,
-        PluginBackupRetentionSnapshotV1,
-    )
+    def _revision(
+        self,
+        status: PluginBackupRetentionStatus,
+        expiry_receipt_id: str | None,
+        receipts: tuple[PrivateDataBackupReceiptWire, ...],
+        trust: str,
+    ) -> str:
+        return private_data_identity_digest(
+            self.revision_domain,
+            {
+                "expiryPhase": status,
+                "expiryReceiptId": expiry_receipt_id,
+                "receipts": [item.to_dict() for item in receipts],
+                "trust": trust,
+            },
+        )
 
-    return PluginBackupRetentionSnapshotV1(
-        owner_revision=owner_revision,
-        records=(PluginBackupRetentionRecordV1(key, status, expiry_receipt_id=expiry_receipt_id),),
-    )
+    def _snapshot(
+        self,
+        key: PluginInstallationKeyV1,
+        status: PluginBackupRetentionStatus,
+        expiry_receipt_id: str | None,
+        revision: str,
+    ) -> PluginBackupRetentionSnapshotV1:
+        from loushang.harness.plugin_management.application import (
+            PluginBackupRetentionRecordV1,
+            PluginBackupRetentionSnapshotV1,
+        )
+
+        return PluginBackupRetentionSnapshotV1(
+            owner_revision=self.revision_prefix + revision,
+            records=(PluginBackupRetentionRecordV1(key, status, expiry_receipt_id=expiry_receipt_id),),
+        )

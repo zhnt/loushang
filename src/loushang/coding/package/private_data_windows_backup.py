@@ -9,9 +9,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.package_product._backup_topology import (
-    read_windows_private_backup_retention,
-)
 from loushang.harness.package_product._private_data_custody import WindowsProductBackup
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -26,8 +23,6 @@ from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .installation_private_data import coding_arch_workspace_installation_key
 from .private_data_backup_records import (
-    _RETENTION_REVISION_DOMAIN,
-    _RETENTION_REVISION_PREFIX,
     CodingArchPrivateDataBackupReceiptV1,
     backup_manifest_codec,
     backup_parent,
@@ -80,26 +75,23 @@ class CodingWindowsArchPrivateDataBackupOwner(
     def snapshot(self) -> PluginBackupRetentionSnapshotV1:
         """Project verified archives and receipt-backed expiry conservatively."""
 
-        from .private_data_backup_expiry_records import _tombstone_name
+        from .private_data_backup_expiry_records import _RETENTION
         from .private_data_windows_backup_expiry_journal import (
             CodingWindowsArchBackupExpiryTransaction,
         )
 
         key = coding_arch_workspace_installation_key(self.layout.scope_id)
-        return read_windows_private_backup_retention(
+        return _RETENTION.read_windows(
             self.product,
             key,
             tree_io=self._archive_io.io,
             read_expiry=CodingWindowsArchBackupExpiryTransaction.read_history,
-            tombstone_name=_tombstone_name,
             retained_receipts=lambda tombstone, pending: self._archive_io.retained_receipts(
                 self._backup_parent(key), key,
                 package_root=lambda: self.layout.package_root,
                 allowed_tombstone=tombstone,
                 pending_backup_id=pending,
             ),
-            revision_domain=_RETENTION_REVISION_DOMAIN,
-            revision_prefix=_RETENTION_REVISION_PREFIX,
             label="Windows Coding Arch",
         )
 

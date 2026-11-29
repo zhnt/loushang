@@ -17,9 +17,6 @@ from loushang.coding.plugin_manager.lifecycle import (
 from loushang.coding.plugin_manager.lifecycle import (
     prepare_coding_plugin_private_tree as _prepare_private_tree,
 )
-from loushang.harness.package_product._backup_topology import (
-    read_posix_private_backup_retention,
-)
 from loushang.harness.package_product._legacy_runtime import matches_epoch_layout
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -44,8 +41,6 @@ from .installation_private_data import (
     coding_arch_workspace_installation_key,
 )
 from .private_data_backup_records import (
-    _RETENTION_REVISION_DOMAIN,
-    _RETENTION_REVISION_PREFIX,
     CodingArchPrivateDataBackupReceiptV1,
     backup_manifest_codec,
 )
@@ -120,11 +115,11 @@ class CodingArchPrivateDataBackupReadSource:
         from .private_data_backup_expiry_journal import (
             CodingArchPrivateDataBackupExpiryJournal,
         )
-        from .private_data_backup_expiry_records import _tombstone_name
+        from .private_data_backup_expiry_records import _RETENTION
 
         self.epoch_runtime.assert_current()
         key = coding_arch_workspace_installation_key(self.layout.scope_id)
-        return read_posix_private_backup_retention(
+        return _RETENTION.read_posix(
             self.epoch_runtime,
             key,
             read_expiry=lambda: CodingArchPrivateDataBackupExpiryJournal(
@@ -138,9 +133,6 @@ class CodingArchPrivateDataBackupReadSource:
                 codec=_archive_codec,
                 allowed_tombstone=tombstone,
             ),
-            tombstone_name=_tombstone_name,
-            revision_domain=_RETENTION_REVISION_DOMAIN,
-            revision_prefix=_RETENTION_REVISION_PREFIX,
             label="Coding Arch",
         )
 

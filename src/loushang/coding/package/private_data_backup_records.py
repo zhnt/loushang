@@ -55,10 +55,6 @@ def backup_manifest_codec(
     )
 
 
-_RETENTION_REVISION_DOMAIN = b"loushang.coding-arch-backup-retention/v1\0"
-_RETENTION_REVISION_PREFIX = "coding-arch-backup:"
-
-
 __all__ = [
     "CodingArchPrivateDataBackupReceiptV1",
     "backup_id",

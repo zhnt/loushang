@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.package_product._backup_topology import BackupRetentionProjection
 from loushang.harness.plugin_management._private_data_expiry import (
     ExpiryPlan,
     PrivateDataBackupExpiryConfirmationWire,
@@ -83,6 +84,12 @@ def _tombstone_name(
         plan.fingerprint,
     )
 
+
+_RETENTION = BackupRetentionProjection(
+    revision_domain=b"loushang.coding-arch-backup-retention/v1\0",
+    revision_prefix="coding-arch-backup:",
+    tombstone_name=_tombstone_name,
+)
 
 __all__ = [
     "CodingArchPrivateDataBackupExpiryPlanV1",
