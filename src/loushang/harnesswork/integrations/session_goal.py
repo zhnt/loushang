@@ -38,6 +38,7 @@ from loushang.harnesswork.goal.contracts import (
 )
 from loushang.harnesswork.goal.controller import GoalController
 from loushang.harnesswork.goal.records import canonical, goal_work_report_fields, plain
+from loushang.harnesswork.goal.tasks import is_host_verification_replay
 from loushang.harnesswork.integrations.session import (
     SessionWorkProfile,
     SessionWorkRuntime,
@@ -404,6 +405,9 @@ class _GoalScopeSession(Protocol):
     @property
     def runtime(self) -> SessionRuntime: ...
 
+    @property
+    def pending_message_count(self) -> int: ...
+
     def attach_execution_scope(self, scope: SessionExecutionScope) -> None: ...
 
     def clear_queue(self) -> dict[str, list[str]]: ...
@@ -605,6 +609,22 @@ class _SessionGoalLifetime:
             return project(state, assessment, facts)
 
         return await self._observations.invoke(assess)
+
+    def _admit_host_verification(
+        self, goal_id: str, command_id: str, revision: int, epoch: int,
+        request: Mapping[str, object],
+    ) -> tuple[GoalBasis, GoalFacts] | None:
+        """Reuse a durable command or admit only a current, idle Session basis."""
+        core = self.controller
+        if is_host_verification_replay(core.history, command_id, request):
+            return None
+        state = core.query(goal_id)
+        if state.status != "active" or (state.revision, state.epoch) != (revision, epoch):
+            raise GoalError("host verification requires current active Goal")
+        facts = core.facts()
+        if facts.busy or facts.unresolved or self._session.pending_message_count:
+            raise GoalError("host verification execution unresolved")
+        return GoalBasis(core.header, state, core.history.sequence), facts
 
     @staticmethod
     def _read_review_basis(

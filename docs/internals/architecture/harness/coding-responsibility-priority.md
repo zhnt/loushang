@@ -3598,6 +3598,14 @@ HarnessWork 的既有审阅记录负责命令与审阅 ID 的精确重放，以�
 
 Linux 定向回归通过 22 个不同用例，覆盖审阅命令重试、冲突、证据过期、交互与 Hosted 取消。最终源码复验其中 3 项仓库和交互入口，均通过。Ruff、定向 mypy 与文档检查通过。原生 Windows 与 macOS 未运行。
 
+### Goal 的宿主显式验证准入
+
+现有 HarnessWork Session Goal owner 先判断持久命令是否精确重放。新请求才读取当前 Goal 版本、epoch、执行状态及 Session 排队输入，返回同一次准入的依据。Coding 继续校验仓库库存、Work 容量、closeout 与审批规则。重放和新命令都使用原 advance 入口，复用原 Work 与收尾路径。
+
+相对 `4e1893bc1`，Coding 净减 13 行至 60,161 行，Package 为 16,316 行。Harness 416,476 行、Hosting 14,609 行持平，其他生产 Python 增加 20 行至 165,503 行，变化全在 HarnessWork。系统净增 7 行至 656,749 行。测试源码持平。
+
+Linux 定向回归 9 项通过，覆盖宿主验证重放、容量与来源契约、失败拒绝及取消等待者后的原 Work 结算。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未运行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

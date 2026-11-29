@@ -26,7 +26,6 @@ from loushang.harnesswork.goal import (
 from loushang.harnesswork.goal.records import canonical, goal_work_report_fields, plain
 from loushang.harnesswork.goal.tasks import (
     host_verification_has_capacity,
-    is_host_verification_replay,
 )
 from loushang.harnesswork.goal.tasks import host_verification_intent as _host_intent
 from loushang.harnesswork.goal.tasks import host_verification_request as _host_request
@@ -1107,30 +1106,18 @@ class _RepositoryGoal(CodingGoal):
             value = _host_request(
                 goal_id, command_id, revision, epoch, expected_inventory
             )
-            core = self.controller
-            if is_host_verification_replay(core.history, command_id, value):
-                return await super().advance(
-                    goal_id, command_id=command_id, revision=revision, epoch=epoch
-                )
-            state = core.query(goal_id)
-            if state.status != "active" or (state.revision, state.epoch) != (
-                revision,
-                epoch,
-            ):
-                raise GoalError("host verification requires current active Goal")
-            facts = core.facts()
-            if facts.busy or facts.unresolved or self._session.pending_message_count:
-                raise GoalError("host verification execution unresolved")
-            basis = GoalBasis(core.header, state, core.history.sequence)
-            if self._policy._current_inputs(basis)[0] != value["expected_inventory"]:
-                raise GoalError("host verification inventory changed")
-            if not self._policy._host_capacity(basis):
-                raise GoalError("host verification requires two Work slots")
-            if not self._policy._closeout_admits(basis, "verification"):
-                raise GoalError("repository closeout verification budget exhausted")
-            if self._policy.assess_now(basis, facts).reason == "review_required":
-                raise GoalError("review_required: supply a trusted review")
-            self._policy.pending_verification = value
+            admitted = self._admit_host_verification(goal_id, command_id, revision, epoch, value)
+            if admitted is not None:
+                basis, facts = admitted
+                if self._policy._current_inputs(basis)[0] != value["expected_inventory"]:
+                    raise GoalError("host verification inventory changed")
+                if not self._policy._host_capacity(basis):
+                    raise GoalError("host verification requires two Work slots")
+                if not self._policy._closeout_admits(basis, "verification"):
+                    raise GoalError("repository closeout verification budget exhausted")
+                if self._policy.assess_now(basis, facts).reason == "review_required":
+                    raise GoalError("review_required: supply a trusted review")
+                self._policy.pending_verification = value
             return await super().advance(
                 goal_id, command_id=command_id, revision=revision, epoch=epoch
             )
