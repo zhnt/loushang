@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
+from loushang.harness.commands import CommandEffectKind
 from loushang.harness.conversation import CommandExecutionRecord
 from loushang.harness.host.types import HostActionResult
 from loushang.harness.session import (
@@ -16,6 +17,10 @@ from loushang.harness.session import (
     SessionOperationUnavailableError,
     SessionPromptRequest,
     command_execution_record_from_result,
+)
+from loushang.harnesstui.commands.catalog import (
+    ConversationCommandCatalog,
+    SessionCommandsProvider,
 )
 from loushang.harnesstui.conversation.intents import (
     AbortIntent,
@@ -54,6 +59,40 @@ def bind_user_bash_executor(
             )
 
     return execute
+
+
+async def dispatch_catalog_session_command(
+    intent: object,
+    *,
+    session_commands: SessionCommandsProvider,
+    execute: Callable[[str, str], object],
+) -> HostActionResult | None:
+    """Resolve and display a standard Session command using explicit host ports."""
+    effect = ConversationCommandCatalog(session_commands=session_commands).effect_for_route(
+        "dispatch", intent
+    )
+    if effect is None or effect.kind is not CommandEffectKind.SESSION:
+        return None
+    if effect.command.source not in {"builtin", "extension"}:
+        return None
+    invocation_name = effect.payload.get("invocation_name")
+    args = effect.payload.get("args", "")
+    if not isinstance(invocation_name, str) or not isinstance(args, str):
+        return None
+    execution = await _maybe_await(execute(invocation_name, args))
+    result = getattr(execution, "result", None)
+    if result is None and not hasattr(execution, "result"):
+        result = execution
+    if isinstance(result, dict):
+        display = result.get("display")
+        if isinstance(display, str) and display:
+            return HostActionResult(status_message=display)
+        message = result.get("message")
+        if isinstance(message, str) and message:
+            if result.get("status") == "error":
+                return HostActionResult(error_message=message)
+            return HostActionResult(status_message=message)
+    return HostActionResult(status_message=f"Command /{invocation_name} completed.")
 
 
 class _TextIntent(Protocol):
@@ -289,4 +328,5 @@ __all__ = [
     "SessionCommandDispatcher",
     "bind_user_bash_executor",
     "build_standard_conversation_ui_controller",
+    "dispatch_catalog_session_command",
 ]

@@ -4288,6 +4288,16 @@ Embedded 和 Hosted 共用 Harness Session 的后台计划槽和 Resource 的前
 
 Linux 受管非 live 回归通过 71 项，覆盖 Hosted 模型恢复与首次输入、Embedded 的后台计划与前台复核、Writer 和工厂准入，以及失败释放。Ruff、定向 mypy、包级依赖事实和文档检查通过。原生 Windows、macOS 与宿主运行时专项未执行。
 
+### 普通终端 Session 命令的消费路径
+
+既有 HarnessTUI Conversation 控制器接管普通 Session 命令从 Catalog 解析、区分本地命令与会话命令、执行同步或异步端口到结果展示的流程。实际调用方是 Coding 的普通终端和 Screen 共用的控制器。Coding 提供当前 Session 的原命令端口，保有 Goal 与 Plugin 命令的产品准入、附件拒绝和优先级。别名使用 Catalog 已解析的调用名，状态展示沿用 `display`、`message` 与默认提示的优先级。职责复核采用本地架构方法 `0f9bd3f`。
+
+本轮另核对 Windows Worker 检查点、六类基线和切换预检。旧日志、待发布阶段、精确重放与切换标记的核验由现有 Harness Package Product 的 `WindowsProductWorkerHistoryCommands` 承担。Coding 入口仍绑定冻结记录和明确读写动作，现有执行体计入基线。Linux 已注册 Worker 的预检、修复和结算亦由现有 Harness 事务执行，剩余 `RecoveryBindings` 主要提供具体历史记录与错误。盘点范围没有新增经验证的成组退出量。
+
+相对 `61ffe942a`，Coding 净减 36 行至 58,498，UI 为 1,814 行。Harness 417,519，Hosting 14,609。其他生产 Python 在 HarnessTUI 增加 40 行至 166,439，系统生产 Python 增 4 行至 657,065，增量包含共享命令入口及其显式执行端口。测试源码持平。距 Coding 目标还差 38,498 行。
+
+Linux 受管非 live 回归通过 133 项，覆盖普通终端、Screen、Goal 命令与导入边界。父提交对照的 360 组结果一致，其中 80 组实际调用命令，覆盖原调用名、别名、同步与异步执行、返回值封装、错误与提示优先级。Ruff、定向 mypy、包级依赖与文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
