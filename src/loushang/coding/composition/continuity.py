@@ -582,16 +582,14 @@ def _validate_activation_subject(
 def _configured_source_trust(
     package: PublishedPluginPackage, binding: PluginSourceBinding
 ) -> PluginSourceTrustSnapshotV1:
-    return PluginSourceTrustSnapshotV1(
-        plugin_id=package.manifest.name,
-        package_source_identity=binding.source_identity,
-        source_trust_class=(
+    return PluginSourceTrustSnapshotV1.trusted_binding(
+        package.manifest.name, binding,
+        trust_class=(
             "materialized-remote"
             if binding.source_identity.startswith("remote:")
             else "configured-local"
         ),
-        source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
-        trusted=True,
+        policy_revision=_SOURCE_TRUST_POLICY_REVISION,
     )
 
 

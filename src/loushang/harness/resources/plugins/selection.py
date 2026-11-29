@@ -242,6 +242,14 @@ class PluginSourceTrustSnapshotV1:
     trusted: bool
     trust_snapshot_version: int = PLUGIN_SOURCE_TRUST_SNAPSHOT_VERSION
 
+    @classmethod
+    def trusted_binding(
+        cls, plugin_id: str, binding: PluginSourceBinding, *,
+        trust_class: str, policy_revision: str,
+    ) -> PluginSourceTrustSnapshotV1:
+        """Record the caller's trust decision against the published binding."""
+        return cls(plugin_id, binding.source_identity, trust_class, policy_revision, True)
+
     def __post_init__(self) -> None:
         _require_nonempty(self.plugin_id, name="Plugin id")
         _require_nonempty(self.package_source_identity, name="package source identity")

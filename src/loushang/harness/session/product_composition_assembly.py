@@ -1326,12 +1326,10 @@ class ProductPluginPlanSeed:
                 for plugin_id in plugin_ids
             ),
             source_trust=(
-                PluginSourceTrustSnapshotV1(
-                    plugin_id=package.manifest.name,
-                    package_source_identity=binding.source_identity,
-                    source_trust_class=source_trust_class,
-                    source_trust_policy_revision=source_trust_policy_revision,
-                    trusted=True,
+                PluginSourceTrustSnapshotV1.trusted_binding(
+                    package.manifest.name, binding,
+                    trust_class=source_trust_class,
+                    policy_revision=source_trust_policy_revision,
                 )
                 for package, binding in sorted(
                     package_bindings, key=lambda pair: pair[0].manifest.name

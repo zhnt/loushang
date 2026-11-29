@@ -634,12 +634,10 @@ def _assemble_base_runtime(
     selected_owners = selected.owner_contributions(host_environment.os_family)
     plan, tool_contribution_id, tool_names = _build_selection_plan_from_evidence(
         contributions=package.contribution_index.items,
-        source_trust_snapshot=PluginSourceTrustSnapshotV1(
-            plugin_id=_PLUGIN_ID,
-            package_source_identity=binding.source_identity,
-            source_trust_class=_SOURCE_TRUST_CLASS,
-            source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
-            trusted=True,
+        source_trust_snapshot=PluginSourceTrustSnapshotV1.trusted_binding(
+            _PLUGIN_ID, binding,
+            trust_class=_SOURCE_TRUST_CLASS,
+            policy_revision=_SOURCE_TRUST_POLICY_REVISION,
         ),
         instance_revision_ref=(
             instance_revision_ref or PluginInstanceRevisionRef.initial_for_scope(_PLUGIN_ID, scope_id)
@@ -657,10 +655,8 @@ def _assemble_base_runtime(
         runtime=runtime,
         package=package,
         binding=binding,
-        plan_seed=ProductPluginPlanSeed(
-            plan=plan,
-            packages=(package,),
-            bindings=(binding,),
+        plan_seed=ProductPluginPlanSeed.from_package_bindings(
+            plan, ((package, binding),),
             owner_bindings=_owner_bindings({owner_id for owner_id, _ in selected_owners}),
         ),
         scope_id=scope_id,
