@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import os
+import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager, asynccontextmanager
 from dataclasses import dataclass, replace
@@ -151,6 +152,20 @@ class _ActivationOwnerRef(Protocol):
     def fingerprint(self) -> str: ...
 
 
+_ACTIVATION_OWNER_ID = re.compile(r"[a-z][a-z0-9._-]{0,127}\Z")
+
+
+def require_activation_owner_reference(reference: _ActivationOwnerRef, *, input_only: bool = False) -> None:
+    """Reject invalid identifiers and digests for both kinds of Plan reference."""
+    owner_id = reference.owner_id
+    if type(owner_id) is not str or _ACTIVATION_OWNER_ID.fullmatch(owner_id) is None:
+        label = "input owner" if input_only else "owner"
+        raise ValueError(f"activation {label} id is invalid")
+    if not is_resume_digest(reference.fingerprint):
+        label = "input" if input_only else "owner"
+        raise ValueError(f"activation {label} fingerprint is invalid")
+
+
 _RefT = TypeVar("_RefT", bound=_ActivationOwnerRef)
 
 
@@ -264,6 +279,20 @@ def checked_activation_plan_owner_refs(
     ) != len(items):
         raise ValueError(order_error)
     return items
+
+
+def require_current_activation_plan_inputs(
+    current: Sequence[_RefT], ref_type: type[_RefT], *,
+    recorded: Callable[[], Sequence[_RefT]], label: str, stale: type[ValueError],
+) -> None:
+    """Compare the freshly observed dependencies against the original Plan."""
+    inputs = checked_activation_plan_owner_refs(
+        current, ref_type,
+        type_error=f"{label} owner inputs are invalid",
+        order_error=f"{label} owner inputs must be sorted and unique",
+    )
+    if inputs != recorded():
+        raise stale(f"{label} owner inputs changed")
 
 
 def activation_plan_fingerprint(
