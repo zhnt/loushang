@@ -179,6 +179,10 @@ def _session_storage_roots(session_root: Path) -> tuple[Path, ...]:
     )
 
 
+def _overlaps_session_storage(session_root: Path, reserved: tuple[Path, ...]) -> bool:
+    return any(_overlaps(data, path) for data in _session_storage_roots(session_root) for path in reserved)
+
+
 def require_separate_managed_session_storage(
     invocation: ManagedChildInvocationV1,
     *session_roots: Path,
@@ -199,10 +203,8 @@ def require_separate_managed_session_storage(
             else ()
         ),
     )
-    for session_root in session_roots:
-        for data in _session_storage_roots(session_root):
-            if any(_overlaps(data, control) for control in controls):
-                raise ManagedContractError()
+    if any(_overlaps_session_storage(root, controls) for root in session_roots):
+        raise ManagedContractError()
 
 
 __all__ = ["ManagedDeploymentPathsV1", "ManagedServicePathsV1", "resolve_managed_paths", "resolve_managed_service_paths", "resolve_managed_registry_root", "resolve_managed_admission_root"]

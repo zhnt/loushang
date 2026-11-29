@@ -13,16 +13,14 @@ from secrets import token_hex
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.integrations._foreground_launch import (
-    _validate_application_launch_roots,
+    validate_managed_application_launch,
 )
 from loushang.apphost.managed.invocation import (
     ManagedChildInvocationV1,
     _require_managed_product_invocation,
 )
 from loushang.apphost.managed.paths import (
-    _overlaps,
     _resolve_managed_invocation_paths,
-    _session_storage_roots,
     require_separate_managed_session_storage,
 )
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
@@ -49,21 +47,10 @@ class CodingManagedApplicationLaunchV1:
     store_state_root: Path | None = field(default=None, repr=False, kw_only=True)
 
     def __post_init__(self) -> None:
-        _validate_application_launch_roots(
+        validate_managed_application_launch(
             self.application_id, self.host_root, self.application_root, self.session_root,
-            canonical_error="managed application requires canonical paths",
-            missing_error="managed Host root and application parent must exist",
+            self.store_state_root,
         )
-        for data in _session_storage_roots(self.session_root):
-            if _overlaps(self.application_root, data):
-                raise ValueError("managed application state must be separate from Session storage")
-        if self.store_state_root is not None:
-            state = self.store_state_root
-            if (not state.is_absolute() or state != state.resolve()
-                    or _overlaps(state, self.session_root.parent)
-                    or _overlaps(state, self.application_root)):
-                raise ValueError("store admission state must be separate from writable application data")
-
 
 
 def create_coding_managed_attempt(

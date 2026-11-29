@@ -8,7 +8,7 @@ from itertools import combinations
 from pathlib import Path
 from typing import TextIO
 
-from ..managed.paths import _overlaps
+from ..managed.paths import _overlaps, _overlaps_session_storage
 
 _PATH_OPTIONS = ("workspace", "application-root", "cwd-sessions", "home-sessions")
 
@@ -131,6 +131,27 @@ def _validate_application_launch_roots(
         for left, right in combinations((application_root, *session_roots), 2)
     ):
         raise ValueError(overlap_error)
+
+
+def validate_managed_application_launch(
+    application_id: str, host_root: Path, application_root: Path, session_root: Path,
+    store_state_root: Path | None,
+) -> None:
+    """Admit explicit managed launch facts before opening deployment authority."""
+    _validate_application_launch_roots(
+        application_id, host_root, application_root, session_root,
+        canonical_error="managed application requires canonical paths",
+        missing_error="managed Host root and application parent must exist",
+    )
+    if _overlaps_session_storage(session_root, (application_root,)):
+        raise ValueError("managed application state must be separate from Session storage")
+    if store_state_root is not None and (
+        not store_state_root.is_absolute()
+        or store_state_root != store_state_root.resolve()
+        or _overlaps(store_state_root, session_root.parent)
+        or _overlaps(store_state_root, application_root)
+    ):
+        raise ValueError("store admission state must be separate from writable application data")
 
 
 def require_foreground_startup_remaining(started_at: float, *, now: float) -> float:
