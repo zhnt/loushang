@@ -120,6 +120,12 @@ class SessionWorkTurn:
     source: str | None = None
     follow_up_messages: tuple[str, ...] = ()
 
+    def for_prompt_message(self, text: str, index: int) -> SessionWorkTurn:
+        """Keep images and Work metadata on the first message only."""
+        if index:
+            return SessionWorkTurn(text=text)
+        return self if self.text is text else replace(self, text=text)
+
     def to_operation(
         self,
         *,
@@ -312,7 +318,7 @@ class SessionTurnExecutor:
                     raise asyncio.CancelledError
                 record_events.clear()
                 collection_errors.clear()
-                active_turn = turn if message_index == 0 else SessionWorkTurn(text=text)
+                active_turn = turn.for_prompt_message(text, message_index)
                 await _call_turn_hook(
                     self.before_turn,
                     active_turn,

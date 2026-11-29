@@ -3316,6 +3316,14 @@ AppHost 的现有 Deferred Session Control 在转换锁内捕获原 AppService s
 
 Linux 上 Hosted 模型、启动与目录回归 22 项通过，已有 AppHost 架构检查 21 项通过。模型回归覆盖附件替换后拒绝写入、历史修订持久化和第一次输入的幂等重放。Ruff、定向 mypy 和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### CLI 提示与 HarnessWork 共用首条消息的上下文规则
+
+现有 SessionWorkTurn 统一决定首条提示保留哪些图片和 Method/Work 元数据，续问构造成普通文本轮次。CLI 和 Work 执行器共用该规则。CLI 按原顺序逐条提交和渲染，独立 Work 记录照旧。Work 执行器的首条回调继续收到原 Turn 实例。
+
+相对 `e6736e683`，Coding 和 CLI 各减 5 行至 60,680 和 4,438 行，Package 为 16,460 行，Harness 为 416,257 行，Hosting 为 14,577 行。其他生产 Python 在 HarnessWork 净增 6 行至 165,194 行，系统净增 1 行至 656,708。测试源码无变化。
+
+CLI 提示、Plain Host、Channel 和 HarnessWork Session 共 22 项回归通过，原有 CLI Work 边界检查 1 项通过。最终版本复验 CLI、HarnessWork 和边界检查 12 项通过。额外本地验证确认完整 Work 事件流中只有首条提示携带 Method 元数据。Ruff、定向 mypy 和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
