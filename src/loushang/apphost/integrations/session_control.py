@@ -1517,7 +1517,11 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
     async def change_resume_setting(
         self,
         value: ModelSelection | str,
-        change_detached: Callable[[ModelSelection | str], Awaitable[None]],
+        change_detached: Callable[
+            [ModelSelection | str, Callable[[], None]], Awaitable[None]
+        ],
+        *,
+        require_source: Callable[[], None],
     ) -> None:
         """Serialize display-side changes with activation and Session closing."""
         async with self.transition_lock:
@@ -1525,7 +1529,18 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
                 raise self._invalid_activation()
             binding = self.resume_binding
             if binding is None:
-                await change_detached(value)
+                scope, control, digest = ScopedAppServicePortV1.current_resume_subject()
+
+                def require_current() -> None:
+                    if self.closing:
+                        raise self._invalid_activation()
+                    scope.require_current_resume_subject(
+                        control, digest, expected_session_id=self.session_id,
+                    )
+                    require_source()
+
+                require_current()
+                await change_detached(value, require_current)
             elif isinstance(value, str):
                 setter = getattr(binding.control, "set_thinking_level", None)
                 if not callable(setter):

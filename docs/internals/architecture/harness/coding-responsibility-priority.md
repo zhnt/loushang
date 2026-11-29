@@ -3308,6 +3308,14 @@ Linux Worker 状态查询删去只供测试使用的 CLI 私有别名。三个�
 
 Linux 上 Supervisor、Provider 交接和显式查询及清理回归 28 项通过，Coding 启动回归 16 项通过，Worker 与 Hosting 边界检查 10 项通过。16 组父提交对照逐项比较两条旧路径的所有 Supervisor 状态、调用选择、围栏错误码及异常传播。Ruff、定向 mypy 与文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### Hosted Resume 的模型设置准入归 AppHost 控制
+
+AppHost 的现有 Deferred Session Control 在转换锁内捕获原 AppService subject，统一复核关闭状态、附件身份和原始历史源。Coding 提供历史源检查和当前产品 Plan 的 Writer 打开方式。在 Plan 准备完成后和持有 Writer 时，仍调用同一个准入检查。模型和推理级别的验证、记录追加、历史刷新及 Writer 回收继续由现有 Harness Transcript 操作执行。
+
+相对 `065f3efc0`，Coding 和 Hosted 各减 3 行，分别为 60,685 和 7,712 行。Package 为 16,460 行，Harness 为 416,257 行，Hosting 为 14,577 行。其他生产 Python 在 AppHost 增 15 行至 165,188，系统增加 12 行至 656,707。既有架构测试的私有实现清单补记前序批次已经新增的 AppHost 前台启动模块，测试源码增加 1 行。
+
+Linux 上 Hosted 模型、启动与目录回归 22 项通过，已有 AppHost 架构检查 21 项通过。模型回归覆盖附件替换后拒绝写入、历史修订持久化和第一次输入的幂等重放。Ruff、定向 mypy 和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

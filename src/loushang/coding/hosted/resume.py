@@ -253,22 +253,20 @@ class CodingDeferredHostedSessionV1(
         )
 
     async def set_model(self, selection: ModelSelection) -> None:
-        await self._control.change_resume_setting(selection, self._set_detached_model_settings)
+        await self._change_resume_setting(selection)
 
     async def set_thinking_level(self, level: str) -> None:
-        await self._control.change_resume_setting(level, self._set_detached_model_settings)
+        await self._change_resume_setting(level)
 
-    async def _set_detached_model_settings(self, value: ModelSelection | str) -> None:
-        scope, control, digest = ScopedAppServicePortV1.current_resume_subject()
+    async def _change_resume_setting(self, value: ModelSelection | str) -> None:
+        await self._control.change_resume_setting(
+            value, self._set_detached_model_settings,
+            require_source=self._source.require_current_source,
+        )
 
-        def require_current() -> None:
-            if self._control.closing:
-                raise CodingHostedCatalogError()
-            scope.require_current_resume_subject(
-                control, digest, expected_session_id=self.identity.session_id,
-            )
-            self._source.require_current_source()
-
+    async def _set_detached_model_settings(
+        self, value: ModelSelection | str, require_current: Callable[[], None],
+    ) -> None:
         async def open_writer() -> SessionManager:
             plan = await self._current_plan()
             require_current()
@@ -277,7 +275,6 @@ class CodingDeferredHostedSessionV1(
                 _factory=self._source.writer_factory,
             )
 
-        require_current()
         await update_detached_resume_selection(
             value,
             context=self._source.history_binding.context,
