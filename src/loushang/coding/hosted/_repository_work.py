@@ -79,44 +79,17 @@ async def drive_repository(invocation):
         if phase == "verification":
             if view.reason != "review_required":
                 return fail("verification_failed")
-            try:
-                identity, material = review_material(owner, goal_id)
-            except Exception:
-                return fail("goal_evidence_unavailable")
-            invocation.checkpoint()
-            if not invocation._recording_available():
-                return fail("work_recording_unavailable")
-            invocation.reason = "awaiting_review"
-            try:
-                response = await setup.config.reviewer(material)
-            except Exception:
-                return fail("review_unavailable")
-            invocation.checkpoint()
-            try:
-                value = REPOSITORY_REVIEW.value_from_response(
-                    response,
-                    command_id=f"{invocation.execution_id}:review",
-                    review_id=f"{invocation.execution_id}:review",
-                    identity=identity,
-                    reviewer=setup.config.reviewer_id,
-                )
-            except Exception:
-                return fail("review_unavailable")
-            try:
-                current, passed = owner.review_basis(goal_id)
-                if current != identity or not passed:
-                    return fail("task_changed")
-            except Exception:
-                return fail("task_changed")
-            invocation.checkpoint()
-            if not invocation._recording_available():
-                return fail("work_recording_unavailable")
-            invocation.reason = "recording_review"
-            await command(
-                owner.submit_review,
-                expected_identity=value.pop("identity"),
-                **{k: v for k, v in value.items() if k != "version"},
+            failure = await invocation._request_trusted_goal_review(
+                setup.config.max_advances,
+                read_material=lambda: review_material(owner, goal_id),
+                reviewer=setup.config.reviewer,
+                reviewer_id=setup.config.reviewer_id,
+                record=REPOSITORY_REVIEW,
+                read_basis=owner.review_basis,
+                submit_review=owner.submit_review,
             )
+            if failure is not None:
+                return failure
         elif phase == "repair":
             if run is None or run.status != "completed":
                 return fail("repair_failed")

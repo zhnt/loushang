@@ -155,6 +155,7 @@ if TYPE_CHECKING:
     from loushang.harness.transcript.types import AgentTranscriptContext
     from loushang.harnesswork.goal.controller import GoalController
     from loushang.harnesswork.goal.records import GoalState
+    from loushang.harnesswork.goal.tasks import TrustedReviewRecord
     from loushang.harnesswork.integrations.goal_store import DetachedGoalWorkFacts
     from loushang.harnesswork.integrations.session import (
         RuntimeEventListener,
@@ -1284,6 +1285,54 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
         self.advances += 1
         await command(self._goal_id, **fields)
         self.checkpoint()
+
+    async def _request_trusted_goal_review(
+        self, max_advances: int, *,
+        read_material: Callable[[], tuple[dict[str, Any], Mapping[str, Any]]],
+        reviewer: Callable[[Mapping[str, Any]], Awaitable[object]],
+        reviewer_id: str,
+        record: TrustedReviewRecord,
+        read_basis: Callable[[str], tuple[dict[str, Any], bool]],
+        submit_review: Callable[..., Awaitable[object]],
+    ) -> ExecutionOutcomeV1 | None:
+        """Join the reviewer to the original command while the evidence stays current."""
+        try:
+            identity, material = read_material()
+        except Exception:
+            return self._fail_goal("goal_evidence_unavailable")
+        self.checkpoint()
+        if not self._recording_available():
+            return self._fail_goal("work_recording_unavailable")
+        self.reason = "awaiting_review"
+        try:
+            response = await reviewer(material)
+        except Exception:
+            return self._fail_goal("review_unavailable")
+        self.checkpoint()
+        try:
+            command_id = f"{self.execution_id}:review"
+            value = record.value_from_response(
+                response, command_id=command_id, review_id=command_id,
+                identity=identity, reviewer=reviewer_id,
+            )
+        except Exception:
+            return self._fail_goal("review_unavailable")
+        try:
+            current, passed = read_basis(self._goal_id)
+            if current != identity or not passed:
+                return self._fail_goal("task_changed")
+        except Exception:
+            return self._fail_goal("task_changed")
+        self.checkpoint()
+        if not self._recording_available():
+            return self._fail_goal("work_recording_unavailable")
+        self.reason = "recording_review"
+        self.checkpoint()
+        await self._execute_counted_goal_command(
+            max_advances, submit_review, expected_identity=value.pop("identity"),
+            **{k: v for k, v in value.items() if k != "version"},
+        )
+        return None
 
     async def _drive_bounded_advances(
         self, max_advances: int, query: Callable[[str], Awaitable[_GoalAssessmentView]],
