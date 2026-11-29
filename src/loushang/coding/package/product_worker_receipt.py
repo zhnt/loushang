@@ -25,7 +25,6 @@ from loushang.harness.package_product._worker_product_authority import (
     _PosixWorkerPreparationBindings,
     _PosixWorkerProductReceiptAuthority,
     _ProductWorkerReceiptAuthority,
-    _WorkerPayloadCustody,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeActivationError,
@@ -169,11 +168,6 @@ class CodingWorkerProductReceiptOwner(
         from .worker_preparation_inputs import _POSIX_PREPARATION
 
         return _POSIX_PREPARATION
-
-    def _worker_payload_custody(self) -> _WorkerPayloadCustody:
-        from .product_worker_payload import _PAYLOAD_CUSTODY
-
-        return _PAYLOAD_CUSTODY
 
 
 read_coding_product_worker_receipt_record = CodingWorkerProductReceiptOwner._read_retained_receipt

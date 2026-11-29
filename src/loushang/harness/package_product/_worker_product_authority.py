@@ -157,6 +157,7 @@ class _WorkerPreparationBindings:
     open_state: Callable[..., _ActivationStateStore]
     open_supervisor: Callable[..., WorkerSupervisorJournal]
     evidence: Callable[..., _Evidence]
+    payload: _WorkerPayloadCustody
 
 
 @dataclass(frozen=True, slots=True)
@@ -538,20 +539,17 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
     def _open_worker_supervisor_journal(self) -> WorkerSupervisorJournal:
         return self._worker_preparation().open_supervisor(self.product_owner)
 
-    def _worker_payload_custody(self) -> _WorkerPayloadCustody:
-        raise NotImplementedError("the existing platform payload custody is required")
-
     def _plan_worker_launch(
         self, receipt: ProductWorkerActivationReceiptV1, *, attempt_id: str
     ) -> _PendingLaunch:
-        return self._worker_payload_custody().plan(
+        return self._worker_preparation().payload.plan(
             receipt_owner=self, receipt=receipt, attempt_id=attempt_id,
         )
 
     def _materialize_worker_payload(
         self, receipt: ProductWorkerActivationReceiptV1, attempt_id: str
     ) -> object:
-        return self._worker_payload_custody().materialize(
+        return self._worker_preparation().payload.materialize(
             receipt_owner=self, receipt=receipt, attempt_id=attempt_id,
         )
 
@@ -563,7 +561,7 @@ class _ProductWorkerReceiptAuthority(Generic[PayloadT]):
         supervisor_epoch: int,
         pending_launch: _PendingLaunch | None = None,
     ) -> ManagedWorkerLaunchRequestV1:
-        return self._worker_payload_custody().bind(
+        return self._worker_preparation().payload.bind(
             receipt_owner=self,
             receipt=receipt,
             payload_lease=payload,
@@ -1547,13 +1545,14 @@ class _WindowsWorkerProductReceiptAuthority(
         request: ManagedWorkerLaunchRequestV1,
         payload: object,
     ) -> None:
-        self._worker_preparation().commit_intent(
+        preparation = self._worker_preparation()
+        preparation.commit_intent(
             self.product_owner,
             receipt_owner=self,
             receipt=receipt,
             request=request,
             payload_lease=payload,
-            payload_program=self._worker_payload_custody(),
+            payload_program=preparation.payload,
         )
 
     def _worker_provisioning_store(

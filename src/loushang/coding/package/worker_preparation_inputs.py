@@ -15,6 +15,7 @@ from loushang.coding.package.product_worker_cleanup_evidence import (
     CodingPosixWorkerCleanupEvidenceAuthority,
 )
 from loushang.coding.package.product_worker_payload import (
+    _PAYLOAD_CUSTODY,
     open_coding_product_worker_supervisor_journal,
 )
 from loushang.coding.package.product_worker_provider import (
@@ -46,6 +47,7 @@ from loushang.coding.package.product_worker_windows_cleanup_evidence import (
 from loushang.coding.package.product_worker_windows_launch_intent import (
     _INTENT_RECORDS,
 )
+from loushang.coding.package.product_worker_windows_payload import _PAYLOAD_PROGRAM
 from loushang.coding.package.product_worker_windows_provisioning import (
     CodingWindowsProductWorkerProvisioningStateStore,
 )
@@ -64,12 +66,14 @@ _POSIX_PREPARATION = _PosixWorkerPreparationBindings(
     open_state=open_coding_product_worker_activation_state_store,
     open_supervisor=open_coding_product_worker_supervisor_journal,
     evidence=CodingPosixWorkerCleanupEvidenceAuthority,
+    payload=_PAYLOAD_CUSTODY,
     start_gate=CodingProductWorkerStartGate,
 )
 _WINDOWS_PREPARATION = _WindowsWorkerPreparationBindings(
     open_state=open_coding_windows_product_worker_activation_state_store,
     open_supervisor=open_coding_windows_product_worker_supervisor_journal,
     evidence=CodingWindowsWorkerCleanupEvidenceAuthority,
+    payload=_PAYLOAD_PROGRAM,
     commit_intent=_INTENT_RECORDS.commit_bound,
     open_provisioning=CodingWindowsProductWorkerProvisioningStateStore,
 )
