@@ -53,6 +53,7 @@ from loushang.coding.composition.managed_plugin_preparation import (
     _session_manager_plugin_owner_id,
     prepare_deferred_capability,
     prepare_managed_plugins,
+    session_plugin_lifecycle_layout,
 )
 from loushang.coding.composition.package_catalog import InitialCatalogHandoff
 from loushang.coding.composition.plan import (
@@ -118,7 +119,6 @@ from loushang.coding.plugin_manager.enablement_compatibility import (
 )
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycle,
-    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.plugin_manager.lifecycle import (
     build_coding_plugin_lifecycle as build_coding_plugin_lifecycle,
@@ -740,12 +740,14 @@ def _create_agent_session(
             baseline_environment=resolved_lsp_environment,
         )
 
-    global_lsp_config, project_lsp_config = coding_lsp_config_paths(
-        services.settings_manager,
-        workspace_root=session_manager.get_cwd(),
-    )
+    def current_lsp_config_paths() -> tuple[ConfigPath, ConfigPath]:
+        return coding_lsp_config_paths(
+            services.settings_manager, workspace_root=session_manager.get_cwd()
+        )
+
+    initial_lsp_paths = current_lsp_config_paths()
     resolved_lsp_definitions = (
-        read_lsp_definitions(global_lsp_config, project_lsp_config)
+        read_lsp_definitions(*initial_lsp_paths)
         if eager_lsp_enabled_for_session
         else ()
     )
@@ -907,10 +909,7 @@ def _create_agent_session(
                 private_data_root = state_root / "private-data" / "coding-arch-default"
             else:
                 private_data_root = prepare_coding_product_arch_private_data_root(
-                    resolve_coding_plugin_lifecycle_state_layout(
-                        session_manager.package_product_workspace(),
-                        historical_origin=session_manager.legacy_plugin_workspace(),
-                    ),
+                    session_plugin_lifecycle_layout(session_manager),
                     product_runtime,
                     session_id=session_id,
                 )
@@ -968,10 +967,7 @@ def _create_agent_session(
 
     def reconcile_compatibility() -> None:
         compatibility = bind_coding_plugin_enablement_compatibility(
-            resolve_coding_plugin_lifecycle_state_layout(
-                session_manager.package_product_workspace(),
-                historical_origin=session_manager.legacy_plugin_workspace(),
-            ),
+            session_plugin_lifecycle_layout(session_manager),
             services.settings_manager,
         )
         if compatibility is not None:
@@ -1223,12 +1219,8 @@ def _create_agent_session(
             def finish_child_session(session: AgentSession) -> None:
                 if defer_lsp_for_session:
                     def build_deferred_lsp_config() -> CodingLspPluginConfigV1:
-                        global_config, project_config = coding_lsp_config_paths(
-                            services.settings_manager,
-                            workspace_root=session_manager.get_cwd(),
-                        )
                         return lsp_configuration(
-                            read_lsp_definitions(global_config, project_config)
+                            read_lsp_definitions(*current_lsp_config_paths())
                         )
 
                     build_deferred_lsp_assembly = partial(

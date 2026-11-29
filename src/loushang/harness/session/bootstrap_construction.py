@@ -1534,7 +1534,6 @@ class SessionStartupCustody(
         require_capabilities: bool,
         max_files: int,
         max_total_bytes: int,
-        clock: Callable[[], int],
         compile_base: Callable[[PackageProductSelectedPluginManifestV1, int], _CatalogBaseT],
         compile_data: Callable[
             [_CatalogBaseT | None, tuple[PackageProductSelectedPluginManifestV1, ...], int],
@@ -1562,10 +1561,10 @@ class SessionStartupCustody(
         if disabled_base is not None:
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
-                base, external = compile_data(None, capture_manifests(external_ids), clock())
+                base, external = compile_data(None, capture_manifests(external_ids), self.clock())
         else:
             (selected,) = capture_manifests((base_plugin_id,))
-            evaluated_at = clock()
+            evaluated_at = self.clock()
             base = compile_base(selected, evaluated_at)
             receipt = self.require_catalog_input(loader, cwd)
 

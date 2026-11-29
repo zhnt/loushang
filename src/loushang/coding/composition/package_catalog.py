@@ -142,7 +142,6 @@ class InitialCatalogHandoff(
             require_capabilities=resume_parents is not None,
             max_files=max_files,
             max_total_bytes=max_total_bytes,
-            clock=self.clock,
             compile_base=compile_base,
             compile_data=partial(
                 compile_coding_selected_data_resources,
