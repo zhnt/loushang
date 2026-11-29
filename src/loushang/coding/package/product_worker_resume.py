@@ -51,25 +51,9 @@ def prepare_coding_worker_resume_effect_owner(
 class CodingWorkerResumeSettlementBinding(_WorkerResumeSettlementMethods):
     """Bind Coding intent policy to the original Worker C5 settlement owner."""
 
-    def __init__(
-        self,
-        *,
-        receipt: ProductWorkerActivationReceiptV1,
-        context: ResumeEffectParentContextV1,
-    ) -> None:
-        self._initialize_settlement(
-            receipt=receipt,
-            context=context,
-            invalid_inputs="Coding Worker Resume settlement inputs are invalid",
-        )
-
-    def bind(self, coordinator: ProductWorkerActivationCoordinator) -> None:
-        """Retain the actual attempt owner after native evidence is bound."""
-        self._bind_settlement(
-            coordinator,
-            invalid_owner="Coding Worker Resume settlement owner is invalid",
-            failure=_parent_failure,
-        )
+    _invalid_settlement_inputs = "Coding Worker Resume settlement inputs are invalid"
+    _invalid_settlement_owner = "Coding Worker Resume settlement owner is invalid"
+    _settlement_failure = staticmethod(_parent_failure)
 
     def require_current(self, attempt: CodingActivationAttemptV2) -> None:
         """Require sealed exact membership and current live or cleanup proof."""
