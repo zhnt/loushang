@@ -4206,6 +4206,14 @@ AppHost Local Application 准备连接目录、发布就绪端点，并用同一
 
 Linux 受管回归 44 项通过，包含真实前台进程重启、工作区连接与命名 Mux 延续。8 组父提交对照验证目录、构造、就绪与停止顺序及原异常身份。Ruff、定向 mypy、包依赖和文档检查通过。原生 macOS launchd、Windows 和宿主运行时专项未执行。
 
+### Plugin 管理的 CLI、SDK 与 RPC 工作区准入复核
+
+以 `e1f47f2dc` 为准。`management_binding.py`、`read_sdk.py`、`command_sdk.py` 及 RPC scope 合计 684 行。CLI 修复先核对已绑定的工作区和围栏，再固定身份并打开原管理端口。写 SDK 先解析布局和围栏，再取得目录身份。读 SDK 在解析布局前取得身份，并在返回客户端前复核。RPC 先清除上一 Session 的绑定，再用实际 Session 重新授权读和写。Harness 已持有路径与身份校验、RPC 工作区固定、管理端口、Desired State 修复重放以及支持状态的证据关联。Coding 壳中的顺序和产品 actor、policy revision、稳定错误与旧模块路径均参与现有契约。
+
+试改将 CLI 修复的准入拼接移入现有 Harness Product，实现涉及唯一调用方、额外的 fence／port／authority 三个绑定，Coding 减少 9 行而系统增加 23 行，已撤回。后续优先处理能整组退出的内置制品、配置与历史读取链，再复核工作区壳是否能随整组迁移。当前 Package 为 16,268 行，Plugin Manager 为 2,054 行，Coding 58,712 行、Harness 417,480、Hosting 14,609、其他生产 Python 166,183，系统共 656,984 行。生产和测试源码持平。
+
+Linux 受管回归 87 项通过、5 项跳过，覆盖旧工作区更换、无副作用读取、围栏拒绝、状态投影、RPC 分派和写入边界。原生 Windows、macOS 与宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
