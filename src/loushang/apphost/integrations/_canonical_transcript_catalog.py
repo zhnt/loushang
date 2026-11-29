@@ -263,6 +263,37 @@ ClaimedT = TypeVar("ClaimedT")
 HistoryT = TypeVar("HistoryT", bound="_DisplayedResumeHistory")
 HeaderProjectionT = TypeVar("HeaderProjectionT")
 ManagerT = TypeVar("ManagerT", bound=ProductTranscriptSession)
+DisplayT = TypeVar("DisplayT", bound=_AsyncBinding)
+
+
+class _CanonicalHistoryCandidateBinding(
+    _CanonicalTranscriptSourceMethods, Generic[RecordT, BindingT],
+):
+    """Keep the detached display until the catalog transfers it or closes it."""
+
+    record: RecordT
+    _binding: BindingT | None
+    _require_accepting: Callable[[], None]
+
+    def require_current_source(self) -> None:
+        self._require_accepting()
+        self._require_source_revision(
+            self.record.path, self.record.projection.reference.revision
+        )
+
+    def _take_display(self, display_type: type[DisplayT]) -> DisplayT:
+        self.require_current_source()
+        binding = self._binding
+        if type(binding) is not display_type:
+            raise self._catalog_error()
+        self._binding = None
+        return cast(DisplayT, binding)
+
+    async def close(self) -> None:
+        binding = self._binding
+        if binding is not None:
+            await binding.close()
+            self._binding = None
 
 
 class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
@@ -1209,9 +1240,6 @@ class _CanonicalTranscriptCandidateMethods(
     _claimed: bool
     _closed: bool
 
-    def _history_source_guard(self) -> Callable[[], None] | None:
-        raise NotImplementedError
-
     def _claim_binding(
         self, reference: SessionCandidateRefV1, binding: BindingT
     ) -> ClaimedT:
@@ -1224,9 +1252,8 @@ class _CanonicalTranscriptCandidateMethods(
     async def verify_current(self) -> None:
         if self._closed:
             raise self._catalog_error_class()()
-        guard = self._history_source_guard()
-        if guard is not None:
-            guard()
+        if isinstance(self._binding, _CanonicalHistoryCandidateBinding):
+            self._binding.require_current_source()
         else:
             self._require_source_revision(self._record.path, self.projection.reference.revision)
 

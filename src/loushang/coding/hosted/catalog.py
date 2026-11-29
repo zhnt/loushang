@@ -29,6 +29,7 @@ from loushang.apphost import (
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     CanonicalTranscriptScope,
     _CanonicalClaimedCandidate,
+    _CanonicalHistoryCandidateBinding,
     _CanonicalOpenedCandidate,
     _CanonicalTranscriptCandidateMethods,
     _CanonicalTranscriptCatalogMethods,
@@ -275,7 +276,9 @@ class CodingHostedResumeSourceV1:
         await self.history_binding.close()
 
 
-class CodingHostedHistoryCandidateBindingV1:
+class CodingHostedHistoryCandidateBindingV1(
+    _CanonicalHistoryCandidateBinding[_Record, CodingHostedSessionBindingV1]
+):
     """Claimed display ownership, without transcript or runtime ownership."""
 
     def __init__(
@@ -301,11 +304,7 @@ class CodingHostedHistoryCandidateBindingV1:
     def take_binding(self) -> CodingHostedHistoryBindingV1:
         from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
 
-        self.require_current_source()
-        if type(self._binding) is not CodingHostedHistoryBindingV1:
-            raise CodingHostedCatalogError()
-        binding, self._binding = self._binding, None
-        return binding
+        return self._take_display(CodingHostedHistoryBindingV1)
 
     def take_resume_source(self) -> CodingHostedResumeSourceV1:
         return CodingHostedResumeSourceV1(
@@ -316,16 +315,17 @@ class CodingHostedHistoryCandidateBindingV1:
             _require_accepting=self._require_accepting,
         )
 
+    def _catalog_error_class(self) -> type[RuntimeError]:
+        return CodingHostedCatalogError
+
+    def _source_revision(self, path: Path) -> str:
+        return _revision(path)
+
     def require_current_source(self) -> None:
-        self._require_accepting()
-        if _revision(self.record.path) != self.record.projection.reference.revision:
-            raise CodingHostedCatalogError()
+        super().require_current_source()
 
     async def close(self) -> None:
-        binding = self._binding
-        if binding is not None:
-            await binding.close()
-            self._binding = None
+        await super().close()
 
 
 _CodingHostedCandidateBinding = (
@@ -347,13 +347,6 @@ class _Candidate(
 
     def _maximum_transcript_bytes(self) -> int:
         return _MAX_TRANSCRIPT_BYTES
-
-    def _history_source_guard(self) -> Callable[[], None] | None:
-        return (
-            self._binding.require_current_source
-            if isinstance(self._binding, CodingHostedHistoryCandidateBindingV1)
-            else None
-        )
 
     def _claim_binding(
         self, reference: SessionCandidateRefV1, binding: _CodingHostedCandidateBinding
