@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from argparse import ArgumentParser, RawTextHelpFormatter
+from argparse import ArgumentParser, Namespace, RawTextHelpFormatter
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Never, TextIO, cast
 
@@ -27,6 +27,31 @@ class RaisingArgumentParser(ArgumentParser):
 
     def error(self, message: str) -> Never:
         raise self.usage_error_type(message, usage=self.format_usage())
+
+    def parse_subcommand(
+        self,
+        argv: Sequence[str],
+        *,
+        stdout: TextIO,
+        stderr: TextIO,
+        command_fields: tuple[str, ...] = ("command",),
+    ) -> Namespace | int:
+        """Return a selected command or the exit status for usage and help."""
+        try:
+            namespace = self.parse_args(list(argv))
+        except self.usage_error_type as error:
+            return write_usage_error(stderr, error)
+        if namespace.help or any(
+            getattr(namespace, field) is None for field in command_fields
+        ):
+            stdout.write(self.format_help())
+            return 0
+        return namespace
+
+def add_text_json_output(parser: ArgumentParser) -> None:
+    parser.add_argument(
+        "--format", choices=("text", "json"), default="text", dest="output_format"
+    )
 
 
 def write_usage_error(stderr: TextIO, error: CliCommandUsageError) -> int:

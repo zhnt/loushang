@@ -21,8 +21,8 @@ from loushang.coding.lsp.discovery import (
 from loushang.harness.cli.parser import (
     CliCommandUsageError,
     RaisingArgumentParser,
+    add_text_json_output,
     extract_root_command,
-    write_usage_error,
 )
 
 
@@ -51,13 +51,9 @@ async def run_coding_lsp_command(
     """Inspect Product configuration without constructing a session or process."""
 
     del stdin
-    try:
-        namespace = _parser().parse_args(list(argv))
-    except LspCliUsageError as error:
-        return write_usage_error(stderr, error)
-    if namespace.help or namespace.command is None:
-        stdout.write(_parser().format_help())
-        return 0
+    namespace = _parser().parse_subcommand(argv, stdout=stdout, stderr=stderr)
+    if isinstance(namespace, int):
+        return namespace
 
     project_root = Path(namespace.cwd or cwd or Path.cwd()).expanduser().resolve()
     if not project_root.is_dir():
@@ -110,12 +106,7 @@ def _parser() -> _NoExitParser:
     for command in ("status", "doctor"):
         command_parser = subparsers.add_parser(command, add_help=False)
         command_parser.add_argument("--help", "-h", action="store_true", dest="help")
-        command_parser.add_argument(
-            "--format",
-            choices=("text", "json"),
-            default="text",
-            dest="output_format",
-        )
+        add_text_json_output(command_parser)
     return parser
 
 

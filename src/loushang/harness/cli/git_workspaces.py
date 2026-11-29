@@ -8,10 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Literal, TextIO
 
-from loushang.harness.cli.parser import (
-    RaisingArgumentParser,
-    write_usage_error,
-)
+from loushang.harness.cli.parser import RaisingArgumentParser, add_text_json_output
 from loushang.harness.workspace import (
     GitWorkspaceError,
     GitWorkspaceManager,
@@ -34,13 +31,9 @@ async def run_git_workspace_command(
 ) -> int:
     """Review or explicitly act on workspaces without constructing a Session."""
     _register_workspace_arguments(parser)
-    try:
-        namespace = parser.parse_args(list(argv))
-    except parser.usage_error_type as error:
-        return write_usage_error(stderr, error)
-    if namespace.help or namespace.command is None:
-        stdout.write(parser.format_help())
-        return 0
+    namespace = parser.parse_subcommand(argv, stdout=stdout, stderr=stderr)
+    if isinstance(namespace, int):
+        return namespace
     if namespace.command != "list" and not namespace.workspace_ref:
         stderr.write(parser.format_usage())
         stderr.write(f"Error: {namespace.command} requires WORKSPACE_REF\n")
@@ -109,12 +102,7 @@ def _register_workspace_arguments(parser: RaisingArgumentParser) -> None:
     subparsers = parser.add_subparsers(dest="command")
 
     list_parser = subparsers.add_parser("list", add_help=False)
-    list_parser.add_argument(
-        "--format",
-        choices=("text", "json"),
-        default="text",
-        dest="output_format",
-    )
+    add_text_json_output(list_parser)
     list_parser.add_argument("--help", "-h", action="store_true", dest="help")
 
     for command in ("show", "diff", "apply", "discard"):
@@ -122,12 +110,7 @@ def _register_workspace_arguments(parser: RaisingArgumentParser) -> None:
         command_parser.add_argument("workspace_ref", nargs="?")
         command_parser.add_argument("--help", "-h", action="store_true", dest="help")
         if command == "show":
-            command_parser.add_argument(
-                "--format",
-                choices=("text", "json"),
-                default="text",
-                dest="output_format",
-            )
+            add_text_json_output(command_parser)
         if command in {"apply", "discard"}:
             command_parser.add_argument("--yes", action="store_true")
 

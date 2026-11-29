@@ -11,8 +11,8 @@ from typing import Literal, Protocol, TextIO, cast
 from loushang.harness.cli.parser import (
     CliCommandUsageError,
     RaisingArgumentParser,
+    add_text_json_output,
     extract_root_command,
-    write_usage_error,
 )
 
 AppHostCanaryCliOperation = Literal["status", "run", "rollback", "enable"]
@@ -50,14 +50,11 @@ async def run_coding_apphost_command(
 ) -> int:
     """Parse one explicit canary operation before normal Coding bootstrap."""
 
-    parser = _parser()
-    try:
-        namespace = parser.parse_args(list(argv))
-    except AppHostCanaryCliUsageError as error:
-        return write_usage_error(stderr, error)
-    if namespace.help or namespace.family is None or namespace.operation is None:
-        stdout.write(parser.format_help())
-        return 0
+    namespace = _parser().parse_subcommand(
+        argv, stdout=stdout, stderr=stderr, command_fields=("family", "operation")
+    )
+    if isinstance(namespace, int):
+        return namespace
 
     project_root = (
         Path(namespace.action_cwd or namespace.root_cwd or cwd or Path.cwd())
@@ -117,12 +114,7 @@ def _parser() -> _NoExitParser:
     for operation in ("status", "run", "rollback", "enable"):
         command = operations.add_parser(operation, add_help=False)
         command.add_argument("--help", "-h", action="store_true", dest="help")
-        command.add_argument(
-            "--format",
-            choices=("text", "json"),
-            default="text",
-            dest="output_format",
-        )
+        add_text_json_output(command)
         command.add_argument("--cwd", dest="action_cwd")
     return parser
 
