@@ -3182,6 +3182,14 @@ LSP 状态与诊断、AppHost canary、Git 工作区和机器资源命令共用�
 
 Linux 上，最终源码的四条 CLI 入口和 Harness Profile 测试通过 32 项，导入边界和 AppHost 快速入口定向验证通过 3 项。Ruff、定向 mypy 和文档检查通过。原生 Windows 和 macOS 未执行。
 
+### AppHost 前台与 Worker 的 Product 绑定
+
+前台 Session、Worker 候选与 Coding Profile 共用 AppHost 的绑定读取及类型校验。前台 Session 和 Worker Runtime 复用同一份绑定视图实现，Profile 继续只获得绑定键和数据，关闭由原 Session 或 Worker owner 负责。AppHost 路由仍通过静态接口复核来源。Coding 保留产品标识、Worker 回执和已占用执行权的准入，以及原错误类型。
+
+相对 `2fc0884a6`，Coding 减少 28 行至 60,892 行，Package 为 16,523 行。Harness 和 Hosting 分别为 416,157 行及 14,577 行。其他生产 Python 增加 1 行至 165,160 行，增量在 AppHost。系统净减 27 行至 656,786 行。测试源码持平。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 上 81 项现有回归通过，覆盖 AppHost 路由、Profile 挂接和分离、前台 Session、Worker 回执、回滚和失败释放。Ruff、定向 mypy 和文档检查通过。原生 Windows 和 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

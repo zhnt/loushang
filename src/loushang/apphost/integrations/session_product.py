@@ -17,6 +17,8 @@ from loushang.apphost._ownership import (
     _ClaimedCandidateView,
     _method_descriptor,
     _OpenedCandidateView,
+    _ProductBindingView,
+    _read_product_binding,
     _settle_owned_closes,
 )
 from loushang.apphost.contracts import (
@@ -428,12 +430,10 @@ async def open_foreground_session_binding(
         raise
 
 
-class _ForegroundSessionOwner(Generic[BindingT]):
+class _ForegroundSessionOwner(_ProductBindingView[object], Generic[BindingT]):
     """Adopt one Product Session before inspecting its public surface."""
 
     __slots__ = (
-        "_binding",
-        "_binding_key",
         "_profile",
         "_close_lock",
         "_close_task",
@@ -446,8 +446,7 @@ class _ForegroundSessionOwner(Generic[BindingT]):
         close = getattr(binding, "close", None)
         if not inspect.iscoroutinefunction(close):
             raise TypeError(f"{label} foreground Session has no close owner")
-        self._binding = binding
-        self._binding_key = key
+        super().__init__(key, binding)
         self._close_lock = asyncio.Lock()
         self._close_task: asyncio.Task[None] | None = None
         self._closed = False
@@ -468,14 +467,6 @@ class _ForegroundSessionOwner(Generic[BindingT]):
             if self._close_task is task:
                 self._closed = True
                 self._close_task = None
-
-    @property
-    def binding_key(self) -> SessionBindingKeyV1:
-        return self._binding_key
-
-    @property
-    def opaque_binding(self) -> object:
-        return self.binding
 
     @property
     def profile_binding(self) -> ProductProfileBindingV1:
@@ -520,14 +511,11 @@ class _ForegroundProductFactory(Generic[BindingT]):
         candidate: OpenedProductCandidateV1,
     ) -> ScopedProductRuntimeV1:
         await self.settle_pending_cleanup()
-        try:
-            key = candidate.binding_key
-            opaque = candidate.opaque_binding
-        except BaseException:
-            raise RuntimeError(
-                f"{self._product_id}_foreground_candidate_invalid"
-            ) from None
-        if type(key) is not SessionBindingKeyV1 or key.product_id != self._product_id:
+        key, opaque = _read_product_binding(
+            candidate,
+            invalid=lambda: RuntimeError(f"{self._product_id}_foreground_candidate_invalid"),
+        )
+        if key.product_id != self._product_id:
             raise RuntimeError(f"{self._product_id}_foreground_candidate_invalid")
         raw = await self._create_session(
             binding_key=key,

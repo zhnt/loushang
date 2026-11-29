@@ -33,6 +33,7 @@ from loushang.apphost import (
 )
 from loushang.apphost._ownership import (
     _construct_product_apphost,
+    _read_product_binding,
     _require_async_method,
     _require_session_catalog_methods,
 )
@@ -228,13 +229,9 @@ class CodingHostedProfileFactoryV1:
         self._profile_id = profile_id
 
     async def bind_profile(self, runtime: ProductProfileBindingV1) -> ProfileLeaseV1:
-        try:
-            key = runtime.binding_key
-            binding = runtime.opaque_binding
-        except BaseException:
-            raise RuntimeError("coding_hosted_profile_invalid") from None
-        if type(key) is not SessionBindingKeyV1:
-            raise RuntimeError("coding_hosted_profile_invalid")
+        key, binding = _read_product_binding(
+            runtime, invalid=lambda: RuntimeError("coding_hosted_profile_invalid")
+        )
         _validate_hosted_binding(binding, key)
         if _coding_execution_claimed(binding):
             raise RuntimeError("Coding Session already has an execution owner")

@@ -19,6 +19,7 @@ from typing import (
 
 from .contracts import (
     AppHostSessionLeaseV1,
+    ProductProfileBindingV1,
     SessionBindingKeyV1,
     SessionCandidateRefV1,
     SessionCreateRequestV1,
@@ -39,7 +40,7 @@ AsyncCall = Callable[..., Awaitable[Any]]
 PayloadT = TypeVar("PayloadT")
 
 
-class _CandidatePayloadView(Generic[PayloadT]):
+class _OpaqueBindingView(Generic[PayloadT]):
     __slots__ = ("_binding",)
 
     _binding: PayloadT
@@ -49,7 +50,7 @@ class _CandidatePayloadView(Generic[PayloadT]):
         return self._binding
 
 
-class _ClaimedCandidateView(_CandidatePayloadView[PayloadT]):
+class _ClaimedCandidateView(_OpaqueBindingView[PayloadT]):
     __slots__ = ("_reference",)
 
     def __init__(self, reference: SessionCandidateRefV1, binding: PayloadT) -> None:
@@ -61,7 +62,9 @@ class _ClaimedCandidateView(_CandidatePayloadView[PayloadT]):
         return self._reference
 
 
-class _OpenedCandidateView(_CandidatePayloadView[PayloadT]):
+class _ProductBindingView(_OpaqueBindingView[PayloadT]):
+    """Expose Product payload facts without granting close authority."""
+
     __slots__ = ("_binding_key",)
 
     def __init__(self, binding_key: SessionBindingKeyV1, binding: PayloadT) -> None:
@@ -71,6 +74,24 @@ class _OpenedCandidateView(_CandidatePayloadView[PayloadT]):
     @property
     def binding_key(self) -> SessionBindingKeyV1:
         return self._binding_key
+
+
+class _OpenedCandidateView(_ProductBindingView[PayloadT]):
+    __slots__ = ()
+
+
+def _read_product_binding(
+    raw: ProductProfileBindingV1, *, invalid: Callable[[], RuntimeError],
+) -> tuple[SessionBindingKeyV1, object]:
+    """Read the binding in order and map an invalid Product edge to its caller's error."""
+    try:
+        key = raw.binding_key
+        opaque = raw.opaque_binding
+    except BaseException:
+        raise invalid() from None
+    if type(key) is not SessionBindingKeyV1:
+        raise invalid()
+    return key, opaque
 
 
 class RetryableCloser:
