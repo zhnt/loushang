@@ -97,18 +97,18 @@ async def run_git_workspace_command(
 
 
 def _register_workspace_arguments(parser: RaisingArgumentParser) -> None:
-    parser.add_argument("--help", "-h", action="store_true", dest="help")
+    parser.add_help_option()
     parser.add_argument("--cwd")
     subparsers = parser.add_subparsers(dest="command")
 
     list_parser = subparsers.add_parser("list", add_help=False)
     add_text_json_output(list_parser)
-    list_parser.add_argument("--help", "-h", action="store_true", dest="help")
+    list_parser.add_help_option()
 
     for command in ("show", "diff", "apply", "discard"):
         command_parser = subparsers.add_parser(command, add_help=False)
         command_parser.add_argument("workspace_ref", nargs="?")
-        command_parser.add_argument("--help", "-h", action="store_true", dest="help")
+        command_parser.add_help_option()
         if command == "show":
             add_text_json_output(command_parser)
         if command in {"apply", "discard"}:

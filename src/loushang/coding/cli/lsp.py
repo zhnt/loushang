@@ -21,7 +21,6 @@ from loushang.coding.lsp.discovery import (
 from loushang.harness.cli.parser import (
     CliCommandUsageError,
     RaisingArgumentParser,
-    add_text_json_output,
     extract_root_command,
 )
 
@@ -100,13 +99,9 @@ def _parser() -> _NoExitParser:
         add_help=False,
         description="Inspect Coding LSP configuration without starting a server.",
     )
-    parser.add_argument("--help", "-h", action="store_true", dest="help")
+    parser.add_help_option()
     parser.add_argument("--cwd")
-    subparsers = parser.add_subparsers(dest="command")
-    for command in ("status", "doctor"):
-        command_parser = subparsers.add_parser(command, add_help=False)
-        command_parser.add_argument("--help", "-h", action="store_true", dest="help")
-        add_text_json_output(command_parser)
+    parser.add_report_subcommands(("status", "doctor"))
     return parser
 
 

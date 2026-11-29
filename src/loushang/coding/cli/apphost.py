@@ -11,7 +11,6 @@ from typing import Literal, Protocol, TextIO, cast
 from loushang.harness.cli.parser import (
     CliCommandUsageError,
     RaisingArgumentParser,
-    add_text_json_output,
     extract_root_command,
 )
 
@@ -105,16 +104,15 @@ def _parser() -> _NoExitParser:
         add_help=False,
         description="Operate the explicit, default-dark Coding AppHost canary.",
     )
-    parser.add_argument("--help", "-h", action="store_true", dest="help")
+    parser.add_help_option()
     parser.add_argument("--cwd", dest="root_cwd")
     families = parser.add_subparsers(dest="family")
     canary = families.add_parser("canary", add_help=False)
-    canary.add_argument("--help", "-h", action="store_true", dest="help")
-    operations = canary.add_subparsers(dest="operation")
-    for operation in ("status", "run", "rollback", "enable"):
-        command = operations.add_parser(operation, add_help=False)
-        command.add_argument("--help", "-h", action="store_true", dest="help")
-        add_text_json_output(command)
+    canary.add_help_option()
+    operations = canary.add_report_subcommands(
+        ("status", "run", "rollback", "enable"), dest="operation",
+    )
+    for command in operations.values():
         command.add_argument("--cwd", dest="action_cwd")
     return parser
 

@@ -29,6 +29,22 @@ class RaisingArgumentParser(ArgumentParser):
     def error(self, message: str) -> Never:
         raise self.usage_error_type(message, usage=self.format_usage())
 
+    def add_help_option(self) -> None:
+        self.add_argument("--help", "-h", action="store_true", dest="help")
+
+    def add_report_subcommands(
+        self, names: Sequence[str], *, dest: str = "command",
+    ) -> dict[str, RaisingArgumentParser]:
+        """Register report commands with the same non-exiting help and output options."""
+        subparsers = self.add_subparsers(dest=dest)
+        commands = {}
+        for name in names:
+            command = subparsers.add_parser(name, add_help=False)
+            command.add_help_option()
+            add_text_json_output(command)
+            commands[name] = command
+        return commands
+
     def parse_subcommand(
         self,
         argv: Sequence[str],

@@ -11,7 +11,6 @@ from loushang.foundation.platform_paths import PlatformPaths
 from loushang.harness.cli.parser import (
     CliCommandUsageError,
     RaisingArgumentParser,
-    add_text_json_output,
     extract_root_command,
 )
 from loushang.harness.machine_resources import (
@@ -133,13 +132,10 @@ def _parser() -> _NoExitParser:
             "logs, and image/output assets."
         ),
     )
-    parser.add_argument("--help", "-h", action="store_true", dest="help")
+    parser.add_help_option()
     parser.add_argument("--cwd")
-    subparsers = parser.add_subparsers(dest="command")
-    for command in ("paths", "status", "clean", "migrate"):
-        command_parser = subparsers.add_parser(command, add_help=False)
-        command_parser.add_argument("--help", "-h", action="store_true", dest="help")
-        add_text_json_output(command_parser)
+    commands = parser.add_report_subcommands(("paths", "status", "clean", "migrate"))
+    for command, command_parser in commands.items():
         if command == "status":
             command_parser.add_argument(
                 "--max-entries",
