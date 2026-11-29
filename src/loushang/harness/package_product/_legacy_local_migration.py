@@ -49,6 +49,7 @@ from loushang.harness.journal._rooted_io import (
     RootedFileIO,
     _private_parent_matches,
     publish_private_bytes,
+    read_optional_bytes,
     read_private_text,
 )
 from loushang.harness.plugin_management.journal_codecs import (
@@ -743,7 +744,7 @@ class _LocalAcceptanceProtocol(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRe
             assert target is not None
             target.acquire_lock(exclusive=True, suffix=".lock")
             epoch_runtime.assert_current()
-            raw = self._read_receipt(target)
+            raw = read_optional_bytes(target, max_bytes=_ACCEPTANCE_READ_MAX_BYTES)
             if raw is not None:
                 records = self._decode(raw, path)
                 if len(records) != 1 or records[0] != proposed:
@@ -792,7 +793,10 @@ class _LocalAcceptanceProtocol(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRe
         state_root = epoch_runtime.control_root / "product-state"
         path = self._path(state_root, plugin_id)
         with self._bound_receipt(path, missing_root_ok=True) as target:
-            raw = None if target is None else self._read_receipt(target)
+            raw = (
+                None if target is None
+                else read_optional_bytes(target, max_bytes=_ACCEPTANCE_READ_MAX_BYTES)
+            )
         if raw is None:
             epoch_runtime.assert_current()
             return None
@@ -831,12 +835,6 @@ class _LocalAcceptanceProtocol(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRe
             recheck_root=True,
         )
 
-    def _read_receipt(self, target: RootedFile) -> bytes | None:
-        try:
-            return target.read_bytes(max_bytes=_ACCEPTANCE_READ_MAX_BYTES)
-        except FileNotFoundError:
-            return None
-
     def _require_epoch(self) -> None:
         if not matches_epoch_layout(self.epoch_runtime, self.policy.resolve_epoch(self.layout)):
             raise self.policy.error_type(f"{self.policy.label} Product epoch changed")
@@ -852,9 +850,8 @@ class _LocalAcceptanceProtocol(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRe
         path: Path,
         review: _ApprovedLocalReviewT,
     ) -> None:
-        try:
-            raw = desired.read_bytes(max_bytes=_ACCEPTANCE_DESIRED_MAX_BYTES)
-        except FileNotFoundError:
+        raw = read_optional_bytes(desired, max_bytes=_ACCEPTANCE_DESIRED_MAX_BYTES)
+        if raw is None:
             return
         snapshot = _decode_acceptance_desired(
             raw, path, self.policy.error_type, "Product Desired State is incomplete"
@@ -1497,9 +1494,8 @@ class _SourceConsumptionProtocol:
     def _read_phase(
         self, target: RootedFile, identity: dict[str, object]
     ) -> Literal["prepared", "settled"] | None:
-        try:
-            raw = target.read_bytes(max_bytes=self.max_receipt_bytes)
-        except FileNotFoundError:
+        raw = read_optional_bytes(target, max_bytes=self.max_receipt_bytes)
+        if raw is None:
             return None
         if raw == _source_consumption_receipt_bytes(identity, "prepared"):
             return "prepared"

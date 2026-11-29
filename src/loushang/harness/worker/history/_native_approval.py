@@ -20,7 +20,11 @@ from loushang.harness.journal import (
     append_jsonl_record,
     decode_jsonl,
 )
-from loushang.harness.journal._rooted_io import RootedFile, bind_private_journal
+from loushang.harness.journal._rooted_io import (
+    RootedFile,
+    bind_private_journal,
+    read_optional_bytes,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
@@ -409,9 +413,8 @@ class RootedNativeApprovalRecords(Generic[_A, _N]):
             yield rooted
 
     def _load(self, rooted: RootedFile) -> tuple[_N, ...]:
-        try:
-            raw = rooted.read_bytes(max_bytes=NATIVE_APPROVAL_MAX_BYTES)
-        except FileNotFoundError:
+        raw = read_optional_bytes(rooted, max_bytes=NATIVE_APPROVAL_MAX_BYTES)
+        if raw is None:
             return ()
         return decode_native_approval_history(
             raw,

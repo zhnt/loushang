@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Self, TypeVar, cast
 
-from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.journal._rooted_io import RootedFile, read_optional_bytes
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
@@ -136,11 +136,11 @@ def read_checkpoint_anchor(
     error_type: type[RuntimeError],
 ) -> _AnchorT | None:
     try:
-        raw = rooted.sibling(ANCHOR_NAME).read_bytes(max_bytes=_MAX_BYTES)
-    except FileNotFoundError:
-        return None
+        raw = read_optional_bytes(rooted, ANCHOR_NAME, max_bytes=_MAX_BYTES)
     except OSError as exc:
         raise error_type("coding_worker_checkpoint_anchor_corrupt") from exc
+    if raw is None:
+        return None
     anchor = anchor_type.from_bytes(raw)
     if anchor.scope_id != scope_id or anchor.store_id != store_id:
         raise error_type("coding_worker_checkpoint_anchor_owner_changed")

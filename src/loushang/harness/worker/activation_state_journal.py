@@ -26,7 +26,11 @@ from loushang.harness.journal import (
     append_jsonl_record,
     decode_jsonl,
 )
-from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
+from loushang.harness.journal._rooted_io import (
+    RootedFile,
+    RootedFileIO,
+    read_optional_bytes,
+)
 from loushang.harness.worker.contracts import WorkerOperationError
 
 from .product_activation import _validate_resume_state_transition, _validate_state
@@ -333,9 +337,8 @@ class WorkerActivationStateJournal:
         return False
 
     def _load(self, rooted: RootedFile) -> tuple[bytes, tuple[_StateRecord, ...]]:
-        try:
-            raw = rooted.read_bytes(max_bytes=_MAX_JOURNAL_BYTES)
-        except FileNotFoundError:
+        raw = read_optional_bytes(rooted, max_bytes=_MAX_JOURNAL_BYTES)
+        if raw is None:
             return b"", ()
         try:
             records: tuple[_StateRecord, ...] = decode_jsonl(
