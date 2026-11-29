@@ -148,10 +148,12 @@ class PackageLegacyAdoptionTransactionAdapter:
     ) -> PackageLegacyAdoptionTransactionResultV1:
         if not isinstance(request, PackageLegacyAdoptionRequestV1):
             raise TypeError("Legacy Package adoption request is required")
-        status = self._kernel.status(request.operation_id)
-        lifecycle_request = self._kernel.journal.request(request.operation_id)
-        if status is None or lifecycle_request is None:
+        operation = self._kernel.journal._operation_for_transaction(
+            request.operation_id
+        )
+        if operation is None:
             raise ValueError("Legacy adoption Package operation does not exist")
+        lifecycle_request, status = operation
         if not self._preflight_matches(request, status, lifecycle_request):
             return self._refused(request, status)
         if status.disposition != "active":
