@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
@@ -13,12 +14,12 @@ from loushang.harness.plugin_management._private_data_expiry import (
     require_current_expiry_plan,
 )
 from loushang.harness.plugin_management.private_data_backup import (
-    execute_posix_expiry,
     preview_posix_backup_expiry,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .installation_private_data import (
+    _ROOTS,
     _bind_posix_arch_private_data,
     _hold_posix_arch_private_data,
 )
@@ -98,24 +99,16 @@ class CodingArchPrivateDataBackupExpiryOwner:
             CodingArchPrivateDataBackupExpiryJournal,
         )
 
-        require_expiry_acceptance(plan, confirmation, label="Coding Arch")
-        with _hold_posix_arch_private_data(self.layout, self.product):
-            state_root = self.product.state_root
-            return cast(
-                "CodingArchPrivateDataBackupExpiryReceiptV1",
-                execute_posix_expiry(
-                    plan,
-                    confirmation,
-                    CodingArchPrivateDataBackupExpiryJournal(state_root),
-                    restores=_archive_restore(
-                        self.layout, state_root, self.product.desired_state.snapshot
-                    ),
-                    before_pre_effect=lambda: _bind_posix_arch_private_data(
-                        self.layout, self.product
-                    ),
-                    tombstone_name=lambda: _tombstone_name(plan, confirmation),
-                ),
-            )
+        return cast(
+            "CodingArchPrivateDataBackupExpiryReceiptV1",
+            _ROOTS.expire_posix_backup(
+                self.layout, self.product, plan, confirmation,
+                require_acceptance=partial(require_expiry_acceptance, label="Coding Arch"),
+                journal=CodingArchPrivateDataBackupExpiryJournal,
+                archive=partial(_archive_restore, self.layout),
+                tombstone_name=_tombstone_name,
+            ),
+        )
 
 
 __all__ = [

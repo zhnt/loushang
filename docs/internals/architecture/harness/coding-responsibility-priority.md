@@ -3110,6 +3110,14 @@ Harness Session 的现有保管层从同一路径选择已安装 Base、独立�
 
 最终源码通过 40 项 Linux 运行回归，覆盖普通启动、禁用 Base 的围栏选择、刷新和回滚。既有架构断言调整调用路径后，8 项架构检查通过。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
 
+### POSIX 备份过期的 Product 事务
+
+CLI 和 SDK 通过原公开 Owner 使用 Harness Package Product 的 Installation 保管。它先验证已确认的计划，再持有原 Product 锁，按同一状态根打开过期日志和恢复证明，并在实际效果前重新验证 Product 绑定。Plugin Management 继续执行归档校验、重命名、删除和回执重放。Coding 保留 Arch 的批准、回执类型、日志格式和历史墓碑命名。
+
+相对 `a802cc1ed`，Coding 和 Package 各减少 7 行，分别为 61,111 和 16,549 行。Harness 增加 27 行至 416,047 行，测试探针净增 6 行。Hosting 为 14,577 行，其他生产 Python 为 165,161 行。系统生产 Python 净增 20 行至 656,896 行，新增成本来自已有保管层接收归档和日志的类型合同。距 Coding 和 Package 的上限分别还差 41,111 行和 14,549 行。
+
+Linux 上 27 项回归通过，包含 15 项原有故障与重放轨迹对照，以及 12 项实际 CLI 和 SDK 用例。Ruff、定向 mypy 与文档检查通过。原生 Windows 和 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

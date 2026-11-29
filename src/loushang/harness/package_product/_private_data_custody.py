@@ -33,15 +33,20 @@ from loushang.harness.plugin_management._private_data_restore_windows import (
     _RestorePlan,
 )
 from loushang.harness.plugin_management.private_data_backup import (
+    ExpiryJournal,
     PosixPrivateDataRestore,
     PrivateArchiveCodec,
     PrivateTreePreparePort,
     R,
     S,
+    _ConfirmationT,
+    _EventT,
+    _PlanT,
     _RestoreConfirmationT,
     _RestoreEventT,
     _RestoreResultT,
     _RestoreSourceT,
+    execute_posix_expiry,
     retain_private_archive,
     verify_retained_private_archive,
 )
@@ -347,6 +352,28 @@ class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
                 io=io, codec=codec,
                 capture_source=partial(capture_target, private_base=layout.private_data_base),
                 prepare=prepare_tree,
+            )
+
+    def expire_posix_backup(
+        self, layout: _SessionLayoutT, product: PosixLocalWheelProductSessionOwner,
+        plan: _PlanT, confirmation: _ConfirmationT, *,
+        require_acceptance: Callable[[_PlanT, _ConfirmationT], None],
+        journal: Callable[[Path], ExpiryJournal[_PlanT, _ConfirmationT, _RestoreSourceT, _EventT]],
+        archive: Callable[
+            [Path, Callable[[], PluginDesiredStateSnapshotV1]],
+            PosixPrivateDataRestore[_RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT],
+        ],
+        tombstone_name: Callable[[_PlanT, _ConfirmationT], str],
+    ) -> object:
+        """Retain the Product fence through expiry, recovery and receipt publication."""
+        require_acceptance(plan, confirmation)
+        with self.hold_posix_product(layout, product):
+            state_root = product.state_root
+            return execute_posix_expiry(
+                plan, confirmation, journal(state_root),
+                restores=archive(state_root, product.desired_state.snapshot),
+                before_pre_effect=partial(self.require_posix_product, layout, product),
+                tombstone_name=partial(tombstone_name, plan, confirmation),
             )
 
     def verify_posix_backup(
