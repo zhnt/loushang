@@ -6,7 +6,6 @@ import argparse
 import sys
 from collections.abc import Callable, Sequence
 from functools import partial
-from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
 if TYPE_CHECKING:
@@ -22,7 +21,8 @@ from loushang.apphost.integrations._foreground_client_control import (
     emit_local_mux_value,
 )
 from loushang.apphost.integrations._foreground_launch import (
-    add_foreground_launch_arguments,
+    add_local_mux_arguments,
+    require_local_mux_arguments,
     resolve_foreground_launch_arguments,
 )
 from loushang.apphost.integrations._foreground_process import (
@@ -72,47 +72,7 @@ def _parser() -> argparse.ArgumentParser:
         prog="loushang-mux",
         description="Explicit local Coding workspace management and interactive attach.",
     )
-    parser.add_argument(
-        "--connection-root",
-        type=Path,
-        help="exact private connection-record directory; parent must exist",
-    )
-    parser.add_argument(
-        "--endpoint", help="explicit application endpoint name"
-    )
-    commands = parser.add_subparsers(dest="action", required=True)
-    serve = commands.add_parser(
-        "serve", help="run the application in this foreground process"
-    )
-    add_foreground_launch_arguments(serve, default_application_id="coding.default")
-    serve.add_argument(
-        "--session-discovery", action="store_true",
-        help="explicitly advertise bounded discovery in the authenticated record",
-    )
-    serve.add_argument(
-        "--describe", action="store_true", help="print path-free selectors without IO"
-    )
-    commands.add_parser("list", help="list named muxes without attaching")
-    create = commands.add_parser("create", help="create an empty named mux")
-    create.add_argument("name")
-    attach = commands.add_parser(
-        "attach", help="control one mux in this terminal; exit only detaches"
-    )
-    attach.add_argument("name")
-    close = commands.add_parser(
-        "close", help="close a mux and its execution; not detach"
-    )
-    close.add_argument("name")
-    close.add_argument(
-        "--yes",
-        action="store_true",
-        required=True,
-        help="confirm the destructive intent",
-    )
-    commands.add_parser(
-        "stop",
-        help="request application stop; acknowledgement is not completed cleanup",
-    )
+    commands, serve = add_local_mux_arguments(parser, default_application_id="coding.default")
     mux_service.register_arguments(commands, serve)
     return parser
 
@@ -122,11 +82,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.action == "service":
         return mux_service.run_command(parser, args)
-    if args.connection_root is None or args.endpoint is None:
-        parser.error("--connection-root and --endpoint are required for this command")
     output = sys.stdout
-    if args.action == "attach" and (not sys.stdin.isatty() or not output.isatty()):
-        parser.error("interactive attach requires terminal input and output")
+    require_local_mux_arguments(parser, args, stdin=sys.stdin, stdout=output)
     try:
         root = args.connection_root.expanduser().resolve()
         if args.action == "serve":

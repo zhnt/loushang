@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from argparse import ArgumentParser, Namespace
+from argparse import ArgumentParser, Namespace, _SubParsersAction
 from collections.abc import Mapping
 from itertools import combinations
 from pathlib import Path
+from typing import TextIO
 
 from ..managed.paths import _overlaps
 
@@ -42,6 +43,69 @@ def resolve_foreground_launch_arguments(
         args.cwd_sessions.expanduser().resolve(),
         args.home_sessions.expanduser().resolve(),
     )
+
+
+def add_local_mux_arguments(
+    parser: ArgumentParser,
+    *,
+    default_application_id: str,
+) -> tuple[_SubParsersAction[ArgumentParser], ArgumentParser]:
+    """Register explicit local connection and Mux operations."""
+    parser.add_argument(
+        "--connection-root",
+        type=Path,
+        help="exact private connection-record directory; parent must exist",
+    )
+    parser.add_argument(
+        "--endpoint", help="explicit application endpoint name"
+    )
+    commands = parser.add_subparsers(dest="action", required=True)
+    serve = commands.add_parser(
+        "serve", help="run the application in this foreground process"
+    )
+    add_foreground_launch_arguments(serve, default_application_id=default_application_id)
+    serve.add_argument(
+        "--session-discovery", action="store_true",
+        help="explicitly advertise bounded discovery in the authenticated record",
+    )
+    serve.add_argument(
+        "--describe", action="store_true", help="print path-free selectors without IO"
+    )
+    commands.add_parser("list", help="list named muxes without attaching")
+    create = commands.add_parser("create", help="create an empty named mux")
+    create.add_argument("name")
+    attach = commands.add_parser(
+        "attach", help="control one mux in this terminal; exit only detaches"
+    )
+    attach.add_argument("name")
+    close = commands.add_parser(
+        "close", help="close a mux and its execution; not detach"
+    )
+    close.add_argument("name")
+    close.add_argument(
+        "--yes",
+        action="store_true",
+        required=True,
+        help="confirm the destructive intent",
+    )
+    commands.add_parser(
+        "stop",
+        help="request application stop; acknowledgement is not completed cleanup",
+    )
+    return commands, serve
+
+
+def require_local_mux_arguments(
+    parser: ArgumentParser,
+    args: Namespace,
+    *,
+    stdin: TextIO,
+    stdout: TextIO,
+) -> None:
+    if args.connection_root is None or args.endpoint is None:
+        parser.error("--connection-root and --endpoint are required for this command")
+    if args.action == "attach" and (not stdin.isatty() or not stdout.isatty()):
+        parser.error("interactive attach requires terminal input and output")
 
 
 def _validate_application_launch_roots(
