@@ -136,27 +136,6 @@ TransactionT = TypeVar("TransactionT", bound=_NativePrivateDataTransaction)
 
 
 @contextmanager
-def windows_private_data_mutation_transaction(
-    product: WindowsLocalWheelProductSessionOwner,
-    create: Callable[[int], TransactionT],
-    *,
-    active_message: str,
-) -> Iterator[TransactionT]:
-    """Keep the state descriptor and write fence until the transaction is closed."""
-    with (
-        hold_offline_product_gc_guard(
-            product, active_error=partial(ValueError, active_message), require_write=True
-        ),
-        product.epoch_runtime.borrow_product_state_root_descriptor() as fd,
-    ):
-        transaction = create(fd)
-        try:
-            yield transaction
-        finally:
-            transaction._close()
-
-
-@contextmanager
 def windows_private_data_read_fence(
     product: _WindowsPrivateDataProduct, *, label: str, read_only: bool = False
 ) -> Iterator[None]:
@@ -646,6 +625,39 @@ class WindowsPrivateDataTargetAccess(Generic[_SessionLayoutT, _TargetT]):
                 layout, key, root, state_root=lambda: state_root,
                 changed=f"{self.label} private-data root changed",
             )
+
+
+class WindowsPrivateDataMutationJournal(Generic[_SessionLayoutT, TransactionT]):
+    """Bind one numbered private-data journal to its native write fence."""
+
+    __slots__ = ()
+    layout: _SessionLayoutT
+    product: WindowsLocalWheelProductSessionOwner
+    _targets: WindowsPrivateDataTargetAccess[_SessionLayoutT, Any]
+    _operation: str
+
+    def __post_init__(self) -> None:
+        self._targets.require_bound(self.layout, self.product, require_state_for=self._operation)
+
+    @contextmanager
+    def transaction(self) -> Iterator[TransactionT]:
+        """Keep Product quiescence through effects and transaction closure."""
+        product = self.product
+        active = f"{self._targets.label} {self._operation} runtime is active"
+        with (
+            hold_offline_product_gc_guard(
+                product, active_error=partial(ValueError, active), require_write=True
+            ),
+            product.epoch_runtime.borrow_product_state_root_descriptor() as fd,
+        ):
+            transaction = self._create_transaction(fd)
+            try:
+                yield transaction
+            finally:
+                transaction._close()
+
+    def _create_transaction(self, fd: int) -> TransactionT:
+        raise NotImplementedError
 
 
 class _WindowsProductPrivateData(Generic[_SessionLayoutT, _TargetT]):

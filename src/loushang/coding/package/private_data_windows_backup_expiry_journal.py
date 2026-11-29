@@ -95,17 +95,9 @@ class CodingWindowsArchBackupExpiryJournal:
 
     @contextmanager
     def transaction(self) -> Iterator[CodingWindowsArchBackupExpiryTransaction]:
-        with _windows_arch_expiry_transaction(self.layout, self.product) as transaction:
-            yield transaction
-
-
-@contextmanager
-def _windows_arch_expiry_transaction(
-    layout: CodingPluginLifecycleStateLayout,
-    product: WindowsLocalWheelProductSessionOwner,
-) -> Iterator[CodingWindowsArchBackupExpiryTransaction]:
-    with CodingWindowsArchPrivateDataRestoreJournal(layout, product).transaction() as restore:
-        yield CodingWindowsArchBackupExpiryTransaction(layout, product, restore)
+        journal = CodingWindowsArchPrivateDataRestoreJournal(self.layout, self.product)
+        with journal.transaction() as restore:
+            yield CodingWindowsArchBackupExpiryTransaction(self.layout, self.product, restore)
 
 
 class _CodingWindowsExpiryEvidence(

@@ -7,14 +7,13 @@ An unpublished or malformed next event remains visible as recovery debt.
 
 from __future__ import annotations
 
-from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._private_data_custody import (
-    windows_private_data_mutation_transaction,
+    WindowsPrivateDataMutationJournal,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -46,8 +45,8 @@ from .private_data_windows_confirmation import (
     CodingWindowsArchPrivateDataConfirmationOwner,
 )
 from .private_data_windows_preview import (
+    _ARCH_TARGET_ACCESS,
     _absent_windows_target_snapshot,
-    _bind_arch_private_data_product,
     _capture_windows_target_snapshot,
     _native_io,
 )
@@ -58,24 +57,21 @@ _MAX_EVENTS = 4096
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWindowsArchPrivateDataDeletionJournal:
+class CodingWindowsArchPrivateDataDeletionJournal(
+    WindowsPrivateDataMutationJournal[
+        CodingPluginLifecycleStateLayout, "CodingWindowsArchPrivateDataDeletionTransaction"
+    ]
+):
     layout: CodingPluginLifecycleStateLayout
     product: WindowsLocalWheelProductSessionOwner
+    _targets = _ARCH_TARGET_ACCESS
+    _operation = "deletion"
 
-    def __post_init__(self) -> None:
-        _bind_arch_private_data_product(self.layout, self.product, require_state_for="deletion")
-
-    def transaction(self) -> AbstractContextManager[CodingWindowsArchPrivateDataDeletionTransaction]:
-        """Hold one offline Product gate from start through physical effects."""
-
-        return windows_private_data_mutation_transaction(
-            self.product,
-            lambda fd: CodingWindowsArchPrivateDataDeletionTransaction(
-                self.product.state_root,
-                fd,
-                CodingWindowsArchPrivateDataConfirmationOwner(self.layout, self.product),
-            ),
-            active_message="Windows Coding Arch deletion runtime is active",
+    def _create_transaction(self, fd: int) -> CodingWindowsArchPrivateDataDeletionTransaction:
+        return CodingWindowsArchPrivateDataDeletionTransaction(
+            self.product.state_root,
+            fd,
+            CodingWindowsArchPrivateDataConfirmationOwner(self.layout, self.product),
         )
 
 

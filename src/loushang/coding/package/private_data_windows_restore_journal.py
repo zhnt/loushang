@@ -14,9 +14,9 @@ from typing import ClassVar
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._private_data_custody import (
+    WindowsPrivateDataMutationJournal,
     WindowsProductRestoreEvidence,
     _WindowsPrivateDataProduct,
-    windows_private_data_mutation_transaction,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -45,7 +45,6 @@ from .private_data_windows_deletion_journal import (
 )
 from .private_data_windows_preview import (
     _ARCH_TARGET_ACCESS,
-    _bind_arch_private_data_product,
     _native_io,
 )
 
@@ -69,21 +68,18 @@ class CodingWindowsArchRestorePublicationV1(WindowsRestorePublication):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWindowsArchPrivateDataRestoreJournal:
+class CodingWindowsArchPrivateDataRestoreJournal(
+    WindowsPrivateDataMutationJournal[
+        CodingPluginLifecycleStateLayout, "CodingWindowsArchPrivateDataRestoreTransaction"
+    ]
+):
     layout: CodingPluginLifecycleStateLayout
     product: WindowsLocalWheelProductSessionOwner
+    _targets = _ARCH_TARGET_ACCESS
+    _operation = "restore"
 
-    def __post_init__(self) -> None:
-        _bind_arch_private_data_product(self.layout, self.product, require_state_for="restore")
-
-    def transaction(self) -> AbstractContextManager[CodingWindowsArchPrivateDataRestoreTransaction]:
-        return windows_private_data_mutation_transaction(
-            self.product,
-            lambda fd: CodingWindowsArchPrivateDataRestoreTransaction(
-                self.layout, self.product, fd
-            ),
-            active_message="Windows Coding Arch restore runtime is active",
-        )
+    def _create_transaction(self, fd: int) -> CodingWindowsArchPrivateDataRestoreTransaction:
+        return CodingWindowsArchPrivateDataRestoreTransaction(self.layout, self.product, fd)
 
 
 class _CodingWindowsRestoreEvidence(
