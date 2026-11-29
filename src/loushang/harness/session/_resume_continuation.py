@@ -329,6 +329,54 @@ class _ActivationPlanHistory(_ActivationPlanSource, Protocol):
     def pending_activation_record_id(self) -> str | None: ...
 
 
+class _ResumeCompositionOrigin(_CompositionChoice, Protocol):
+    @property
+    def plan_fingerprint(self) -> str: ...
+
+
+class _ResumeComparisonHistory(Protocol):
+    @property
+    def provenance_conflict(self) -> bool: ...
+    @property
+    def selected_ancestry_digest(self) -> str | None: ...
+    @property
+    def binding_status(self) -> str: ...
+    @property
+    def activation_status(self) -> str: ...
+
+
+def compare_resume_composition_evidence(
+    history: _ResumeComparisonHistory,
+    *,
+    identity_verified: bool,
+    origin: _ResumeCompositionOrigin | None,
+    candidate_set: str,
+    candidate_fingerprint: str,
+) -> tuple[
+    Literal["same", "changed", "legacy_unknown", "unavailable"],
+    tuple[str, ...],
+    tuple[str, ...],
+]:
+    """Classify bounded transcript evidence in the order required for planning."""
+    if not identity_verified:
+        return "unavailable", (), ("history.identity_unverified",)
+    if history.provenance_conflict:
+        return "unavailable", (), ("history.provenance_conflict",)
+    if history.selected_ancestry_digest is None:
+        return "unavailable", (), ("history.ancestry_invalid",)
+    if history.binding_status in {"unknown_version", "invalid"}:
+        return "unavailable", (), (f"history.binding_{history.binding_status}",)
+    if history.activation_status != "none":
+        return "unavailable", (), (f"history.activation_{history.activation_status}",)
+    if origin is None:
+        return "legacy_unknown", ("composition.origin_unknown",), ()
+    if origin.set_id != candidate_set:
+        return "changed", ("composition.set_changed",), ()
+    if origin.plan_fingerprint != candidate_fingerprint:
+        return "changed", ("composition.definition_changed",), ()
+    return "same", (), ()
+
+
 class _ActivationPlanIdentity(TypedDict):
     plan_id: str
     session_id: str
