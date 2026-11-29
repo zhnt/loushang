@@ -4148,6 +4148,14 @@ Coding 的跨平台回执、Windows 历史来源与恢复库存、POSIX 注册�
 
 对 Coding Package 与上述 Harness 两个 owner 的函数做 AST 对照，12 行及以上的函数没有发现完全相同的函数体。下一轮从兼容入口逐一核对现有消费者、旧模块路径和持久记录，优先整组退出可证明已无运行用途的入口。六个模块的库存没有计入精简量。职责复核采用本地架构方法 `0f9bd3f`。
 
+在 `4626b6e56` 上复核 POSIX 注册、闸门及 C5 恢复和 Windows 崩溃恢复全链。13 个模块共 775 行。POSIX 的租约审阅、修复、载荷意图、重放及 C5 提交由 Harness Package Product 的 `_linux_worker_recovery` 执行。Windows 的 Job 缺席复核、原生和 Supervisor 结算、租约修复、退休及 C5 由既有 `WindowsProductWorkerCrashRecovery` 串联。Windows 历史预备另有可落盘的检查点与基准，恢复库存会拒绝遗留的未完成检查点，故普通启动缺少发布调用不足以证明这组可以删除。
+
+从旧根模块导入复核 13 项模块身份，35 个导出的全局函数和类型通过 pickle 往返身份检查。Linux 上 Windows 检查点关联和退休重放合同 7 项通过，POSIX 原孤儿与 V2 恢复的 3 项实际宿主用例按既有选择器排除。原生 Windows 未运行。这组已有 Harness 执行 owner，整组退出仍需明确兼容支持范围和存量记录处置。
+
+两套 POSIX 冻结探针首轮通过 142 项，另有一项反射断言仍指向 `add18b085` 迁移前的五个方法实现。将五项实现位置校正到现有 owner 后，受影响的 57 项值和接口探针全部通过。原冻结 API、签名、字段、字节和行为预期保留。生产 Python 与测试源码持平，方法实现位置的测试夹具净增 29 行。
+
+继续查验 `Composition.bootstrap` 的 Session 构造到发布链。该入口同时消费普通、围栏和显式 Worker 准备结果，可对照 `SessionStartupCustody`、`AgentProductConstructionRuntime` 与实际 Hosted / SDK 调用，优先核实工作区资源交接、构造失败释放和发布后的资源接管是否还有重复实现。Coding 的 Composition Profile、Worker 显式选择、工具与语言服务配置仍属于产品。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

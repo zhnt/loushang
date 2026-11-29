@@ -13,16 +13,45 @@
         },
         "load": {
           "signature": "(self) -> 'Mapping[str, object] | None'",
-          "module": "loushang.harness.package_product._linux_worker_recovery",
-          "qualname": "ProductActivationStateStore.load",
+          "module": "loushang.harness.package_product._worker_history_access",
+          "qualname": "_ProductActivationStoreCommands.load",
           "annotations": {
             "return": "Mapping[str, object] | None"
           }
         },
         "compare_and_swap": {
           "signature": "(self, *, expected_revision: 'int', document: 'Mapping[str, object]') -> 'bool'",
-          "module": "loushang.harness.package_product._linux_worker_recovery",
-          "qualname": "ProductActivationStateStore.compare_and_swap",
+          "module": "loushang.harness.package_product._worker_history_access",
+          "qualname": "_ProductActivationStoreCommands.compare_and_swap",
+          "annotations": {
+            "expected_revision": "int",
+            "document": "Mapping[str, object]",
+            "return": "bool"
+          }
+        }
+      },
+      "CodingWindowsWorkerActivationStateStore": {
+        "__init__": {
+          "signature": "(self, product: 'WindowsLocalWheelProductSessionOwner') -> 'None'",
+          "module": "loushang.harness.package_product._worker_history_access",
+          "qualname": "WindowsProductActivationStateStore.__init__",
+          "annotations": {
+            "product": "WindowsLocalWheelProductSessionOwner",
+            "return": "None"
+          }
+        },
+        "load": {
+          "signature": "(self) -> 'Mapping[str, object] | None'",
+          "module": "loushang.harness.package_product._worker_history_access",
+          "qualname": "_ProductActivationStoreCommands.load",
+          "annotations": {
+            "return": "Mapping[str, object] | None"
+          }
+        },
+        "compare_and_swap": {
+          "signature": "(self, *, expected_revision: 'int', document: 'Mapping[str, object]') -> 'bool'",
+          "module": "loushang.harness.package_product._worker_history_access",
+          "qualname": "_ProductActivationStoreCommands.compare_and_swap",
           "annotations": {
             "expected_revision": "int",
             "document": "Mapping[str, object]",
