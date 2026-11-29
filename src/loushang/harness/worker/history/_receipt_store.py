@@ -296,11 +296,10 @@ class ReceiptHistory(Generic[_RecordT]):
                         scope_id=self._access.scope_id,
                         store_id=self._access.store_id,
                     )
-                    prepared = self._history_reader.preparation.read(rooted)
-                    if prepared is None:
-                        raise self._error_type(
-                            "coding_worker_receipt_v2_preparation_absent"
-                        )
+                    prepared = self._history_reader.preparation.require_prepared(
+                        rooted, error_type=self._error_type,
+                        missing="coding_worker_receipt_v2_preparation_absent",
+                    )
                     archive = prepared.no_effect_archive
                     records = cast(
                         tuple[_RecordT, ...],

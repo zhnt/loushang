@@ -3972,6 +3972,16 @@ SDK 和 CLI 的服务预览现从 Session 构造绑定取用同一份 Extension 
 
 Linux 上 36 项启动与交接定向回归、4 项 CLI 扩展参数回归通过。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。职责复核采用本地架构方法 `0f9bd3f`。
 
+### Worker V2 历史回读与 Windows GC 引用
+
+现有 Harness Worker Preparation 统一执行准备记录的重读及缺失判定，Start Gate、Receipt、Activation 和 Opt-in 调用原读 owner，继续用各自的错误类型与消息。Start Gate 单条查询和库存共用一次读取及归档拼接。原 V1/V2 选择、归档覆盖顺序、库存排序和交付前的权限复核保持原样。Windows Package Product 的 GC 库存与 Linux 保留查询共用按 attempt 匹配 Package 引用的实现，仍只借用读权限。
+
+核对了名义兼容的可退出条件。Coding 的两个私有历史访问别名仍接收早期协议 4/5 序列化的查找，原基线留有 8 条旧路径的对照。当前恢复和读取入口依赖的公开记录仍保留原名义类型。本批收益全部来自共享历史内部去重。
+
+相对 `f890603a0`，Coding 59,395 行，其中 Package 16,281 行。Harness 减少 19 行至 416,986，Hosting 14,609 行，其他生产 Python 165,846 行，系统净减 19 行至 656,836。测试源码持平。距 Coding 的 20,000 行上限还有 39,395 行。
+
+Linux 上 200 项 V2 读写、归档与 Windows 库存合同回归通过。第二组含归档接管、源段退休、恢复和现有架构检查，共 226 项通过。C50 的 Hosted Canary 消费集合和 C54 的 Windows 库存依赖白名单各有一项失败，用父提交的源码输入复查后，断言位置与差异一致。Ruff、定向 mypy、包依赖与文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。职责复核采用本地架构方法 `0f9bd3f`。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

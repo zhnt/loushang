@@ -157,9 +157,10 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
         with self._bound_journal(create_lock=False) as rooted:
             if self._v2_owner_exists(rooted):
                 events, _history, replay = self._load_v2_state(rooted)
-                prepared = self._history_reader.preparation.read(rooted)
-                if prepared is None:
-                    raise self._error_type("coding_worker_opt_in_v2_preparation_absent")
+                prepared = self._history_reader.preparation.require_prepared(
+                    rooted, error_type=self._error_type,
+                    missing="coding_worker_opt_in_v2_preparation_absent",
+                )
                 base = prepared.semantic_bases[0]
                 if not isinstance(
                     base, self._history_reader.preparation.stream_type._opt_in_type

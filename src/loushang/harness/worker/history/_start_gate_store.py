@@ -240,37 +240,29 @@ class StartGateHistory(Generic[_RecordT]):
         )
         return record
 
+    def _retained_records(self, rooted: RootedFile) -> tuple[_RecordT, ...]:
+        if not self._v2_owner_exists(rooted):
+            return self._load(rooted)
+        _history, replay = self._load_v2_state(rooted)
+        prepared = self._history_reader.preparation.require_prepared(
+            rooted,
+            error_type=self._error_type,
+            missing="coding_worker_gate_v2_preparation_absent",
+        )
+        archive = prepared.no_effect_archive
+        archived_gates = () if archive is None else tuple(item.gate for item in archive.proofs)
+        return cast(tuple[_RecordT, ...], (*replay.current_records, *archived_gates))
+
     def current(self, attempt_id: str) -> _RecordT | None:
         if type(attempt_id) is not str or _ATTEMPT.fullmatch(attempt_id) is None:
             raise ValueError("Worker gate attempt ID is invalid")
         with self._access.guard(require_write=False):
             self._access.assert_current()
             with self._bound_journal(create_lock=False) as rooted:
-                if self._v2_owner_exists(rooted):
-                    _history, replay = self._load_v2_state(rooted)
-                    prepared = self._history_reader.preparation.read(rooted)
-                    if prepared is None:
-                        raise self._error_type(
-                            "coding_worker_gate_v2_preparation_absent"
-                        )
-                    archive = prepared.no_effect_archive
-                    records = cast(
-                        tuple[_RecordT, ...],
-                        (
-                            *replay.current_records,
-                            *(
-                                ()
-                                if archive is None
-                                else (item.gate for item in archive.proofs)
-                            ),
-                        ),
-                    )
-                else:
-                    records = self._load(rooted)
                 return next(
                     (
                         record
-                        for record in reversed(records)
+                        for record in reversed(self._retained_records(rooted))
                         if record.attempt_id == attempt_id
                     ),
                     None,
@@ -282,28 +274,7 @@ class StartGateHistory(Generic[_RecordT]):
         with self._access.guard(require_write=False):
             self._access.assert_current()
             with self._bound_journal(create_lock=False) as rooted:
-                latest: dict[str, _RecordT]
-                if self._v2_owner_exists(rooted):
-                    _history, replay = self._load_v2_state(rooted)
-                    prepared = self._history_reader.preparation.read(rooted)
-                    if prepared is None:
-                        raise self._error_type(
-                            "coding_worker_gate_v2_preparation_absent"
-                        )
-                    latest = {
-                        record.attempt_id: cast(_RecordT, record)
-                        for record in replay.current_records
-                    }
-                    archive = prepared.no_effect_archive
-                    if archive is not None:
-                        latest.update(
-                            (item.attempt_id, cast(_RecordT, item.gate))
-                            for item in archive.proofs
-                        )
-                else:
-                    latest = {}
-                    for record in self._load(rooted):
-                        latest[record.attempt_id] = record
+                latest = {record.attempt_id: record for record in self._retained_records(rooted)}
                 self._access.assert_current()
                 return tuple(
                     sorted(latest.values(), key=lambda record: record.journal_revision)

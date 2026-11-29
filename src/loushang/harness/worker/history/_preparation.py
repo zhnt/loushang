@@ -425,6 +425,19 @@ class PreparationHistory(Generic[_PreparedT, _IntentT]):
             raise self.error_type("coding_worker_v2_preparation_changed")
         return prepared
 
+    def require_prepared(
+        self,
+        rooted: RootedFile,
+        *,
+        error_type: type[Exception],
+        missing: str,
+    ) -> _PreparedT:
+        """Revalidate the prepared bytes and keep the caller's missing-record error."""
+        prepared = self.read(rooted)
+        if prepared is None:
+            raise error_type(missing)
+        return prepared
+
     def read_bound_archive(self, rooted: RootedFile) -> _NoEffectArchiveMethods | None:
         """Read only the archive selected by the committed Product owner index."""
         owner = self.prepared_type._index_type.from_bytes(

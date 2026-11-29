@@ -128,9 +128,10 @@ class SegmentedActivationJournal(WorkerActivationStateJournal):
             if self._v2_owner_exists(rooted):
                 history, replay = self._load_v2_state(rooted)
                 try:
-                    prepared = self._history_reader.preparation.read(rooted)
-                    if prepared is None:
-                        raise ValueError("Coding Worker V2 preparation is absent")
+                    prepared = self._history_reader.preparation.require_prepared(
+                        rooted, error_type=ValueError,
+                        missing="Coding Worker V2 preparation is absent",
+                    )
                     activation_base = prepared.semantic_bases[2]
                     retired_ids = frozenset(
                         prepared.semantic_bases[3].retired_attempt_ids

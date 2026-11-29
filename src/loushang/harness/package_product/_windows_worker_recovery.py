@@ -55,7 +55,7 @@ from loushang.harness.worker.history._receipts import (
 from loushang.harness.worker.history._retention import (
     AttemptReference,
     gc_revision_refs,
-    matching_gc_revision_refs,
+    matching_attempt_gc_refs,
 )
 from loushang.harness.worker.history._windows_launch_intent_base import (
     WindowsLaunchIntentMethods,
@@ -510,11 +510,7 @@ class WindowsProductWorkerHistoryJournals(
                     attempt_reference=reference,
                     active_gc_reservation_count=len(reservations),
                     gc_reservation_revision=gc_snapshot.journal_revision,
-                    matching_revision_refs=matching_gc_revision_refs(
-                        plugin_id=reference.plugin_id,
-                        package_content_digest=reference.selected_package_revision_digest,
-                        reservations=reservations,
-                    ),
+                    matching_revision_refs=matching_attempt_gc_refs(reference, reservations),
                     worker_backup_references=self.observe_backup(
                         product, attempt_id=reference.attempt_id
                     ),
