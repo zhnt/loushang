@@ -6,12 +6,13 @@ import hashlib
 import json as json
 import secrets
 import sys as sys
+from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from functools import partial
 from importlib.metadata import version as version
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal, TypeVar, cast
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.owner_generations import (
@@ -479,6 +480,9 @@ def build_coding_plugin_management_application(
     )
 
 
+_AssemblyResultT = TypeVar("_AssemblyResultT")
+
+
 def _assemble_legacy_plugin_management(
     layout: CodingPluginLifecycleStateLayout,
     *,
@@ -486,7 +490,8 @@ def _assemble_legacy_plugin_management(
     mode: Literal["lifecycle", "commands", "queries"],
     source: PluginSourceProjectionSourcePort | None = None,
     security_acceptances: PluginInstanceSecurityRetirementJournal | None = None,
-) -> CodingPluginLifecycle | PluginManagementApplicationPorts:
+    finish_ports: Callable[[PluginManagementApplicationPorts], _AssemblyResultT] | None = None,
+) -> CodingPluginLifecycle | PluginManagementApplicationPorts | _AssemblyResultT:
     def build_lifecycle(
         bindings: LegacyPluginLifecycleBindings,
     ) -> CodingPluginLifecycle:
@@ -510,6 +515,7 @@ def _assemble_legacy_plugin_management(
         ),
         read_only=read_only,
         lifecycle=lifecycle,
+        recheck_private_state=finish_ports is not None,
     )
     return assemble_legacy_plugin_management(
         layout,
@@ -520,6 +526,7 @@ def _assemble_legacy_plugin_management(
         source=source,
         security_acceptances=security_acceptances,
         build_lifecycle=build_lifecycle if lifecycle else None,
+        finish_ports=finish_ports,
     )
 
 

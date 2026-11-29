@@ -137,6 +137,7 @@ def assemble_legacy_plugin_management(
     source: PluginSourceProjectionSourcePort | None,
     security_acceptances: PluginInstanceSecurityRetirementJournal | None,
     build_lifecycle: Callable[[LegacyPluginLifecycleBindings], _LifecycleT] | None,
+    finish_ports: Callable[[PluginManagementApplicationPorts], _LifecycleT] | None = None,
 ) -> PluginManagementApplicationPorts | _LifecycleT:
     """Assemble and reconcile the legacy ledgers under the existing startup scope."""
 
@@ -227,7 +228,7 @@ def assemble_legacy_plugin_management(
                     _owns_process_startup_lease=owns_startup,
                 )
             )
-        return PluginManagementApplicationPorts(
+        ports = PluginManagementApplicationPorts(
             commands=PluginManagementCommandApplication(management),
             queries=PluginManagementReadModelProjector(
                 desired_state=desired,
@@ -239,6 +240,7 @@ def assemble_legacy_plugin_management(
                 retirement=retirement_sets,
             ),
         )
+        return ports if finish_ports is None else finish_ports(ports)
 
 
 @dataclass(frozen=True, slots=True)

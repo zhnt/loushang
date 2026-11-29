@@ -1204,6 +1204,7 @@ def legacy_plugin_management_startup(
     release_startup: Callable[[], None],
     read_only: bool,
     lifecycle: bool,
+    recheck_private_state: bool = False,
 ) -> Iterator[bool]:
     """Release only the process startup lease acquired by a failed assembly."""
 
@@ -1211,7 +1212,7 @@ def legacy_plugin_management_startup(
         hold_startup, release_startup, lifecycle=lifecycle
     )
     try:
-        if not read_only and rollback is None:
+        if not read_only and (rollback is None or recheck_private_state):
             prepare_private_state_layout(layout, policy=policy)
         yield rollback is not None
     except BaseException:

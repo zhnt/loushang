@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
-from typing import Protocol, runtime_checkable
+from typing import Protocol, cast, runtime_checkable
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.epoch_layout import coding_fenced_product_exists
@@ -21,8 +20,7 @@ from loushang.coding.plugin_manager.enablement_compatibility import (
 from loushang.coding.plugin_manager.lifecycle import (
     _CODING_PLUGIN_RUNTIME_BOOT_ID,
     CodingPluginLifecycleStateLayout,
-    _hold_process_startup_lease,
-    _release_process_startup_lease,
+    _assemble_legacy_plugin_management,
     build_coding_plugin_management_application,
     resolve_coding_plugin_lifecycle_state_layout,
 )
@@ -31,9 +29,6 @@ from loushang.harness.cli.plugin_management import (
     PluginManagementCliProfile,
     bind_plugin_management_cli_commands,
     bind_plugin_management_cli_read,
-)
-from loushang.harness.package_product._legacy_runtime import (
-    claim_legacy_process_startup,
 )
 from loushang.harness.plugin_management import (
     PluginManagementApplicationPorts,
@@ -122,16 +117,13 @@ class _CodingManagementCommandOwner(_FencedManagementOwner):
     def fenced_product_exists(self) -> bool:
         return coding_fenced_product_exists(self.layout)
 
-    def acquire_legacy_startup(self) -> Callable[[], None] | None:
-        return claim_legacy_process_startup(
-            partial(_hold_process_startup_lease, self.layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
-            partial(_release_process_startup_lease, self.layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
-        )
-
-    def open_legacy_ports(self) -> PluginManagementApplicationPorts:
-        return build_coding_plugin_management_application(
-            self.layout, source=self.source
-        )
+    def complete_legacy_binding(
+        self, finish: Callable[[PluginManagementApplicationPorts], PluginManagementCliBinding]
+    ) -> PluginManagementCliBinding:
+        return cast(PluginManagementCliBinding, _assemble_legacy_plugin_management(
+            self.layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID,
+            mode="commands", source=self.source, finish_ports=finish,
+        ))
 
     def bind_legacy_compatibility(self) -> Callable[[], None] | None:
         compatibility = bind_coding_plugin_enablement_compatibility(
