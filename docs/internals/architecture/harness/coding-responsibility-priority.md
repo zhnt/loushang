@@ -4118,6 +4118,14 @@ Harness Resume 统一判定历史身份、组合来源、选中祖先、Binding 
 
 Linux 上 87 项既有比较、同步和异步规划、历史预览与 Continuity 回归通过。512 组父提交对照覆盖不同来源、Binding、激活记录与多个冲突同时存在时的结果优先级。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### Resume V1/V2 Binding 的字段与意图校验
+
+Harness Transcript 的原有 Resume 编解码器统一处理两版 Binding 的公共字段与历史组合来源，同一 owner 检查 V2 Binding 与其准确意图的类型、摘要和记录 ID。Coding 保留原有 DTO、元数据键、版本预算和 Product 域摘要。Session 规划与 Transcript Binding 共用同一个历史组合来源结构。
+
+相对 `0a1f85920`，Coding 减少 41 行至 58,860，均在 Resume，该组件为 2,439 行。Package 为 16,268 行。Harness 增加 56 行至 417,414，Hosting 与其他生产 Python 分别为 14,609 与 166,014，系统增加 15 行至 656,897。测试源码持平。距 Coding 的 20,000 行上限还差 38,860 行。
+
+Linux 上 98 项既有 Binding、版本续接和历史读取回归通过。15 组父提交校验、错误与线路文档对照一致，包含 pickle 往返。扩展投影套件的前 18 个通过结果与 12 个失败在父提交和候选一致。失败来自旧注入位置及调度断言复现，两次扩展运行均停在后续等待并手动终止。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows、macOS 与宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

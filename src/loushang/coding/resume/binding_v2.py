@@ -19,7 +19,6 @@ from loushang.coding.resume.binding import (
     _require_v1_budget,
     coding_user_payload_digest,
     freeze_coding_user_input,
-    matches_intent,
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.resume_effects import is_resume_digest
@@ -72,22 +71,10 @@ def decode_coding_runtime_binding_v2(
     )
 
 
-def _require_intent(
-    binding: CodingRuntimeBindingV2, intent: CodingActivationAttemptV2
-) -> None:
-    if (
-        type(binding) is not CodingRuntimeBindingV2
-        or type(intent) is not CodingActivationAttemptV2
-    ):
-        raise TypeError("RuntimeBinding v2 requires exact v2 Binding and intent values")
-    if binding.intent_digest != intent.digest or not matches_intent(
-        binding, intent, check_session=True
-    ):
-        raise ValueError("RuntimeBinding v2 does not match the exact frozen intent")
-    if binding.record_id == intent.attempt_id:
-        raise ValueError(
-            "RuntimeBinding v2 input and intent require distinct record ids"
-        )
+_require_intent = partial(
+    _records.require_versioned_resume_intent,
+    binding_type=CodingRuntimeBindingV2, intent_type=CodingActivationAttemptV2,
+)
 
 
 def prepare_coding_resume_v2_user_record(

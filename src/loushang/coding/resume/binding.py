@@ -15,11 +15,7 @@ from typing import Literal
 from loushang.ai.types import UserMessage
 from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
 from loushang.foundation.json import JSONValue
-from loushang.harness.resume_effects import (
-    is_resume_digest,
-    is_resume_effect_code,
-    is_resume_identifier,
-)
+from loushang.harness.resume_effects import is_resume_identifier
 from loushang.harness.transcript import _resume_records as _records
 from loushang.harness.transcript._resume_records import SelectedAncestry
 from loushang.harness.transcript._resume_records import matches_intent as matches_intent
@@ -55,35 +51,16 @@ class CodingRuntimeBindingV1:
         _require_v1_budget(self._document())
 
     def _validate_v1_fields(self) -> None:
-        _records.require_legacy_resume_identity(self, kind="binding")
-        origin = self.origin_composition
-        if origin is not None:
-            if not isinstance(origin, CodingCompositionProvenanceV1):
-                raise TypeError("RuntimeBinding origin composition is invalid")
-            _require_identifier(origin.set_id, name="origin composition set")
-            _require_digest(origin.plan_fingerprint, name="origin plan fingerprint")
-        if type(self.difference_codes) is not tuple or len(self.difference_codes) > 16:
-            raise ValueError("RuntimeBinding difference codes exceed the limit")
-        if self.difference_codes != tuple(sorted(set(self.difference_codes))):
-            raise ValueError("RuntimeBinding difference codes must be sorted and unique")
-        if not all(is_resume_effect_code(code) for code in self.difference_codes):
-            raise ValueError("RuntimeBinding difference codes must be redacted identifiers")
+        _records.require_resume_binding_fields(
+            self, origin_type=CodingCompositionProvenanceV1,
+        )
 
     def to_message_metadata(self) -> dict[str, JSONValue]:
         return {CODING_RUNTIME_BINDING_METADATA_KEY: self._document()}
 
     def _document(self) -> dict[str, JSONValue]:
-        origin: dict[str, JSONValue]
-        if self.origin_composition is None:
-            origin = {"kind": "legacy_unknown"}
-        else:
-            origin = {
-                "kind": "composition",
-                "setId": self.origin_composition.set_id,
-                "planFingerprint": self.origin_composition.plan_fingerprint,
-            }
         return _records.encode_resume_binding_document(
-            self, version=CODING_RUNTIME_BINDING_VERSION, origin=origin
+            self, version=CODING_RUNTIME_BINDING_VERSION, origin=self.origin_composition,
         )
 
 
@@ -244,11 +221,6 @@ def _require_v1_budget(document: object) -> None:
 
 def _require_identifier(value: object, *, name: str) -> None:
     if not is_resume_identifier(value):
-        raise ValueError(f"RuntimeBinding {name} is invalid")
-
-
-def _require_digest(value: object, *, name: str) -> None:
-    if not is_resume_digest(value):
         raise ValueError(f"RuntimeBinding {name} is invalid")
 
 

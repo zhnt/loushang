@@ -15,6 +15,7 @@ from loushang.harness.conversation import ConversationRecord
 from loushang.harness.conversation.jsonl_codec import ConversationJsonlRecordCodec
 from loushang.harness.resume_effects import (
     is_resume_digest,
+    is_resume_effect_code,
     is_resume_identifier,
     valid_resume_effect_codes,
 )
@@ -240,6 +241,29 @@ def matches_intent(
     )
 
 
+class _VersionedResumeBinding(_RuntimeBinding, Protocol):
+    @property
+    def intent_digest(self) -> str: ...
+
+
+def require_versioned_resume_intent(
+    binding: _VersionedResumeBinding,
+    intent: _ResumeIntentRead,
+    *,
+    binding_type: type[_VersionedResumeBinding],
+    intent_type: type[_ResumeIntentRead],
+) -> None:
+    """Match the exact versioned records before using their stored correspondence."""
+    if type(binding) is not binding_type or type(intent) is not intent_type:
+        raise TypeError("RuntimeBinding v2 requires exact v2 Binding and intent values")
+    if binding.intent_digest != cast(_VersionedResumeIntent, intent).digest or not matches_intent(
+        binding, intent, check_session=True
+    ):
+        raise ValueError("RuntimeBinding v2 does not match the exact frozen intent")
+    if binding.record_id == intent.attempt_id:
+        raise ValueError("RuntimeBinding v2 input and intent require distinct record ids")
+
+
 _BINDING_ID_FIELDS = (
     ("attemptId", "attempt_id"),
     ("inputId", "input_id"),
@@ -274,13 +298,27 @@ ACTIVATION_ATTEMPT_FIELDS = frozenset({
 })
 
 
+class _ResumeCompositionOrigin(Protocol):
+    @property
+    def set_id(self) -> str: ...
+    @property
+    def plan_fingerprint(self) -> str: ...
+
+
 def encode_resume_binding_document(
-    binding: object, *, version: int, origin: dict[str, JSONValue]
+    binding: object, *, version: int, origin: _ResumeCompositionOrigin | None,
 ) -> dict[str, JSONValue]:
+    origin_evidence: dict[str, JSONValue] = (
+        {"kind": "legacy_unknown"} if origin is None else {
+            "kind": "composition",
+            "setId": origin.set_id,
+            "planFingerprint": origin.plan_fingerprint,
+        }
+    )
     return {
         "version": version,
         **{wire: getattr(binding, attr) for wire, attr in _BINDING_ID_FIELDS},
-        "originEvidence": origin,
+        "originEvidence": origin_evidence,
         **{wire: getattr(binding, attr) for wire, attr in _BINDING_DIGEST_FIELDS},
         "differenceCodes": list(getattr(binding, "difference_codes")),
     }
@@ -320,6 +358,28 @@ def require_legacy_resume_identity(record: object, *, kind: Literal["intent", "b
             raise ValueError(f"{label} {name} is invalid")
     if kind == "intent" and not valid_resume_effect_codes(getattr(record, "effect_classes")):
         raise ValueError("activation attempt effect classes are invalid")
+
+
+def require_resume_binding_fields(
+    binding: object, *, origin_type: type[_ResumeCompositionOrigin],
+) -> None:
+    """Validate the shared fields that are present in both Binding schemas."""
+    require_legacy_resume_identity(binding, kind="binding")
+    origin = getattr(binding, "origin_composition")
+    if origin is not None:
+        if not isinstance(origin, origin_type):
+            raise TypeError("RuntimeBinding origin composition is invalid")
+        if not is_resume_identifier(origin.set_id):
+            raise ValueError("RuntimeBinding origin composition set is invalid")
+        if not is_resume_digest(origin.plan_fingerprint):
+            raise ValueError("RuntimeBinding origin plan fingerprint is invalid")
+    difference_codes = getattr(binding, "difference_codes")
+    if type(difference_codes) is not tuple or len(difference_codes) > 16:
+        raise ValueError("RuntimeBinding difference codes exceed the limit")
+    if difference_codes != tuple(sorted(set(difference_codes))):
+        raise ValueError("RuntimeBinding difference codes must be sorted and unique")
+    if not all(is_resume_effect_code(code) for code in difference_codes):
+        raise ValueError("RuntimeBinding difference codes must be redacted identifiers")
 
 
 def _binding_text(document: Mapping[str, object], key: str) -> str:

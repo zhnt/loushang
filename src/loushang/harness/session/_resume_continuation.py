@@ -70,6 +70,7 @@ from loushang.harness.transcript._resume_continuation import (
 )
 from loushang.harness.transcript._resume_records import (
     _ResumeCompositionFacts,
+    _ResumeCompositionOrigin,
     canonical_binding_bytes,
 )
 from loushang.harness.transcript.kinds import (
@@ -327,11 +328,6 @@ class _ActivationPlanHistory(_ActivationPlanSource, Protocol):
 
     @property
     def pending_activation_record_id(self) -> str | None: ...
-
-
-class _ResumeCompositionOrigin(_CompositionChoice, Protocol):
-    @property
-    def plan_fingerprint(self) -> str: ...
 
 
 class _ResumeComparisonHistory(Protocol):
