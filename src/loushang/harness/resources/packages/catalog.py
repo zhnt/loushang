@@ -17,6 +17,7 @@ from loushang.harness.resources.packages.materializer import (
 from loushang.harness.resources.packages.source import (
     PackageSourceConfig,
     is_remote_package_source,
+    normalize_package_source_for_scope,
     package_source_from_raw,
     package_source_match_key,
     remote_package_name,
@@ -387,7 +388,7 @@ def package_catalog_sources(
         for source, scope in sorted(
             raw_configured, key=lambda item: _scope_rank(item[1])
         ):
-            normalized = _normalize_local_source_for_scope(
+            normalized = normalize_package_source_for_scope(
                 source, scope, settings_manager
             )
             match_key = package_source_match_key(normalized.source)
@@ -615,38 +616,6 @@ def _catalog_diagnostic_entry(
 def _resolve_local_source(source: str, cwd: Path) -> Path:
     path = Path(source).expanduser()
     return path.resolve() if path.is_absolute() else (cwd / path).resolve()
-
-
-def _normalize_local_source_for_scope(
-    source: PackageSourceConfig,
-    scope: PackageCatalogScope,
-    settings_manager: object,
-) -> PackageSourceConfig:
-    if is_remote_package_source(source.source):
-        return source
-    path = Path(source.source).expanduser()
-    if path.is_absolute():
-        return replace(source, source=str(path.resolve()))
-    base = _scope_base_dir(settings_manager, scope)
-    return (
-        replace(source, source=str((base / path).resolve()))
-        if base is not None
-        else source
-    )
-
-
-def _scope_base_dir(
-    settings_manager: object, scope: PackageCatalogScope
-) -> Path | None:
-    attr = (
-        "global_base_dir"
-        if scope == "user"
-        else "project_base_dir"
-        if scope == "project"
-        else ""
-    )
-    value = getattr(settings_manager, attr, None) if attr else None
-    return Path(value).expanduser().resolve() if value is not None else None
 
 
 def _scope_rank(scope: PackageCatalogScope) -> int:
