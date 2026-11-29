@@ -8,11 +8,7 @@ from importlib.metadata import version
 from loushang.coding.package.product_repair import (
     CodingPackageRepairActionV1,
     CodingPackageRepairResultV1,
-    _perform_coding_package_repair,
     open_coding_package_repair_client,
-)
-from loushang.coding.package.product_runtime import (
-    open_coding_fenced_product_application_owner,
 )
 from loushang.harness.cli.package_lifecycle import run_package_repair_operator
 
@@ -24,12 +20,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         client = open_coding_package_repair_client(
             workspace, runtime_version=version("loushang")
         )
-        return _perform_coding_package_repair(
-            client,
-            action,
-            operation_id,
-            owner_factory=open_coding_fenced_product_application_owner,
-        )
+        return client.perform(action, operation_id)
 
     return run_package_repair_operator(argv, product_label="Coding", perform=perform)
 

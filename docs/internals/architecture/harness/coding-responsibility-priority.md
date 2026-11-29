@@ -3264,6 +3264,18 @@ Harness Workspace 为管理读 SDK、管理命令 SDK、POSIX 私有数据备份
 
 Linux 上 Workspace、管控 CLI、备份和修复 SDK 回归 72 项通过、5 项跳过。实际 fenced CLI、SDK 与 RPC 回归 11 项通过。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### Package 修复的同步和异步 SDK 入口
+
+CLI 和 TUI 直接用同一同步 SDK 入口，RPC 继续使用异步 SDK。两条 SDK 路径统一调用现有 Harness Package Product 修复 owner，删除原同步与异步两层私有转发。CLI 的版本读取顺序、SDK 参数、动作准入、工作区复核和回放权限沿用。失败探针改在真正的 Product 应用打开处注入，正常 SDK 入口覆盖原失败断言。
+
+相对 `835ebd26b`，Coding 净减 38 行至 60,703 行，其中 Package 减少 29 行至 16,460 行，CLI 减少 9 行至 4,444 行。Harness 416,259 行，Hosting 14,577 行，其他生产 Python 165,173 行，系统净减 38 行至 656,712 行。测试源码行数持平。
+
+Linux 上修复 SDK、TUI 和 RPC 定向回归通过 16 项。客户端和结果数据类的构造字段、slots、方法签名与父提交一致。检查和结算结果共 12 次 pickle 往返通过。Ruff、定向 mypy 和文档检查通过。
+
+真实 fenced Product 跨运行时回放先通过 41 项。初跑的另外 7 项在旧 CLI 模块上的故障注入点失效，改到 SDK 实际打开 Product 的位置后，原有全部 7 项断言通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
+重新核对剩余实现量。Package 的 `product_worker*` 文件为 7,455 行，函数体物理跨度为 821 行。`private_data*` 文件为 3,174 行，函数体跨度为 649 行。Composition 的 `bootstrap.py` 为 2,104 行，函数体跨度为 1,386 行。后续优先核对 C01 的能力装配与失败释放，Package 同时按已有 owner 接管的完整接口核查旧绑定是否仍有真实消费者。这里的函数体跨度包含包装和必须保留的规则，作为排序证据，实际迁移量以交接完成后删除的源码为准。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

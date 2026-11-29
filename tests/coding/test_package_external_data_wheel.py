@@ -31,6 +31,7 @@ from loushang.ai.provider.protocol import ProviderRequest
 from loushang.coding.cli.application import run_cli
 from loushang.coding.cli.package_repair import main as package_repair_main
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
+from loushang.coding.package import product_repair as repair_sdk
 from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
 from loushang.coding.package.external_data_wheel import (
     CodingExternalDataWheelCatalog,
@@ -968,7 +969,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
         pinned_bytes = pinned_source.read_bytes()
         lifecycle_path = product.state_root / "lifecycle.jsonl"
         before_refusal = lifecycle_path.read_bytes()
-        open_owner = package_repair.open_coding_fenced_product_application_owner
+        open_owner = repair_sdk.open_coding_fenced_product_application_owner
 
         def open_then_change_source(*args, **kwargs):
             owner = open_owner(*args, **kwargs)
@@ -976,7 +977,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
             return owner
 
         monkeypatch.setattr(
-            package_repair,
+            repair_sdk,
             "open_coding_fenced_product_application_owner",
             open_then_change_source,
         )
@@ -992,7 +993,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
             assert not (product.state_root / "rebind-admissions.jsonl").exists()
         finally:
             monkeypatch.setattr(
-                package_repair,
+                repair_sdk,
                 "open_coding_fenced_product_application_owner",
                 open_owner,
             )
@@ -1672,7 +1673,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
         )
         assert "refused" in capsys.readouterr().err
         assert lifecycle_path.read_bytes() == before_refusal
-        open_owner = package_repair.open_coding_fenced_product_application_owner
+        open_owner = repair_sdk.open_coding_fenced_product_application_owner
 
         def open_then_change_source(*args, **kwargs):
             owner = open_owner(*args, **kwargs)
@@ -1680,7 +1681,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
             return owner
 
         monkeypatch.setattr(
-            package_repair,
+            repair_sdk,
             "open_coding_fenced_product_application_owner",
             open_then_change_source,
         )
@@ -1695,7 +1696,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
             assert lifecycle_path.read_bytes() == before_refusal
         finally:
             monkeypatch.setattr(
-                package_repair,
+                repair_sdk,
                 "open_coding_fenced_product_application_owner",
                 open_owner,
             )
@@ -2011,7 +2012,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                             assert inspected["phase"] == "transaction_pinned"
                             assert inspected["missingNodeIds"] == []
                             assert inspected["stagedNodeCount"] == 1
-                            open_owner = package_repair.open_coding_fenced_product_application_owner
+                            open_owner = repair_sdk.open_coding_fenced_product_application_owner
 
                             def open_then_change_source(*args, **kwargs):
                                 owner = open_owner(*args, **kwargs)
@@ -2019,7 +2020,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                                 return owner
 
                             monkeypatch.setattr(
-                                package_repair,
+                                repair_sdk,
                                 "open_coding_fenced_product_application_owner",
                                 open_then_change_source,
                             )
@@ -2042,7 +2043,7 @@ def test_reopened_coding_product_selected_cross_runtime_rebind_and_preflight(
                                 assert stage_path.read_bytes() == stage_before_refusal
                             finally:
                                 monkeypatch.setattr(
-                                    package_repair,
+                                    repair_sdk,
                                     "open_coding_fenced_product_application_owner",
                                     open_owner,
                                 )

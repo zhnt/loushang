@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
+from loushang.coding.package import product_repair
 from loushang.coding.package.pre_b_snapshot import (
     cutover_and_bootstrap_coding_package_product,
 )
 from loushang.coding.package.product_repair import (
     CodingPackageRepairError,
-    _perform_coding_package_repair,
     open_coding_package_repair_client,
 )
 from loushang.coding.package.product_runtime import (
@@ -86,6 +86,7 @@ def fenced_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_package_repair_client_refuses_workspace_replaced_after_product_open(
     fenced_workspace: Path,
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     workspace = fenced_workspace
     client = open_coding_package_repair_client(workspace)
@@ -96,13 +97,11 @@ def test_package_repair_client_refuses_workspace_replaced_after_product_open(
         workspace.mkdir(mode=0o700)
         return owner
 
+    monkeypatch.setattr(
+        product_repair, "open_coding_fenced_product_application_owner", replace_after_open,
+    )
     with pytest.raises(CodingPackageRepairError) as changed:
-        _perform_coding_package_repair(
-            client,
-            "repair-retryable",
-            "operation:missing",
-            owner_factory=replace_after_open,
-        )
+        client.perform("repair-retryable", "operation:missing")
     assert changed.value.code == "package_repair_workspace_changed"
     assert list(workspace.iterdir()) == []
 
