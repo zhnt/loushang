@@ -13,8 +13,7 @@ from secrets import token_hex
 from typing import cast
 
 from loushang.agent.types import StreamFn
-from loushang.ai.model import Model, ModelSelection, normalize_model_selection
-from loushang.ai.model.reasoning import available_thinking_levels
+from loushang.ai.model import Model, ModelSelection
 from loushang.ai.types import ImagePart
 from loushang.apphost.integrations._session_projection import (
     _HostedDeferredPresentation,
@@ -78,66 +77,17 @@ from loushang.harness.approval import (
     DenyApprovalResolver,
     InteractiveApprovalResolver,
 )
-from loushang.harness.config.agent import SettingsManager
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.session import SessionControlPort
 from loushang.harness.session.model_resolution import resolve_recorded_session_model
-from loushang.harness.session.model_selection import iter_available_model_details
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace import workspace_tool_runtime_settings
 from loushang.harness.transcript._resume_continuation import (
     observe_detached_resume_input,
-    update_detached_resume_selection,
 )
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
-
-
-class _DeferredHostedControlV1(_DeferredSessionControl[CodingRealHostedSessionV1]):
-    """Stable control identity that later relays the activated Session."""
-
-    def __init__(self, binding: CodingDeferredHostedSessionV1) -> None:
-        self._binding = binding
-        _DeferredSessionControl.__init__(
-            self,
-            closed_message="coding_hosted_session_closed",
-            invalid_activation=lambda: CodingHostedCatalogError(),
-        )
-
-    @property
-    def session_id(self) -> str:
-        return self._binding.identity.session_id
-
-    @property
-    def settings_manager(self) -> SettingsManager:
-        return self._binding._services.settings_manager
-
-    async def get_model_selection(self) -> ModelSelection | None:
-        return normalize_model_selection(self._binding.current_model)
-
-    async def get_available_model_details(self) -> list[object]:
-        if self._delegate is not None:
-            return await iter_available_model_details(self._delegate)
-        return list(self._binding._services.model_registry.ai_registry.list_models())
-
-    async def set_model(self, selection: ModelSelection) -> None:
-        await self._binding.set_model(selection)
-
-    @property
-    def thinking_level(self) -> object:
-        if self._delegate is not None:
-            return super().thinking_level
-        return self._binding._source.history_binding.context.thinking_level
-
-    def get_available_thinking_levels(self) -> tuple[str, ...]:
-        if self._delegate is not None:
-            return super().get_available_thinking_levels()
-        model = self._binding.current_model
-        return available_thinking_levels(model) if model is not None else ()
-
-    async def set_thinking_level(self, level: str) -> None:
-        await self._binding.set_thinking_level(level)
 
 
 class CodingDeferredHostedSessionV1(
@@ -196,7 +146,18 @@ class CodingDeferredHostedSessionV1(
         self._approval.set_request_presenter(
             self._present_approval, dismisser=self._dismiss_approval
         )
-        self._control = _DeferredHostedControlV1(self)
+        self._control = _DeferredSessionControl[CodingRealHostedSessionV1, SessionManager](
+            session_id=self.identity.session_id,
+            settings_manager=services.settings_manager,
+            model_catalog=services.model_registry,
+            current_model=lambda: self.current_model,
+            detached_context=lambda: source.history_binding.context,
+            require_source=source.require_current_source,
+            open_writer=self._open_detached_writer,
+            refresh_history=source.refresh_after_model_change,
+            closed_message="coding_hosted_session_closed",
+            invalid_activation=CodingHostedCatalogError,
+        )
         self._planning: ResumePlanningSlot | None = None
         self._interactions: dict[str, str] = {}
         self._latest_input_query: CodingResumeInputLookupQueryV1 | None = None
@@ -239,36 +200,19 @@ class CodingDeferredHostedSessionV1(
         )
 
     async def set_model(self, selection: ModelSelection) -> None:
-        await self._change_resume_setting(selection)
+        await self._control.set_model(selection)
 
     async def set_thinking_level(self, level: str) -> None:
-        await self._change_resume_setting(level)
+        await self._control.set_thinking_level(level)
 
-    async def _change_resume_setting(self, value: ModelSelection | str) -> None:
-        await self._control.change_resume_setting(
-            value, self._set_detached_model_settings,
-            require_source=self._source.require_current_source,
-        )
-
-    async def _set_detached_model_settings(
-        self, value: ModelSelection | str, require_current: Callable[[], None],
-    ) -> None:
-        async def open_writer() -> SessionManager:
-            plan = await self._current_plan()
-            require_current()
-            return await self._source.manager_type._load_resume_writer(
-                self._source.record.path, plan=plan, current_owner_inputs=plan.owner_inputs,
-                _factory=self._source.writer_factory,
-            )
-
-        await update_detached_resume_selection(
-            value,
-            context=self._source.history_binding.context,
-            current_model=lambda: self.current_model,
-            build_model=self._services.model_registry.build_model,
-            open_writer=open_writer,
-            require_current=require_current,
-            refresh_history=self._source.refresh_after_model_change,
+    async def _open_detached_writer(
+        self, require_current: Callable[[], None],
+    ) -> SessionManager:
+        plan = await self._current_plan()
+        require_current()
+        return await self._source.manager_type._load_resume_writer(
+            self._source.record.path, plan=plan, current_owner_inputs=plan.owner_inputs,
+            _factory=self._source.writer_factory,
         )
 
     def _plan_subject_digest(self) -> str:

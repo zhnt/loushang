@@ -142,6 +142,8 @@ if TYPE_CHECKING:
     )
     from loushang.apphost.integrations._session_commands import HostedSessionCommands
     from loushang.appservice.execution_guard import ExecutionWorkV1
+    from loushang.harness.config.agent import SettingsManager
+    from loushang.harness.model_catalog import ModelCatalog
     from loushang.harness.session._resume_continuation import (
         _PublishedResumeInput,
         _ResumeContinuationSession,
@@ -149,6 +151,8 @@ if TYPE_CHECKING:
     from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.session.call_allowance import ModelCallAllowance
     from loushang.harness.transcript._resume_continuation import _ResumeWriterHistory
+    from loushang.harness.transcript.product_session import ProductTranscriptSession
+    from loushang.harness.transcript.types import AgentTranscriptContext
     from loushang.harnesswork.goal.controller import GoalController
     from loushang.harnesswork.goal.records import GoalState
     from loushang.harnesswork.integrations.goal_store import DetachedGoalWorkFacts
@@ -1613,15 +1617,34 @@ def read_hosted_interactive_goal_recovery(
     return result
 
 
-class _DeferredSessionControl(Generic[_HostedBindingT]):
+_HostedWriterT = TypeVar("_HostedWriterT", bound="ProductTranscriptSession")
+
+
+class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
     """Keep one control identity across deferred subscription and activation."""
 
     def __init__(
         self,
         *,
+        session_id: str,
+        settings_manager: SettingsManager,
+        model_catalog: ModelCatalog,
+        current_model: Callable[[], Model | None],
+        detached_context: Callable[[], AgentTranscriptContext],
+        require_source: Callable[[], None],
+        open_writer: Callable[[Callable[[], None]], Awaitable[_HostedWriterT]],
+        refresh_history: Callable[[_HostedWriterT], Awaitable[None]],
         closed_message: str,
         invalid_activation: Callable[[], Exception],
     ) -> None:
+        self._session_id = session_id
+        self._settings_manager = settings_manager
+        self._model_catalog = model_catalog
+        self._current_model = current_model
+        self._detached_context = detached_context
+        self._require_source = require_source
+        self._open_writer = open_writer
+        self._refresh_history = refresh_history
         self._delegate: SessionControlPort | None = None
         self._listeners: set[Callable[[RuntimeEvent[object]], object]] = set()
         self._unsubscribe: Callable[[], None] | None = None
@@ -1691,15 +1714,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
                 raise self._invalid_activation()
             yield
 
-    async def change_resume_setting(
-        self,
-        value: ModelSelection | str,
-        change_detached: Callable[
-            [ModelSelection | str, Callable[[], None]], Awaitable[None]
-        ],
-        *,
-        require_source: Callable[[], None],
-    ) -> None:
+    async def _change_resume_setting(self, value: ModelSelection | str) -> None:
         """Serialize display-side changes with activation and Session closing."""
         async with self.transition_lock:
             if not self.execution_available:
@@ -1713,10 +1728,22 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
                     scope.require_current_resume_subject(
                         control, digest, expected_session_id=self.session_id,
                     )
-                    require_source()
+                    self._require_source()
 
                 require_current()
-                await change_detached(value, require_current)
+                from loushang.harness.transcript._resume_continuation import (
+                    update_detached_resume_selection,
+                )
+
+                await update_detached_resume_selection(
+                    value,
+                    context=self._detached_context(),
+                    current_model=self._current_model,
+                    build_model=self._model_catalog.build_model,
+                    open_writer=partial(self._open_writer, require_current),
+                    require_current=require_current,
+                    refresh_history=self._refresh_history,
+                )
             elif isinstance(value, str):
                 setter = getattr(binding.control, "set_thinking_level", None)
                 if not callable(setter):
@@ -1785,7 +1812,22 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
 
     @property
     def session_id(self) -> str:
-        raise NotImplementedError
+        return self._session_id
+
+    @property
+    def settings_manager(self) -> SettingsManager:
+        return self._settings_manager
+
+    async def get_model_selection(self) -> ModelSelection | None:
+        return normalize_model_selection(self._current_model())
+
+    async def get_available_model_details(self) -> list[object]:
+        if self._delegate is not None:
+            return await iter_available_model_details(self._delegate)
+        return list(self._model_catalog.ai_registry.list_models())
+
+    async def set_model(self, selection: ModelSelection) -> None:
+        await self._change_resume_setting(selection)
 
     @property
     def session_name(self) -> str | None:
@@ -1848,17 +1890,19 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
 
     @property
     def thinking_level(self) -> object:
+        if self._delegate is None:
+            return self._detached_context().thinking_level
         return getattr(self._delegate, "thinking_level", None)
 
     def get_available_thinking_levels(self) -> tuple[str, ...]:
+        if self._delegate is None:
+            model = self._current_model()
+            return available_thinking_levels(model) if model is not None else ()
         getter = getattr(self._delegate, "get_available_thinking_levels", None)
         return tuple(getter()) if callable(getter) else ()
 
     async def set_thinking_level(self, level: str) -> None:
-        setter = getattr(self._require_active(), "set_thinking_level", None)
-        if not callable(setter):
-            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        await setter(level)
+        await self._change_resume_setting(level)
 
     def close(self) -> None:
         self._closed = True
