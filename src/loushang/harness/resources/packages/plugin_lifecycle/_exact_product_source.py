@@ -377,14 +377,13 @@ class ExactProductSourceFiles:
             manifest.get("version"),
         ) != (spec.plugin_id, spec.version):
             raise ValueError(f"Installed {spec.plugin_id} Product manifest changed")
-        files[f"{spec.dist_info}/METADATA"] = (
-            f"Metadata-Version: {recipe.metadata_version}\nName: {spec.distribution_name}\nVersion: {spec.version}\n\n".encode(
-                "utf-8"
-            )
-        )
-        files[f"{spec.dist_info}/WHEEL"] = recipe.wheel_metadata
         return _pack_product_wheel_members(
-            files, get_record_name=lambda: f"{spec.dist_info}/RECORD"
+            files,
+            dist_info=spec.dist_info,
+            distribution=spec.distribution_name,
+            version=spec.version,
+            metadata_version=recipe.metadata_version,
+            wheel_metadata=recipe.wheel_metadata,
         )
 
     def read_installed_member(
@@ -547,19 +546,34 @@ def _installed_member_is_reparse(metadata: os.stat_result) -> bool:
     )
 
 
+def product_wheel_metadata(generator: str) -> bytes:
+    return (
+        f"Wheel-Version: 1.0\nGenerator: {generator}\n"
+        "Root-Is-Purelib: true\nTag: py3-none-any\n\n"
+    ).encode("utf-8")
+
+
 def _pack_product_wheel_members(
     files: dict[str, bytes],
     *,
-    get_record_name: Callable[[], str],
+    dist_info: str,
+    distribution: str,
+    version: str,
+    metadata_version: str,
+    wheel_metadata: bytes,
     executable_source: tuple[str, Path] | None = None,
 ) -> bytes:
-    """Preserve deterministic RECORD/ZIP bytes and late legacy executable modes."""
+    """Write deterministic Wheel metadata, RECORD and ZIP members."""
+    files[f"{dist_info}/METADATA"] = (
+        f"Metadata-Version: {metadata_version}\nName: {distribution}\nVersion: {version}\n\n"
+    ).encode("utf-8")
+    files[f"{dist_info}/WHEEL"] = wheel_metadata
     record = io.StringIO(newline="")
     writer = csv.writer(record, lineterminator="\n")
     for name, body in sorted(files.items()):
         digest = urlsafe_b64encode(sha256(body).digest()).rstrip(b"=").decode("ascii")
         writer.writerow((name, f"sha256={digest}", str(len(body))))
-    record_name = get_record_name()
+    record_name = f"{dist_info}/RECORD"
     writer.writerow((record_name, "", ""))
     files[record_name] = record.getvalue().encode("utf-8")
     output = io.BytesIO()

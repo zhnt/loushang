@@ -19,6 +19,7 @@ from typing import Self, TypeVar
 
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
     _pack_product_wheel_members,
+    product_wheel_metadata,
 )
 from loushang.harness.resources.plugins.dependencies import PluginDependencyClosureLock
 
@@ -230,20 +231,13 @@ def _raise_legacy_source_os_error(error: OSError) -> None:
 def _build_legacy_source_wheel(
     prefix: str, distribution: str, files: dict[str, bytes], root: Path
 ) -> bytes:
-    dist_info = f"{prefix}-1.dist-info"
-    files[f"{dist_info}/METADATA"] = (
-        f"Metadata-Version: 2.1\nName: {distribution}\nVersion: 1\n\n"
-    ).encode()
-    files[f"{dist_info}/WHEEL"] = (
-        b"Wheel-Version: 1.0\n"
-        b"Generator: loushang-legacy-local-source\n"
-        b"Root-Is-Purelib: true\n"
-        b"Tag: py3-none-any\n\n"
-    )
-    record_name = f"{dist_info}/RECORD"
     return _pack_product_wheel_members(
         files,
-        get_record_name=lambda: record_name,
+        dist_info=f"{prefix}-1.dist-info",
+        distribution=distribution,
+        version="1",
+        metadata_version="2.1",
+        wheel_metadata=product_wheel_metadata("loushang-legacy-local-source"),
         executable_source=(prefix, root),
     )
 

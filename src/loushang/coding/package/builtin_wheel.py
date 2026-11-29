@@ -11,6 +11,7 @@ from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source 
     InstalledProductWheelRecipe,
     InstalledProductWheelSpec,
     _ExactWheelSourceOperation,
+    product_wheel_metadata,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
@@ -137,7 +138,7 @@ def prepare_posix_coding_base_product_wheel(
 ) -> CodingBaseProductWheelArtifactV1:
     """Publish exact installed bytes in a private Product Source root once."""
 
-    return _access_base_wheel(source_root, operation=_publish_posix_product_wheel)
+    return _access_base_wheel(source_root, operation=_product_source_files.publish_posix)
 
 
 def prepare_posix_coding_capability_product_wheels(
@@ -146,7 +147,7 @@ def prepare_posix_coding_capability_product_wheels(
     """Publish the exact checked-in LSP and Arch packages into Product Source."""
 
     return _access_capability_wheels(
-        source_root, operation=_publish_posix_product_wheel
+        source_root, operation=_product_source_files.publish_posix
     )
 
 
@@ -155,7 +156,7 @@ def inspect_posix_coding_base_product_wheel(
 ) -> CodingBaseProductWheelArtifactV1:
     """Verify an already published built-in Wheel without publishing it."""
 
-    return _access_base_wheel(source_root, operation=_inspect_posix_product_wheel)
+    return _access_base_wheel(source_root, operation=_product_source_files.inspect_posix)
 
 
 def inspect_posix_coding_capability_product_wheels(
@@ -164,7 +165,7 @@ def inspect_posix_coding_capability_product_wheels(
     """Verify all first-party Capability Sources without creating files."""
 
     return _access_capability_wheels(
-        source_root, operation=_inspect_posix_product_wheel
+        source_root, operation=_product_source_files.inspect_posix
     )
 
 
@@ -173,7 +174,7 @@ def prepare_windows_coding_base_product_wheel(
 ) -> CodingBaseProductWheelArtifactV1:
     """Publish exact installed base bytes under the private Windows Source."""
 
-    return _access_base_wheel(source_root, operation=_publish_windows_product_wheel)
+    return _access_base_wheel(source_root, operation=_product_source_files.publish_windows)
 
 
 def prepare_windows_coding_capability_product_wheels(
@@ -182,21 +183,21 @@ def prepare_windows_coding_capability_product_wheels(
     """Publish exact first-party Capability bytes under the Windows Source."""
 
     return _access_capability_wheels(
-        source_root, operation=_publish_windows_product_wheel
+        source_root, operation=_product_source_files.publish_windows
     )
 
 
 def inspect_windows_coding_base_product_wheel(
     source_root: Path,
 ) -> CodingBaseProductWheelArtifactV1:
-    return _access_base_wheel(source_root, operation=_inspect_windows_product_wheel)
+    return _access_base_wheel(source_root, operation=_product_source_files.inspect_windows)
 
 
 def inspect_windows_coding_capability_product_wheels(
     source_root: Path,
 ) -> tuple[CodingCapabilityProductWheelArtifactV1, ...]:
     return _access_capability_wheels(
-        source_root, operation=_inspect_windows_product_wheel
+        source_root, operation=_product_source_files.inspect_windows
     )
 
 
@@ -215,22 +216,13 @@ _product_source_files = ExactProductSourceFiles(
         ),
     },
 )
-_inspect_windows_product_wheel = _product_source_files.inspect_windows
-_publish_windows_product_wheel = _product_source_files.publish_windows
-_inspect_posix_product_wheel = _product_source_files.inspect_posix
-_publish_posix_product_wheel = _product_source_files.publish_posix
 
 
 _PRODUCT_WHEEL_RECIPE = InstalledProductWheelRecipe(
     module_file=lambda: __file__,
     package_directory="../_plugins",
     metadata_version="2.1",
-    wheel_metadata=(
-        b"Wheel-Version: 1.0\n"
-        b"Generator: loushang-coding-product\n"
-        b"Root-Is-Purelib: true\n"
-        b"Tag: py3-none-any\n\n"
-    ),
+    wheel_metadata=product_wheel_metadata("loushang-coding-product"),
     maximum_member_bytes=lambda: _MAX_MEMBER_BYTES,
 )
 
