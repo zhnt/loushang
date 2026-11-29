@@ -70,9 +70,8 @@ from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionPreparation,
     ProductPluginPlanSeed,
     ProductPluginSelectionSeed,
-    bind_compiled_registration_authority,
+    prepare_compiled_registration_packs,
     prepare_product_plugin_composition,
-    require_compiled_registration_packs,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
 
@@ -464,19 +463,13 @@ def _build_coding_base_owners_from_admissions(
 ) -> CodingBasePluginOwners:
     """Bind owner adapters to one exact Product compilation and its authorities."""
 
-    if not isinstance(plan, PluginSelectionPlanV2):
-        raise TypeError("Coding base owner plan is invalid")
-    if not isinstance(product_composition, ProductCompositionCompilation):
-        raise TypeError("Coding base owner Product composition is invalid")
-    if plan.context.scope_id != scope_id:
-        raise ValueError("Coding base owner scope changed Product selection")
-    if not callable(clock):
-        raise TypeError("Coding base owner clock is invalid")
-    if not isinstance(tool_options, ToolsOptions):
-        raise TypeError("Coding base Tool options are invalid")
-    tool_admission, command_admission = require_compiled_registration_packs(
+    tool_admission, command_admission, gate = prepare_compiled_registration_packs(
         plan,
         product_composition,
+        owner_bindings=owner_bindings,
+        scope_id=scope_id,
+        clock=clock,
+        tool_options=tool_options,
         plugin_id=_PLUGIN_ID,
         tool_key=(
             ("tools.workspace", "tool_pack", tool_contribution_id)
@@ -484,10 +477,7 @@ def _build_coding_base_owners_from_admissions(
             else None
         ),
         command_key=("commands.session", "command_pack", "coding.standard"),
-        missing="Coding base requires exact Tool and Command admissions",
-    )
-    gate = bind_compiled_registration_authority(
-        product_composition, owner_bindings, clock=clock, label="Coding base owner"
+        label="Coding base",
     )
     return CodingBasePluginOwners(
         tool=(

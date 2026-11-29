@@ -3092,6 +3092,14 @@ Harness Session 的现有 Product 准入入口统一复核已选 Worker、原普
 
 Linux 普通启动、Worker 准入与 Resume 发布的 135 项既有回归通过。合并缺失回执检查后的最终版本复验两项 Worker 准入，均通过。三项架构边界、Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
 
+### Base Tool 和 Command 的装配准入
+
+传统管理态和已围栏 Product 的 Base owner 统一通过现有 Harness Session 入口，从同一份编译结果复核作用域、查询精确注册包并绑定 owner 权威。找不到预期注册包时仍先拒绝，再检查已编译的 owner 快照。Harness Workspace 从已有设置读取外部工具策略、Shell 路径和命令前缀。Coding 提供保留的插件标识、注册键及具体 Tool 和 Command 类型。
+
+相对 `c327d9055`，Coding 减少 31 行至 61,189，Harness 增加 27 行至 415,914，Hosting 为 14,577 行，其他生产 Python 为 165,161 行。系统净减 4 行至 656,841，测试源码持平。Package 为 16,556 行。距 Coding 和 Package 的行数上限分别还有 41,189 与 14,556 行。
+
+Linux 上 39 项既有回归通过，覆盖真实围栏安装及启动、注册中断、发布失败回滚。工具设置交接后的最终版本复验 7 项通过。144 组父提交对照核对了准入错误、owner 快照和配置读取顺序。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

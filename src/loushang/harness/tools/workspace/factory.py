@@ -153,6 +153,26 @@ class ToolsOptions:
     shell_operations: BashOperations | None = None
     host_environment: HostEnvironment | None = None
 
+    @classmethod
+    def for_session_owner(
+        cls,
+        settings: object | None,
+        *,
+        host_environment: HostEnvironment,
+        diagnostics_service: DiagnosticsService | None,
+    ) -> ToolsOptions:
+        """Read the standard workspace settings for an admitted Tool owner."""
+        external_tool_policy = getattr(settings, "get_external_tool_policy", None)
+        shell_path = getattr(settings, "get_shell_path", None)
+        command_prefix = getattr(settings, "get_shell_command_prefix", None)
+        return cls(
+            diagnostics_service=diagnostics_service,
+            external_tool_policy=external_tool_policy() if callable(external_tool_policy) else None,
+            host_environment=host_environment,
+            shell_path=shell_path() if callable(shell_path) else None,
+            command_prefix=command_prefix() if callable(command_prefix) else None,
+        )
+
 
 @dataclass(frozen=True)
 class WorkspaceToolRuntimeSettings:

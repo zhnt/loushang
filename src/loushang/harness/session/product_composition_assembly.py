@@ -119,6 +119,7 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PreparedCompositionCleanup,
     _PublishedCapabilityComposition,
 )
+from loushang.harness.tools.workspace.factory import ToolsOptions
 
 if TYPE_CHECKING:
     from loushang.harness.approval._plugin_resume_parents import (
@@ -2381,18 +2382,35 @@ def _assemble_product_contribution_candidates(
     )
 
 
-def require_compiled_registration_packs(
+def prepare_compiled_registration_packs(
     plan: PluginSelectionPlanV2,
     compilation: ProductCompositionCompilation,
     *,
+    owner_bindings: tuple[ProductContributionOwnerBinding, ...],
+    scope_id: str,
+    clock: Callable[[], int],
+    tool_options: ToolsOptions,
     plugin_id: str,
     tool_key: tuple[str, OwnerContributionKind, str] | None,
     command_key: tuple[str, OwnerContributionKind, str],
-    missing: str,
+    label: str,
 ) -> tuple[
-    OwnerContributionAdmissionRecord | None, OwnerContributionAdmissionRecord | None
+    OwnerContributionAdmissionRecord | None,
+    OwnerContributionAdmissionRecord | None,
+    SessionCapabilityOwnerAuthorityGate,
 ]:
-    """Join compiled registration packs to their exact Product selections."""
+    """Join selected registration packs to the authority of their compilation."""
+    if not isinstance(plan, PluginSelectionPlanV2):
+        raise TypeError(f"{label} owner plan is invalid")
+    if not isinstance(compilation, ProductCompositionCompilation):
+        raise TypeError(f"{label} owner Product composition is invalid")
+    if plan.context.scope_id != scope_id:
+        raise ValueError(f"{label} owner scope changed Product selection")
+    if not callable(clock):
+        raise TypeError(f"{label} owner clock is invalid")
+    if not isinstance(tool_options, ToolsOptions):
+        raise TypeError(f"{label} Tool options are invalid")
+
     admissions = {
         (item.owner_id, item.contribution_kind, item.contribution_id): item
         for item in compilation.catalog_admissions
@@ -2409,37 +2427,26 @@ def require_compiled_registration_packs(
     if command_key[2] in selected_ids:
         expected.add(command_key)
     if admissions.keys() != expected:
-        raise ValueError(missing)
-    return tool, command
-
-
-def bind_compiled_registration_authority(
-    compilation: ProductCompositionCompilation,
-    owner_bindings: tuple[ProductContributionOwnerBinding, ...],
-    *,
-    clock: Callable[[], int],
-    label: str,
-) -> SessionCapabilityOwnerAuthorityGate:
-    """Verify the complete owner inventory and read from its compiled context."""
+        raise ValueError(f"{label} requires exact Tool and Command admissions")
     authorities = {item.owner_key: item.authority for item in owner_bindings}
     context = compilation.authority_context
     if tuple(item.authority.snapshot() for item in owner_bindings) != (
         context.owner_snapshots
     ):
-        raise ValueError(f"{label} authority changed Product compilation")
+        raise ValueError(f"{label} owner authority changed Product compilation")
 
     def read_policy(product_id: str, scope_id: str) -> str:
         if product_id != context.product_id or scope_id != context.scope_id:
-            raise ValueError(f"{label} received another Product scope")
+            raise ValueError(f"{label} owner received another Product scope")
         return context.product_policy_revision
 
-    return _bind_authority(
+    return tool, command, _bind_authority(
         context,
         context,
         authorities.get,
         read_policy,
         clock=clock,
-        label=label,
+        label=f"{label} owner",
     )
 
 
