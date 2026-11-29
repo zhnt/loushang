@@ -193,15 +193,18 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
                      if isinstance(node, ast.Call)
                      and ast.unparse(node.func) == "create_coding_execution_service_binding"]
     assert len(factory_calls) == 1
-    assert any(isinstance(node, ast.Assign) and node.value is factory_calls[0]
+    assert any(isinstance(node, ast.Assign)
+               and isinstance(node.value, ast.IfExp)
+               and node.value.body is factory_calls[0]
                and [ast.unparse(target) for target in node.targets] == ["execution"]
                for node in request_factory.body)
     request_return = next(node for node in request_factory.body
                           if isinstance(node, ast.Return))
     assert isinstance(request_return.value, ast.Call)
     assert ast.unparse(request_return.value.func) == "CodingForegroundHostedApplicationRequestV1"
-    assert [ast.unparse(item.value) for item in request_return.value.keywords
-            if item.arg == "execution"] == ["execution"]
+    execution = next(item.value for item in request_return.value.keywords if item.arg == "execution")
+    assert isinstance(execution, ast.IfExp)
+    assert ast.unparse(execution.body) == "execution"
     execution_source = ast.parse(_read(Path('src/loushang/coding/hosted/execution.py')))
     apphost_imports = [node for node in ast.walk(execution_source)
                        if isinstance(node, ast.ImportFrom)

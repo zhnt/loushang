@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import partial
 from secrets import token_hex
 from typing import TYPE_CHECKING, Protocol, cast
@@ -438,10 +438,11 @@ async def _create_coding_scoped_work_application(
         session_active_tools=active_tools,
         session_allowed_tools=allowed_tools,
         session_system_prompt=system_prompt,
+        execution_factory=execution,
+        method=method,
+        goal=goal,
     )
-    application = await create_coding_foreground_hosted_application(
-        replace(request, method=method, goal=goal, execution=execution(launch.application_id))
-    )
+    application = await create_coding_foreground_hosted_application(request)
     await application._publish_client_scopes(partial(prepare_coding_hosted_session_roots, launch))
     return application
 

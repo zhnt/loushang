@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from pathlib import Path
@@ -62,6 +63,9 @@ from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 if TYPE_CHECKING:
+    from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
+    from loushang.coding.hosted._goal_config import HostedGoalSetup
+    from loushang.coding.hosted.method import CodingHostedMethodV1
     from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
 
 
@@ -192,6 +196,9 @@ def _coding_foreground_request(
     tools: list[ToolDefinition] | None, session_discovery: bool, owned_transcripts: bool,
     profile_id: str, managed_selection: bool = False,
     managed_mux: ManagedMuxServiceBindingV1 | None = None,
+    execution_factory: Callable[[str], HostedExecutionServiceBindingV1] | None = None,
+    method: CodingHostedMethodV1 | None = None,
+    goal: HostedGoalSetup | None = None,
     session_tool_policy: PolicyEvaluator | None = None,
     session_active_tools: list[str] | None = None,
     session_allowed_tools: list[str] | None = None,
@@ -217,7 +224,10 @@ def _coding_foreground_request(
     product_version = hashlib.sha256(version("loushang").encode()).hexdigest()
     from loushang.coding.hosted.execution import create_coding_execution_service_binding
 
-    execution = create_coding_execution_service_binding(application_id)
+    execution = (
+        create_coding_execution_service_binding(application_id)
+        if execution_factory is None else None
+    )
     return CodingForegroundHostedApplicationRequestV1(
         activation=HostedApplicationActivationV1(),
         generation_id=generation,
@@ -240,7 +250,6 @@ def _coding_foreground_request(
         workspaces=catalog if type(catalog) is CodingWorkspaceCatalog else None,
         discovery=discovery,
         admitted_scopes=admitted_scopes,
-        execution=execution,
         session_factory=CodingRealHostedSessionFactoryV1(
             services_factory=create_hosted_services,
             workspace_environment=catalog.runtime_workspace if type(catalog) is CodingWorkspaceCatalog else None,
@@ -256,6 +265,9 @@ def _coding_foreground_request(
                 package_product_runtime_factory_for_session
             ),
         ),
+        execution=execution if execution_factory is None else execution_factory(application_id),
+        method=method,
+        goal=goal,
         shutdown_budget=AppHostShutdownBudgetV1(10.0, 5.0),
         session_owner=catalog if owned_transcripts else None,
         profile_id=profile_id,

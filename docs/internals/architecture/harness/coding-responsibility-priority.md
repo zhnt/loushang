@@ -3492,6 +3492,16 @@ Linux 定向回归通过 48 项，覆盖新建、失败清理与重试、Resume 
 
 Linux 定向回归通过 10 项，覆盖启动、默认 Base 发布、刷新、失败和取消回滚。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
 
+### Session 回执与 Hosted 执行请求
+
+Harness Session 从已选择的计划和实际 owner 直接生成完整回执。Coding 传入计划身份、Catalog 版本及产品选择。新建启动和 Resume 复用同一个字段投影实现。
+
+Hosted 固定 Method、计算器 Goal 和仓库 Goal 直接构造所需的前台请求。专用路径省掉此前创建普通执行绑定、校验请求并替换请求的步骤。普通及 managed 路径仍绑定原执行适配器。请求的公开字段及 AppHost 发布入口沿用原合同。
+
+相对 `aeafa798e`，Coding 增加 10 行至 60,355 行，Package 16,351 行。Harness 增加 3 行至 416,475 行，Hosting 14,577 行，其他生产 Python 165,340 行，系统净增 13 行至 656,747 行。测试源码增加 3 行，用于按现有架构断言识别普通绑定的选择分支。
+
+Linux 上 Session 回执与 Resume 发布通过 33 项，Hosted 启动和三种专用入口通过 9 项。G11 完整用例在原有的 `loushang.harness.events` 导入断言停止，受检的 Service Adapter 与父提交相同。独立执行了该用例的请求构造断言并通过。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

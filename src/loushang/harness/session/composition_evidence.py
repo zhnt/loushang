@@ -483,6 +483,8 @@ def worker_composition_selection_evidence(
 def observe_session_composition_evidence(
     selected: ProductSessionSelection,
     *,
+    set_id: str,
+    plan_fingerprint: str,
     base: ProductBaseSelectionEvidence | None,
     external: ProductCompositionCompilation | None,
     capability: _PublishedCapabilityComposition | None,
@@ -492,7 +494,7 @@ def observe_session_composition_evidence(
     catalog_schema: str,
     worker_receipt: ProductWorkerActivationReceiptV1 | None,
 ) -> dict[str, object]:
-    """Project detached startup and Resume evidence from the selected authorities."""
+    """Project a detached startup and Resume receipt from the selected authorities."""
     managed_revisions = (
         (
             (plugin_id, lease.package_revision, lease.instance_revision_ref)
@@ -524,6 +526,7 @@ def observe_session_composition_evidence(
         chain(base_receipts, chain.from_iterable(capability_receipts))
     )
     evidence: dict[str, object] = {
+        **composition_identity_fields(set_id, plan_fingerprint),
         "productPolicyRevision": policy_revision,
         "catalogSelectionFingerprint": catalog_composition_selection_fingerprint(
             catalog_snapshot, catalog_schema=catalog_schema

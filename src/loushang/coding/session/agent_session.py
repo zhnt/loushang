@@ -145,7 +145,6 @@ from loushang.harness.session.bootstrap_construction import (
 from loushang.harness.session.changelog import read_changelog_for_cwd
 from loushang.harness.session.composition import sleep_for_retry
 from loushang.harness.session.composition_evidence import (
-    composition_identity_fields,
     observe_session_composition_evidence,
 )
 from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
@@ -1033,8 +1032,10 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             )
         external = self._coding_external_data_product_compilation
         worker = self._coding_product_worker_ordinary_binding
-        evidence = observe_session_composition_evidence(
+        return observe_session_composition_evidence(
             self._product_session_selection,
+            set_id=plan.set_id,
+            plan_fingerprint=plan.fingerprint,
             base=self._coding_base_product_compilation,
             external=external.product_composition if external is not None else None,
             capability=self._coding_capability_plugin_assembly,
@@ -1048,10 +1049,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             catalog_schema="loushang.coding-composition-catalog-selection/v1",
             worker_receipt=worker.activation_receipt if worker is not None else None,
         )
-        return {
-            **composition_identity_fields(plan.set_id, plan.fingerprint),
-            **evidence,
-        }
 
     def _get_builtin_session_info(self) -> dict[str, object]:
         info = super()._get_builtin_session_info()
