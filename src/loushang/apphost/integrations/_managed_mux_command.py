@@ -1,6 +1,6 @@
 """Prepare, execute and settle managed commands on the same resource owners.
 
-The Product CLI supplies argument parsing, launch policy and the terminal UI.
+The Product CLI supplies launch policy and the terminal UI.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from loushang.apphost.managed.connection import (
 )
 from loushang.apphost.managed.contracts import (
     _HEX64,
+    _MAX_MANAGED_TRACE_SECONDS,
     ManagedContractError,
     ManagedHandoffPhaseV1,
     ManagedInstanceRefV1,
@@ -412,7 +413,7 @@ class _ManagedMuxCommandLifecycle(Generic[ShellT]):
         self.deadline = monotonic() + 30
         trace_for = getattr(args, "trace_for", None)
         if trace_for is not None:
-            if action != "server" or type(trace_for) is not int or not 1 <= trace_for <= 3600:
+            if action != "server" or type(trace_for) is not int or not 1 <= trace_for <= _MAX_MANAGED_TRACE_SECONDS:
                 raise ManagedContractError()
             self.trace_deadline_ms = int((monotonic() + trace_for) * 1000)
         selected_service = None
