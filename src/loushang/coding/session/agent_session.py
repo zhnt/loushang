@@ -1,15 +1,14 @@
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from loushang.agent import Agent, PrepareModelCallFn
-from loushang.ai import Context, PreparedRequestLimits
+from loushang.agent import Agent
 from loushang.ai.api_registry import APIRegistry
 from loushang.ai.model import Model
-from loushang.ai.types import Tool, UserMessage
+from loushang.ai.types import UserMessage
 from loushang.coding.arch._plugin_tool_owner import (
     CodingArchToolOwner,
 )
@@ -143,7 +142,10 @@ from loushang.harness.session.bootstrap_construction import (
     hold_session_construction_resources,
 )
 from loushang.harness.session.changelog import read_changelog_for_cwd
-from loushang.harness.session.composition import sleep_for_retry
+from loushang.harness.session.composition import (
+    ConfiguredSessionCompaction,
+    sleep_for_retry,
+)
 from loushang.harness.session.composition_evidence import (
     observe_session_composition_evidence,
 )
@@ -171,10 +173,6 @@ from loushang.harness.session.resource_refresh_gate import (
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.tools.workspace.selection import default_tool_names
-from loushang.harness.transcript import (
-    CompactionPreparation,
-    CompactionResult,
-)
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
@@ -215,66 +213,6 @@ def _copy_to_clipboard(text: str) -> object:
     from loushang.tui.clipboard import copy_to_clipboard
 
     return copy_to_clipboard(text)
-
-
-async def _execute_coding_compaction_runtime(
-    *,
-    preparation: CompactionPreparation,
-    model: object,
-    headers: Mapping[str, str] | None,
-    signal: object | None,
-    custom_instructions: str | None = None,
-    prepare_model_call: PrepareModelCallFn | None = None,
-    request_limits: PreparedRequestLimits | None = None,
-    settings_manager: SettingsManager | None = None,
-    agent: Agent | None = None,
-) -> CompactionResult:
-    strategy = (
-        settings_manager.get_compaction_settings().strategy
-        if settings_manager is not None
-        else "local_separate"
-    )
-    provider_context = None
-    if strategy == "provider":
-        if agent is None:
-            raise RuntimeError("Provider compaction requires an Agent context")
-        provider_context = Context(
-            system_prompt=agent.state.system_prompt,
-            tools=[
-                Tool(
-                    name=tool.name,
-                    description=tool.description,
-                    parameters=tool.parameters,
-                )
-                for tool in agent.state.tools
-            ],
-            provider_window=agent.state.provider_window,
-        )
-    return await _execute_coding_compaction(
-        preparation=preparation,
-        model=model,
-        headers=headers,
-        signal=signal,
-        custom_instructions=custom_instructions,
-        prepare_model_call=prepare_model_call,
-        request_limits=request_limits,
-        strategy=strategy,
-        provider_context=provider_context,
-    )
-
-
-def _coding_single_call_capacity_probe(
-    preparation: CompactionPreparation,
-    model: object,
-    request_limits: PreparedRequestLimits | None,
-    *,
-    settings_manager: SettingsManager | None,
-) -> bool:
-    return bool(
-        settings_manager is not None
-        and settings_manager.get_compaction_settings().strategy == "local_combined"
-        and coding_single_call_capacity_pressure(preparation, model, request_limits)
-    )
 
 
 class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
@@ -602,21 +540,19 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
                 ),
             )
             side_question_binding = bind_side_question()
+            compaction = ConfiguredSessionCompaction(
+                agent, settings_manager,
+                summarize=lambda **options: _execute_coding_compaction(**options),
+                probe=coding_single_call_capacity_pressure,
+            )
             super().__init__(
                 agent=agent,
                 session_manager=session_manager,
                 initial_model_override=initial_model_override,
                 capability_runtime=resolved_capability_runtime,
                 side_question_binding=side_question_binding,
-                execute_compaction=partial(
-                    _execute_coding_compaction_runtime,
-                    settings_manager=settings_manager,
-                    agent=agent,
-                ),
-                single_call_capacity_probe=partial(
-                    _coding_single_call_capacity_probe,
-                    settings_manager=settings_manager,
-                ),
+                execute_compaction=compaction.execute,
+                single_call_capacity_probe=compaction.single_call_capacity,
                 execute_branch_summary=lambda entries, **options: execute_coding_branch_summary(
                     entries, **options
                 ),

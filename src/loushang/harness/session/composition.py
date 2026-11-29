@@ -21,7 +21,7 @@ from loushang.agent import Agent, PrepareModelCallFn
 from loushang.ai.api_registry import APIRegistry
 from loushang.ai.model import Model, ModelSelection
 from loushang.ai.prepared_request import PreparedRequestLimits
-from loushang.ai.types import AssistantMessage
+from loushang.ai.types import AssistantMessage, Context, Tool
 from loushang.ai.utils import is_context_overflow
 from loushang.harness.approval import ApprovalResolver
 from loushang.harness.capabilities import StagedResourceCompositionCandidate
@@ -131,6 +131,7 @@ from loushang.harness.transcript.interaction import require_model_history_compat
 from loushang.harness.workspace.exec import ExecService
 
 if TYPE_CHECKING:
+    from loushang.harness.config.agent import SettingsManager
     from loushang.harness.session.tool_controller import SessionToolController
 
 AsyncEvent = Callable[[object], Awaitable[None]]
@@ -152,6 +153,66 @@ class ProductCompactionExecutor(Protocol):
         prepare_model_call: PrepareModelCallFn | None = None,
         request_limits: PreparedRequestLimits | None = None,
     ) -> CompactionResult: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ConfiguredSessionCompaction:
+    """Bind live settings and Agent context to a Product's summary profiles."""
+
+    agent: Agent
+    settings: SettingsManager | None
+    summarize: Callable[..., Awaitable[CompactionResult]]
+    probe: Callable[[CompactionPreparation, object, PreparedRequestLimits | None], bool]
+
+    async def execute(
+        self,
+        *,
+        preparation: CompactionPreparation,
+        model: object,
+        headers: Mapping[str, str] | None,
+        signal: object | None,
+        custom_instructions: str | None = None,
+        prepare_model_call: PrepareModelCallFn | None = None,
+        request_limits: PreparedRequestLimits | None = None,
+    ) -> CompactionResult:
+        strategy = (
+            self.settings.get_compaction_settings().strategy
+            if self.settings is not None else "local_separate"
+        )
+        provider_context = None
+        if strategy == "provider":
+            state = self.agent.state
+            provider_context = Context(
+                system_prompt=state.system_prompt,
+                tools=[
+                    Tool(name=tool.name, description=tool.description, parameters=tool.parameters)
+                    for tool in state.tools
+                ],
+                provider_window=state.provider_window,
+            )
+        return await self.summarize(
+            preparation=preparation,
+            model=model,
+            headers=headers,
+            signal=signal,
+            custom_instructions=custom_instructions,
+            prepare_model_call=prepare_model_call,
+            request_limits=request_limits,
+            strategy=strategy,
+            provider_context=provider_context,
+        )
+
+    def single_call_capacity(
+        self,
+        preparation: CompactionPreparation,
+        model: object,
+        request_limits: PreparedRequestLimits | None,
+    ) -> bool:
+        return bool(
+            self.settings is not None
+            and self.settings.get_compaction_settings().strategy == "local_combined"
+            and self.probe(preparation, model, request_limits)
+        )
 
 
 class ModelDetailRegistryPort(Protocol):

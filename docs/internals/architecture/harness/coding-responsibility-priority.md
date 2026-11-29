@@ -4068,6 +4068,14 @@ Linux 上 44 项既有回归通过，覆盖 RPC 投影、错误脱敏、CLI/SDK 
 
 复核剩余 Package 188 个文件、16,268 行，其中函数体语句覆盖 2,416 行。文件名包含 `worker` 的 110 个文件共 7,594 行，其中函数体语句覆盖 800 行。按 AST 语句跨度去重，排除首个文档字符串和单独的 `pass`、`...`。这两项包含产品规则和对共享 owner 的调用。Package 要到 2,000 行，即使全部 2,416 行函数体退出，仍需从绑定和契约等其余源码退出 11,852 行。应沿外部调用和历史记录继续核对完整的兼容入口，按真实可删除量排序。职责复核采用本地架构方法 `0f9bd3f`。
 
+### Session 的压缩策略与 Provider 上下文
+
+现有 Harness Session Composition 在执行普通、单调用和 Provider 压缩时统一读取当前 CompactionSettings，并在 Provider 路线从原 Agent 状态投影提示、工具和窗口。单调用容量预判复用同一设置来源和 Coding 的容量查询。Coding 保留摘要模板、文件操作标记与既有替换入口。
+
+相对 `68a1c1647`，Coding 减少 64 行至 59,017，均在 Session，该组件为 2,423 行。Package 为 16,268 行，Harness 增加 61 行至 417,201，Hosting 与其他生产 Python 分别为 14,609 与 166,002，系统净减 3 行至 656,829。测试源码持平。距 Coding 的 20,000 行上限还差 39,017 行。
+
+Linux 上 78 项既有回归通过，覆盖 Provider 和本地压缩、会话队列与中断、分支摘要、Hosted 命令及 Harness Session Composition。Ruff、定向 mypy、包依赖与文档检查通过。原生 Windows、macOS 与宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
