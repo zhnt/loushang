@@ -3244,6 +3244,16 @@ Linux 上 Hosted 会话、标题、模型、Writer 保管与 AppHost 边界共 8
 
 Linux 上普通启动、Resume Writer、候选构造与发布回归 211 项通过。最终源码对 Application owner、Worker 选择及 Plugin parent 复验 31 项通过。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### Plugin Manager 配置来源读取与投影
+
+Harness Plugin Management 承接普通 CLI 启动和只读管理查询的配置来源读取、校验、身份冲突和投影。Coding 仍声明产品 scope、设置接口、错误类型和错误码。旧名义类、构造参数、字段和 slots 保留。只读端继续走原端口限权，fenced Product 的来源继续由其既有 Catalog owner 读取。
+
+相对 `b51a5a6ed`，Coding 和 Plugin Manager 各净减 31 行，分别为 60,756 和 2,119 行。Package 为 16,495 行。Harness 增加 44 行至 416,246 行，Hosting 为 14,577 行，其他生产 Python 为 165,173 行。系统增加 13 行至 656,752 行，增量来自共用流程的产品绑定声明与必要的错误转换。测试源码持平。
+
+Linux 上 CLI、Continuity 和配置来源投影回归通过 84 项、平台跳过 5 项。构造签名、字段、slots 和 6 种 pickle 协议验证通过。Ruff、定向 mypy 和文档检查通过。
+
+fenced CLI、SDK 与 RPC 管理重放定向回归 5 项通过。既有架构检查 2 项通过，Continuity 旧源码位置的断言在隔离父提交以相同错误复现。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

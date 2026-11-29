@@ -37,13 +37,9 @@ from loushang.harness.package_product._legacy_runtime import (
 )
 from loushang.harness.plugin_management import (
     PluginManagementApplicationPorts,
-    PluginManagementSourceSnapshotV1,
 )
 from loushang.harness.plugin_management.configured_sources import (
-    ConfiguredPluginSourceIdentityConflict,
-    ConfiguredPluginSourceProfile,
-    configured_plugin_strings,
-    project_configured_plugin_sources,
+    ConfiguredPluginSourceProjection,
 )
 from loushang.harness.workspace.paths import (
     assert_workspace_directory_identity,
@@ -67,45 +63,18 @@ class CodingConfiguredPluginSourceSettingsPort(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingConfiguredPluginSourceProjection:
+class CodingConfiguredPluginSourceProjection(ConfiguredPluginSourceProjection):
     settings_manager: object | None
     scope_id: str
     workspace_root: Path
 
-    def snapshot(self) -> PluginManagementSourceSnapshotV1:
-        profile = ConfiguredPluginSourceProfile(
-            product_id=CODING_PRODUCT_ID,
-            installation_scope="workspace",
-            scope_id=self.scope_id,
-            workspace_root=self.workspace_root,
-            source_strings=self._configured_sources(),
-            owner_revision_namespace="coding-settings",
-        )
-        try:
-            return project_configured_plugin_sources(profile)
-        except ConfiguredPluginSourceIdentityConflict as exc:
-            raise CodingPluginManagementCliError(
-                str(exc), code="coding_plugin_source_identity_conflict"
-            ) from exc
-
-    def _configured_sources(self) -> tuple[str, ...]:
-        if self.settings_manager is None:
-            return ()
-        if not isinstance(
-            self.settings_manager, CodingConfiguredPluginSourceSettingsPort
-        ):
-            raise CodingPluginManagementCliError(
-                "configured Plugin Source settings owner is invalid",
-                code="coding_plugin_sources_owner_invalid",
-            )
-        settings = self.settings_manager.get_settings()
-        return configured_plugin_strings(
-            getattr(settings, "plugin_sources", None),
-            invalid=lambda: CodingPluginManagementCliError(
-                "configured Plugin Sources are invalid",
-                code="coding_plugin_sources_invalid",
-            ),
-        )
+    _product_id = CODING_PRODUCT_ID
+    _installation_scope = "workspace"
+    _owner_revision_namespace = "coding-settings"
+    _settings_port = CodingConfiguredPluginSourceSettingsPort
+    @staticmethod
+    def _source_error(message: str, reason: str) -> CodingPluginManagementCliError:
+        return CodingPluginManagementCliError(message, code=f"coding_plugin_{reason}")
 
 
 @dataclass(frozen=True, slots=True)
