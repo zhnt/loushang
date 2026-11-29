@@ -34,12 +34,7 @@ from loushang.coding.resume.activation_plan import (
     require_current_resume_plan_inputs,
     require_current_resume_plan_source,
 )
-from loushang.coding.resume.activation_projection_v2 import (
-    _RESUME_RECORDS,
-    find_input_records,
-    project_coding_activation_attempt_path_v2,
-    project_coding_activation_attempt_path_v2_async,
-)
+from loushang.coding.resume.activation_projection_v2 import _RESUME_RECORDS
 from loushang.coding.resume.binding import (
     CodingRuntimeBindingV1,
     coding_user_input_digest,
@@ -76,9 +71,7 @@ from loushang.harness.transcript import (
     ProductTranscriptSession as ProductTranscriptSession,
 )
 from loushang.harness.transcript._resume_continuation import (
-    _AsyncResumeProjector,
     _ResumeContinuationTranscript,
-    _ResumeProjector,
 )
 from loushang.harness.transcript.product_session import (
     _ApplicationProductTranscriptSession,
@@ -100,18 +93,6 @@ class _CodingResumeMessages:
     @staticmethod
     def record_digest(record: AgentTranscriptRecord) -> str:
         return coding_resume_input_record_digest(record)
-
-
-class _CodingResumeHistory:
-    find_input_records = staticmethod(find_input_records)
-
-    @property
-    def project(self) -> _ResumeProjector[CodingActivationAttemptV1]:
-        return project_coding_activation_attempt_path_v2
-
-    @property
-    def project_async(self) -> _AsyncResumeProjector[CodingActivationAttemptV1]:
-        return project_coding_activation_attempt_path_v2_async
 
 
 _LIFECYCLE = AgentTranscriptLifecycle(
@@ -193,7 +174,6 @@ class SessionManager(
 
     _resume_messages = _CodingResumeMessages()
     _resume_records = _RESUME_RECORDS
-    _resume_history = _CodingResumeHistory()
     _resume_recovery_error = CodingResumeRecoveryRequired
     _resume_label = "Coding Resume"
     _resume_writer_capabilities = _RESUME_WRITER_CAPABILITIES

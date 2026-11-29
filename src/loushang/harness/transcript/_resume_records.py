@@ -18,6 +18,7 @@ from loushang.harness.resume_effects import (
     is_resume_identifier,
     valid_resume_effect_codes,
 )
+from loushang.harness.runtime._owned_tasks import _finish_cooperative_scan
 from loushang.harness.transcript.codecs import (
     STANDARD_PAYLOAD_VERSION,
     create_agent_transcript_payload_registry,
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
     from loushang.harness.transcript._resume_continuation import (
         _ResumeIntentRead,
         _ResumePendingInput,
+        _ResumeProjection,
     )
 
 
@@ -198,6 +200,9 @@ _BindingT = TypeVar("_BindingT", bound=_HistoricalBinding)
 _LegacyBindingT = TypeVar("_LegacyBindingT", bound=_RuntimeBinding)
 _LegacyBindingCo = TypeVar("_LegacyBindingCo", bound=_RuntimeBinding, covariant=True)
 _ResultT = TypeVar("_ResultT")
+_ProjectionT = TypeVar(
+    "_ProjectionT", bound="_ResumeProjection[_ResumeIntentRead]", covariant=True,
+)
 
 
 class _LegacyBindingObservation(Protocol[_LegacyBindingCo]):
@@ -651,7 +656,7 @@ def scan_activation_history(
 
 
 @dataclass(frozen=True, slots=True)
-class _ResumeRecordCodec(Generic[_IntentT, _LegacyBindingT]):
+class _ResumeRecordCodec(Generic[_IntentT, _LegacyBindingT, _ProjectionT]):
     """Select exact intent and Binding versions for first input and history."""
 
     product_label: str
@@ -675,6 +680,9 @@ class _ResumeRecordCodec(Generic[_IntentT, _LegacyBindingT]):
     prepare_versioned_input: Callable[..., AgentTranscriptRecord]
     payload_digest: Callable[[UserMessage], str]
     verify_versioned_binding: Callable[..., None]
+    ancestry_domain: bytes
+    encode_history: Callable[[object], bytes]
+    make_projection: Callable[..., _ProjectionT]
 
     def is_neutral_record(self, record: AgentTranscriptRecord) -> bool:
         """Only native envelopes without intent or Binding markers may extend a proof."""
@@ -806,24 +814,46 @@ class _ResumeRecordCodec(Generic[_IntentT, _LegacyBindingT]):
             legacy_intent_type=self.legacy_intent_type, product_label=self.product_label,
         )
 
-    def project_history_steps(
+    def project(
+        self, records: Iterable[AgentTranscriptRecord], *, current_session_id: str,
+    ) -> _ProjectionT:
+        return finish_history_scan(
+            self._project_history_steps(records, current_session_id=current_session_id)
+        )
+
+    async def project_async(
+        self, records: Iterable[AgentTranscriptRecord], *, current_session_id: str,
+    ) -> _ProjectionT:
+        return await _finish_cooperative_scan(
+            self._project_history_steps(records, current_session_id=current_session_id)
+        )
+
+    def find_input_records(
+        self, records: Iterable[AgentTranscriptRecord], *, current_session_id: str, input_id: str,
+    ) -> list[AgentTranscriptRecord] | None:
+        steps = self._project_history_steps(
+            records, current_session_id=current_session_id, input_id=input_id
+        )
+        matches: list[AgentTranscriptRecord] = []
+        history = finish_history_scan(steps, matches)
+        # A later unknown version invalidates even an earlier known input.
+        return None if history.status == "unknown_version" else matches
+
+    def _project_history_steps(
         self,
         records: Iterable[AgentTranscriptRecord],
         *,
         current_session_id: str,
-        ancestry_domain: bytes,
-        encode: Callable[[object], bytes],
-        construct: Callable[..., _ResultT],
         input_id: str | None = None,
-    ) -> Generator[AgentTranscriptRecord | None, None, _ResultT]:
+    ) -> Generator[AgentTranscriptRecord | None, None, _ProjectionT]:
         label = self.product_label
         if not is_resume_identifier(current_session_id):
             raise ValueError(f"{label} activation projection Session id is invalid")
         history = yield from scan_activation_history(
             records,
             current_session_id=current_session_id,
-            ancestry=SelectedAncestry(ancestry_domain),
-            encode=encode,
+            ancestry=SelectedAncestry(self.ancestry_domain),
+            encode=self.encode_history,
             attempt_prefix=self.intent_extension_prefix,
             attempt_readers={
                 self.legacy_extension_type: self.validate_legacy_attempt,
@@ -841,7 +871,7 @@ class _ResumeRecordCodec(Generic[_IntentT, _LegacyBindingT]):
             else "none"
         )
         attempt = history.attempt
-        return construct(
+        return self.make_projection(
             history.status, attempt, None if attempt is None else attempt.attempt_id,
             history.ancestry_digest, binding_status, history.binding, history.binding_record_id,
         )

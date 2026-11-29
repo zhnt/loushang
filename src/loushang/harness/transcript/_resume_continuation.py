@@ -168,27 +168,6 @@ class _ResumeProjector(Protocol[IntentCo]):
     ) -> _ResumeProjection[IntentCo]: ...
 
 
-class _AsyncResumeProjector(Protocol[IntentCo]):
-    def __call__(
-        self, records: Iterable[AgentTranscriptRecord], *, current_session_id: str
-    ) -> Awaitable[_ResumeProjection[IntentCo]]: ...
-
-
-class _ResumeHistory(Protocol[IntentCo]):
-    @property
-    def project(self) -> _ResumeProjector[IntentCo]: ...
-    @property
-    def project_async(self) -> _AsyncResumeProjector[IntentCo]: ...
-
-    def find_input_records(
-        self,
-        records: Iterable[AgentTranscriptRecord],
-        *,
-        current_session_id: str,
-        input_id: str,
-    ) -> list[AgentTranscriptRecord] | None: ...
-
-
 class _ResumeInputObservation(NamedTuple):
     record_id: str | None
     status: Literal["committed", "not_committed_verified", "unknown", "conflict"]
@@ -322,8 +301,7 @@ class _ResumeContinuationTranscript(
     """
 
     _resume_messages: ClassVar[_ResumeMessageCodec]
-    _resume_records: _ResumeRecordCodec[IntentT, BindingT]
-    _resume_history: _ResumeHistory[IntentT]
+    _resume_records: _ResumeRecordCodec[IntentT, BindingT, _ResumeProjection[IntentT]]
     _resume_recovery_error: ClassVar[type[RuntimeError]]
     _resume_label: ClassVar[str]
     _resume_writer_capabilities: ClassVar[frozenset[str]] = frozenset()
@@ -466,7 +444,7 @@ class _ResumeContinuationTranscript(
         if writer_plan is None:
             self.require_no_unsettled_resume_activation()
         else:
-            existing = self._resume_history.project(
+            existing = self._resume_records.project(
                 self._transcript.active_path(),
                 current_session_id=self.get_header().conversation_id,
             )
@@ -487,7 +465,7 @@ class _ResumeContinuationTranscript(
             raise ValueError(
                 f"{self._resume_label} intent differs from its canonical record"
             )
-        projection = self._resume_history.project(
+        projection = self._resume_records.project(
             self._transcript.active_path(),
             current_session_id=self.get_header().conversation_id,
         )
@@ -540,7 +518,7 @@ class _ResumeContinuationTranscript(
             )
         selected = self._transcript.active_path()
         try:
-            projection = self._resume_history.project(
+            projection = self._resume_records.project(
                 selected,
                 current_session_id=self.get_header().conversation_id,
             )
@@ -655,7 +633,7 @@ class _ResumeContinuationTranscript(
                     f"{self._resume_label} original leaf is not on the selected path"
                 )
         original_path = active[:original_length]
-        projection = self._resume_history.project(
+        projection = self._resume_records.project(
             original_path,
             current_session_id=self.get_header().conversation_id,
         )
@@ -820,7 +798,7 @@ class _ResumeContinuationTranscript(
         try:
             if (
                 not self._activation_guard_covers_path(selected)
-                and self._resume_history.project(
+                and self._resume_records.project(
                     selected, current_session_id=self.get_header().conversation_id
                 ).status
                 != "none"
@@ -904,7 +882,7 @@ class _ResumeContinuationTranscript(
             return unknown
         session_id = self.get_header().conversation_id
         try:
-            candidates = self._resume_history.find_input_records(
+            candidates = self._resume_records.find_input_records(
                 self._transcript.active_path(),
                 current_session_id=session_id,
                 input_id=input_id,
@@ -980,7 +958,7 @@ class _ResumeContinuationTranscript(
                 return
             fingerprints = self._activation_fingerprints(records)
             try:
-                projection = await self._resume_history.project_async(
+                projection = await self._resume_records.project_async(
                     records, current_session_id=self.get_header().conversation_id
                 )
             except ValueError as error:
@@ -1017,7 +995,7 @@ class _ResumeContinuationTranscript(
             return
         fingerprints = self._activation_fingerprints(records)
         try:
-            projection = self._resume_history.project(
+            projection = self._resume_records.project(
                 records,
                 current_session_id=self.get_header().conversation_id,
             )

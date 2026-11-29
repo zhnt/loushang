@@ -3126,6 +3126,14 @@ Harness Session 接手 Embedded 与 Hosted 共用的完整快照读取。它复�
 
 Linux 上 50 项既有回归通过，覆盖只读历史、激活计划、Writer 准入和 Hosted 模型选择。252 组父提交对照核对了读取顺序、异常优先级、分支结果和回执冲突。Ruff、定向 mypy 和文档检查通过。原生 Windows 和 macOS 未执行。
 
+### Resume 历史扫描与输入查询共用 Transcript 编解码
+
+现有 Transcript 的 Resume 记录编解码直接执行同步投影、协作式扫描和输入定位。Writer 接入同一实例，删除 Coding 的扫描转接类和一组内部协议。只读入口沿用同一历史格式。输入定位仍完整扫描选定分支，后续未知版本继续使早先匹配失效，提交状态由原 Writer 验证。
+
+相对 `7db6e8982`，Coding 减少 55 行至 61,005 行，其中 Resume 减少 35 行，Session 减少 20 行。Package 为 16,549 行。Harness 增加 8 行至 416,113 行，Hosting 和其他生产 Python 分别为 14,577 行和 165,161 行。系统生产 Python 净减 47 行至 656,856 行。测试源码持平。Coding 和 Package 距上限分别还差 41,005 行和 14,549 行。
+
+Linux 上 110 项既有回归和 3 项 Transcript 架构检查通过。覆盖历史分支、未知版本、Writer 输入回执和恢复后的发布。Ruff、定向 mypy 和文档检查通过。原生 Windows 和 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
