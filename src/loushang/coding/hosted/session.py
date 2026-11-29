@@ -26,6 +26,8 @@ from loushang.apphost.integrations.resource_tools import (
     AttachedWorkspacePolicy,
     HostReferencePolicy,
     bind_hosted_session_tools,
+    hosted_tool_selected,
+    workspace_tools_available,
 )
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
@@ -248,9 +250,9 @@ class CodingRealHostedSessionFactoryV1:
         self._session_tool_policy = session_tool_policy
         self._session_active_tools = session_active_tools
         self._session_allowed_tools = session_allowed_tools
-        self._user_choice_enabled = (
-            session_active_tools is None or ASK_USER in session_active_tools
-        ) and (session_allowed_tools is None or ASK_USER in session_allowed_tools)
+        self._user_choice_enabled = hosted_tool_selected(
+            ASK_USER, session_active_tools, session_allowed_tools,
+        )
         self._session_system_prompt = session_system_prompt
         self._output_capture_factory = output_capture_factory
         self._package_product_runtime_factory_for_session = (
@@ -310,15 +312,15 @@ class CodingRealHostedSessionFactoryV1:
             if self._workspace_environment is not None else None
         )
         workspace = hosted_workspace.cwd if hosted_workspace is not None else scope.cwd
-        workspace_tools = hosted_workspace is None or bool(hosted_workspace.roots)
-        resource_tools = hosted_workspace is not None and all(
-            names is None or SESSION_FILES in names
-            for names in (self._session_active_tools, self._session_allowed_tools)
+        workspace_tools = workspace_tools_available(hosted_workspace)
+        resource_tools = hosted_workspace is not None and hosted_tool_selected(
+            SESSION_FILES, self._session_active_tools, self._session_allowed_tools,
         )
         workspace_policy = (
             AttachedWorkspacePolicy(self._session_tool_policy)
             if hosted_workspace is not None else self._session_tool_policy
         )
+        user_choice_enabled = self._user_choice_enabled and workspace_tools
         settings_cwd = hosted_workspace.project_cwd if hosted_workspace is not None else workspace
         if isinstance(opaque_session_binding, CodingHostedHistoryCandidateBindingV1):
             from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
@@ -334,7 +336,7 @@ class CodingRealHostedSessionFactoryV1:
                     resource_tools=resource_tools,
                     hosted_workspace=hosted_workspace,
                     workspace_policy=workspace_policy,
-                    user_choice_enabled=self._user_choice_enabled and workspace_tools,
+                    user_choice_enabled=user_choice_enabled,
                     output_capture_factory=self._output_capture_factory,
                     product_owner_selection=self._product_owner_selection,
                 )
@@ -349,7 +351,7 @@ class CodingRealHostedSessionFactoryV1:
             tools, no_tools, allowed_tool_names = bind_hosted_session_tools(
                 access,
                 self._tools,
-                workspace_tools=workspace_tools,
+                workspace=hosted_workspace,
                 resource_tools=resource_tools,
                 allowed=self._session_allowed_tools,
             )
@@ -400,7 +402,7 @@ class CodingRealHostedSessionFactoryV1:
             await opaque_session_binding.prepare_session_publication(session, created=created)
             return CodingRealHostedSessionV1(
                 session, identity, approval, workspace=workspace, resource_access=access,
-                user_choice_enabled=self._user_choice_enabled and workspace_tools,
+                user_choice_enabled=user_choice_enabled,
             )
 
 

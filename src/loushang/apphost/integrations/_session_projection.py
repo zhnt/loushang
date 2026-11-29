@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from contextlib import suppress
 from dataclasses import replace
 from functools import cached_property
+from pathlib import Path
 from secrets import token_hex
 from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar, cast
 from unicodedata import category
@@ -18,6 +19,7 @@ from loushang.ai.options import RetryOptions
 from loushang.ai.types import AssistantMessage, ToolCall, UserMessage
 from loushang.apphost.integrations.resource_access import (
     SUBMISSION_ID,
+    HostedResourceAccess,
     record_resource_ids,
 )
 from loushang.apphost.integrations.user_choice import HostedUserChoiceRuntime
@@ -53,6 +55,9 @@ from loushang.harness.transcript.types import (
 from loushang.harnesswork.plan_projection import project_work_plan_runs
 
 if TYPE_CHECKING:
+    from loushang.apphost.integrations._resource_host_reference import (
+        WorkspaceReferencePaths,
+    )
     from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harnesswork.goal.controller import GoalController
@@ -768,6 +773,24 @@ class _HostedDeferredPresentation(
 
     _event_type: _EventFactory[_LiveEventT]
     _approval: InteractiveApprovalResolver
+    _resource_access: HostedResourceAccess
+
+    def _install_resume_resources(
+        self, identity: SessionIdentityV1, session_dir: Path,
+        workspace: WorkspaceReferencePaths | None,
+        read_history: Callable[[], Iterable[AgentTranscriptRecord]],
+    ) -> None:
+        """Keep one resource identity while changing from history to live records."""
+        def records() -> Iterable[AgentTranscriptRecord]:
+            active = self._active
+            return active.canonical_records() if active is not None else read_history()
+
+        self._resource_access = HostedResourceAccess(
+            identity.session_id, session_dir, records, workspace,
+        )
+
+    def create_resource_access(self) -> HostedResourceAccess:
+        return self._resource_access
 
     @property
     def _active(self) -> _HostedLivePresentation[Any, _SnapshotT, _LiveEventT] | None:

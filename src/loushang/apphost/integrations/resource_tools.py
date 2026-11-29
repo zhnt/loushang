@@ -51,6 +51,9 @@ from ._resource_client_reference import ClientDirectoryOffline
 from .resource_access import HostedResourceAccess
 
 if TYPE_CHECKING:
+    from loushang.harness.session.bootstrap_construction import (
+        _AttachedWorkspaceExecutionRoots,
+    )
     from loushang.harness.session.bootstrap_utils import NoToolsMode
 
 SESSION_FILES = "session_files"
@@ -162,6 +165,14 @@ class HostReferencePolicy:
         return result or original_result
 
 
+def hosted_tool_selected(name: str, active: list[str] | None, allowed: list[str] | None) -> bool:
+    return (active is None or name in active) and (allowed is None or name in allowed)
+
+
+def workspace_tools_available(workspace: _AttachedWorkspaceExecutionRoots | None) -> bool:
+    return workspace is None or bool(workspace.roots)
+
+
 def hosted_resource_tools(
     get_access: Callable[[], HostedResourceAccess], *, host_paths: bool
 ) -> list[ToolDefinition]:
@@ -175,11 +186,12 @@ def bind_hosted_session_tools(
     access: HostedResourceAccess,
     tools: list[ToolDefinition] | None,
     *,
-    workspace_tools: bool,
+    workspace: _AttachedWorkspaceExecutionRoots | None,
     resource_tools: bool,
     allowed: list[str] | None = None,
 ) -> tuple[list[ToolDefinition] | None, NoToolsMode | None, list[str] | ToolSelection]:
     """Apply one tool selection to a newly opened or resumed hosted Session."""
+    workspace_tools = workspace_tools_available(workspace)
     if resource_tools:
         tools = [
             *(tools or ()),

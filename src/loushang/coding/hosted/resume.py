@@ -18,7 +18,6 @@ from loushang.ai.types import ImagePart
 from loushang.apphost.integrations._session_projection import (
     _HostedDeferredPresentation,
 )
-from loushang.apphost.integrations.resource_access import HostedResourceAccess
 from loushang.apphost.integrations.resource_tools import (
     HostReferencePolicy,
     bind_hosted_session_tools,
@@ -87,6 +86,7 @@ from loushang.harness.tools.workspace import workspace_tool_runtime_settings
 from loushang.harness.transcript._resume_continuation import (
     observe_detached_resume_input,
 )
+from loushang.harness.transcript.types import AgentTranscriptRecord
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 
@@ -126,15 +126,14 @@ class CodingDeferredHostedSessionV1(
         self._stream_fn = stream_fn
         self._hosted_workspace = hosted_workspace
         self._workspace = hosted_workspace.cwd if hosted_workspace is not None else source.record.scope.cwd
-        workspace_tools = hosted_workspace is None or bool(hosted_workspace.roots)
-        self._resource_access = HostedResourceAccess(
-            self.identity.session_id, self._source.record.scope.session_dir,
-            self._resource_records, self._hosted_workspace,
+        self._install_resume_resources(
+            self.identity, source.record.scope.session_dir,
+            hosted_workspace, self._resource_history_records,
         )
         self._tools, self._no_tools, self._allowed_tool_names = bind_hosted_session_tools(
             self.create_resource_access() if resource_tools else self._resource_access,
             tools,
-            workspace_tools=workspace_tools,
+            workspace=hosted_workspace,
             resource_tools=resource_tools,
         )
         self._workspace_policy = workspace_policy
@@ -266,12 +265,7 @@ class CodingDeferredHostedSessionV1(
         history = self._source.history
         await self._planning_configuration(policy).plan(self._planning.start, history)
 
-    def create_resource_access(self) -> HostedResourceAccess:
-        return self._resource_access
-
-    def _resource_records(self):
-        if self._active is not None:
-            return self._active.canonical_records()
+    def _resource_history_records(self) -> tuple[AgentTranscriptRecord, ...]:
         self._source.require_current_source()
         return self._source.history.records
 
