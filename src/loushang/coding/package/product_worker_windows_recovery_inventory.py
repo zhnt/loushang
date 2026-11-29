@@ -50,7 +50,7 @@ from .product_worker_windows_launch_intent import (
 )
 from .product_worker_windows_opt_in_journal import CodingWindowsWorkerOptInJournal
 from .product_worker_windows_payload_inventory import (
-    inspect_coding_windows_product_worker_payload_attempts,
+    inspect_windows_worker_payload_stages,
 )
 from .product_worker_windows_receipt_journal import CodingWindowsWorkerReceiptJournal
 from .product_worker_windows_supervisor_journal import (
@@ -211,7 +211,7 @@ _HISTORY_INVENTORY: WindowsProductWorkerHistoryJournals[
     reference_type=CodingWindowsWorkerAttemptReferenceV1,
     observation_type=CodingWindowsWorkerAttemptGcObservationV1,
     inspect_retirements=_recovery_retirement_attempt_ids,
-    inspect_payloads=inspect_coding_windows_product_worker_payload_attempts,
+    inspect_payload_stages=inspect_windows_worker_payload_stages,
     intent_records=_INTENT_RECORDS,
     observe_backup=observe_coding_worker_backup_references_under_gc_guard,
     error_prefix="coding_worker",

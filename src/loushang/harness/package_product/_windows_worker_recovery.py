@@ -137,6 +137,7 @@ from ._worker_windows_attempt import (
     WindowsProductWorkerIntentRecords,
     _ReceiptJournalFactory,
     _ReceiptJournalReader,
+    _WindowsInventoryReader,
     capture_windows_product_worker_partial_stage,
     capture_windows_product_worker_reserved_stage,
     capture_windows_product_worker_stage,
@@ -223,9 +224,7 @@ class WindowsProductWorkerHistoryJournals(
     inspect_retirements: Callable[
         [WindowsLocalWheelProductSessionOwner], frozenset[str]
     ]
-    inspect_payloads: Callable[
-        [WindowsLocalWheelProductSessionOwner], tuple[_AttemptFact, ...]
-    ]
+    inspect_payload_stages: _WindowsInventoryReader[_AttemptFact]
     intent_records: WindowsProductWorkerIntentRecords[WindowsLaunchIntentMethods]
     observe_backup: ObserveWindowsWorkerBackup
     error_prefix: str
@@ -371,6 +370,17 @@ class WindowsProductWorkerHistoryJournals(
         )
         with product.gc_gate.read_guard():
             return self.inspect_inventory_under_guard(product)
+
+    def inspect_payloads(
+        self, product: WindowsLocalWheelProductSessionOwner
+    ) -> tuple[_AttemptFact, ...]:
+        """Read the stage inventory within the read-only Product history scope."""
+        return read_windows_product_worker_attempts(
+            product,
+            product_id=self.product_id,
+            unavailable="Windows Worker payload inventory requires a Product owner",
+            inspect_attempts=self.inspect_payload_stages,
+        )
 
     def inspect_inventory_under_guard(
         self,

@@ -32,7 +32,6 @@ from .product_worker_windows_installed_backend import (
 )
 from .product_worker_windows_payload_inventory import (
     CodingWindowsWorkerPayloadInventoryError,
-    inspect_windows_worker_payload_stages,
 )
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from .product_worker_windows_recovery_inventory import (
@@ -91,7 +90,6 @@ _PAYLOAD_PROGRAM: WindowsProductWorkerPayload[
     lease_type=CodingWindowsWorkerPayloadLeaseV1,
     pending_type=CodingWindowsProductWorkerPendingLaunchV1,
     histories=_HISTORY_INVENTORY,
-    inspect_payload=inspect_windows_worker_payload_stages,
     limits=_payload_limits,
     error_type=CodingWindowsWorkerPayloadMaterializationError,
     error_prefix="coding_worker_payload",

@@ -441,9 +441,12 @@ def test_payload_and_native_share_original_gc_read_program(
         return facts
 
     if kind == "payload":
-        module = payload
         target = payload.inspect_coding_windows_product_worker_payload_attempts
-        leaf = "inspect_windows_worker_payload_stages"
+        monkeypatch.setattr(
+            recovery,
+            "_HISTORY_INVENTORY",
+            replace(recovery._HISTORY_INVENTORY, inspect_payload_stages=inspect),
+        )
         unavailable = "Windows Worker payload inventory requires a Product owner"
     else:
         from loushang.coding.package import (
@@ -453,12 +456,12 @@ def test_payload_and_native_share_original_gc_read_program(
         target = native.inspect_coding_windows_product_worker_provisioning_attempts
         leaf = "inspect_windows_worker_provisioning_attempts"
         module = native if hasattr(native, leaf) else recovery_owner
+        monkeypatch.setattr(module, leaf, inspect)
         unavailable = "Windows Worker Product recovery inventory is unavailable"
     monkeypatch.setattr(
         product_queries, "os", SimpleNamespace(name="posix" if case == "platform" else "nt")
     )
     monkeypatch.setattr(product_queries, "WindowsLocalWheelProductSessionOwner", Product)
-    monkeypatch.setattr(module, leaf, inspect)
     if case in {"platform", "product"}:
         with pytest.raises(OSError) as caught:
             target(Product())

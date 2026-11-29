@@ -10,10 +10,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
-from loushang.harness.package_product._worker_windows_attempt import (
-    read_windows_product_worker_attempts,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -39,11 +37,11 @@ def inspect_coding_windows_product_worker_payload_attempts(
     product: WindowsLocalWheelProductSessionOwner,
 ) -> tuple[CodingWindowsWorkerPayloadAttemptV1, ...]:
     """List every retained payload attempt through the current Product root."""
-    return read_windows_product_worker_attempts(
-        product,
-        product_id="coding",
-        unavailable="Windows Worker payload inventory requires a Product owner",
-        inspect_attempts=inspect_windows_worker_payload_stages,
+    from .product_worker_windows_recovery_inventory import _HISTORY_INVENTORY
+
+    return cast(
+        tuple[CodingWindowsWorkerPayloadAttemptV1, ...],
+        _HISTORY_INVENTORY.inspect_payloads(product),
     )
 
 

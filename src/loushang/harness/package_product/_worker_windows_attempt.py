@@ -1511,11 +1511,6 @@ class WindowsWorkerLaunchPayload(_StageCaptureIntent, Protocol):
 _WindowsPayloadT = TypeVar("_WindowsPayloadT", bound=WindowsWorkerLaunchPayload)
 
 
-class _PayloadStageName(Protocol):
-    @property
-    def attempt_id(self) -> str: ...
-
-
 class _CodedPayloadError(Protocol):
     @property
     def code(self) -> str: ...
@@ -1537,7 +1532,6 @@ class WindowsProductWorkerPayload(
     lease_type: Callable[..., _WindowsPayloadT]
     pending_type: type[_WindowsPendingT]
     histories: WindowsProductWorkerHistoryJournals[_PayloadAttemptT, Any, Any, Any, Any]
-    inspect_payload: Callable[..., tuple[_PayloadStageName, ...]]
     limits: Callable[[], tuple[int, int]]
     # Keep the original slot order for positional state decoding.
     marker_name: str = field(default=WINDOWS_PAYLOAD_MARKER, init=False)
@@ -1680,7 +1674,7 @@ class WindowsProductWorkerPayload(
                         error_type=self.error_type,
                         error_prefix=self.error_prefix,
                     )
-                    inventory = self.inspect_payload(
+                    inventory = self.histories.inspect_payload_stages(
                         product.state_root, directory_fd=root
                     )
                     if any((item.attempt_id == attempt_id for item in inventory)):
