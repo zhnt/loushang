@@ -30,7 +30,7 @@ from loushang.harness.capabilities.provider_binding import (
     bind_owned_bundle_facets,
     require_owned_bundle_runtime,
     require_provider_configuration,
-    require_provider_facet_members,
+    require_provider_dependency_facets,
 )
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
 from loushang.harness.capabilities.workspace_contracts import (
@@ -288,26 +288,15 @@ def create_coding_arch_provider(
     if context.product_id != CODING_PRODUCT_ID:
         raise ValueError("Coding Arch Provider is restricted to the Coding Product")
     config = CodingArchPluginConfigV1.from_mapping(context.binding_inputs)
-    workspace = context.dependency(CODING_ARCH_WORKSPACE_REQUIREMENT.capability)
-    read = cast(
-        WorkspacePythonReadPort,
-        workspace.require(WORKSPACE_READ_FACET),
-    )
-    listing = workspace.require(WORKSPACE_LIST_FACET)
-    search = cast(
-        WorkspacePythonSearchPort,
-        workspace.require(WORKSPACE_SEARCH_FACET),
-    )
-    for value, members, name in (
-        (read, ("exists", "is_file", "read_bytes"), "read facet"),
-        (listing, ("exists", "is_dir", "iterdir"), "list facet"),
+    read, _, search = require_provider_dependency_facets(
+        context, CODING_ARCH_WORKSPACE_REQUIREMENT,
         (
-            search,
-            ("exists", "is_file", "is_dir", "read_text", "walk_files"),
-            "search facet",
+            (WORKSPACE_READ_FACET, "read", ("exists", "is_file", "read_bytes")),
+            (WORKSPACE_LIST_FACET, "list", ("exists", "is_dir", "iterdir")),
+            (WORKSPACE_SEARCH_FACET, "search", ("exists", "is_file", "is_dir", "read_text", "walk_files")),
         ),
-    ):
-        require_provider_facet_members(value, members, label=f"Coding Arch Provider {name}")
+        label="Coding Arch Provider",
+    )
     cache = ImportFactCache(
         config.private_data_root
         / f"import-facts-v{config.private_state_schema_version}.json",
@@ -316,8 +305,8 @@ def create_coding_arch_provider(
     )
     owner = WorkspaceImportGraph(
         workspace_root=config.workspace_root,
-        workspace_read=read,
-        workspace_search=search,
+        workspace_read=cast(WorkspacePythonReadPort, read),
+        workspace_search=cast(WorkspacePythonSearchPort, search),
         cache=cache,
         label="Coding Arch",
     )

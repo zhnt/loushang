@@ -40,6 +40,7 @@ from loushang.harness.capabilities.provider_binding import (
     bind_owned_bundle_facets,
     require_owned_bundle_runtime,
     require_provider_configuration,
+    require_provider_dependency_facets,
     require_provider_facet_members,
 )
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
@@ -342,18 +343,15 @@ def create_coding_lsp_provider(
     if context.product_id != CODING_PRODUCT_ID:
         raise ValueError("Coding LSP Provider is restricted to the Coding Product")
     config = CodingLspPluginConfigV1.from_mapping(context.binding_inputs)
-    workspace = context.dependency(CODING_LSP_WORKSPACE_REQUIREMENT.capability)
-    read = cast(_WorkspaceReadFacet, workspace.require(WORKSPACE_READ_FACET))
-    launcher = cast(
-        AuthorizedProcessLauncher,
-        workspace.require(WORKSPACE_PROCESS_LAUNCH_FACET),
+    read_value, launcher = require_provider_dependency_facets(
+        context, CODING_LSP_WORKSPACE_REQUIREMENT,
+        (
+            (WORKSPACE_READ_FACET, "workspace read", ("exists", "read_bytes")),
+            (WORKSPACE_PROCESS_LAUNCH_FACET, "workspace process", ("start",)),
+        ),
+        label="Coding LSP Provider",
     )
-    require_provider_facet_members(
-        read, ("exists", "read_bytes"), label="Coding LSP Provider workspace read facet"
-    )
-    require_provider_facet_members(
-        launcher, ("start",), label="Coding LSP Provider workspace process facet"
-    )
+    read = cast(_WorkspaceReadFacet, read_value)
 
     async def read_text(path: Path) -> str:
         value = await resolve_operation(read.read_bytes(path))
@@ -371,7 +369,7 @@ def create_coding_lsp_provider(
         _bind_coding_lsp_runtime_from_launcher(
             workspace_root=config.workspace_root,
             definitions=config.definitions,
-            process_launcher=launcher,
+            process_launcher=cast(AuthorizedProcessLauncher, launcher),
             read_text=read_text,
             baseline_environment=config.baseline_environment,
             path_exists=path_exists,

@@ -3816,6 +3816,14 @@ AppHost 在显式 Product 关闭和回滚、前台应用关闭、Continuity 保�
 
 Linux 定向回归通过 49 项，覆盖关闭和回滚、取消、闩锁与清理重试、前台应用、Continuity 保留及退休。定向 mypy、Ruff、静态包依赖和文档检查通过。原生 Windows 和 macOS 未执行。
 
+### Arch 与 LSP Provider 的 Workspace Facet 准入
+
+Harness Capability Provider Binding 取得已声明的 Workspace 依赖视图，按调用方给出的顺序取得全部 Facet，再校验各 Facet 的操作。Arch 与 LSP 的实际 Provider 构造共同使用该路径，保留各自的配置编解码、权限需求、校验错误和运行时。已发布的内置 Wheel 继续使用原字节及摘要。
+
+相对 `4cafc5931`，Coding 净减 13 行至 59,786，其中 Arch 净减 11 行至 877，LSP 净减 2 行至 4,833。Package 为 16,297 行。Harness 增加 14 行至 416,790，Hosting 为 14,609 行，其他生产 Python 为 165,544 行，系统净增 1 行至 656,729。增量用于共享两个 Provider 的准入路径。测试源码行数持平。距 Coding 的 20,000 行上限还差 39,786 行。
+
+Linux 上 Provider、插件激活、Wheel 和作者声明测试通过 70 项，实际 Session 装配与 Workspace launcher 补充回归通过 13 项。8 组父提交对照核实了 Facet 取得顺序、方法拒绝顺序和成功投影。Ruff、定向 mypy、静态包依赖和文档检查通过。真实 LSP 服务器、原生 Windows 和 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
