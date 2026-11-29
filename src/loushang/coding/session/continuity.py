@@ -73,9 +73,7 @@ from loushang.harness.session._continuity_index import (
 from loushang.harness.transcript import (
     SessionSummary,
 )
-from loushang.harness.transcript.interaction import readonly_transcript_history_text
 from loushang.harness.transcript.session_catalog import (
-    observe_transcript_history,
     read_transcript_history_or_recent,
 )
 
@@ -254,59 +252,12 @@ class CodingContinuityProvider(_IndexedSessionContinuity):
                 lambda: settled_io(read_coding_resume_recent_page, path),
             )
 
-        history, observed, history_changed = await observe_transcript_history(
-            session_id=summary.session_id,
-            authority_fingerprint=summary.authority_fingerprint,
+        return await self._preview_transcript_history(
+            summary, rows,
             read_header=lambda: settled_io(read_coding_resume_header, path),
             read_history=read_history,
             recent_page_type=CodingResumeRecentPage,
         )
-        history_text: str | None = None
-        if history is None:
-            rows.append(
-                (
-                    "History identity",
-                    "Changed; refresh" if history_changed else "Unavailable",
-                )
-            )
-        else:
-            rows.append(
-                (
-                    "History identity",
-                    "Coding"
-                    if history.product_identity == "coding"
-                    else "Unverified",
-                )
-            )
-            rows.append(
-                (
-                    "Historical composition",
-                    history.composition.set_id
-                    if history.composition is not None
-                    else "Legacy unknown",
-                )
-            )
-            if isinstance(observed, CodingResumeRecentPage):
-                history_text = readonly_transcript_history_text(observed.records)
-                rows.append(("Recent history", "Unverified tail preview"))
-            elif observed is not None:
-                history_text = readonly_transcript_history_text(
-                    observed.selected_records
-                )
-                start_planning = getattr(
-                    self._runtime, "start_configured_resume_planning", None
-                )
-                if callable(start_planning):
-                    try:
-                        planning_started = await start_planning(observed)
-                    except (OSError, RuntimeError, TypeError, ValueError):
-                        rows.append(("Resume preparation", "Unavailable"))
-                    else:
-                        if planning_started is True:
-                            rows.append(("Resume preparation", "In progress"))
-            elif not history_changed:
-                rows.append(("Recent history", "Bounded preview unavailable"))
-        return history_text, history_changed
 
 
 @dataclass
