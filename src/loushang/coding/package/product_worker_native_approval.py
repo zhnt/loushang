@@ -7,21 +7,11 @@ repair checks the current decision under the shared selection/GC gate.
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import Literal as Literal
 
-from loushang.harness.journal import (
-    DURABLE_LOCKED_JOURNAL,
-    FunctionalJournalRecordCodec,
-)
+from loushang.harness.journal import FunctionalJournalRecordCodec
 from loushang.harness.package_product._linux_worker_native_release import (
     _ProductRootedNativeApprovalRecords,
-)
-from loushang.harness.package_product._worker_history_access import (
-    is_posix_worker_candidate_product,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
@@ -29,7 +19,6 @@ from loushang.harness.resources.packages.plugin_lifecycle._record_schema import 
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._native_approval import (
-    NATIVE_APPROVAL_JOURNAL_NAME,
     NATIVE_APPROVAL_MAX_EVENTS,
     _NativeApprovalMethods,
     _NativeDecisionMethods,
@@ -88,6 +77,8 @@ class CodingWorkerNativeApprovalJournal(
 ):
     """Exact Product-root approval with CAS, replay, and durable revocation."""
 
+    _product_id = "coding"
+    _candidate_required = "Coding Product Worker candidate owner is required"
     _approval_type = CodingWorkerNativeReleaseApprovalV1
     _error_type = staticmethod(lambda: CodingWorkerNativeApprovalError)
     _root_label = "coding_worker_native_approval_state_root"
@@ -97,15 +88,6 @@ class CodingWorkerNativeApprovalJournal(
     _create_decision = staticmethod(
         lambda **values: CodingWorkerNativeApprovalDecisionV1.create(**values)
     )
-
-    def __init__(self, product_owner: PosixLocalWheelProductSessionOwner) -> None:
-        if not is_posix_worker_candidate_product(product_owner, product_id="coding"):
-            raise ValueError("Coding Product Worker candidate owner is required")
-        self._product_owner = product_owner
-        self._path = product_owner.state_root / NATIVE_APPROVAL_JOURNAL_NAME
-        self._scope_id = product_owner.policy.project_scope_id
-        self._durability = replace(DURABLE_LOCKED_JOURNAL, locking=False)
-
 
 __all__ = [
     "CodingWorkerNativeApprovalDecisionV1",

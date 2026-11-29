@@ -22,6 +22,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
+from loushang.harness.journal import DURABLE_LOCKED_JOURNAL
 from loushang.harness.journal._io_loops import write_all
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
@@ -44,6 +45,7 @@ from loushang.harness.worker._linux_native_release import (
     _require_private_linux_release_root,
 )
 from loushang.harness.worker.history._native_approval import (
+    NATIVE_APPROVAL_JOURNAL_NAME,
     RootedNativeApprovalRecords,
     _NativeApprovalMethods,
     _NativeDecisionMethods,
@@ -53,6 +55,7 @@ from loushang.harness.worker.native_executable_format import (
     WorkerNativeExecutableFormatError,
 )
 
+from ._worker_history_access import is_posix_worker_candidate_product
 from .product_local_wheel_runtime import PosixLocalWheelProductSessionOwner
 
 _PRODUCT_NATIVE_RELEASE_ROOT = "worker-native-release-v1"
@@ -696,6 +699,16 @@ class _ProductRootedNativeApprovalRecords(
 
     _product_owner: PosixLocalWheelProductSessionOwner
     _approval_type: type[A]
+    _product_id: str
+    _candidate_required: str
+
+    def __init__(self, product_owner: PosixLocalWheelProductSessionOwner) -> None:
+        if not is_posix_worker_candidate_product(product_owner, product_id=self._product_id):
+            raise ValueError(self._candidate_required)
+        self._product_owner = product_owner
+        self._path = product_owner.state_root / NATIVE_APPROVAL_JOURNAL_NAME
+        self._scope_id = product_owner.policy.project_scope_id
+        self._durability = replace(DURABLE_LOCKED_JOURNAL, locking=False)
 
     @property
     def product_owner(self) -> PosixLocalWheelProductSessionOwner:
