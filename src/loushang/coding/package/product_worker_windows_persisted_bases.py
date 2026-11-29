@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -104,9 +104,7 @@ def read_coding_windows_worker_persisted_cutover(
     result, marker = _read_coding_windows_worker_persisted_bases(
         product, require_cutover=True
     )
-    if marker is None:
-        raise ValueError("Windows Worker cutover marker is absent")
-    return marker, result
+    return cast("CodingWindowsWorkerHistoryCutoverRecordV1", marker), result
 
 
 __all__ = [

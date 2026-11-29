@@ -513,6 +513,16 @@ class WindowsProductWorkerHistoryCommands(
             cutover_codec=cutover_codec,
         )
 
+    @staticmethod
+    def _read_pinned_persisted(
+        product: WindowsLocalWheelProductSessionOwner,
+        read: ReadWindowsPersistedBases[_PersistedT, _CutoverT],
+        *,
+        require_cutover: bool = False,
+    ) -> tuple[_PersistedT, _CutoverT | None]:
+        with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
+            return read(product, root, require_cutover=require_cutover)
+
     def capture_persisted(
         self,
         product: WindowsLocalWheelProductSessionOwner,
@@ -528,10 +538,13 @@ class WindowsProductWorkerHistoryCommands(
         with _hold_windows_worker_history(
             product, active_message="Windows Worker persisted bases runtime remains active"
         ):
-            with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-                result = read_under_guard(product, root, require_cutover=require_cutover)
+            result = self._read_pinned_persisted(
+                product, read_under_guard, require_cutover=require_cutover
+            )
             product.assert_root_gc_authority_current()
-            return result
+        if require_cutover and result[1] is None:
+            raise ValueError("Windows Worker cutover marker is absent")
+        return result
 
     def review_cutover_candidate(
         self,
@@ -551,8 +564,7 @@ class WindowsProductWorkerHistoryCommands(
             product, active_message="Windows Worker cutover runtime remains active"
         ) as (_, quiescence):
             gc_snapshot = product.gc_gate.snapshot()
-            with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-                persisted, marker = read_persisted(product, root, require_cutover=False)
+            persisted, marker = self._read_pinned_persisted(product, read_persisted)
             if marker is not None:
                 raise ValueError("Windows Worker cutover marker is already present")
             current = self.checkpoint_under_guard(
@@ -563,8 +575,7 @@ class WindowsProductWorkerHistoryCommands(
             )
             if current != persisted.checkpoint:
                 raise ValueError("Windows Worker cutover source changed")
-            with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-                reread, marker = read_persisted(product, root, require_cutover=False)
+            reread, marker = self._read_pinned_persisted(product, read_persisted)
             if marker is not None or reread != persisted:
                 raise ValueError("Windows Worker cutover bases changed")
             product.assert_root_gc_authority_current()

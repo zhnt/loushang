@@ -172,12 +172,19 @@ def read_windows_product_worker_persisted_bases(
         windows_worker_history_names().require_known(known_names)
         if any(name.casefold().endswith(".stage") for name in names):
             raise ValueError("Windows Worker persisted stage remains")
-        checkpoint_raw = io._read_file(
-            root,
-            acl,
-            WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME,
-            maximum_bytes=WINDOWS_WORKER_HISTORY_CHECKPOINT_MAX_BYTES,
-        )
+        def read_checkpoint() -> bytes | None:
+            return io._read_file(
+                root, acl, WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME,
+                maximum_bytes=WINDOWS_WORKER_HISTORY_CHECKPOINT_MAX_BYTES,
+            )
+
+        def read_cutover() -> bytes | None:
+            return io._read_file(
+                root, acl, WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
+                maximum_bytes=WINDOWS_WORKER_HISTORY_CUTOVER_MAX_BYTES,
+            )
+
+        checkpoint_raw = read_checkpoint()
         if checkpoint_raw is None:
             raise ValueError("Windows Worker persisted checkpoint is absent")
         checkpoint = decode_checkpoint(checkpoint_raw)
@@ -199,34 +206,14 @@ def read_windows_product_worker_persisted_bases(
         if require_cutover:
             decode_cutover = cutover_codec()
 
-            cutover_raw = io._read_file(
-                root,
-                acl,
-                WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
-                maximum_bytes=WINDOWS_WORKER_HISTORY_CUTOVER_MAX_BYTES,
-            )
+            cutover_raw = read_cutover()
             if cutover_raw is None:
                 raise ValueError("Windows Worker cutover marker is absent")
             cutover = decode_cutover(cutover_raw, result)
         if (
-            io._read_file(
-                root,
-                acl,
-                WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME,
-                maximum_bytes=WINDOWS_WORKER_HISTORY_CHECKPOINT_MAX_BYTES,
-            )
-            != checkpoint_raw
+            read_checkpoint() != checkpoint_raw
             or read_bases() != raw_bases
-            or (
-                require_cutover
-                and io._read_file(
-                    root,
-                    acl,
-                    WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
-                    maximum_bytes=WINDOWS_WORKER_HISTORY_CUTOVER_MAX_BYTES,
-                )
-                != cutover_raw
-            )
+            or (require_cutover and read_cutover() != cutover_raw)
             or tuple(windows_listdir_at(root)) != names
             or not os.path.samestat(os.fstat(root), product.state_root.lstat())
         ):
