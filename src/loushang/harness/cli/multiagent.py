@@ -8,10 +8,13 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Literal, Protocol, TextIO, TypeVar
+from typing import TYPE_CHECKING, Literal, Protocol, TextIO, TypeVar, cast
 
 from loushang.foundation.reasoning import THINKING_LEVELS
-from loushang.harness.cli.agent_args import resolve_cli_session_dir
+from loushang.harness.cli.agent_args import (
+    resolve_agent_cli_model_selection,
+    resolve_cli_session_dir,
+)
 from loushang.harness.cli.parser import (
     CliCommandUsageError,
     RaisingArgumentParser,
@@ -34,6 +37,9 @@ from loushang.harness.multiagent import (
 )
 from loushang.harness.multiagent.executor import RecipeContextBuilder
 from loushang.harness.tools.workspace.factory import workspace_tool_runtime_settings
+
+if TYPE_CHECKING:
+    from loushang.harness.session.bootstrap_services import BootstrapServices
 
 MultiAgentOutputFormat = Literal["plain", "json"]
 
@@ -83,6 +89,20 @@ class _RecipeSessionRuntime(Protocol):
     async def dispose_session_runtime(self, *, metadata: dict[str, object]) -> None: ...
 
 
+def resolve_multiagent_cli_model_selection(
+    command: MultiAgentRunCommand,
+    registry: AiModelRegistry | None = None,
+) -> ModelSelection | None:
+    """Resolve a standard model or the explicitly selected local check model."""
+    if command.provider != "scripted":
+        return resolve_agent_cli_model_selection(command, registry)
+    from ._multiagent_scripted import SCRIPTED_MODEL
+
+    if command.model not in {None, SCRIPTED_MODEL.model_id}:
+        raise ValueError("--provider scripted uses the fixed multiagent-check model")
+    return SCRIPTED_MODEL
+
+
 def prepare_multiagent_session_runtime(
     command: MultiAgentRunCommand,
     services: object,
@@ -90,8 +110,17 @@ def prepare_multiagent_session_runtime(
     *,
     build_tool_registry: Callable[..., object],
     runtime_builder: Callable[..., _RecipeSessionRuntime],
+    scripted_provider: bool = False,
 ) -> Callable[[], _RecipeSessionRuntime]:
     """Prepare the ephemeral runtime and workspace policy for a single recipe."""
+    if scripted_provider and command.provider == "scripted":
+        from ._multiagent_scripted import (
+            scripted_multiagent_services,
+            scripted_multiagent_stream,
+        )
+
+        services = scripted_multiagent_services(cast("BootstrapServices", services))
+        runtime_builder = partial(runtime_builder, stream_fn=scripted_multiagent_stream)
     settings_manager = getattr(services, "settings_manager", None)
     tool_settings = workspace_tool_runtime_settings(settings_manager)
     session_dir = (

@@ -7,8 +7,6 @@ from functools import partial
 from pathlib import Path
 from typing import Any, TextIO
 
-from loushang.ai.model import ModelSelection
-from loushang.ai.model.registry import ModelRegistry
 from loushang.coding.composition.bootstrap import (
     BootstrapServices,
     create_agent_session_runtime,
@@ -17,10 +15,9 @@ from loushang.coding.session.multiagent import (
     coding_read_only_agent_types,
     coding_recipe_context_plan,
 )
-from loushang.harness.cli.agent_args import resolve_agent_cli_model_selection
 from loushang.harness.cli.multiagent import (
-    MultiAgentRunCommand,
     prepare_multiagent_session_runtime,
+    resolve_multiagent_cli_model_selection,
     run_multiagent_command,
 )
 from loushang.harness.multiagent.executor import RecipeContextBuilder
@@ -53,36 +50,15 @@ async def run_coding_multiagent_command(
         cwd=cwd,
         services=services,
         build_services=build_services,
-        resolve_default_model=_resolve_default_model,
+        resolve_default_model=resolve_multiagent_cli_model_selection,
         prepare_runtime=partial(
-            _prepare_runtime,
+            prepare_multiagent_session_runtime,
+            scripted_provider=True,
             build_tool_registry=build_tool_registry,
             runtime_builder=runtime_builder,
         ),
         bind_context=_bind_context,
         product_label="Coding",
-    )
-
-
-def _prepare_runtime(
-    command: MultiAgentRunCommand,
-    services: BootstrapServices,
-    model: ModelSelection | None,
-    *,
-    build_tool_registry: ToolRegistryBuilder,
-    runtime_builder: RuntimeBuilder,
-) -> Callable[[], Any]:
-    if command.provider == "scripted":
-        from loushang.coding.cli.multiagent_scripted import (
-            scripted_multiagent_services,
-            scripted_multiagent_stream,
-        )
-
-        services = scripted_multiagent_services(services)
-        runtime_builder = partial(runtime_builder, stream_fn=scripted_multiagent_stream)
-    return prepare_multiagent_session_runtime(
-        command, services, model,
-        build_tool_registry=build_tool_registry, runtime_builder=runtime_builder,
     )
 
 
@@ -93,21 +69,6 @@ def _bind_context() -> RecipeContextBuilder:
         model=model,
         agent_types=agent_types,
     )
-
-
-def _resolve_default_model(
-    command: MultiAgentRunCommand,
-    registry: ModelRegistry | None = None,
-) -> ModelSelection | None:
-    if command.provider == "scripted":
-        from loushang.coding.cli.multiagent_scripted import SCRIPTED_MODEL
-
-        if command.model not in {None, SCRIPTED_MODEL.model_id}:
-            raise ValueError(
-                "--provider scripted uses the fixed multiagent-check model"
-            )
-        return SCRIPTED_MODEL
-    return resolve_agent_cli_model_selection(command, registry)
 
 
 __all__ = [
