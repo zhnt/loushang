@@ -91,9 +91,7 @@ class CodingWindowsArchPrivateDataBackupOwner(
             key,
             tree_io=self._archive_io.io,
             read_expiry=CodingWindowsArchBackupExpiryTransaction.read_history,
-            tombstone_name=lambda latest: _tombstone_name(
-                latest.plan, latest.confirmation
-            ),
+            tombstone_name=_tombstone_name,
             retained_receipts=lambda tombstone, pending: self._archive_io.retained_receipts(
                 self._backup_parent(key), key,
                 package_root=lambda: self.layout.package_root,

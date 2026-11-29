@@ -3324,6 +3324,14 @@ Linux 上 Hosted 模型、启动与目录回归 22 项通过，已有 AppHost �
 
 CLI 提示、Plain Host、Channel 和 HarnessWork Session 共 22 项回归通过，原有 CLI Work 边界检查 1 项通过。最终版本复验 CLI、HarnessWork 和边界检查 12 项通过。额外本地验证确认完整 Work 事件流中只有首条提示携带 Method 元数据。Ruff、定向 mypy 和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
 
+### 两平台的备份保留查询共用过期记录
+
+Harness Package Product 直接读取现有备份过期事件，并从事件取得 Plan 和确认来计算墓碑名。POSIX 与 Windows 的 Coding 备份查询直接提供同一个命名函数，移除了分别拆解事件的适配和 Harness 内重复定义的记录接口。墓碑标识、保留投影、读围栏及各平台核验顺序沿用原行为。
+
+相对 `b244b6ea6`，Coding 和 Package 各减 2 行，分别为 60,678 和 16,458 行。Harness 减 9 行至 416,248 行，Hosting 为 14,577 行，其他生产 Python 为 165,194 行。系统净减 11 行至 656,697 行。测试源码无变化。
+
+Linux 上 POSIX 备份保留、过期日志与拓扑回归通过 92 项，Windows 过期投影、日志、owner 及恢复中可在 Linux 执行的用例通过 8 项。Ruff、定向 mypy 和文档检查通过。原生 Windows、macOS 和宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

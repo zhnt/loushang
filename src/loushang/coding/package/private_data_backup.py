@@ -138,7 +138,7 @@ class CodingArchPrivateDataBackupReadSource:
                 codec=_archive_codec,
                 allowed_tombstone=tombstone,
             ),
-            tombstone_name=lambda item: _tombstone_name(item.plan, item.confirmation),
+            tombstone_name=_tombstone_name,
             revision_domain=_RETENTION_REVISION_DOMAIN,
             revision_prefix=_RETENTION_REVISION_PREFIX,
             label="Coding Arch",

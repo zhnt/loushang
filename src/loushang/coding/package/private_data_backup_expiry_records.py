@@ -74,8 +74,8 @@ def require_expiry_acceptance(
 
 
 def _tombstone_name(
-    plan: CodingArchPrivateDataBackupExpiryPlanV1,
-    confirmation: CodingArchPrivateDataBackupExpiryConfirmationV1,
+    plan: ExpiryPlan,
+    confirmation: PrivateDataBackupExpiryConfirmationWire,
 ) -> str:
     return ".expiring-" + expiry_confirmation_digest(
         b"loushang.coding-arch-backup-expiry-tombstone/v1\0",

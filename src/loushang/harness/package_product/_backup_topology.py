@@ -14,10 +14,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, TypeVar
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from loushang.harness.plugin_management._private_data_expiry import ExpiryPlan
+    from loushang.harness.plugin_management._private_data_expiry import (
+        ExpiryPlan,
+        PrivateDataBackupExpiryConfirmationWire,
+        PrivateDataBackupExpiryEventWire,
+    )
     from loushang.harness.plugin_management.application import (
         PluginBackupRetentionSnapshotV1,
         PluginBackupRetentionStatus,
@@ -244,31 +248,15 @@ def require_private_backup_installation_history(
         raise ValueError(f"{label} backup Installation has no Product history")
 
 
-class _ExpiryRetentionReceipt(Protocol):
-    @property
-    def receipt_id(self) -> str: ...
-
-
-class _ExpiryRetentionEvent(Protocol):
-    @property
-    def phase(self) -> str: ...
-    @property
-    def plan(self) -> ExpiryPlan: ...
-    @property
-    def receipt(self) -> _ExpiryRetentionReceipt | None: ...
-
-
-_EventT = TypeVar("_EventT", bound=_ExpiryRetentionEvent)
-
-
 def _observe_retention(
     key: PluginInstallationKeyV1,
     *,
-    read_latest: Callable[[], tuple[_EventT | None, bool]],
+    read_latest: Callable[[], tuple[PrivateDataBackupExpiryEventWire | None, bool]],
     retained_receipts: Callable[
-        [str | None, _EventT | None], tuple[PrivateDataBackupReceiptWire, ...]
+        [str | None, PrivateDataBackupExpiryEventWire | None],
+        tuple[PrivateDataBackupReceiptWire, ...],
     ],
-    tombstone_name: Callable[[_EventT], str],
+    tombstone_name: Callable[[ExpiryPlan, PrivateDataBackupExpiryConfirmationWire], str],
     closed_archive_phases: tuple[str, ...],
     reappeared_error: str,
     receipt_error: str,
@@ -282,7 +270,10 @@ def _observe_retention(
             if latest is not None and latest.phase in {"started", "renamed"}
             else None
         )
-        tombstone = tombstone_name(pending) if pending is not None else None
+        tombstone = (
+            tombstone_name(pending.plan, pending.confirmation)
+            if pending is not None else None
+        )
         receipts = retained_receipts(tombstone, pending) if inspect_archives else ()
         if (
             latest is not None
@@ -307,15 +298,15 @@ def read_posix_private_backup_retention(
     epoch: PackageProductPosixFencedRuntimeOwner,
     key: PluginInstallationKeyV1,
     *,
-    read_expiry: Callable[[], tuple[_EventT, ...]],
-    tombstone_name: Callable[[_EventT], str],
+    read_expiry: Callable[[], tuple[PrivateDataBackupExpiryEventWire, ...]],
+    tombstone_name: Callable[[ExpiryPlan, PrivateDataBackupExpiryConfirmationWire], str],
     retained_receipts: Callable[[str | None], tuple[PrivateDataBackupReceiptWire, ...]],
     revision_domain: bytes,
     revision_prefix: str,
     label: str,
 ) -> PluginBackupRetentionSnapshotV1:
     """Project expiry and archive evidence under an already checked Product epoch."""
-    def read_latest() -> tuple[_EventT | None, bool]:
+    def read_latest() -> tuple[PrivateDataBackupExpiryEventWire | None, bool]:
         events = read_expiry()
         return (events[-1] if events else None), True
 
@@ -341,8 +332,8 @@ def read_windows_private_backup_retention(
     key: PluginInstallationKeyV1,
     *,
     tree_io: PrivateWindowsTreeIO,
-    read_expiry: Callable[[Path, int], tuple[tuple[_EventT, ...], int | None]],
-    tombstone_name: Callable[[_EventT], str],
+    read_expiry: Callable[[Path, int], tuple[tuple[PrivateDataBackupExpiryEventWire, ...], int | None]],
+    tombstone_name: Callable[[ExpiryPlan, PrivateDataBackupExpiryConfirmationWire], str],
     retained_receipts: Callable[
         [str | None, str | None], tuple[PrivateDataBackupReceiptWire, ...]
     ],
@@ -356,7 +347,7 @@ def read_windows_private_backup_retention(
         private_windows_directory,
     )
 
-    def read_latest() -> tuple[_EventT | None, bool]:
+    def read_latest() -> tuple[PrivateDataBackupExpiryEventWire | None, bool]:
         state = product.desired_state.snapshot().installation(key)
         state_identity = inspect_windows_product_private_directory_identity(product.state_root)
         with (
