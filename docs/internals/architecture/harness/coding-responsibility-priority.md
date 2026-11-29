@@ -3760,6 +3760,14 @@ Linux 上 15 项 Catalog 刷新及扩展重载回归、3 项 Harness 启动测�
 
 Linux 上 16 项既有回归和 8 项临时探针通过，覆盖围栏 Base、旧版禁用、仅 Capability、最小 Session、构造失败回收、Worker 工具绑定、图优先级及 Provider 拒绝路径。Ruff、定向 mypy 和文档检查通过。原生 Windows 和 macOS 未执行。
 
+### CLI Session 配置与模型默认值持久化
+
+现有 Harness CLI 应用协调器负责解析模型引用、应用 Session 配置和报告默认值保存失败。Harness Session 在切换当前模型成功后才请求 Settings 保存默认值。Coding 的既有模型选择入口复用同一实现，继续提供产品推荐模型。CLI 的扩展选项、会话名称、模型、思考等级仍按原顺序应用。
+
+相对 `f1fb5d9c6`，Coding 净减 58 行至 59,908，其中 CLI 减 44 行至 4,383，Interaction 减 14 行至 776。Package 为 16,309 行。Harness 增加 64 行至 416,662，Hosting 为 14,609 行，其他生产 Python 为 165,537 行，系统增加 6 行至 656,716。测试源码持平。
+
+Linux 上 37 项既有回归和 3 项临时故障探针通过。覆盖模型引用、旧会话替换模型、切换失败不保存、保存失败提示以及随后应用思考等级。Ruff 和文档检查通过，目标文件的 mypy 诊断与父提交一致，仍有 43 项既有 Coding CLI 诊断。原生 Windows 和 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

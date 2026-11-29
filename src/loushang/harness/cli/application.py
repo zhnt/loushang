@@ -18,6 +18,7 @@ from loushang.harness.cli.agent_args import (
     AgentCliArgs,
     agent_cli_bootstrap_args,
     apply_agent_offline_mode,
+    resolve_agent_cli_model_selection,
     resolve_agent_session_dir,
 )
 from loushang.harness.cli.extension_flags import collect_extension_flags
@@ -37,6 +38,10 @@ from loushang.harness.cli.resource_toggles import (
     agent_resource_toggle_request,
     report_agent_resource_settings_errors,
 )
+from loushang.harness.cli.session_configuration import (
+    configure_agent_cli_session,
+    model_preference_warning,
+)
 from loushang.harness.cli.session_resolution import (
     SessionResolutionRuntime,
     resolve_agent_cli_session,
@@ -46,6 +51,7 @@ from loushang.harness.plugin_management.desired_command import (
     PluginDesiredCommandRepairError,
     PluginDesiredRepairResultV1,
 )
+from loushang.harness.session.model_preferences import apply_session_model_preference
 from loushang.harness.tools.workspace import (
     ToolPolicyEvaluator,
     WorkspaceToolRuntimeSettings,
@@ -786,6 +792,33 @@ def _run_agent_cli_runtime_operation(
     if result == 0 and context.state.args.export is not None:
         return None
     return result
+
+
+async def configure_bound_agent_cli_session(
+    context: CliSessionContext[
+        AgentArgsT, AgentCliApplicationState[AgentArgsT], object, object
+    ],
+) -> int | None:
+    """Apply the standard CLI session options and report model persistence failures."""
+    args = context.args
+    state = context.state
+    return await configure_agent_cli_session(
+        context.session,
+        session_name=args.session_name,
+        extension_flag_values=args.extension_flag_values,
+        model_selection=None,
+        resolve_model_selection=lambda: resolve_agent_cli_model_selection(
+            args,
+            getattr(getattr(state.services, "model_registry", None), "ai_registry", None),
+        ),
+        thinking_level=args.thinking,
+        apply_model_selection=lambda session, selection: apply_session_model_preference(
+            session, selection, settings_manager=state.settings_manager,
+        ),
+        model_result_warning=model_preference_warning,
+        stderr=context.bootstrap.stderr,
+        format_error=format_cli_error,
+    )
 
 
 def build_agent_cli_application_ports(

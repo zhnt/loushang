@@ -7,6 +7,8 @@ from dataclasses import dataclass
 
 from loushang.ai.model import ModelSelection, normalize_model_selection
 from loushang.harness.session.model_selection import (
+    ModelSelectionApplyResult,
+    apply_session_model_selection,
     iter_available_model_details,
     iter_available_model_selections,
 )
@@ -86,6 +88,23 @@ def preferred_model_selection(
     return None
 
 
+async def apply_session_model_preference(
+    session: object,
+    selection: object,
+    *,
+    settings_manager: object | None = None,
+    scope: str = "global",
+) -> ModelSelectionApplyResult:
+    """Switch the live model, then save its default through the selected Settings owner."""
+    if settings_manager is None:
+        settings_manager = getattr(session, "settings_manager", None)
+    persist = getattr(settings_manager, "set_default_model", None)
+    return await apply_session_model_selection(
+        session, selection,
+        persist=(lambda model: persist(model, scope=scope)) if callable(persist) else None,
+    )
+
+
 def persistence_warning_message(result: object) -> str | None:
     """Format a non-fatal default-model persistence failure."""
 
@@ -127,5 +146,6 @@ __all__ = [
     "preferred_model_candidates",
     "preferred_model_details",
     "preferred_model_selection",
+    "apply_session_model_preference",
     "persistence_warning_message",
 ]

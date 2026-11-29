@@ -11,7 +11,6 @@ from functools import partial
 from pathlib import Path
 from typing import Any, TextIO, cast
 
-from loushang.ai.model import model_selection_ref
 from loushang.ai.model.registry import get_default_model_registry
 from loushang.coding.adapters.harnesswork import (
     create_coding_work_runtime,
@@ -72,10 +71,6 @@ from loushang.coding.domain import (
     CodingDomainApp,
     CodingDomainPreparedTurn,
     CodingDomainRequest,
-)
-from loushang.coding.interaction.model_selection import (
-    apply_model_selection,
-    persistence_warning_message,
 )
 from loushang.coding.package.epoch_layout import coding_fenced_product_exists
 from loushang.coding.package.management_binding import (
@@ -142,7 +137,6 @@ from loushang.harness.cli import (
     agent_standard_cli_operation_request,
     agent_tool_selection,
     capture_cli_parse,
-    configure_agent_cli_session,
     distribution_version,
     extract_machine_resource_argv,
     extract_multiagent_argv,
@@ -161,10 +155,10 @@ from loushang.harness.cli import (
 )
 from loushang.harness.cli.agent_args import (
     prepare_agent_cli_runtime_options,
-    resolve_agent_cli_model_selection,
 )
 from loushang.harness.cli.application import (
     cli_options_match_defaults,
+    configure_bound_agent_cli_session,
     run_plugin_current_preview,
     run_standalone_plugin_management,
 )
@@ -589,7 +583,7 @@ async def run_cli(
             cwd=context.project_root,
             source_resolver=coding_diagnostic_source,
         ),
-        configure_session=_configure_coding_cli_session,
+        configure_session=configure_bound_agent_cli_session,
         session_operations=_run_coding_cli_operations,
         run_host=host_binding.bind(host_runners),
         host_lifecycle=host_lifecycle,
@@ -840,36 +834,6 @@ async def _run_coding_pre_runtime_operation(
     )
 
 
-async def _configure_coding_cli_session(
-    context: CliSessionContext[
-        CliArgs,
-        AgentCliApplicationState[CliArgs],
-        object,
-        object,
-    ],
-) -> int | None:
-    args = context.args
-    return await configure_agent_cli_session(
-        context.session,
-        session_name=args.session_name,
-        extension_flag_values=args.extension_flag_values,
-        model_selection=None,
-        resolve_model_selection=lambda: resolve_agent_cli_model_selection(
-            args,
-            getattr(getattr(context.state.services, "model_registry", None), "ai_registry", None)
-        ),
-        thinking_level=args.thinking,
-        apply_model_selection=lambda session, selection: apply_model_selection(
-            session,
-            selection,
-            settings_manager=context.state.settings_manager,
-        ),
-        model_result_warning=_model_result_warning,
-        stderr=context.bootstrap.stderr,
-        format_error=_format_cli_error,
-    )
-
-
 async def _run_coding_cli_operations(
     context: CliSessionContext[
         CliArgs,
@@ -1005,14 +969,6 @@ def _format_method_cli_error(error: ValueError) -> str:
     if message.startswith("method not found:"):
         return f"{message}\nRun 'loushang method list' to inspect available methods."
     return message
-
-
-def _model_result_warning(result: object) -> str | None:
-    warning = persistence_warning_message(result)
-    if warning is None:
-        return None
-    selection = getattr(result, "selection")
-    return f"Model changed to {model_selection_ref(selection)}, but {warning}"
 
 
 def _coding_method_loader() -> MethodLoader:
