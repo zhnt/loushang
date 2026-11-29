@@ -141,6 +141,22 @@ class _BorrowedProfileLease:
         self._binding = binding
         self._closed = False
 
+    @classmethod
+    def from_foreground(
+        cls,
+        profile_id: str,
+        runtime: ProductProfileBindingV1,
+        *,
+        label: str,
+        invalid: Callable[[], RuntimeError],
+        execution_claimed: Callable[[object], bool],
+    ) -> _BorrowedProfileLease:
+        key, binding = _read_product_binding(runtime, invalid=invalid)
+        _validate_foreground_binding(binding, key, label=label)
+        if execution_claimed(binding):
+            raise RuntimeError(f"{label} Session already has an execution owner")
+        return cls(profile_id, binding)
+
     @property
     def profile_id(self) -> str:
         return self._profile_id

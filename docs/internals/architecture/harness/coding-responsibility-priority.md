@@ -3866,6 +3866,16 @@ AppHost 原资源工具组件统一判定新建和恢复的工作区工具可用
 
 Linux 资源、会话、模型和用户选择回归通过 46 项，跳过 1 项。受管目录与架构检查通过 38 项。96 组工作区、资源启用及工具名单的对照结果一致，资源交接探针核对了同一访问对象及历史和实时读取顺序。Ruff、定向 mypy、包依赖及文档检查通过。原生 Windows 和 macOS 未执行。职责复核采用本地架构方法 `0f9bd3f`。
 
+### Hosted 与 Canary 的 AppHost 准入登记
+
+前台 Hosted、Continuity 和显式 Canary 通过现有 AppHost 验证登记端口。两条 Profile 登记路径从同一个 profile ID 构造描述和代际主体。前台 Profile 继续先读取并复核原 Session 绑定，再拒绝已有执行 owner 的绑定，借用租约由 AppHost 发放。Coding 保留显式激活、Profile 名称、产品配置和请求类型。
+
+相对 `9ae19bea6`，Coding 和 Hosted 各减少 26 行，分别为 59,670 和 7,373 行。Package 为 16,293 行，Harness 为 416,829 行，Hosting 为 14,609 行。其他生产 Python 增加 44 行至 165,667，增量位于 AppHost 端口校验、登记及租约辅助。系统生产 Python 增加 18 行至 656,775，测试源码无变化。距 Coding 的 20,000 行上限还差 39,670 行。
+
+173 组父提交对照覆盖前台和 Canary 请求的错误及拒绝优先级，公开构造签名、字段、slots 和登记身份一致。Linux 应用、显式组合、Canary 和 AppHost 合同回归通过 91 项，现有架构检查通过 24 项。Ruff、定向 mypy、包依赖与文档检查通过。原生 Windows 和 macOS 未执行。职责复核采用本地架构方法 `0f9bd3f`。
+
+当前 Hosted、Composition 和 Adapters 的非占位函数体去重跨度分别为 3,302、3,294 和 3,401 行，Package 为 2,431 行。比较大块候选时继续以真实入口和完整职责核算。Package 的大量存量类型、装配与历史契约需要独立的兼容证据，函数体跨度只用于排序。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

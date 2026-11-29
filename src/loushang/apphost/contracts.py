@@ -616,6 +616,26 @@ class ProfileRegistrationV1:
     admission_identity: AdmissionIdentityV1
     admission_source: AdmissionGenerationSourceV1 = field(repr=False)
 
+    @classmethod
+    def for_generation(
+        cls,
+        *,
+        generation_id: str,
+        profile_id: str,
+        profile_version: str,
+        factory: ProfileFactoryV1,
+        admission_source: AdmissionGenerationSourceV1,
+    ) -> ProfileRegistrationV1:
+        """Use one profile ID for the descriptor and generation admission subject."""
+        return cls(
+            descriptor=ProfileDescriptorV1(profile_id, profile_version),
+            factory=factory,
+            admission_identity=AdmissionIdentityV1(
+                generation_id, AppHostAdmissionSubjectKind.PROFILE, profile_id
+            ),
+            admission_source=admission_source,
+        )
+
     def __post_init__(self) -> None:
         _instance("descriptor", self.descriptor, ProfileDescriptorV1)
         _async_port_method("factory", self.factory, "bind_profile")

@@ -614,6 +614,14 @@ def _require_async_method(value: object, name: str, *, label: str) -> None:
         raise TypeError(f"{label} {name} port is invalid")
 
 
+def _require_product_admission_ports(
+    admission_sources: tuple[object, ...], candidate_validator: object, *, label: str,
+) -> None:
+    for source in admission_sources:
+        _require_async_method(source, "acquire_pin", label=label)
+    _require_async_method(candidate_validator, "open_product_candidate", label=label)
+
+
 def _require_session_catalog_methods(value: object, *, label: str) -> None:
     for name in ("list_identities", "open_candidate", "find_created_candidate", "create_candidate"):
         _require_async_method(value, name, label=label)

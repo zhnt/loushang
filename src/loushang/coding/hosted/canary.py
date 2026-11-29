@@ -14,7 +14,6 @@ from loushang.apphost import (
     AdmissionIdentityV1,
     AppHostAdmissionSubjectKind,
     AppHostShutdownBudgetV1,
-    ProfileDescriptorV1,
     ProfileRegistrationV1,
     SessionBindingKeyV1,
     SessionCandidateMode,
@@ -564,10 +563,9 @@ async def _create_canary_composition(
             candidate_validator=sessions,
             attempt_factory=attempts,
             profiles=(
-                ProfileRegistrationV1(
-                    descriptor=ProfileDescriptorV1(_PROFILE_ID, "1.0"),
+                ProfileRegistrationV1.for_generation(
+                    generation_id=generation_id, profile_id=_PROFILE_ID, profile_version="1.0",
                     factory=_ProfileFactory(),
-                    admission_identity=profile_identity,
                     admission_source=_InstalledAdmissionSource(profile_identity),
                 ),
             ),

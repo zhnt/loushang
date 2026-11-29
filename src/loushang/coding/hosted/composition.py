@@ -23,6 +23,7 @@ from loushang.apphost._ownership import (
     _ExplicitProductAppHostLifecycle,
     _method_descriptor,
     _require_async_method,
+    _require_product_admission_ports,
     _require_session_catalog_methods,
     _settlement_completed,
 )
@@ -144,8 +145,9 @@ class CodingAppHostCompositionRequestV1:
             or any(type(item) is not ProfileRegistrationV1 for item in self.profiles)
         ):
             raise TypeError("Coding AppHost profiles must be a non-empty exact tuple")
-        _require_async_method(self.product_admission_source, "acquire_pin", label="Coding AppHost")
-        _require_async_method(self.candidate_validator, "open_product_candidate", label="Coding AppHost")
+        _require_product_admission_ports(
+            (self.product_admission_source,), self.candidate_validator, label="Coding AppHost",
+        )
         _require_sync_method(self.attempt_factory, "create_attempt")
         _require_session_catalog_methods(self.sessions, label="Coding AppHost")
         _require_async_method(self.rollback_control, "latch_future_attempts", label="Coding AppHost")
