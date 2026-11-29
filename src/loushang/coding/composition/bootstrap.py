@@ -156,10 +156,7 @@ from loushang.coding.session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.coding.workspace.operations import CodingWorkspaceOperations
 from loushang.foundation.platform_paths import resolve_platform_home
-from loushang.harness.approval import (
-    InteractiveApprovalResolver,
-    approval_actor_id,
-)
+from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.bootstrap import (
     create_standard_resource_bootstrap_runtime,
 )
@@ -239,6 +236,7 @@ from loushang.harness.session.bootstrap_construction import (
     prepare_services_catalog_preview,
     prepare_startup_tool_registry,
     read_startup_legacy_disabled_plugins,
+    require_delegated_startup_authority,
     require_package_product_catalog_route,
 )
 from loushang.harness.session.extension_profiles import (
@@ -652,22 +650,9 @@ def _create_agent_session(
         and allowed_tool_names is ToolSelection.ALL
         and session_no_tools_mode is None
     )
-    if delegated_execution_profile is not None:
-        if (
-            allowed_tool_names is ToolSelection.ALL
-            or tuple(allowed_tool_names or ())
-            != delegated_execution_profile.allowed_tools
-        ):
-            raise ValueError(
-                "child allowed tools must match its delegated execution profile"
-            )
-        if (
-            approval_actor_id(approval_resolver)
-            != delegated_execution_profile.approval_actor_id
-        ):
-            raise ValueError(
-                "child approval actor must match its delegated execution profile"
-            )
+    require_delegated_startup_authority(
+        delegated_execution_profile, allowed_tool_names, approval_resolver
+    )
     legacy_disabled_plugin_ids = read_startup_legacy_disabled_plugins(
         services.settings_manager, package_product_runtime_factory,
         conflict=_package_product_legacy_conflict,

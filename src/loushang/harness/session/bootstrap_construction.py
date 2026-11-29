@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import secrets
+import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -18,6 +20,7 @@ from loushang.ai.model import (
     validate_reasoning_request,
 )
 from loushang.ai.model.selection import ModelSelection
+from loushang.harness.approval.ports import approval_actor_id
 from loushang.harness.authorization import (
     EffectiveExecutionProfile,
     constrain_execution_profile,
@@ -1119,6 +1122,23 @@ class _AttachedWorkspaceExecutionRoots(Protocol):
     def current_roots(self) -> Callable[[], tuple[Path, ...]]: ...
 
 
+def require_delegated_startup_authority(
+    profile: DelegatedExecutionProfile | None,
+    allowed_tool_names: Sequence[str] | ToolSelection | None,
+    approval_resolver: InteractiveApprovalResolver | None,
+) -> None:
+    """Keep child startup inside its delegated tool and approval authority."""
+    if profile is None:
+        return
+    if (
+        allowed_tool_names is ToolSelection.ALL
+        or tuple(allowed_tool_names or ()) != profile.allowed_tools
+    ):
+        raise ValueError("child allowed tools must match its delegated execution profile")
+    if approval_actor_id(approval_resolver) != profile.approval_actor_id:
+        raise ValueError("child approval actor must match its delegated execution profile")
+
+
 def bind_workspace_execution(
     services: BootstrapServices,
     get_cwd: Callable[[], str],
@@ -1238,6 +1258,21 @@ _LifecycleT = TypeVar("_LifecycleT", bound=_ManagedStartupLifecycle)
 _MaterializerT = TypeVar("_MaterializerT", bound=PackageMaterializer)
 _PrimaryT = TypeVar("_PrimaryT")
 _Cleanup = Callable[[], None]
+_SESSION_MANAGER_PLUGIN_OWNER_LOCK = threading.Lock()
+
+
+def session_plugin_owner_id(
+    session_manager: object, *, attribute: str, invalid: str
+) -> str:
+    """Keep one process-local managed-plugin owner across Session startup phases."""
+    with _SESSION_MANAGER_PLUGIN_OWNER_LOCK:
+        owner_id = getattr(session_manager, attribute, None)
+        if owner_id is None:
+            owner_id = f"session-manager:{secrets.token_hex(16)}"
+            setattr(session_manager, attribute, owner_id)
+        if not isinstance(owner_id, str) or not owner_id:
+            raise RuntimeError(invalid)
+        return owner_id
 
 
 def prepare_managed_plugin_startup(
