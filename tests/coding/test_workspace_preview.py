@@ -176,11 +176,12 @@ def test_resolved_paths_have_bounded_depth_and_length(tmp_path, reference, code)
 def windows_workspace_catalog(standalone_workspace, monkeypatch):
     from types import SimpleNamespace
 
+    from loushang.apphost.integrations import _canonical_transcript_catalog
     from loushang.apphost.managed.workspaces import WorkspaceRegistry
     from loushang.coding.hosted import workspace_catalog
     from loushang.harness.transcript import store_admission
 
-    monkeypatch.setattr(workspace_catalog, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(_canonical_transcript_catalog, "sys", SimpleNamespace(platform="win32"))
     monkeypatch.setattr(store_admission, "os", SimpleNamespace())
     root = standalone_workspace
     registry = WorkspaceRegistry(root / "registry")

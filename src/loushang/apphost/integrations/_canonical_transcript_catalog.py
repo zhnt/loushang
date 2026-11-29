@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import errno
 import os
+import sys
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping
@@ -37,6 +38,7 @@ from loushang.apphost.workspace_registry import (
     WorkspacePath,
     WorkspacePreviewError,
     WorkspaceRegistrationError,
+    capture_workspace_runtime_paths,
 )
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
@@ -1306,6 +1308,9 @@ class _WorkspaceSessionCatalogPort(SessionIdentityCatalogPortV1, Protocol):
 WorkspaceCatalogT = TypeVar("WorkspaceCatalogT", bound=_WorkspaceSessionCatalogPort)
 
 
+_WorkspaceRuntimeT = TypeVar("_WorkspaceRuntimeT")
+
+
 class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT]):
     """Coordinate workspace registration and retained transcript catalogs.
 
@@ -1316,6 +1321,7 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT]):
     registry: HostWorkspaceRegistryPort
     _catalogs: dict[Path, WorkspaceCatalogT]
     _logical_catalogs: dict[str, Path]
+    _root: Path
     _state: Path
     _loaded: bool
     _closed: bool
@@ -1330,12 +1336,70 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT]):
     ) -> WorkspaceCatalogT:
         raise NotImplementedError
 
+    @property
+    def _native_workspace_transcripts(self) -> bool:
+        return sys.platform in {"win32", "darwin"}
+
+    def _workspace_transcript_roots(self, leaf: str, *, historical: bool = False) -> tuple[Path, ...]:
+        root = self._root / "workspaces" / leaf
+        if self._native_workspace_transcripts:
+            return tuple(root / scope.value for scope in (SessionScopeV1.CWD, SessionScopeV1.USER_HOME))
+        if historical:
+            previous = self._root / leaf
+            # A surviving witness preserves the original root even without the data.
+            if self._retained_transcript_root(previous):
+                return (previous,)
+        return (root,)
+
     def _retained_logical_store(self, workspace_id: str) -> bool:
-        raise NotImplementedError
+        return any(
+            self._retained_transcript_root(root)
+            for root in self._workspace_transcript_roots(workspace_id)
+        )
 
     def _retained_transcript_root(self, root: Path) -> bool:
-        return os.path.lexists(root) or os.path.lexists(
-            TranscriptStoreAdmission(root, state_root=self._state).witness_root
+        return os.path.lexists(root) or (
+            not self._native_workspace_transcripts
+            and os.path.lexists(TranscriptStoreAdmission(root, state_root=self._state).witness_root)
+        )
+
+    def _capture_runtime_workspace(
+        self,
+        scope: CanonicalTranscriptScope,
+        *,
+        construct: Callable[
+            [
+                Path, Path, Path | None, Path | None, tuple[Path, ...], tuple[Path, ...],
+                Callable[[], tuple[Path, ...]], Callable[[], Path | None],
+            ],
+            _WorkspaceRuntimeT,
+        ],
+        unavailable: type[Exception],
+    ) -> _WorkspaceRuntimeT:
+        """Resolve the admitted scope and freeze the workspace paths before handoff."""
+        workspace = next(
+            (
+                item for item in self.registry.workspaces()
+                if item.id == scope.workspace_id or scope.cwd in item.legacy_origins
+            ),
+            None,
+        )
+        if workspace is None:
+            raise unavailable()
+        paths = capture_workspace_runtime_paths(self.registry, workspace)
+        legacy_origin = next(iter(workspace.legacy_origins), None)
+        anchor_id = workspace.id
+        if workspace.default:
+            legacy_origin = scope.cwd if scope.cwd in workspace.legacy_origins else None
+            if legacy_origin is not None:
+                anchor_id = scope.fingerprint[:32]
+        anchor = self.registry.session_context(anchor_id)
+        private_roots = tuple(
+            path for path in (self._root, self._state, anchor.parent.parent) if path.is_dir()
+        )
+        return construct(
+            paths.project_cwd or anchor, anchor, legacy_origin, paths.project_cwd,
+            paths.roots, private_roots, paths.current_roots, paths.current_default,
         )
 
     async def _open_workspace_candidate(self, catalog: WorkspaceCatalogT, reference):

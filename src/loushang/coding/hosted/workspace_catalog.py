@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import os
-import sys
 from pathlib import Path
 
 from loushang.ai.model import Model, ModelSelection
@@ -14,7 +12,6 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
 from loushang.apphost.workspace_registry import (
     HostWorkspaceRegistryPort,
     Workspace,
-    capture_workspace_runtime_paths,
 )
 from loushang.appserver.protocol import (
     SessionScopeV1,
@@ -60,37 +57,24 @@ class CodingWorkspaceCatalog(
         self, path: Path, workspace_id: str | None = None
     ) -> CodingHostedSessionCatalogV1:
         leaf = workspace_id or hashlib.sha256(str(path).encode()).hexdigest()
-        root = self._root / "workspaces" / leaf
-        if sys.platform in {"win32", "darwin"}:
-            # Use the native hosted Session writer with separate scope roots.
+        historical = workspace_id is None
+        roots = self._workspace_transcript_roots(leaf, historical=historical)
+        if self._native_workspace_transcripts:
             return CodingHostedSessionCatalogV1(
                 tuple(
-                    CodingHostedScopeV1(scope, root / scope.value, path, workspace_id=workspace_id,
-                                        historical_origin=workspace_id is None)
-                    for scope in (SessionScopeV1.CWD, SessionScopeV1.USER_HOME)
+                    CodingHostedScopeV1(
+                        scope, root, path, workspace_id=workspace_id, historical_origin=historical,
+                    )
+                    for scope, root in zip(
+                        (SessionScopeV1.CWD, SessionScopeV1.USER_HOME), roots, strict=True,
+                    )
                 )
             )
-        previous = self._root / leaf
-        # A surviving witness identifies the original store even if its data
-        # directory is missing. New stores use the workspaces family.
-        if workspace_id is None and self._retained_transcript_root(previous):
-            root = previous
+        (root,) = roots
         return CodingManagedSessionCatalogV1(
-            session_root=root,
-            workspace=path,
-            store_state_root=self._state, workspace_id=workspace_id, historical_origin=workspace_id is None,
+            session_root=root, workspace=path, store_state_root=self._state,
+            workspace_id=workspace_id, historical_origin=historical,
         )
-
-    def _retained_logical_store(self, workspace_id: str) -> bool:
-        root = self._root / "workspaces" / workspace_id
-        roots = (root / "cwd", root / "user_home") if sys.platform in {"win32", "darwin"} else (root,)
-        return any(self._retained_transcript_root(path) for path in roots)
-
-    def _retained_transcript_root(self, root: Path) -> bool:
-        if sys.platform in {"win32", "darwin"}:
-            # Native hosted writers use per-scope roots without managed-store witnesses.
-            return os.path.lexists(root)
-        return super()._retained_transcript_root(root)
 
     def _workspace_mux_name(self, workspace: Workspace) -> str:
         if workspace.default:
@@ -101,22 +85,8 @@ class CodingWorkspaceCatalog(
 
     def runtime_workspace(self, scope: CodingHostedScopeV1) -> CodingHostedWorkspace:
         """Materialize a default and freeze the approved target identities."""
-        item = next((item for item in self.registry.workspaces() if item.id == scope.workspace_id
-                     or scope.cwd in item.legacy_origins), None)
-        if item is None:
-            raise CodingHostedCatalogError()
-        paths = capture_workspace_runtime_paths(self.registry, item)
-        legacy_plugin_origin = (
-            scope.cwd if item.default and scope.cwd in item.legacy_origins
-            else item.legacy_origins[0] if not item.default and item.legacy_origins else None
-        )
-        anchor_id = scope.fingerprint[:32] if item.default and legacy_plugin_origin is not None else item.id
-        anchor = self.registry.session_context(anchor_id)
-        private_roots = tuple(path for path in (self._root, self._state, anchor.parent.parent)
-                              if path.is_dir())
-        return CodingHostedWorkspace(
-            paths.project_cwd or anchor, anchor, legacy_plugin_origin, paths.project_cwd,
-            paths.roots, private_roots, paths.current_roots, paths.current_default,
+        return self._capture_runtime_workspace(
+            scope, construct=CodingHostedWorkspace, unavailable=CodingHostedCatalogError,
         )
 
     def admits(self, scope) -> bool:
@@ -130,7 +100,7 @@ class CodingWorkspaceCatalog(
     async def _open_workspace_candidate(
         self, catalog: CodingHostedSessionCatalogV1, reference
     ):
-        if sys.platform in {"win32", "darwin"}:
+        if self._native_workspace_transcripts:
             return await catalog.open_candidate(reference)
         return await catalog.open_history_candidate(
             reference, max_bytes=_MAX_TRANSCRIPT_BYTES
