@@ -238,6 +238,7 @@ class SessionManager(
             validate_historical_header=_validate_coding_restored_header,
             stale_error=ResumePlanStaleError,
             workspace_cwd=str(_hosted_workspace.cwd) if _hosted_workspace is not None else None,
+            bind_workspace=lambda writer: setattr(writer, "_hosted_workspace", _hosted_workspace),
         )
 
     def _require_resume_bootstrap_composition(

@@ -227,6 +227,7 @@ async def prepare_coding_resume_continuation(
     )
     resume_plugin_parents: CodingResumePluginParents | None = None
     resume_worker_parent: ResumeEffectParentContextV1 | None = None
+    resume_effect_owner_ids: frozenset[str] | None = None
     if type(attempt) is CodingActivationAttemptV2:
         if worker_candidates and worker_candidate_plugin_id is None:
             raise CodingResumeRecoveryRequired(
@@ -239,6 +240,7 @@ async def prepare_coding_resume_continuation(
             )
         )
         _require_v2_native_writer_protocols(manager_type)
+        resume_effect_owner_ids = frozenset(owner.owner_id for owner in attempt.effect_owners)
     elif worker_candidate_plugin_id is not None:
         raise CodingResumeRecoveryRequired(
             'input.effect_owner_set_unsupported'
@@ -251,21 +253,18 @@ async def prepare_coding_resume_continuation(
     ):
         raise ValueError('Coding Resume attempt differs from its activation Plan')
     async def open_writer() -> SessionManager:
-        manager = await manager_type._load_resume_writer(
+        return await manager_type._load_resume_writer(
             session_file,
             plan=plan,
             current_owner_inputs=current_owner_inputs,
             required_writer_capabilities=(
                 _RESUME_WRITER_CAPABILITIES
-                if type(attempt) is CodingActivationAttemptV2
+                if resume_effect_owner_ids is not None
                 else frozenset()
             ),
             _factory=resume_writer_factory,
             **({"_hosted_workspace": _hosted_workspace} if _hosted_workspace is not None else {}),
         )
-
-        manager._hosted_workspace = _hosted_workspace
-        return manager
 
     def prepare_plugin_state_root(manager: SessionManager) -> Path:
         return prepare_coding_product_approval_state_root(
@@ -295,11 +294,7 @@ async def prepare_coding_resume_continuation(
             worker_candidate_plugin_id=worker_candidate_plugin_id,
             resume_plugin_parents=resume_plugin_parents,
             resume_worker_parent=resume_worker_parent,
-            resume_effect_owner_ids=(
-                frozenset(owner.owner_id for owner in attempt.effect_owners)
-                if type(attempt) is CodingActivationAttemptV2
-                else None
-            ),
+            resume_effect_owner_ids=resume_effect_owner_ids,
         )
 
     return await prepare_resume_continuation(

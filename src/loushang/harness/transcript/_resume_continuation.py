@@ -360,6 +360,7 @@ class _ResumeContinuationTranscript(
         ],
         stale_error: type[ValueError],
         workspace_cwd: str | None = None,
+        bind_workspace: Callable[[Self], None] | None = None,
     ) -> Self:
         """Acquire the original Writer only after matching its read-only evidence."""
         cls._require_resume_writer_capabilities(required_writer_capabilities)
@@ -402,6 +403,8 @@ class _ResumeContinuationTranscript(
             ):
                 raise stale_error(changed)
             writer._resume_writer_plan = plan
+            if bind_workspace is not None:
+                bind_workspace(writer)
 
         return await cls._construct_product(
             factory,
