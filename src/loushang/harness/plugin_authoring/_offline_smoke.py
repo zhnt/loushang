@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from hashlib import sha256
 from io import StringIO
 from pathlib import Path
+from re import Pattern
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Literal, TypeVar
 from zipfile import BadZipFile, ZipFile
@@ -25,6 +26,7 @@ from loushang.harness.resources.packages._file_consumption import (
 
 if TYPE_CHECKING:
     from loushang.harness.resources.types import ResourceBundle
+    from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.transcript.product_session import ProductTranscriptSession
 
 
@@ -196,6 +198,112 @@ def record_product_smoke_failure(
 
 
 _ProductSettingsT = TypeVar("_ProductSettingsT")
+
+
+def smoke_authoring_extension(
+    source_file: str | Path,
+    *,
+    tool_name: str,
+    name_pattern: Pattern[str],
+    source_directory: Path,
+    bind_product: Callable[[Path, Path, str], tuple[_ProductSettingsT, Callable[[], object]]],
+    prove_tool: Callable[[Path, str, dict[str, object], _ProductSettingsT], Coroutine[object, object, None]],
+) -> dict[str, object]:
+    """Exercise trusted Extension source in a disposable, offline Product."""
+    report: dict[str, object] = {
+        "status": "failed",
+        "sourceLoad": "not_checked",
+        "sessionSelection": "not_checked",
+        "toolUse": "not_checked",
+        "workspace": "disposable",
+        "modelTransport": "offline",
+        "executionTrust": "trusted_in_process",
+    }
+    source = Path(source_file).expanduser().absolute()
+    if source.suffix != ".py" or name_pattern.fullmatch(source.stem) is None:
+        return _extension_smoke_failure(report, "source_load", "invalid_extension_source")
+    if name_pattern.fullmatch(tool_name) is None:
+        return _extension_smoke_failure(report, "session_selection", "invalid_tool_name")
+    try:
+        source_bytes = capture_authoring_input(
+            source,
+            maximum_bytes=1024 * 1024,
+            invalid_input="source must be a regular Python file of at most 1 MiB",
+            changed_before_read="source changed while being captured",
+            changed_during_read="source changed while being captured",
+            require_visible_source=True,
+        )
+    except (OSError, ValueError) as exc:
+        return _extension_smoke_failure(report, "source_load", "source_capture_refused", str(exc))
+    with (
+        TemporaryDirectory(prefix="loushang-extension-smoke-") as scratch,
+        hold_authoring_home(Path(scratch) / "home"),
+    ):
+        workspace = Path(scratch) / "workspace"
+        extensions = workspace / source_directory
+        extensions.mkdir(mode=0o700, parents=True)
+        (extensions / source.name).write_bytes(source_bytes)
+        try:
+            settings, bootstrap = bind_product(
+                Path(scratch), workspace, sha256(source_bytes).hexdigest()
+            )
+            bootstrap()
+            asyncio.run(prove_tool(workspace, source.stem, report, settings))
+        except Exception as exc:
+            stage = (
+                "tool_use"
+                if report["sessionSelection"] == "passed"
+                else "session_selection"
+                if report["sourceLoad"] == "passed"
+                else "source_load"
+            )
+            return _extension_smoke_failure(report, stage, "extension_smoke_failed", str(exc))
+    report["status"] = "passed"
+    return report
+
+
+def _extension_smoke_failure(
+    report: dict[str, object], stage: str, code: str, detail: str | None = None
+) -> dict[str, object]:
+    report[
+        {
+            "source_load": "sourceLoad",
+            "session_selection": "sessionSelection",
+            "tool_use": "toolUse",
+        }[stage]
+    ] = "failed"
+    report["failedStage"] = stage
+    report["code"] = code
+    if detail:
+        report["detail"] = detail
+    return report
+
+
+async def prove_authoring_extension_tool(
+    session: AgentProductSession,
+    *,
+    extension_name: str,
+    tool_name: str,
+    expected_text: str | None,
+    session_label: str,
+    report: dict[str, object],
+) -> None:
+    """Observe actual Extension discovery, selection and Tool result in order."""
+    extensions_result = await session.execute_command_async("/extensions", "")
+    extension_listing = getattr(extensions_result, "result", None)
+    if extension_name not in str(extension_listing):
+        raise RuntimeError(f"Extension was not listed by the {session_label}")
+    report["sourceLoad"] = "passed"
+    if tool_name not in session.get_active_tool_names():
+        raise RuntimeError(f"Tool {tool_name} is not active in the {session_label}")
+    report["sessionSelection"] = "passed"
+    await session.prompt(f"Call {tool_name} with the supplied arguments.")
+    require_authoring_tool_result(
+        session.get_session_context().messages,
+        tool_name=tool_name,
+        expected_text=expected_text,
+    )
+    report["toolUse"] = "passed"
 
 
 @contextmanager

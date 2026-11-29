@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import asyncio
 import json
 import re
 from collections.abc import Sequence
-from hashlib import sha256
+from functools import partial
 from pathlib import Path
 from secrets import token_hex
-from tempfile import TemporaryDirectory
 
 from loushang.ai.provider._offline_adapter import OfflineModelAdapter
 from loushang.ai.types import ToolCall
@@ -22,14 +20,12 @@ from loushang.coding.resources.runtime import CodingResourceLoader
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_authoring._offline_smoke import (
-    capture_authoring_input,
-    hold_authoring_home,
-    require_authoring_tool_result,
+    prove_authoring_extension_tool,
+    smoke_authoring_extension,
 )
 from loushang.harness.session._cleanup import hold_authoring_session
 
 _NAME = re.compile(r"[a-z][a-z0-9_]*\Z")
-_MAX_SOURCE_BYTES = 1024 * 1024
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -133,77 +129,30 @@ def smoke_extension_source(
     source runs in this process with the caller's own permissions.
     """
 
-    report: dict[str, object] = {
-        "status": "failed",
-        "sourceLoad": "not_checked",
-        "sessionSelection": "not_checked",
-        "toolUse": "not_checked",
-        "workspace": "disposable",
-        "modelTransport": "offline",
-        "executionTrust": "trusted_in_process",
-    }
-    source = Path(source_file).expanduser().absolute()
-    if source.suffix != ".py" or _NAME.fullmatch(source.stem) is None:
-        return _failure(report, "source_load", "invalid_extension_source")
-    if _NAME.fullmatch(tool_name) is None:
-        return _failure(report, "session_selection", "invalid_tool_name")
-    try:
-        source_bytes = capture_authoring_input(
-            source,
-            maximum_bytes=_MAX_SOURCE_BYTES,
-            invalid_input="source must be a regular Python file of at most 1 MiB",
-            changed_before_read="source changed while being captured",
-            changed_during_read="source changed while being captured",
-            require_visible_source=True,
-        )
-    except (OSError, ValueError) as exc:
-        return _failure(report, "source_load", "source_capture_refused", str(exc))
-    with (
-        TemporaryDirectory(prefix="loushang-extension-smoke-") as scratch,
-        hold_authoring_home(Path(scratch) / "home"),
-    ):
-        workspace = Path(scratch) / "workspace"
-        extensions = workspace / ".loushang" / "extensions"
-        extensions.mkdir(mode=0o700, parents=True)
-        (extensions / source.name).write_bytes(source_bytes)
-        try:
-            settings, bootstrap = bind_disposable_coding_product_bootstrap(
-                Path(scratch), workspace,
-                namespace_id=sha256(source_bytes).hexdigest(), runtime_version="0.1.0",
-            )
-            bootstrap()
-            asyncio.run(
-                _prove_tool_use(
-                    workspace,
-                    source.stem,
-                    tool_name,
-                    arguments,
-                    expected_text,
-                    report,
-                    settings,
-                )
-            )
-        except Exception as exc:
-            stage = (
-                "tool_use"
-                if report["sessionSelection"] == "passed"
-                else "session_selection"
-                if report["sourceLoad"] == "passed"
-                else "source_load"
-            )
-            return _failure(report, stage, "extension_smoke_failed", str(exc))
-    report["status"] = "passed"
-    return report
+    return smoke_authoring_extension(
+        source_file,
+        tool_name=tool_name,
+        name_pattern=_NAME,
+        source_directory=Path(".loushang", "extensions"),
+        bind_product=lambda root, workspace, digest: bind_disposable_coding_product_bootstrap(
+            root, workspace, namespace_id=digest, runtime_version="0.1.0",
+        ),
+        prove_tool=partial(
+            _prove_tool_use, tool_name=tool_name, arguments=arguments,
+            expected_text=expected_text,
+        ),
+    )
 
 
 async def _prove_tool_use(
     workspace: Path,
     extension_name: str,
+    report: dict[str, object],
+    settings: SettingsManager,
+    *,
     tool_name: str,
     arguments: dict[str, object],
     expected_text: str | None,
-    report: dict[str, object],
-    settings: SettingsManager,
 ) -> None:
     adapter = OfflineModelAdapter(
         f"coding-extension-smoke-{token_hex(8)}",
@@ -235,38 +184,10 @@ async def _prove_tool_use(
         workspace=workspace,
         session_dir=workspace / ".loushang-sessions",
     ) as (_, session):
-        extensions_result = await session.execute_command_async("/extensions", "")
-        extension_listing = getattr(extensions_result, "result", None)
-        if extension_name not in str(extension_listing):
-            raise RuntimeError("Extension was not listed by the Coding Session")
-        report["sourceLoad"] = "passed"
-        if tool_name not in session.get_active_tool_names():
-            raise RuntimeError(f"Tool {tool_name} is not active in the Coding Session")
-        report["sessionSelection"] = "passed"
-        await session.prompt(f"Call {tool_name} with the supplied arguments.")
-        require_authoring_tool_result(
-            session.get_session_context().messages,
-            tool_name=tool_name,
-            expected_text=expected_text,
+        await prove_authoring_extension_tool(
+            session, extension_name=extension_name, tool_name=tool_name,
+            expected_text=expected_text, session_label="Coding Session", report=report,
         )
-        report["toolUse"] = "passed"
-
-
-def _failure(
-    report: dict[str, object], stage: str, code: str, detail: str | None = None
-) -> dict[str, object]:
-    report[
-        {
-            "source_load": "sourceLoad",
-            "session_selection": "sessionSelection",
-            "tool_use": "toolUse",
-        }[stage]
-    ] = "failed"
-    report["failedStage"] = stage
-    report["code"] = code
-    if detail:
-        report["detail"] = detail
-    return report
 
 
 __all__ = ["create_extension_source", "main", "smoke_extension_source"]
