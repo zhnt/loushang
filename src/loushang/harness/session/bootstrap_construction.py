@@ -7,7 +7,7 @@ import secrets
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from functools import partial
 from operator import methodcaller
@@ -120,7 +120,10 @@ from loushang.harness.session.extension_profiles import (
     SessionExtensionProfileResolution,
     prepare_session_resource_candidate,
 )
-from loushang.harness.session.legacy_side_question import LegacySideQuestionBinding
+from loushang.harness.session.legacy_side_question import (
+    LegacySideQuestionBinding,
+    bind_legacy_side_question,
+)
 from loushang.harness.session.model_resolution import (
     record_default_model_unavailable,
     resolve_session_model,
@@ -1047,39 +1050,67 @@ class _PreparedStartupPlugin(Protocol):
 _PreparationT = TypeVar("_PreparationT", bound=_PreparedStartupPlugin)
 
 
-def rollback_unpublished_construction(
-    error: BaseException,
+def hold_session_construction_resources(
+    profile: ResolvedRuntimeProfile,
     *,
-    worker_tool_lease: RegistrationLease | None,
-    abort_capability: Callable[[], None] | None,
-    close_base: Callable[[], None] | None,
-    owned_side_question: LegacySideQuestionBinding | None,
-    owned_runtime: StagedResourceCompositionCandidate | None,
+    candidate: StagedResourceCompositionCandidate | None,
+    side_question: LegacySideQuestionBinding | None,
+    resolve_profile: Callable[[], SessionExtensionProfileResolution] | None,
+    worker_tool_lease: Callable[[], RegistrationLease | None],
+    capability: _PublishedCapabilityComposition | None,
+    base: _PreparedStartupPlugin | None,
     product_label: str,
-) -> None:
-    steps: list[CleanupStep] = []
-    if worker_tool_lease is not None:
-        # The cleanup runner discards callback return values.
-        rollback = cast("Callable[[], None]", worker_tool_lease.rollback_registration)
-        steps.append((f"{product_label} Worker turn Tool admission rollback", rollback))
-    if abort_capability is not None:
-        steps.append(
-            (
-                f"{product_label} Capability Plugin evidence cleanup",
-                abort_capability,
-            )
+) -> AbstractContextManager[
+    tuple[StagedResourceCompositionCandidate, Callable[[], LegacySideQuestionBinding]]
+]:
+    """Retain only locally prepared bindings until direct Session construction succeeds."""
+    resolution = (
+        resolve_profile()
+        if resolve_profile is not None and (candidate is None or side_question is None)
+        else None
+    )
+    runtime = prepare_session_resource_candidate(
+        profile, candidate=candidate, resolution=resolution,
+    )
+    owned_side_question = None
+
+    def bind_side_question() -> LegacySideQuestionBinding:
+        nonlocal owned_side_question
+        if side_question is not None:
+            return side_question
+        owned_side_question = (
+            resolution.bind_side_question()
+            if resolution is not None
+            else bind_legacy_side_question(runtime.profile)
         )
-    if close_base is not None:
-        steps.append(
-            (f"{product_label} base Plugin evidence cleanup", close_base)
-        )
-    if owned_side_question is not None:
-        steps.append(
-            ("direct Session side-question cleanup", owned_side_question.dispose)
-        )
-    if owned_runtime is not None:
-        steps.append(("direct Session capability cleanup", owned_runtime.dispose))
-    run_cleanup_steps(error, steps)
+        return owned_side_question
+
+    @contextmanager
+    def hold() -> Iterator[
+        tuple[StagedResourceCompositionCandidate, Callable[[], LegacySideQuestionBinding]]
+    ]:
+        try:
+            yield runtime, bind_side_question
+        except BaseException as error:
+            lease = worker_tool_lease()
+            abort = capability.abort_unpublished if capability is not None else None
+            close = base.close if base is not None else None
+            steps: list[CleanupStep] = []
+            if lease is not None:
+                rollback = cast("Callable[[], None]", lease.rollback_registration)
+                steps.append((f"{product_label} Worker turn Tool admission rollback", rollback))
+            if abort is not None:
+                steps.append((f"{product_label} Capability Plugin evidence cleanup", abort))
+            if close is not None:
+                steps.append((f"{product_label} base Plugin evidence cleanup", close))
+            if owned_side_question is not None:
+                steps.append(("direct Session side-question cleanup", owned_side_question.dispose))
+            if candidate is None:
+                steps.append(("direct Session capability cleanup", runtime.dispose))
+            run_cleanup_steps(error, steps)
+            raise
+
+    return hold()
 
 
 def require_catalog_receipt(

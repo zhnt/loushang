@@ -140,7 +140,7 @@ from loushang.harness.session._resume_continuation import (
     _ResumeContinuationSession,
 )
 from loushang.harness.session.bootstrap_construction import (
-    rollback_unpublished_construction,
+    hold_session_construction_resources,
 )
 from loushang.harness.session.changelog import read_changelog_for_cwd
 from loushang.harness.session.composition import sleep_for_retry
@@ -149,14 +149,8 @@ from loushang.harness.session.composition_evidence import (
 )
 from loushang.harness.session.cwd_audit import CwdBoundServicesAudit
 from loushang.harness.session.event_types import AgentSessionEvent
-from loushang.harness.session.extension_profiles import (
-    prepare_session_resource_candidate,
-)
 from loushang.harness.session.footer import FooterDataProvider
-from loushang.harness.session.legacy_side_question import (
-    LegacySideQuestionBinding,
-    bind_legacy_side_question,
-)
+from loushang.harness.session.legacy_side_question import LegacySideQuestionBinding
 from loushang.harness.session.model_call import SessionModelCallCapabilityConsumer
 from loushang.harness.session.plugin_lifecycle._publication import (
     OwnerContributions,
@@ -567,18 +561,18 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             clock=coding_plugin_clock,
             product_label="Coding",
         )
-        resolution = None
-        if extension_runner is not None and (
-            capability_runtime is None or side_question_binding is None
-        ):
-            resolution = resolve_coding_capability_profile(
-                extension_runner.active_extensions
-            )
-        resolved_capability_runtime = prepare_session_resource_candidate(
-            CODING_CAPABILITY_PROFILE, candidate=capability_runtime, resolution=resolution
-        )
-        locally_created_side_question_binding: LegacySideQuestionBinding | None = None
-        try:
+        with hold_session_construction_resources(
+            CODING_CAPABILITY_PROFILE,
+            candidate=capability_runtime,
+            side_question=side_question_binding,
+            resolve_profile=(
+                lambda: resolve_coding_capability_profile(extension_runner.active_extensions)
+            ) if extension_runner is not None else None,
+            worker_tool_lease=lambda: self._coding_worker_turn_tool_lease,
+            capability=capability_plugin_assembly,
+            base=coding_base_plugin_assembly,
+            product_label="Coding",
+        ) as (resolved_capability_runtime, bind_side_question):
             tool_base = (
                 product_base if product_base is not None else coding_base_plugin_assembly
             )
@@ -606,13 +600,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
                     host_environment,
                 ),
             )
-            if side_question_binding is None:
-                side_question_binding = (
-                    resolution.bind_side_question()
-                    if resolution is not None
-                    else bind_legacy_side_question(resolved_capability_runtime.profile)
-                )
-                locally_created_side_question_binding = side_question_binding
+            side_question_binding = bind_side_question()
             super().__init__(
                 agent=agent,
                 session_manager=session_manager,
@@ -740,27 +728,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
                         ),
                     )
                 )
-        except BaseException as error:
-            rollback_unpublished_construction(
-                error,
-                worker_tool_lease=self._coding_worker_turn_tool_lease,
-                abort_capability=(
-                    capability_plugin_assembly.abort_unpublished
-                    if capability_plugin_assembly is not None
-                    else None
-                ),
-                close_base=(
-                    coding_base_plugin_assembly.close
-                    if coding_base_plugin_assembly is not None
-                    else None
-                ),
-                owned_side_question=locally_created_side_question_binding,
-                owned_runtime=(
-                    resolved_capability_runtime if capability_runtime is None else None
-                ),
-                product_label="Coding",
-            )
-            raise
 
     async def _ensure_session_graph_prepared(
         self,
