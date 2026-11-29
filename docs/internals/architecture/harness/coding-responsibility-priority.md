@@ -3606,6 +3606,14 @@ Linux 定向回归通过 22 个不同用例，覆盖审阅命令重试、冲突�
 
 Linux 定向回归 9 项通过，覆盖宿主验证重放、容量与来源契约、失败拒绝及取消等待者后的原 Work 结算。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未运行。
 
+### Goal 历史文件名与 Hosted 冷恢复
+
+HarnessWork 的 JSONL Goal Store 持有原 Goal 与 Work 日志的文件名规则。Hosted 冷恢复直接读取此规则，减少路径传递。Transcript Catalog 直接复用同一文件分类，继续排除 Goal 与 Work 日志。Coding 旧模块保留兼容导入及产品 Writer 身份。
+
+相对 `a83b364fc`，Coding 净减 10 行至 60,151 行，Package 保持 16,316 行。Harness 416,476 行、Hosting 14,609 行持平。其他生产 Python 增加 9 行至 165,512 行，其中 HarnessWork 增加 11 行、AppHost 减少 2 行。系统净减 1 行至 656,748 行，测试源码持平。
+
+Linux 定向回归通过 15 项，覆盖 Hosted 冷投影、只读重开、原日志保留、损坏日志及读取时来源变化。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未运行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

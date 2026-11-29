@@ -43,7 +43,6 @@ from loushang.appserver.protocol import (
     SessionIdentityV1,
     SessionScopeV1,
 )
-from loushang.coding.adapters._goal_store import is_goal_journal_filename
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.composition.plan import (
     CODING_TRANSCRIPT_RUNTIME as CODING_TRANSCRIPT_RUNTIME,
@@ -84,6 +83,7 @@ from loushang.harness.transcript._resume_continuation import (
 )
 from loushang.harness.transcript.jsonl_file import AgentTranscriptFileLayout
 from loushang.harness.transcript.product_session import ProductTranscriptSession
+from loushang.harnesswork.integrations.goal_store import is_goal_journal_filename
 
 if TYPE_CHECKING:
     from loushang.coding.hosted.session import CodingHostedHistoryBindingV1

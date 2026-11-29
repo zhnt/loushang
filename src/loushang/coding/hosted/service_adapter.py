@@ -197,14 +197,10 @@ unavailable_recovery = unavailable_goal_recovery
 
 
 def read_interactive_goal_recovery(directory: Path, session_id: str) -> InteractiveGoalRecoveryV1:
-    from loushang.coding.adapters._goal_store import (
-        _GOAL_STORE_OWNER_ID,
-        goal_journal_path,
-    )
+    from loushang.coding.adapters._goal_store import _GOAL_STORE_OWNER_ID
 
     return read_hosted_interactive_goal_recovery(
-        directory, session_id, path_for=goal_journal_path,
-        owner_id=_GOAL_STORE_OWNER_ID, max_bytes=_MAX_JOURNAL_BYTES,
+        directory, session_id, owner_id=_GOAL_STORE_OWNER_ID, max_bytes=_MAX_JOURNAL_BYTES,
     )
 
 

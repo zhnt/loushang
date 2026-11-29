@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from hashlib import sha256
 from os import stat_result
 from pathlib import Path
 from typing import Literal, TypeVar
@@ -57,6 +59,16 @@ from loushang.harnesswork.integrations.transcript import (
 from loushang.harnesswork.recording import _RecordingObserver, project_work_recording
 from loushang.harnesswork.run_projection import project_work_runs
 from loushang.harnesswork.types import WorkRun
+
+_GOAL_JOURNAL_NAME = re.compile(r"[0-9a-f]{64}\.goal(?:\.work)?\.jsonl")
+
+
+def is_goal_journal_filename(name: str) -> bool:
+    return _GOAL_JOURNAL_NAME.fullmatch(name) is not None
+
+
+def goal_journal_path(session_dir: Path, session_id: str) -> Path:
+    return session_dir / f"{sha256(session_id.encode()).hexdigest()}.goal.jsonl"
 
 
 class _GoalWriter(DirectoryWriterLease):
@@ -321,7 +333,6 @@ def observe_detached_goal_work(
     directory: Path,
     session_id: str,
     *,
-    path_for: Callable[[Path, str], Path],
     owner_id: str,
     max_bytes: int,
     project: Callable[[DetachedGoalWorkFacts], _GoalRecoveryT],
@@ -337,7 +348,7 @@ def observe_detached_goal_work(
     except (OSError, RuntimeError):
         return "source_changed"
 
-    path = path_for(directory, session_id)
+    path = goal_journal_path(directory, session_id)
     try:
         stamp = _recovery_fingerprint(path)
         header = GoalHeader(session_id, session_id, TASK_POLICY)

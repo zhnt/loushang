@@ -1590,15 +1590,13 @@ def _project_goal_recovery(facts: DetachedGoalWorkFacts) -> InteractiveGoalRecov
 
 
 def read_hosted_interactive_goal_recovery(
-    directory: Path, session_id: str, *, path_for: Callable[[Path, str], Path],
-    owner_id: str, max_bytes: int,
+    directory: Path, session_id: str, *, owner_id: str, max_bytes: int,
 ) -> InteractiveGoalRecoveryV1:
     """Project detached Work journal observations under the caller's Source proof."""
     from loushang.harnesswork.integrations.goal_store import observe_detached_goal_work
 
     result = observe_detached_goal_work(
-        directory, session_id, path_for=path_for,
-        owner_id=owner_id, max_bytes=max_bytes, project=_project_goal_recovery,
+        directory, session_id, owner_id=owner_id, max_bytes=max_bytes, project=_project_goal_recovery,
     )
     if isinstance(result, str):
         if result == "no_goal":
