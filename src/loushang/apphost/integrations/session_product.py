@@ -8,13 +8,15 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar, cast
 
 from loushang.apphost._ownership import (
     _ClaimedCandidateView,
+    _CompletionReport,
+    _ExplicitProductAppHostLifecycle,
     _method_descriptor,
     _OpenedCandidateView,
     _ProductBindingView,
@@ -38,6 +40,7 @@ from loushang.apphost.contracts import (
 )
 from loushang.apphost.runtime import AppHostRuntimeV1, _BoundProfileView
 from loushang.appserver.protocol import SessionIdentityV1, SessionOpenSpecV1
+from loushang.foundation._owned_tasks import _try_settle_owned_closes
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.runtime import await_owned_task
 from loushang.harness.runtime._owned_tasks import (
@@ -80,6 +83,52 @@ class _SessionFactory(Protocol[BindingCo]):
 class _SessionCatalogOwner(Protocol):
     def fence(self) -> None: ...
     async def close(self) -> None: ...
+
+
+_ProbeBindingT = TypeVar("_ProbeBindingT")
+_ProbeLatchT = TypeVar("_ProbeLatchT")
+_ProbeCloseReportT = TypeVar("_ProbeCloseReportT", bound=_CompletionReport)
+_ProbeResultT = TypeVar("_ProbeResultT")
+
+
+async def _run_ephemeral_resume(
+    open_candidate: Callable[
+        [],
+        Awaitable[tuple[_ExplicitProductAppHostLifecycle[_ProbeLatchT, _ProbeCloseReportT], SessionCandidateRefV1]],
+    ],
+    *,
+    profile_id: str,
+    read_binding: Callable[[object], _ProbeBindingT],
+    complete: Callable[[_ProbeBindingT], _ProbeResultT],
+    failed: Callable[[BaseException, bool], _ProbeResultT],
+    cleanup_failure: Callable[[], RuntimeError],
+) -> _ProbeResultT:
+    """Attach temporarily and settle the lease, Session and composition in order."""
+
+    composition: _ExplicitProductAppHostLifecycle[_ProbeLatchT, _ProbeCloseReportT] | None = None
+    lease: AppHostSessionLeaseV1 | None = None
+    try:
+        composition, reference = await open_candidate()
+        lease = await composition.attach_resume(reference=reference, profile_id=profile_id)
+        binding = read_binding(lease.profile_binding)
+        key = lease.binding_key
+        await lease.close()
+        lease = None
+        await composition.close_session(key)
+        await composition.close()
+        composition = None
+        return complete(binding)
+    except BaseException as error:
+        closes = (
+            None if lease is None else lease.close,
+            None if composition is None else composition.close,
+        )
+        if isinstance(error, asyncio.CancelledError):
+            await _settle_owned_closes(
+                *closes, failure=cleanup_failure(), join_owned=await_owned_task,
+            )
+            raise
+        return failed(error, await _try_settle_owned_closes(*closes))
 
 
 class _BorrowedProfileLease:

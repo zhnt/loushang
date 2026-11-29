@@ -41,14 +41,11 @@ from loushang.coding.hosted.catalog import (
     CodingHostedCatalogError,
     CodingHostedResumeSourceV1,
 )
-from loushang.coding.hosted.goal_recovery import (
-    read_interactive_goal_recovery,
-    unavailable_recovery,
-)
 from loushang.coding.hosted.models import load_workspace_models
 from loushang.coding.hosted.service_adapter import (
     CodingHostedEventProjectionV1,
     CodingHostedSnapshotProjectionV1,
+    read_interactive_goal_recovery,
 )
 from loushang.coding.hosted.session import (
     CodingHostedHistoryBindingV1,
@@ -221,25 +218,13 @@ class CodingDeferredHostedSessionV1(
 
     async def interactive_goal_recovery(self) -> InteractiveGoalRecoveryV1:
         source = self._source
-        record = source.record
-        try:
-            history = source.history
-            source.require_current_source()
-            if (not self.supports_interactive_goal_recovery or self._control.transition_lock.locked()
-                    or self.identity != record.identity
-                    or history.header_preview.header != record.header
-                    or record.header.conversation_id != self.identity.session_id
-                    or record.scope.fingerprint != self.identity.scope_fingerprint
-                    or record.path.parent != record.scope.session_dir):
-                return unavailable_recovery("source_changed")
-            result = await settled_io(read_interactive_goal_recovery, record.scope.session_dir, self.identity.session_id)
-            if (not self.supports_interactive_goal_recovery or self._control.transition_lock.locked()
-                    or source.history is not history):
-                return unavailable_recovery("source_changed")
-            source.require_current_source()
-            return result
-        except (CodingHostedCatalogError, OSError, ValueError):
-            return unavailable_recovery("source_changed")
+        return await self._control.observe_goal_recovery(
+            self.identity, source.record,
+            read_history=lambda: source.history,
+            require_source=source.require_current_source,
+            source_error=CodingHostedCatalogError,
+            read_journals=read_interactive_goal_recovery,
+        )
 
     @property
     def current_model(self) -> Model | None:

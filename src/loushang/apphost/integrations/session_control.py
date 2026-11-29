@@ -12,7 +12,17 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequenc
 from contextlib import asynccontextmanager, suppress
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, Self, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Generic,
+    Protocol,
+    Self,
+    TypeVar,
+    cast,
+    get_args,
+)
 from uuid import uuid4
 
 from loushang.ai.model import model_selection_ref, normalize_model_selection
@@ -38,7 +48,7 @@ from loushang.apphost.integrations._session_projection import (
     _SnapshotProjection as _SnapshotProjection,
 )
 from loushang.apphost.integrations._session_projection import (
-    observe_hosted_goal_details,
+    observe_hosted_goal_batches,
     observe_hosted_work_run,
     uses_automatic_title,
 )
@@ -47,7 +57,14 @@ from loushang.apphost.integrations.resource_access import (
     SUBMISSION_ID,
     HostedResourceAccess,
 )
-from loushang.appserver.execution.model import ExecutionInputV1, ResourceRefV1
+from loushang.appserver.execution.model import (
+    ExecutionGoalStatusV1,
+    ExecutionInputV1,
+    GoalRecoveryHistoryReasonV1,
+    GoalRecoveryUnavailableReasonV1,
+    InteractiveGoalRecoveryV1,
+    ResourceRefV1,
+)
 from loushang.appserver.execution.resources import (
     SessionResourceQueryV1,
     SessionResourceResultV1,
@@ -57,6 +74,7 @@ from loushang.appserver.execution.session_commands import (
     SessionCommandInvocationV1,
     SessionCommandResultV1,
 )
+from loushang.appserver.goal import GoalObservationV1
 from loushang.appserver.method_work import MethodWorkObservationV1
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
@@ -97,6 +115,7 @@ from loushang.foundation._owned_tasks import (
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.events import RuntimeEvent
+from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.runtime._owned_tasks import _get_close_task
 from loushang.harness.runtime.execution_deadline import ExecutionDeadline
 from loushang.harness.session import (
@@ -117,8 +136,10 @@ if TYPE_CHECKING:
     from loushang.agent import AbortSignal
     from loushang.agent.types import AgentEvent
     from loushang.ai.model import Model, ModelSelection
+    from loushang.apphost.integrations._canonical_transcript_catalog import (
+        CanonicalTranscriptRecord,
+    )
     from loushang.apphost.integrations._session_commands import HostedSessionCommands
-    from loushang.apphost.integrations._session_projection import _GoalAssessmentView
     from loushang.appservice.execution_guard import ExecutionWorkV1
     from loushang.harness.session._resume_continuation import (
         _PublishedResumeInput,
@@ -126,6 +147,10 @@ if TYPE_CHECKING:
     )
     from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.session.call_allowance import ModelCallAllowance
+    from loushang.harness.transcript._resume_continuation import _ResumeWriterHistory
+    from loushang.harnesswork.goal.controller import GoalController
+    from loushang.harnesswork.goal.records import GoalState
+    from loushang.harnesswork.integrations.goal_store import DetachedGoalWorkFacts
     from loushang.harnesswork.integrations.session import (
         RuntimeEventListener,
         SessionWorkRuntime,
@@ -511,6 +536,65 @@ class _HostedExecutionBinding(Protocol):
 
 
 _ExecutionBindingT = TypeVar("_ExecutionBindingT", bound=_HostedExecutionBinding)
+
+
+class _GoalAssessmentView(Protocol):
+    @property
+    def goal(self) -> GoalState: ...
+    @property
+    def validity(self) -> str: ...
+    @property
+    def execution_unresolved(self) -> bool: ...
+
+
+class _HostedGoalReadOwner(Protocol):
+    @property
+    def controller(self) -> GoalController: ...
+    @property
+    def _work(self) -> WorkRuntime: ...
+    async def query(self, goal_id: str) -> _GoalAssessmentView: ...
+
+
+async def observe_hosted_goal_details(
+    owner: _HostedGoalReadOwner | None, invocation: ExecutionDeadline, goal_id: str,
+    *, progress: bool, max_batches: int, advances: int, model_calls: int,
+    project_work: Callable[[MethodWorkObservationV1], MethodWorkObservationV1] | None = None,
+) -> GoalObservationV1:
+    """Read acknowledged progress or a full Goal assessment from the same owner."""
+    if not progress:
+        assert owner is not None
+    try:
+        assert owner is not None
+        view = None if progress else await owner.query(goal_id)
+        core = owner.controller
+        if progress:
+            state = core.query(goal_id)
+            if len(core.history.batches) > max_batches:
+                raise ValueError("unexpected Goal batch count")
+        batches, unresolved = observe_hosted_goal_batches(
+            core, owner._work, progress=progress, project_work=project_work,
+        )
+        reason = invocation.reason
+        if progress:
+            validity = "unknown" if core.fenced or any(batch.errors for batch in batches) else "not_checked"
+            if reason in {"planning", "advancing"}:
+                reason = "advancing"
+        else:
+            assert view is not None
+            state = view.goal
+            validity = (
+                "unknown" if core.fenced or any(batch.recording is None for batch in batches)
+                else view.validity
+            )
+            unresolved = view.execution_unresolved or core.fenced
+        return GoalObservationV1(
+            "present", reason, state.id, state.status, state.revision, state.epoch,
+            core.history.sequence, validity, unresolved, advances, model_calls, batches,
+        )
+    except Exception:
+        return GoalObservationV1(
+            "unavailable", "goal_observation_unavailable", advances=advances, model_calls=model_calls,
+        )
 
 
 class _ExecutionSessionServiceAdapter(
@@ -1477,6 +1561,43 @@ def _assistant_outcome(message: AssistantMessage) -> ExecutionOutcomeV1:
     return ExecutionOutcomeV1(ExecutionStatusV1.SUCCEEDED)
 
 
+def unavailable_goal_recovery(reason: GoalRecoveryUnavailableReasonV1) -> InteractiveGoalRecoveryV1:
+    return InteractiveGoalRecoveryV1("unavailable", reason, execution_unresolved=True)
+
+
+def _project_goal_recovery(facts: DetachedGoalWorkFacts) -> InteractiveGoalRecoveryV1:
+    goal = facts.goal
+    reason = (
+        cast(GoalRecoveryHistoryReasonV1, goal.reason)
+        if goal.reason in get_args(GoalRecoveryHistoryReasonV1)
+        else "other"
+    )
+    counts = facts.run_counts
+    return InteractiveGoalRecoveryV1(
+        "present", reason, goal.id, cast(ExecutionGoalStatusV1, goal.status), goal.revision,
+        goal.epoch, facts.batch_count, counts["completed"], counts["failed"], counts["cancelled"],
+        counts["orphaned"], facts.execution_unresolved,
+    )
+
+
+def read_hosted_interactive_goal_recovery(
+    directory: Path, session_id: str, *, path_for: Callable[[Path, str], Path],
+    owner_id: str, max_bytes: int,
+) -> InteractiveGoalRecoveryV1:
+    """Project detached Work journal observations under the caller's Source proof."""
+    from loushang.harnesswork.integrations.goal_store import observe_detached_goal_work
+
+    result = observe_detached_goal_work(
+        directory, session_id, path_for=path_for,
+        owner_id=owner_id, max_bytes=max_bytes, project=_project_goal_recovery,
+    )
+    if isinstance(result, str):
+        if result == "no_goal":
+            return InteractiveGoalRecoveryV1("absent", result)
+        return unavailable_goal_recovery(result)
+    return result
+
+
 class _DeferredSessionControl(Generic[_HostedBindingT]):
     """Keep one control identity across deferred subscription and activation."""
 
@@ -1505,6 +1626,43 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
     @property
     def execution_available(self) -> bool:
         return not self.closing and not self._resume_handoff_failed
+
+    def _detached_read_available(self) -> bool:
+        return (
+            self.resume_binding is None and self.execution_available
+            and not self.transition_lock.locked()
+        )
+
+    async def observe_goal_recovery(
+        self,
+        identity: SessionIdentityV1,
+        record: CanonicalTranscriptRecord,
+        *,
+        read_history: Callable[[], _ResumeWriterHistory],
+        require_source: Callable[[], None],
+        source_error: type[Exception],
+        read_journals: Callable[[Path, str], InteractiveGoalRecoveryV1],
+    ) -> InteractiveGoalRecoveryV1:
+        """Observe an unchanged detached history without reserving a transition."""
+        try:
+            history = read_history()
+            require_source()
+            if (
+                not self._detached_read_available()
+                or identity != record.identity
+                or history.header_preview.header != record.header
+                or record.header.conversation_id != identity.session_id
+                or record.scope.fingerprint != identity.scope_fingerprint
+                or record.path.parent != record.scope.session_dir
+            ):
+                return unavailable_goal_recovery("source_changed")
+            result = await settled_io(read_journals, record.scope.session_dir, identity.session_id)
+            if not self._detached_read_available() or read_history() is not history:
+                return unavailable_goal_recovery("source_changed")
+            require_source()
+            return result
+        except (source_error, OSError, ValueError):
+            return unavailable_goal_recovery("source_changed")
 
     @asynccontextmanager
     async def hold_resume_activation(self) -> AsyncIterator[None]:

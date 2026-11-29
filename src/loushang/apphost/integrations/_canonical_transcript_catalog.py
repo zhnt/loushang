@@ -90,8 +90,8 @@ from loushang.harness.workspace.inspection import (
 
 if TYPE_CHECKING:
     from loushang.ai.model import Model, ModelSelection
+    from loushang.apphost.integrations.session_control import SessionModelsV1
     from loushang.apphost.workspace_registry import HostWorkspaceRegistryPort
-    from loushang.appserver.protocol import SessionModelsV1
     from loushang.foundation.reasoning import ThinkingLevel
     from loushang.harness.session._resume_continuation import _DisplayedResumeHistory
     from loushang.harness.session.agent_product import AgentProductSession

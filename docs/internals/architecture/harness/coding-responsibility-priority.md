@@ -3466,6 +3466,16 @@ Linux 上 32 项通过，覆盖命令分派和预检、新旧启动、Catalog �
 
 Linux 上 CLI 首屏、冷启动、AppHost、版本和裸 Resume 回归通过 114 项。指定会话与 `--continue` 另通过 5 项。Ruff 和文档检查通过。同模块路径的 mypy 对照前后均为原有 43 条诊断。原生 Windows 与 macOS 未执行。
 
+### Hosted Goal 恢复与 AppHost 集成边界
+
+AppHost 的 Session 控制持有只读 Goal 恢复的来源核对。读取前后复核 detached 状态、切换锁和原历史身份。HarnessWork 继续观察冻结的 Goal 与 Work 日志，AppHost 将事实投影为已有客户端报告。Coding 绑定日志命名、归属和读取预算。实时 Goal 观察沿用其原控制与投影。旧导入入口指向同一读取实现。
+
+同批修正 AppHost 核心的依赖。在可选的 Session 集成中执行临时 Resume canary。核心关闭操作继续依赖标准库。工作区模型类型和 Goal 外部报告由现有 Session 控制组件提供。
+
+相对 `081d52dcd`，Coding 减少 39 行至 60,362 行，Package 16,351 行，Harness 416,462 行，Hosting 14,577 行。其他生产 Python 增加 106 行至 165,340 行，全部在 AppHost。系统净增 67 行至 656,741 行，接收端增量包括来源复核接口、报告投影和集成边界修正。测试源码无变化。
+
+最终源码在 Linux 通过 19 项 Goal 历史恢复和 AppHost 架构验证，另有 32 项 canary、组合和恢复协议回归通过。现有架构检查通过，门禁配置及测试未修改。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

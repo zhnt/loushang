@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol, cast
 
 from loushang.ai.model import ModelSelection
@@ -15,7 +16,10 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
 from loushang.apphost.integrations.session_control import (
     _HostedBinding,
     _SessionServiceAdapter,
+    read_hosted_interactive_goal_recovery,
+    unavailable_goal_recovery,
 )
+from loushang.appserver.execution.model import InteractiveGoalRecoveryV1
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
@@ -186,6 +190,22 @@ class CodingHostedSessionResolverV1:
         )
 
     _matches = staticmethod(session_identity_matches_open)
+
+
+_MAX_JOURNAL_BYTES = 64 * 1024 * 1024
+unavailable_recovery = unavailable_goal_recovery
+
+
+def read_interactive_goal_recovery(directory: Path, session_id: str) -> InteractiveGoalRecoveryV1:
+    from loushang.coding.adapters._goal_store import (
+        _GOAL_STORE_OWNER_ID,
+        goal_journal_path,
+    )
+
+    return read_hosted_interactive_goal_recovery(
+        directory, session_id, path_for=goal_journal_path,
+        owner_id=_GOAL_STORE_OWNER_ID, max_bytes=_MAX_JOURNAL_BYTES,
+    )
 
 
 __all__ = [

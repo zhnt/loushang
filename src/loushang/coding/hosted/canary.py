@@ -25,10 +25,10 @@ from loushang.apphost import (
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
 )
-from loushang.apphost._ownership import _run_ephemeral_resume
 from loushang.apphost.catalog import _InstalledAdmissionSource
 from loushang.apphost.integrations.session_product import (
     _BorrowedProfileLease,
+    _run_ephemeral_resume,
     _StaticOpenedCandidate,
     _StaticSessionCatalog,
 )
