@@ -95,7 +95,6 @@ from ._backup_topology import (
     require_private_backup_installation_history,
 )
 from ._legacy_runtime import (
-    FencedRuntimeOpenKwargs,
     LegacyProductEpochLayout,
     matches_epoch_layout,
     open_read_only_fenced_product,
@@ -246,6 +245,41 @@ class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
             or product.epoch_runtime.registry.store_id != self.epoch_for(layout).store_id
         ):
             raise ValueError(f"{self.label} private-data Product owner is not bound")
+
+    def open_posix_reader(
+        self,
+        layout: _SessionLayoutT,
+        workspace: Path,
+        workspace_identity: tuple[int, int],
+        *,
+        bind_owner: Callable[..., _PosixReaderT],
+    ) -> _PosixReaderT:
+        """Admit the workspace before opening and transferring a read-only epoch."""
+        label = self.label
+        assert_private_read_workspace(workspace, workspace_identity, label=label)
+        if layout != self.layout_for_workspace(workspace):
+            raise ValueError(f"{label} read Product scope changed")
+        roots = self.epoch_for(layout).fenced_runtime_open_kwargs()
+        with open_read_only_fenced_product(**roots) as epoch:
+            assert_private_read_workspace(workspace, workspace_identity, label=label)
+            state_root = epoch.control_root / "product-state"
+            state_identity = private_product_state_identity(
+                state_root, unsafe_message=f"{label} read Product state is unsafe"
+            )
+            binding = bind_read_only_product_desired_state(state_root)
+            epoch.assert_current()
+            assert_private_read_workspace(workspace, workspace_identity, label=label)
+            owner = bind_owner(
+                workspace=workspace,
+                workspace_identity=workspace_identity,
+                epoch_runtime=epoch,
+                state_root=state_root,
+                state_identity=state_identity,
+                gc_gate=binding.gc_reservations,
+                desired_state=binding.desired,
+            )
+            owner.assert_current()
+            return owner
 
     def hold_posix_product(
         self, layout: _SessionLayoutT, product: PosixLocalWheelProductSessionOwner
@@ -844,12 +878,14 @@ def windows_private_data_read_descriptor(
     product.assert_private_data_read_authority_current()
 
 
-class PosixPrivateDataReadCustody:
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class PosixPrivateDataReadCustody(Generic[_SessionLayoutT]):
     """Own a POSIX read lease and bind all observations to its acquired identity."""
 
     __slots__ = ()
 
     _private_data_label: ClassVar[str]
+    layout: _SessionLayoutT
     workspace: Path
     workspace_identity: tuple[int, int]
     epoch_runtime: PackageProductPosixFencedRuntimeOwner
@@ -895,7 +931,7 @@ class PosixPrivateDataReadCustody:
         return self.desired_state.capture_read_only()[0]
 
 
-_PosixReaderT = TypeVar("_PosixReaderT", bound=PosixPrivateDataReadCustody)
+_PosixReaderT = TypeVar("_PosixReaderT", bound=PosixPrivateDataReadCustody[Any])
 
 
 def assert_private_read_workspace(
@@ -904,34 +940,3 @@ def assert_private_read_workspace(
     assert_workspace_directory_identity(
         workspace, identity, changed=lambda: ValueError(f"{label} read workspace changed")
     )
-
-
-def open_posix_private_data_reader(
-    workspace: Path,
-    workspace_identity: tuple[int, int],
-    *,
-    roots: FencedRuntimeOpenKwargs,
-    bind_owner: Callable[..., _PosixReaderT],
-    label: str,
-) -> _PosixReaderT:
-    """Transfer the read epoch only after the bound owner proves it is current."""
-    with open_read_only_fenced_product(**roots) as epoch:
-        assert_private_read_workspace(workspace, workspace_identity, label=label)
-        state_root = epoch.control_root / "product-state"
-        state_identity = private_product_state_identity(
-            state_root, unsafe_message=f"{label} read Product state is unsafe"
-        )
-        binding = bind_read_only_product_desired_state(state_root)
-        epoch.assert_current()
-        assert_private_read_workspace(workspace, workspace_identity, label=label)
-        owner = bind_owner(
-            workspace=workspace,
-            workspace_identity=workspace_identity,
-            epoch_runtime=epoch,
-            state_root=state_root,
-            state_identity=state_identity,
-            gc_gate=binding.gc_reservations,
-            desired_state=binding.desired,
-        )
-        owner.assert_current()
-        return owner

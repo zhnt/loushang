@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 
@@ -14,14 +13,12 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.harness.package_product._private_data_custody import (
     PosixPrivateDataReadCustody,
-    assert_private_read_workspace,
-    open_posix_private_data_reader,
 )
 from loushang.harness.plugin_management.ledger import (
-    PluginDesiredStateLedger,
+    PluginDesiredStateLedger as PluginDesiredStateLedger,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
-    PluginPackageGcReservationJournal,
+    PluginPackageGcReservationJournal as PluginPackageGcReservationJournal,
 )
 from loushang.harness.plugin_management.private_data_backup import (
     preview_posix_backup_expiry,
@@ -30,13 +27,13 @@ from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionPlanV1,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
+    PackageProductPosixFencedRuntimeOwner as PackageProductPosixFencedRuntimeOwner,
 )
 
-from .epoch_layout import (
-    resolve_coding_package_epoch_layout,
-)
 from .installation_private_data import _ROOTS
 from .installation_private_data import (
     coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
@@ -64,20 +61,13 @@ from .private_data_restore_confirmation import (
 from .private_data_restore_records import CodingArchPrivateDataRestorePlanV1
 
 
-@dataclass(frozen=True, slots=True)
-class CodingArchPrivateDataReadOwner(PosixPrivateDataReadCustody):
+@compatibility_record
+class CodingArchPrivateDataReadOwner(PosixPrivateDataReadCustody[CodingPluginLifecycleStateLayout]):
     """Bind Coding's archive and Installation policies to the read lease."""
 
     _private_data_label = "Coding Arch"
 
     layout: CodingPluginLifecycleStateLayout
-    workspace: Path
-    workspace_identity: tuple[int, int]
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner
-    state_root: Path
-    state_identity: tuple[int, int]
-    gc_gate: PluginPackageGcReservationJournal
-    desired_state: PluginDesiredStateLedger
 
     @classmethod
     def open(
@@ -87,16 +77,8 @@ class CodingArchPrivateDataReadOwner(PosixPrivateDataReadCustody):
         workspace: Path,
         workspace_identity: tuple[int, int],
     ) -> CodingArchPrivateDataReadOwner:
-        assert_private_read_workspace(workspace, workspace_identity, label="Coding Arch")
-        if layout != resolve_coding_plugin_lifecycle_state_layout(workspace):
-            raise ValueError("Coding Arch read Product scope changed")
-        epoch_layout = resolve_coding_package_epoch_layout(layout)
-        return open_posix_private_data_reader(
-            workspace,
-            workspace_identity,
-            roots=epoch_layout.fenced_runtime_open_kwargs(),
-            bind_owner=partial(cls, layout=layout),
-            label="Coding Arch",
+        return _ROOTS.open_posix_reader(
+            layout, workspace, workspace_identity, bind_owner=partial(cls, layout=layout)
         )
 
     def verify_backup(

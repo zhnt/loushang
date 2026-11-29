@@ -3408,6 +3408,14 @@ Harness Package Product 接管 Windows 恢复和删除日志共同使用的 Prod
 
 Linux 上可移植的 Windows 私有数据 CLI、历史与效果兼容回归通过 111 项。4 条父提交对照轨迹覆盖活跃运行拒绝、成功、构造失败和操作失败，并核对两个名义日志的字段、slots 和构造参数。日志的继承事务方法使用 Harness 的泛型注解。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
 
+### POSIX 私有数据读取统一工作区准入和读取租约
+
+Harness Package Product 的 Installation Roots 从固定工作区开始校验，解析原 Product 布局，然后开启只读 epoch、绑定只读 Desired State 并复核状态目录后交还读取租约。读取租约字段共用已有 Harness 定义，Coding 保留名义类、布局类型以及备份、恢复和到期预览结果。
+
+相对 `bd864f49c`，Coding 和 Package 各减 18 行，分别为 60,449 和 16,357 行。Harness 增 5 行至 416,432 行，Hosting 为 14,577 行，其他生产 Python 为 165,194 行，系统净减 13 行至 656,652 行。测试源码无变化。
+
+Linux 上工作区替换、缺少读取锁和历史恢复兼容的定向回归通过 6 项。5 条路径对照准入顺序，父提交对照确认构造、类型注解、slots、repr 和 pickle 兼容。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
