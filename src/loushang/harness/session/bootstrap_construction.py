@@ -1657,10 +1657,6 @@ class SessionStartupCustody(
             [ResourceCatalogInputReceipt, int], ProductCompositionCompilation | None
         ],
         reconcile_compatibility: Callable[[], None],
-        build_adapter: Callable[
-            [ResourceCatalogInputReceipt, ProductCompositionCompilation | None, int],
-            InitialResourceCatalogProductAdapter,
-        ],
     ) -> ResourceBundle:
         """Settle the selected legacy Plugin plan before staging its Catalog."""
         try:
@@ -1672,7 +1668,7 @@ class SessionStartupCustody(
             if composition is not None:
                 evaluated_at = composition.authority_context.evaluated_at
             return self.prepare_initial_catalog(
-                build_adapter(receipt, composition, evaluated_at), cwd=cwd
+                self.build_adapter(receipt, composition, evaluated_at, clock=clock), cwd=cwd
             )
         except admission_error as error:
             record_failure(error)
@@ -1825,6 +1821,7 @@ class SessionStartupCustody(
     def hold_catalog_workspace(
         self,
         *,
+        bundle: ResourceBundle,
         bind_workspace: Callable[[], tuple[_RuntimeT, CapabilityBundleProviderBinding]],
         builtin: _PreparedWorkspacePlugin[
             _CombinedWorkspaceAssembly[_CapabilityAssemblyT, _ProductBaseAssemblyT]
@@ -1835,10 +1832,17 @@ class SessionStartupCustody(
         host_boot_id: str,
         tool_modes: Mapping[str, CapabilityMountMode],
     ) -> Iterator[tuple[
-        InitialResourceCatalogProductAdapter, _RuntimeT, CapabilityBundleProviderBinding,
+        Callable[
+            [
+                Callable[[InitialSessionResourceCatalogBootstrap], _StartupSessionT],
+                Callable[[_StartupSessionT], None],
+            ],
+            AgentProductSessionCompletion[_StartupSessionT],
+        ],
+        _RuntimeT, CapabilityBundleProviderBinding,
         _CapabilityAssemblyT | None, _LegacyBaseAssemblyT | None, _ProductBaseAssemblyT | None,
     ]]:
-        """Hold the unpublished workspace Plugin graph through Session construction."""
+        """Bind Catalog construction to its unpublished workspace Plugin graph."""
         cleanup: CleanupStep | None = None
         try:
             adapter = self.catalog_adapter
@@ -1894,33 +1898,29 @@ class SessionStartupCustody(
                 if product_base is not None
                 else None
             )
+
+            def construct_session(
+                construct: Callable[[InitialSessionResourceCatalogBootstrap], _StartupSessionT],
+                finish: Callable[[_StartupSessionT], None],
+            ) -> AgentProductSessionCompletion[_StartupSessionT]:
+                # Catalog input rollback precedes aborting the unpublished Plugins.
+                session = adapter.construct_session(
+                    product_id=self.product_id,
+                    session_id=self.session_id,
+                    base_resource_bundle=bundle,
+                    construct=construct,
+                )
+                self._constructed_session = session
+                return AgentProductSessionCompletion(session, partial(finish, session))
+
             yield (
-                adapter, runtime, workspace_binding, capability_plugin_assembly,
+                construct_session, runtime, workspace_binding, capability_plugin_assembly,
                 base_plugin_session_assembly, product_base_session_assembly,
             )
         except BaseException as error:
             if cleanup is not None:
                 run_cleanup_steps(error, (cleanup,))
             raise
-
-    def construct_catalog_session(
-        self,
-        adapter: InitialResourceCatalogProductAdapter,
-        *,
-        bundle: ResourceBundle,
-        construct: Callable[[InitialSessionResourceCatalogBootstrap], _StartupSessionT],
-        finish: Callable[[_StartupSessionT], None],
-    ) -> AgentProductSessionCompletion[_StartupSessionT]:
-        """Keep Catalog publication and the pending Session handoff together."""
-        # The Catalog rolls back its inputs before the outer Plugin handoff.
-        session = adapter.construct_session(
-            product_id=self.product_id,
-            session_id=self.session_id,
-            base_resource_bundle=bundle,
-            construct=construct,
-        )
-        self._constructed_session = session
-        return AgentProductSessionCompletion(session, partial(finish, session))
 
     async def emit_workspace_audit(self, event: Mapping[str, object]) -> None:
         session = self._constructed_session

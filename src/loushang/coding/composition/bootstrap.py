@@ -1012,7 +1012,6 @@ def _create_agent_session(
             ),
         ),
         reconcile_compatibility=reconcile_compatibility,
-        build_adapter=partial(initial_catalog.build_adapter, clock=legacy_catalog_clock),
     )
 
     def prepare_package_product_catalog_projection(
@@ -1109,7 +1108,7 @@ def _create_agent_session(
         )
 
         with initial_catalog.hold_catalog_workspace(
-            bind_workspace=bind_workspace,
+            bundle=bundle, bind_workspace=bind_workspace,
             builtin=initial_catalog.builtin_preparation,
             capability=initial_catalog.preparation,
             legacy_base=initial_catalog.legacy_preparation,
@@ -1117,7 +1116,7 @@ def _create_agent_session(
             host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
             tool_modes={CODING_LSP_CAPABILITY: lsp_mode, CODING_ARCH_CAPABILITY: arch_mode},
         ) as (
-            resource_catalog_adapter,
+            construct_catalog_session,
             sandbox_runtime,
             workspace_binding,
             capability_plugin_assembly,
@@ -1303,12 +1302,7 @@ def _create_agent_session(
                 if worker_turn_tool is not None:
                     worker_turn_tool.bind_session(session)
 
-            return initial_catalog.construct_catalog_session(
-                resource_catalog_adapter,
-                bundle=bundle,
-                construct=construct_child_session,
-                finish=finish_child_session,
-            )
+            return construct_catalog_session(construct_child_session, finish_child_session)
 
     construction_binding = replace(
         _CODING_AGENT_PRODUCT_CONSTRUCTION,

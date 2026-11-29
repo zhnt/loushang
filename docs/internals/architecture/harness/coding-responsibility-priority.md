@@ -3416,6 +3416,14 @@ Harness Package Product 的 Installation Roots 从固定工作区开始校验，
 
 Linux 上工作区替换、缺少读取锁和历史恢复兼容的定向回归通过 6 项。5 条路径对照准入顺序，父提交对照确认构造、类型注解、slots、repr 和 pickle 兼容。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
 
+### 初始 Catalog 和 Workspace 插件图的构造交接
+
+已有 Harness Session 启动 owner 在持有未发布的 Workspace 插件图时，将所选 Catalog 与资源包绑定到同一次 Session 构造。Catalog 输入回滚仍先于插件图清理。旧版 Catalog 准备直接调用同一 owner 的适配器构造。Coding 继续提供 Session 工厂、产品工具选择、Worker 准入、延迟 LSP 接线及工作区策略。
+
+相对 `b473a7ec5`，Coding 净减 6 行至 60,443 行，Package 为 16,357 行。Harness 为 416,432 行，Hosting 为 14,577 行，其他生产 Python 为 165,194 行，系统净减 6 行至 656,646 行。测试源码无变化。
+
+最终源码在 Linux 通过 12 项定向测试，覆盖初始发布、失败回滚、Catalog 刷新和 Resume。一项配置插件测试因共享虚拟环境的 editable 安装指向其他工作树失败。同一用例和抽查的四项 LSP 用例在父提交对照中也触发相同的来源校验错误。Ruff、定向 mypy 和文档检查通过。原生 Windows 与 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
