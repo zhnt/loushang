@@ -597,7 +597,6 @@ async def run_cli(
             dispose_runtime_or_session, runtime_method="dispose_session_runtime"
         ),
         services=services,
-        session_resolution_error=_coding_session_resolution_error,
         pre_session_bootstrap=lambda context: _run_coding_pre_session_bootstrap(
             context,
             continuity_runner=continuity_runner,
@@ -628,20 +627,6 @@ async def run_cli(
     )
 
 
-def _coding_session_resolution_error(context) -> str | None:
-    args = context.state.args
-    if args.resume is True and not resolve_effective_tui(
-        context.bootstrap.launch_plan,
-        stdin_is_tty=stream_is_tty(context.bootstrap.stdin),
-        stdout_is_tty=stream_is_tty(context.bootstrap.stdout),
-    ):
-        return (
-            "--resume without a session reference requires an interactive TUI; "
-            "use --continue for the latest session or --resume <session>"
-        )
-    return None
-
-
 async def _run_coding_pre_session_bootstrap(
     context,
     *,
@@ -650,9 +635,15 @@ async def _run_coding_pre_session_bootstrap(
     args = context.state.args
     if args.resume is not True:
         return None
-    message = _coding_session_resolution_error(context)
-    if message is not None:
-        raise RuntimeError(message)
+    if not resolve_effective_tui(
+        context.bootstrap.launch_plan,
+        stdin_is_tty=stream_is_tty(context.bootstrap.stdin),
+        stdout_is_tty=stream_is_tty(context.bootstrap.stdout),
+    ):
+        raise RuntimeError(
+            "--resume without a session reference requires an interactive TUI; "
+            "use --continue for the latest session or --resume <session>"
+        )
 
     settings_manager = context.state.settings_manager
     session = await resolve_agent_cli_continuity_session(
