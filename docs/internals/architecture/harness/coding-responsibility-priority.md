@@ -4248,6 +4248,14 @@ AppHost 的既有 Goal 附接对象同时持有命令提交和重放、已附接
 
 Linux 非 live 回归 70 项和 AppHost 架构检查 6 项通过，覆盖命令断线与重放、审阅期间身份变化、附接清理失败后重试以及 Embedded 首次输入。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows 和 macOS 未执行。
 
+### 备份到期的 Restore 确认与重放证据
+
+Harness Plugin Management 统一定位最新 Restore 确认记录，调用方为 POSIX 确认读取、Windows 确认读取和 Windows 到期重放。两平台的到期历史共用确认身份、备份、Restore 完成摘要及目标的比对。Windows 到期事务接管借用 Restore 时的 Product 对象身份、布局和计划类型检查，确认与重放共用借用绑定。Windows 继续要求原生目录身份、暂存债务和已恢复字节证明。Coding 保留原记录类型、产品准入和兼容恢复入口。职责复核采用本地架构方法 `0f9bd3f`。
+
+相对 `dc4518073`，Coding 与 Package 各减少 6 行，分别为 58,560 和 16,254。Harness 增加 23 行至 417,519，Hosting 为 14,609 行，其他生产 Python 为 166,353 行。系统增 17 行至 657,041。增量包含 Windows 事务使用的显式布局和 Product 绑定，以及原兼容入口需要的错误和类型参数。测试源码持平。
+
+最终源码的 Linux 非 live 到期、恢复与冻结兼容回归通过 58 项。交叉批次的 Windows 合同、POSIX 备份与 CLI 端到端回归通过 37 项。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows 和 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

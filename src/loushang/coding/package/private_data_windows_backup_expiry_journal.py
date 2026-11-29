@@ -22,6 +22,7 @@ from loushang.harness.plugin_management._private_data_expiry import (
 from loushang.harness.plugin_management._private_data_expiry_windows import (
     WindowsPrivateExpiryEvidence,
     WindowsPrivateExpiryTransaction,
+    require_windows_expiry_restore_binding,
 )
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
@@ -45,9 +46,6 @@ from .private_data_windows_archive_snapshot import (
     CodingWindowsArchBackupArchiveSnapshotV1,
 )
 from .private_data_windows_backup import _archive_io
-from .private_data_windows_backup_expiry_recovery import (
-    require_windows_arch_backup_expiry_recovery_authority,
-)
 from .private_data_windows_preview import (
     _bind_arch_private_data_product,
     _native_io,
@@ -135,13 +133,6 @@ class CodingWindowsArchBackupExpiryTransaction(
     _tree_io: ClassVar[PrivateWindowsTreeIO] = _native_io
     _tombstone_name = staticmethod(_tombstone_name)
 
-    def _require_recovery_authority(
-        self, plan: CodingArchPrivateDataBackupExpiryPlanV1
-    ) -> None:
-        require_windows_arch_backup_expiry_recovery_authority(
-            self.layout, self.product, self.restore, plan
-        )
-
     _confirmation_type = CodingArchPrivateDataBackupExpiryConfirmationV1
     _event_factory = CodingWindowsArchBackupExpiryEventV1
     _event_prefix: ClassVar[str] = _EVENT_PREFIX
@@ -155,8 +146,9 @@ class CodingWindowsArchBackupExpiryTransaction(
 
     def _require_preview_binding(self) -> None:
         _bind_arch_private_data_product(self.layout, self.product)
-        if self.restore.layout != self.layout or self.restore.product is not self.product:
-            raise ValueError(f"{self._label} backup expiry restore owner changed")
+        require_windows_expiry_restore_binding(
+            self.restore, layout=self.layout, product=self.product, label=self._label,
+        )
 
 __all__ = [
     "CodingWindowsArchBackupExpiryEventV1",

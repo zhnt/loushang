@@ -407,6 +407,18 @@ class PrivateDataBackupExpiryEventWire(PrivateDataRecordWire):
         )
 
 
+def matches_expiry_restore_confirmation(
+    plan: ExpiryPlan, confirmation: PrivateDataRestoreConfirmation,
+) -> bool:
+    return (
+        confirmation.installation_key == plan.installation_key
+        and confirmation.backup_id == plan.backup_id
+        and confirmation.confirmation_id == plan.confirmation_id
+        and confirmation.restore_completion_digest == plan.restore_completion_digest
+        and confirmation.restored_target_id == plan.restored_target_id
+    )
+
+
 def require_expiry_restore_history(
     plan: ExpiryPlan,
     *,
@@ -415,12 +427,7 @@ def require_expiry_restore_history(
     label: str,
 ) -> None:
     if not any(
-        item.installation_key == plan.installation_key
-        and item.backup_id == plan.backup_id
-        and item.confirmation_id == plan.confirmation_id
-        and item.restore_completion_digest == plan.restore_completion_digest
-        and item.restored_target_id == plan.restored_target_id
-        for item in confirmations()
+        matches_expiry_restore_confirmation(plan, item) for item in confirmations()
     ):
         raise ValueError(f"{label} backup expiry confirmation changed")
     if not any(

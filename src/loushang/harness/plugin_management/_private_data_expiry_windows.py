@@ -80,6 +80,30 @@ _ArchiveT = TypeVar("_ArchiveT", bound=WindowsPrivateArchiveSnapshotRecord[Any])
 _EventT = TypeVar("_EventT", bound=_ExpiryEvent)
 
 
+def require_windows_expiry_restore_binding(
+    restore: WindowsPrivateRestoreTransaction[Any, Any, Any, Any, Any],
+    *, layout: object, product: object, label: str,
+) -> None:
+    if restore.layout != layout or restore.product is not product:
+        raise ValueError(f"{label} backup expiry restore owner changed")
+
+
+def require_windows_expiry_recovery_authority(
+    layout: object,
+    product: object,
+    restore: WindowsPrivateRestoreTransaction[Any, Any, Any, Any, Any],
+    plan: ExpiryPlan,
+    *,
+    plan_type: type[ExpiryPlan],
+    label: str,
+) -> None:
+    """Bind recovery to the restore transaction that can prove archive-free replay."""
+    if not isinstance(plan, plan_type):
+        raise ValueError(f"{label} backup expiry plan is invalid")
+    require_windows_expiry_restore_binding(restore, layout=layout, product=product, label=label)
+    restore.require_expiry_recovery(plan)
+
+
 class WindowsPrivateExpiryEvidence(Generic[_PlanT, _ArchiveT, _SourceT, R]):
     """Join the existing read proofs required for one Windows archive expiry."""
 
@@ -175,6 +199,8 @@ class WindowsPrivateExpiryTransaction(
     _event_kind = "backup expiry"
     _completed_phrase: ClassVar[str] = "already completed"
     _confirmation_type: type[_ConfirmationT]
+    layout: object
+    product: object
 
     def confirm(
         self, plan: _PlanT, *, actor_id: str, policy_revision: str
@@ -247,7 +273,10 @@ class WindowsPrivateExpiryTransaction(
         return archive
 
     def _require_recovery_authority(self, plan: _PlanT) -> None:
-        raise NotImplementedError
+        require_windows_expiry_recovery_authority(
+            self.layout, self.product, self.restore, plan,
+            plan_type=self._plan_type, label=self._label,
+        )
 
     def execute_expiry(self, plan: _PlanT, confirmation: _ConfirmationT) -> object:
         events, staged = self._scan()

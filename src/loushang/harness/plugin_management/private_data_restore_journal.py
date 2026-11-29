@@ -386,6 +386,14 @@ class PrivateDataRestoreJournal(_PrivateDataJournalStorage[_EventT]):
         )
         return events
 
+def find_latest_restore_confirmation(
+    records: tuple[_ConfirmationT, ...], confirmation_id: str,
+) -> _ConfirmationT | None:
+    return next(
+        (item for item in reversed(records) if item.confirmation_id == confirmation_id), None
+    )
+
+
 class PrivateDataRestoreConfirmationJournal(_PrivateDataJournalStorage[_ConfirmationT]):
     """Record one exact verified tree result per completed restore."""
 
@@ -429,14 +437,7 @@ class PrivateDataRestoreConfirmationJournal(_PrivateDataJournalStorage[_Confirma
         *,
         message: str,
     ) -> _ConfirmationT:
-        matched = next(
-            (
-                item
-                for item in reversed(self.records())
-                if item.confirmation_id == confirmation_id
-            ),
-            None,
-        )
+        matched = find_latest_restore_confirmation(self.records(), confirmation_id)
         if (
             matched is None
             or matched.installation_key != key

@@ -50,7 +50,7 @@ from ._private_data_deletion_windows import (
     require_finished_windows_deletion,
     require_windows_private_data_removal,
 )
-from ._private_data_expiry import ExpiryPlan
+from ._private_data_expiry import ExpiryPlan, matches_expiry_restore_confirmation
 from ._private_data_journal import (
     _WindowsPrivateEventHistory,
     _WindowsPrivateEventReader,
@@ -70,6 +70,7 @@ from .private_data_deletion import (
 from .private_data_restore_journal import (
     PrivateDataRestoreConfirmation,
     PrivateDataRestoreEvent,
+    find_latest_restore_confirmation,
     validate_restore_history,
 )
 from .records import PluginInstallationKeyV1
@@ -407,14 +408,7 @@ class WindowsPrivateRestoreHistory(
         records, staged = self._scan_confirmations()
         if staged is not None:
             raise ValueError(f"{self._label} restore confirmation needs recovery")
-        match = next(
-            (
-                item
-                for item in reversed(records)
-                if item.confirmation_id == confirmation_id
-            ),
-            None,
-        )
+        match = find_latest_restore_confirmation(records, confirmation_id)
         expected = self._confirmation_type.create(
             revision=match.revision if match is not None else 1,
             installation_key=plan.installation_key,
@@ -556,6 +550,8 @@ class WindowsPrivateRestoreTransaction(
     _restore_stage_suffix: ClassVar[str]
     _writer_max_bytes: ClassVar[int]
     _root_lineage: ClassVar[_WindowsInstallationRootLineage]
+    layout: object
+    product: object
 
     def _capture_desired(
         self,
@@ -956,22 +952,12 @@ class WindowsPrivateRestoreTransaction(
         if deletion is None:
             raise ValueError(f"{label} backup expiry deletion changed")
         confirmations, staged = self._scan_confirmations()
-        confirmation = next(
-            (
-                item
-                for item in reversed(confirmations)
-                if item.confirmation_id == expiry.confirmation_id
-            ),
-            None,
-        )
+        confirmation = find_latest_restore_confirmation(confirmations, expiry.confirmation_id)
         if (
             staged is not None
             or confirmation is None
-            or confirmation.installation_key != key
-            or confirmation.backup_id != expiry.backup_id
             or confirmation.deletion_receipt_id != deletion.receipt_id
-            or confirmation.restore_completion_digest != expiry.restore_completion_digest
-            or confirmation.restored_target_id != expiry.restored_target_id
+            or not matches_expiry_restore_confirmation(expiry, confirmation)
         ):
             raise ValueError(f"{label} backup expiry confirmation changed")
         plan = self._plan_type(
