@@ -4,6 +4,7 @@ import re
 import stat
 import unicodedata
 from collections.abc import Callable, Iterable
+from functools import partial
 from pathlib import Path
 from types import TracebackType
 from typing import Protocol, TypeVar
@@ -270,15 +271,17 @@ def bind_workspace_directory_guard(
     if workspace.resolve(strict=True) != workspace:
         raise ValueError(changed)
 
+    def read_entry_identity(path: Path) -> tuple[int, int]:
+        entry = path.lstat()
+        return entry.st_dev, entry.st_ino
+
     def require_current() -> None:
         with WorkspaceOperationGuard(workspace_guard):
             try:
-                current = workspace.lstat()
-                if (
-                    (current.st_dev, current.st_ino) != identity
-                    or workspace.resolve(strict=True) != workspace
-                ):
-                    raise ValueError(changed)
+                assert_workspace_directory_identity(
+                    workspace, identity, changed=partial(ValueError, changed),
+                    read_identity=read_entry_identity,
+                )
             except OSError as error:
                 raise ValueError(changed) from error
 

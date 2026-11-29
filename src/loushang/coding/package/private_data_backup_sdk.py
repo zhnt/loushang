@@ -193,8 +193,7 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
     def status(self) -> PluginBackupRetentionRecordV1:
         """Read the backup owner's typed status without changing retention."""
 
-        self._assert_workspace_identity()
-        _require_backup_product_route(self.layout)
+        self._require_current_backup_route()
         owner = _ProductCliOwner(self.layout, self._assert_workspace_identity)
         with owner.read_backup_retention() as snapshot:
             return snapshot.require_only_installation(
@@ -208,8 +207,7 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
 
     @contextmanager
     def _reader(self) -> Iterator[CodingArchPrivateDataReadOwner]:
-        self._assert_workspace_identity()
-        _require_backup_product_route(self.layout)
+        self._require_current_backup_route()
         reader = CodingArchPrivateDataReadOwner.open(
             layout=self.layout,
             workspace=self.workspace,
@@ -223,8 +221,7 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
 
     @contextmanager
     def _product(self) -> Iterator[PosixLocalWheelProductSessionOwner]:
-        self._assert_workspace_identity()
-        _require_backup_product_route(self.layout)
+        self._require_current_backup_route()
         with hold_posix_private_data_product(
             _open_installed_product(self.layout, workspace=self.workspace),
             error="Coding Arch backup Product owner is unsupported",
@@ -233,14 +230,14 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
         ) as product:
             yield product
 
-
-def _require_backup_product_route(layout: CodingPluginLifecycleStateLayout) -> None:
-    if (
-        os.name != "posix"
-        or not sys.platform.startswith("linux")
-        or not coding_fenced_product_exists(layout)
-    ):
-        raise ValueError("Coding Arch backup Product route is unavailable")
+    def _require_current_backup_route(self) -> None:
+        self._assert_workspace_identity()
+        if (
+            os.name != "posix"
+            or not sys.platform.startswith("linux")
+            or not coding_fenced_product_exists(self.layout)
+        ):
+            raise ValueError("Coding Arch backup Product route is unavailable")
 
 
 def open_coding_arch_private_data_backup_client(
