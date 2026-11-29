@@ -8,7 +8,6 @@ from typing import Literal
 
 from loushang.coding.composition.plan import (
     CODING_CAPABILITY_PROFILE_METADATA_KEY,
-    CODING_PRODUCT_ID,
     CODING_TRANSCRIPT_RUNTIME,
 )
 from loushang.coding.composition.provenance import (
@@ -29,7 +28,6 @@ from loushang.harness.conversation import ConversationHeader
 from loushang.harness.conversation import (
     ConversationRepository as ConversationRepository,
 )
-from loushang.harness.runtime import RuntimeProfileSnapshot
 from loushang.harness.session._resume_continuation import read_resume_history_preview
 from loushang.harness.transcript.jsonl_file import (
     load_agent_transcript_header,
@@ -89,17 +87,9 @@ def inspect_coding_resume_header(
     """Classify historical evidence without resolving the installed composition."""
 
     runtime = CODING_TRANSCRIPT_RUNTIME.read_snapshot(header.metadata)
-    raw_capability = header.metadata.get(CODING_CAPABILITY_PROFILE_METADATA_KEY)
-    capability = (
-        None
-        if raw_capability is None
-        else RuntimeProfileSnapshot.from_json(raw_capability)
+    capability = CODING_TRANSCRIPT_RUNTIME.read_capability_snapshot(
+        header.metadata, metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY, action="view"
     )
-    if capability is not None and capability.product_id != CODING_PRODUCT_ID:
-        raise ValueError(
-            "Coding cannot view a session with a capability profile for Product "
-            f"{capability.product_id!r}"
-        )
     return CodingResumeHeaderPreview(
         header=header,
         product_identity=(

@@ -60,7 +60,6 @@ from loushang.harness.runtime import (
     SIDE_QUESTION_PROVIDER_SLOT,
     ResolvedRuntimeProfile,
     RuntimeProfileBinding,
-    RuntimeProfileSnapshot,
 )
 from loushang.harness.transcript import (
     AgentTranscriptLifecycle,
@@ -135,17 +134,9 @@ def _validate_coding_restored_header(
         runtime_profile,
         require_current=False,
     )
-    raw_capability_snapshot = header.metadata.get(
-        CODING_CAPABILITY_PROFILE_METADATA_KEY
+    CODING_TRANSCRIPT_RUNTIME.read_capability_snapshot(
+        header.metadata, metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY, action="resume"
     )
-    if raw_capability_snapshot is None:
-        return
-    capability_snapshot = RuntimeProfileSnapshot.from_json(raw_capability_snapshot)
-    if capability_snapshot.product_id != CODING_PRODUCT_ID:
-        raise ValueError(
-            "Coding cannot resume a session with a capability profile for Product "
-            f"{capability_snapshot.product_id!r}"
-        )
 
 
 def _resolve_coding_binding_input(persist: bool) -> ResolvedRuntimeProfile:

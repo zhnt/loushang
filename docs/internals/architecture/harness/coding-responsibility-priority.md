@@ -3190,6 +3190,14 @@ Linux 上，最终源码的四条 CLI 入口和 Harness Profile 测试通过 32 
 
 Linux 上 81 项现有回归通过，覆盖 AppHost 路由、Profile 挂接和分离、前台 Session、Worker 回执、回滚和失败释放。Ruff、定向 mypy 和文档检查通过。原生 Windows 和 macOS 未执行。
 
+### Resume 历史与 Writer 的 Profile 解码
+
+只读历史预览和 Session 恢复共用现有 Harness Transcript Profile 读取逻辑。该 owner 按原顺序解码 Runtime 和 Capability 快照，拒绝其他 Product 的身份，并保留只读预览与恢复各自的错误信息。Coding 继续提供历史元数据键和组合来源说明。
+
+相对 `3aad7446b`，Coding 减少 19 行至 60,873 行，Package 为 16,523 行。Harness 增加 18 行至 416,175 行，Hosting 为 14,577 行，其他生产 Python 为 165,160 行，系统净减 1 行至 656,785 行。相对远端 main `d5192a624`，Coding、Package 和系统分别少 17,037、6,556 和 807 行。测试源码持平。
+
+Linux 上 160 项现有回归通过，覆盖只读历史、Session 恢复、Writer 能力及接管。50 组父提交对照核对两类元数据的缺失、空值、有效值、格式错误和外部 Product 身份，比较了返回值、错误类型及信息。Ruff、定向 mypy 和文档检查通过。原生 Windows 和 macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。
