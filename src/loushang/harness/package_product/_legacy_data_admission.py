@@ -34,10 +34,7 @@ from ._legacy_inventory import (
     read_legacy_lock_and_desired,
 )
 from ._legacy_local_migration import _LegacyResourceKind, _LegacySourceProjection
-from ._legacy_management_evidence import (
-    read_settled_management_history,
-    require_captured_package_lock_marker,
-)
+from ._legacy_management_evidence import require_captured_package_lock_marker
 from ._legacy_runtime import (
     LegacyPluginLifecycleLayout,
     _FencedRuntime,
@@ -126,22 +123,9 @@ class LegacyDataSnapshotAdmission(Generic[_LayoutT]):
         bindings = inventory_reader.decode_binding_heads(lock_raw)
         desired, _, transitions = inventory_reader.decode_desired(desired_raw)
         if has_operations:
-            read_settled_management_history(
-                read,
-                layout=inventory_reader.layout,
-                instance_members=instance_members,
-                desired_snapshot=desired,
-                desired_transitions=transitions,
-                error_type=ValueError,
-                missing_messages=(
-                    "Legacy management operation journal is missing",
-                    "Legacy retirement journals are missing",
-                    "Legacy Instance evidence is missing",
-                ),
-                operation_error=inventory_reader.operation_error,
-                operation_label=f"{inventory_reader.label} old",
-                instance_error=inventory_reader.instance_error,
-                lock_changed_message="Legacy management lock changed",
+            inventory_reader.check_management_history(
+                read, desired, transitions, instance_members=instance_members,
+                before_data_cutover=True,
             )
         inventory = inventory_reader.classify(bindings, desired)
         self._require_configured_sources(

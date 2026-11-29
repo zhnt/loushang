@@ -868,7 +868,7 @@ class LegacyInventoryReader:
             label=f"{self.label} old local removal",
         )
 
-    def _check_management_history(
+    def check_management_history(
         self,
         read: Callable[..., bytes | None],
         desired: PluginDesiredStateSnapshotV1,
@@ -876,29 +876,33 @@ class LegacyInventoryReader:
         *,
         instance_members: tuple[str, ...],
         builtin_admission_error: type[ValueError] | None = None,
+        before_data_cutover: bool = False,
     ) -> None:
+        """Verify the same journals on reopened inventory and both admission routes."""
         label = f"{self.label} old"
+        diagnostic_label = "Legacy" if before_data_cutover else label
         operations_missing = (
-            f"{label} management operation journal is missing"
+            f"{diagnostic_label} management operation journal is missing"
             if builtin_admission_error is None
-            else f"{label} management operations are missing"
+            else f"{diagnostic_label} management operations are missing"
         )
+        instance_evidence = "Instance evidence" if before_data_cutover else "Instance runtime evidence"
         read_settled_management_history(
             read,
             layout=self.layout,
             instance_members=instance_members,
             desired_snapshot=desired,
             desired_transitions=transitions,
-            error_type=builtin_admission_error or self.inventory_error,
+            error_type=ValueError if before_data_cutover else builtin_admission_error or self.inventory_error,
             missing_messages=(
                 operations_missing,
-                f"{label} retirement journals are missing",
-                f"{label} Instance runtime evidence is missing",
+                f"{diagnostic_label} retirement journals are missing",
+                f"{diagnostic_label} {instance_evidence} is missing",
             ),
             operation_error=self.operation_error,
             operation_label=label,
             instance_error=builtin_admission_error or self.instance_error,
-            lock_changed_message=f"{label} management lock changed",
+            lock_changed_message=f"{diagnostic_label} management lock changed",
         )
 
     def read_builtin_admission(
@@ -929,7 +933,7 @@ class LegacyInventoryReader:
             raise review_error(f"{self.label} old Desired State is missing")
         desired, digest, transitions = self.decode_desired(raw)
         if has_operations:
-            self._check_management_history(
+            self.check_management_history(
                 read, desired, transitions, instance_members=(),
                 builtin_admission_error=review_error,
             )
@@ -984,7 +988,7 @@ class LegacyInventoryReader:
                 error_type=self.inventory_error, message=f"{self.label} old Package lock changed",
             )
             if has_operations:
-                self._check_management_history(
+                self.check_management_history(
                     reader.read_member, desired_snapshot, transitions,
                     instance_members=instance_members,
                 )
