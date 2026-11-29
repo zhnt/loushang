@@ -496,7 +496,6 @@ def review_legacy_removed_snapshot(
     review_type: type[_RemovalReviewT],
     operation_error: type[ValueError],
     inventory_reader: Callable[[], LegacyInventoryReader],
-    read_scope_id: Callable[[], str],
     verify_sources: Callable[[object, tuple[str, ...]], object],
 ) -> _RemovalReviewT:
     """Read the original removal proof and check all active Source bindings."""
@@ -529,7 +528,7 @@ def review_legacy_removed_snapshot(
     )
     review.epoch.assert_current()
     return review_type._from_verified_removals(
-        identity, facts, scope_id=read_scope_id(),
+        identity, facts, scope_id=review.read_scope_id(),
         source_projection_digest=source.projection_digest,
         disables=source.classification.disabled_plugins,
         review_version=review_version,

@@ -6,8 +6,7 @@ import hashlib
 import json as json
 import secrets
 import sys as sys
-from collections.abc import Iterator
-from contextlib import contextmanager, nullcontext
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from functools import partial
 from importlib.metadata import version as version
@@ -563,15 +562,13 @@ def package_revision_ref(
     )
 
 
-@contextmanager
 def _capture_existing_plugin_enablement_state(
     layout: CodingPluginLifecycleStateLayout,
-) -> Iterator[_enablement_capture._EnablementCapture | None]:
-    with _enablement_capture._capture_existing_plugin_enablement_state(
+) -> AbstractContextManager[_enablement_capture._EnablementCapture | None]:
+    return _enablement_capture._capture_existing_plugin_enablement_state(
         layout,
         error_factory=_private_state_read_error,
-    ) as captured:
-        yield captured
+    )
 
 
 def _nonempty(value: str, *, name: str) -> str:

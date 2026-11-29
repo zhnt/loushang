@@ -2600,7 +2600,7 @@ class LegacySourceEvidenceReader(Generic[_LayoutT, RecordT, _LegacySourceEvidenc
     ) -> LegacySnapshotReview[_LegacySourceEvidenceT]:
         return LegacySnapshotReview(
             epoch, settings, partial(self.open_snapshot, lifecycle, epoch),
-            partial(self.read, lifecycle, epoch),
+            partial(self.read, lifecycle, epoch), lambda: lifecycle.scope_id,
         )
 
     def read(

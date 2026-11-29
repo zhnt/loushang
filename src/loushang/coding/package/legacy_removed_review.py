@@ -108,7 +108,6 @@ def review_coding_first_b_removed_local(
         review_type=CodingLegacyRemovedReviewV1,
         operation_error=CodingLegacyOperationEvidenceError,
         inventory_reader=partial(_legacy_inventory_reader, lifecycle),
-        read_scope_id=lambda: lifecycle.scope_id,
         verify_sources=_source_projection.index_configured_local_sources,
     )
 

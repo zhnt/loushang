@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -168,18 +168,16 @@ def cutover_coding_package_store_from_legacy(
     )
 
 
-@contextmanager
 def hold_coding_pre_b_snapshot_owner(
     lifecycle: CodingPluginLifecycleStateLayout,
     settings_manager: SettingsManager,
     *,
     projection_parent: Path,
-) -> Iterator[CodingPreBSnapshotPreparation]:
+) -> AbstractContextManager[CodingPreBSnapshotPreparation]:
     """Pin real settings and map every deployed Coding pre-B state member."""
-    with _SNAPSHOT_CUTOVER.hold_snapshot(
+    return _SNAPSHOT_CUTOVER.hold_snapshot(
         lifecycle, settings_manager, projection_parent=projection_parent,
-    ) as prepared:
-        yield prepared
+    )
 
 
 _FRESH_BOOTSTRAP = FreshProductBootstrap(

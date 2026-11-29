@@ -194,6 +194,7 @@ class _LegacyReviewSource(Protocol):
 
 _LegacySourceT = TypeVar("_LegacySourceT", bound=_LegacyReviewSource)
 _BuiltinReviewT = TypeVar("_BuiltinReviewT", bound="LegacyBuiltinReviewRecord")
+_DisabledReviewT = TypeVar("_DisabledReviewT", bound="LegacyDisabledReviewRecord")
 
 
 class _LegacyReviewSettings(Protocol):
@@ -211,6 +212,7 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
     settings: _LegacyReviewSettings
     open_snapshot: Callable[[], _LegacyFirstSnapshot]
     read_source: Callable[..., _LegacySourceT]
+    read_scope_id: Callable[[], str]
 
     def settings_paths(self) -> tuple[Path | None, Path | None]:
         return self.settings.global_settings_path, self.settings.project_settings_path
@@ -228,8 +230,9 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
         return self.read_source(global_settings_path=paths[0], project_settings_path=paths[1])
 
     def disabled_only(
-        self, *, label: str, review_error: type[ValueError]
-    ) -> tuple[LegacyReviewFenceIdentity, _LegacySourceT]:
+        self, *, label: str, review_error: type[ValueError],
+        review_type: type[_DisabledReviewT],
+    ) -> _DisabledReviewT:
         paths = self.require_settings_paths(
             self.settings_paths(), invalid=review_error(f"{label} legacy settings paths are unavailable")
         )
@@ -245,7 +248,12 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
             error=review_error(f"{label} first-B snapshot contains old Plugin state"),
         )
         self.epoch.assert_current()
-        return identity, source
+        create: Callable[..., _DisabledReviewT] = review_type
+        return create(
+            **identity, scope_id=self.read_scope_id(),
+            source_projection_digest=source.projection_digest,
+            disabled_plugins=source.classification.disabled_plugins,
+        )
 
     def builtin_only(
         self,
@@ -255,7 +263,6 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
         review_type: type[_BuiltinReviewT],
         operation_error: type[ValueError],
         read_inventory: Callable[[], LegacyInventoryEvidence],
-        read_scope_id: Callable[[], str],
     ) -> _BuiltinReviewT:
         review_error = review_type._error_type
         paths = self.settings_paths()
@@ -283,7 +290,7 @@ class LegacySnapshotReview(Generic[_LegacySourceT]):
         )
         self.epoch.assert_current()
         return review_type._from_verified_inventory(
-            identity, evidence, scope_id=read_scope_id(),
+            identity, evidence, scope_id=self.read_scope_id(),
             source_projection_digest=source.projection_digest,
             disables=source.classification.disabled_plugins,
         )

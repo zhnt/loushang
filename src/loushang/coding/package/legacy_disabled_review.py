@@ -53,14 +53,9 @@ def review_coding_first_b_disabled_only(
 
     if not isinstance(settings_manager, SettingsManager):
         raise TypeError("Coding legacy settings owner is required")
-    identity, source = _legacy_snapshot_review(lifecycle, epoch_runtime, settings_manager).disabled_only(
-        label="Coding", review_error=CodingLegacyDisabledOnlyReviewError
-    )
-    return CodingLegacyDisabledOnlyReviewV1(
-        **identity,
-        scope_id=lifecycle.scope_id,
-        source_projection_digest=source.projection_digest,
-        disabled_plugins=source.classification.disabled_plugins,
+    return _legacy_snapshot_review(lifecycle, epoch_runtime, settings_manager).disabled_only(
+        label="Coding", review_error=CodingLegacyDisabledOnlyReviewError,
+        review_type=CodingLegacyDisabledOnlyReviewV1,
     )
 
 

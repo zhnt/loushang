@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
 from loushang.harness.config.agent import SettingsManager
@@ -52,22 +52,20 @@ _source_projection = _LegacySourceProjection(
 )
 
 
-@contextmanager
 def hold_coding_pre_b_source_configuration(
     settings_manager: SettingsManager,
     *,
     global_settings_path: Path,
     project_settings_path: Path,
     projection_parent: Path,
-) -> Iterator[Path]:
+) -> AbstractContextManager[Path]:
     """Hold the frozen Source projection through the complete cutover scope."""
-    with _source_projection.hold(
+    return _source_projection.hold(
         settings_manager,
         global_settings_path=global_settings_path,
         project_settings_path=project_settings_path,
         projection_parent=projection_parent,
-    ) as root:
-        yield root
+    )
 
 
 def read_coding_settings_patch_without_writes(

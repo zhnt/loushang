@@ -101,7 +101,6 @@ def review_coding_first_b_builtin_only(
         review_type=CodingLegacyBuiltinOnlyReviewV1,
         operation_error=CodingLegacyOperationEvidenceError,
         read_inventory=lambda: _legacy_inventory_query(lifecycle, epoch_runtime)(),
-        read_scope_id=lambda: lifecycle.scope_id,
     )
 
 
