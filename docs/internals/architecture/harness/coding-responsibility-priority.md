@@ -3824,6 +3824,14 @@ Harness Capability Provider Binding 取得已声明的 Workspace 依赖视图，
 
 Linux 上 Provider、插件激活、Wheel 和作者声明测试通过 70 项，实际 Session 装配与 Workspace launcher 补充回归通过 13 项。8 组父提交对照核实了 Facet 取得顺序、方法拒绝顺序和成功投影。Ruff、定向 mypy、静态包依赖和文档检查通过。真实 LSP 服务器、原生 Windows 和 macOS 未执行。
 
+### 旧版插件管理的装配与启动准入
+
+Harness Plugin Management 从实际装配入口推导只读、完整 Lifecycle 与发布前私有状态复核，并将这三个条件交给 Package Product 的现有启动租约。账本恢复、兼容投影和发布仍发生在同一个租约范围内。Coding 提供历史布局、原租约取得与释放策略、版本及名义类型。
+
+相对 `046be04d6`，Coding 净减 8 行至 59,778，全部位于 Plugin Manager，该组件现为 2,098 行。Package 为 16,297 行。Harness 为 416,790 行，Hosting 为 14,609 行，其他生产 Python 为 165,544 行。系统生产 Python 净减 8 行至 656,721。测试源码行数持平。距 Coding 的 20,000 行上限还差 39,778 行。
+
+Linux 定向回归通过 66 项，覆盖已存在的只读账本、缺失锁、启动失败后释放登记、兼容投影和迁移重放。定向 mypy、Ruff、静态包依赖及文档检查通过。5 项原生 Windows 用例跳过，macOS 未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

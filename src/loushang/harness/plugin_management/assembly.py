@@ -131,7 +131,7 @@ def assemble_legacy_plugin_management(
     layout: _LegacyManagementLayout,
     *,
     startup_id: str,
-    startup: AbstractContextManager[bool],
+    startup: Callable[[bool, bool, bool], AbstractContextManager[bool]],
     runtime_version: Callable[[], str],
     read_only: bool,
     source: PluginSourceProjectionSourcePort | None,
@@ -141,7 +141,7 @@ def assemble_legacy_plugin_management(
 ) -> PluginManagementApplicationPorts | _LifecycleT:
     """Assemble and reconcile the legacy ledgers under the existing startup scope."""
 
-    with startup as owns_startup:
+    with startup(read_only, build_lifecycle is not None, finish_ports is not None) as owns_startup:
         gc_path = layout.package_gc_reservations
         desired_path = layout.desired_state
         operations_path = layout.management_operations

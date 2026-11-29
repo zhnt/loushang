@@ -1198,13 +1198,13 @@ def claim_legacy_process_startup(
 @contextmanager
 def legacy_plugin_management_startup(
     layout: _LegacyStateRoots,
+    read_only: bool,
+    lifecycle: bool,
+    recheck_private_state: bool,
     *,
     policy: _LegacyStartupPolicy,
     hold_startup: Callable[[], bool],
     release_startup: Callable[[], None],
-    read_only: bool,
-    lifecycle: bool,
-    recheck_private_state: bool = False,
 ) -> Iterator[bool]:
     """Release only the process startup lease acquired by a failed assembly."""
 

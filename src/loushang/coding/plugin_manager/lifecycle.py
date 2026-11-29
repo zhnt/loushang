@@ -504,28 +504,20 @@ def _assemble_legacy_plugin_management(
             **bindings,
         )
 
-    read_only = mode == "queries"
-    lifecycle = mode == "lifecycle"
-    startup = _legacy_runtime.legacy_plugin_management_startup(
-        layout,
-        policy=_STARTUP_POLICY,
-        hold_startup=partial(_hold_process_startup_lease, layout, startup_id=startup_id),
-        release_startup=partial(
-            _release_process_startup_lease, layout, startup_id=startup_id
-        ),
-        read_only=read_only,
-        lifecycle=lifecycle,
-        recheck_private_state=finish_ports is not None,
-    )
     return assemble_legacy_plugin_management(
         layout,
         startup_id=startup_id,
-        startup=startup,
+        startup=partial(
+            _legacy_runtime.legacy_plugin_management_startup, layout,
+            policy=_STARTUP_POLICY,
+            hold_startup=partial(_hold_process_startup_lease, layout, startup_id=startup_id),
+            release_startup=partial(_release_process_startup_lease, layout, startup_id=startup_id),
+        ),
         runtime_version=lambda: version("loushang"),
-        read_only=read_only,
+        read_only=mode == "queries",
         source=source,
         security_acceptances=security_acceptances,
-        build_lifecycle=build_lifecycle if lifecycle else None,
+        build_lifecycle=build_lifecycle if mode == "lifecycle" else None,
         finish_ports=finish_ports,
     )
 
