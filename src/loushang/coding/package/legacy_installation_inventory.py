@@ -190,9 +190,7 @@ def _project_inventory_facts(
             )
             for binding, state, version in facts.active_local
         ),
-        builtin_intent=tuple(
-            CodingLegacyBuiltinIntentV1(*item) for item in facts.builtin_intent
-        ),
+        builtin_intent=facts.builtin_intent_records(CodingLegacyBuiltinIntentV1),
         removed_plugin_ids=facts.removed_plugin_ids,
         unselected_source_identities=facts.unselected_source_identities,
         desired_journal_digest=desired_journal_digest,

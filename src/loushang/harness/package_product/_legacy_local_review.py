@@ -446,17 +446,11 @@ class LegacyLocalReviews(Generic[_LayoutT, _LocalReviewT]):
         fence = runtime.cutover_result.fence
         switch = runtime.cutover_result.switch_receipt
         inventory = inventory_reader.read(reader)
-        selected = next(
-            (
-                item
-                for item in inventory.inventory.active_local
-                if item[0].plugin_id == plugin_id
-            ),
-            None,
-        )
-        if fence is None or switch is None or selected is None:
+        facts = inventory.inventory
+        position = facts.active_local_position(plugin_id)
+        if fence is None or switch is None or position is None:
             raise error_type(f"{label} acceptance lost its first-B Installation")
-        binding, desired_state, _ = selected
+        binding, desired_state, _ = facts.active_local[position]
         prefix = legacy_source_wheel_prefix(plugin_id, binding.content_digest)
         evidence = _read_evidence(
             reader,

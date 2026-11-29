@@ -115,6 +115,17 @@ class LegacyInventoryFacts(NamedTuple, Generic[_BindingT]):
     def active_source_identities(self) -> tuple[str, ...]:
         return tuple(binding.source_identity for binding, _, _ in self.active_local)
 
+    def active_local_position(self, plugin_id: str) -> int | None:
+        return next(
+            (i for i, (binding, _, _) in enumerate(self.active_local) if binding.plugin_id == plugin_id),
+            None,
+        )
+
+    def builtin_intent_records(
+        self, bind: Callable[[str, _InstalledState], _BuiltinIntentT],
+    ) -> tuple[_BuiltinIntentT, ...]:
+        return tuple(bind(*item) for item in self.builtin_intent)
+
     def require_builtin_only(
         self, *, desired_digest: str | None, removable_ids: Set[str], error: ValueError
     ) -> None:
@@ -134,7 +145,7 @@ class LegacyInventoryFacts(NamedTuple, Generic[_BindingT]):
         removable_ids: Set[str],
     ) -> tuple[tuple[_BuiltinIntentT, ...], tuple[str, ...]]:
         return (
-            tuple(intent_type(*item) for item in self.builtin_intent),
+            self.builtin_intent_records(intent_type),
             tuple(item for item in self.removed_plugin_ids if item in removable_ids),
         )
 
@@ -1045,11 +1056,11 @@ def reacquire_legacy_inventory_source(
     label: str,
 ) -> tuple[LegacyInventoryEvidence, int, _LegacyWheelCapture]:
     """Rebuild a live Source and revalidate the caller's authenticated inventory."""
-    for position, (binding, _, _) in enumerate(inventory.inventory.active_local):
-        if binding.plugin_id == plugin_id:
-            break
-    else:
+    facts = inventory.inventory
+    position = facts.active_local_position(plugin_id)
+    if position is None:
         raise error_type(f"{label} legacy Plugin is not an installed local candidate")
+    binding = facts.active_local[position][0]
     if not binding.source_identity.startswith("local:/"):
         raise error_type(f"{label} legacy local Source changed")
     wheel = reacquire_legacy_bound_wheel(
