@@ -997,11 +997,7 @@ class PackageMaterializer:
         )
 
     def prepare_remote_source(self, source: str) -> PackageMaterializationRecord:
-        if not is_remote_package_source(source):
-            raise ValueError(
-                f"Package materialization requires a remote source: {source}"
-            )
-        record = self._source_record(source)
+        record = self._new_materialization_record(source)
         with self._legacy_write_guard():
             self._records[_record_key(source)] = record
             self._save_lockfile()
@@ -1022,42 +1018,41 @@ class PackageMaterializer:
     async def materialize_temporary_remote_source(
         self, source: str
     ) -> PackageMaterializationRecord:
-        if not is_remote_package_source(source):
-            raise ValueError(
-                f"Package materialization requires a remote source: {source}"
-            )
         return await self._run_backend_for_record(
-            self._source_record(source), persist=False
+            self._new_materialization_record(source), persist=False
         )
 
     def materialize_temporary_remote_source_sync(
         self, source: str
     ) -> PackageMaterializationRecord:
-        if not is_remote_package_source(source):
-            raise ValueError(
-                f"Package materialization requires a remote source: {source}"
-            )
         return self._run_backend_for_record_sync(
-            self._source_record(source), persist=False
+            self._new_materialization_record(source), persist=False
         )
 
     async def update_remote_source(self, source: str) -> PackageMaterializationRecord:
-        record = self.get_record(source)
-        if record is None:
-            record = self.prepare_remote_source(source)
         return await self._run_backend_for_record(
-            record.with_lifecycle("materialization_pending", error_message=None),
+            self._pending_update_record(source),
             action="update",
         )
 
     def update_remote_source_sync(self, source: str) -> PackageMaterializationRecord:
+        return self._run_backend_for_record_sync(
+            self._pending_update_record(source),
+            action="update",
+        )
+
+    def _new_materialization_record(self, source: str) -> PackageMaterializationRecord:
+        if not is_remote_package_source(source):
+            raise ValueError(
+                f"Package materialization requires a remote source: {source}"
+            )
+        return self._source_record(source)
+
+    def _pending_update_record(self, source: str) -> PackageMaterializationRecord:
         record = self.get_record(source)
         if record is None:
             record = self.prepare_remote_source(source)
-        return self._run_backend_for_record_sync(
-            record.with_lifecycle("materialization_pending", error_message=None),
-            action="update",
-        )
+        return record.with_lifecycle("materialization_pending", error_message=None)
 
     def remove_remote_source(self, source: str) -> PackageMaterializationRecord:
         record = self.get_record(source)
@@ -1290,23 +1285,7 @@ class PackageMaterializer:
         action: PackageProgressAction = "install",
     ) -> PackageMaterializationRecord:
         source = record.source
-        decision = self._security_policy.evaluate_package_source(source)
-        if decision.disposition != "allow":
-            record = record.with_lifecycle(
-                "failed", error_message=decision.reason, security="denied"
-            )
-            self._emit_progress(
-                "error",
-                action,
-                source,
-                message=record.error_message,
-                target_path=record.target_path,
-            )
-            if persist:
-                self._records[_record_key(source)] = record
-                self._save_lockfile()
-            return record
-        backend = self._backend_for_record(record)
+        record, backend = self._admit_backend(record, action=action, persist=persist)
         if backend is None:
             return record
         with self._legacy_write_guard():
@@ -1323,17 +1302,7 @@ class PackageMaterializer:
                     result = await result
             except Exception as exc:
                 result = record.with_lifecycle("failed", error_message=str(exc))
-            self._emit_progress(
-                "error" if result.lifecycle == "failed" else "complete",
-                action,
-                source,
-                message=result.error_message,
-                target_path=result.target_path,
-            )
-            if persist:
-                self._records[_record_key(source)] = result
-                self._save_lockfile()
-            return result
+            return self._finish_backend(source, result, action=action, persist=persist)
 
     def _run_backend_for_record_sync(
         self,
@@ -1343,23 +1312,7 @@ class PackageMaterializer:
         action: PackageProgressAction = "install",
     ) -> PackageMaterializationRecord:
         source = record.source
-        decision = self._security_policy.evaluate_package_source(source)
-        if decision.disposition != "allow":
-            record = record.with_lifecycle(
-                "failed", error_message=decision.reason, security="denied"
-            )
-            self._emit_progress(
-                "error",
-                action,
-                source,
-                message=record.error_message,
-                target_path=record.target_path,
-            )
-            if persist:
-                self._records[_record_key(source)] = record
-                self._save_lockfile()
-            return record
-        backend = self._backend_for_record(record)
+        record, backend = self._admit_backend(record, action=action, persist=persist)
         if backend is None:
             return record
         with self._legacy_write_guard():
@@ -1378,17 +1331,42 @@ class PackageMaterializer:
                     )
             except Exception as exc:
                 result = record.with_lifecycle("failed", error_message=str(exc))
-            self._emit_progress(
-                "error" if result.lifecycle == "failed" else "complete",
-                action,
-                source,
-                message=result.error_message,
-                target_path=result.target_path,
-            )
-            if persist:
-                self._records[_record_key(source)] = result
-                self._save_lockfile()
-            return result
+            return self._finish_backend(source, result, action=action, persist=persist)
+
+    def _admit_backend(
+        self,
+        record: PackageMaterializationRecord,
+        *,
+        action: PackageProgressAction,
+        persist: bool,
+    ) -> tuple[PackageMaterializationRecord, PackageMaterializerBackend | None]:
+        decision = self._security_policy.evaluate_package_source(record.source)
+        if decision.disposition == "allow":
+            return record, self._backend_for_record(record)
+        denied = record.with_lifecycle(
+            "failed", error_message=decision.reason, security="denied"
+        )
+        return self._finish_backend(record.source, denied, action=action, persist=persist), None
+
+    def _finish_backend(
+        self,
+        source: str,
+        result: PackageMaterializationRecord,
+        *,
+        action: PackageProgressAction,
+        persist: bool,
+    ) -> PackageMaterializationRecord:
+        self._emit_progress(
+            "error" if result.lifecycle == "failed" else "complete",
+            action,
+            source,
+            message=result.error_message,
+            target_path=result.target_path,
+        )
+        if persist:
+            self._records[_record_key(source)] = result
+            self._save_lockfile()
+        return result
 
     def _source_record(self, source: str) -> PackageMaterializationRecord:
         identity = PackageSourceIdentity.parse(source)

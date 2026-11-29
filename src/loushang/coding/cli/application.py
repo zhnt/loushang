@@ -698,13 +698,7 @@ def _coding_state_preparation_ports(
         build_plugin_management_read=build_coding_plugin_management_cli_read_binding,
         evaluate_plugin_source=_package_source_policy_reason,
         is_remote_plugin_source=is_remote_plugin_source,
-        on_policy_denied=lambda services, package_source, reason: (
-            record_package_source_policy_denial(
-                getattr(services, "diagnostics_service", None),
-                package_source=package_source,
-                reason=reason,
-            )
-        ),
+        on_policy_denied=_record_package_source_denial,
         format_error=_format_cli_error,
     )
 
@@ -848,13 +842,7 @@ async def _run_coding_cli_operations(
             ),
         ),
         evaluate_install_source=_package_source_policy_reason,
-        on_policy_denied=lambda package_source, reason: (
-            record_package_source_policy_denial(
-                getattr(context.state.services, "diagnostics_service", None),
-                package_source=package_source,
-                reason=reason,
-            )
-        ),
+        on_policy_denied=partial(_record_package_source_denial, context.state.services),
         format_error=_format_cli_error,
     )
 
@@ -932,6 +920,16 @@ def _format_method_cli_error(error: ValueError) -> str:
 
 def _coding_method_loader() -> MethodLoader:
     return MethodLoader()
+
+
+def _record_package_source_denial(
+    services: object, package_source: str, reason: str | None,
+) -> None:
+    record_package_source_policy_denial(
+        getattr(services, "diagnostics_service", None),
+        package_source=package_source,
+        reason=reason,
+    )
 
 
 def _package_source_policy_reason(source: str) -> str | None:
