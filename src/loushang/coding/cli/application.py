@@ -108,6 +108,7 @@ from loushang.coding.plugin_manager.read_sdk import (
     open_coding_plugin_management_read_client,
 )
 from loushang.coding.session.continuity import (
+    CodingContinuityRuntimePort,
     shutdown_coding_continuity,
 )
 from loushang.coding.ui.mode import run_coding_tui
@@ -144,7 +145,6 @@ from loushang.harness.cli import (
     prepare_agent_cli_host_input,
     project_domain_turns_to_cli,
     resolve_agent_prompt_input,
-    resolve_effective_tui,
     run_agent_cli_application,
     run_machine_resource_command,
     run_resource_toggle_operation,
@@ -159,6 +159,7 @@ from loushang.harness.cli.agent_args import (
 from loushang.harness.cli.application import (
     cli_options_match_defaults,
     configure_bound_agent_cli_session,
+    run_agent_cli_continuity_bootstrap,
     run_plugin_current_preview,
     run_standalone_plugin_management,
 )
@@ -168,7 +169,6 @@ from loushang.harness.cli.package_lifecycle import preflight_product_package_whe
 from loushang.harness.cli.package_listing import run_session_package_listing_operation
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery,
-    resolve_agent_cli_continuity_session,
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.diagnostics.observability_runtime import (
@@ -591,9 +591,19 @@ async def run_cli(
             dispose_runtime_or_session, runtime_method="dispose_session_runtime"
         ),
         services=services,
-        pre_session_bootstrap=lambda context: _run_coding_pre_session_bootstrap(
-            context,
-            continuity_runner=continuity_runner,
+        pre_session_bootstrap=partial(
+            run_agent_cli_continuity_bootstrap,
+            open_composition=lambda context: bind_coding_configured_continuity(
+                cast(CodingContinuityRuntimePort, context.runtime),
+                settings_manager=context.state.settings_manager,
+                session_dir=context.state.session_dir,
+                cwd=context.bootstrap.project_root,
+                all_sessions=context.state.args.all_sessions,
+                diagnostics_service=getattr(context.state.services, "diagnostics_service", None),
+            ),
+            shutdown_continuity=shutdown_coding_continuity,
+            run_picker=continuity_runner,
+            cleanup_label="Coding Continuity bootstrap cleanup",
         ),
     )
     if _prepared_screen_runner is not None:
@@ -619,51 +629,6 @@ async def run_cli(
         binding=binding,
         cwd=cwd,
     )
-
-
-async def _run_coding_pre_session_bootstrap(
-    context,
-    *,
-    continuity_runner,
-) -> CliPhaseResult[object] | None:
-    args = context.state.args
-    if args.resume is not True:
-        return None
-    if not resolve_effective_tui(
-        context.bootstrap.launch_plan,
-        stdin_is_tty=stream_is_tty(context.bootstrap.stdin),
-        stdout_is_tty=stream_is_tty(context.bootstrap.stdout),
-    ):
-        raise RuntimeError(
-            "--resume without a session reference requires an interactive TUI; "
-            "use --continue for the latest session or --resume <session>"
-        )
-
-    settings_manager = context.state.settings_manager
-    session = await resolve_agent_cli_continuity_session(
-        context.runtime,
-        open_composition=lambda: bind_coding_configured_continuity(
-            context.runtime,
-            settings_manager=settings_manager,
-            session_dir=context.state.session_dir,
-            cwd=context.bootstrap.project_root,
-            all_sessions=args.all_sessions,
-            diagnostics_service=getattr(
-                context.state.services,
-                "diagnostics_service",
-                None,
-            ),
-        ),
-        shutdown_continuity=shutdown_coding_continuity,
-        run_picker=continuity_runner,
-        stdin=context.bootstrap.stdin,
-        stdout=context.bootstrap.stdout,
-        settings_manager=settings_manager,
-        cleanup_label="Coding Continuity bootstrap cleanup",
-    )
-    if session is None:
-        return CliPhaseResult.exit(0)
-    return CliPhaseResult.continue_with(session)
 
 
 def _parse_application_args(

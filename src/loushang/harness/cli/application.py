@@ -31,6 +31,7 @@ from loushang.harness.cli.launch import (
     CliLaunchPlan,
     cli_output_guard_enabled,
     cli_static_error,
+    resolve_effective_tui,
 )
 from loushang.harness.cli.plugin_explanation import format_plugin_operation_explanation
 from loushang.harness.cli.plugin_management import PluginManagementCliBinding
@@ -44,9 +45,10 @@ from loushang.harness.cli.session_configuration import (
 )
 from loushang.harness.cli.session_resolution import (
     SessionResolutionRuntime,
+    resolve_agent_cli_continuity_session,
     resolve_agent_cli_session,
 )
-from loushang.harness.host.product_host import ProductHostLifecycle
+from loushang.harness.host.product_host import ProductHostLifecycle, stream_is_tty
 from loushang.harness.plugin_management.desired_command import (
     PluginDesiredCommandRepairError,
     PluginDesiredRepairResultV1,
@@ -61,6 +63,10 @@ from loushang.harness.workspace.paths import resolve_workspace_directory_identit
 
 if TYPE_CHECKING:
     from loushang.harness.cli.plugin_preview import _ConfigurablePreviewQuery
+    from loushang.harness.cli.session_resolution import _ContinuitySelection
+    from loushang.harness.continuity._binding_lifetime import (
+        _ContinuityCompositionLifetime,
+    )
     from loushang.harness.package_product._legacy_runtime import (
         LegacyPluginLifecycleLayout,
     )
@@ -819,6 +825,45 @@ async def configure_bound_agent_cli_session(
         stderr=context.bootstrap.stderr,
         format_error=format_cli_error,
     )
+
+
+async def run_agent_cli_continuity_bootstrap(
+    context: CliRuntimeContext[AgentArgsT, AgentCliApplicationState[AgentArgsT], object],
+    *,
+    open_composition: Callable[
+        [CliRuntimeContext[AgentArgsT, AgentCliApplicationState[AgentArgsT], object]],
+        Awaitable[_ContinuityCompositionLifetime],
+    ],
+    shutdown_continuity: Callable[[object], Awaitable[None]],
+    run_picker: Callable[..., Awaitable[_ContinuitySelection | None]],
+    cleanup_label: str,
+) -> CliPhaseResult[object] | None:
+    """Admit an interactive picker and hand its activated Session to the CLI."""
+    if context.state.args.resume is not True:
+        return None
+    bootstrap = context.bootstrap
+    if not resolve_effective_tui(
+        bootstrap.launch_plan,
+        stdin_is_tty=stream_is_tty(bootstrap.stdin),
+        stdout_is_tty=stream_is_tty(bootstrap.stdout),
+    ):
+        raise RuntimeError(
+            "--resume without a session reference requires an interactive TUI; "
+            "use --continue for the latest session or --resume <session>"
+        )
+    session = await resolve_agent_cli_continuity_session(
+        context.runtime,
+        open_composition=lambda: open_composition(context),
+        shutdown_continuity=shutdown_continuity,
+        run_picker=run_picker,
+        stdin=bootstrap.stdin,
+        stdout=bootstrap.stdout,
+        settings_manager=context.state.settings_manager,
+        cleanup_label=cleanup_label,
+    )
+    if session is None:
+        return CliPhaseResult.exit(0)
+    return CliPhaseResult.continue_with(session)
 
 
 def build_agent_cli_application_ports(
