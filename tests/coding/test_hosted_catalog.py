@@ -168,6 +168,19 @@ def test_hosted_resume_catalog_transfers_history_and_original_writer_owner(
         assert source.writer_factory.owns_persistent_sessions
         assert source.manager_type is catalog._owned_transcript_type
         source.require_current_source()
+
+        previous_display = source.history_binding
+        context = source.writer_factory._discover_owned_context(source.record.path)
+        async with source.writer_factory._owned_source(context) as writer:
+            manager = source.manager_type(lifecycle_session=writer)
+            await manager.append_thinking_level_change("low")
+            with pytest.raises(CodingHostedCatalogError):
+                source.require_current_source()
+            await source.refresh_after_model_change(manager)
+            assert source.history.records == tuple(manager.get_entries())
+            source.require_current_source()
+        with pytest.raises(RuntimeError, match="coding_hosted_session_closed"):
+            _ = previous_display.resume_history
         await claimed.close()
         await candidate.close()
         await source.close()

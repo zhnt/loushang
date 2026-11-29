@@ -31,6 +31,7 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalClaimedCandidate,
     _CanonicalHistoryCandidateBinding,
     _CanonicalOpenedCandidate,
+    _CanonicalResumeSource,
     _CanonicalTranscriptCandidateMethods,
     _CanonicalTranscriptCatalogMethods,
     _CanonicalWritableCandidateBinding,
@@ -77,9 +78,6 @@ from loushang.harness.transcript import (
     AgentTranscriptLifecycleSession,
     AgentTranscriptSessionFactory,
     _canonical_header,
-)
-from loushang.harness.transcript._resume_continuation import (
-    read_history_after_writer_update,
 )
 from loushang.harness.transcript.jsonl_file import AgentTranscriptFileLayout
 from loushang.harness.transcript.product_session import ProductTranscriptSession
@@ -224,7 +222,9 @@ class CodingHostedCandidateBindingV1(
 
 
 @dataclass(slots=True)
-class CodingHostedResumeSourceV1:
+class CodingHostedResumeSourceV1(
+    _CanonicalResumeSource[_Record, "CodingHostedHistoryBindingV1", CodingResumeHistoryPreview],
+):
     """Transferred read view plus the original catalog's Resume Writer owner."""
 
     record: _Record
@@ -236,6 +236,7 @@ class CodingHostedResumeSourceV1:
     ]
     _require_accepting: Callable[[], None] = field(repr=False)
     _closed: bool = False
+    _candidate_error = CodingHostedCatalogError
 
     @property
     def history(self) -> CodingResumeHistoryPreview:
@@ -246,34 +247,18 @@ class CodingHostedResumeSourceV1:
             raise CodingHostedCatalogError()
         return history
 
-    def require_current_source(self) -> None:
-        if self._closed:
-            raise CodingHostedCatalogError()
-        self._require_accepting()
-        if _revision(self.record.path) != _canonical_header.transcript_fingerprint_revision(
-            self.history.source_fingerprint
-        ):
-            raise CodingHostedCatalogError()
+    def _source_revision(self, path: Path) -> str:
+        return _revision(path)
 
     async def refresh_after_model_change(self, manager: SessionManager) -> None:
         """Refresh the detached view from the original Writer before releasing it."""
         from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
 
-        previous = self.history_binding
-        history = await read_history_after_writer_update(
-            self.record.path, manager,
+        await self._replace_history_after_writer_update(
+            manager,
             read=partial(read_coding_resume_snapshot, max_bytes=MAX_CODING_RESUME_HISTORY_BYTES),
-            current_header=lambda: self.record.header,
-            error=CodingHostedCatalogError,
+            bind=CodingHostedHistoryBindingV1,
         )
-        self.history_binding = CodingHostedHistoryBindingV1(self.record.identity, history)
-        await previous.close()
-
-    async def close(self) -> None:
-        if self._closed:
-            return
-        self._closed = True
-        await self.history_binding.close()
 
 
 class CodingHostedHistoryCandidateBindingV1(

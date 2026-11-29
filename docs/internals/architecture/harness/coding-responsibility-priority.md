@@ -3998,6 +3998,16 @@ Linux 定向验证通过 132 项，1 项跳过、3 项按宿主运行时选择�
 
 Linux 上最终代码的 Coding 与 Harness 协作定向回归通过 37 项，通用 Coding CLI 回归通过 266 项。真实 CLI 的 `parallel-review` 与 `debate` 均完成。普通命令导入和缺省模型解析保持 scripted 模型未加载。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows、macOS 及宿主运行时专项未执行。职责复核采用本地架构方法 `0f9bd3f`。
 
+### Hosted Resume 历史刷新与视图保管
+
+AppHost 的 canonical Transcript Catalog 持有从原 Writer 更新到替换历史视图的完整流程。挂接时沿原路径复核 Catalog 准入和历史修订。修改模型或思考级别后，由现有 Harness Transcript 证明新的 Header 和记录对应原 Writer，AppHost 发布新视图再关闭旧视图。Coding 保留原 Resume Source 名义类型、字段、读取预算、错误类型和历史投影。
+
+相对 `3403a3f07`，Coding 减少 15 行至 59,159，均在 Hosted，该组件为 7,284 行。Package 为 16,281 行，Harness 为 417,142 行，Hosting 为 14,609 行。其他生产 Python 增加 56 行至 165,960，增量位于 AppHost 的保管边界和类型配置。系统生产 Python 增加 41 行至 656,870。现有测试增加 13 行。Coding 距 20,000 行仍差 39,159 行。
+
+同一版本的 Package 中，106 个 Worker 模块有 7,373 行，函数体语句覆盖 801 行。30 个旧版模块有 2,693 行，函数体覆盖 479 行。函数体覆盖含已共享调用，两组数字用于核对可整组退出的入口、历史记录和绑定，实际收益按消费者切换后核算。职责复核采用本地架构方法 `0f9bd3f`。
+
+Linux 的 Hosted Catalog、会话、模型、工作区接线、Resume 规划和 AppHost 集成回归通过 97 项，跳过 2 项。现有真实 Writer 回归增加了旧修订拒绝、更新后记录一致和旧视图关闭的核对。两组历史冻结探针在隔离父提交及本批均为 22 项通过与 44 项失败。Ruff、定向 mypy、包依赖和文档检查通过。原生 Windows、macOS 及宿主运行时专项未执行。
+
 ## Hosted 执行与 Goal 交付候选
 
 以 `c3581c798` 为基线。AppHost 持有显式应用准入与失败交接、Hosted 工作区目录和资源权限、交互选择恢复、会话标题请求，以及 Goal 命令与断线后的任务寿命。HarnessWork 处理工作计划准备、验证证据投影、事务关闭与历史回放。Coding 保留仓库验证和批准规则、产品默认值、会话及工作区的具体绑定。合并时保留 Windows 与 macOS 原生存储的检查路径，执行提交和资源字节保管沿用基线已有实现。

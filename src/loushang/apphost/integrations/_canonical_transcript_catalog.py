@@ -97,7 +97,10 @@ if TYPE_CHECKING:
     from loushang.foundation.reasoning import ThinkingLevel
     from loushang.harness.session._resume_continuation import _DisplayedResumeHistory
     from loushang.harness.session.agent_product import AgentProductSession
-    from loushang.harness.transcript._resume_continuation import _ResumeWriterHistory
+    from loushang.harness.transcript._resume_continuation import (
+        WriterHistoryT,
+        _ResumeWriterHistory,
+    )
 
 
 _WORKSPACE_CREATE_ERRORS: dict[int | None, AppErrorCodeV1] = {
@@ -290,6 +293,59 @@ class _CanonicalHistoryCandidateBinding(
         if binding is not None:
             await binding.close()
             self._binding = None
+
+
+class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
+    """Retain the detached view across a verified update by its original Writer."""
+
+    __slots__ = ()
+
+    record: RecordT
+    history_binding: BindingT
+    _require_accepting: Callable[[], None]
+    _closed: bool
+    _candidate_error: ClassVar[type[RuntimeError]]
+
+    def _source_revision(self, path: Path) -> str:
+        raise NotImplementedError
+
+    @property
+    def history(self) -> HistoryT:
+        raise NotImplementedError
+
+    def require_current_source(self) -> None:
+        if self._closed:
+            raise self._candidate_error()
+        self._require_accepting()
+        if self._source_revision(self.record.path) != transcript_fingerprint_revision(
+            self.history.source_fingerprint
+        ):
+            raise self._candidate_error()
+
+    async def _replace_history_after_writer_update(
+        self,
+        manager: ProductTranscriptSession,
+        *,
+        read: Callable[..., WriterHistoryT],
+        bind: Callable[[SessionIdentityV1, WriterHistoryT], BindingT],
+    ) -> None:
+        from loushang.harness.transcript._resume_continuation import (
+            read_history_after_writer_update,
+        )
+
+        previous = self.history_binding
+        history = await read_history_after_writer_update(
+            self.record.path, manager, read=read, current_header=lambda: self.record.header,
+            error=self._candidate_error,
+        )
+        # Storage belongs to the concrete slotted Product record.
+        self.history_binding = bind(self.record.identity, history)  # type: ignore[misc]
+        await previous.close()
+
+    async def close(self) -> None:
+        if not self._closed:
+            self._closed = True  # type: ignore[misc]
+            await self.history_binding.close()
 
 
 class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
