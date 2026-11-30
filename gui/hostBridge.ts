@@ -16,11 +16,7 @@ export function hostBridge(): Plugin {
         await execute("cargo", ["build", "--locked", "--manifest-path", manifest], { cwd: path.join(root, "gui") });
         binary = path.join(root, "gui/web/target/debug", process.platform === "win32" ? "loushang-web.exe" : "loushang-web");
       }
-      const manager = path.join(root, ".venv", "Scripts", "loushang-mux.exe");
-      const env = process.platform === "win32" && !process.env.LOUSHANG_MUX
-        ? { ...process.env, LOUSHANG_MUX: manager }
-        : process.env;
-      const { stdout } = await execute(binary, ["--ensure"], { cwd: root, env });
+      const { stdout } = await execute(binary, ["--ensure"], { cwd: root });
       const endpoint = new URL(stdout.trim());
       server.middlewares.use("/api/loushang", async (request, response) => {
         response.setHeader("Content-Type", "application/json");
