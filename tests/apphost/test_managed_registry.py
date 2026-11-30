@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from loushang.apphost.managed import _database
 from loushang.apphost.managed._database import DATABASE_NAME
 from loushang.apphost.managed._files import ManagedStorageError
 from loushang.apphost.managed.contracts import (
@@ -64,6 +65,29 @@ def test_reopen_from_other_cwd_retains_global_intent(registry, tmp_path, namespa
         assert reopened.resolve("dev") == request
         assert reopened.list_muxes() == (request,)
         assert not hasattr(reopened.resolve("dev"), "pid")
+    finally:
+        reopened.close()
+
+
+def test_darwin_registry_uses_the_verified_private_path(tmp_path, namespace, monkeypatch):
+    root = tmp_path / "registry #1"
+    monkeypatch.setattr(_database, "sys", SimpleNamespace(platform="darwin", exception=sys.exception))
+    connect = sqlite3.connect
+
+    def check_uri(target, **options):
+        assert target.startswith((root / DATABASE_NAME).as_uri() + "?mode=")
+        return connect(target, **options)
+
+    monkeypatch.setattr(_database.sqlite3, "connect", check_uri)
+    request = intent()
+    registry = ManagedRegistryV1(root, namespace, create=True)
+    try:
+        assert registry.reserve_mux(request) == request
+    finally:
+        registry.close()
+    reopened = ManagedRegistryV1(root, namespace)
+    try:
+        assert reopened.resolve(request.name) == request
     finally:
         reopened.close()
 
