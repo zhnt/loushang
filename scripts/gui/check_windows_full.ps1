@@ -74,8 +74,10 @@ function Test-PeMachine([string]$Path) {
     } finally { $reader.Dispose() }
 }
 
-function Invoke-Mux([string]$Action) {
-    $result = & $mux service $Action --json
+function Invoke-Mux([string]$Action, [string]$Instance) {
+    $options = @()
+    if ($Instance) { $options += @('--instance', $Instance) }
+    $result = & $mux service $Action --json @options
     if ($LASTEXITCODE) { throw "AppHost ${Action} failed: $result" }
     $result | ConvertFrom-Json
 }
@@ -148,7 +150,8 @@ try {
         $hostStarted = $true
         $hostStatus = Invoke-Mux start
         if ($hostStatus.state -ne 'running') { throw "AppHost did not start: $($hostStatus | ConvertTo-Json -Compress)" }
-        'PASS AppHost start'
+        if ((Invoke-Mux start).instanceId -ne $hostStatus.instanceId) { throw 'AppHost did not reuse the instance' }
+        'PASS AppHost start and instance reuse'
         Remove-Item $endpoint -ErrorAction SilentlyContinue
         $url = $null
         $logRoot = if ($Evidence) { $Evidence } else { $root }
@@ -177,11 +180,30 @@ try {
         $session = $snapshot.sessions[0].executions.identity | ConvertTo-Json -Compress
         if (-not $snapshot.sessions[0].executions.identity) { throw 'Installed AppHost returned no Session' }
         Invoke-Web @{operation='live';action='close';viewId=$viewId;workspace=$workspace} | Out-Null
-        if ($phase -eq 'clean') { $expectedSession = $session }
+        if ($phase -eq 'clean') {
+            $expectedSession = $session
+            $restarted = Invoke-Mux restart $hostStatus.instanceId
+            if ($restarted.state -ne 'running' -or $restarted.instanceId -eq $hostStatus.instanceId) {
+                throw 'AppHost did not restart with a new instance'
+            }
+            $hostStatus = $restarted
+            $connected = (Invoke-Web @{operation='manage';action='connect'}).result
+            if ($connected.state -ne 'running' -or $connected.instanceId -ne $hostStatus.instanceId) {
+                throw 'Web failed to connect to the restarted AppHost'
+            }
+            $viewId = [guid]::NewGuid().ToString()
+            $restored = (Invoke-Web @{operation='live';action='snapshot';viewId=$viewId;workspace=$workspace}).result
+            if (($restored.sessions[0].executions.identity | ConvertTo-Json -Compress) -cne $expectedSession) {
+                throw 'Session identity changed after AppHost restart'
+            }
+            Invoke-Web @{operation='live';action='close';viewId=$viewId;workspace=$workspace} | Out-Null
+            'PASS AppHost restart and Session restoration'
+        }
         elseif ($session -cne $expectedSession) { throw 'Session identity changed after reinstall' }
         Invoke-Web @{operation='shutdown-adapter'} | Out-Null
         if (-not $web.WaitForExit(15000) -or $web.ExitCode) { throw 'Web did not stop cleanly' }
-        'PASS Web shutdown'
+        if ((Invoke-Mux status).instanceId -ne $hostStatus.instanceId) { throw 'Web exit changed the AppHost instance' }
+        'PASS Web shutdown and independent AppHost lifetime'
         $stopped = Invoke-Mux stop
         if ($stopped.state -ne 'not_running' -or -not $stopped.cleanlyStopped) {
             throw 'AppHost did not stop cleanly'
