@@ -47,6 +47,29 @@ def stop_process(process: subprocess.Popen) -> None:
             process.wait(timeout=10)
 
 
+def verify_macos_legacy_refusal(mux: Path, state: Path, cwd: Path, env: dict) -> None:
+    # Register only a disposable launchd job under the label used by the old installer.
+    label = "ai.loushang.host." + hashlib.sha256(str(state).encode()).hexdigest()[:20]
+    marker = state / "state/macos-host/host.plist"
+    marker.parent.mkdir(mode=0o700)
+    marker.write_bytes(plistlib.dumps({"Label": label, "ProgramArguments": ["/bin/sleep", "60"]}))
+    domain = f"user/{os.getuid()}"
+    run("/bin/launchctl", "bootstrap", domain, marker)
+    try:
+        for _ in range(2):
+            refused = subprocess.run(
+                [str(mux), "service", "start", "--json"], cwd=cwd, env=env,
+                text=True, capture_output=True, timeout=45,
+            )
+            assert refused.returncode == 1, (refused.stdout, refused.stderr)
+            assert json.loads(refused.stdout)["errorCode"] == "legacy_service_active", refused.stdout
+            observed = json.loads(run(mux, "service", "status", "--json", cwd=cwd, env=env))
+            assert observed["state"] == "not_running", observed
+    finally:
+        run("/bin/launchctl", "bootout", f"{domain}/{label}")
+    print("PASS: registered legacy launchd job rejected two starts without a starting generation", flush=True)
+
+
 def verify_gui(binary: Path, cwd: Path, env: dict, evidence: Path, linux: bool) -> None:
     if not linux and (
         Path("/dev/console").stat().st_uid != os.getuid()
@@ -268,6 +291,8 @@ def verify(args: argparse.Namespace) -> None:
                         assert config.read_text() == config_text
                     before = service("status")
                     assert before["state"] == "not_running", before
+                    if not linux and phase == "reinstall":
+                        verify_macos_legacy_refusal(mux, state, cwd, env)
                     host = service("start")
                     assert host["state"] == "running", host
                     instance = host["instanceId"]

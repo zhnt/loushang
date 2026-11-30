@@ -55,6 +55,7 @@ from loushang.apphost.managed.service_admission import ManagedServiceAdmissionV1
 from loushang.coding.hosted.managed.process import (
     APPLICATION_ID,
     ENDPOINT,
+    check_coding_managed_start,
     coding_managed_process_request,
 )
 from loushang.coding.hosted.managed.service import ServiceControlError
@@ -287,6 +288,7 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
             runtime_root=str(self.defaults.platform.runtime), endpoint=ENDPOINT,
             temporary_override=self.defaults.temporary_override,
             trace_deadline_ms=self.trace_deadline_ms,
+            check_start=partial(check_coding_managed_start, service.host_root),
             request_factory=lambda invocation, descriptor: coding_managed_process_request(
                 invocation, descriptor, executable=sys.executable, environment=self.environment,
             ),
@@ -419,15 +421,12 @@ class ManagedMuxCommand(_ManagedMuxCommandLifecycle["HostedMuxShellV1"]):
             registry, self.journal, self.defaults.namespace, reservation,
             runtime_root=str(self.defaults.platform.runtime), endpoint=ENDPOINT, application_id=APPLICATION_ID,
             temporary_override=self.defaults.temporary_override,
+            check_start=partial(check_coding_managed_start, service.host_root),
             request_factory=lambda invocation, descriptor: coding_managed_process_request(
                 invocation, descriptor, executable=sys.executable, environment=self.environment,
             ),
         )
         self.target = reservation.name
-
-    async def run(self) -> None:
-        await super().run()
-
 
 
 def execute(args: argparse.Namespace, *, stdin: TextIO, stdout: TextIO, stderr: TextIO) -> int:
@@ -438,7 +437,14 @@ def execute(args: argparse.Namespace, *, stdin: TextIO, stdout: TextIO, stderr: 
         defaults = resolve_managed_defaults(environ=environment)
         command = ManagedMuxCommand(defaults, environment, stdin=stdin, stdout=stdout)
         if command.prepare(args):
-            status = _execute(command.run, command.finish_native_if_idle)
+            async def run(owner: ManagedMuxCommand) -> None:
+                try:
+                    await owner.run()
+                except ServiceControlError as error:
+                    print("lmux_" + str(error), file=stderr)
+                    owner.result_status = 1
+
+            status = _execute(partial(run, command), command.finish_native_if_idle)
         status = status or command.result_status
     except KeyboardInterrupt:
         print("lmux_interrupted", file=stderr)

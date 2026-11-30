@@ -1,9 +1,14 @@
 """Existing macOS data and launchd cutover checks without a native launchd."""
 
 import asyncio
+import json
+import os
 import sys
+from contextlib import suppress
 from functools import partial
+from threading import Thread
 from time import monotonic
+from types import SimpleNamespace
 
 import pytest
 
@@ -52,6 +57,85 @@ def test_migration_requires_the_old_job_to_be_unregistered(tmp_path, monkeypatch
             macos_service.require_legacy_job_stopped(tmp_path)
     else:
         macos_service.require_legacy_job_stopped(tmp_path)
+
+
+@pytest.mark.requires_host_runtime
+@pytest.mark.skipif(sys.platform != "linux", reason="uses Linux processes with a simulated launchd observation")
+@pytest.mark.parametrize("entry", ["service", "lmux-server", "lmux-new"])
+def test_legacy_job_rejection_leaves_no_starting_generation(standalone_workspace, monkeypatch, capsys, entry):
+    from loushang.coding.cli import lmux, mux
+    from loushang.coding.hosted.managed import process
+    from loushang.harnesstui.mux import terminal
+
+    home = standalone_workspace / "home"
+    legacy = home / "state/macos-host"
+    home.mkdir(mode=0o700)
+    legacy.parent.mkdir(mode=0o700)
+    legacy.mkdir(mode=0o700)
+    (legacy / "host.plist").touch()
+    monkeypatch.setenv("LOUSHANG_HOME", str(home))
+    monkeypatch.setenv("LOUSHANG_RUNTIME_DIR", str(standalone_workspace / "run"))
+    monkeypatch.delenv("LOUSHANG_TMPDIR", raising=False)
+    monkeypatch.chdir(standalone_workspace)
+    # Use the actual CLI, journal and Linux AppHost while exercising the
+    # Darwin Product policy with a deterministic legacy-job observation.
+    monkeypatch.setattr(process, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    registered = True
+    observations = []
+
+    def observe(_label):
+        observations.append(registered)
+        return SimpleNamespace(observe=lambda: "registered" if registered else "not_running")
+
+    async def screen(*_args, **_kwargs):
+        return 0
+
+    monkeypatch.setattr(macos_service, "LaunchdUserJob", observe)
+    monkeypatch.setattr(terminal, "run_hosted_mux_shell", screen)
+
+    def service(action):
+        code = mux.main(["service", action, "--json"])
+        return code, json.loads(capsys.readouterr().out)
+
+    def start(name):
+        if entry == "service":
+            code, result = service("start")
+            return code, result.get("errorCode")
+        args = ["server", "start"] if entry == "lmux-server" else ["new", "-s", name]
+        code = lmux.main(args)
+        return code, capsys.readouterr().err.strip().removeprefix("lmux_") or None
+
+    try:
+        for attempt in ("first", "second"):
+            refused = start(attempt)
+            assert refused[0] == 1
+            assert service("status")[1]["state"] == "not_running"
+            assert refused[1] == "legacy_service_active"
+        registered = False
+        assert start("after-unload") == (0, None)
+        code, running = service("status")
+        assert code == 0 and running["state"] == "running"
+        registered = True
+        assert start("reuse") == (0, None)
+        assert service("status")[1]["instanceId"] == running["instanceId"]
+        assert observations == [True, True, False]
+    finally:
+        registered = False
+        _, last = service("status")
+        if last["state"] == "running":
+            # The CLI normally exits after start, but this test owns its child
+            # in-process. Reap it while stop waits for the process group to exit.
+            def reap():
+                with suppress(ChildProcessError):
+                    os.waitpid(last["pid"], 0)
+
+            reaper = Thread(target=reap, daemon=True)
+            reaper.start()
+            code, stopped = service("stop")
+            reaper.join(5)
+            assert code == 0 and stopped["state"] == "not_running", stopped
 
 
 def test_legacy_workspace_root_is_preserved_and_conflicting_state_is_rejected(tmp_path):

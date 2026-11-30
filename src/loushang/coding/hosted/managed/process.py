@@ -26,14 +26,18 @@ APPLICATION_ID = "coding.default"
 ENDPOINT = "workspace"
 
 
+def check_coding_managed_start(host_root: str) -> None:
+    """Require the previous Coding launchd job to be gone before a new launch."""
+    if sys.platform == "darwin":
+        from loushang.coding.hosted.macos_service import require_legacy_job_stopped
+
+        require_legacy_job_stopped(Path(host_root))
+
+
 def coding_managed_process_request(
     invocation: ManagedChildInvocationV1, descriptor: int, *, executable: str,
     environment: Mapping[str, str], session_root: Path | None = None,
 ) -> ProcessLaunchRequest | WindowsServiceLaunchRequestV1:
-    if sys.platform == "darwin":
-        from loushang.coding.hosted.macos_service import require_legacy_job_stopped
-
-        require_legacy_job_stopped(Path(invocation.service.host_root))
     return build_managed_child_launch_request(
         invocation,
         descriptor,
@@ -101,4 +105,4 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["coding_managed_process_request"]
+__all__ = ["check_coding_managed_start", "coding_managed_process_request"]

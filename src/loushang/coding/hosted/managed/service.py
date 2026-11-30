@@ -21,6 +21,7 @@ from loushang.appserver.protocol import AppServiceError, InvalidAppMessageError
 from loushang.coding.hosted.managed.process import (
     APPLICATION_ID,
     ENDPOINT,
+    check_coding_managed_start,
     coding_managed_process_request,
 )
 from loushang.hosting.errors import HostingError
@@ -75,6 +76,7 @@ async def _control(
         select_request_factory=lambda: request_factory or partial(
             coding_managed_process_request, executable=sys.executable, environment=os.environ,
         ),
+        check_start=partial(check_coding_managed_start, defaults.namespace.platform_home),
         error_factory=lambda code: ServiceControlError(code),
     )
 
@@ -82,7 +84,7 @@ async def _control(
         return await control(operation, expected, deadline=deadline)
     except ManagedStorageError as error:
         if (operation != "start" or error.code not in _ADMISSION_CONTENTION
-                or getattr(error, "__notes__", ())):
+                or bool(getattr(error, "__notes__", ()))):
             raise
 
         # A concurrent first use can encounter the winner's unpublished
