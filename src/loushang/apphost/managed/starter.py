@@ -55,6 +55,7 @@ class ManagedServiceStarterV1:
         self, journal: ManagedServiceJournalV1, namespace: ManagedNamespaceV1,
         service: ManagedServiceKeyV1, *, runtime_root: str,
         request_factory: ManagedLaunchRequestFactoryV1,
+        check_start: Callable[[], None] | None = None,
         temporary_override: str | None = None,
         trace_deadline_ms: int | None = None,
     ) -> None:
@@ -67,12 +68,14 @@ class ManagedServiceStarterV1:
         ), runtime_root=runtime_root, temporary_override=temporary_override)
         if (namespace.user_id != current_managed_user()
                 or type(journal) is not ManagedServiceJournalV1 or not callable(request_factory)
+                or check_start is not None and not callable(check_start)
                 or journal._namespace != namespace or journal._service != service
                 or str(journal._fence._root) != str(paths.lifecycle)
                 or str(journal._database._directory._root) != str(paths.registry)):
             raise ManagedContractError()
         self._journal, self._namespace, self._service = journal, namespace, service
         self._runtime_root, self._request_factory = runtime_root, request_factory
+        self._check_start = check_start
         self._temporary_override = temporary_override
         self._trace_deadline_ms = trace_deadline_ms
         self._attempt = token_hex(16)
@@ -111,6 +114,10 @@ class ManagedServiceStarterV1:
             if self._started:
                 raise ManagedStorageError("conflict")
             self._started = True
+            # A Product may reject a new launch without publishing a generation.
+            if self._check_start is not None:
+                self._check_start()
+                self._check(deadline)
             self._state = self._journal.prepare(self._attempt, expected=expected, deadline=deadline)
             self._check(deadline)
             self._layout = ManagedLayoutPreparationV1(
