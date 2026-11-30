@@ -86,6 +86,8 @@ draft/proposed and superseded groups only when they contain records.
 | [ARD-019: Work Facts And Transcript Sharing](accepted/ARD-019-work-facts-and-transcript-sharing.md) | Accepted | HarnessWork, Harness Session/Transcript, Product composition and Goal consumption | HarnessWork supplies default recording and reading mechanisms; Product configures policies and resources. R3.1 semantics accepted 2026-10-29; opt-in full-fact recording/confirmation slice implemented locally; source-binding and migration obligations retained. |
 | [ARD-020: Hosted Goal Budget And Observation](accepted/ARD-020-hosted-goal-budget-and-observation.md) | Accepted | Coding, AppService/AppServer, HarnessWork | Product configures effective budgets; original owners enforce them; optional progress preserves full query/wait and completion validation. |
 
+| [ARD-021: Bounded Skill Discovery And Safe Selection](accepted/ARD-021-bounded-skill-discovery.md) | Accepted | Harness Resource owner and Coding | Six-level bounded discovery, explicit roots, partial-safe first startup and complete refresh through versioned readers. |
+
 ### Draft
 
 | Record | Status | Boundary | Decision question |

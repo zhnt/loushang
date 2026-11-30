@@ -22,6 +22,8 @@ from loushang.harness.config.agent.types import (
     KeybindingValue,
     PermissionSettings,
     QueueMode,
+    SkillDiscoverySettings,
+    SkillsSettings,
     StatusLineAutoValue,
     StatusLineControlSettings,
     StatusLineSeparator,
@@ -545,6 +547,20 @@ def _decode_string_tuple(field_name: str):
     return decode
 
 
+def _decode_skills(raw: object, current: object) -> SkillsSettings:
+    if not isinstance(current, SkillsSettings) or not isinstance(raw, Mapping):
+        raise TypeError("skills must be an object")
+    discovery = raw.get("discovery")
+    if discovery is None:
+        return current
+    if not isinstance(discovery, Mapping):
+        raise TypeError("skills.discovery must be an object")
+    value = discovery.get("max_depth")
+    if value is None:
+        return current
+    return SkillsSettings(SkillDiscoverySettings(value))
+
+
 def _decode_dataclass(field_name: str):
     return lambda raw, current: _apply_dataclass_patch(current, raw, field_name)
 
@@ -755,6 +771,7 @@ CONTROL_CONFIG_CODEC = SchemaConfigCodec(
             decode=_decode_string_tuple("plugin_sources"),
             encode=_encode_tuple,
         ),
+        ConfigFieldSpec("skills", decode=_decode_skills, encode=encode_dataclass_diff),
         ConfigFieldSpec(
             "disabled_skills",
             decode=_decode_string_tuple("disabled_skills"),

@@ -31,6 +31,7 @@ from loushang.harness.resources.layout import (
 from loushang.harness.resources.packages.mounts import PackageResourceMount
 from loushang.harness.resources.packages.source import PackageSourceConfig
 from loushang.harness.resources.plugins.revisions import VerifiedRevisionHandle
+from loushang.harness.resources.skill_discovery import SkillDiscoveryPolicy
 from loushang.harness.resources.types import (
     ExtensionDescriptor,
     PackageResourceSummary,
@@ -175,6 +176,10 @@ class _CatalogInputState:
     project_resource_mode: Literal["standard", "legacy"]
     system_prompt_source: str | None
     append_system_prompt_sources: tuple[str, ...]
+    skill_policy: SkillDiscoveryPolicy
+    skill_boundary: Path | None
+    skill_project_enabled: bool
+    skill_denied_roots: tuple[Path, ...]
 
 
 class ResourceLoader:
@@ -203,6 +208,7 @@ class ResourceLoader:
         context_file_names: list[str] | tuple[str, ...] | None = None,
         workspace_root: str | Path | None = None,
         project_resource_mode: Literal["standard", "legacy"] = "standard",
+        skill_discovery_policy: SkillDiscoveryPolicy | None = None,
     ) -> None:
         self._snapshot: Any | None = None
         self._catalog_projection: ResourceCatalogProjection | None = None
@@ -260,6 +266,33 @@ class ResourceLoader:
             else None
         )
         self._project_resource_mode = project_resource_mode
+        self._skill_discovery_override = skill_discovery_policy
+        self._configured_skill_policy = SkillDiscoveryPolicy()
+        self._skill_workspace_boundary: Path | None = None
+        self._skill_project_enabled = True
+        self._skill_denied_roots: tuple[Path, ...] = ()
+
+    def set_skill_workspace_boundary(
+        self,
+        boundary: Path | None,
+        *,
+        project_enabled: bool = True,
+        denied_roots: tuple[Path, ...] = (),
+    ) -> None:
+        self._skill_project_enabled = project_enabled
+        self._skill_denied_roots = tuple(root.resolve() for root in denied_roots)
+        self._skill_workspace_boundary = (
+            boundary.resolve() if boundary is not None else None
+        )
+        self._initial_resource_catalog_input_receipt = None
+
+    def configure_skill_discovery(self, max_depth: int | None) -> None:
+        self._configured_skill_policy = (
+            SkillDiscoveryPolicy()
+            if max_depth is None
+            else SkillDiscoveryPolicy(max_depth=max_depth)
+        )
+        self._initial_resource_catalog_input_receipt = None
 
     def set_package_roots(
         self,
@@ -343,8 +376,11 @@ class ResourceLoader:
         no_context_files: bool | None = None,
         system_prompt: str | None = None,
         append_system_prompt: list[str] | tuple[str, ...] | None = None,
+        skill_discovery_policy: SkillDiscoveryPolicy | None = None,
     ) -> None:
         self._initial_resource_catalog_input_receipt = None
+        if skill_discovery_policy is not None:
+            self._skill_discovery_override = skill_discovery_policy
         if additional_extension_paths is not None:
             self._additional_extension_paths = _normalize_runtime_paths(
                 additional_extension_paths
@@ -417,7 +453,10 @@ class ResourceLoader:
         return receipt
 
     def preview_catalog_input_receipt(
-        self, cwd: str | Path, *, work_probe: Callable[[], None] | None = None,
+        self,
+        cwd: str | Path,
+        *,
+        work_probe: Callable[[], None] | None = None,
     ) -> ResourceCatalogInputReceipt:
         """Compute the ordinary Catalog source facts without choosing authority.
 
@@ -441,12 +480,19 @@ class ResourceLoader:
         if work_probe is not None and not callable(work_probe):
             raise TypeError("Catalog preview work probe must be callable")
         return self._compute_catalog_input_receipt(
-            cwd, work_probe=work_probe, package_text_byte_budget=8 * 1024 * 1024,
+            cwd,
+            work_probe=work_probe,
+            package_text_byte_budget=8 * 1024 * 1024,
         )
 
     async def preview_catalog_input_fingerprint(
-        self, cwd: Path, *, subject_digest: str, policy_digest: str,
-        max_work_units: int, time_budget_seconds: float,
+        self,
+        cwd: Path,
+        *,
+        subject_digest: str,
+        policy_digest: str,
+        max_work_units: int,
+        time_budget_seconds: float,
         priority: Literal["foreground", "background"] = "background",
     ) -> str:
         """Share bounded native pure computation inside this Resource owner.
@@ -459,21 +505,32 @@ class ResourceLoader:
         """
 
         if not isinstance(cwd, Path) or not cwd.is_absolute():
-            raise ValueError("Catalog background preview requires an absolute workspace")
+            raise ValueError(
+                "Catalog background preview requires an absolute workspace"
+            )
         for digest in (subject_digest, policy_digest):
-            if type(digest) is not str or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
-                raise ValueError("Catalog background preview isolation digest is invalid")
+            if (
+                type(digest) is not str
+                or len(digest) != 64
+                or any(c not in "0123456789abcdef" for c in digest)
+            ):
+                raise ValueError(
+                    "Catalog background preview isolation digest is invalid"
+                )
         if type(max_work_units) is not int or not 1 <= max_work_units <= 65536:
             raise ValueError("Catalog background preview work budget is invalid")
         if priority not in ("foreground", "background"):
             raise ValueError("Catalog background preview priority is invalid")
         if (
             type(time_budget_seconds) not in (int, float)
-            or not isfinite(time_budget_seconds) or not 0 < time_budget_seconds <= 60
+            or not isfinite(time_budget_seconds)
+            or not 0 < time_budget_seconds <= 60
         ):
             raise ValueError("Catalog background preview time budget is invalid")
         if self._legacy_authority_selected:
-            raise ResourceLoaderCompatibilityError("legacy_loader_cannot_preview_catalog_inputs")
+            raise ResourceLoaderCompatibilityError(
+                "legacy_loader_cannot_preview_catalog_inputs"
+            )
         if self._catalog_preview_tasks is None:
             self._catalog_preview_tasks = CatalogPreviewTaskScope()
         state = self._catalog_input_state()
@@ -484,7 +541,9 @@ class ResourceLoader:
             def compute(probe: Callable[[], None]) -> str:
                 probe()
                 receipt = ResourceLoader._compute_catalog_input_receipt_from_state(
-                    captured, cwd, work_probe=probe,
+                    captured,
+                    cwd,
+                    work_probe=probe,
                     package_text_byte_budget=8 * 1024 * 1024,
                 )
                 return receipt.input_fingerprint
@@ -492,8 +551,17 @@ class ResourceLoader:
             return compute, lambda: self._release_catalog_preview_pins(pins)
 
         fingerprint = await self._catalog_preview_tasks.run(
-            (cwd, subject_digest, policy_digest, state, max_work_units, time_budget_seconds),
-            prepare, max_work_units=max_work_units, time_budget_seconds=time_budget_seconds,
+            (
+                cwd,
+                subject_digest,
+                policy_digest,
+                state,
+                max_work_units,
+                time_budget_seconds,
+            ),
+            prepare,
+            max_work_units=max_work_units,
+            time_budget_seconds=time_budget_seconds,
             priority=priority,
         )
         if self._catalog_input_state() != state or self._legacy_authority_selected:
@@ -510,7 +578,9 @@ class ResourceLoader:
                 if failure is None:
                     failure = error
                 else:
-                    failure.add_note(f"additional preview pin close failed: {type(error).__name__}")
+                    failure.add_note(
+                        f"additional preview pin close failed: {type(error).__name__}"
+                    )
         if failure is not None:
             raise failure
 
@@ -519,7 +589,9 @@ class ResourceLoader:
         state: _CatalogInputState,
     ) -> tuple[_CatalogInputState, list[VerifiedRevisionHandle]]:
         if len(state.package_mounts) > 64:
-            raise ResourceLoaderCompatibilityError("catalog_preview_pin_capacity_exceeded")
+            raise ResourceLoaderCompatibilityError(
+                "catalog_preview_pin_capacity_exceeded"
+            )
         pins: dict[int, VerifiedRevisionHandle] = {}
         try:
             mounts = []
@@ -532,12 +604,20 @@ class ResourceLoader:
                     pins[id(handle)] = handle.acquire_readonly_capture()
                 mounts.append(replace(mount, revision_handle=pins[id(handle)]))
             packages = tuple(
-                replace(item, package=replace(
-                    item.package, revision_handle=pins[id(item.package.revision_handle)],
-                ))
+                replace(
+                    item,
+                    package=replace(
+                        item.package,
+                        revision_handle=pins[id(item.package.revision_handle)],
+                    ),
+                )
                 for item in state.catalog_plugin_package_inputs
             )
-            return replace(state, package_mounts=tuple(mounts), catalog_plugin_package_inputs=packages), list(pins.values())
+            return replace(
+                state,
+                package_mounts=tuple(mounts),
+                catalog_plugin_package_inputs=packages,
+            ), list(pins.values())
         except BaseException:
             ResourceLoader._release_catalog_preview_pins(list(pins.values()))
             raise
@@ -555,13 +635,24 @@ class ResourceLoader:
             self.close()
 
     def _catalog_input_state(self) -> _CatalogInputState:
+        boundaries = tuple(
+            item
+            for item in (self._skill_workspace_boundary, self._workspace_root)
+            if item is not None
+        )
+        if len(boundaries) == 2 and not (
+            boundaries[0].is_relative_to(boundaries[1])
+            or boundaries[1].is_relative_to(boundaries[0])
+        ):
+            raise ValueError("Skill workspace boundaries do not intersect")
+        boundary = (
+            max(boundaries, key=lambda root: len(root.parts)) if boundaries else None
+        )
         return _CatalogInputState(
             package_mounts=self._package_mounts,
             catalog_plugin_package_inputs=self._catalog_plugin_package_inputs,
             user_resource_roots=self._user_resource_roots,
-            explicit_user_resource_roots=frozenset(
-                self._explicit_user_resource_roots
-            ),
+            explicit_user_resource_roots=frozenset(self._explicit_user_resource_roots),
             additional_extension_paths=self._additional_extension_paths,
             additional_skill_paths=self._additional_skill_paths,
             additional_prompt_template_paths=self._additional_prompt_template_paths,
@@ -577,15 +668,25 @@ class ResourceLoader:
             project_resource_mode=self._project_resource_mode,
             system_prompt_source=self._system_prompt_source,
             append_system_prompt_sources=self._append_system_prompt_sources,
+            skill_boundary=boundary,
+            skill_project_enabled=self._skill_project_enabled,
+            skill_denied_roots=self._skill_denied_roots,
+            skill_policy=self._skill_discovery_override
+            or self._configured_skill_policy,
         )
 
     def _compute_catalog_input_receipt(
-        self, cwd: str | Path, *, work_probe: Callable[[], None] | None = None,
+        self,
+        cwd: str | Path,
+        *,
+        work_probe: Callable[[], None] | None = None,
         package_text_byte_budget: int | None = None,
     ) -> ResourceCatalogInputReceipt:
         state = self._catalog_input_state()
         receipt = self._compute_catalog_input_receipt_from_state(
-            state, cwd, work_probe=work_probe,
+            state,
+            cwd,
+            work_probe=work_probe,
             package_text_byte_budget=package_text_byte_budget,
         )
         if self._catalog_input_state() != state:
@@ -594,7 +695,9 @@ class ResourceLoader:
 
     @staticmethod
     def _compute_catalog_input_receipt_from_state(
-        state: _CatalogInputState, cwd: str | Path, *,
+        state: _CatalogInputState,
+        cwd: str | Path,
+        *,
         work_probe: Callable[[], None] | None = None,
         package_text_byte_budget: int | None = None,
     ) -> ResourceCatalogInputReceipt:
@@ -615,15 +718,17 @@ class ResourceLoader:
         receipt = prepare_resource_catalog_input_receipt(
             cwd=target,
             project_resource_root=project_resource_root,
+            skill_policy=state.skill_policy,
+            skill_boundary=state.skill_boundary,
+            skill_project_enabled=state.skill_project_enabled,
+            skill_denied_roots=state.skill_denied_roots,
             package_mounts=state.package_mounts,
             catalog_plugin_package_inputs=state.catalog_plugin_package_inputs,
             user_resource_roots=state.user_resource_roots,
             explicit_user_resource_roots=state.explicit_user_resource_roots,
             additional_extension_paths=state.additional_extension_paths,
             additional_skill_paths=state.additional_skill_paths,
-            additional_prompt_template_paths=(
-                state.additional_prompt_template_paths
-            ),
+            additional_prompt_template_paths=(state.additional_prompt_template_paths),
             additional_theme_paths=state.additional_theme_paths,
             no_extensions=state.no_extensions,
             no_skills=state.no_skills,
@@ -747,7 +852,10 @@ class ResourceLoader:
         self._catalog_inputs_pending = projection is None
 
     def close(self) -> None:
-        if self._catalog_preview_tasks is not None and not self._catalog_preview_tasks.fence():
+        if (
+            self._catalog_preview_tasks is not None
+            and not self._catalog_preview_tasks.fence()
+        ):
             raise ResourceLoaderCompatibilityError("catalog_preview_settlement_pending")
         self._initial_resource_catalog_input_receipt = None
         closed: set[int] = set()
@@ -780,9 +888,7 @@ class ResourceLoader:
                 "catalog_projection_has_no_legacy_candidate_snapshot"
             )
         if self._catalog_authority_selected and self._catalog_projection is None:
-            raise ResourceLoaderCompatibilityError(
-                "catalog_projection_not_published"
-            )
+            raise ResourceLoaderCompatibilityError("catalog_projection_not_published")
         if self._snapshot is None:
             from loushang.harness.resources._loader_pipeline import _source_kinds_for
             from loushang.harness.resources.types import ResourceSnapshot
@@ -1006,6 +1112,7 @@ class CatalogSessionResourceLoaderView(ResourceLoader):
         no_context_files: bool | None = None,
         system_prompt: str | None = None,
         append_system_prompt: list[str] | tuple[str, ...] | None = None,
+        skill_discovery_policy: SkillDiscoveryPolicy | None = None,
     ) -> None:
         self._source_loader.set_runtime_options(
             additional_extension_paths=additional_extension_paths,
@@ -1019,7 +1126,22 @@ class CatalogSessionResourceLoaderView(ResourceLoader):
             no_context_files=no_context_files,
             system_prompt=system_prompt,
             append_system_prompt=append_system_prompt,
+            skill_discovery_policy=skill_discovery_policy,
         )
+
+    def set_skill_workspace_boundary(
+        self,
+        boundary: Path | None,
+        *,
+        project_enabled: bool = True,
+        denied_roots: tuple[Path, ...] = (),
+    ) -> None:
+        self._source_loader.set_skill_workspace_boundary(
+            boundary, project_enabled=project_enabled, denied_roots=denied_roots
+        )
+
+    def configure_skill_discovery(self, max_depth: int | None) -> None:
+        self._source_loader.configure_skill_discovery(max_depth)
 
     def prepare_catalog_input_receipt(
         self,
@@ -1028,9 +1150,14 @@ class CatalogSessionResourceLoaderView(ResourceLoader):
         return self._source_loader.prepare_catalog_input_receipt(cwd)
 
     def preview_catalog_input_receipt(
-        self, cwd: str | Path, *, work_probe: Callable[[], None] | None = None,
+        self,
+        cwd: str | Path,
+        *,
+        work_probe: Callable[[], None] | None = None,
     ) -> ResourceCatalogInputReceipt:
-        return self._source_loader.preview_catalog_input_receipt(cwd, work_probe=work_probe)
+        return self._source_loader.preview_catalog_input_receipt(
+            cwd, work_probe=work_probe
+        )
 
     def _take_initial_resource_catalog_input_receipt(
         self,
@@ -1038,8 +1165,13 @@ class CatalogSessionResourceLoaderView(ResourceLoader):
         return self._source_loader._take_initial_resource_catalog_input_receipt()
 
     async def preview_catalog_input_fingerprint(
-        self, cwd: Path, *, subject_digest: str, policy_digest: str,
-        max_work_units: int, time_budget_seconds: float,
+        self,
+        cwd: Path,
+        *,
+        subject_digest: str,
+        policy_digest: str,
+        max_work_units: int,
+        time_budget_seconds: float,
         priority: Literal["foreground", "background"] = "background",
     ) -> str:
         """Own one cancellable reference to the shared source computation."""
@@ -1047,12 +1179,19 @@ class CatalogSessionResourceLoaderView(ResourceLoader):
         if self._catalog_preview_closed:
             raise ResourceLoaderCompatibilityError("catalog_preview_view_closed")
         if len(self._catalog_preview_waiters) >= 64:
-            raise ResourceLoaderCompatibilityError("catalog_preview_view_capacity_exceeded")
-        waiter = asyncio.create_task(self._source_loader.preview_catalog_input_fingerprint(
-            cwd, subject_digest=subject_digest, policy_digest=policy_digest,
-            max_work_units=max_work_units, time_budget_seconds=time_budget_seconds,
-            priority=priority,
-        ))
+            raise ResourceLoaderCompatibilityError(
+                "catalog_preview_view_capacity_exceeded"
+            )
+        waiter = asyncio.create_task(
+            self._source_loader.preview_catalog_input_fingerprint(
+                cwd,
+                subject_digest=subject_digest,
+                policy_digest=policy_digest,
+                max_work_units=max_work_units,
+                time_budget_seconds=time_budget_seconds,
+                priority=priority,
+            )
+        )
         self._catalog_preview_waiters.add(waiter)
         try:
             result = await waiter

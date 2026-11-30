@@ -92,6 +92,8 @@ from loushang.harness.resources._skill_catalog_consumer import (
 from loushang.harness.resources._skill_catalog_status import (
     SkillCatalogStatusProjection,
 )
+from loushang.harness.resources._skill_discovery_evidence import SkillDiscoveryEvidence
+from loushang.harness.resources.skill_discovery import SkillDiscoveryPolicy
 from loushang.harness.runtime._owned_tasks import _await_cancellation_atomic
 from loushang.harness.runtime.registration import (
     OwnerGenerationRetirementReceipt,
@@ -125,6 +127,7 @@ class _PreparedSkillCatalogOwnerView:
     snapshot: ResourceCatalogSnapshot
     skill_projection: EffectiveSkillCatalogProjection
     skill_status_projection: SkillCatalogStatusProjection | None = None
+    discovery_evidence: SkillDiscoveryEvidence | None = None
 
     def load_handle(self, identity: ResourceIdentity) -> ResourceLoadHandle:
         return self._generation.load_handle(identity)
@@ -213,9 +216,7 @@ class PreparedResourceOwnerGeneration:
                 current = _OWNER_GENERATION_FACTORIES.get(identity_id)
                 if current is not None and current.owner_ref is reference:
                     _OWNER_GENERATION_FACTORIES.pop(identity_id, None)
-                resource_record = _RESOURCE_OWNER_FACTORIES.get(
-                    resource_identity_id
-                )
+                resource_record = _RESOURCE_OWNER_FACTORIES.get(resource_identity_id)
                 if (
                     resource_record is not None
                     and resource_record.owner_ref is reference
@@ -381,6 +382,7 @@ class PreparedResourceOwnerGeneration:
         self,
         *,
         include_status: bool,
+        allow_discovery: bool = False,
     ) -> SkillCatalogConsumer:
         """Atomically construct and owner-bind one exact Skill consumer."""
 
@@ -393,6 +395,9 @@ class PreparedResourceOwnerGeneration:
         effective = build_effective_skill_catalog_projection(
             snapshot=snapshot,
             projection=projection,
+            discovery_evidence=projection.discovery_evidence
+            if allow_discovery
+            else None,
         )
         status = self._skill_status_projection if include_status else None
         view = _PreparedSkillCatalogOwnerView(
@@ -400,6 +405,9 @@ class PreparedResourceOwnerGeneration:
             snapshot=snapshot,
             skill_projection=effective,
             skill_status_projection=status,
+            discovery_evidence=projection.discovery_evidence
+            if allow_discovery
+            else None,
         )
         if not effective.managed_action_sources:
             return SkillCatalogConsumer._from_resource_owner(view)
@@ -550,6 +558,7 @@ async def prepare_first_party_resource_owner_generation(
     expires_at: int,
     now: int,
     discovery_budget: NativeResourceDiscoveryBudget | None = None,
+    skill_discovery_policy: SkillDiscoveryPolicy | None = None,
     discovery_deadline_monotonic_ns: int | None = None,
     discovery_cancellation_probe: Callable[[], bool] | None = None,
     package_discovery_budget: PackageResourceDiscoveryBudget | None = None,
@@ -579,6 +588,7 @@ async def prepare_first_party_resource_owner_generation(
         expires_at=expires_at,
         now=now,
         discovery_budget=discovery_budget,
+        skill_discovery_policy=skill_discovery_policy,
         discovery_deadline_monotonic_ns=discovery_deadline_monotonic_ns,
         discovery_cancellation_probe=discovery_cancellation_probe,
         package_discovery_budget=package_discovery_budget,
@@ -605,8 +615,7 @@ async def prepare_first_party_resource_owner_generation(
                 )
         except BaseException as cleanup_error:
             error.add_note(
-                "Unsealed Resource shadow cleanup failed: "
-                f"{cleanup_error!r}"
+                f"Unsealed Resource shadow cleanup failed: {cleanup_error!r}"
             )
             raise error from cleanup_error
         raise

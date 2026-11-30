@@ -448,6 +448,26 @@ loushang --list-skills
 
 `--method` is supported for non-interactive prompt/print/json paths. It is intentionally rejected in TUI and RPC modes until the method step UI and work-event projection path are ready.
 
+Place project Skills in `.agents/skills/<name>/SKILL.md` or `.loushang/skills/<name>/SKILL.md`. Share user Skills through `~/.agents/skills/`; Loushang-specific user Skills use `$LOUSHANG_HOME/skills/` (default `~/.loushang/skills/`). Shared roots import Skills only.
+
+Project discovery walks from cwd to the nearest Git root or explicit Host boundary. Without Git or an explicit boundary it uses cwd only. Same-level roots have equal precedence and conflicting names are rejected; nearer project levels take precedence over farther levels. Ancestor Skill discovery does not merge ancestor settings.
+
+Harness defaults to six levels, counting the Skill root as zero. Level six is discovered and level seven is pruned. Discovery stops below a directory containing `SKILL.md`. Override the current Session's project or user settings explicitly:
+
+```json
+{"skills": {"discovery": {"max_depth": 6}}}
+```
+
+`max_depth` accepts integers from 0 through 32. Unset or `null` inherits configuration, ultimately using the Harness default. SDK callers can override with `SkillDiscoveryPolicy`. Optional incomplete discovery on first startup omits unavailable Skills with diagnostics; incomplete refresh retains the previous generation.
+
+```bash
+loushang --list-skills --list-skills-format report-json
+```
+
+The report contains `{skills, discovery, diagnostics}` with pruning, unscanned roots and suppression reasons. Existing TSV/JSON fields and absolute paths remain unchanged.
+
+Top-level project `skills/` is no longer discovered automatically. Move only selected Skills after checking the destination, for example `mkdir -p .agents/skills` followed by `mv skills/review .agents/skills/`. No automatic migration occurs. Invoke with `/skill:review`; unavailable references are rejected locally before model input.
+
 ## Work Logs
 
 Work logs record `WorkOperation` and `WorkEvent` entries for one-shot prompt/print/json runs:

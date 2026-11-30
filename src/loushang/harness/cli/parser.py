@@ -202,7 +202,7 @@ def format_agent_cli_help(
         "  --list-sessions-format tsv|json controls --list-sessions output; "
         "--all-sessions searches across session dirs.\n"
         "  --list-commands-format tsv|json controls --list-commands output.\n"
-        "  --list-skills-format tsv|json controls --list-skills output.\n"
+        "  --list-skills-format tsv|json|report-json controls --list-skills output.\n"
         "  --list-plugins-format tsv|json controls --list-plugins output.\n"
         "  --list-packages-format text|tsv|json controls --list-packages output.\n"
         "  --enable-skill/--disable-skill persist project skill toggles.\n"

@@ -73,6 +73,7 @@ def _freeze_resource_owner_action_snapshot(
     effective = build_effective_skill_catalog_projection(
         snapshot=snapshot,
         projection=projection,
+        discovery_evidence=projection.discovery_evidence,
     )
     return _freeze_catalog_action_owner_snapshot(effective)
 

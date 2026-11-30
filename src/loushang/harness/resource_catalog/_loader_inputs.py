@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import stat
 import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -155,7 +156,11 @@ def _select_loader_catalog_inputs(
         and product_composition.authority_context.product_id != product_id
     ):
         rejection_reasons.append("foreign_product_composition")
-    if receipt.has_temporary_inputs and any(
+    if (
+        receipt.additional_extension_paths
+        or receipt.additional_prompt_template_paths
+        or receipt.additional_theme_paths
+    ) and any(
         (
             include_native_resources,
             include_package_resources,
@@ -206,7 +211,15 @@ def _select_loader_catalog_inputs(
                 handle_id=f"{product_id}-user-{index}",
                 root=root,
                 source_class="user_global",
-                root_kind=("standard" if receipt.no_context_files else "combined"),
+                root_kind=(
+                    (
+                        "standard_without_skills"
+                        if receipt.no_context_files
+                        else "combined_without_skills"
+                    )
+                    if receipt.skill_policy is not None
+                    else ("standard" if receipt.no_context_files else "combined")
+                ),
                 source_root_order=index,
             )
         )
@@ -237,7 +250,66 @@ def _select_loader_catalog_inputs(
                     handle_id=f"{product_id}-project-standard",
                     root=project_root,
                     source_class="project_local",
-                    root_kind="standard",
+                    root_kind="standard_without_skills"
+                    if receipt.skill_policy is not None
+                    else "standard",
+                )
+            )
+
+    if include_native_resources and not receipt.no_skills:
+        skill_specs = list(receipt.skill_roots)
+        from loushang.harness.resources.skill_discovery import SkillDiscoveryRoot
+
+        for raw_path in receipt.additional_skill_paths:
+            path = raw_path if raw_path.is_absolute() else receipt.cwd / raw_path
+            if path.name == "SKILL.md":
+                path = path.parent
+            skill_specs.append(SkillDiscoveryRoot(path, "temporary"))
+        for index, spec in enumerate(dict.fromkeys(skill_specs)):
+            if any(
+                spec.path.absolute().is_relative_to(root)
+                for root in receipt.skill_denied_roots
+            ):
+                if spec.scope == "temporary":
+                    rejection_reasons.append("skill_root_authorization_denied")
+                continue
+            unavailable = False
+            try:
+                if (
+                    spec.path.parent.name in {".agents", ".loushang"}
+                    and spec.path.parent.is_symlink()
+                ):
+                    rejection_reasons.append("symlinked_skill_namespace")
+                    continue
+                metadata = spec.path.lstat()
+            except FileNotFoundError:
+                if spec.scope == "temporary":
+                    rejection_reasons.append("explicit_skill_root_unavailable")
+                continue
+            except PermissionError:
+                unavailable = True
+            if not unavailable and not stat.S_ISDIR(metadata.st_mode):
+                rejection_reasons.append("invalid_skill_root")
+                continue
+            native_roots.append(
+                ProductNativeResourceRootSpec(
+                    handle_id=f"{product_id}-skill-{index}",
+                    root=spec.path,
+                    source_class=(
+                        "project_local"
+                        if spec.scope == "project"
+                        else "user_global"
+                        if spec.scope == "user"
+                        else "temporary"
+                    ),
+                    root_kind="skills",
+                    unavailable=unavailable,
+                    denied_roots=receipt.skill_denied_roots,
+                    admission_base=spec.path.parent.parent
+                    if spec.scope != "temporary"
+                    and spec.path.parent.name in {".agents", ".loushang"}
+                    else None,
+                    source_root_order=spec.distance,
                 )
             )
 
@@ -274,6 +346,7 @@ def _select_loader_catalog_inputs(
         ),
         context_file_names=receipt.context_file_names,
         disabled_skill_selectors=tuple(item for item in disabled_skills if item),
+        skill_discovery_policy=receipt.skill_policy,
     )
 
 

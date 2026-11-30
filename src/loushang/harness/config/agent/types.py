@@ -137,6 +137,24 @@ class StatusLineControlSettings:
 
 
 @dataclass(frozen=True)
+class SkillDiscoverySettings:
+    max_depth: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.max_depth is not None and (
+            type(self.max_depth) is not int or not 0 <= self.max_depth <= 32
+        ):
+            raise ValueError(
+                "skills.discovery.max_depth must be an integer between 0 and 32"
+            )
+
+
+@dataclass(frozen=True)
+class SkillsSettings:
+    discovery: SkillDiscoverySettings = field(default_factory=SkillDiscoverySettings)
+
+
+@dataclass(frozen=True)
 class ControlConfig:
     default_model: ModelSelection | None = None
     thinking_level: ThinkingLevel | None = None
@@ -181,6 +199,7 @@ class ControlConfig:
     package_sources: tuple[PackageSourceConfig, ...] = ()
     plugin_sources: tuple[str, ...] = ()
     disabled_skills: tuple[str, ...] = ()
+    skills: SkillsSettings = field(default_factory=SkillsSettings)
     disabled_plugins: tuple[str, ...] = ()
 
 
@@ -189,6 +208,8 @@ __all__ = [
     "CompactionSettings",
     "CapabilityMountMode",
     "ControlConfig",
+    "SkillsSettings",
+    "SkillDiscoverySettings",
     "DoubleEscapeAction",
     "ExternalToolPolicy",
     "HeadlessApprovalMode",
