@@ -155,9 +155,8 @@ binder。G8 增加 Coding-owned、default-dark 的 Product/Worker join；G9.1--G
 增加唯一的显式 Product composition 与 rollback/crash 演练；G9.3 以源码入口
 清单接受 `RETAIN` 决议。G10 增加唯一的精确 installed canary 子命令，以
 Product-owned durable control 显式调用 composition 和短生命周期 Hosting
-child；普通 Coding CLI/TUI/SDK 路径仍不依赖 AppHost composition，系统仍
-没有 launcher 或 AppServer transport/runtime。G11 的 AppService 是独立、显式、
-进程内的应用语义 owner，不属于 AppHost。
+child。这个 canary 路径独立于普通 Coding CLI/TUI/SDK。G11 的 AppService
+是独立的进程内应用语义 owner。
 
 G9.0 已接受 V1 收口边界，G9.1--G9.2 已实现显式组合和运行级
 rollback/crash 演练，但不改变上述 Current。G9.3 已决定保留 Current；
@@ -169,19 +168,20 @@ composition 启动短生命周期 Hosting child，并保留 Linux/Windows 独立
 G9.3 `RETAIN` 继续有效。
 
 AppHost core 不依赖 Harness、Hosting、AppServer、AppService、UI framework 或
-具体 Product。可选 `apphost.hosted` 是唯一面向 AppServer contract-only
-structural ports 的外向边；未来 serialized launcher 单独拥有 Hosting 边，二者
-均不进入 core facade。Harness、Hosting、AppServer 和 AppService 不反向依赖
-AppHost。详见 [AppHost Architecture](./apphost/README.md)、
+具体 Product。可选 `apphost.hosted` 使用 AppServer 的 structural ports。
+显式前台和受管集成负责连接与应用装配，位于 core facade 之外。
+Harness、Hosting、AppServer 和 AppService 不反向依赖 AppHost。详见
+[AppHost Architecture](./apphost/README.md)、
 [AppServer Structural Ports](./appserver/README.md) 和
 [ARD-003: AppHost Top-Level Placement](./decisions/ARD-003-apphost-top-level-placement.md)。
 
 ### loushang-appserver / loushang-appservice
 
-AppServer 拥有 client-safe App Contract、严格 codec 与 transport-neutral
-`AppClientV1`，但 G11 不实现 listener、connection、authentication、framing 或
-wire dispatch。A0.4 的 structural Product ports 继续是 AppHost hosted binder 的
-唯一 AppServer 依赖面。
+AppServer 拥有客户端可用的应用契约、严格编解码器和传输无关的
+`AppServicePortV1`（兼容名称 `AppClientV1`）。G14 在调用方提供的前台 stdio
+上处理协议帧。G16 使用调用方指定的私有连接记录目录，显式绑定本地环回监听器
+或连接指定端点。导入模块不会启动连接。AppHost 负责应用装配和生命周期，
+其 hosted binder 通过 A0.4 structural Product ports 接入。
 
 AppService 是独立的 Product-neutral 应用语义 owner，负责 named MuxSpace、
 hosted Session、membership revision、attach snapshot/cursor barrier，以及每
@@ -191,10 +191,11 @@ TUI。Coding adapter 是允许同时依赖 AppService ports、public Harness Ses
 API 与 immutable AppHost Session envelope 的 Product 外缘；Harnesstui Hosted
 Mux Profile 只依赖 AppClient contract。
 
-G11 仅提供显式 in-process Hosted Profile，没有 installed route。普通 Embedded
-Profile、Coding CLI/TUI/SDK 和 G9.3 `RETAIN` 决议均不改变。AppServer transport、
-本地 IPC、daemon continuity、Hosting Service Controller、多客户端 takeover 和
-AppHost crash 后的 live-turn recovery 由后续独立目标决定。详见
+G11 提供显式的进程内 Hosted Profile。G14 的 `loushang-hosted` 提供前台 stdio
+入口，G16 的 `loushang-mux` 提供显式本地部署入口，G17 的
+`loushang-hosted-tui` 提供前台客户端。`lmux` 使用 AppHost 的受管部署。
+`lmux new` 可以启动或复用服务，`lmux attach` 不会隐式重启离线服务。
+默认 `loushang` / `loushang-tui` 路径不启动 AppServer 监听器。详见
 [AppServer Architecture](./appserver/README.md)、
 [AppService Architecture](./appservice/README.md) 和
 [G11 In-Process Hosted Application](./appserver/hosted-application-g11.md)。
