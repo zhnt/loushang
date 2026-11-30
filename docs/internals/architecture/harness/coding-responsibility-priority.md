@@ -82,6 +82,8 @@ Linux 定向回归通过 41 项，覆盖交互选择、资源权限、启动与�
 
 本批 Coding 减少 838 行，Harness 增加 886 行，系统生产 Python 增加 48 行。接收端增量用于复用三条 Catalog 启动路径、刷新和 Continuity 发布及清理。五批候选合计比 `546b209f6` 的 Coding 少 5,589 行，系统生产 Python 少 867 行。职责复核采用本地架构方法 `0f9bd3f`。
 
+Catalog 的后续交付以 `d5192a624` 为基线。Harness Session 保管同一次围栏启动取得的选择证据、编译结果和 Capability 准备，并在刷新时先复核选择再复用编译结果。Base 已停用和 Base 已选中两条路线沿用各自的清理顺序。Coding 保留具体编译器、Catalog 策略和 Session 接线。Coding 净减 21 行，Harness 增加 47 行，系统生产 Python 增加 26 行。
+
 ## 旧版插件首次切换交付候选
 
 以合并候选 `b4aff3388` 为基线。Harness Package Product 接管冻结 Source 准入、首次快照与围栏的资源寿命、审阅证据校验、接受回执及已提交事务重放。离线迁移和普通会话启动共用围栏与重试机制。Coding 保留迁移允许范围、历史成员映射、具体命令、批准要求及公开记录类型。

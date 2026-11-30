@@ -77,7 +77,12 @@ if TYPE_CHECKING:
 
 @dataclass(slots=True, kw_only=True)
 class InitialCatalogHandoff(
-    SessionStartupCustody[CodingCapabilityPluginCompositionPreparation]
+    SessionStartupCustody[
+        CodingCapabilityPluginCompositionPreparation,
+        CodingBaseProductCompilation,
+        CodingExternalDataProductCompilation,
+        CodingBuiltinProductCompositionPreparation,
+    ]
 ):
     """Keep startup Catalog projection and its Session intake in one place."""
 
@@ -87,14 +92,7 @@ class InitialCatalogHandoff(
     supplied: ProductCompositionAssemblyRequest | None
     include_configured: bool
     clock: Callable[[], int]
-    base: CodingBaseProductCompilation | None = field(default=None, init=False)
-    external: CodingExternalDataProductCompilation | None = field(
-        default=None, init=False
-    )
     legacy_preparation: CodingBasePluginSessionPreparation | None = field(
-        default=None, init=False
-    )
-    builtin_preparation: CodingBuiltinProductCompositionPreparation | None = field(
         default=None, init=False
     )
 
@@ -128,47 +126,39 @@ class InitialCatalogHandoff(
         ],
         resume_parents: CodingResumePluginParents | None,
     ) -> ResourceBundle:
-        builtin = None
-
         def prepare_capabilities(
-            base: CodingBaseProductCompilation | None, enabled: list[str]
-        ) -> tuple[CodingBaseProductCompilation | None, CodingCapabilityPluginCompositionPreparation]:
-            nonlocal builtin
-            state_root, configurations = prepare_capability_inputs(enabled)
+            base: CodingBaseProductCompilation | None,
+            state_root: Path,
+            configurations: Mapping[str, CodingCapabilityPluginConfig],
+            external_ids: tuple[str, ...],
+        ) -> tuple[
+            CodingBaseProductCompilation | None,
+            CodingCapabilityPluginCompositionPreparation,
+            CodingBuiltinProductCompositionPreparation | None,
+        ]:
             if base is None:
-                try:
-                    return None, prepare_coding_product_capability_plugin_composition(
-                        runtime,
-                        session_id=self.session_id,
-                        configurations=configurations,
-                        state_root=state_root,
-                        clock=self.clock,
-                        resume_parents=resume_parents,
-                    )
-                except BaseException:
-                    self.cleanup_roots_sequentially()
-                    raise
-            try:
-                builtin = prepare_coding_builtin_product_composition(
+                preparation = prepare_coding_product_capability_plugin_composition(
                     runtime,
-                    base_compilation=base,
                     session_id=self.session_id,
                     configurations=configurations,
-                    external_data_plugin_ids=runtime.selected_external_data_plugin_ids(),
                     state_root=state_root,
                     clock=self.clock,
                     resume_parents=resume_parents,
                 )
-            except BaseException as error:
-                self.cleanup_roots_with_notes(
-                    error,
-                    state_label="Coding Product Capability state cleanup",
-                    private_label="Coding Product Arch private-state cleanup",
-                )
-                raise
-            return builtin.base_compilation, builtin.capability_preparation
+                return None, preparation, None
+            builtin = prepare_coding_builtin_product_composition(
+                runtime,
+                base_compilation=base,
+                session_id=self.session_id,
+                configurations=configurations,
+                external_data_plugin_ids=external_ids,
+                state_root=state_root,
+                clock=self.clock,
+                resume_parents=resume_parents,
+            )
+            return builtin.base_compilation, builtin.capability_preparation, builtin
 
-        bundle, self.base, self.external = self.prepare_fenced_catalog(
+        return self.prepare_fenced_catalog(
             runtime, loader, cwd=cwd,
             base_plugin_id=CODING_BASE_PLUGIN_ID,
             capability_requests=requested_capabilities,
@@ -181,38 +171,25 @@ class InitialCatalogHandoff(
                 compile_coding_selected_data_resources,
                 composition_set=composition_set, session_id=self.session_id,
             ),
+            prepare_capability_inputs=prepare_capability_inputs,
             prepare_capabilities=prepare_capabilities,
+            private_cleanup_label="Coding Product Arch private-state cleanup",
             build_adapter=partial(
                 self._build_fenced_catalog_adapter,
                 enabled_data_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
             ),
         )
-        self.builtin_preparation = builtin
-        return bundle
 
-    def build_refresh_adapter(
+    def _build_legacy_refresh_adapter(
         self,
         receipt: ResourceCatalogInputReceipt,
+        evaluated_at: int,
     ) -> InitialResourceCatalogProductAdapter:
-        base, clock = self.base_assembly, self.clock
-        compiled = self.base
-        disabled_base = self.catalog_selection.disabled_base is not None
-        evaluated_at = (
-            compiled.product_composition.authority_context.evaluated_at
-            if compiled is not None
-            else clock()
-            if base is not None
-            else int(time.time())
-        )
-        if compiled is not None or disabled_base:
-            return self._build_fenced_catalog_adapter(
-                receipt, compiled, self.external, evaluated_at
-            )
         return self.build_adapter(
             receipt,
             composition=self._refresh_legacy_composition(receipt, evaluated_at),
             evaluated_at=evaluated_at,
-            clock=clock if base is not None else None,
+            clock=self.clock if self.base_assembly is not None else None,
         )
 
     def _build_fenced_catalog_adapter(
