@@ -52,7 +52,11 @@ def verify_macos_legacy_refusal(mux: Path, state: Path, cwd: Path, env: dict) ->
     label = "ai.loushang.host." + hashlib.sha256(str(state).encode()).hexdigest()[:20]
     marker = state / "state/macos-host/host.plist"
     marker.parent.mkdir(mode=0o700)
-    marker.write_bytes(plistlib.dumps({"Label": label, "ProgramArguments": ["/bin/sleep", "60"]}))
+    marker.write_bytes(plistlib.dumps({
+        "Label": label,
+        "ProgramArguments": ["/bin/sleep", "60"],
+        "LimitLoadToSessionType": "Background",
+    }))
     domain = f"user/{os.getuid()}"
     run("/bin/launchctl", "bootstrap", domain, marker)
     try:
