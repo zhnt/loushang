@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import sys
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
@@ -24,6 +26,14 @@ APPLICATION_ID = "coding.default"
 ENDPOINT = "workspace"
 
 
+def check_coding_managed_start(host_root: str) -> None:
+    """Require the previous Coding launchd job to be gone before a new launch."""
+    if sys.platform == "darwin":
+        from loushang.coding.hosted.macos_service import require_legacy_job_stopped
+
+        require_legacy_job_stopped(Path(host_root))
+
+
 def coding_managed_process_request(
     invocation: ManagedChildInvocationV1, descriptor: int, *, executable: str,
     environment: Mapping[str, str], session_root: Path | None = None,
@@ -41,6 +51,7 @@ def coding_managed_process_request(
 
 
 def _load_application() -> ManagedChildApplicationPreparation:
+    from loushang.coding.hosted.managed.bootstrap import import_foreground_continuity
     from loushang.coding.hosted.managed.local import (
         CodingManagedLocalCommandV1,
         create_coding_managed_local_launch,
@@ -56,6 +67,19 @@ def _load_application() -> ManagedChildApplicationPreparation:
             store_state_root=Path(invocation.namespace.platform_home) / "state/session-stores",
             managed_mux=bootstrap.managed_mux_binding(application_id=APPLICATION_ID),
         )
+        if sys.platform == "darwin":
+            from loushang.coding.hosted.macos_service import legacy_application_root
+
+            legacy = legacy_application_root(launch.application.host_root, launch.application.application_root)
+            if legacy is not None:
+                asyncio.run(import_foreground_continuity(
+                    legacy, partial(bootstrap.import_foreground_muxes, deadline=deadline),
+                    application_id=APPLICATION_ID, service_id=invocation.service.service_id,
+                    attempt_id=invocation.attempt_id,
+                ))
+                launch = replace(launch, application=replace(
+                    launch.application, application_root=legacy, store_state_root=legacy.parent / "session-stores",
+                ))
         return partial(
             CodingManagedLocalCommandV1, launch,
             output_capture_factory=bootstrap.output_capture_factory(deadline=deadline),
@@ -81,4 +105,4 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["coding_managed_process_request"]
+__all__ = ["check_coding_managed_start", "coding_managed_process_request"]

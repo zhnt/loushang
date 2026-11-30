@@ -44,6 +44,7 @@ class ManagedMuxCreateOperationV1:
         namespace: ManagedNamespaceV1, reservation: ManagedMuxReservationV1, *,
         runtime_root: str, endpoint: str, application_id: str,
         request_factory: ManagedLaunchRequestFactoryV1,
+        check_start: Callable[[], None] | None = None,
         temporary_override: str | None = None,
     ) -> None:
         require_application_id(application_id)
@@ -59,7 +60,7 @@ class ManagedMuxCreateOperationV1:
         self._reservation, self._application_id = reservation, application_id
         self._coordinator = ManagedServiceCoordinatorV1(
             journal, namespace, reservation.service, runtime_root=runtime_root,
-            endpoint=endpoint, request_factory=request_factory,
+            endpoint=endpoint, request_factory=request_factory, check_start=check_start,
             temporary_override=temporary_override,
         )
         self._manager: ManagedMuxManagerV1 | None = None

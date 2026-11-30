@@ -8,12 +8,12 @@ import json
 import os
 import platform
 import plistlib
-import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 import tomllib
+from contextlib import suppress
 from pathlib import Path
 from time import monotonic, sleep
 from urllib.error import HTTPError
@@ -45,6 +45,33 @@ def stop_process(process: subprocess.Popen) -> None:
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait(timeout=10)
+
+
+def verify_macos_legacy_refusal(mux: Path, state: Path, cwd: Path, env: dict) -> None:
+    # Register only a disposable launchd job under the label used by the old installer.
+    label = "ai.loushang.host." + hashlib.sha256(str(state).encode()).hexdigest()[:20]
+    marker = state / "state/macos-host/host.plist"
+    marker.parent.mkdir(mode=0o700)
+    marker.write_bytes(plistlib.dumps({
+        "Label": label,
+        "ProgramArguments": ["/bin/sleep", "60"],
+        "LimitLoadToSessionType": "Background",
+    }))
+    domain = f"user/{os.getuid()}"
+    run("/bin/launchctl", "bootstrap", domain, marker)
+    try:
+        for _ in range(2):
+            refused = subprocess.run(
+                [str(mux), "service", "start", "--json"], cwd=cwd, env=env,
+                text=True, capture_output=True, timeout=45,
+            )
+            assert refused.returncode == 1, (refused.stdout, refused.stderr)
+            assert json.loads(refused.stdout)["errorCode"] == "legacy_service_active", refused.stdout
+            observed = json.loads(run(mux, "service", "status", "--json", cwd=cwd, env=env))
+            assert observed["state"] == "not_running", observed
+    finally:
+        run("/bin/launchctl", "bootout", f"{domain}/{label}")
+    print("PASS: registered legacy launchd job rejected two starts without a starting generation", flush=True)
 
 
 def verify_gui(binary: Path, cwd: Path, env: dict, evidence: Path, linux: bool) -> None:
@@ -80,7 +107,7 @@ def verify_gui(binary: Path, cwd: Path, env: dict, evidence: Path, linux: bool) 
 
 
 def session_round_trip(web: Path, state: Path, cwd: Path, env: dict,
-                       evidence: Path, phase: str, register: bool) -> dict:
+                       evidence: Path, phase: str, register: bool, instance: str) -> dict:
     endpoint = state / "state/web/endpoint.json"
     endpoint.unlink(missing_ok=True)
     with (evidence / f"web-{phase}.log").open("w") as log:
@@ -109,7 +136,8 @@ def session_round_trip(web: Path, state: Path, cwd: Path, env: dict,
 
             with urlopen(url, timeout=10) as page:
                 assert "text/html" in page.headers["Content-Type"] and b"<html" in page.read()
-            assert call("manage", action="connect")["state"] == "running"
+            connected = call("manage", action="connect")
+            assert connected["state"] == "running" and connected["instanceId"] == instance, connected
             workspace = "default"
             if register:
                 created = call("workspace", action="create-chat", path=workspace,
@@ -200,6 +228,9 @@ def verify(args: argparse.Namespace) -> None:
             "DBUS_SESSION_BUS_ADDRESS",
         ) if name in os.environ}
         env.update(PATH="/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin", LOUSHANG_HOME=str(state))
+        def service(action: str, *options: str) -> dict:
+            return json.loads(run(mux, "service", action, *options, "--json", cwd=cwd, env=env))
+
         config = state / "host.json"
         config_text = '{"web":{"port":0,"manageLocal":true}}\n'
         expected_identity = None
@@ -218,8 +249,6 @@ def verify(args: argparse.Namespace) -> None:
                         run("sudo", "-n", "apt-get", "install", "-y",
                             *(("--reinstall",) if phase == "reinstall" else ()), package)
                         assert run("dpkg-query", "-W", "-f=${Version}", "loushang") == version
-                    run("systemctl", "--user", "daemon-reload", env=env)
-                    run("systemctl", "--user", "set-environment", f"LOUSHANG_HOME={state}", env=env)
                 else:
                     run("sudo", "-n", "/usr/sbin/installer", "-verboseR", "-pkg", package, "-target", "/")
                     receipt = plistlib.loads(run("/usr/sbin/pkgutil", "--pkg-info-plist", RECEIPT).encode())
@@ -264,36 +293,47 @@ def verify(args: argparse.Namespace) -> None:
                         config.write_text(config_text)
                     else:
                         assert config.read_text() == config_text
-                    before = json.loads(run(mux, "service", "status", "--json", cwd=cwd, env=env))
+                    before = service("status")
                     assert before["state"] == "not_running", before
-                    host = json.loads(run(mux, "service", "start", "--json", cwd=cwd, env=env))
+                    if not linux and phase == "reinstall":
+                        verify_macos_legacy_refusal(mux, state, cwd, env)
+                    host = service("start")
                     assert host["state"] == "running", host
+                    instance = host["instanceId"]
+                    assert service("start")["instanceId"] == instance
                     identity = session_round_trip(web, state, cwd, env, evidence, phase,
-                                                  register=phase == "clean")
+                                                  register=phase == "clean", instance=instance)
+                    assert service("status")["instanceId"] == instance
                     if phase == "clean":
                         expected_identity = identity
+                        restarted = service("restart", "--instance", instance)
+                        assert restarted["state"] == "running" and restarted["instanceId"] != instance, restarted
+                        restored = session_round_trip(web, state, cwd, env, evidence, "restart",
+                                                      register=False, instance=restarted["instanceId"])
+                        assert restored == identity, (restored, identity)
+                        print("PASS: AppHost instance reuse and Session restoration after restart")
                     else:
                         assert identity == expected_identity, (identity, expected_identity)
                         verify_gui(gui, cwd, env, evidence, linux)
+                        assert service("status")["instanceId"] == instance
                 finally:
-                    stopped = json.loads(run(mux, "service", "stop", "--json", cwd=cwd, env=env))
+                    stopped = service("stop")
                     assert stopped["state"] == "not_running", stopped
                 print(f"PASS: {phase} install, CLI and AppHost lifecycle")
                 if phase == "clean":
                     run("sudo", "-n", "rm", resources / "web/index.html")
         finally:
+            if mux.exists():
+                with suppress(OSError, subprocess.TimeoutExpired), (evidence / "host.log").open("w") as log:
+                    subprocess.run([str(mux), "service", "logs"], cwd=cwd, env=env,
+                                   stdout=log, stderr=subprocess.STDOUT, timeout=20)
             if linux:
                 if control.exists():
                     if rpm:
                         run("sudo", "-n", "dnf", "remove", "--no-autoremove", "-y", "loushang")
                     else:
                         run("sudo", "-n", "apt-get", "remove", "-y", "loushang")
-                run("systemctl", "--user", "unset-environment", "LOUSHANG_HOME", env=env)
-                run("systemctl", "--user", "daemon-reload", env=env)
             elif APP.exists():
-                host_log = state / "state/macos-host/host.log"
-                if host_log.is_file():
-                    shutil.copyfile(host_log, evidence / "host.log")
                 # Apple Installer has no uninstall command. Remove this PKG's
                 # exact installed paths, then remove its receipt.
                 run("sudo", "-n", "/bin/rm", "-rf", APP)

@@ -1097,7 +1097,7 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         APPHOST_ROOT / "managed/defaults.py",
         APPHOST_ROOT / "managed/connection.py",
         APPHOST_ROOT / "managed/mux_management.py",
-        APPHOST_ROOT / "managed/launchd.py",
+        CODING_ROOT / "hosted/macos_service.py",
         APPHOST_ROOT / "managed/systemd.py",
         CODING_ROOT / 'hosted/managed/process.py',
     } - optional_shared_receipt_owner
@@ -1108,23 +1108,19 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         APPHOST_ROOT / "local_application.py": {
             "foreground_service": {"foreground_stop_signals"},
         },
-        APPHOST_ROOT / "managed/launchd.py": {
+        CODING_ROOT / "hosted/macos_service.py": {
             "service_launchd": {"LaunchdJobError", "LaunchdUserJob"},
         },
         APPHOST_ROOT / "managed/systemd.py": {
-            "foreground_service": {
-                "in_current_systemd_scope",
-                "notify_systemd_ready",
-                "read_systemd_user_unit",
-                "run_systemd_user_action",
-            },
+            "foreground_service": {"notify_systemd_ready"},
         },
         APPHOST_ROOT / "managed/starter.py": {
             "contracts": {"ProcessLaunchRequest"},
-            "service_process": {"LinuxServiceProcessV1"},
+            "service_process": {"DarwinServiceProcessV1", "LinuxServiceProcessV1"},
             "service_windows": {"WindowsServiceLaunchRequestV1", "WindowsServiceProcessV1"},
         },
         APPHOST_ROOT / "managed/stopper.py": {
+            "service_darwin": {"DarwinServiceObserverV1"},
             "errors": {"HostingError"},
             "service": {"ServiceObserverV1", "reopen_service_observer"},
             "service_group": {"LinuxServiceGroupObservationV1"},
@@ -1132,29 +1128,33 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         },
         APPHOST_ROOT / "managed/defaults.py": {
             "errors": {"HostingError", "HostingFailureCategory"},
-            "machine_identity": {"linux_machine_key", "windows_machine_key"},
+            "machine_identity": {"darwin_machine_key", "linux_machine_key", "windows_machine_key"},
         },
         APPHOST_ROOT / "managed/connection.py": {
             "errors": {"HostingError"},
             "service": {"ServiceObserverV1", "reopen_service_observer"},
         },
         APPHOST_ROOT / "managed/mux_management.py": {
+            "service_darwin": {"DarwinServiceIdentityV1"},
             "service": {"LinuxServiceIdentityV1", "ServiceIdentityV1"},
             "service_windows": {"WindowsServiceIdentityV1"},
         },
         APPHOST_ROOT / "managed/handoff.py": {
+            "service_darwin": {"DarwinServiceIdentityV1"},
             "errors": {"HostingError"},
             "service": {"LinuxServiceIdentityV1", "ServiceIdentityV1"},
             "service_handoff": {"ServiceChildHandoffV1", "ServiceHandoffPhaseV1"},
             "service_windows": {"WindowsServiceIdentityV1"},
         },
         APPHOST_ROOT / "managed/lifecycle.py": {
+            "service_darwin": {"DarwinServiceIdentityV1", "darwin_service_group_absent"},
             "errors": {"HostingError"},
             "service": {"LinuxServiceIdentityV1", "ServiceIdentityV1"},
             "service_group": {"linux_service_group_recovery_status"},
             "service_windows": {"WindowsServiceIdentityV1", "windows_service_job_settled"},
         },
         APPHOST_ROOT / "managed/bootstrap.py": {
+            "service_darwin": {"DarwinServiceObserverV1"},
             "errors": {"HostingError"},
             "service": {"LinuxServiceObserverV1", "ServiceObserverV1"},
             "service_handoff": {"require_service_channel"},

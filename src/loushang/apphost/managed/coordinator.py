@@ -54,12 +54,14 @@ class ManagedServiceCoordinatorV1:
         self, journal: ManagedServiceJournalV1, namespace: ManagedNamespaceV1,
         service: ManagedServiceKeyV1, *, runtime_root: str, endpoint: str,
         request_factory: ManagedLaunchRequestFactoryV1,
+        check_start: Callable[[], None] | None = None,
         temporary_override: str | None = None,
         trace_deadline_ms: int | None = None,
     ) -> None:
         require_endpoint(endpoint)
         self._starter = ManagedServiceStarterV1(
             journal, namespace, service, runtime_root=runtime_root, request_factory=request_factory,
+            check_start=check_start,
             temporary_override=temporary_override,
             trace_deadline_ms=trace_deadline_ms,
         )
@@ -292,11 +294,12 @@ async def control_managed_service(
     deadline: float,
     select_request_factory: Callable[[], ManagedLaunchRequestFactoryV1],
     error_factory: Callable[[str], Exception],
+    check_start: Callable[[], None] | None = None,
 ) -> dict[str, object]:
     """Control one explicitly selected service and settle its local owners.
 
     The caller selects Product identity, deadline, launch policy and safe error
-    type. Selection of the launch factory remains lazy until start/restart.
+    type. The start check runs only for a new launch, before its durable claim.
     Closing local owners never implies stopping an accepted background service.
     """
     def _absent(operation: str, expected: str | None) -> dict[str, object]:
@@ -374,6 +377,7 @@ async def control_managed_service(
                 journal, namespace, service, runtime_root=runtime, endpoint=endpoint,
                 temporary_override=defaults.temporary_override,
                 request_factory=select_request_factory(),
+                check_start=check_start,
             )
             owners.push_async_callback(starter.close)
             ready = await starter.ensure_started(deadline=deadline)
