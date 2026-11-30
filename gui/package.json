@@ -11,7 +11,7 @@
   "scripts": {
     "doctor": "node ../scripts/gui/run.mjs doctor",
     "bootstrap": "npm ci",
-    "dev:web": "vite",
+    "dev:web": "node ../scripts/gui/run.mjs dev-web",
     "dev": "node ../scripts/gui/run.mjs dev-native",
     "build:web": "node ../scripts/gui/run.mjs build-web",
     "test": "vitest run",

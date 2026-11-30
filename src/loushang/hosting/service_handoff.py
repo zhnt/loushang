@@ -70,7 +70,7 @@ class _HandoffChannel:
     _close_started: bool
 
     def __init__(self, endpoint: socket.socket, port: ServiceHandoffPortV1) -> None:
-        if sys.platform not in {"linux", "win32"}:
+        if sys.platform not in {"linux", "darwin", "win32"}:
             raise _error(HostingFailureCategory.PLATFORM_UNSUPPORTED)
         if not isinstance(endpoint, socket.socket) or any(
             not callable(getattr(port, name, None)) for name in ("observe", "commit", "abort")
