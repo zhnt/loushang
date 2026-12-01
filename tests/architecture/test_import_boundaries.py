@@ -260,6 +260,12 @@ def test_harness_profiles_have_explicit_ai_agent_dependency_allowlists() -> None
             "loushang.ai.types",
             "loushang.agent",
         ),
+        harness_root / "cli": (
+            "loushang.ai.event_stream.stream",
+            "loushang.ai.model",
+            "loushang.ai.model.registry",
+            "loushang.ai.types",
+        ),
         harness_root / "events": (
             "loushang.ai.json_codec",
             "loushang.agent.json_codec",
