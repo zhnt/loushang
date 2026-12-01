@@ -1286,6 +1286,7 @@ def test_rpc_host_package_has_leaf_first_internal_dependencies() -> None:
     command_root = rpc_root / "commands"
     assert {path.name for path in command_root.glob("*.py")} == {
         "__init__.py",
+        "_plugin_read.py",
         "bash_maintenance.py",
         "command_catalog.py",
         "conversation.py",

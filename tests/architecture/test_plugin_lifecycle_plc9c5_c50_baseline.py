@@ -839,7 +839,6 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
         and any(name in _read(path) for name in composition_names)
     }
     assert outside_worker == {
-        CODING_CANARY,
         Path("src/loushang/harness/session/_worker_operator_query.py"),
         Path("src/loushang/harness/session/_worker_provider.py"),
     }
@@ -1103,7 +1102,8 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "control/sandbox.py",
     }
     assert hosting_consumers - optional_shared_hosting_consumers == {
-        CODING_ROOT / 'hosted/managed/service.py',
+        APPHOST_ROOT / "managed/coordinator.py",
+        APPHOST_ROOT / "integrations/_foreground_client_control.py",
         CODING_APPHOST_CANARY,
         CODING_ROOT / "package/product_worker_windows_backend_release.py",
         CODING_ROOT / "package/product_worker_windows_installed_backend.py",
@@ -1126,7 +1126,11 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
     # Managed AppHost composition consumes public Hosting contracts only. Keep the reviewed
     # module and symbol edges exact rather than exempting the managed package.
     managed_edges = {
-        CODING_ROOT / 'hosted/managed/service.py': {"errors": {"HostingError"}},
+        APPHOST_ROOT / "managed/coordinator.py": {"errors": {"HostingError"}},
+        APPHOST_ROOT / "integrations/_foreground_client_control.py": {
+            "contracts": {"ProcessLaunchRequest"},
+            "runtime": {"create_process_host"},
+        },
         APPHOST_ROOT / "local_application.py": {
             "foreground_service": {"foreground_stop_signals"},
         },

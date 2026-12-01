@@ -545,6 +545,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         "local_application.py",
         "managed/__init__.py",
         "managed/contracts.py",
+        "managed/command_line.py",
         "managed/paths.py",
         "managed/_files.py",
         "managed/_windows_files.py",
@@ -926,13 +927,12 @@ def test_current_worker_route_keeps_explicit_query_separate_and_no_fallback() ->
         if not path.is_relative_to(WORKER_SOURCE)
         and any(name in _read(path) for name in activation_names)
     }
-    required_consumers = {Path('src/loushang/coding/hosted/_worker_canary.py')}
+    required_consumers = {Path("src/loushang/harness/session/_worker_operator_query.py")}
     assert required_consumers <= consumers <= {
         *required_consumers,
         Path("src/loushang/coding/package/product_worker_operator_query.py"),
         Path("src/loushang/coding/package/product_worker_pending_host.py"),
         Path("src/loushang/coding/package/product_worker_windows_pending_host.py"),
-        Path("src/loushang/harness/session/_worker_operator_query.py"),
     }
     explicit_query = _read(
         Path("src/loushang/coding/package/product_worker_operator_query.py")
