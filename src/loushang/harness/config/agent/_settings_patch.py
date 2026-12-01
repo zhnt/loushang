@@ -107,6 +107,7 @@ class AgentSettingsUpdate:
         Iterable[PackageSourceConfig | str | Mapping[str, object]] | Unset
     ) = UNSET
     plugin_sources: Iterable[str] | Unset = UNSET
+    skills: Mapping[str, object] | Unset = UNSET
     disabled_skills: Iterable[str] | Unset = UNSET
     disabled_plugins: Iterable[str] | Unset = UNSET
 
@@ -148,9 +149,7 @@ def build_settings_patch(update: AgentSettingsUpdate) -> dict[str, Any]:
             update.npm_command, "npm_command"
         )
         patch["npm_command"] = (
-            list(normalized_npm_command)
-            if normalized_npm_command is not None
-            else None
+            list(normalized_npm_command) if normalized_npm_command is not None else None
         )
     if update.collapse_changelog is not UNSET:
         patch["collapse_changelog"] = _bool_value(
@@ -249,6 +248,8 @@ def build_settings_patch(update: AgentSettingsUpdate) -> dict[str, Any]:
         patch["plugin_sources"] = list(
             _normalize_string_sequence(update.plugin_sources, "plugin_sources")
         )
+    if not isinstance(update.skills, Unset):
+        patch["skills"] = dict(update.skills)
     if not isinstance(update.disabled_skills, Unset):
         patch["disabled_skills"] = list(
             _normalize_string_sequence(update.disabled_skills, "disabled_skills")

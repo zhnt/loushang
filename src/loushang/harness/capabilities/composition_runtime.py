@@ -111,6 +111,7 @@ class _PreparedResourceOwnerGeneration(Protocol):
         self,
         *,
         include_status: bool,
+        allow_discovery: bool = False,
     ) -> object: ...
 
     def _borrows_extension_source_lease(self, source: object) -> bool: ...
@@ -156,11 +157,14 @@ class ResourceCatalogGenerationCapture:
     async def load(self, handle: object) -> object:
         return await self._generation.load(handle)
 
-    def _construct_skill_catalog_consumer(self, *, include_status: bool) -> object:
+    def _construct_skill_catalog_consumer(
+        self, *, include_status: bool, allow_discovery: bool = False
+    ) -> object:
         """Delegate atomic consumer construction to the exact Resource owner."""
 
         return self._generation._construct_skill_catalog_consumer(
             include_status=include_status,
+            allow_discovery=allow_discovery,
         )
 
 

@@ -273,7 +273,7 @@ STANDARD_CLI_PROFILE = CliProfile(
         _argument("diagnostics.export", "--diag-export", dest="diag_export", action="store_true"),
         _argument("diagnostics.output", "--diag-output", dest="diag_output"),
         _argument("resources.list_skills", "--list-skills", dest="list_skills", action="store_true"),
-        _argument("resources.list_skills_format", "--list-skills-format", dest="list_skills_format", choices=("tsv", "json"), default="tsv"),
+        _argument("resources.list_skills_format", "--list-skills-format", dest="list_skills_format", choices=("tsv", "json", "report-json"), default="tsv"),
         _argument("resources.enable_skill", "--enable-skill", dest="enable_skill", action="append", default=[]),
         _argument("resources.disable_skill", "--disable-skill", dest="disable_skill", action="append", default=[]),
         _argument("resources.list_plugins", "--list-plugins", dest="list_plugins", action="store_true"),

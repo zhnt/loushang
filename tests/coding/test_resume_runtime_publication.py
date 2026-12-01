@@ -68,7 +68,7 @@ def test_resume_publication_requires_exact_commit_current_graph_and_owner_checks
 
     async def scenario():
         if mode.startswith("published_preflight") or mode.startswith("preflight_"):
-            skill = tmp_path / "skills" / "review" / "SKILL.md"
+            skill = tmp_path / ".agents" / "skills" / "review" / "SKILL.md"
             skill.parent.mkdir(parents=True)
             skill.write_text("---\nname: review\ndescription: Review changes\n---\nReview actual source bytes.\n")
             (tmp_path / "AGENTS.md").write_text("Project guidance\n")

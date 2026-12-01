@@ -23,6 +23,12 @@ from loushang.harness.resources.frontmatter import strip_frontmatter
 from loushang.harness.resources.types import ResourceBundle
 
 
+class SkillReferenceUnavailableError(RuntimeError):
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(reason)
+
+
 class SkillBodyLoadRequiresAsyncError(RuntimeError):
     """A captured Catalog Skill body cannot be loaded synchronously."""
 
@@ -188,7 +194,10 @@ async def _preflight_catalog_skill_input(
 ) -> PromptPreflightResult:
     if not skill_name:
         return _unresolved_skill(original_text, skill_name)
-    loaded = await load_skill_body(skill_name)
+    try:
+        loaded = await load_skill_body(skill_name)
+    except SkillReferenceUnavailableError as error:
+        return _unresolved_skill(original_text, skill_name, reason=error.reason)
     if loaded is None:
         return _unresolved_skill(original_text, skill_name)
     summary = loaded.summary
@@ -230,9 +239,12 @@ async def _preflight_catalog_skill_input(
     )
 
 
-def _unresolved_skill(original_text: str, skill_name: str) -> PromptPreflightResult:
+def _unresolved_skill(
+    original_text: str, skill_name: str, *, reason: str = "not_discovered"
+) -> PromptPreflightResult:
     return PromptPreflightResult(
         text=original_text,
+        consumed=True,
         diagnostics=(
             resource_diagnostic(
                 code="unresolved_skill_reference",
@@ -242,6 +254,7 @@ def _unresolved_skill(original_text: str, skill_name: str) -> PromptPreflightRes
                 ),
                 resource_id=skill_name,
                 resource_type="skill",
+                metadata={"reason": reason},
             ),
         ),
     )

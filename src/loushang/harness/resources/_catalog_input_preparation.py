@@ -7,6 +7,7 @@ import stat
 from collections.abc import Callable, Collection
 from pathlib import Path
 
+from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.resources._catalog_input_receipt import (
     CatalogPluginPackageInput,
     ContextFileInputFact,
@@ -23,6 +24,10 @@ from loushang.harness.resources._safe_files import (
     capture_contained_regular_file,
 )
 from loushang.harness.resources.packages.mounts import PackageResourceMount
+from loushang.harness.resources.skill_discovery import (
+    SkillDiscoveryPolicy,
+    discover_skill_roots,
+)
 
 _MAX_CONTEXT_PREVIEW_BYTES = 8 * 1024 * 1024
 
@@ -48,15 +53,17 @@ def prepare_resource_catalog_input_receipt(
     context_file_names: tuple[str, ...],
     work_probe: Callable[[], None] | None = None,
     package_text_byte_budget: int | None = None,
+    skill_policy: SkillDiscoveryPolicy | None = None,
+    skill_boundary: Path | None = None,
+    skill_project_enabled: bool = True,
+    skill_denied_roots: tuple[Path, ...] = (),
 ) -> ResourceCatalogInputReceipt:
     """Observe only source facts; never select or publish effective Resources."""
 
     target = Path(cwd)
     if work_probe is not None:
         work_probe()
-    project_context_roots = (
-        () if no_context_files else _project_context_roots(target)
-    )
+    project_context_roots = () if no_context_files else _project_context_roots(target)
     resolved_project_root = project_resource_root or _project_root_from_context(
         target,
         roots=project_context_roots,
@@ -65,7 +72,9 @@ def prepare_resource_catalog_input_receipt(
     )
     external = _apply_resource_switches(
         _discover_external_package_resources(
-            package_mounts, work_probe=work_probe, max_text_bytes=package_text_byte_budget,
+            package_mounts,
+            work_probe=work_probe,
+            max_text_bytes=package_text_byte_budget,
         ),
         no_prompts=no_prompt_templates,
         no_skills=no_skills,
@@ -76,6 +85,18 @@ def prepare_resource_catalog_input_receipt(
         work_probe()
     return ResourceCatalogInputReceipt(
         cwd=target,
+        skill_policy=skill_policy,
+        skill_denied_roots=skill_denied_roots,
+        skill_roots=discover_skill_roots(
+            target,
+            user_home=Path.home(),
+            platform_home=resolve_platform_home(),
+            explicit_boundary=skill_boundary,
+            include_project=skill_project_enabled,
+            additional_user_roots=user_resource_roots,
+        )
+        if skill_policy is not None and not no_skills
+        else (),
         project_resource_root=resolved_project_root,
         project_context_roots=project_context_roots,
         package_mounts=package_mounts,
@@ -98,7 +119,9 @@ def prepare_resource_catalog_input_receipt(
         context_file_names=context_file_names,
         catalog_plugin_package_inputs=catalog_plugin_package_inputs,
         context_file_facts=(
-            () if no_context_files else _observe_context_file_facts(
+            ()
+            if no_context_files
+            else _observe_context_file_facts(
                 roots=(*project_context_roots, *user_resource_roots),
                 filenames=context_file_names,
                 work_probe=work_probe,

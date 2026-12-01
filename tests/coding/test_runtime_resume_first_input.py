@@ -67,7 +67,7 @@ def test_root_first_input_uses_native_model_transport_once(tmp_path, monkeypatch
         context_file = tmp_path / "AGENTS.md"
         if mode == "agents_changed":
             context_file.write_text("OLD workspace instruction.\n")
-        skill = tmp_path / "skills" / "review" / "SKILL.md"
+        skill = tmp_path / ".agents" / "skills" / "review" / "SKILL.md"
         if mode == "skill_changed":
             skill.parent.mkdir(parents=True)
             skill.write_text("---\nname: review\ndescription: Review\n---\nOLD review instruction.\n")

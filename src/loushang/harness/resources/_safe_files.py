@@ -32,12 +32,71 @@ class CapturedRegularFile:
     inode: int
 
 
+def _is_link_or_reparse(metadata: os.stat_result) -> bool:
+    return stat.S_ISLNK(metadata.st_mode) or bool(
+        getattr(metadata, "st_file_attributes", 0)
+        & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
+    )
+
+
+def capture_contained_directory_identity(base: Path, relative: Path) -> tuple[int, int]:
+    """Pin the automatic namespace below its admitted base without following links."""
+    canonical = _canonical_relative_path(relative.as_posix())
+    if os.open in os.supports_dir_fd and hasattr(os, "O_NOFOLLOW"):
+        flags = (
+            os.O_RDONLY
+            | getattr(os, "O_DIRECTORY", 0)
+            | getattr(os, "O_CLOEXEC", 0)
+            | os.O_NOFOLLOW
+        )
+        opened: list[int] = []
+        try:
+            current = os.open(base, flags)
+            opened.append(current)
+            for part in canonical.parts:
+                current = os.open(part, flags, dir_fd=current)
+                opened.append(current)
+            metadata = os.fstat(current)
+            if not stat.S_ISDIR(metadata.st_mode):
+                raise ValueError("Skill root is not a directory")
+            return metadata.st_dev, metadata.st_ino
+        finally:
+            for descriptor in reversed(opened):
+                with suppress(OSError):
+                    os.close(descriptor)
+    # Portable fallback pins each observed directory identity and validates again.
+    current_path = base
+    observed = []
+    for part in ("", *canonical.parts):
+        current_path = current_path / part
+        metadata = current_path.lstat()
+        if not stat.S_ISDIR(metadata.st_mode) or _is_link_or_reparse(metadata):
+            raise ValueError("Skill namespace must contain directories without links")
+        observed.append((current_path, metadata.st_dev, metadata.st_ino))
+    for path, device, inode in observed:
+        metadata = path.lstat()
+        if (
+            not stat.S_ISDIR(metadata.st_mode)
+            or _is_link_or_reparse(metadata)
+            or (metadata.st_dev, metadata.st_ino)
+            != (
+                device,
+                inode,
+            )
+        ):
+            raise ValueError("Skill namespace identity changed")
+    return observed[-1][1:]
+
+
 def capture_contained_regular_file(
     root: str | Path,
     relative_path: str | PurePosixPath,
     *,
     max_bytes: int,
     read_probe: Callable[[], None] | None = None,
+    expected_file_identity: tuple[int, int] | None = None,
+    expected_root_identity: tuple[int, int] | None = None,
+    read_charge: Callable[[int], None] | None = None,
 ) -> CapturedRegularFile:
     """Open below ``root`` without following links and read at most limit+1."""
 
@@ -45,7 +104,10 @@ def capture_contained_regular_file(
         raise ValueError("Contained file byte limit must be positive")
     if read_probe is not None and not callable(read_probe):
         raise TypeError("Contained file read probe must be callable")
-    resolved_root = Path(root).resolve(strict=True)
+    supplied_root = Path(root)
+    _verify_root_identity(supplied_root, expected_root_identity)
+    resolved_root = supplied_root.resolve(strict=True)
+    _verify_root_identity(resolved_root, expected_root_identity)
     relative = _canonical_relative_path(relative_path)
     display_path = resolved_root / relative
     if os.open in os.supports_dir_fd and hasattr(os, "O_NOFOLLOW"):
@@ -55,6 +117,9 @@ def capture_contained_regular_file(
             display_path=display_path,
             max_bytes=max_bytes,
             read_probe=read_probe,
+            expected_file_identity=expected_file_identity,
+            expected_root_identity=expected_root_identity,
+            read_charge=read_charge,
         )
     return _capture_portable(
         resolved_root,
@@ -62,7 +127,26 @@ def capture_contained_regular_file(
         display_path=display_path,
         max_bytes=max_bytes,
         read_probe=read_probe,
+        expected_file_identity=expected_file_identity,
+        expected_root_identity=expected_root_identity,
+        read_charge=read_charge,
     )
+
+
+def _verify_root_identity(root: Path, expected: tuple[int, int] | None) -> None:
+    if expected is None:
+        return
+    metadata = root.lstat()
+    if (
+        not stat.S_ISDIR(metadata.st_mode)
+        or _is_link_or_reparse(metadata)
+        or (metadata.st_dev, metadata.st_ino) != expected
+    ):
+        raise ContainedFileCaptureError(
+            "Contained root identity changed",
+            code="contained_root_identity_changed",
+            path=root,
+        )
 
 
 def _capture_descriptor_relative(
@@ -72,6 +156,9 @@ def _capture_descriptor_relative(
     display_path: Path,
     max_bytes: int,
     read_probe: Callable[[], None] | None,
+    expected_file_identity: tuple[int, int] | None,
+    expected_root_identity: tuple[int, int] | None,
+    read_charge: Callable[[int], None] | None,
 ) -> CapturedRegularFile:
     directory_flags = (
         os.O_RDONLY
@@ -90,23 +177,44 @@ def _capture_descriptor_relative(
     try:
         current = os.open(root, directory_flags)
         opened.append(current)
+        root_metadata = os.fstat(current)
+        if (
+            expected_root_identity is not None
+            and (root_metadata.st_dev, root_metadata.st_ino) != expected_root_identity
+        ):
+            raise ContainedFileCaptureError(
+                "Contained root identity changed",
+                code="contained_root_identity_changed",
+                path=root,
+            )
         for part in relative.parts[:-1]:
             current = os.open(part, directory_flags, dir_fd=current)
             opened.append(current)
         descriptor = os.open(relative.parts[-1], file_flags, dir_fd=current)
         opened.append(descriptor)
         metadata = os.fstat(descriptor)
+        if (
+            expected_file_identity is not None
+            and (metadata.st_dev, metadata.st_ino) != expected_file_identity
+        ):
+            raise ContainedFileCaptureError(
+                "Observed contained file identity changed",
+                code="contained_file_identity_changed",
+                path=display_path,
+            )
         if not stat.S_ISREG(metadata.st_mode):
             raise ContainedFileCaptureError(
                 "Contained path is not a regular file",
                 code="contained_file_not_regular",
                 path=display_path,
             )
+        _verify_root_identity(root, expected_root_identity)
         body = _bounded_read(
             descriptor,
             max_bytes=max_bytes,
             path=display_path,
             read_probe=read_probe,
+            read_charge=read_charge,
         )
         after = os.fstat(descriptor)
         if not _same_file_snapshot(metadata, after) or len(body) != metadata.st_size:
@@ -127,7 +235,9 @@ def _capture_descriptor_relative(
     except OSError as exc:
         raise ContainedFileCaptureError(
             "Contained regular file could not be opened",
-            code="contained_file_unreadable",
+            code="contained_file_permission_denied"
+            if isinstance(exc, PermissionError)
+            else "contained_file_unreadable",
             path=display_path,
         ) from exc
     finally:
@@ -143,7 +253,11 @@ def _capture_portable(
     display_path: Path,
     max_bytes: int,
     read_probe: Callable[[], None] | None,
+    expected_file_identity: tuple[int, int] | None,
+    expected_root_identity: tuple[int, int] | None,
+    read_charge: Callable[[int], None] | None,
 ) -> CapturedRegularFile:
+    _verify_root_identity(root, expected_root_identity)
     before = _portable_path_metadata(root, relative, display_path=display_path)
     flags = (
         os.O_RDONLY
@@ -155,6 +269,15 @@ def _capture_portable(
     try:
         descriptor = os.open(display_path, flags)
         metadata = os.fstat(descriptor)
+        if (
+            expected_file_identity is not None
+            and (metadata.st_dev, metadata.st_ino) != expected_file_identity
+        ):
+            raise ContainedFileCaptureError(
+                "Observed contained file identity changed",
+                code="contained_file_identity_changed",
+                path=display_path,
+            )
         after_open = _portable_path_metadata(
             root,
             relative,
@@ -171,11 +294,13 @@ def _capture_portable(
                 code="contained_file_identity_changed",
                 path=display_path,
             )
+        _verify_root_identity(root, expected_root_identity)
         body = _bounded_read(
             descriptor,
             max_bytes=max_bytes,
             path=display_path,
             read_probe=read_probe,
+            read_charge=read_charge,
         )
         after_read = os.fstat(descriptor)
         after_path = _portable_path_metadata(
@@ -200,7 +325,9 @@ def _capture_portable(
     except OSError as exc:
         raise ContainedFileCaptureError(
             "Contained regular file could not be opened",
-            code="contained_file_unreadable",
+            code="contained_file_permission_denied"
+            if isinstance(exc, PermissionError)
+            else "contained_file_unreadable",
             path=display_path,
         ) from exc
     finally:
@@ -262,6 +389,7 @@ def _bounded_read(
     max_bytes: int,
     path: Path,
     read_probe: Callable[[], None] | None,
+    read_charge: Callable[[int], None] | None,
 ) -> bytes:
     chunks: list[bytes] = []
     remaining = max_bytes + 1
@@ -271,6 +399,8 @@ def _bounded_read(
         chunk = os.read(descriptor, min(64 * 1024, remaining))
         if not chunk:
             break
+        if read_charge is not None:
+            read_charge(len(chunk))
         chunks.append(chunk)
         remaining -= len(chunk)
     body = b"".join(chunks)
@@ -302,8 +432,10 @@ def _canonical_relative_path(value: str | PurePosixPath) -> PurePosixPath:
     if not isinstance(value, str | PurePosixPath):
         raise TypeError("Contained file path must be relative")
     path = PurePosixPath(value)
-    if path.is_absolute() or not path.parts or any(
-        part in {"", ".", ".."} for part in path.parts
+    if (
+        path.is_absolute()
+        or not path.parts
+        or any(part in {"", ".", ".."} for part in path.parts)
     ):
         raise ValueError("Contained file path must be canonical and relative")
     return path

@@ -59,11 +59,11 @@ from loushang.harness.capabilities.effective_runtime import (
 )
 from loushang.harness.capabilities.prompt_preflight import SkillBodyLoader
 from loushang.harness.capabilities.resources_consumers import (
-    ResourceSkillStatusCatalogCapabilityConsumer,
+    ResourceSkillDiscoveryCatalogCapabilityConsumer,
 )
 from loushang.harness.capabilities.resources_contracts import (
-    RESOURCES_CAPABILITY_DEFINITION_V4,
-    RESOURCES_SKILL_STATUS_CATALOG_LOAD_REQUIREMENT,
+    RESOURCES_CAPABILITY_DEFINITION_V5,
+    RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT,
 )
 from loushang.harness.capabilities.resources_provider import (
     resources_capability_provider_binding,
@@ -380,14 +380,21 @@ class AgentProductSession(AgentSessionAdapterMixin):
             await self.prepare_model_call_runtime()
             ticket.check()
             await super().prompt(
-                user_input, images=images, streaming_behavior=streaming_behavior,
-                source=source, preflight_result=preflight_result,
+                user_input,
+                images=images,
+                streaming_behavior=streaming_behavior,
+                source=source,
+                preflight_result=preflight_result,
             )
         finally:
             ticket.close()
 
     async def prompt_in_execution(
-        self, execution, text: str, *, images: list[ImagePart] | None = None,
+        self,
+        execution,
+        text: str,
+        *,
+        images: list[ImagePart] | None = None,
         source: str | None = None,
     ) -> None:
         self.runtime.execution_admission.check_execution(execution)
@@ -445,7 +452,9 @@ class AgentProductSession(AgentSessionAdapterMixin):
         if type(start_extensions) is not bool:
             raise TypeError("explicit startup selection required")
         if not self.execution_available:
-            raise RuntimeError("failed execution preparation requires Session retirement")
+            raise RuntimeError(
+                "failed execution preparation requires Session retirement"
+            )
         try:
             await self.prepare_model_call_runtime()
             if start_extensions:
@@ -1096,7 +1105,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
             show_empty_tool_prompt=show_empty_tool_prompt,
             tool_registry=self._tool_registry,
             apply_context=lambda context: self._apply_agent_transcript_context(
-                context, model_override=initial_model_override,
+                context,
+                model_override=initial_model_override,
             ),
             sync_footer=self._sync_footer_available_provider_count,
         )
@@ -1307,7 +1317,9 @@ class AgentProductSession(AgentSessionAdapterMixin):
                     import_session=self._extension_replacement_controller.import_session,
                     get_active_tool_names=self.get_active_tool_names,
                     get_all_tools=self._get_command_tool_infos,
-                    is_tool_allowed=lambda name: self._composition.tool_controller.is_tool_allowed(name),
+                    is_tool_allowed=lambda name: (
+                        self._composition.tool_controller.is_tool_allowed(name)
+                    ),
                     set_active_tools=self.set_active_tools,
                     get_default_active_tool_names=self._default_active_tool_names,
                     get_extensions=self.list_extensions,
@@ -1945,19 +1957,24 @@ class AgentProductSession(AgentSessionAdapterMixin):
 
         def current() -> None:
             if (
-                consumer is None or self._model_call_consumer is not consumer
+                consumer is None
+                or self._model_call_consumer is not consumer
                 or self._capability_graph_runtime.is_closed
                 or self._capability_graph_runtime.generation != generation
                 or self._published_capability_component_generation != generation
                 or self._published_capability_components is not components
             ):
-                raise RuntimeError("Session Capability component publication is unavailable")
+                raise RuntimeError(
+                    "Session Capability component publication is unavailable"
+                )
 
         current()
         for prepared in components:
             check = getattr(prepared, "require_current_activation", None)
             if not callable(check) or inspect.iscoroutinefunction(check):
-                raise RuntimeError("Session Capability component current activation is unavailable")
+                raise RuntimeError(
+                    "Session Capability component current activation is unavailable"
+                )
             self._require_candidate_preparation_admission(check)
             current()
 
@@ -1968,12 +1985,19 @@ class AgentProductSession(AgentSessionAdapterMixin):
             )
 
     def _require_candidate_preparation_admission(
-        self, require_current_admission: Callable[[], None],
+        self,
+        require_current_admission: Callable[[], None],
     ) -> None:
         if getattr(self, "_execution_preparation_failed", False):
-            raise RuntimeError("failed execution preparation requires Session retirement")
-        if not callable(require_current_admission) or inspect.iscoroutinefunction(require_current_admission):
-            raise TypeError("candidate preparation requires synchronous current admission")
+            raise RuntimeError(
+                "failed execution preparation requires Session retirement"
+            )
+        if not callable(require_current_admission) or inspect.iscoroutinefunction(
+            require_current_admission
+        ):
+            raise TypeError(
+                "candidate preparation requires synchronous current admission"
+            )
         result = cast(Callable[[], object], require_current_admission)()
         if result is not None:
             if inspect.iscoroutine(result):
@@ -1981,7 +2005,9 @@ class AgentProductSession(AgentSessionAdapterMixin):
             raise TypeError("candidate preparation admission must return None")
 
     async def _prepare_candidate_session_graph(
-        self, *, require_current_admission: Callable[[], None],
+        self,
+        *,
+        require_current_admission: Callable[[], None],
     ) -> SessionModelCallCapabilityConsumer:
         """Prepare the original graph under a Product's live admission check.
 
@@ -2081,7 +2107,9 @@ class AgentProductSession(AgentSessionAdapterMixin):
                         )
                         await self._preflight_worker_preparation(prepared_catalog)
                         for request in worker_requests:
-                            self._require_candidate_preparation_admission(require_current_admission)
+                            self._require_candidate_preparation_admission(
+                                require_current_admission
+                            )
                             prepared_components.append(
                                 await request.prepare_component(
                                     self._capability_graph_runtime.generation + 1
@@ -2118,9 +2146,9 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 )
                 if catalog_bootstrap is not None:
                     skill_facets = self._capability_graph_runtime.capture(
-                        RESOURCES_SKILL_STATUS_CATALOG_LOAD_REQUIREMENT
+                        RESOURCES_SKILL_DISCOVERY_CATALOG_LOAD_REQUIREMENT
                     )
-                    skill_catalog = ResourceSkillStatusCatalogCapabilityConsumer(
+                    skill_catalog = ResourceSkillDiscoveryCatalogCapabilityConsumer(
                         skill_facets
                     )
                     self._resource_skill_catalog_facets = skill_facets
@@ -2380,7 +2408,9 @@ class AgentProductSession(AgentSessionAdapterMixin):
             # Retain the original prepared owners used by this exact graph.
             # The graph still owns disposal; these references grant no replay.
             self._published_capability_components = tuple(prepared_components)
-            self._published_capability_component_generation = self._capability_graph_runtime.generation
+            self._published_capability_component_generation = (
+                self._capability_graph_runtime.generation
+            )
             self._model_call_consumer = consumer
             return consumer
 
@@ -2395,7 +2425,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
     def _build_resource_capability_provider_binding(
         self,
         *,
-        enable_skill_catalog_v4: bool = False,
+        enable_skill_catalog_v5: bool = False,
     ) -> CapabilityBundleProviderBinding:
         """Freeze the current Resource candidate through one mount-owner seam."""
 
@@ -2404,16 +2434,16 @@ class AgentProductSession(AgentSessionAdapterMixin):
             profile=candidate.profile,
             scope_instance_id=self._capability_graph_runtime.runtime_id,
             staged_candidate=candidate,
-            enable_skill_catalog_v4=enable_skill_catalog_v4,
+            enable_skill_catalog_v5=enable_skill_catalog_v5,
         )
 
     def _replace_initial_resource_catalog_graph_inputs(self) -> None:
         resource_binding = self._build_resource_capability_provider_binding(
-            enable_skill_catalog_v4=True
+            enable_skill_catalog_v5=True
         )
-        if resource_binding.provider.implementation_version != 4:
+        if resource_binding.provider.implementation_version != 5:
             raise RuntimeError(
-                "initial Resource Catalog did not select the v4 Resources Provider"
+                "initial Resource Catalog did not select the v5 Resources Provider"
             )
         composition_inputs = self._capability_composition_inputs
         external_definitions = (
@@ -2432,7 +2462,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
         workspace_binding = self._workspace_capability_binding
         definitions = (
             MODEL_INPUT_CAPABILITY_DEFINITION,
-            RESOURCES_CAPABILITY_DEFINITION_V4,
+            RESOURCES_CAPABILITY_DEFINITION_V5,
             SESSION_CAPABILITY_DEFINITION,
             *((WORKSPACE_CAPABILITY_DEFINITION,) if workspace_binding else ()),
             *external_definitions,
@@ -2466,6 +2496,25 @@ class AgentProductSession(AgentSessionAdapterMixin):
             raise RuntimeError("Session Skill Catalog v4 capture is not available")
         return consumer.list_skill_statuses()
 
+    def skill_discovery_report(self) -> dict[str, object]:
+        """Versioned body-free Skills and coverage from one owner generation."""
+        from loushang.harness.resources.skills import project_skill_status_summary
+
+        consumer = self._skill_catalog_consumer
+        if consumer is None:
+            raise RuntimeError("Session Skill Catalog capture is not available")
+        report = consumer.discovery_report()
+        diagnostics = report.pop("diagnostics", [])
+        return {
+            "version": 1,
+            "skills": [
+                project_skill_status_summary(item)
+                for item in consumer.list_skill_statuses(include_suppressed=True)
+            ],
+            "discovery": report,
+            "diagnostics": diagnostics,
+        }
+
     def _effective_skill_summaries(
         self,
     ) -> tuple[SkillCatalogSummary, ...] | None:
@@ -2493,7 +2542,11 @@ class AgentProductSession(AgentSessionAdapterMixin):
             raise RuntimeError("Session Skill Catalog v4 capture is not available")
         summary = consumer.get_effective_skill(name)
         if summary is None:
-            return None
+            from loushang.harness.capabilities.prompt_preflight import (
+                SkillReferenceUnavailableError,
+            )
+
+            raise SkillReferenceUnavailableError(consumer.unavailable_reason(name))
         return await consumer.load(consumer.load_handle(summary))
 
     async def _refresh_resource_catalog(
@@ -2572,7 +2625,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
                     raise RuntimeError(
                         "Session Skill Catalog v4 facets are not available"
                     )
-                skill_catalog = ResourceSkillStatusCatalogCapabilityConsumer(facets)
+                skill_catalog = ResourceSkillDiscoveryCatalogCapabilityConsumer(facets)
                 self._resource_catalog_snapshot = catalog
                 self._resource_catalog_projection = projection
                 self._skill_catalog_consumer = skill_catalog.skill_consumer

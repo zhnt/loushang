@@ -58,6 +58,9 @@ from loushang.harness.resources._catalog_records import (
 from loushang.harness.resources._discovery_conventions import (
     DEFAULT_CONTEXT_FILE_NAMES,
 )
+from loushang.harness.resources._skill_discovery_evidence import seal_skill_selection
+from loushang.harness.resources.skill_discovery import SkillDiscoveryPolicy
+from loushang.harness.resources.skills import skill_matches_selectors
 from loushang.harness.resources.types import ResourceBundle, SkillDescriptor
 
 if TYPE_CHECKING:
@@ -125,7 +128,11 @@ def preview_fenced_product_resources(
         [PackageProductSelectedPluginManifestV1, int], _InstalledBaseT
     ],
     compile_data: Callable[
-        [_InstalledBaseT | None, tuple[PackageProductSelectedPluginManifestV1, ...], int],
+        [
+            _InstalledBaseT | None,
+            tuple[PackageProductSelectedPluginManifestV1, ...],
+            int,
+        ],
         tuple[_InstalledBaseT | None, _InstalledResourceCompilation | None],
     ],
     prepare_catalog: Callable[
@@ -280,6 +287,7 @@ def prepare_resource_catalog_bootstrap_projection(
     embedded_collections: tuple[EmbeddedResourceCollectionHandle, ...] = (),
     context_file_names: tuple[str, ...] = DEFAULT_CONTEXT_FILE_NAMES,
     disabled_skill_selectors: Sequence[str] = (),
+    skill_discovery_policy: SkillDiscoveryPolicy | None = None,
 ) -> ResourceBundle:
     return prepare_resource_catalog_bootstrap_result(
         product_id=product_id,
@@ -292,6 +300,7 @@ def prepare_resource_catalog_bootstrap_projection(
         embedded_collections=embedded_collections,
         context_file_names=context_file_names,
         disabled_skill_selectors=disabled_skill_selectors,
+        skill_discovery_policy=skill_discovery_policy,
     ).bundle
 
 
@@ -307,6 +316,7 @@ def prepare_resource_catalog_bootstrap_result(
     embedded_collections: tuple[EmbeddedResourceCollectionHandle, ...] = (),
     context_file_names: tuple[str, ...] = DEFAULT_CONTEXT_FILE_NAMES,
     disabled_skill_selectors: Sequence[str] = (),
+    skill_discovery_policy: SkillDiscoveryPolicy | None = None,
 ) -> ResourceCatalogBootstrapResult:
     """Build a disposable Catalog projection for synchronous Session bootstrap.
 
@@ -316,7 +326,9 @@ def prepare_resource_catalog_bootstrap_result(
     before returning the immutable compatibility copy.
     """
 
-    if any(item.admission.product_id != product_id for item in product_snapshot_resources):
+    if any(
+        item.admission.product_id != product_id for item in product_snapshot_resources
+    ):
         raise ValueError("Product snapshot Resources must match Product")
     if package_resources and product_snapshot_resources:
         raise ValueError("Legacy package and Product snapshot routes cannot mix")
@@ -359,6 +371,7 @@ def prepare_resource_catalog_bootstrap_result(
                         source_generation_ref=source_ref,
                         root_handle_ids=tuple(item.handle_id for item in root_handles),
                         context_file_names=context_file_names,
+                        skill_policy=skill_discovery_policy,
                     )
                 )
             )
@@ -503,8 +516,14 @@ def prepare_resource_catalog_bootstrap_result(
                 disabled_identities=disabled,
             ),
         )
+        snapshot, discovery_evidence = (
+            seal_skill_selection(snapshot, tuple(source_snapshots))
+            if skill_discovery_policy is not None
+            else (snapshot, None)
+        )
         bundle = project_resource_catalog(
             catalog_snapshot=snapshot,
+            discovery_evidence=discovery_evidence,
             cwd=cwd,
             descriptor_bindings=tuple(descriptor_bindings),
         ).to_compatibility_bundle()
@@ -534,8 +553,7 @@ def _disabled_skill_identities(
     *,
     selectors: Sequence[str],
 ) -> tuple[ResourceIdentity, ...]:
-    disabled = {item for item in selectors if item}
-    if not disabled:
+    if not selectors:
         return ()
     by_fingerprint = {binding.candidate_fingerprint: binding for binding in bindings}
     identities: list[ResourceIdentity] = []
@@ -548,14 +566,7 @@ def _disabled_skill_identities(
         descriptor = binding.descriptor
         if not isinstance(descriptor, SkillDescriptor):
             continue
-        if disabled.intersection(
-            {
-                descriptor.name,
-                descriptor.id,
-                descriptor.canonical_name,
-                str(descriptor.source_path),
-            }
-        ):
+        if skill_matches_selectors(descriptor, selectors):
             identities.append(entry.identity)
     return tuple(sorted(set(identities)))
 

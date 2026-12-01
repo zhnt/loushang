@@ -36,7 +36,7 @@ def test_darwin_resume_uses_current_resources_without_rewriting_history(
     workspace.mkdir()
     agents = workspace / "AGENTS.md"
     agents.write_text("Initial workspace instructions.\n", encoding="utf-8")
-    skill = workspace / "skills" / "review" / "SKILL.md"
+    skill = workspace / ".agents" / "skills" / "review" / "SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text(
         "---\nname: review\ndescription: Review code\n---\nReview carefully.\n",

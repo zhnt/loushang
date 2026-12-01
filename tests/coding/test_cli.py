@@ -8480,8 +8480,10 @@ def test_run_cli_lists_project_skill_provenance_as_json(standalone_workspace) ->
     assert stderr.getvalue() == ""
 
 
+@pytest.mark.parametrize("output_format", ["json", "report-json"])
 def test_run_cli_lists_skills_from_real_catalog_session(
     standalone_workspace,
+    output_format: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from loushang.ai.model import Endpoint, Model, ModelSelection, Provider
@@ -8490,7 +8492,7 @@ def test_run_cli_lists_skills_from_real_catalog_session(
     from loushang.coding.composition.bootstrap import create_services
     from loushang.coding.control import ControlConfig, SettingsManager
 
-    skill_dir = standalone_workspace / "skills" / "review"
+    skill_dir = standalone_workspace / ".agents" / "skills" / "review"
     skill_dir.mkdir(parents=True)
     (skill_dir / "SKILL.md").write_text(
         "---\nname: review\ndescription: Review through the real Catalog.\n---\n"
@@ -8538,7 +8540,7 @@ def test_run_cli_lists_skills_from_real_catalog_session(
                 "--no-session",
                 "--list-skills",
                 "--list-skills-format",
-                "json",
+                output_format,
             ],
             stdin=StringIO(""),
             stdout=stdout,
@@ -8550,7 +8552,11 @@ def test_run_cli_lists_skills_from_real_catalog_session(
 
     asyncio.run(scenario())
 
-    skills = {item["name"]: item for item in json.loads(stdout.getvalue())}
+    result = json.loads(stdout.getvalue())
+    if output_format == "report-json":
+        assert result["discovery"]["complete"]
+        result = result["skills"]
+    skills = {item["name"]: item for item in result}
     assert "standard" in skills
     skill = skills["review"]
     assert (skill["name"], skill["status"], skill["effective"]) == (

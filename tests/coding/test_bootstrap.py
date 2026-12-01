@@ -3681,7 +3681,7 @@ def test_create_agent_session_marks_disabled_skills(standalone_workspace) -> Non
     from loushang.coding.session.manager import SessionManager
 
     project_root = standalone_workspace / "project"
-    skill_dir = project_root / "skills" / "debug"
+    skill_dir = project_root / ".agents" / "skills" / "debug"
     project_root.mkdir()
     skill_dir.mkdir(parents=True)
     (skill_dir / "SKILL.md").write_text("Debug skill", encoding="utf-8")

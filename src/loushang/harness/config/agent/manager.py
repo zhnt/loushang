@@ -278,6 +278,7 @@ class SettingsManager:
         package_sources: Iterable[PackageSourceConfig | str | Mapping[str, object]]
         | Unset = UNSET,
         plugin_sources: Iterable[str] | Unset = UNSET,
+        skills: Mapping[str, object] | Unset = UNSET,
         disabled_skills: Iterable[str] | Unset = UNSET,
         disabled_plugins: Iterable[str] | Unset = UNSET,
     ) -> None:
@@ -337,6 +338,7 @@ class SettingsManager:
                     package_roots=package_roots,
                     package_sources=package_sources,
                     plugin_sources=plugin_sources,
+                    skills=skills,
                     disabled_skills=disabled_skills,
                     disabled_plugins=disabled_plugins,
                 )
@@ -1079,6 +1081,10 @@ class SettingsManager:
 
     def get_session_settings(self) -> dict[str, Any]:
         return self._config.scope("session").patch
+
+    def get_skill_discovery_max_depth(self) -> int | None:
+        """Resolve explicit configuration; Harness owns the unset default."""
+        return self._settings.skills.discovery.max_depth
 
     def subscribe(self, listener: SettingsListener) -> Callable[[], None]:
         return self._config.subscribe(listener)
