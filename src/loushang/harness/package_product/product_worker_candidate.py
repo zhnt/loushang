@@ -13,11 +13,9 @@ from typing import Literal, Protocol
 
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.operations import (
-    PluginManagementCommandV1,
     PluginManagementOperationEventV1,
 )
 from loushang.harness.plugin_management.records import (
-    PluginDesiredStateMutationV1,
     PluginInstallationKeyV1,
     PluginInstallationStateV1,
     PluginPackageRevisionRefV1,
@@ -74,6 +72,7 @@ from .product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
     _LocalWheelSelectedManifestReader,
+    local_wheel_product_desired_command,
 )
 from .product_runtime import hold_local_wheel_product_runtime
 
@@ -156,6 +155,7 @@ class ProductWorkerOptInFacts:
             raise ValueError(f"{label} opt-in generation or requiredness is invalid")
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class ProductWorkerNativeClosureFacts:
     __slots__ = ()
     native_platform: str
@@ -197,6 +197,7 @@ class ProductWorkerNativeLaunchMaterialFacts:
     closure: ProductWorkerNativeClosureFacts
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class ProductWorkerSelectedPayloadFacts:
     __slots__ = ()
     configuration: PluginLocalWorkerConfiguration
@@ -350,33 +351,22 @@ def _capture_worker_opt_in_selection(
     bindings = tuple(
         binding
         for binding in candidates
-        if binding.source_identity == revision.package_source_identity
-        and binding.artifact_digest == revision.package_content_digest
+        if _worker_candidate_revision_matches(revision, binding)
     )
     if len(bindings) != 1:
         raise error_type(f"{error_prefix}_opt_in_candidate_unavailable")
     binding = bindings[0]
     admission = binding.worker_admission
     assert admission is not None
-    crosswalks = (
-        tuple(
-            item
-            for item in product.gc_bindings.for_revision(revision)
-            if item.request.product_id == product_id
-            and item.request.scope_id == key.scope_id
-            and item.request.plugin_id == plugin_id
-            and item.desired_transition_revision <= snapshot.inventory_revision
-        )
-        if revision is not None
-        else ()
+    crosswalks = tuple(
+        item
+        for item in product.gc_bindings.for_revision(revision)
+        if item.request.product_id == product_id
+        and item.request.scope_id == key.scope_id
+        and item.request.plugin_id == plugin_id
+        and item.desired_transition_revision <= snapshot.inventory_revision
     )
-    if (
-        selected.desired_state != "installed_enabled"
-        or revision is None
-        or revision.package_source_identity != binding.source_identity
-        or revision.package_content_digest != binding.artifact_digest
-        or not crosswalks
-    ):
+    if not crosswalks:
         raise error_type(f"{error_prefix}_opt_in_selection_unavailable")
     committed_ids = {item.request.committed_set_id for item in crosswalks}
     committed = tuple(
@@ -410,11 +400,10 @@ def _observe_installed_worker_candidate(
     """Verify selected bytes through the existing Product runtime custody."""
     installed = tuple(
         item
-        for item in product.desired_state.snapshot().installations
-        if item.installation_key.product_id == product_id
-        and item.installation_key.installation_scope == "workspace"
-        and item.installation_key.plugin_id == plugin_id
-        and item.selection.desired_state == "installed_enabled"
+        for item in _worker_candidate_installations(
+            product.desired_state.snapshot(), product_id=product_id, plugin_id=plugin_id
+        )
+        if item.selection.desired_state == "installed_enabled"
         and item.selection.package_revision is not None
     )
     if len(installed) != 1:
@@ -427,8 +416,7 @@ def _observe_installed_worker_candidate(
         if binding.plugin_id == plugin_id
         and binding.source_trust_class == "local-worker-candidate"
         and binding.worker_admission is not None
-        and binding.source_identity == revision.package_source_identity
-        and binding.artifact_digest == revision.package_content_digest
+        and _worker_candidate_revision_matches(revision, binding)
     )
     if len(bindings) != 1:
         raise ValueError(f"{label} candidate selection is unavailable")
@@ -442,10 +430,10 @@ def _observe_installed_worker_candidate(
         selected = runtime.capture_selected_plugin_manifest_for(
             plugin_id, max_files=16, max_total_bytes=16 * 1024 * 1024
         )
-        revision = selected.snapshot.package_revision
         if (
-            revision.package_source_identity != binding.source_identity
-            or revision.package_content_digest != binding.artifact_digest
+            not _worker_candidate_revision_matches(
+                selected.snapshot.package_revision, binding
+            )
             or selected.snapshot.root_ref.artifact_digest != binding.artifact_digest
         ):
             raise ValueError(f"{label} candidate selection changed")
@@ -643,37 +631,20 @@ def _change_worker_candidate_lifecycle(
             or prior.result is None
             or prior.result.disposition != "succeeded"
             or prior.result.transition is None
-            or (
-                previous
-                := prior.result.transition.previous_state.selection.package_revision
+            or not _worker_candidate_revision_matches(
+                prior.result.transition.previous_state.selection.package_revision, binding
             )
-            is None
-            or previous.package_source_identity != binding.source_identity
-            or previous.package_content_digest != binding.artifact_digest
         ):
             raise ValueError(f"{label} candidate removal changed")
         return prior.to_dict(), snapshot.inventory_revision
 
-    desired_state: Literal["installed_enabled", "installed_disabled", "absent"]
-    if action == "enable":
-        desired_state = "installed_enabled"
-    elif action == "disable":
-        desired_state = "installed_disabled"
-    else:
-        desired_state = "absent"
     operation = product.management.submit(
-        PluginManagementCommandV1(
+        local_wheel_product_desired_command(
+            product,
             action=action,
-            mutation=PluginDesiredStateMutationV1(
-                operation_id=operation_id,
-                idempotency_key=operation_id,
-                expected_inventory_revision=expected_inventory_revision,
-                installation_key=selected.installation_key,
-                desired_state=desired_state,
-                package_revision=None,
-                actor_id=product.actor_id,
-                policy_revision=product.desired_policy_revision,
-            ),
+            operation_id=operation_id,
+            expected_inventory_revision=expected_inventory_revision,
+            installation_key=selected.installation_key,
         )
     )
     if (

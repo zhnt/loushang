@@ -33,6 +33,7 @@ from .client import AppServicePortV1, SessionDiscoveryPortV1
 from .execution.client import ExecutionPortV1
 from .framing import AppConnectionClosedError, AsyncioStreamTransportV1, require_timeout
 from .local_auth import authenticate_local_client
+from .local_record import APP_TUNNEL_ENDPOINT as APP_TUNNEL_ENDPOINT
 from .local_record import (
     LocalConnectionDirectoryV1,
     LocalConnectionRecordV1,
@@ -48,7 +49,6 @@ from .resume_model import ResumeInputLookupPortV1
 MAX_LOCAL_CONNECTIONS = 8
 MAX_LOCAL_APP_CONNECTIONS = 7  # One authenticated slot is reserved for stop.
 MAX_LOCAL_AUTHENTICATING = 8
-APP_TUNNEL_ENDPOINT = "app-tunnel"
 _LOOPBACK = "127.0.0.1"
 _READ_LIMIT = 64 * 1024
 

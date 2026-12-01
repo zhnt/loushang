@@ -41,14 +41,12 @@ from loushang.coding.package.product_worker_installed_native import (
 from loushang.coding.package.product_worker_native_release import (
     CodingWorkerNativeReleaseError,
 )
-from loushang.coding.package.product_worker_opt_in import _opt_in_line
 from loushang.coding.package.product_worker_payload import (
     _STORAGE,
     CodingWorkerPayloadDebtPlanV1,
 )
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerReceiptRecordV1,
-    _linux_receipt_line,
 )
 from loushang.coding.package.product_worker_start_gate_journal import (
     CodingWorkerStartGateJournal,
@@ -58,6 +56,7 @@ from loushang.coding.package.product_worker_supervisor_journal import (
 )
 from loushang.harness.journal import _rooted_io
 from loushang.harness.package_product import _linux_worker_history as history
+from loushang.harness.package_product._linux_worker_recovery import _expected_intent
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -74,6 +73,8 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 from loushang.harness.worker.gated_start import WorkerNativeProcessIdentityV1
+from loushang.harness.worker.history._opt_in import opt_in_line
+from loushang.harness.worker.history._receipts import receipt_line
 from loushang.harness.worker.payload._repair import RepairJournal
 from loushang.harness.worker.product_activation import _AttemptKey, _initial_state
 from tests.coding.test_package_product_worker_activation_segments import (
@@ -538,8 +539,8 @@ def observe(name, base, patch):
             target.sibling(_head_name(stem, 0)).create_new(_head_bytes(stem, 0, raw))
         (root / (stem + ".jsonl.lock")).touch(mode=0o600)
 
-    write_stream("worker-opt-in", _opt_in_line(decision))
-    write_stream("worker-activation-receipts", _linux_receipt_line(recorded))
+    write_stream("worker-opt-in", opt_in_line(decision))
+    write_stream("worker-activation-receipts", receipt_line(recorded))
     identity = dataclasses.replace(
         _identity(attempt="a", epoch=1),
         plugin_id=policy.plugin_id,
@@ -650,7 +651,9 @@ def observe(name, base, patch):
         )
         fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            repair._repair_journal().publish(fd, intent.attempt_id, intent)
+            registered._recovery_bindings().history.registered.publish(
+                fd, intent.attempt_id, intent
+            )
         finally:
             os.close(fd)
     else:
@@ -692,12 +695,13 @@ def observe(name, base, patch):
         review = registered.review_coding_product_worker_registered_orphan(
             product, attempt_id=ATTEMPT
         )
-        intent = repair._expected_intent(review)
+        bindings = registered._recovery_bindings()
+        intent = _expected_intent(bindings, review)
         if case == "changed-prior":
             intent = dataclasses.replace(intent, lease_id="f" * 64)
         fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            repair._repair_journal().publish(fd, intent.attempt_id, intent)
+            bindings.history.registered.publish(fd, intent.attempt_id, intent)
             if case == "stage-absent" or program == "registered-verify":
                 sf = os.open(stage, os.O_RDONLY | os.O_DIRECTORY)
                 try:

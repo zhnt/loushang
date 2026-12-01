@@ -16,7 +16,6 @@ from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.policy import ToolPolicySubject
 from loushang.harness.session.call_allowance import ModelCallAllowance
 from loushang.harness.workspace.git import observe_workspace_inventory
-from loushang.harnesswork import WorkOperation, WorkRunSpec, WorkStepSpec
 from loushang.harnesswork.goal import (
     GoalBasis,
     GoalError,
@@ -31,9 +30,13 @@ from loushang.harnesswork.goal.tasks import (
     GoalTask,
     TaskPolicy,
 )
+from loushang.harnesswork.integrations.planning import trusted_planning_material
 from loushang.harnesswork.integrations.session import (
-    SessionTurnExecutor,
     project_prepared_session_work_turns,
+)
+from loushang.harnesswork.integrations.session_goal import (
+    prepare_goal_report_work,
+    settle_goal_report_work,
 )
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.method.runtime import (
@@ -46,14 +49,14 @@ from loushang.method.runtime import (
 
 from ._goal_planning_limits import PlanningCallAllowance, PlanningCallLimit
 from ._goal_planning_shared import BatchPlanningPolicy
-from ._goal_planning_work import PlanningToolPolicy, ScopedSessionWork, publish_report
+from ._goal_planning_work import PlanningToolPolicy, publish_report
 from ._goal_proposal import Action, ProposalRejected, parse_proposal
 from ._verification_work import (
     inspect_verification,
     prepare_coding_verification_command,
 )
 from .goal import CodingGoal, _ordinary_goal_transport, _validate_goal_session
-from .harnesswork import CODING_WORK_PROFILE, project_coding_runtime_event
+from .harnesswork import _create_coding_turn_executor
 
 ACTION_EVIDENCE = {
     "inspect": frozenset({"task_report"}),
@@ -123,8 +126,7 @@ def _prompt(operation_id, content):
         "which requires one configured check ID. expected_evidence must match actions in material. "
         "Do not change the requirement, checks, Method or budget. Request review when ready; "
         "a model cannot approve completion. Explain material route changes using evidence IDs. "
-        f"\nTrusted planning operation: {operation_id}; input sha256: {hashlib.sha256(content).hexdigest()}\n"
-        + content.decode()
+        + trusted_planning_material(operation_id, content)
     )
 
 
@@ -152,28 +154,13 @@ class _ReportWork:
         inventory = await settled_io(workspace_snapshot, self.policy.root)
         if "inventory" in value and value["inventory"] != inventory:
             raise GoalError("review candidate changed after admission")
-        value.update(
-            version=1,
-            operation_id=operation.operation_id,
-            run_id=context.run_id,
-            inventory=inventory,
-        )
-        publish_report(
-            self.policy.blobs,
-            context,
-            value,
-            role="task_report",
-            session_id=operation.session_id,
-        )
+        value["inventory"] = inventory
+        publish_report(self.policy.blobs, operation, context, value, role="task_report")
         if failure is not None:
             raise failure
 
     async def cancel_and_wait(self, operation, context):
-        if self.delegate is not None:
-            return await self.delegate.cancel_and_wait(operation, context)
-        from loushang.harnesswork.types import WorkCancellationOutcome
-
-        return WorkCancellationOutcome.settled()
+        return await settle_goal_report_work(self.delegate, operation, context)
 
 
 class _Domain:
@@ -268,9 +255,6 @@ class _Domain:
             expected_evidence=ACTION_EVIDENCE,
         )
 
-    def _bind_source(self, operation, spec, executor):
-        return operation, executor
-
     def confirm_candidate(self, candidate):
         try:
             return self.planning_context(candidate.basis)[0] == plain(
@@ -316,78 +300,60 @@ class _Domain:
             )
         if name == "inspect":
             executor = _ReportWork(self, value={"files": list(snapshot)})
-            operation = WorkOperation(
-                opid, "InspectGoalTask", basis.header.session_id, "coding", {}
+            return prepare_goal_report_work(
+                basis, prepared=self.prepared, operation_id=opid,
+                operation_kind="InspectGoalTask", domain="coding", plan_id=f"task:{opid}",
+                step_id="inspect", binding=WorkExecutionBinding(executor, executor),
+                source={"phase": "inspect", "inventory": snapshot},
             )
-            spec = WorkRunSpec(plan_id=f"task:{opid}", steps=(WorkStepSpec("inspect"),))
-            phase = "inspect"
-        else:
-            request = (
-                "Implement this development goal using the existing file tools. "
-                "Do not alter the accepted goal/checks/Method, do not claim completion.\n"
-                + basis.goal.requirements[0].text
-                + "\nNext action: "
-                + proposal.rationale
+        request = (
+            "Implement this development goal using the existing file tools. "
+            "Do not alter the accepted goal/checks/Method, do not claim completion.\n"
+            + basis.goal.requirements[0].text
+            + "\nNext action: "
+            + proposal.rationale
+        )
+        method = self.contract(basis)["method"]
+        turns = MethodDomainRuntime(
+            profile=MethodDomainProfile("coding")
+        ).prepare_turns(
+            MethodDomainRequest(
+                request,
+                self.root,
+                method_policy=MethodPolicy.explicit(method)
+                if method
+                else MethodPolicy.off(),
             )
-            method = self.contract(basis)["method"]
-            turns = MethodDomainRuntime(
-                profile=MethodDomainProfile("coding")
-            ).prepare_turns(
-                MethodDomainRequest(
-                    request,
-                    self.root,
-                    method_policy=MethodPolicy.explicit(method)
-                    if method
-                    else MethodPolicy.off(),
-                )
+        )
+        prepared = tuple(
+            replace(
+                t,
+                plan_id=t.plan_id or f"task:{opid}",
+                step_id=t.step_id or "repair",
             )
-            prepared = tuple(
-                replace(
-                    t,
-                    plan_id=t.plan_id or f"task:{opid}",
-                    step_id=t.step_id or "repair",
-                )
-                for t in project_prepared_session_work_turns(
-                    turns, images=None, follow_up_messages=()
-                )
+            for t in project_prepared_session_work_turns(
+                turns, images=None, follow_up_messages=()
             )
-            original = SessionTurnExecutor(
-                self.execution_session,
-                CODING_WORK_PROFILE,
-                project_coding_runtime_event,
-                turns=prepared,
-            )
-            scoped = ScopedSessionWork(
-                original,
-                session=self.session,
-                allowance=self.allowance,
-                policy=self.tool_policy,
-                phase="repair",
-                execution=self.execution,
-                step_aliases={
-                    t.step_id: "inspect" if t.step_id == "inspect" else "repair"
-                    for t in prepared
-                },
-            )
-            executor = _ReportWork(
-                self, delegate=scoped, final_step=prepared[-1].step_id
-            )
-            operation = prepared[0].to_operation(
-                profile=CODING_WORK_PROFILE,
-                session_id=basis.header.session_id,
-                operation_id=opid,
-            )
-            spec = WorkRunSpec(
-                method_id=prepared[0].method_id,
-                plan_id=prepared[0].plan_id,
-                steps=tuple(
-                    t.to_step_spec(profile=CODING_WORK_PROFILE) for t in prepared
-                ),
-            )
-            phase = "repair"
+        )
+        original = _create_coding_turn_executor(self.execution_session, turns=prepared)
+        scoped = self._scope_session_work(
+            original,
+            phase="repair",
+            step_aliases={
+                t.step_id: "inspect" if t.step_id == "inspect" else "repair"
+                for t in prepared
+            },
+        )
+        executor = _ReportWork(
+            self, delegate=scoped, final_step=prepared[-1].step_id
+        )
+        operation, spec, _ = original.prepare_submission(
+            session_id=basis.header.session_id, operation_id=opid,
+            planned=True, include_initial_scope=False,
+        )
         self.prepared[opid] = WorkExecutionBinding(executor, executor)
         return WorkCandidate(
-            basis, operation, spec, {"phase": phase, "inventory": snapshot}
+            basis, operation, spec, {"phase": "repair", "inventory": snapshot}
         )
 
     def review_dependencies(self, basis, snapshot):
@@ -431,14 +397,11 @@ class _Domain:
                 "checks": checks,
             },
         )
-        self.prepared[opid] = WorkExecutionBinding(executor, executor)
-        return WorkCandidate(
-            basis,
-            WorkOperation(
-                opid, "ReviewGoalTask", basis.header.session_id, "coding", {}
-            ),
-            WorkRunSpec(plan_id=f"task:{opid}", steps=(WorkStepSpec("review"),)),
-            {"phase": "review", "inventory": snapshot},
+        return prepare_goal_report_work(
+            basis, prepared=self.prepared, operation_id=opid,
+            operation_kind="ReviewGoalTask", domain="coding", plan_id=f"task:{opid}",
+            step_id="review", binding=WorkExecutionBinding(executor, cancellation=executor),
+            source={"phase": "review", "inventory": snapshot},
         )
 
 
@@ -483,20 +446,14 @@ class InteractiveGoal(CodingGoal):
     async def create_task(
         self, task: GoalTask, *, check_current: Callable[[], None] | None = None,
     ) -> str:
-        async def create():
-            admission = self._session.runtime.execution_admission
-            reservation = admission.reserve_candidate()
-            try:
-                await self._policy.refresh()
-                admission.validate_reservation(reservation, require_operation=False)
-                if check_current is not None:
-                    check_current()
-                return self._create_task(task)
-            finally:
-                reservation.release()
+        def publish() -> str:
+            if check_current is not None:
+                check_current()
+            return self._create_task(task)
 
-        assert self._scope is not None
-        return await self._scope.invoke(create)
+        return await self._admit_goal_candidate(
+            lambda: self._policy.refresh(), publish=publish
+        )
 
     def _create_task(self, task: GoalTask):
         if self._closing or self._closed or self.controller.fenced:
@@ -547,24 +504,13 @@ class InteractiveGoal(CodingGoal):
         return await super().advance(goal_id, **command)
 
     async def review_basis(self, goal_id):
-        async def inspect():
-            self._session.runtime.execution_admission.require_current()
-            core = self.controller
-            basis = GoalBasis(core.header, core.query(goal_id), core.history.sequence)
-            facts = core.facts()
-            if facts.busy or facts.unresolved:
-                raise GoalError("cannot review while execution is busy or unresolved")
-            await self._policy.refresh()
-            self._session.runtime.execution_admission.require_current()
-            if (
-                core.query(goal_id) != basis.goal
-                or core.history.sequence != basis.sequence
-            ):
-                raise GoalError("review basis changed")
+        def project(basis: GoalBasis) -> str:
             snapshot, _ = self._policy.planning_context(basis)
             return self._policy.action_identity(basis, snapshot)
 
-        return await self._observations.invoke(inspect)
+        return await self._observe_review_basis(
+            goal_id, refresh=lambda: self._policy.refresh(), project=project,
+        )
 
     def review_check_status(self, goal_id, snapshot) -> tuple[int, bool]:
         """Observe exactly the required check evidence used by review admission."""

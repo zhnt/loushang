@@ -4,7 +4,8 @@ from collections.abc import Mapping
 from typing import Any, cast
 
 from loushang.agent.types import AgentMessage, AgentToolResult
-from loushang.ai.types import AssistantMessageEvent
+from loushang.ai.json_codec import serialize_assistant_message_event, serialize_message
+from loushang.ai.types import AssistantMessageEvent, Message
 from loushang.foundation.json import require_json_value
 from loushang.harness.events.json import snake_case_json_keys
 
@@ -15,6 +16,15 @@ def serialize_agent_message(message: object) -> object:
     return create_agent_transcript_message_codec().serialize(
         cast(AgentMessage, message)
     )
+
+
+def serialize_ai_message(message: object) -> dict[str, object]:
+    """Encode the raw AI message shape used by Work event payloads."""
+    return serialize_message(cast(Message, message))
+
+
+def serialize_assistant_event(event: object) -> dict[str, object]:
+    return serialize_assistant_message_event(cast(AssistantMessageEvent, event))
 
 
 def serialize_tool_result(message: object) -> object:
@@ -55,14 +65,10 @@ def _serialize_session_event(event: Mapping[str, object]) -> dict[str, Any]:
             "message": serialize_agent_message(event["message"]),
         }
     if event_type == "message_update":
-        from loushang.ai.json_codec import serialize_assistant_message_event
-
         return {
             "type": event_type,
             "message": serialize_agent_message(event["message"]),
-            "assistant_message_event": serialize_assistant_message_event(
-                cast(AssistantMessageEvent, event["assistant_message_event"])
-            ),
+            "assistant_message_event": serialize_assistant_event(event["assistant_message_event"]),
         }
     if event_type == "message_end":
         return {

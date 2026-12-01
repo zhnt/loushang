@@ -28,6 +28,7 @@ from loushang.harness.resources.packages._tree_observation import (
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
     RecordSchema,
+    ValueDecoder,
     decode_nullable,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.posix_materialization import (
@@ -35,6 +36,9 @@ from loushang.harness.resources.packages.plugin_lifecycle.posix_materialization 
     _open_directory,
     _rename_directory_noreplace,
 )
+
+from ._private_data_records import PrivateDataRecordWire
+from .records import _require_digest as _require_sha256
 
 PRIVATE_DATA_DELETION_VERSION = 1
 PrivateDataDeletionDisposition = Literal["deleted", "already_absent"]
@@ -63,15 +67,6 @@ _INSTALLATION_KEY = RecordField(
 def _require_text(value: str, *, name: str) -> None:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{name} must be nonempty")
-
-
-def _require_sha256(value: str, *, name: str) -> None:
-    if (
-        not isinstance(value, str)
-        or len(value) != 64
-        or any(char not in "0123456789abcdef" for char in value)
-    ):
-        raise ValueError(f"{name} must be a lowercase SHA-256 digest")
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,11 +232,18 @@ def require_confirmed_deletion_command(
     *,
     owner_id: str,
     invalid: str,
+    expected_installation: Callable[[], PluginInstallationKeyV1] | None = None,
 ) -> None:
+    """Validate a confirmed command, with optional pre-fence Installation admission."""
+    if not isinstance(plan, PluginPrivateDataDeletionPlanV1):
+        raise ValueError(invalid)
+    if expected_installation is not None and (
+        plan.installation_key != expected_installation() or plan.owner_id != owner_id
+    ):
+        raise ValueError(invalid)
     if (
-        not isinstance(plan, PluginPrivateDataDeletionPlanV1)
-        or not isinstance(confirmation, PluginPrivateDataDeletionConfirmationV1)
-        or plan.owner_id != owner_id
+        not isinstance(confirmation, PluginPrivateDataDeletionConfirmationV1)
+        or (expected_installation is None and plan.owner_id != owner_id)
         or confirmation.plan_fingerprint != plan.fingerprint
     ):
         raise ValueError(invalid)
@@ -256,7 +258,7 @@ _TargetT_co = TypeVar("_TargetT_co", bound=PrivateDataDeletionTarget, covariant=
 
 
 @dataclass(frozen=True, slots=True)
-class PluginPrivateDataDeletionEventV1(Generic[_TargetT_co]):
+class PluginPrivateDataDeletionEventV1(PrivateDataRecordWire, Generic[_TargetT_co]):
     """Deletion fact; Product subclasses bind target type and the original schema."""
 
     revision: int
@@ -315,7 +317,9 @@ class PluginPrivateDataDeletionEventV1(Generic[_TargetT_co]):
         )
 
     @classmethod
-    def _bind_target_schema(cls, target: RecordField) -> RecordSchema:
+    def _bind_target_schema(
+        cls, *, decode_target: ValueDecoder, encode_target: ValueDecoder
+    ) -> None:
         cls.schema = RecordSchema.for_dataclass(
             cls,
             _as_is,
@@ -329,14 +333,13 @@ class PluginPrivateDataDeletionEventV1(Generic[_TargetT_co]):
                 decoder=PluginPrivateDataDeletionConfirmationV1.from_dict,
                 encoder=PluginPrivateDataDeletionConfirmationV1.to_dict,
             ),
-            target,
+            RecordField("target", decoder=decode_target, encoder=encode_target),
             RecordField(
                 "receipt",
                 decoder=partial(decode_nullable, decoder=PluginPrivateDataDeletionReceiptV1.from_dict),
                 encoder=lambda value: None if value is None else value.to_dict(),
             ),
         )
-        return cls.schema
 
     @classmethod
     def _record_schema(cls) -> RecordSchema:
@@ -634,6 +637,28 @@ def remove_started_private_tree(
         if _entry_exists(parent_fd, root.name):
             raise ValueError(f"{io.label} private-data root was recreated")
         return "deleted", renamed
+
+
+_HistoryEventT_co = TypeVar("_HistoryEventT_co", covariant=True)
+_HistoryEventT = TypeVar("_HistoryEventT")
+
+
+class _DeletionHistoryView(Protocol[_HistoryEventT_co]):
+    def events(self) -> tuple[_HistoryEventT_co, ...]: ...
+    def _close(self) -> None: ...
+
+
+def read_windows_deletion_history(
+    construct: Callable[[Path, int], _DeletionHistoryView[_HistoryEventT]],
+    state_root: Path,
+    state_fd: int,
+) -> tuple[_HistoryEventT, ...]:
+    """Read and close a history view inside the caller's borrowed descriptor."""
+    transaction = construct(state_root, state_fd)
+    try:
+        return transaction.events()
+    finally:
+        transaction._close()
 
 
 __all__ = [

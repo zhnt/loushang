@@ -20,6 +20,9 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.coding.resources.runtime import CodingResourceLoader
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.resources.packages.product_epoch_guard import (
+    PackageProductPosixFencedRuntimeOwner,
+)
 from loushang.plugin.__main__ import main as author_cli_main
 
 
@@ -276,6 +279,62 @@ def test_native_fallback_refuses_root_replacement_before_open(
             workspace.unlink()
             parked.rename(workspace)
     assert swapped
+
+
+@pytest.mark.skipif(os.name != "posix", reason="fenced data Product is POSIX")
+@pytest.mark.parametrize("stage", ["assembly", "entry"])
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+def test_fenced_preview_releases_epoch_when_admission_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stage: str, cleanup_fails: bool
+) -> None:
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
+    workspace = tmp_path / "workspace"
+    workspace.mkdir(mode=0o700)
+    _declare_fixture_project(workspace)
+    assert cutover_cli_main(["--workspace", str(workspace)]) == 0
+    layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
+    refusal = ValueError("preview authority changed")
+    closed: list[PackageProductPosixFencedRuntimeOwner] = []
+    close_epoch = PackageProductPosixFencedRuntimeOwner.close
+
+    def close(runtime: PackageProductPosixFencedRuntimeOwner) -> None:
+        close_epoch(runtime)
+        closed.append(runtime)
+        if cleanup_fails:
+            raise OSError("preview cleanup failed")
+
+    monkeypatch.setattr(PackageProductPosixFencedRuntimeOwner, "close", close)
+    if stage == "assembly":
+        guard_calls = 0
+
+        def guard() -> None:
+            nonlocal guard_calls
+            guard_calls += 1
+            if guard_calls == 2:
+                raise refusal
+
+        with pytest.raises(ValueError) as failure:
+            CodingFencedProductReadOnlyPreviewOwner.open(layout, workspace_guard=guard)
+    else:
+        owner = CodingFencedProductReadOnlyPreviewOwner.open(layout)
+
+        def assert_current(runtime: PackageProductPosixFencedRuntimeOwner) -> None:
+            assert runtime is owner.epoch_runtime
+            raise refusal
+
+        monkeypatch.setattr(
+            PackageProductPosixFencedRuntimeOwner, "assert_current", assert_current
+        )
+        with pytest.raises(ValueError) as failure, owner:
+            pytest.fail("preview must be refused before its body")
+        assert closed == [owner.epoch_runtime]
+
+    assert failure.value is refusal
+    assert len(closed) == 1
+    notes = getattr(refusal, "__notes__", [])
+    assert bool(notes) == cleanup_fails
+    if cleanup_fails:
+        assert notes[0].endswith("epoch cleanup also failed")
 
 
 @pytest.mark.skipif(os.name != "posix", reason="fenced data Product is POSIX")

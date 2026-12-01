@@ -8,57 +8,30 @@ history and captures every direct member through Product-pinned handles.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 
-from loushang.harness.package_product._windows_worker_recovery import (
-    review_windows_product_worker_partial_stage,
-)
-from loushang.harness.package_product._worker_windows_attempt import (
-    capture_windows_product_worker_partial_stage,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_stage_review_wire import (
     _WindowsPartialStageReviewMethods,
 )
 
-from .product_worker_windows_recovery_inventory import (
-    _inspect_windows_worker_recovery_inventory_under_gc_guard,
-)
-from .product_worker_windows_stage_retirement import (
-    _inspect_retirement_attempt_ids_under_gc_guard,
-)
-from .product_worker_windows_stage_review import FileIdentity, _inspection
-
-_PARTIAL_DEBTS = (
-    "payload_retained",
-    "launch_intent_missing",
-    "native_history_missing",
-    "supervisor_history_missing",
-)
+from .product_worker_windows_stage_review import _STAGE_REVIEWS
+from .product_worker_windows_stage_review import FileIdentity as FileIdentity
 
 
-class CodingWindowsWorkerPartialStageReviewError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWindowsWorkerPartialStageReviewError(WorkerOperationError):
+    pass
 
 
+@bind_history_schema
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerPartialStageReviewV1(_WindowsPartialStageReviewMethods):
     _fingerprint_domain = b"loushang.coding-windows-worker-partial-stage-review/v1\x00"
-    _record_kind = "partial"
     _record_error = CodingWindowsWorkerPartialStageReviewError
     _record_error_code = "coding_worker_partial_stage_review_invalid"
-
-    attempt_id: str
-    lease_owner_revision: int
-    stage_identity: FileIdentity
-    directory_identities: tuple[tuple[str, FileIdentity], ...]
-    entrypoint: str | None
-    executable_identity: FileIdentity | None
-    executable_digest: str | None
 
 
 def review_coding_windows_product_worker_partial_stage(
@@ -66,25 +39,11 @@ def review_coding_windows_product_worker_partial_stage(
 ) -> CodingWindowsWorkerPartialStageReviewV1:
     """Review a marker-absent stage under exclusive Package quiescence."""
 
-    return review_windows_product_worker_partial_stage(
+    return _STAGE_REVIEWS.review_partial(
         product,
-        product_id="coding",
         attempt_id=attempt_id,
         record_type=CodingWindowsWorkerPartialStageReviewV1,
-        inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
-        inspect_retirements=_inspect_retirement_attempt_ids_under_gc_guard,
-        capture_partial=_review_partial_tree,
-        partial_debts=_PARTIAL_DEBTS,
-        error_prefix="coding_worker_partial_stage",
     )
-
-
-_review_partial_tree = partial(
-    capture_windows_product_worker_partial_stage,
-    record_type=CodingWindowsWorkerPartialStageReviewV1,
-    inspect=_inspection,
-    error_prefix="coding_worker_partial_stage",
-)
 
 
 __all__ = [
@@ -92,6 +51,3 @@ __all__ = [
     "CodingWindowsWorkerPartialStageReviewV1",
     "review_coding_windows_product_worker_partial_stage",
 ]
-
-
-CodingWindowsWorkerPartialStageReviewV1._bind_record_schema()

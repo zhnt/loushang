@@ -17,6 +17,7 @@ from asyncio import CancelledError
 from base64 import urlsafe_b64encode
 from contextlib import suppress
 from copy import deepcopy
+from dataclasses import replace
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 from types import SimpleNamespace as NS
@@ -503,7 +504,11 @@ def observe(kind, case, base, patch):
                     else NS(action="approve", approval=approval, generation=3)
                 )
 
-        patch.setattr(installed, "CodingWorkerNativeApprovalJournal", Approval)
+        patch.setattr(
+            installed,
+            "_PRODUCT_NATIVE_RELEASE",
+            replace(installed._PRODUCT_NATIVE_RELEASE, approval_owner_type=Approval),
+        )
         product = NS(
             state_root=base,
             gc_gate=gate,
@@ -533,7 +538,7 @@ def observe(kind, case, base, patch):
                     product_owner=product
                 ).current_launch_material()
             else:
-                result = raw._read_member(
+                result = raw._release_verifier().read_member(
                     borrowed,
                     "catalog.json",
                     0 if case == "empty-zero" else 3 if case == "too-large" else 4096,

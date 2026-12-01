@@ -9,10 +9,13 @@ from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
 from uuid import uuid4
 
 from loushang.appserver.execution.goal_model import (
+    ExecutionGoalStatusV1,
     InteractiveGoalCommandStatusV1,
     InteractiveGoalCommandV1,
     InteractiveGoalCommandViewV1,
     InteractiveGoalReviewSubmissionV1,
+    InteractiveGoalReviewV1,
+    InteractiveGoalViewV1,
 )
 
 if TYPE_CHECKING:
@@ -200,6 +203,7 @@ class _AttachedGoalOwner(_GoalOwner, Protocol):
 
 
 AttachedOwnerT = TypeVar("AttachedOwnerT", bound=_AttachedGoalOwner)
+_ReviewOwnerT = TypeVar("_ReviewOwnerT", bound=_AttachedGoalOwner)
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,7 +275,7 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT]):
             self._interactive_goal_id = goal_id
             return self._interactive_goal_status(owner, goal_id)
 
-    def _review_available(self, owner: AttachedOwnerT, goal_id: str) -> bool:
+    def _review_available(self, owner: _GoalOwner, goal_id: str) -> bool:
         state = owner.controller.query(goal_id)
         if (
             state.status != "paused"
@@ -282,6 +286,69 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT]):
             return False
         facts = owner.controller.facts()
         return not facts.busy and not facts.unresolved
+
+    def _attached_interactive_goal_view(self) -> InteractiveGoalViewV1 | None:
+        owner, goal_id = self._interactive_goal_owner, self._interactive_goal_id
+        if owner is not None and owner._closing:
+            return InteractiveGoalViewV1("cleanup_pending")
+        if self._interactive_goal_lock.locked() and goal_id is None:
+            return InteractiveGoalViewV1("creating")
+        if owner is None:
+            return None
+        if goal_id is None:
+            return InteractiveGoalViewV1("cleanup_pending")
+        view = self._interactive_goal_status(owner, goal_id)
+        return InteractiveGoalViewV1(
+            "present", view.goal_id, cast(ExecutionGoalStatusV1, view.status),
+            view.revision, view.epoch, view.execution_unresolved, self._goal_commands.latest,
+            review_available=self._review_available(owner, goal_id),
+        )
+
+    def _require_goal_idle(self) -> None:
+        raise NotImplementedError
+
+    async def _read_attached_goal_review(
+        self,
+        goal_id: str,
+        *,
+        check_current: Callable[[], None],
+        review_owner: type[_ReviewOwnerT],
+        summarize: Callable[[_ReviewOwnerT, str], Awaitable[InteractiveGoalReviewV1]],
+    ) -> InteractiveGoalReviewV1:
+        if self._interactive_goal_lock.locked():
+            raise self._goal_commands._error("current hosted Goal busy")
+        async with self._interactive_goal_lock:
+            owner = self._current_goal_owner(goal_id)
+            self._require_goal_idle()
+            if not isinstance(owner, review_owner) or not self._review_available(owner, goal_id):
+                raise self._goal_commands._error("current hosted Goal is not ready for review")
+            check_current()
+            result = await summarize(owner, goal_id)
+            self._current_goal_owner(goal_id)
+            check_current()
+            return result
+
+    def control_interactive_goal(
+        self, command: _Command,
+        *, check_current: Callable[[], None],
+    ) -> InteractiveGoalViewV1:
+        if self._interactive_goal_lock.locked():
+            raise self._goal_commands._error("current hosted Goal busy")
+        owner = self._current_goal_owner(command.goal_id)
+
+        def require_idle() -> None:
+            self._require_goal_idle()
+            if isinstance(command, InteractiveGoalReviewSubmissionV1) and not self._review_available(
+                owner, command.goal_id
+            ):
+                raise self._goal_commands._error("current hosted Goal is not ready for review")
+
+        outcome = self._goal_commands.submit(
+            owner, command, check_current=check_current, require_idle=require_idle,
+        )
+        view = self._attached_interactive_goal_view()
+        assert view is not None
+        return replace(view, command=outcome)
 
     def _current_goal_owner(self, goal_id: str) -> AttachedOwnerT:
         owner = self._interactive_goal_owner

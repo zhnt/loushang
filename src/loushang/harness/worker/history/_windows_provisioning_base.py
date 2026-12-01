@@ -24,8 +24,8 @@ from loushang.harness.worker._windows_provisioning_journal import (
     _Record,
     windows_worker_provisioning_settlement_fingerprint,
 )
+from loushang.harness.worker.history._base_codec import _record_tuple_field
 from loushang.harness.worker.history._windows_prepared import (
-    _record_tuple_field,
     _WindowsPreparedSourceMethods,
 )
 from loushang.harness.worker.history._windows_semantic_contracts import (
@@ -132,7 +132,7 @@ class _WindowsProvisioningRetainedMethods:
         }
 
     @classmethod
-    def _from_dict(cls, value: object) -> Self:
+    def from_dict(cls, value: object) -> Self:
         if (
             type(value) is not dict
             or set(value)
@@ -177,6 +177,7 @@ class _WindowsProvisioningRetainedMethods:
 @dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsProvisioningBaseMethods(_WindowsPreparedSourceMethods):
     __slots__ = ()
+    _preparation_label = "native provisioning"
     _wire_label = "Windows Worker native provisioning semantic base"
     _wire_lists = ("attemptIds", "retainedAttempts")
     _wire_errors = (KeyError, RecursionError, TypeError, UnicodeError, ValueError)
@@ -188,14 +189,14 @@ class _WindowsProvisioningBaseMethods(_WindowsPreparedSourceMethods):
     attempt_ids: tuple[str, ...]
     record_digest: str
     version: int = 1
-    _retained_type: ClassVar[Callable[..., _WindowsProvisioningRetainedMethods]]
+    _retained_type: ClassVar[type[_WindowsProvisioningRetainedMethods]]
 
     @classmethod
-    def _bind_record_schema(
-        cls, decode_attempt: Callable[[object], _WindowsProvisioningRetainedMethods]
-    ) -> None:
+    def _bind_record_schema(cls) -> None:
         cls._bind_windows_wire_schema(
-            _record_tuple_field("retained_attempts", decode_attempt),
+            _record_tuple_field(
+                "retained_attempts", lambda value: cls._retained_type.from_dict(value)
+            ),
             RecordField("attempt_ids", decoder=tuple, encoder=list),
         )
 
@@ -296,7 +297,10 @@ class _WindowsProvisioningBaseMethods(_WindowsPreparedSourceMethods):
                     "Windows Worker native provisioning recovery join is invalid"
                 )
             retained.append(
-                cls._retained_type(
+                cast(
+                    Callable[..., _WindowsProvisioningRetainedMethods],
+                    cls._retained_type,
+                )(
                     attempt_id=attempt_id,
                     identity=identity,
                     cutoff_revision=len(records),

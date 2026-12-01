@@ -309,8 +309,10 @@ def test_receipt_base_preserves_call_time_codec_capacity(
     samples, observations, monkeypatch
 ):
     from loushang.coding.package import product_worker_receipt as module
+    from loushang.harness.worker.history import _receipts
 
-    monkeypatch.setattr(module, "_MAX_RECEIPTS", 0)
+    limits = module if hasattr(module, "_MAX_RECEIPTS") else _receipts
+    monkeypatch.setattr(limits, "_MAX_RECEIPTS", 0)
     segments = observations["values"]["receipt_replay"]["recipe"]["segments"]
     with pytest.raises(ValueError, match="receipt V2 segment is invalid") as error:
         samples["receipt_base"].replay_retained(
@@ -324,14 +326,16 @@ def test_receipt_base_preserves_call_time_codec_capacity(
 def test_v2_parsers_preserve_import_time_capacity(stream, observations, monkeypatch):
     suffix = "opt_in" if stream == "opt_in" else "start_gate_journal"
     module = importlib.import_module(f"loushang.coding.package_product_worker_{suffix}")
-    base = importlib.import_module(
-        f"loushang.coding.package_product_worker_{stream}_base_v2"
+    owner = importlib.import_module(
+        f"loushang.harness.worker.history._{stream}_store"
     )
-    monkeypatch.setattr(module, "_MAX_EVENTS", 0)
+    monkeypatch.setattr(owner, "_MAX_EVENTS", 0)
     segments = observations["values"][f"{stream}_replay"]["recipe"]["segments"]
     raw = bytes.fromhex(segments[0])
     if stream == "opt_in":
-        assert base._parse_opt_in_segment(raw)
+        from loushang.harness.worker.history._opt_in import parse_opt_in_segment
+
+        assert parse_opt_in_segment(raw, decision_type=module.CodingWorkerOptInDecisionV1)
     else:
         from loushang.harness.worker.history._start_gate import parse_start_gate_segment
 
@@ -402,11 +406,12 @@ def test_original_base_wire_admission_and_error_order(cls, raw, expected):
 def _large_stream_value():
     from hashlib import sha256
 
-    from loushang.coding.package.product_worker_history_cutover_v2 import (
-        CodingWorkerStreamCutoverV2,
-    )
     from loushang.coding.package.product_worker_history_segments import (
         CodingWorkerSealedSegmentV1,
+    )
+
+    from loushang.coding.package.product_worker_history_cutover_v2 import (
+        CodingWorkerStreamCutoverV2,
     )
     from loushang.coding.package.product_worker_history_stream_snapshot import (
         _stream_fingerprint,

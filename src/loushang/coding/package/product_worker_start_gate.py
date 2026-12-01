@@ -11,17 +11,18 @@ from typing import cast
 from loushang.harness.package_product._worker_product_authority import (
     PosixProductWorkerStartGate,
 )
-from loushang.harness.worker.contracts import ManagedWorkerLaunchRequestV1
+from loushang.harness.worker.contracts import (
+    ManagedWorkerLaunchRequestV1,
+    WorkerOperationError,
+)
 from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
 
 from .product_worker_receipt import CodingWorkerProductReceiptOwner
 from .product_worker_start_gate_journal import CodingWorkerStartGateJournal
 
 
-class CodingWorkerStartGateError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerStartGateError(WorkerOperationError):
+    pass
 
 
 class CodingProductWorkerStartGate(PosixProductWorkerStartGate):

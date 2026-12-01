@@ -10,15 +10,26 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable, Hashable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from threading import Condition, RLock
-from typing import ClassVar, Generic, TypeVar
+from typing import ClassVar, Generic, Protocol, TypeVar
 
 from .manager import LegacyPluginCompatibilityProjectionV1
 
 _CompatibilityKeyT = TypeVar("_CompatibilityKeyT", bound=Hashable)
 _CompatibilityWriterT = TypeVar("_CompatibilityWriterT")
+_CaptureT = TypeVar("_CaptureT")
 _COMPATIBILITY_BIND_LOCK = RLock()
+
+
+class _CapturedCompatibilityProjection(Protocol):
+    @property
+    def disabled_plugin_ids(self) -> tuple[str, ...]: ...
+    @property
+    def desired_inventory_revision(self) -> int: ...
+    @property
+    def migration_journal_revision(self) -> int: ...
 
 
 @dataclass(slots=True)
@@ -80,6 +91,38 @@ class LegacyPluginCompatibilityRegistry(
             writer = self._make_writer(layout)
             self.writers[layout] = writer
             return writer
+
+    def reconcile(
+        self,
+        writer: _CompatibilityWriterT,
+        *,
+        capture: Callable[[], AbstractContextManager[_CaptureT | None]],
+        project: Callable[[_CaptureT], tuple[_CapturedCompatibilityProjection, frozenset[str]]],
+        coordination_missing: Callable[[], Exception],
+    ) -> None:
+        """Read under the original journal locks, then publish before notifying."""
+        defer = getattr(
+            self.settings_manager,
+            "defer_plugin_enablement_compatibility_notifications",
+            None,
+        )
+        with defer() if callable(defer) else nullcontext():
+            try:
+                with capture() as captured:
+                    if captured is None:
+                        return
+                    projection, migrated = project(captured)
+                    if not migrated:
+                        return
+                    compatibility = LegacyPluginCompatibilityProjectionV1(
+                        disabled_plugin_ids=projection.disabled_plugin_ids,
+                        migrated_plugin_ids=tuple(sorted(migrated)),
+                        desired_inventory_revision=projection.desired_inventory_revision,
+                        migration_journal_revision=projection.migration_journal_revision,
+                    )
+                self.publish(writer, compatibility)
+            except FileNotFoundError:
+                raise coordination_missing()
 
     def publish(
         self,

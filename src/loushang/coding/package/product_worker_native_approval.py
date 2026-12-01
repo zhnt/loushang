@@ -7,78 +7,53 @@ repair checks the current decision under the shared selection/GC gate.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from pathlib import Path
-from typing import Literal
+from typing import Literal as Literal
 
-from loushang.harness.journal import (
-    DURABLE_LOCKED_JOURNAL,
-    FunctionalJournalRecordCodec,
-)
+from loushang.harness.journal import FunctionalJournalRecordCodec
 from loushang.harness.package_product._linux_worker_native_release import (
     _ProductRootedNativeApprovalRecords,
 )
-from loushang.harness.package_product._worker_history_access import (
-    is_posix_worker_candidate_product,
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
-)
+from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._native_approval import (
-    NATIVE_APPROVAL_JOURNAL_NAME,
     NATIVE_APPROVAL_MAX_EVENTS,
     _NativeApprovalMethods,
     _NativeDecisionMethods,
     _NativeReviewMethods,
-    decode_native_approval_history,
 )
 
 _MAX_EVENTS = NATIVE_APPROVAL_MAX_EVENTS
 
 
-class CodingWorkerNativeApprovalError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerNativeApprovalError(WorkerOperationError):
+    pass
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerNativeReleaseApprovalV1(_NativeApprovalMethods):
     """Exact release bytes accepted independently of the Worker package."""
 
-    wheel_sha256: str
-    catalog_sha256: str
-    launcher_sha256: str
-    profile_sha256: str
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingWorkerNativeReleaseReviewV1(
     _NativeReviewMethods[CodingWorkerNativeReleaseApprovalV1]
 ):
     """Exact operator review of one Wheel under one Product source policy."""
 
-    scope_id: str
-    product_policy_revision: str
     approval: CodingWorkerNativeReleaseApprovalV1
-    review_id: str
-    review_version: int = 1
 
     _approval_type = CodingWorkerNativeReleaseApprovalV1
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingWorkerNativeApprovalDecisionV1(
     _NativeDecisionMethods[CodingWorkerNativeReleaseApprovalV1]
 ):
-    journal_revision: int
-    scope_id: str
-    operation_id: str
-    generation: int
-    action: Literal["approve", "revoke"]
     approval: CodingWorkerNativeReleaseApprovalV1 | None
-    record_digest: str
-    record_version: int = 1
 
     _approval_type = CodingWorkerNativeReleaseApprovalV1
 
@@ -89,20 +64,6 @@ _CODEC = FunctionalJournalRecordCodec.with_decode_error(
     message="Worker native approval decision record is invalid",
     code="coding_worker_native_approval_record_invalid",
 )
-_decode = _CODEC.decoder
-
-
-def _decode_coding_worker_native_approval_history(
-    raw: bytes, *, path: Path, scope_id: str
-) -> tuple[CodingWorkerNativeApprovalDecisionV1, ...]:
-    return decode_native_approval_history(
-        raw,
-        path=path,
-        scope_id=scope_id,
-        codec=lambda: _CODEC,
-        max_events=lambda: _MAX_EVENTS,
-        failure=_native_approval_failure,
-    )
 
 
 def _native_approval_failure(code: str) -> CodingWorkerNativeApprovalError:
@@ -116,6 +77,8 @@ class CodingWorkerNativeApprovalJournal(
 ):
     """Exact Product-root approval with CAS, replay, and durable revocation."""
 
+    _product_id = "coding"
+    _candidate_required = "Coding Product Worker candidate owner is required"
     _approval_type = CodingWorkerNativeReleaseApprovalV1
     _error_type = staticmethod(lambda: CodingWorkerNativeApprovalError)
     _root_label = "coding_worker_native_approval_state_root"
@@ -125,15 +88,6 @@ class CodingWorkerNativeApprovalJournal(
     _create_decision = staticmethod(
         lambda **values: CodingWorkerNativeApprovalDecisionV1.create(**values)
     )
-
-    def __init__(self, product_owner: PosixLocalWheelProductSessionOwner) -> None:
-        if not is_posix_worker_candidate_product(product_owner, product_id="coding"):
-            raise ValueError("Coding Product Worker candidate owner is required")
-        self._product_owner = product_owner
-        self._path = product_owner.state_root / NATIVE_APPROVAL_JOURNAL_NAME
-        self._scope_id = product_owner.policy.project_scope_id
-        self._durability = replace(DURABLE_LOCKED_JOURNAL, locking=False)
-
 
 __all__ = [
     "CodingWorkerNativeApprovalDecisionV1",

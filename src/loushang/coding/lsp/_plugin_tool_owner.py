@@ -12,6 +12,7 @@ from loushang.coding.lsp._provider_api import (
 from loushang.coding.lsp.tools import (
     DOCUMENT_OUTLINE_TOOL_NAME,
     INSPECT_SYMBOL_TOOL_NAME,
+    InspectSymbolRuntime,
     create_document_outline_tool_definition,
     create_inspect_symbol_tool_definition,
 )
@@ -79,6 +80,12 @@ class CodingLspToolOwner(_ReservedToolPackOwner):
         self, facets: CapabilityFacetSet
     ) -> tuple[ToolDefinition, ...]:
         runtime = CodingLspToolRuntimeCapabilityConsumer(facets).runtime
+        return self._definitions_for_runtime(runtime)
+
+    @staticmethod
+    def _definitions_for_runtime(
+        runtime: InspectSymbolRuntime,
+    ) -> tuple[ToolDefinition, ...]:
         return (
             create_document_outline_tool_definition(runtime),
             create_inspect_symbol_tool_definition(runtime),

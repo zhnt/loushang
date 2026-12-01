@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import secrets
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Generic, TypeVar, cast
@@ -20,11 +19,11 @@ from loushang.harness.journal import (
 from loushang.harness.journal._rooted_io import RootedFile, bind_private_journal
 
 from .._segmented_history import (
-    CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
+    _bind_worker_history_stream,
+    _read_worker_history_for_journal,
+    _replay_worker_history_segments,
     append_coding_worker_active_record,
-    initialize_coding_worker_active_head,
-    read_coding_worker_segmented_history,
 )
 from ..product_activation import (
     ProductWorkerActivationPolicyV1,
@@ -40,8 +39,11 @@ from ._receipts import (
     _ReceiptRecordMethods,
     _ReceiptReplayFields,
     decode_receipt_history,
+    first_receipt_record,
     latest_receipt_record,
+    new_activation_receipt,
     receipt_line,
+    receipt_matches_issuance,
 )
 from ._rooted_supervisor import WorkerHistoryAccess
 
@@ -120,20 +122,14 @@ class ReceiptHistory(Generic[_RecordT]):
 
         with self._append_position() as position:
             latest = self._latest(position.records, policy)
-            if (
-                latest is not None
-                and latest.opt_in_decision_digest == decision.decision_digest
-                and latest.receipt.policy.fingerprint == policy.fingerprint
+            if latest is not None and receipt_matches_issuance(
+                latest, policy, decision.decision_digest
             ):
                 return latest.receipt
             next_revision = (
                 max(position.last_revision, position.checkpoint_revision) + 1
             )
-            receipt = ProductWorkerActivationReceiptV1(
-                policy=policy,
-                issue_sequence=next_revision,
-                issue_nonce=secrets.token_hex(16),
-            )
+            receipt = new_activation_receipt(policy, next_revision)
             self._append_record(
                 position,
                 next_revision=next_revision,
@@ -253,36 +249,13 @@ class ReceiptHistory(Generic[_RecordT]):
             rooted, self._access, error_type=self._error_type
         )
 
-    @contextmanager
-    def _bound_journal(self) -> Iterator[RootedFile]:
-        with bind_private_journal(
-            self._path,
-            error_type=self._error_type,
-            label="coding_worker_receipt_state_root",
-            durable=True,
-        ) as rooted:
-            if self._v2_owner_exists(rooted):
-                try:
-                    rooted.sibling(self._path.name + ".lock").acquire_lock(
-                        exclusive=True, suffix="", create=False
-                    )
-                except FileNotFoundError as exc:
-                    raise self._error_type(
-                        "coding_worker_receipt_lock_missing"
-                    ) from exc
-            else:
-                created = rooted.acquire_lock(
-                    exclusive=True,
-                    suffix=".lock",
-                    initialize_empty_target_if_new=True,
-                )
-                if created:
-                    initialize_coding_worker_active_head(
-                        rooted,
-                        stem="worker-activation-receipts",
-                        stream_id="worker-activation-receipts",
-                    )
-            yield rooted
+    def _bound_journal(self) -> AbstractContextManager[RootedFile]:
+        return _bind_worker_history_stream(
+            self._path, stem="worker-activation-receipts",
+            root_label="coding_worker_receipt_state_root",
+            error_type=self._error_type, error_prefix="coding_worker_receipt_",
+            owner_exists=self._v2_owner_exists,
+        )
 
     def _load(self, rooted: RootedFile) -> tuple[_RecordT, ...]:
         if self._v2_owner_exists(rooted):
@@ -292,23 +265,17 @@ class ReceiptHistory(Generic[_RecordT]):
                 store_id=self._access.store_id,
             )
             return cast(tuple[_RecordT, ...], replay.retained_records)
-        return self._records_from(
+        records, _history = self._read_history(
             rooted,
             path=self._path,
             scope_id=self._access.scope_id,
             load_policy=self._load_policy,
         )
+        return records
 
     def find_retained_record(self, receipt_fingerprint: str) -> _RecordT | None:
         """Find the first exact receipt in the original admitted retained read."""
-        return next(
-            (
-                record
-                for record in self.read_records(retained_only=True)
-                if record.receipt.fingerprint == receipt_fingerprint
-            ),
-            None,
-        )
+        return first_receipt_record(self.read_records(retained_only=True), receipt_fingerprint)
 
     def read_records(self, *, retained_only: bool = False) -> tuple[_RecordT, ...]:
         with self._access.guard(require_write=False):
@@ -329,11 +296,10 @@ class ReceiptHistory(Generic[_RecordT]):
                         scope_id=self._access.scope_id,
                         store_id=self._access.store_id,
                     )
-                    prepared = self._history_reader.preparation.read(rooted)
-                    if prepared is None:
-                        raise self._error_type(
-                            "coding_worker_receipt_v2_preparation_absent"
-                        )
+                    prepared = self._history_reader.preparation.require_prepared(
+                        rooted, error_type=self._error_type,
+                        missing="coding_worker_receipt_v2_preparation_absent",
+                    )
                     archive = prepared.no_effect_archive
                     records = cast(
                         tuple[_RecordT, ...],
@@ -352,7 +318,7 @@ class ReceiptHistory(Generic[_RecordT]):
                         ),
                     )
                 else:
-                    records = self._records_from(
+                    records, _history = self._read_history(
                         rooted,
                         path=self._path,
                         scope_id=self._access.scope_id,
@@ -378,26 +344,10 @@ class ReceiptHistory(Generic[_RecordT]):
                 stem="worker-activation-receipts",
                 scope_id=scope_id,
                 store_id=store_id,
-                replay_type=self._history_reader.preparation.prepared_type._receipt_type._replay_type,
+                replay_type=self._history_reader.preparation.stream_type._receipt_type._replay_type,
                 failure=failure,
             )
             return history, replay
-
-    def _records_from(
-        self,
-        rooted: RootedFile,
-        *,
-        path: Path,
-        scope_id: str,
-        load_policy: JournalLoadPolicy,
-    ) -> tuple[_RecordT, ...]:
-        records, _history = self._read_history(
-            rooted,
-            path=path,
-            scope_id=scope_id,
-            load_policy=load_policy,
-        )
-        return records
 
     def _read_history(
         self,
@@ -407,24 +357,20 @@ class ReceiptHistory(Generic[_RecordT]):
         scope_id: str,
         load_policy: JournalLoadPolicy,
     ) -> tuple[tuple[_RecordT, ...], CodingWorkerSegmentedHistoryV1]:
-        try:
-            history = read_coding_worker_segmented_history(
-                rooted,
-                stem="worker-activation-receipts",
-                stream_id="worker-activation-receipts",
-                max_segment_bytes=self._max_history_bytes(),
-            )
-        except CodingWorkerHistorySegmentError as exc:
-            raise self._error_type(cast(_CodedFailure, exc).code) from exc
-        records: list[_RecordT] = []
+        history = _read_worker_history_for_journal(
+            rooted, stem="worker-activation-receipts",
+            max_segment_bytes=self._max_history_bytes(), error_type=self._error_type,
+        )
+
         seen_receipts: set[str] = set()
-        for generation, raw in enumerate(history.segments):
+
+        def read_segment(raw: bytes, first_revision: int) -> tuple[_RecordT, ...]:
             segment_records = decode_receipt_history(
                 raw,
                 path=path,
                 scope_id=scope_id,
                 load_policy=load_policy,
-                first_revision=len(records) + 1,
+                first_revision=first_revision,
                 record_codec=self._record_codec,
                 error_type=self._error_type,
                 max_receipts=self._max_history_records(),
@@ -440,11 +386,10 @@ class ReceiptHistory(Generic[_RecordT]):
                 if record.receipt.fingerprint in seen_receipts:
                     raise self._error_type("coding_worker_receipt_corrupt")
                 seen_receipts.add(record.receipt.fingerprint)
-            records.extend(segment_records)
-            if (
-                history.manifest is not None
-                and generation < history.active_generation
-                and len(records) != history.manifest.sealed[generation].last_revision
-            ):
-                raise self._error_type("coding_worker_receipt_corrupt")
-        return tuple(records), history
+            return segment_records
+
+        result = _replay_worker_history_segments(
+            history, read_segment,
+            sealed_revision_error=lambda: self._error_type("coding_worker_receipt_corrupt"),
+        )
+        return result, history

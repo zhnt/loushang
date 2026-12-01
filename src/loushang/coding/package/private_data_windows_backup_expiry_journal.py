@@ -1,38 +1,29 @@
-"""Native Product-private confirmation and start receipts for Windows expiry.
+"""Native Product expiry receipts backed by the shared Windows transaction.
 
-This candidate records operator acceptance and an exact archive snapshot.
-Rename, member deletion, and terminal completion require a separate owner.
+Bind Arch request, archive and recovery policies to the existing owner.
+The borrowed Restore transaction supplies the offline scope and state handle.
 """
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import ClassVar, Literal
+from typing import ClassVar
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
-from loushang.harness.journal.codec import decode_json_record
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.plugin_management._private_data_backup_windows import (
-    WindowsArchiveExpiryIO,
-)
 from loushang.harness.plugin_management._private_data_expiry import (
-    expiry_event_schema,
-    validate_expiry_event,
+    PrivateDataBackupExpiryEventWire,
 )
 from loushang.harness.plugin_management._private_data_expiry_windows import (
+    WindowsPrivateExpiryEvidence,
     WindowsPrivateExpiryTransaction,
+    require_windows_expiry_restore_binding,
 )
-from loushang.harness.plugin_management._private_data_records import (
-    PrivateDataRecordWire,
-)
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._private_receipts_windows import (
     WindowsPrivateReceiptIO,
 )
@@ -45,66 +36,49 @@ from .private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
     CodingArchPrivateDataBackupExpiryPlanV1,
     CodingArchPrivateDataBackupExpiryReceiptV1,
+    _tombstone_name,
 )
-from .private_data_backup_records import backup_parent
+from .private_data_backup_records import (
+    CodingArchPrivateDataBackupReceiptV1,
+)
+from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_windows_archive_snapshot import (
     CodingWindowsArchBackupArchiveSnapshotV1,
 )
-from .private_data_windows_archive_snapshot import (
-    capture_windows_arch_backup_archive as capture_windows_arch_backup_archive,
-)
 from .private_data_windows_backup import _archive_io
-from .private_data_windows_backup_expiry_preview import (
-    CodingWindowsArchPrivateDataBackupExpiryPreview,
+from .private_data_windows_preview import (
+    _bind_arch_private_data_product,
+    _native_io,
 )
-from .private_data_windows_backup_expiry_recovery import (
-    require_windows_arch_backup_expiry_recovery_authority,
-)
-from .private_data_windows_preview import _native_io
 from .private_data_windows_restore_journal import (
     CodingWindowsArchPrivateDataRestoreJournal,
     CodingWindowsArchPrivateDataRestoreTransaction,
 )
 
+_LABEL = "Windows Coding Arch"
 _EVENT_PREFIX = "arch-backup-expiry-"
-_EVENT_NAME = re.compile(r"arch-backup-expiry-([0-9]{8})\.json(\.stage)?\Z")
 _MAX_EVENTS = 4096
 _MAX_EVENT_BYTES = 16 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWindowsArchBackupExpiryEventV1(PrivateDataRecordWire):
-    revision: int
-    phase: Literal["confirmed", "started", "renamed", "completed"]
+class CodingWindowsArchBackupExpiryEventV1(PrivateDataBackupExpiryEventWire):
     plan: CodingArchPrivateDataBackupExpiryPlanV1
     confirmation: CodingArchPrivateDataBackupExpiryConfirmationV1
     archive: CodingWindowsArchBackupArchiveSnapshotV1 | None = None
     receipt: CodingArchPrivateDataBackupExpiryReceiptV1 | None = None
-    record_version: int = 1
 
-    def __post_init__(self) -> None:
-        validate_expiry_event(
-            self,
-            plan_type=CodingArchPrivateDataBackupExpiryPlanV1,
-            confirmation_type=CodingArchPrivateDataBackupExpiryConfirmationV1,
-            archive_type=CodingWindowsArchBackupArchiveSnapshotV1,
-            receipt_for=CodingArchPrivateDataBackupExpiryReceiptV1.create,
-            label="Windows Coding Arch",
-            unstarted_effects_error="Unstarted Windows Coding Arch backup expiry has effects",
-            unfinished_receipt_error="Unfinished Windows Coding Arch backup expiry has receipt",
-        )
-
+    _label = "Windows Coding Arch"
+    _plan_type = CodingArchPrivateDataBackupExpiryPlanV1
+    _confirmation_type = CodingArchPrivateDataBackupExpiryConfirmationV1
+    _archive_type = CodingWindowsArchBackupArchiveSnapshotV1
+    _receipt_type = CodingArchPrivateDataBackupExpiryReceiptV1
+    _unstarted_effects_error = "Unstarted Windows Coding Arch backup expiry has effects"
+    _unfinished_receipt_error = "Unfinished Windows Coding Arch backup expiry has receipt"
     _invalid_fields = "Windows Coding Arch backup expiry event fields changed"
 
 
-_SCHEMA_BACKUP_EXPIRY_EVENT_V1 = expiry_event_schema(
-    CodingWindowsArchBackupExpiryEventV1,
-    plan=CodingArchPrivateDataBackupExpiryPlanV1,
-    confirmation=CodingArchPrivateDataBackupExpiryConfirmationV1,
-    archive=CodingWindowsArchBackupArchiveSnapshotV1,
-    receipt=CodingArchPrivateDataBackupExpiryReceiptV1,
-)
-CodingWindowsArchBackupExpiryEventV1._wire_schema = _SCHEMA_BACKUP_EXPIRY_EVENT_V1
+_SCHEMA_BACKUP_EXPIRY_EVENT_V1 = CodingWindowsArchBackupExpiryEventV1._bind_expiry_event_schema()
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,91 +87,55 @@ class CodingWindowsArchBackupExpiryJournal:
     product: WindowsLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        CodingWindowsArchPrivateDataBackupExpiryPreview(self.layout, self.product)
+        _bind_arch_private_data_product(self.layout, self.product)
 
     @contextmanager
     def transaction(self) -> Iterator[CodingWindowsArchBackupExpiryTransaction]:
-        with CodingWindowsArchPrivateDataRestoreJournal(
-            self.layout, self.product
-        ).transaction() as restore:
-            yield CodingWindowsArchBackupExpiryTransaction(
-                self.layout, self.product, restore
-            )
+        journal = CodingWindowsArchPrivateDataRestoreJournal(self.layout, self.product)
+        with journal.transaction() as restore:
+            yield CodingWindowsArchBackupExpiryTransaction(self.layout, self.product, restore)
+
+
+class _CodingWindowsExpiryEvidence(
+    WindowsPrivateExpiryEvidence[
+        CodingArchPrivateDataBackupExpiryPlanV1,
+        CodingWindowsArchBackupArchiveSnapshotV1,
+        CodingArchPrivateDataTargetSnapshotV1,
+        CodingArchPrivateDataBackupReceiptV1,
+    ],
+):
+    __slots__ = ()
+    layout: CodingPluginLifecycleStateLayout
+    _label: ClassVar[str] = _LABEL
+    _archive_io = _archive_io
+    _plan_type = CodingArchPrivateDataBackupExpiryPlanV1
+    _archive_type = CodingWindowsArchBackupArchiveSnapshotV1
 
 
 @dataclass(frozen=True, slots=True)
 class CodingWindowsArchBackupExpiryTransaction(
+    _CodingWindowsExpiryEvidence,
     WindowsPrivateExpiryTransaction[
         CodingArchPrivateDataBackupExpiryPlanV1,
         CodingArchPrivateDataBackupExpiryConfirmationV1,
         CodingWindowsArchBackupArchiveSnapshotV1,
         CodingWindowsArchBackupExpiryEventV1,
+        CodingArchPrivateDataTargetSnapshotV1,
+        CodingArchPrivateDataBackupReceiptV1,
     ]
 ):
     layout: CodingPluginLifecycleStateLayout
     product: WindowsLocalWheelProductSessionOwner
     restore: CodingWindowsArchPrivateDataRestoreTransaction
 
-    def advance(
-        self,
-        prior: CodingWindowsArchBackupExpiryEventV1,
-        phase: Literal["renamed", "completed"],
-    ) -> CodingWindowsArchBackupExpiryEventV1:
-        if not isinstance(prior, CodingWindowsArchBackupExpiryEventV1) or phase not in {
-            "renamed",
-            "completed",
-        }:
-            raise ValueError("Windows Coding Arch backup expiry transition is invalid")
-        return self._advance_current(prior, phase)
-
-    _label: ClassVar[str] = "Windows Coding Arch"
+    # Retain the original ClassVar entry on the public dataclass.
+    _label: ClassVar[str] = _LABEL  # type: ignore[misc]
     _tree_io: ClassVar[PrivateWindowsTreeIO] = _native_io
-    _archive_io: ClassVar[WindowsArchiveExpiryIO] = _archive_io
+    _tombstone_name = staticmethod(_tombstone_name)
 
-    def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
-        return backup_parent(self.layout, key)
-
-    def _tombstone_name(
-        self,
-        plan: CodingArchPrivateDataBackupExpiryPlanV1,
-        confirmation: CodingArchPrivateDataBackupExpiryConfirmationV1,
-    ) -> str:
-        from .private_data_backup_expiry_records import _tombstone_name
-
-        return _tombstone_name(plan, confirmation)
-
-    def _require_pre_effect_archive(
-        self,
-        plan: CodingArchPrivateDataBackupExpiryPlanV1,
-        parent_fd: int,
-        acl: WindowsPrivateDirectoryAcl,
-    ) -> CodingWindowsArchBackupArchiveSnapshotV1:
-        self._require_current_plan(plan)
-        receipt, source = _archive_io.read_manifest(parent_fd, plan.backup_id, acl)
-        archive = capture_windows_arch_backup_archive(
-            self.layout, plan.installation_key, plan.backup_id, source, receipt
-        )
-        if archive.target_id != plan.archive_target_id:
-            raise ValueError("Windows Coding Arch backup archive changed")
-        return archive
-
-    def _require_recovery_authority(
-        self, plan: CodingArchPrivateDataBackupExpiryPlanV1
-    ) -> None:
-        require_windows_arch_backup_expiry_recovery_authority(
-            self.layout, self.product, self.restore, plan
-        )
-
-    _plan_type = CodingArchPrivateDataBackupExpiryPlanV1
     _confirmation_type = CodingArchPrivateDataBackupExpiryConfirmationV1
-    _archive_type = CodingWindowsArchBackupArchiveSnapshotV1
     _event_factory = CodingWindowsArchBackupExpiryEventV1
-    _confirmation_factory = staticmethod(
-        CodingArchPrivateDataBackupExpiryConfirmationV1.create
-    )
-    _receipt_factory = staticmethod(CodingArchPrivateDataBackupExpiryReceiptV1.create)
     _event_prefix: ClassVar[str] = _EVENT_PREFIX
-    _event_name: ClassVar[re.Pattern[str]] = _EVENT_NAME
     _max_events: ClassVar[int] = _MAX_EVENTS
     _max_event_bytes: ClassVar[int] = _MAX_EVENT_BYTES
     _receipt_io: ClassVar[WindowsPrivateReceiptIO] = _receipt_io
@@ -206,28 +144,11 @@ class CodingWindowsArchBackupExpiryTransaction(
     def _state_root(self) -> Path:
         return self.product.state_root
 
-    def _decode_event(self, raw: bytes) -> CodingWindowsArchBackupExpiryEventV1:
-        return decode_json_record(
-            raw,
-            CodingWindowsArchBackupExpiryEventV1.from_dict,
-            label="Windows Coding Arch backup expiry event",
-            duplicate_message="Windows Coding Arch backup expiry repeats a field",
+    def _require_preview_binding(self) -> None:
+        _bind_arch_private_data_product(self.layout, self.product)
+        require_windows_expiry_restore_binding(
+            self.restore, layout=self.layout, product=self.product, label=self._label,
         )
-
-    def _require_current_plan(
-        self, plan: CodingArchPrivateDataBackupExpiryPlanV1
-    ) -> None:
-        current = CodingWindowsArchPrivateDataBackupExpiryPreview(
-            self.layout, self.product
-        )._preview_locked(
-            self.restore,
-            plan.installation_key,
-            plan.backup_id,
-            plan.confirmation_id,
-        )
-        if current != plan:
-            raise ValueError("Windows Coding Arch backup expiry plan changed")
-
 
 __all__ = [
     "CodingWindowsArchBackupExpiryEventV1",

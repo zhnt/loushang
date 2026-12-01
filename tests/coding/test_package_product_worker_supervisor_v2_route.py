@@ -7,7 +7,6 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package.product_worker_supervisor_journal as supervisor_module
 import loushang.harness.worker.journal as generic_supervisor_module
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
@@ -116,7 +115,7 @@ def test_supervisor_v2_transition_and_claim_after_retired_deletion(
     with pytest.raises(WorkerSupervisorJournalError) as exhausted:
         journal.claim(next_identity, max_attempts=2)
     assert exhausted.value.code == "worker_restart_budget_exhausted"
-    monkeypatch.setattr(supervisor_module, "_MAX_RECORDS", 1)
+    monkeypatch.setattr(CodingProductWorkerSupervisorJournal, "_max_history_records", lambda self: 1)
     claimed = journal.claim(next_identity, max_attempts=3)
     assert claimed.record_revision == 8
     assert claimed.restart_ordinal == 3

@@ -511,6 +511,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         "integrations/_canonical_transcript_catalog.py",
         "integrations/_continuity_preparation.py",
         "integrations/_foreground_client_control.py",
+        "integrations/_foreground_launch.py",
         "integrations/_foreground_process.py",
         "integrations/_foreground_stdio.py",
         "integrations/_goal_commands.py",
@@ -544,6 +545,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         "local_application.py",
         "managed/__init__.py",
         "managed/contracts.py",
+        "managed/command_line.py",
         "managed/paths.py",
         "managed/_files.py",
         "managed/_windows_files.py",
@@ -720,15 +722,13 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
             - (
                 {
                     execution_work + "._DeferredSessionControl",
-                    execution_work + "._HostedApprovalPresentation",
                     resource_access,
                     resource_access + ".HostedResourceAccess",
                     resource_tools,
                     resource_tools + ".HostReferencePolicy",
                     resource_tools + ".bind_hosted_session_tools",
                     session_projection,
-                    session_projection + "._HostedApprovalPresentation",
-                    session_projection + "._project_hosted_approval",
+                    session_projection + "._HostedDeferredPresentation",
                     "loushang.apphost.integrations.resource_access",
                     "loushang.apphost.integrations.resource_access.HostedResourceAccess",
                 }
@@ -927,13 +927,12 @@ def test_current_worker_route_keeps_explicit_query_separate_and_no_fallback() ->
         if not path.is_relative_to(WORKER_SOURCE)
         and any(name in _read(path) for name in activation_names)
     }
-    required_consumers = {Path('src/loushang/coding/hosted/_worker_canary.py')}
+    required_consumers = {Path("src/loushang/harness/session/_worker_operator_query.py")}
     assert required_consumers <= consumers <= {
         *required_consumers,
         Path("src/loushang/coding/package/product_worker_operator_query.py"),
         Path("src/loushang/coding/package/product_worker_pending_host.py"),
         Path("src/loushang/coding/package/product_worker_windows_pending_host.py"),
-        Path("src/loushang/harness/session/_worker_operator_query.py"),
     }
     explicit_query = _read(
         Path("src/loushang/coding/package/product_worker_operator_query.py")

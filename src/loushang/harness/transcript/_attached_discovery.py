@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
-from typing import Protocol
+from typing import Generic, NoReturn, Protocol, TypeVar
 
 from loushang.harness.conversation import ConversationHeader, StoreDataError
 from loushang.harness.conversation.jsonl_codec import ConversationJsonlRecordCodec
@@ -14,6 +15,7 @@ from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntim
 from loushang.harness.transcript.discovery import (
     SessionDiscoveryMetadata,
     SessionDiscoverySource,
+    SessionLocator,
 )
 from loushang.harness.transcript.jsonl_file import (
     AgentTranscriptFileError,
@@ -35,16 +37,58 @@ class _AttachedTranscriptReadPort(Protocol):
     def get_cwd(self) -> str: ...
 
 
-class _AttachedDiscoveryMethods:
+_GateT = TypeVar("_GateT")
+_SessionT = TypeVar("_SessionT", bound=_AttachedTranscriptReadPort)
+
+
+def _require_session_locator(
+    discovery: object,
+    session_id: str,
+    *,
+    reject: Callable[[str], NoReturn],
+) -> tuple[SessionDiscoveryMetadata, SessionLocator]:
+    """Read the locator of one unambiguous, resumable transcript."""
+    if not isinstance(discovery, SessionDiscoveryMetadata):
+        reject("session_locator_missing")
+    if not discovery.resumable or discovery.conflicts:
+        reject("session_locator_conflict")
+    locator = discovery.locator
+    if locator.conversation_id != session_id:
+        reject("session_identity_mismatch")
+    return discovery, locator
+
+
+def _read_worker_session_locator(
+    discovery: object,
+    session_id: str,
+    *,
+    fingerprint: Callable[[SessionDiscoveryMetadata], str],
+    reject: Callable[[str], NoReturn],
+    expected: tuple[str, str | None] | None = None,
+) -> tuple[str, str]:
+    """Read the pinned locator and verify its revision before hashing on reopen."""
+    current, locator = _require_session_locator(discovery, session_id, reject=reject)
+    if expected is not None and locator.revision != expected[0]:
+        reject("session_locator_changed")
+    digest = fingerprint(current)
+    if expected is not None and digest != expected[1]:
+        reject("session_locator_changed")
+    return (current.locator.revision if expected is None else expected[0]), digest
+
+
+class _AttachedDiscoveryMethods(Generic[_GateT, _SessionT]):
     """No second state or writer: use the original facade's borrowed owners."""
 
-    _gc_gate: object
+    _gc_gate_type: type[_GateT]
+    _attached_session_type: type[_SessionT]
+    _attached_max_bytes: int
+    _gc_gate: _GateT
     _directory: AgentTranscriptDirectoryRuntime
     _session_id: str
     _selected_session_file: Path | None
     _authority_source: SessionDiscoverySource
     _discovery_sources: tuple[SessionDiscoverySource, ...]
-    _attached_session: _AttachedTranscriptReadPort | None
+    _attached_session: _SessionT | None
     _attached_identity: tuple[int, int] | None
     _attached_source: tuple[str, str, str, str, Path] | None
     _attached_revision: str | None
@@ -54,16 +98,14 @@ class _AttachedDiscoveryMethods:
         self,
         *,
         directory: AgentTranscriptDirectoryRuntime,
-        gc_gate: object,
+        gc_gate: _GateT,
         session_id: str,
         selected_session_file: Path | None = None,
-        attached_session: _AttachedTranscriptReadPort | None = None,
-        gc_gate_type: type[object],
-        attached_session_type: type[_AttachedTranscriptReadPort],
+        attached_session: _SessionT | None = None,
     ) -> None:
         if not isinstance(directory, AgentTranscriptDirectoryRuntime):
             raise TypeError("Worker Session requires a Transcript directory owner")
-        if not isinstance(gc_gate, gc_gate_type):
+        if not isinstance(gc_gate, self._gc_gate_type):
             raise TypeError("Worker Session requires the Product GC gate")
         if (
             not isinstance(session_id, str)
@@ -93,7 +135,7 @@ class _AttachedDiscoveryMethods:
         )
         if attached_session is not None:
             if (
-                not isinstance(attached_session, attached_session_type)
+                not isinstance(attached_session, self._attached_session_type)
                 or not attached_session.is_persisted()
                 or attached_session.get_header().conversation_id != session_id
                 or (selected_session_file is None)
@@ -107,8 +149,13 @@ class _AttachedDiscoveryMethods:
     def _discovery_error(self, suffix: str) -> RuntimeError:
         raise NotImplementedError("the original Product diagnostic value is required")
 
-    def _attached_read_limit(self) -> int:
-        raise NotImplementedError("the original Product read limit is required")
+    @property
+    def gc_gate(self) -> _GateT:
+        return self._gc_gate
+
+    @property
+    def session_id(self) -> str:
+        return self._session_id
 
     def _capture_attached_discovery(
         self,
@@ -228,7 +275,7 @@ class _AttachedDiscoveryMethods:
                 raise self._discovery_error("attached_transcript_changed")
             header, records = load_agent_transcript_file(
                 selected_file,
-                max_bytes=self._attached_read_limit(),
+                max_bytes=self._attached_max_bytes,
                 read_only=True,
             )
             # The persistence codec normalizes some message fields on read.

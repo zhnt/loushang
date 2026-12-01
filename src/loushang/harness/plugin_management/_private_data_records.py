@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import os
 import stat
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
+from pathlib import Path
 from typing import ClassVar, Generic, Literal, Self, TypeVar, cast
 
+from loushang.harness.journal import FunctionalJournalRecordCodec
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
     RecordSchema,
@@ -16,8 +19,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 
-from .private_data_deletion import _require_sha256
-from .records import PluginInstallationKeyV1
+from .records import PluginInstallationKeyV1, _require_digest
 
 M = TypeVar("M", bound="PrivateDataMemberV1")
 
@@ -62,6 +64,47 @@ def private_data_identity_digest(domain: bytes, facts: Mapping[str, object]) -> 
     return sha256(domain + canonical_json_bytes(facts)).hexdigest()
 
 
+def private_data_root_path_digest(root: Path) -> str:
+    return sha256(os.fsencode(str(root))).hexdigest()
+
+def _matches_restore_source(
+    key: object, backup_id: object, deletion_receipt_id: object, *, plugin_id: str
+) -> bool:
+    return (
+        isinstance(key, PluginInstallationKeyV1)
+        and key.plugin_id == plugin_id
+        and _valid_digest(backup_id)
+        and isinstance(deletion_receipt_id, str)
+        and bool(deletion_receipt_id)
+    )
+
+
+def private_data_restore_id(
+    key: PluginInstallationKeyV1,
+    backup_id: str,
+    deletion_receipt_id: str,
+    *,
+    prefix: str,
+    domain: bytes,
+    label: str,
+) -> str:
+    if (
+        not isinstance(key, PluginInstallationKeyV1)
+        or not _valid_digest(backup_id)
+        or not isinstance(deletion_receipt_id, str)
+        or not deletion_receipt_id
+    ):
+        raise ValueError(f"{label} restore identity is invalid")
+    return prefix + private_data_identity_digest(
+        domain,
+        {
+            "backupId": backup_id,
+            "deletionReceiptId": deletion_receipt_id,
+            "installationKey": key.to_dict(),
+        },
+    )
+
+
 class PrivateDataRecordWire:
     """Encode and admit an exact conventional private-data record envelope."""
 
@@ -87,22 +130,99 @@ class PrivateDataRecordWire:
     def from_dict(cls, value: object) -> Self:
         return cls._wire_schema.decode(cls, cls._wire_document(value))
 
+    @classmethod
+    def _bind_journal_codec(
+        cls, *, message: str, code: str
+    ) -> FunctionalJournalRecordCodec[Self]:
+        return FunctionalJournalRecordCodec.with_decode_error(
+            encoder=cls.to_dict,
+            decoder=lambda value: cls.from_dict(value),
+            message=message,
+            code=code,
+        )
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class PrivateDataRestorePlanWire(PrivateDataRecordWire):
+    __slots__ = ()
+    _label: ClassVar[str]
+    _plugin_id: ClassVar[str]
+    _fingerprint_domain: ClassVar[bytes]
+
+    installation_key: PluginInstallationKeyV1
+    backup_id: str
+    deletion_receipt_id: str
+    source_target_id: str
+    desired_inventory_revision: int
+    target_state: Literal["absent", "same_bytes"]
+    plan_version: int = 1
+
+    def __post_init__(self) -> None:
+        if (
+            not _matches_restore_source(
+                self.installation_key,
+                self.backup_id,
+                self.deletion_receipt_id,
+                plugin_id=self._plugin_id,
+            )
+            or not isinstance(self.source_target_id, str)
+            or not self.source_target_id.startswith("present:")
+            or type(self.desired_inventory_revision) is not int
+            or self.desired_inventory_revision < 0
+            or self.target_state not in {"absent", "same_bytes"}
+            or self.plan_version != 1
+        ):
+            raise ValueError(f"{self._label} restore plan is invalid")
+
+    @property
+    def fingerprint(self) -> str:
+        return private_data_identity_digest(self._fingerprint_domain, self.to_dict())
+
+    @classmethod
+    def _require_binding(
+        cls,
+        plan: object,
+        *,
+        key: Callable[[], PluginInstallationKeyV1] | None = None,
+        backup_id: str | None = None,
+        require_absent: bool = False,
+        invalid: str | None = None,
+    ) -> Self:
+        """Check a submitted plan against the entry point's existing scope."""
+        if (
+            not isinstance(plan, cls)
+            or (key is not None and plan.installation_key != key())
+            or (backup_id is not None and plan.backup_id != backup_id)
+            or (require_absent and plan.target_state != "absent")
+        ):
+            raise ValueError(invalid or f"{cls._label} restore plan is foreign")
+        return plan
+
+
+PrivateDataRestorePlanWire._bind_wire_schema(PRIVATE_DATA_INSTALLATION_KEY_FIELD)
+
 
 class PrivateDataRestoreRecordWire(PrivateDataRecordWire):
     """Seal restore evidence with the same fields used to decode its history."""
 
     __slots__ = ()
     _unsigned_order: ClassVar[tuple[str, ...]]
+    _label: ClassVar[str]
+    _restore_id_prefix: ClassVar[str]
+    _restore_id_domain: ClassVar[bytes]
     record_digest: str
 
     @classmethod
-    def _bind_restore_wire_schema(cls) -> RecordSchema:
-        return cls._bind_wire_schema(
-            RecordField(
-                "installation_key",
-                decoder=PluginInstallationKeyV1.from_dict,
-                encoder=lambda key: key.to_dict(),
-            )
+    def _restore_id_for(
+        cls, key: PluginInstallationKeyV1, backup_id: str, deletion_receipt_id: str
+    ) -> str:
+        return private_data_restore_id(
+            key,
+            backup_id,
+            deletion_receipt_id,
+            prefix=cls._restore_id_prefix,
+            domain=cls._restore_id_domain,
+            label=cls._label,
         )
 
     @classmethod
@@ -196,6 +316,15 @@ class PrivateDataTargetSnapshotV1(Generic[M]):
     root_path_digest: str
     root_identity: tuple[int, int, int, int, int] | None
     members: tuple[M, ...]
+
+    @classmethod
+    def for_observed_root(
+        cls,
+        root: Path,
+        identity: tuple[int, int, int, int, int] | None,
+        members: tuple[M, ...],
+    ) -> Self:
+        return cls(private_data_root_path_digest(root), identity, members)
 
     def __post_init__(self) -> None:
         if not self.fingerprint_domain or self.max_entries < 1:
@@ -335,10 +464,10 @@ class WindowsPrivateArchiveSnapshotRecord(Generic[M]):
         )
 
 
-def _valid_identity(value: object) -> bool:
+def _valid_identity(value: object, *, length: int = 5) -> bool:
     return (
         type(value) is tuple
-        and len(value) == 5
+        and len(value) == length
         and all(type(item) is int and item >= 0 for item in value)
     )
 
@@ -347,7 +476,7 @@ def _valid_digest(value: object) -> bool:
     if not isinstance(value, str):
         return False
     try:
-        _require_sha256(value, name="private-data digest")
+        _require_digest(value, name="private-data digest")
     except ValueError:
         return False
     return True

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from argparse import ArgumentParser, RawTextHelpFormatter
-from collections.abc import Callable, Mapping, Sequence
+import sys
+from argparse import ArgumentParser, Namespace, RawTextHelpFormatter
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, Never, TextIO, cast
 
 from loushang.harness.cli.profile import CliProfile
@@ -28,6 +29,47 @@ class RaisingArgumentParser(ArgumentParser):
     def error(self, message: str) -> Never:
         raise self.usage_error_type(message, usage=self.format_usage())
 
+    def add_help_option(self) -> None:
+        self.add_argument("--help", "-h", action="store_true", dest="help")
+
+    def add_report_subcommands(
+        self, names: Sequence[str], *, dest: str = "command",
+    ) -> dict[str, RaisingArgumentParser]:
+        """Register report commands with the same non-exiting help and output options."""
+        subparsers = self.add_subparsers(dest=dest)
+        commands = {}
+        for name in names:
+            command = subparsers.add_parser(name, add_help=False)
+            command.add_help_option()
+            add_text_json_output(command)
+            commands[name] = command
+        return commands
+
+    def parse_subcommand(
+        self,
+        argv: Sequence[str],
+        *,
+        stdout: TextIO,
+        stderr: TextIO,
+        command_fields: tuple[str, ...] = ("command",),
+    ) -> Namespace | int:
+        """Return a selected command or the exit status for usage and help."""
+        try:
+            namespace = self.parse_args(list(argv))
+        except self.usage_error_type as error:
+            return write_usage_error(stderr, error)
+        if namespace.help or any(
+            getattr(namespace, field) is None for field in command_fields
+        ):
+            stdout.write(self.format_help())
+            return 0
+        return namespace
+
+def add_text_json_output(parser: ArgumentParser) -> None:
+    parser.add_argument(
+        "--format", choices=("text", "json"), default="text", dest="output_format"
+    )
+
 
 def write_usage_error(stderr: TextIO, error: CliCommandUsageError) -> int:
     stderr.write(error.usage)
@@ -51,6 +93,31 @@ def extract_root_command(
     if command[0] not in families:
         return None
     return (*command[1:], *cwd) if append_cwd else (*cwd, *command[1:])
+
+
+async def dispatch_root_command(
+    argv: tuple[str, ...],
+    routes: Sequence[tuple[
+        Callable[[tuple[str, ...]], tuple[str, ...] | None],
+        Callable[..., Awaitable[int]],
+        bool,
+        Mapping[str, object],
+    ]],
+    *,
+    stdout: TextIO,
+    stderr: TextIO,
+    stdin: TextIO | None = None,
+    defer: Callable[[tuple[str, ...]], bool] | None = None,
+) -> int | None:
+    """Run the first matching standalone command before host initialization."""
+    for extract, run, use_stdin, options in routes:
+        selected = extract(argv)
+        if selected is not None:
+            if defer is not None and defer(argv):
+                return None
+            streams = {"stdin": stdin or sys.stdin} if use_stdin else {}
+            return await run(selected, stdout=stdout, stderr=stderr, **streams, **options)
+    return None
 
 
 def root_option_requested(

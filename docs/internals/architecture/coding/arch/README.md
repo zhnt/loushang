@@ -14,10 +14,9 @@
 ## Scope
 
 `coding.arch` is Coding's deterministic repository architecture-analysis
-Product Capability. It discovers language source modules, normalizes import
-facts with evidence, projects bounded graphs, evaluates architecture queries
-and boundary rules, and exposes those operations through a CLI and an optional
-model-facing tool pack.
+Product Capability. It exposes import graphs and boundary queries through a CLI
+and an optional model-facing tool pack. Harness Workspace Tools owns source
+discovery, fact normalization, graph projection, queries and the fact cache.
 
 It is a nested Architecture Scope because it has a stable Capability identity,
 its own language-provider boundary, rebuildable cache, query contract,
@@ -51,14 +50,10 @@ processes or LSP wire semantics.
 
 ## Scope Boundary
 
-Arch owns:
-
-- deterministic repository architecture facts and graph projections;
-- provider normalization contracts;
-- import classification and source evidence;
-- bounded queries and boundary-rule evaluation;
-- rebuildable cache schema and invalidation semantics;
-- Coding-specific CLI, tool and Capability pack surfaces.
+Arch owns the Coding CLI, tool and Capability pack, including activation,
+workspace admission, query limits and the Coding cache location.
+The CLI and the governed model-facing tool use the shared import graph
+implementation in [Harness Workspace Tools](../../../../../src/loushang/harness/tools/workspace/import_graph/analysis.py).
 
 Arch does not own:
 

@@ -913,7 +913,7 @@ def test_backup_sdk_refuses_replaced_fenced_workspace_at_owner_boundaries(
 
     workspace.rmdir()
     (tmp_path / "moved-during-open").rename(workspace)
-    read_status = backup_sdk_module.CodingArchPrivateDataBackupReadSource.snapshot
+    read_status = CodingArchPrivateDataBackupReadSource.snapshot
 
     def replace_after_status_read(source: CodingArchPrivateDataBackupReadSource):
         result = read_status(source)
@@ -923,7 +923,7 @@ def test_backup_sdk_refuses_replaced_fenced_workspace_at_owner_boundaries(
 
     with monkeypatch.context() as patch:
         patch.setattr(
-            backup_sdk_module.CodingArchPrivateDataBackupReadSource,
+            CodingArchPrivateDataBackupReadSource,
             "snapshot",
             replace_after_status_read,
         )

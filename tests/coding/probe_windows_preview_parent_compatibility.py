@@ -7,6 +7,8 @@ native facts and Product port do not establish authority or native validation.
 import importlib
 import json
 from contextlib import contextmanager
+from dataclasses import replace
+from inspect import signature
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -211,11 +213,48 @@ def observe(kind, case, patch):
             target_id="present:archive",
         )
 
-    patch.setattr(code, "coding_arch_installation_private_data_root", lambda *a: root)
-    shared_expiry = kind == "expiry" and hasattr(code, "preview_windows_backup_expiry")
-    if not shared_expiry:
-        patch.setattr(code, "backup_parent", lambda *a: parent)
-        patch.setattr(code, "CodingWindowsArchPrivateDataDeletionTransaction", Deletion)
+    shared_restore_evidence = kind == "restore" and hasattr(
+        code, "_CodingWindowsRestoreEvidence"
+    )
+    expiry_scope = getattr(code, "_windows_arch_expiry_transaction", None)
+    restore_history = getattr(code, "_hold_restore_history", None)
+    read_expiry = kind == "expiry" and (
+        restore_history is not None or hasattr(code, "_CodingWindowsRestoreReader")
+    )
+    if shared_restore_evidence:
+        bindings = importlib.import_module(
+            "loushang.coding.package.private_data_windows_restore_journal"
+        )
+    elif read_expiry:
+        bindings = importlib.import_module(code._CodingWindowsExpiryEvidence.__module__)
+    elif expiry_scope is not None:
+        bindings = importlib.import_module(expiry_scope.__module__)
+    elif kind == "expiry" and hasattr(code, "CodingWindowsArchBackupExpiryTransaction"):
+        bindings = importlib.import_module(
+            "loushang.coding.package.private_data_windows_backup_expiry_journal"
+        )
+    else:
+        bindings = code
+    expiry_type = (
+        getattr(bindings, "CodingWindowsArchBackupExpiryTransaction", None)
+        if kind == "expiry"
+        else None
+    )
+    shared_expiry = expiry_type is not None
+    expiry_owns_preview = shared_expiry and "_preview_plan" not in vars(expiry_type)
+    restore_type = getattr(code, "CodingWindowsArchPrivateDataRestorePreview", None)
+    targets = getattr(restore_type, "_targets", None) if kind == "restore" else None
+    if targets is not None:
+        patch.setattr(type(targets.roots), "installation_root", lambda *a: root)
+        patch.setattr(restore_type, "_archive_parent_for", staticmethod(lambda *a: parent))
+        patch.setattr(restore_type, "_deletion_journal", staticmethod(Deletion))
+    elif expiry_owns_preview:
+        patch.setattr(bindings, "backup_parent", lambda *a: parent)
+    else:
+        patch.setattr(bindings, "coding_arch_installation_private_data_root", lambda *a: root)
+        if not shared_expiry:
+            patch.setattr(bindings, "backup_parent", lambda *a: parent)
+            patch.setattr(bindings, "CodingWindowsArchPrivateDataDeletionTransaction", Deletion)
     shared_archive = not hasattr(code, "_read_archive_manifest")
     shared_restore = kind == "restore" and shared_archive
     if shared_restore:
@@ -224,18 +263,21 @@ def observe(kind, case, patch):
         )
         patch.setattr(history, "latest_deleted_target_receipt", latest)
         patch.setattr(
-            type(code._archive_io), "verify_archive", lambda self, *args: verify(*args)
+            type(bindings._archive_io), "verify_archive", lambda self, *args: verify(*args)
         )
     elif shared_expiry:
-        patch.setattr(restore_core, "latest_deleted_target_receipt", latest)
-        Transaction._plan_type = (
-            code.CodingWindowsArchPrivateDataRestoreTransaction._plan_type
-        )
+        plan_owner = importlib.import_module(expiry_type._preview_plan.__module__)
+        if not expiry_owns_preview:
+            plan_owner = restore_core
+        patch.setattr(plan_owner, "latest_deleted_target_receipt", latest)
+        restore_type = bindings.CodingWindowsArchPrivateDataRestoreTransaction
+        Transaction._plan_type = restore_type._plan_type
+        Transaction._confirmation_type = restore_type._confirmation_type
     else:
         patch.setattr(code, "latest_deleted_target_receipt", latest)
     if shared_archive:
         patch.setattr(
-            type(code._archive_io), "read_manifest", lambda self, *args: manifest(*args)
+            type(bindings._archive_io), "read_manifest", lambda self, *args: manifest(*args)
         )
     else:
         patch.setattr(code, "_read_archive_manifest", manifest)
@@ -258,50 +300,111 @@ def observe(kind, case, patch):
     )
     if kind == "restore":
         cls = code.CodingWindowsArchPrivateDataRestorePreview
-        if hasattr(code, "preview_windows_restore"):
+        if shared_restore_evidence or hasattr(code, "preview_windows_restore"):
             patch.setattr(restore_core, "WindowsPrivateDirectoryAcl", ACL)
-        patch.setattr(
-            code,
-            "CodingWindowsArchPrivateDataReadPreview",
-            lambda *a: NS(_offline=offline),
-        )
+        if hasattr(code, "_ARCH_TARGET_ACCESS"):
+            patch.setattr(type(code._ARCH_TARGET_ACCESS), "hold_read", lambda *_, **_options: offline())
+        else:
+            patch.setattr(
+                code,
+                "CodingWindowsArchPrivateDataReadPreview",
+                lambda *a: NS(_offline=offline),
+            )
         if not shared_restore:
             patch.setattr(code, "_verify_archive", verify)
-        patch.setattr(
-            code,
-            "inspect_coding_windows_arch_installation_root",
-            lambda *a, **k: (1, 2) if case == "root_present" else None,
-        )
-        patch.setattr(
-            code, "_require_no_restore_stage", lambda *a: trace.append("target_stage")
-        )
+        def inspect_root(*args, **kwargs):
+            return (1, 2) if case == "root_present" else None
+
+        if targets is not None:
+            patch.setattr(cls, "_targets", replace(targets, inspect_root=inspect_root))
+        else:
+            patch.setattr(bindings, "inspect_coding_windows_arch_installation_root", inspect_root)
+        if shared_restore_evidence:
+            def inspect_restore_parent(path):
+                assert path == root.parent and not opened
+                return 1, 2
+
+            def require_absent(self, target, parent_identity, acl, *, stage_prefix, **errors):
+                assert target == root and parent_identity == (1, 2)
+                assert stage_prefix == ".arch-restore-"
+                assert isinstance(acl, ACL)
+                trace.append("target_stage")
+
+            patch.setattr(
+                restore_core, "inspect_windows_product_private_directory_identity",
+                inspect_restore_parent,
+            )
+            patch.setattr(
+                native.PrivateWindowsTreeIO, "require_restore_target_absent",
+                require_absent,
+            )
+        else:
+            patch.setattr(
+                code, "_require_no_restore_stage", lambda *a: trace.append("target_stage")
+            )
     else:
         cls = code.CodingWindowsArchPrivateDataBackupExpiryPreview
-        patch.setattr(
-            code,
-            "CodingWindowsArchPrivateDataRestoreJournal",
-            lambda *a: NS(transaction=transaction),
-        )
-        patch.setattr(code, "capture_windows_arch_backup_archive", archive)
-    product = NS(
-        state_root=base / "state",
-        epoch_runtime=NS(borrow_product_state_root_descriptor=state),
-        desired_state=NS(
-            snapshot=lambda: NS(
-                inventory_revision=7,
-                installation=lambda k: NS(
-                    latest_instance_revision_ref="selected",
-                    selection=NS(
-                        desired_state="installed_enabled"
-                        if case == "unremoved"
-                        else "absent"
-                    ),
-                ),
+        if read_expiry:
+            patch.setattr(
+                type(code._ARCH_TARGET_ACCESS), "hold_read",
+                lambda *a, read_only: transaction() if read_only else pytest.fail("write fence"),
             )
+            def bind_restore(_layout, _product, descriptor):
+                assert descriptor == 20
+                return Transaction()
+            reader_module = (
+                importlib.import_module(restore_history.__module__) if restore_history else code
+            )
+            patch.setattr(reader_module, "_CodingWindowsRestoreReader", bind_restore)
+        else:
+            patch.setattr(
+                code if expiry_scope is None else bindings,
+                "CodingWindowsArchPrivateDataRestoreJournal",
+                lambda *a: NS(transaction=transaction),
+            )
+        if expiry_owns_preview:
+            def capture(_io, parent_path, name, installation, captured, record, *, snapshot_type):
+                assert (parent_path, name, installation) == (parent, backup, key)
+                assert captured is source and record is receipt
+                assert snapshot_type is bindings.CodingWindowsArchBackupArchiveSnapshotV1
+                return archive()
+            patch.setattr(type(bindings._archive_io), "capture_archive", capture)
+        else:
+            patch.setattr(bindings, "capture_windows_arch_backup_archive", archive)
+    def snapshot():
+        return NS(
+            inventory_revision=7,
+            installation=lambda k: NS(
+                latest_instance_revision_ref="selected",
+                selection=NS(
+                    desired_state="installed_enabled" if case == "unremoved" else "absent"
+                ),
+            ),
+        )
+
+    product = NS(
+        epoch_runtime=NS(
+            control_root=base,
+            borrow_product_state_root_descriptor=state,
+            borrow_existing_product_state_root_descriptor=state,
         ),
+        desired_state=NS(capture_read_only=lambda: (snapshot(), ())),
     )
+    legacy_restore = kind == "restore" and (
+        not shared_restore_evidence or "state_root" not in signature(cls._preview_restore).parameters
+    )
+    if legacy_restore or (kind == "expiry" and not read_expiry):
+        product.state_root = base / "state"
+        product.desired_state.snapshot = snapshot
     if shared_expiry:
         Transaction._desired_state = product.desired_state
+    if read_expiry:
+        @contextmanager
+        def borrow_expiry_state():
+            yield 20
+        product.epoch_runtime.borrow_existing_product_state_root_descriptor = borrow_expiry_state
+        Transaction._capture_desired = lambda self: product.desired_state.capture_read_only()
+        Transaction._close = lambda self: None
     owner = object.__new__(cls)
     object.__setattr__(owner, "layout", NS())
     object.__setattr__(owner, "product", product)

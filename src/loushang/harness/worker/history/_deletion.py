@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Self, cast
 
@@ -22,6 +23,7 @@ _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _MAX_BYTES = 1024 * 1024
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _DeletionLedgerMethods(_BaseWireMethods):
     __slots__ = ()
 
@@ -39,8 +41,8 @@ class _DeletionLedgerMethods(_BaseWireMethods):
     _wire_max_bytes = _MAX_BYTES
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
             RecordField(

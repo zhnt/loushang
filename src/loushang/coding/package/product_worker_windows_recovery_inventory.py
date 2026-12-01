@@ -7,17 +7,25 @@ delete a payload, release a Package lease, or admit a fresh Worker attempt.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerHistoryJournals,
-    current_windows_worker_attempts_after_verified_retirements,
+    WindowsWorkerRetirementProofs,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
+from loushang.harness.worker._windows_provisioning_journal import (
+    WindowsWorkerProvisioningAttemptV1,
+)
 from loushang.harness.worker.activation_state_journal import _StateRecord
+from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._retention import _AttemptReferenceFields
 from loushang.harness.worker.history._windows_recovery import (
     WindowsRecoveryAdmission,
     WindowsRecoveryAttemptV1,
@@ -37,23 +45,30 @@ from .product_worker_windows_activation_state_journal import (
     CodingWindowsWorkerActivationStateJournal,
 )
 from .product_worker_windows_launch_intent import (
+    _INTENT_RECORDS,
     CodingWindowsWorkerLaunchIntentV1,
-    _inspect_intents_under_gc_guard,
 )
 from .product_worker_windows_opt_in_journal import CodingWindowsWorkerOptInJournal
 from .product_worker_windows_payload_inventory import (
-    inspect_coding_windows_product_worker_payload_attempts,
-)
-from .product_worker_windows_provisioning import (
-    inspect_coding_windows_product_worker_provisioning_attempts,
-)
-from .product_worker_windows_provisioning_journal import (
-    WindowsWorkerProvisioningAttemptV1,
+    inspect_windows_worker_payload_stages,
 )
 from .product_worker_windows_receipt_journal import CodingWindowsWorkerReceiptJournal
 from .product_worker_windows_supervisor_journal import (
     open_coding_windows_product_worker_supervisor_journal,
 )
+
+if TYPE_CHECKING:
+    from .product_worker_windows_orphan_review import (
+        CodingWindowsWorkerOrphanRuntimeReviewV1,
+    )
+
+
+def _orphan_review_type() -> type[CodingWindowsWorkerOrphanRuntimeReviewV1]:
+    from .product_worker_windows_orphan_review import (
+        CodingWindowsWorkerOrphanRuntimeReviewV1,
+    )
+
+    return CodingWindowsWorkerOrphanRuntimeReviewV1
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,19 +102,14 @@ class CodingWindowsWorkerOfflineRecoverySnapshotV1(_WindowsOfflineRecoveryMethod
     native_provisioning_attempts: tuple[WindowsWorkerProvisioningAttemptV1, ...] = ()
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerAttemptReferenceV1:
+@compatibility_record
+class CodingWindowsWorkerAttemptReferenceV1(_AttemptReferenceFields):
     """One retained launch intent joined to its exact Windows Product receipt.
 
     This is read-only evidence. It does not certify native cleanup or permit
     receipt retirement, backup expiry, Package GC, or history pruning.
     """
 
-    attempt_id: str
-    plugin_id: str
-    receipt_fingerprint: str
-    selected_package_revision_digest: str
-    selected_locator_revision: str
     native_platform: Literal["windows"]
     launch_request_fingerprint: str
 
@@ -119,59 +129,38 @@ class CodingWindowsWorkerAttemptGcObservationV1:
     worker_backup_references: CodingWorkerBackupReferenceObservationV1
 
 
-class CodingWindowsWorkerRecoveryAdmissionError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWindowsWorkerRecoveryAdmissionError(WorkerOperationError):
+    pass
 
 
-def _current_after_verified_retirements_under_gc_guard(
-    product: WindowsLocalWheelProductSessionOwner,
-    inventory: tuple[CodingWindowsWorkerRecoveryAttemptV1, ...],
-    *,
-    attempt_id: str | None,
-) -> tuple[CodingWindowsWorkerRecoveryAttemptV1, ...]:
-    """Exclude only completed, independently checked historical attempts.
-
-    Passing no current attempt requires every observed attempt to be retired.
-    """
-
-    product.assert_root_gc_authority_current()
+def _load_retirement_proofs() -> WindowsWorkerRetirementProofs:
     from .product_worker_windows_crash_stage_retirement import (
-        _require_completed_crash_retirement_under_gc_guard,
+        _operations as crash_retirement,
     )
     from .product_worker_windows_partial_stage_retirement import (
-        _require_completed_partial_retirement_under_gc_guard,
+        _operations as partial_retirement,
     )
     from .product_worker_windows_stage_retirement import (
-        _require_completed_retirement_under_gc_guard,
+        _operations as complete_retirement,
     )
     from .product_worker_windows_unlaunched_stage_retirement import (
-        _require_completed_unlaunched_retirement_under_gc_guard,
+        _operations as unlaunched_retirement,
     )
 
-    return current_windows_worker_attempts_after_verified_retirements(
-        product,
-        inventory,
-        attempt_id=attempt_id,
-        require_partial=_require_completed_partial_retirement_under_gc_guard,
-        require_crash=_require_completed_crash_retirement_under_gc_guard,
-        require_unlaunched=_require_completed_unlaunched_retirement_under_gc_guard,
-        require_complete=_require_completed_retirement_under_gc_guard,
-        error_type=CodingWindowsWorkerRecoveryAdmissionError,
-        error_code="coding_worker_payload_recovery_required",
+    return WindowsWorkerRetirementProofs(
+        partial=partial_retirement.require_completed,
+        crash=crash_retirement.require_completed,
+        unlaunched=unlaunched_retirement.require_completed,
+        complete=complete_retirement.require_completed,
     )
 
 
 def _recovery_retirement_attempt_ids(
     product: WindowsLocalWheelProductSessionOwner,
 ) -> frozenset[str]:
-    # Keep the original cycle-breaking import after the first currentness check.
-    from .product_worker_windows_stage_retirement import (
-        _inspect_retirement_attempt_ids_under_gc_guard,
-    )
+    from .product_worker_windows_stage_retirement import _operations
 
-    return _inspect_retirement_attempt_ids_under_gc_guard(product)
+    return _operations.inspect_attempt_ids(product)
 
 
 __all__ = [
@@ -203,37 +192,34 @@ require_coding_windows_worker_terminal_cleanup_attempt = (
 )
 
 
-_HISTORY_INVENTORY = WindowsProductWorkerHistoryJournals[
+_HISTORY_INVENTORY: WindowsProductWorkerHistoryJournals[
     CodingWindowsWorkerRecoveryAttemptV1,
     CodingWindowsWorkerOfflineRecoverySnapshotV1,
     CodingWindowsWorkerAttemptReferenceV1,
     CodingWindowsWorkerAttemptGcObservationV1,
-](
+    CodingWindowsWorkerOrphanRuntimeReviewV1,
+] = WindowsProductWorkerHistoryJournals(
     opt_in=CodingWindowsWorkerOptInJournal,
     receipt=CodingWindowsWorkerReceiptJournal,
     activation=CodingWindowsWorkerActivationStateJournal,
     supervisor=open_coding_windows_product_worker_supervisor_journal,
     retained_type=CodingProductWorkerRetainedAttemptV1,
+    orphan_review_type=_orphan_review_type,
     product_id="coding",
-    attempt_type=CodingWindowsWorkerRecoveryAttemptV1,
+    admission=_RECOVERY_ADMISSION,
     snapshot_type=CodingWindowsWorkerOfflineRecoverySnapshotV1,
     reference_type=CodingWindowsWorkerAttemptReferenceV1,
     observation_type=CodingWindowsWorkerAttemptGcObservationV1,
     inspect_retirements=_recovery_retirement_attempt_ids,
-    inspect_payloads=inspect_coding_windows_product_worker_payload_attempts,
-    inspect_intents=_inspect_intents_under_gc_guard,
-    inspect_native=inspect_coding_windows_product_worker_provisioning_attempts,
+    inspect_payload_stages=inspect_windows_worker_payload_stages,
+    intent_records=_INTENT_RECORDS,
     observe_backup=observe_coding_worker_backup_references_under_gc_guard,
-    error_type=CodingWindowsWorkerRecoveryAdmissionError,
     error_prefix="coding_worker",
+    load_retirement_proofs=_load_retirement_proofs,
 )
 
 
-def _windows_history_journals() -> WindowsProductWorkerHistoryJournals:
-    return _HISTORY_INVENTORY
-
-
-_observe_native_job_absence = _HISTORY_INVENTORY.observe_job_absence
+_current_after_verified_retirements_under_gc_guard = _HISTORY_INVENTORY.current_after_retirements
 inspect_coding_windows_product_worker_recovery_inventory = (
     _HISTORY_INVENTORY.inspect_inventory
 )
@@ -248,7 +234,4 @@ inspect_coding_windows_product_worker_attempt_gc_observations = (
 )
 inspect_coding_windows_product_worker_offline_recovery = (
     _HISTORY_INVENTORY.inspect_offline
-)
-_inspect_coding_windows_product_worker_offline_recovery_under_gc_guard = (
-    _HISTORY_INVENTORY.inspect_offline_under_guard
 )

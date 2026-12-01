@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Self, cast
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    RecordField,
     RecordSchema,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
@@ -22,7 +22,7 @@ from .._segmented_history import (
 )
 from ._activation_base import _ActivationBaseMethods
 from ._anchor import _AnchorMethods
-from ._base_codec import _BaseWireMethods, _unchanged
+from ._base_codec import _BaseWireMethods, _record_tuple_field, _unchanged
 from ._checkpoint import _CheckpointMethods, checkpoint_chain_matches
 from ._no_effect import _NoEffectArchiveMethods
 from ._opt_in import _OptInBaseMethods
@@ -38,6 +38,7 @@ _MAX_INDEX_BYTES = 4096
 _MAX_GENERATIONS = 65536
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _StreamCutoverMethods(_BaseWireMethods):
     __slots__ = ()
 
@@ -57,13 +58,27 @@ class _StreamCutoverMethods(_BaseWireMethods):
     version: int = 2
 
     _activation_type: ClassVar[type[_ActivationBaseMethods]]
-    _checkpoint_type: ClassVar[type[_CheckpointMethods]]
-    _snapshot_type: ClassVar[type[_SnapshotMethods]]
     _opt_in_type: ClassVar[type[_OptInBaseMethods]]
     _receipt_type: ClassVar[type[_ReceiptBaseMethods]]
     _gate_type: ClassVar[type[_StartGateBaseMethods]]
     _preview_type: ClassVar[type[_PreviewMethods]]
     _supervisor_type: ClassVar[type[_SupervisorBaseMethods]]
+
+    @classmethod
+    def _semantic_base_types(cls) -> tuple[
+        type[_OptInBaseMethods],
+        type[_ReceiptBaseMethods],
+        type[_ActivationBaseMethods],
+        type[_StartGateBaseMethods],
+        type[_SupervisorBaseMethods],
+    ]:
+        return (
+            cls._opt_in_type,
+            cls._receipt_type,
+            cls._activation_type,
+            cls._gate_type,
+            cls._supervisor_type,
+        )
 
     _wire_label = "Coding Worker V2 stream cutover"
     _wire_lists = ("retiredSealed", "retainedSealed")
@@ -72,23 +87,15 @@ class _StreamCutoverMethods(_BaseWireMethods):
     _wire_bound_output = False
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
-            RecordField(
-                "retired_sealed",
-                encoder=lambda xs: [x.to_dict() for x in xs],
-                decoder=lambda xs: tuple(
-                    CodingWorkerSealedSegmentV1.from_dict(x) for x in xs
-                ),
+            _record_tuple_field(
+                "retired_sealed", lambda item: CodingWorkerSealedSegmentV1.from_dict(item)
             ),
-            RecordField(
-                "retained_sealed",
-                encoder=lambda xs: [x.to_dict() for x in xs],
-                decoder=lambda xs: tuple(
-                    CodingWorkerSealedSegmentV1.from_dict(x) for x in xs
-                ),
+            _record_tuple_field(
+                "retained_sealed", lambda item: CodingWorkerSealedSegmentV1.from_dict(item)
             ),
         )
 
@@ -155,7 +162,8 @@ class _StreamCutoverMethods(_BaseWireMethods):
             != (self.total_revision == expected_revision - 1)
         ):
             raise ValueError("Coding Worker V2 revision boundary is invalid")
-        cast(Callable[..., _SnapshotMethods], self._snapshot_type)(
+        snapshot_type = self._preview_type._checkpoint_type._snapshot_type
+        cast(Callable[..., _SnapshotMethods], snapshot_type)(
             stem=self.stem,
             active_generation=self.active_generation,
             last_sealed_revision=expected_revision - 1,
@@ -192,7 +200,7 @@ class _StreamCutoverMethods(_BaseWireMethods):
             or len(history.segments) != history.active_generation + 1
         ):
             raise ValueError("Coding Worker V2 preview source is invalid")
-        snapshot = cls._snapshot_type.capture(
+        snapshot = cls._preview_type._checkpoint_type._snapshot_type.capture(
             stem=preview.stem,
             active_generation=history.active_generation,
             last_sealed_revision=history.last_sealed_revision,
@@ -314,7 +322,7 @@ class _StreamCutoverMethods(_BaseWireMethods):
         error: str,
     ) -> Self:
         if (
-            type(checkpoint) is not cls._checkpoint_type
+            type(checkpoint) is not cls._preview_type._checkpoint_type
             or type(preview) is not cls._preview_type
             or type(semantic_base) is not base_type
             or preview.stem != stem
@@ -360,7 +368,10 @@ class _StreamCutoverMethods(_BaseWireMethods):
         if (
             type(checkpoints) is not tuple
             or not checkpoints
-            or any(type(item) is not cls._checkpoint_type for item in checkpoints)
+            or any(
+                type(item) is not cls._preview_type._checkpoint_type
+                for item in checkpoints
+            )
             or type(preview) is not cls._preview_type
             or type(semantic_base) is not cls._gate_type
         ):
@@ -424,7 +435,10 @@ class _StreamCutoverMethods(_BaseWireMethods):
         if (
             type(checkpoints) is not tuple
             or not checkpoints
-            or any(type(item) is not cls._checkpoint_type for item in checkpoints)
+            or any(
+                type(item) is not cls._preview_type._checkpoint_type
+                for item in checkpoints
+            )
             or type(preview) is not cls._preview_type
             or type(semantic_base) is not cls._supervisor_type
             or type(no_effect_attempt_ids) is not tuple
@@ -490,6 +504,7 @@ class _StreamCutoverMethods(_BaseWireMethods):
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _IndexMethods:
     __slots__ = ()
 
@@ -502,8 +517,6 @@ class _IndexMethods:
     no_effect_archive_digest: str | None = None
     version: int = 2
 
-    _anchor_type: ClassVar[type[_AnchorMethods]]
-    _checkpoint_type: ClassVar[type[_CheckpointMethods]]
     _archive_type: ClassVar[type[_NoEffectArchiveMethods]]
     _stream_type: ClassVar[type[_StreamCutoverMethods]]
 
@@ -628,9 +641,10 @@ class _IndexMethods:
     ) -> Self:
         """Bind five prepared stream records to one committed checkpoint tip."""
 
+        preview_type = cls._stream_type._preview_type
         if (
-            type(checkpoint) is not cls._checkpoint_type
-            or type(anchor) is not cls._anchor_type
+            type(checkpoint) is not preview_type._checkpoint_type
+            or type(anchor) is not preview_type._anchor_type
             or type(streams) is not tuple
             or tuple(type(item) for item in streams)
             != (cls._stream_type,) * len(CODING_WORKER_HISTORY_STREAM_STEMS)

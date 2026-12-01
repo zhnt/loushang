@@ -13,6 +13,7 @@ import hashlib
 import importlib
 import json
 from contextlib import ExitStack
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
@@ -222,6 +223,12 @@ def scenario(case):
                 )
             )
         try:
+            capture = getattr(module, "_capture_reserved_stage", None)
+            if capture is None:
+                capture = partial(
+                    module._STAGE_REVIEWS.capture_reserved,
+                    record_type=module.CodingWindowsWorkerReservedNoEffectReviewV1,
+                )
             revision = {
                 "native-revision-two": 2,
                 "native-revision-none": None,
@@ -231,7 +238,7 @@ def scenario(case):
                 "native-revision-float": 1.0,
             }.get(case, 1)
             result = value(
-                module._capture_reserved_stage(
+                capture(
                     product,
                     intent=intent,
                     native_revision=revision,

@@ -11,11 +11,6 @@ from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
 
-from loushang.coding.hosted._worker_canary import (
-    CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
-    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
-    coding_product_worker_session_fingerprint,
-)
 from loushang.harness.package_product._worker_product_authority import (
     _derive_product_selected_worker_policy,
 )
@@ -31,27 +26,34 @@ from loushang.harness.package_product.product_worker_candidate import (
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordSchema,
+    compatibility_record,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelPolicy,
 )
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
-from loushang.harness.worker.product_activation import ProductWorkerActivationPolicyV1
+from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.product_activation import (
+    _POSIX_QUERY_CONTAINED_PROFILE_ID,
+    _WINDOWS_LPAC_PROFILE_ID,
+    ProductWorkerActivationPolicyV1,
+    _fingerprint,
+)
 
 _IDENTIFIER = re.compile(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?\Z")
 _OPAQUE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._:@+-]*[A-Za-z0-9])?\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _MAX_TEXT = 128
+CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID = _POSIX_QUERY_CONTAINED_PROFILE_ID
+CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID = _WINDOWS_LPAC_PROFILE_ID
 _NATIVE_PROFILES = {
     "linux-x86_64": CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
     "windows-amd64": CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
 }
 
 
-class CodingWorkerPolicySelectionError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerPolicySelectionError(WorkerOperationError):
+    pass
 
 
 class CodingWorkerNativeClosureReadError(RuntimeError):
@@ -97,14 +99,10 @@ _OPT_IN_ENCODE_SCHEMA = RecordSchema(
 )
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingWorkerNativeClosureV1(ProductWorkerNativeClosureFacts):
     """Authority-free native facts supplied by a separate Product owner."""
 
-    native_platform: str
-    native_profile_catalog_revision: str
-    containment_launcher_digest: str
-    containment_profile_digest: str
 
     def __post_init__(self) -> None:
         self._validate_native_closure(
@@ -135,6 +133,24 @@ def coding_worker_session_scope_id(session_id: str) -> str:
             b"loushang.coding-worker-session-scope/v1\0" + session_id.encode("utf-8")
         ).hexdigest()
     )
+
+
+def coding_product_worker_session_fingerprint(
+    discovery: SessionDiscoveryMetadata,
+) -> str:
+    """Hash exact locator provenance without exposing a machine-local path."""
+
+    if not isinstance(discovery, SessionDiscoveryMetadata):
+        raise TypeError("Coding Worker canary requires Session discovery metadata")
+    return _fingerprint(
+        "loushang.coding-product-worker-session/v1", discovery.to_dict()
+    )
+
+
+# Keep the original pickle path, which still exports this same callable.
+coding_product_worker_session_fingerprint.__module__ = (
+    "loushang.coding._product_worker_canary"
+)
 
 
 _DERIVE_SELECTED_WORKER_POLICY = partial(

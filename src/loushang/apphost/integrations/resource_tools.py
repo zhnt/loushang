@@ -15,9 +15,13 @@ from loushang.harness.authorization import (
     constrain_execution_profile,
 )
 from loushang.harness.capabilities.tools import ToolSelection
+from loushang.harness.effects import FilesystemEffect, ProcessEffect
 from loushang.harness.policy import (
+    CommandPolicySubject,
+    PathPolicySubject,
     PolicyDecision,
     PolicyEvaluator,
+    PolicyEvaluatorChain,
     PolicySubject,
     ToolPolicySubject,
     evaluate_policy,
@@ -47,6 +51,9 @@ from ._resource_client_reference import ClientDirectoryOffline
 from .resource_access import HostedResourceAccess
 
 if TYPE_CHECKING:
+    from loushang.harness.session.bootstrap_construction import (
+        _AttachedWorkspaceExecutionRoots,
+    )
     from loushang.harness.session.bootstrap_utils import NoToolsMode
 
 SESSION_FILES = "session_files"
@@ -111,8 +118,39 @@ def original_workspace_tool(name: str) -> str:
 
 
 @dataclass(frozen=True)
+class AttachedWorkspacePolicy:
+    policy: PolicyEvaluator | None
+
+    async def evaluate(self, subject: PolicySubject, /) -> PolicyDecision | None:
+        previous = await evaluate_policy(self.policy, subject) if self.policy is not None else None
+        if previous is not None and previous.disposition != "allow":
+            return previous
+        if isinstance(subject, (PathPolicySubject, CommandPolicySubject)) or (
+            isinstance(subject, ToolPolicySubject) and (
+                subject.paths or subject.command is not None or
+                any(isinstance(effect, (FilesystemEffect, ProcessEffect)) for effect in subject.effects)
+            )
+        ):
+            return PolicyDecision.ask(
+                "Allow this operation on an attached Workspace directory?",
+                code="workspace.resource_approval",
+            )
+        return previous
+
+
+@dataclass(frozen=True)
 class HostReferencePolicy:
     policy: PolicyEvaluator
+
+    @classmethod
+    def bind_workspace(
+        cls, policy: PolicyEvaluator | None, attached: PolicyEvaluator | None,
+    ) -> HostReferencePolicy | None:
+        """Apply the attached workspace ceiling before resolving Host aliases."""
+        if attached is not None:
+            evaluators = (attached,) if policy is None else (attached, policy)
+            return cls(PolicyEvaluatorChain(evaluators, strategy="most_restrictive"))
+        return cls(policy) if policy is not None else None
 
     async def evaluate(self, subject: PolicySubject, /) -> PolicyDecision | None:
         result = await evaluate_policy(self.policy, subject)
@@ -125,6 +163,14 @@ class HostReferencePolicy:
         if original_result and original_result.disposition in {"deny", "ask"}:
             return original_result
         return result or original_result
+
+
+def hosted_tool_selected(name: str, active: list[str] | None, allowed: list[str] | None) -> bool:
+    return (active is None or name in active) and (allowed is None or name in allowed)
+
+
+def workspace_tools_available(workspace: _AttachedWorkspaceExecutionRoots | None) -> bool:
+    return workspace is None or bool(workspace.roots)
 
 
 def hosted_resource_tools(
@@ -140,11 +186,12 @@ def bind_hosted_session_tools(
     access: HostedResourceAccess,
     tools: list[ToolDefinition] | None,
     *,
-    workspace_tools: bool,
+    workspace: _AttachedWorkspaceExecutionRoots | None,
     resource_tools: bool,
     allowed: list[str] | None = None,
 ) -> tuple[list[ToolDefinition] | None, NoToolsMode | None, list[str] | ToolSelection]:
     """Apply one tool selection to a newly opened or resumed hosted Session."""
+    workspace_tools = workspace_tools_available(workspace)
     if resource_tools:
         tools = [
             *(tools or ()),

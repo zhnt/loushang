@@ -21,8 +21,7 @@ from .types import ProcessHandle
 class ContentLengthJsonRpcProcessTransport:
     """Own reader/writer/request lifetime for protocol-specific subclasses.
 
-    The subclass supplies request entry, reader start and cancellation policy;
-    this base is not a standalone public-request peer.
+    The subclass starts the reader and selects the cancellation and retry policy.
     """
 
     _protocol_label: ClassVar[str] = "JSON-RPC"
@@ -35,6 +34,7 @@ class ContentLengthJsonRpcProcessTransport:
     _cancel_request_method: ClassVar[str]
     _error_type: ClassVar[type[Exception]] = RuntimeError
     _response_error_type: ClassVar[type[Exception]] = RuntimeError
+    _response_retry_limit: ClassVar[int] = 0
 
     def __init__(
         self,
@@ -120,6 +120,26 @@ class ContentLengthJsonRpcProcessTransport:
     @property
     def last_error(self) -> str | None:
         return self._last_error
+
+    async def request(
+        self,
+        method: str,
+        params: Mapping[str, object],
+        *,
+        timeout_seconds: float | None = None,
+    ) -> object:
+        """Send a request, retrying only the protocol's transient responses."""
+        for attempt in range(self._response_retry_limit + 1):
+            try:
+                return await self._request(
+                    method, params, timeout_seconds=timeout_seconds, allow_closing=False
+                )
+            except self._response_error_type as error:
+                if not self._is_transient_response_error(error) or attempt == self._response_retry_limit:
+                    self._last_error = "request_failed"
+                    raise
+                await asyncio.sleep(0)
+        raise AssertionError(f"bounded {self._protocol_label} response retry loop did not return")
 
     async def _request(
         self,

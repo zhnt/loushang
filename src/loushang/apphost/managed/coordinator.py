@@ -9,6 +9,7 @@ through close. A cancelled waiter never stops the accepted background service.
 from __future__ import annotations
 
 import asyncio
+import sys
 from collections.abc import Callable
 from contextlib import AsyncExitStack
 from functools import partial
@@ -17,11 +18,14 @@ from time import monotonic
 from typing import Literal
 
 from loushang.appserver.client import AppConnectionClosedError
+from loushang.appserver.local_auth import LocalAuthenticationError
 from loushang.appserver.local_record import (
     LocalRecordError,
     LocalRecordErrorCodeV1,
     require_endpoint,
 )
+from loushang.appserver.protocol import AppServiceError, InvalidAppMessageError
+from loushang.hosting.errors import HostingError
 
 from ._files import ManagedStorageError, _check_deadline
 from .child import _spawn
@@ -32,13 +36,15 @@ from .contracts import (
     ManagedNamespaceV1,
     ManagedServiceKeyV1,
 )
-from .defaults import ManagedDefaultsV1
+from .defaults import ManagedDefaultsV1, resolve_managed_defaults
 from .lifecycle import ManagedServiceJournalV1, ManagedServiceStateV1
 from .namespace_admission import ManagedNamespaceAdmissionV1
 from .paths import resolve_managed_service_paths
 from .service_admission import ManagedServiceAdmissionV1
 from .starter import ManagedLaunchRequestFactoryV1, ManagedServiceStarterV1
 from .stopper import ManagedServiceStopOperationV1
+
+_START_CONTENTION = frozenset({"busy", "conflict", "invalid_record", "unavailable"})
 
 
 class ManagedServiceCoordinatorV1:
@@ -283,6 +289,45 @@ class ManagedServiceCoordinatorV1:
         self._settled = True
 
 
+async def control_installed_managed_service(
+    operation: str,
+    expected: str | None,
+    *,
+    service_alias: str,
+    application_id: str,
+    endpoint: str,
+    select_request_factory: Callable[[], ManagedLaunchRequestFactoryV1],
+    error_factory: Callable[[str], Exception],
+    check_host_start: Callable[[str], None] | None = None,
+) -> dict[str, object]:
+    """Run the installed service operation with the host budget and safe errors."""
+    try:
+        timeout = 60.0 if operation == "restart" else 30.0
+        if sys.platform == "win32" and operation in {"start", "restart"}:
+            timeout += 15.0  # Reserve additional time for Windows child admission.
+        deadline = monotonic() + timeout
+        defaults = resolve_managed_defaults()
+        return await control_managed_service(
+            operation, expected, defaults=defaults,
+            check_start=(partial(check_host_start, defaults.namespace.platform_home) if check_host_start else None),
+            service_alias=service_alias, application_id=application_id, endpoint=endpoint,
+            deadline=deadline, select_request_factory=select_request_factory,
+            error_factory=error_factory, observe_start_contention=True,
+        )
+    except LocalAuthenticationError as error:
+        raise error_factory("authentication_failed") from error
+    except AppConnectionClosedError as error:
+        raise error_factory("connection_failed") from error
+    except InvalidAppMessageError as error:
+        raise error_factory("protocol_incompatible") from error
+    except (AppServiceError, LocalRecordError) as error:
+        raise error_factory(error.code.value) from error
+    except ManagedStorageError as error:
+        raise error_factory(error.code) from error
+    except HostingError as error:
+        raise error_factory(error.category.value) from error
+
+
 async def control_managed_service(
     operation: str,
     expected: str | None,
@@ -295,13 +340,62 @@ async def control_managed_service(
     select_request_factory: Callable[[], ManagedLaunchRequestFactoryV1],
     error_factory: Callable[[str], Exception],
     check_start: Callable[[], None] | None = None,
+    observe_start_contention: bool = False,
 ) -> dict[str, object]:
     """Control one explicitly selected service and settle its local owners.
 
     The caller selects Product identity, deadline, launch policy and safe error
     type. The start check runs only for a new launch, before its durable claim.
     Closing local owners never implies stopping an accepted background service.
+    With contention observation enabled, a start may observe the winner.
     """
+    control = partial(
+        _control_managed_service_once, defaults=defaults, service_alias=service_alias,
+        application_id=application_id, endpoint=endpoint,
+        select_request_factory=select_request_factory, error_factory=error_factory, check_start=check_start,
+    )
+    try:
+        return await control(operation, expected, deadline=deadline)
+    except ManagedStorageError as error:
+        if (
+            not observe_start_contention or operation != "start"
+            or error.code not in _START_CONTENTION or getattr(error, "__notes__", False)
+        ):
+            raise
+        # Admission by a concurrent caller is visible only once it has settled.
+        # Observe the original instance only, without replaying start.
+        observe_until = monotonic() + 2.0
+        while monotonic() < observe_until:
+            try:
+                observed = await control("status", None, deadline=observe_until)
+            except ManagedStorageError as observation:
+                if observation.code not in _START_CONTENTION:
+                    raise
+            else:
+                state = observed["state"]
+                if state == "running":
+                    return observed
+                if state == "starting":
+                    observe_until = max(observe_until, deadline)
+                elif state not in {"not_running", "exited"}:
+                    break
+            await asyncio.sleep(0.05)
+        raise
+
+
+async def _control_managed_service_once(
+    operation: str,
+    expected: str | None,
+    *,
+    defaults: ManagedDefaultsV1,
+    service_alias: str,
+    application_id: str,
+    endpoint: str,
+    deadline: float,
+    select_request_factory: Callable[[], ManagedLaunchRequestFactoryV1],
+    error_factory: Callable[[str], Exception],
+    check_start: Callable[[], None] | None,
+) -> dict[str, object]:
     def _absent(operation: str, expected: str | None) -> dict[str, object]:
         if expected is not None or operation == "restart":
             raise error_factory("instance_changed")
@@ -397,4 +491,4 @@ async def control_managed_service(
         return _running(connection, state)
 
 
-__all__ = ["ManagedServiceCoordinatorV1", "control_managed_service"]
+__all__ = ["ManagedServiceCoordinatorV1", "control_installed_managed_service", "control_managed_service"]

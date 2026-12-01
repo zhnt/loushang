@@ -12,10 +12,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from loushang.apphost.integrations._foreground_client_control import _LaunchPreparation
 from loushang.coding.cli.hosted_client import (
     CodingHostedTuiCommandV1,
     _launch_request,
-    _LaunchPreparation,
     main,
 )
 from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1

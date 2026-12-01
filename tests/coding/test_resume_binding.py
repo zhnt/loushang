@@ -4,7 +4,6 @@ import asyncio
 import base64
 from dataclasses import replace
 from datetime import UTC, datetime
-from types import SimpleNamespace
 
 import pytest
 
@@ -454,11 +453,10 @@ def test_unbound_attempt_stops_bootstrap_before_product_factory_selection(
             with pytest.raises(CodingResumeRecoveryRequired):
                 bootstrap.create_agent_session(session_manager=manager)
             with pytest.raises(CodingResumeRecoveryRequired):
-                bootstrap._build_with_package_product_selection(
-                    SimpleNamespace(factory_for_session=forbidden_factory),
+                bootstrap._CodingResumeBootstrapAdmission.construct_ordinary(
                     manager,
-                    SimpleNamespace(),
-                    forbidden_factory,
+                    acquire_factory=forbidden_factory,
+                    build=forbidden_factory,
                 )
             assert len(manager.get_entries()) == 1
         finally:

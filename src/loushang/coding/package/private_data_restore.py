@@ -8,7 +8,6 @@ replay. Backup expiry and public restore commands remain separate decisions.
 from __future__ import annotations
 
 from collections.abc import Callable
-from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -29,6 +28,11 @@ from loushang.harness.plugin_management.private_data_backup import (
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .installation_private_data import (
+    _ROOTS,
+    _bind_posix_arch_private_data,
+    _hold_posix_arch_private_data,
+)
+from .installation_private_data import (
     coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
 )
 from .private_data_backup import (
@@ -41,16 +45,10 @@ from .private_data_backup import (
 from .private_data_backup import (
     _backup_parent as _backup_parent,
 )
-from .private_data_backup import (
-    _digest as _digest,
-)
 from .private_data_deletion_journal import (
     CodingArchPrivateDataDeletionJournal as CodingArchPrivateDataDeletionJournal,
 )
-from .private_data_deletion_preview import (
-    CodingArchPrivateDataDeletionPreview,
-    CodingArchPrivateDataTargetSnapshotV1,
-)
+from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_deletion_preview import (
     _capture_target_snapshot as _capture_target_snapshot,
 )
@@ -119,14 +117,14 @@ class CodingArchPrivateDataRestoreOwner:
     product: PosixLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        CodingArchPrivateDataDeletionPreview(self.layout, self.product)
+        _bind_posix_arch_private_data(self.layout, self.product)
 
     def confirm(
         self, key: PluginInstallationKeyV1, backup_id: str
     ) -> CodingArchPrivateDataRestoreConfirmationV1:
         """Durably confirm exact restored bytes after completion, by request."""
 
-        with CodingArchPrivateDataDeletionPreview(self.layout, self.product)._offline():
+        with _hold_posix_arch_private_data(self.layout, self.product):
             return self._archive().confirm(key, backup_id)
 
     def verify_confirmation(
@@ -134,7 +132,7 @@ class CodingArchPrivateDataRestoreOwner:
     ) -> CodingArchPrivateDataRestoreConfirmationV1:
         """Reopen one confirmation against current Product and restored bytes."""
 
-        with CodingArchPrivateDataDeletionPreview(self.layout, self.product)._offline():
+        with _hold_posix_arch_private_data(self.layout, self.product):
             return self._archive().verify_confirmation(key, backup_id, confirmation_id)
 
     def _archive(self) -> _CodingArchiveRestore:
@@ -150,7 +148,7 @@ class CodingArchPrivateDataRestoreOwner:
             key,
             backup_id,
             archive=self._archive,
-            offline=lambda: CodingArchPrivateDataDeletionPreview(self.layout, self.product)._offline(),
+            offline=lambda: _hold_posix_arch_private_data(self.layout, self.product),
         )
 
     def restore(
@@ -171,40 +169,16 @@ class CodingArchPrivateDataRestoreOwner:
         expected_plan: CodingArchPrivateDataRestorePlanV1 | None,
         operator_submission: bool = False,
     ) -> CodingArchPrivateDataRestoreResultV1:
-        target = coding_arch_installation_private_data_root(self.layout, key)
-        if not _digest(backup_id):
-            raise ValueError("Coding Arch restore backup ID is invalid")
-        if expected_plan is not None and (
-            not isinstance(expected_plan, CodingArchPrivateDataRestorePlanV1)
-            or expected_plan.installation_key != key
-            or expected_plan.backup_id != backup_id
-        ):
-            raise ValueError("Coding Arch restore plan is foreign")
-        with CodingArchPrivateDataDeletionPreview(self.layout, self.product)._offline():
-            return self._archive().restore(
-                target,
-                backup_id,
-                key,
-                expected_plan=expected_plan,
-                prepare=_prepare_private_tree,
-                result_factory=CodingArchPrivateDataRestoreResultV1,
-                operator_submission=operator_submission,
-            )
+        return _ROOTS.restore_posix_archive(
+            self.layout, self.product, key, backup_id, expected_plan=expected_plan,
+            plan_type=CodingArchPrivateDataRestorePlanV1,
+            archive=self._archive, prepare=_prepare_private_tree,
+            result_factory=CodingArchPrivateDataRestoreResultV1,
+            operator_submission=operator_submission,
+        )
 
 
-def _preview_restore(
-    layout: CodingPluginLifecycleStateLayout,
-    key: PluginInstallationKeyV1,
-    backup_id: str,
-    *,
-    archive: Callable[[], _CodingArchiveRestore],
-    offline: Callable[[], AbstractContextManager[None]],
-) -> CodingArchPrivateDataRestorePlanV1:
-    root = coding_arch_installation_private_data_root(layout, key)
-    if not _digest(backup_id):
-        raise ValueError("Coding Arch restore backup ID is invalid")
-    with offline():
-        return archive().preview(root, backup_id, key, create_plan=CodingArchPrivateDataRestorePlanV1)
+_preview_restore = partial(_ROOTS.preview_posix_restore, create_plan=CodingArchPrivateDataRestorePlanV1)
 
 
 __all__ = [

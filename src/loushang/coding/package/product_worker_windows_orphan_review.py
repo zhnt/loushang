@@ -6,44 +6,30 @@ repair, native cleanup, payload retirement, or another Worker launch.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-from loushang.harness.package_product._windows_worker_recovery import (
-    read_windows_product_worker_orphan_runtime,
-    repair_windows_product_worker_clean_exit_orphan,
-)
-from loushang.harness.package_product._worker_windows_attempt import (
-    capture_windows_product_worker_orphan_runtime,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
     PackageEpochRuntimeLeaseV1,
 )
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._windows_recovery import (
     _WindowsOrphanRuntimeReviewMethods,
 )
-from loushang.hosting import observe_windows_worker_job_absent
 
 from .product_worker_receipt import CodingWorkerReceiptRecordV1
-from .product_worker_windows_receipt_journal import CodingWindowsWorkerReceiptJournal
 from .product_worker_windows_recovery_inventory import (
+    _HISTORY_INVENTORY,
     CodingWindowsWorkerRecoveryAttemptV1,
-    _inspect_windows_worker_recovery_inventory_under_gc_guard,
 )
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWindowsWorkerOrphanRuntimeReviewV1(_WindowsOrphanRuntimeReviewMethods):
     """Observed identities only; every writeback needs a fresh native proof."""
 
-    attempt_id: str
     attempt: CodingWindowsWorkerRecoveryAttemptV1 | None
     receipt_record: CodingWorkerReceiptRecordV1 | None
-    orphan_leases: tuple[PackageEpochRuntimeLeaseV1, ...]
-    runtime_epoch: int
-    store_root_identity: str
     native_job_absent: bool | None = None
 
 
@@ -51,12 +37,7 @@ def review_coding_windows_product_worker_orphan_runtime(
     product: WindowsLocalWheelProductSessionOwner, *, attempt_id: str
 ) -> CodingWindowsWorkerOrphanRuntimeReviewV1:
     """Join strict persisted facts without creating or settling Worker state."""
-    return read_windows_product_worker_orphan_runtime(
-        product,
-        product_id="coding",
-        attempt_id=attempt_id,
-        review_runtime=_review_under_gc_guard,
-    )
+    return _HISTORY_INVENTORY.review_orphan(product, attempt_id=attempt_id)
 
 
 def repair_coding_windows_product_worker_clean_exit_orphan_runtime(
@@ -66,30 +47,8 @@ def repair_coding_windows_product_worker_clean_exit_orphan_runtime(
 ) -> PackageEpochRuntimeLeaseV1:
     """Repair only a fully settled Worker whose Product runtime died later."""
 
-    return repair_windows_product_worker_clean_exit_orphan(
-        product,
-        product_id="coding",
-        expected_review=expected_review,
-        review_type=CodingWindowsWorkerOrphanRuntimeReviewV1,
-        review_runtime=_review_under_gc_guard,
-    )
-
-
-def _review_under_gc_guard(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    attempt_id: str,
-    orphans: tuple[PackageEpochRuntimeLeaseV1, ...],
-) -> CodingWindowsWorkerOrphanRuntimeReviewV1:
-    """Read Product facts with the caller's Package-before-GC lock order."""
-    return capture_windows_product_worker_orphan_runtime(
-        product,
-        attempt_id=attempt_id,
-        orphans=orphans,
-        inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
-        receipt_journal=CodingWindowsWorkerReceiptJournal,
-        observe_job_absent=observe_windows_worker_job_absent,
-        review_type=CodingWindowsWorkerOrphanRuntimeReviewV1,
+    return _HISTORY_INVENTORY.repair_clean_exit_orphan(
+        product, expected_review=expected_review
     )
 
 

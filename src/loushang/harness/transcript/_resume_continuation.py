@@ -25,10 +25,16 @@ from loushang.harness.conversation import (
 )
 from loushang.harness.journal._owned_io import settled_io
 
-from ._resume_records import _HistoricalBinding, select_input_record
+from ._resume_records import (
+    _HistoricalBinding,
+    _ResumeRecordCodec,
+    _RuntimeBinding,
+    select_input_record,
+)
 from .committer import CommitResult, PrebuiltUserMessageLookupResult
 from .interaction import require_model_history_compatibility
 from .product_session import BindingInputT, ProductBindingT, ProductTranscriptSession
+from .session_catalog import _ResumeHistoryHeader as _ResumeHistoryHeader
 from .session_factory import AgentTranscriptSessionFactory
 from .types import AgentTranscriptContext, AgentTranscriptRecord, ExtensionData
 
@@ -51,6 +57,12 @@ class _ResumeIntentRead(Protocol):
 
     @property
     def plan_fingerprint(self) -> str: ...
+
+    @property
+    def epoch_fingerprint(self) -> str: ...
+
+    @property
+    def subject_digest(self) -> str: ...
 
 
 class _ResumePlanRead(Protocol):
@@ -83,11 +95,6 @@ def resume_intent_matches_plan(attempt: _ResumeIntentRead, plan: _ResumePlanRead
     )
 
 
-class _ResumeHistoryHeader(Protocol):
-    @property
-    def header(self) -> ConversationHeader: ...
-
-
 class _ResumeWriterHistory(Protocol):
     @property
     def header_preview(self) -> _ResumeHistoryHeader: ...
@@ -104,7 +111,7 @@ class _ResumeWriterHistory(Protocol):
 
 IntentT = TypeVar("IntentT", bound=_ResumeIntentRead)
 IntentCo = TypeVar("IntentCo", bound=_ResumeIntentRead, covariant=True)
-BindingT = TypeVar("BindingT")
+BindingT = TypeVar("BindingT", bound=_RuntimeBinding)
 PlanT = TypeVar("PlanT", bound=_ResumePlanRead)
 WriterHistoryT = TypeVar("WriterHistoryT", bound=_ResumeWriterHistory)
 _SelectionWriterT = TypeVar("_SelectionWriterT", bound=ProductTranscriptSession)
@@ -155,49 +162,10 @@ class _ResumeMessageCodec(Protocol):
     def record_digest(self, record: AgentTranscriptRecord) -> str: ...
 
 
-class _ResumeRecordCodec(Protocol[IntentT, BindingT]):
-    def validate_attempt(self, record: AgentTranscriptRecord) -> IntentT: ...
-    def input_binding_identity(
-        self, metadata: Mapping[str, JSONValue]
-    ) -> tuple[str, str] | None: ...
-    def prepare_attempt(
-        self, attempt: IntentT, *, created_at: datetime
-    ) -> AgentTranscriptRecord: ...
-    def prepare_first_input_record(
-        self,
-        pending: _ResumePendingInput[IntentT, BindingT],
-        persisted: UserMessage,
-        *,
-        read_session_id: Callable[[], str],
-        resource_metadata: dict[str, JSONValue],
-    ) -> AgentTranscriptRecord: ...
-
-
 class _ResumeProjector(Protocol[IntentCo]):
     def __call__(
         self, records: Iterable[AgentTranscriptRecord], *, current_session_id: str
     ) -> _ResumeProjection[IntentCo]: ...
-
-
-class _AsyncResumeProjector(Protocol[IntentCo]):
-    def __call__(
-        self, records: Iterable[AgentTranscriptRecord], *, current_session_id: str
-    ) -> Awaitable[_ResumeProjection[IntentCo]]: ...
-
-
-class _ResumeHistory(Protocol[IntentCo]):
-    @property
-    def project(self) -> _ResumeProjector[IntentCo]: ...
-    @property
-    def project_async(self) -> _AsyncResumeProjector[IntentCo]: ...
-
-    def find_input_records(
-        self,
-        records: Iterable[AgentTranscriptRecord],
-        *,
-        current_session_id: str,
-        input_id: str,
-    ) -> list[AgentTranscriptRecord] | None: ...
 
 
 class _ResumeInputObservation(NamedTuple):
@@ -234,6 +202,54 @@ def lookup_detached_resume_input(
     if isinstance(selected, str):
         return _ResumeInputObservation(None, selected)
     return _ResumeInputObservation(selected.record_id, "committed")
+
+
+class _ResumeInputQuery(Protocol):
+    @property
+    def input_id(self) -> str: ...
+
+    @property
+    def record_digest(self) -> str: ...
+
+
+def observe_detached_resume_input(
+    read_records: Callable[[], Sequence[AgentTranscriptRecord]],
+    query: _ResumeInputQuery,
+    *,
+    current_session_id: str,
+    digest: Callable[[AgentTranscriptRecord], str],
+    project: _ResumeProjector[_ResumeIntentRead],
+    retained: _ResumeInputQuery | None,
+) -> _ResumeInputObservation:
+    """Report selected history first, then reconcile an unproven input identity."""
+    unknown = _ResumeInputObservation(None, "unknown")
+    try:
+        observed = lookup_detached_resume_input(
+            read_records(), current_session_id=current_session_id, input_id=query.input_id,
+            expected_digest=query.record_digest, digest=digest, project=project,
+        )
+    except ValueError:
+        return unknown
+    if observed is not None:
+        return observed
+    if retained is not None and retained.input_id == query.input_id:
+        return _ResumeInputObservation(None, "unknown" if retained == query else "conflict")
+    return unknown
+
+
+async def read_history_after_writer_update(
+    path: Path,
+    writer: ProductTranscriptSession,
+    *,
+    read: Callable[..., WriterHistoryT],
+    current_header: Callable[[], ConversationHeader],
+    error: Callable[[], RuntimeError],
+) -> WriterHistoryT:
+    """Prove the detached display observes the still-owned Writer's update."""
+    history = await settled_io(read, path, selected_leaf_id=writer.leaf_id)
+    if history.header_preview.header != current_header() or history.records != tuple(writer.get_entries()):
+        raise error()
+    return history
 
 
 async def update_detached_resume_selection(
@@ -285,8 +301,7 @@ class _ResumeContinuationTranscript(
     """
 
     _resume_messages: ClassVar[_ResumeMessageCodec]
-    _resume_records: _ResumeRecordCodec[IntentT, BindingT]
-    _resume_history: _ResumeHistory[IntentT]
+    _resume_records: _ResumeRecordCodec[IntentT, BindingT, _ResumeProjection[IntentT]]
     _resume_recovery_error: ClassVar[type[RuntimeError]]
     _resume_label: ClassVar[str]
     _resume_writer_capabilities: ClassVar[frozenset[str]] = frozenset()
@@ -303,13 +318,17 @@ class _ResumeContinuationTranscript(
         tuple[tuple[AgentTranscriptRecord, str], ...] | None
     ) = None
     _activation_guard_binding_record_id: str | None = None
+    _composition_startup_prepared: bool = False
 
     def _require_ordinary_input_policy(self, message: object) -> None:
         """Product policy at the ordinary-only boundary; staged input bypasses it."""
 
-    @staticmethod
-    def _activation_neutral_record(record: AgentTranscriptRecord) -> bool:
-        raise NotImplementedError("The Product must classify neutral records")
+    def _publish_resume_runtime(self, attempt_id: str, record_id: str) -> None:
+        self._require_committed_resume_input(attempt_id, record_id)
+        if not self._resume_runtime_publication_pending or self.leaf_id != record_id:
+            raise self._resume_recovery_error("runtime.publication_target_changed")
+        self._composition_startup_prepared = True
+        self._resume_runtime_publication_pending = False
 
     @classmethod
     def _require_resume_writer_capabilities(
@@ -341,6 +360,7 @@ class _ResumeContinuationTranscript(
         ],
         stale_error: type[ValueError],
         workspace_cwd: str | None = None,
+        bind_workspace: Callable[[Self], None] | None = None,
     ) -> Self:
         """Acquire the original Writer only after matching its read-only evidence."""
         cls._require_resume_writer_capabilities(required_writer_capabilities)
@@ -383,6 +403,8 @@ class _ResumeContinuationTranscript(
             ):
                 raise stale_error(changed)
             writer._resume_writer_plan = plan
+            if bind_workspace is not None:
+                bind_workspace(writer)
 
         return await cls._construct_product(
             factory,
@@ -425,7 +447,7 @@ class _ResumeContinuationTranscript(
         if writer_plan is None:
             self.require_no_unsettled_resume_activation()
         else:
-            existing = self._resume_history.project(
+            existing = self._resume_records.project(
                 self._transcript.active_path(),
                 current_session_id=self.get_header().conversation_id,
             )
@@ -446,7 +468,7 @@ class _ResumeContinuationTranscript(
             raise ValueError(
                 f"{self._resume_label} intent differs from its canonical record"
             )
-        projection = self._resume_history.project(
+        projection = self._resume_records.project(
             self._transcript.active_path(),
             current_session_id=self.get_header().conversation_id,
         )
@@ -499,7 +521,7 @@ class _ResumeContinuationTranscript(
             )
         selected = self._transcript.active_path()
         try:
-            projection = self._resume_history.project(
+            projection = self._resume_records.project(
                 selected,
                 current_session_id=self.get_header().conversation_id,
             )
@@ -520,6 +542,14 @@ class _ResumeContinuationTranscript(
         except ValueError as error:
             raise self._resume_recovery_error("runtime.intent_changed") from error
         return attempt
+
+    def _require_committed_resume_plan(self, attempt_id: str) -> tuple[IntentT, PlanT]:
+        """Require both the definite intent and its original Writer Plan."""
+        attempt = self._require_resume_runtime_preparation(attempt_id)
+        plan = self._resume_committed_plan
+        if plan is None or plan.plan_id != attempt.plan_fingerprint:
+            raise self._resume_recovery_error("runtime.plan_unverified")
+        return attempt, plan
 
     async def append_message(
         self,
@@ -551,7 +581,7 @@ class _ResumeContinuationTranscript(
             and all(old is new for old, new in zip(guarded_path, selected))
             and selected[-1].parent_id
             == (guarded_path[-1].record_id if guarded_path else None)
-            and self._activation_neutral_record(selected[-1])
+            and self._resume_records.is_neutral_record(selected[-1])
         ):
             # A commit without Binding cannot change activation classification.
             # Retain the guard so subsequent messages avoid a full replay.
@@ -606,7 +636,7 @@ class _ResumeContinuationTranscript(
                     f"{self._resume_label} original leaf is not on the selected path"
                 )
         original_path = active[:original_length]
-        projection = self._resume_history.project(
+        projection = self._resume_records.project(
             original_path,
             current_session_id=self.get_header().conversation_id,
         )
@@ -771,7 +801,7 @@ class _ResumeContinuationTranscript(
         try:
             if (
                 not self._activation_guard_covers_path(selected)
-                and self._resume_history.project(
+                and self._resume_records.project(
                     selected, current_session_id=self.get_header().conversation_id
                 ).status
                 != "none"
@@ -855,7 +885,7 @@ class _ResumeContinuationTranscript(
             return unknown
         session_id = self.get_header().conversation_id
         try:
-            candidates = self._resume_history.find_input_records(
+            candidates = self._resume_records.find_input_records(
                 self._transcript.active_path(),
                 current_session_id=session_id,
                 input_id=input_id,
@@ -931,7 +961,7 @@ class _ResumeContinuationTranscript(
                 return
             fingerprints = self._activation_fingerprints(records)
             try:
-                projection = await self._resume_history.project_async(
+                projection = await self._resume_records.project_async(
                     records, current_session_id=self.get_header().conversation_id
                 )
             except ValueError as error:
@@ -968,7 +998,7 @@ class _ResumeContinuationTranscript(
             return
         fingerprints = self._activation_fingerprints(records)
         try:
-            projection = self._resume_history.project(
+            projection = self._resume_records.project(
                 records,
                 current_session_id=self.get_header().conversation_id,
             )
@@ -986,7 +1016,7 @@ class _ResumeContinuationTranscript(
         for record in records:
             if type(record) is not ConversationRecord:
                 return None
-            if cls._activation_neutral_record(record):
+            if cls._resume_records.is_neutral_record(record):
                 continue
             if type(record.payload) not in {ExtensionData, UserMessage}:
                 return None
@@ -1061,7 +1091,7 @@ class _ResumeContinuationTranscript(
             if (
                 record.parent_id != parent_id
                 or record.record_id in seen
-                or not self._activation_neutral_record(record)
+                or not self._resume_records.is_neutral_record(record)
             ):
                 return False
             seen.add(record.record_id)

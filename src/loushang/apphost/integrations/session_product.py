@@ -8,15 +8,19 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar, cast
 
 from loushang.apphost._ownership import (
     _ClaimedCandidateView,
+    _CompletionReport,
+    _ExplicitProductAppHostLifecycle,
     _method_descriptor,
     _OpenedCandidateView,
+    _ProductBindingView,
+    _read_product_binding,
     _settle_owned_closes,
 )
 from loushang.apphost.contracts import (
@@ -32,9 +36,11 @@ from loushang.apphost.contracts import (
     SessionIdentityCatalogPortV1,
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
+    _session_binding_key,
 )
 from loushang.apphost.runtime import AppHostRuntimeV1, _BoundProfileView
 from loushang.appserver.protocol import SessionIdentityV1, SessionOpenSpecV1
+from loushang.foundation._owned_tasks import _try_settle_owned_closes
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.runtime import await_owned_task
 from loushang.harness.runtime._owned_tasks import (
@@ -79,6 +85,52 @@ class _SessionCatalogOwner(Protocol):
     async def close(self) -> None: ...
 
 
+_ProbeBindingT = TypeVar("_ProbeBindingT")
+_ProbeLatchT = TypeVar("_ProbeLatchT")
+_ProbeCloseReportT = TypeVar("_ProbeCloseReportT", bound=_CompletionReport)
+_ProbeResultT = TypeVar("_ProbeResultT")
+
+
+async def _run_ephemeral_resume(
+    open_candidate: Callable[
+        [],
+        Awaitable[tuple[_ExplicitProductAppHostLifecycle[_ProbeLatchT, _ProbeCloseReportT], SessionCandidateRefV1]],
+    ],
+    *,
+    profile_id: str,
+    read_binding: Callable[[object], _ProbeBindingT],
+    complete: Callable[[_ProbeBindingT], _ProbeResultT],
+    failed: Callable[[BaseException, bool], _ProbeResultT],
+    cleanup_failure: Callable[[], RuntimeError],
+) -> _ProbeResultT:
+    """Attach temporarily and settle the lease, Session and composition in order."""
+
+    composition: _ExplicitProductAppHostLifecycle[_ProbeLatchT, _ProbeCloseReportT] | None = None
+    lease: AppHostSessionLeaseV1 | None = None
+    try:
+        composition, reference = await open_candidate()
+        lease = await composition.attach_resume(reference=reference, profile_id=profile_id)
+        binding = read_binding(lease.profile_binding)
+        key = lease.binding_key
+        await lease.close()
+        lease = None
+        await composition.close_session(key)
+        await composition.close()
+        composition = None
+        return complete(binding)
+    except BaseException as error:
+        closes = (
+            None if lease is None else lease.close,
+            None if composition is None else composition.close,
+        )
+        if isinstance(error, asyncio.CancelledError):
+            await _settle_owned_closes(
+                *closes, failure=cleanup_failure(), join_owned=await_owned_task,
+            )
+            raise
+        return failed(error, await _try_settle_owned_closes(*closes))
+
+
 class _BorrowedProfileLease:
     """Detach a profile view while its runtime retains Session ownership."""
 
@@ -88,6 +140,22 @@ class _BorrowedProfileLease:
         self._profile_id = profile_id
         self._binding = binding
         self._closed = False
+
+    @classmethod
+    def from_foreground(
+        cls,
+        profile_id: str,
+        runtime: ProductProfileBindingV1,
+        *,
+        label: str,
+        invalid: Callable[[], RuntimeError],
+        execution_claimed: Callable[[object], bool],
+    ) -> _BorrowedProfileLease:
+        key, binding = _read_product_binding(runtime, invalid=invalid)
+        _validate_foreground_binding(binding, key, label=label)
+        if execution_claimed(binding):
+            raise RuntimeError(f"{label} Session already has an execution owner")
+        return cls(profile_id, binding)
 
     @property
     def profile_id(self) -> str:
@@ -119,12 +187,7 @@ class _StaticOpenedCandidate(_OpenedCandidateView[object]):
     __slots__ = ()
 
     def __init__(self, envelope: SessionIdentityEnvelopeV1) -> None:
-        super().__init__(
-            SessionBindingKeyV1(
-                envelope.product_id, envelope.continuity_id, envelope.session_id
-            ),
-            None,
-        )
+        super().__init__(_session_binding_key(envelope), None)
 
     @property
     def opaque_binding(self) -> object:
@@ -215,6 +278,7 @@ class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
     _lease_closed: bool
     _runtime: AppHostRuntimeV1
     _runtime_closed: bool
+    _execution_projection: tuple[object, ...] | None
 
     def __init__(
         self,
@@ -232,6 +296,7 @@ class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
         self._runtime_closed = False
         self._close_lock = asyncio.Lock()
         self._close_task = None
+        self._execution_projection = None
 
     @property
     def identity(self) -> SessionIdentityV1:
@@ -244,11 +309,46 @@ class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
     def project_snapshot(self) -> SnapshotT:
         return self._binding.project_snapshot()
 
+    def project_explicit_title(self) -> str | None:
+        getter = getattr(self._binding, "project_explicit_title", None)
+        return getter() if callable(getter) else None
+
+    def project_title(self) -> str:
+        getter = getattr(self._binding, "project_title", None)
+        return getter() if callable(getter) else self._binding.project_snapshot().title
+
     def project_event(self, event: RuntimeEvent[object]) -> EventT | None:
         return self._binding.project_event(event)
 
     async def respond_interaction(self, interaction_id: str, outcome: str) -> bool:
         return await self._binding.respond_interaction(interaction_id, outcome)
+
+    def _seal_execution_projection(
+        self,
+        request: SessionOpenSpecV1,
+        *,
+        original: SessionIdentityV1,
+        runtime: AppHostRuntimeV1,
+        profile_id: str,
+        admits: Callable[[SessionOpenSpecV1], bool],
+    ) -> None:
+        """Bind the admitted scope to this exact runtime, lease, and control."""
+        if (
+            self._runtime is not runtime
+            or self._lease.profile_id != profile_id
+            or self._lease.profile_binding is not self._binding
+            or self._lease.binding_key != _session_binding_key(original)
+            or not admits(request)
+            or self.identity != _foreground_selection_identity(original, request)
+            or not session_identity_matches_open(request, self.identity)
+            or self._execution_projection is not None
+            or self._close_task is not None
+        ):
+            raise ValueError("invalid managed execution projection")
+        self._execution_projection = (
+            self._binding, self._lease, self._runtime, original, self.identity,
+            self.control, self._lease.profile_id, self,
+        )
 
     async def close(self) -> None:
         async with self._close_lock:
@@ -268,7 +368,39 @@ class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
             self._runtime_closed = True
 
 
-async def attach_canonical_foreground_session(
+def _owns_execution_projection(
+    owner: _LeasedForegroundBindingMethods[Any, Any], binding: object,
+) -> bool:
+    """Check that the same admitted lease still owns the projected control."""
+    proof = owner._execution_projection
+    return bool(
+        proof is not None and proof[7] is owner and binding is owner._binding is proof[0]
+        and owner._lease is proof[1] and owner._runtime is proof[2]
+        and owner._binding.identity == proof[3] and owner.identity == proof[4]
+        and owner.control is proof[5]
+        and owner._lease.profile_binding is binding
+        and owner._lease.profile_id == proof[6]
+        and owner._lease.binding_key == SessionBindingKeyV1(
+            owner.identity.product_id, owner.identity.continuity_id, owner.identity.session_id
+        )
+        and owner._close_task is None
+    )
+
+
+def _foreground_selection_identity(
+    original: SessionIdentityV1, request: SessionOpenSpecV1,
+) -> SessionIdentityV1:
+    """Keep the canonical Session identity and project only the admitted scope."""
+    return replace(original, scope=request.scope, scope_fingerprint=request.scope_fingerprint)
+
+
+LeasedBindingT = TypeVar(
+    "LeasedBindingT", bound=_LeasedForegroundBindingMethods[Any, Any]
+)
+
+
+@asynccontextmanager
+async def open_foreground_session_binding(
     runtime: AppHostRuntimeV1,
     request: SessionOpenSpecV1,
     *,
@@ -278,63 +410,53 @@ async def attach_canonical_foreground_session(
     operation_id_factory: Callable[[], str],
     limit: int,
     missing_is_authoritative: bool,
-    label: str,
-) -> AppHostSessionLeaseV1:
-    """Attach through the canonical candidate route after Product scope admission."""
-    if request.session_id is None:
-        operation_id = operation_id_factory()
-        return await runtime.attach_create(
-            SessionCreateRequestV1(
-                product_id=request.product_id,
-                creator_scope_id=request.scope_fingerprint,
-                operation_id=operation_id,
-                requested_continuity_id=request.continuity_id,
-                requested_scope=canonical_discovery_scope(request.scope),
-            ),
-            profile_id=profile_id,
-        )
-    scope = canonical_discovery_scope(request.scope)
-    if workspace_catalog is None:
-        projections = await sessions.list_identities((scope,), limit=limit)
-    else:
-        projections = await workspace_catalog.workspace_identities(
-            request.scope_fingerprint,
-            scope,
-            limit=limit,
-        )
-    reference = canonical_resume_reference(
-        request,
-        projections,
-        scope=scope,
-        limit=limit,
-        missing_is_authoritative=missing_is_authoritative,
-        label=label,
-    )
-    return await runtime.attach_resume(
-        product_id=request.product_id,
-        reference=reference,
-        profile_id=profile_id,
-    )
-
-
-LeasedBindingT = TypeVar(
-    "LeasedBindingT", bound=_LeasedForegroundBindingMethods[Any, Any]
-)
-
-
-@asynccontextmanager
-async def bind_foreground_session_lease(
-    runtime: AppHostRuntimeV1,
-    lease: AppHostSessionLeaseV1,
-    request: SessionOpenSpecV1,
-    *,
     owner_type: type[LeasedBindingT],
+    execution_claimed: Callable[[object], bool],
     managed_selection: bool,
-    after_cleanup: Callable[[], None],
+    after_failed_open: Callable[[], None],
     cleanup_error: str,
     label: str,
 ) -> AsyncIterator[LeasedBindingT]:
-    """Validate and transfer one lease or settle both owners on failed delivery."""
+    """Acquire and transfer a foreground binding with its lease and cleanup authority."""
+    try:
+        if request.session_id is None:
+            operation_id = operation_id_factory()
+            lease = await runtime.attach_create(
+                SessionCreateRequestV1(
+                    product_id=request.product_id,
+                    creator_scope_id=request.scope_fingerprint,
+                    operation_id=operation_id,
+                    requested_continuity_id=request.continuity_id,
+                    requested_scope=canonical_discovery_scope(request.scope),
+                ),
+                profile_id=profile_id,
+            )
+        else:
+            scope = canonical_discovery_scope(request.scope)
+            if workspace_catalog is None:
+                projections = await sessions.list_identities((scope,), limit=limit)
+            else:
+                projections = await workspace_catalog.workspace_identities(
+                    request.scope_fingerprint, scope, limit=limit,
+                )
+            reference = canonical_resume_reference(
+                request,
+                projections,
+                scope=scope,
+                limit=limit,
+                missing_is_authoritative=missing_is_authoritative,
+                label=label,
+            )
+            lease = await runtime.attach_resume(
+                product_id=request.product_id, reference=reference, profile_id=profile_id,
+            )
+    except BaseException:
+        after_failed_open()
+        raise
+    if execution_claimed(lease.profile_binding):
+        # The original execution owner retains the Session.
+        await lease.close()
+        raise ValueError(f"{label} Session already has an execution owner")
     owner: LeasedBindingT | None = None
     try:
         binding = lease.profile_binding
@@ -352,12 +474,7 @@ async def bind_foreground_session_lease(
                 )
             ):
                 raise ValueError("managed canonical identity mismatch")
-            # AppHost keeps the canonical identity and projects only the admitted scope.
-            identity = replace(
-                original,
-                scope=request.scope,
-                scope_fingerprint=request.scope_fingerprint,
-            )
+            identity = _foreground_selection_identity(original, request)
         owner = owner_type(
             runtime=runtime, lease=lease, binding=binding, identity=identity
         )
@@ -374,16 +491,14 @@ async def bind_foreground_session_lease(
             )
         else:
             await owner.close()
-        after_cleanup()
+        after_failed_open()
         raise
 
 
-class _ForegroundSessionOwner(Generic[BindingT]):
+class _ForegroundSessionOwner(_ProductBindingView[object], Generic[BindingT]):
     """Adopt one Product Session before inspecting its public surface."""
 
     __slots__ = (
-        "_binding",
-        "_binding_key",
         "_profile",
         "_close_lock",
         "_close_task",
@@ -396,8 +511,7 @@ class _ForegroundSessionOwner(Generic[BindingT]):
         close = getattr(binding, "close", None)
         if not inspect.iscoroutinefunction(close):
             raise TypeError(f"{label} foreground Session has no close owner")
-        self._binding = binding
-        self._binding_key = key
+        super().__init__(key, binding)
         self._close_lock = asyncio.Lock()
         self._close_task: asyncio.Task[None] | None = None
         self._closed = False
@@ -418,14 +532,6 @@ class _ForegroundSessionOwner(Generic[BindingT]):
             if self._close_task is task:
                 self._closed = True
                 self._close_task = None
-
-    @property
-    def binding_key(self) -> SessionBindingKeyV1:
-        return self._binding_key
-
-    @property
-    def opaque_binding(self) -> object:
-        return self.binding
 
     @property
     def profile_binding(self) -> ProductProfileBindingV1:
@@ -470,14 +576,11 @@ class _ForegroundProductFactory(Generic[BindingT]):
         candidate: OpenedProductCandidateV1,
     ) -> ScopedProductRuntimeV1:
         await self.settle_pending_cleanup()
-        try:
-            key = candidate.binding_key
-            opaque = candidate.opaque_binding
-        except BaseException:
-            raise RuntimeError(
-                f"{self._product_id}_foreground_candidate_invalid"
-            ) from None
-        if type(key) is not SessionBindingKeyV1 or key.product_id != self._product_id:
+        key, opaque = _read_product_binding(
+            candidate,
+            invalid=lambda: RuntimeError(f"{self._product_id}_foreground_candidate_invalid"),
+        )
+        if key.product_id != self._product_id:
             raise RuntimeError(f"{self._product_id}_foreground_candidate_invalid")
         raw = await self._create_session(
             binding_key=key,

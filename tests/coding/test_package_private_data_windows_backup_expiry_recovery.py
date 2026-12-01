@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import stat
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
@@ -11,7 +12,6 @@ from typing import cast
 import pytest
 
 import loushang.coding.package.private_data_windows_backup_expiry_recovery as recovery
-import loushang.coding.package.private_data_windows_restore_journal as restore_binding
 import loushang.harness.plugin_management._private_data_restore_windows as restore_proofs
 import loushang.harness.resources.packages._private_tree_windows as native_tree
 from loushang.coding.package.private_data_backup_expiry_records import (
@@ -106,15 +106,17 @@ def test_windows_expiry_recovery_checks_restored_bytes_without_archive(
         def validate(self, descriptor: int) -> None:
             return None
 
-    monkeypatch.setattr(
-        restore_binding, "coding_arch_installation_private_data_root", lambda layout, key: root
-    )
+    transaction_type = CodingWindowsArchPrivateDataRestoreTransaction
+    targets = transaction_type._targets
+    monkeypatch.setattr(type(targets.roots), "installation_root", lambda *_args: root)
     monkeypatch.setattr(native_tree, "WindowsPrivateDirectoryAcl", FakeAcl)
     monkeypatch.setattr(
-        restore_binding,
-        "CodingWindowsArchPrivateDataDeletionTransaction",
-        lambda state_root, state_fd: SimpleNamespace(
-            events=lambda: (deletion,), _close=lambda: None
+        transaction_type,
+        "_deletion_journal",
+        staticmethod(
+            lambda state_root, state_fd: SimpleNamespace(
+                events=lambda: (deletion,), _close=lambda: None
+            )
         ),
     )
     monkeypatch.setattr(
@@ -140,18 +142,17 @@ def test_windows_expiry_recovery_checks_restored_bytes_without_archive(
     monkeypatch.setattr(
         native_tree, "windows_listdir_at", lambda descriptor: ("restored",)
     )
-    monkeypatch.setattr(
-        restore_binding,
-        "inspect_coding_windows_arch_installation_root",
-        lambda layout, key, state_root: restored_identity[:2],
-    )
     current = SimpleNamespace(
         root_identity=restored_identity, target_id=plan.restored_target_id
     )
     monkeypatch.setattr(
-        restore_binding,
-        "_capture_windows_target_snapshot",
-        lambda path, expected_root: current,
+        transaction_type,
+        "_targets",
+        replace(
+            targets,
+            inspect_root=lambda layout, key, state_root: restored_identity[:2],
+            capture=lambda path, expected_root: current,
+        ),
     )
     layout_mock = cast(CodingPluginLifecycleStateLayout, SimpleNamespace())
     product_mock = cast(WindowsLocalWheelProductSessionOwner, product)

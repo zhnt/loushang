@@ -101,8 +101,9 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     imports = _imports(CODING_ADAPTER)
     assert _imports_prefix(imports, "loushang.appservice")
     assert "loushang.apphost" in imports
-    assert "loushang.harness.events" in imports
-    assert "loushang.harness.session" in imports
+    control_imports = _imports(Path("src/loushang/apphost/integrations/session_control.py"))
+    assert "loushang.harness.events" in control_imports
+    assert "loushang.harness.session" in control_imports
     for forbidden in (
         "loushang.hosting",
         "loushang.harness.session.facade",
@@ -127,6 +128,7 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         Path("src/loushang/apphost/continuity.py"),
         Path("src/loushang/apphost/foreground.py"),
         Path("src/loushang/apphost/integrations/session_control.py"),
+        Path("src/loushang/apphost/integrations/_foreground_launch.py"),
         canonical_catalog,
         Path('src/loushang/coding/hosted/application.py'),
         Path('src/loushang/coding/hosted/continuity.py'),
@@ -143,11 +145,7 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
         # COD-KD-HMW-001: original guard/registry, no second execution owner.
         Path('src/loushang/coding/hosted/method.py'),
         Path('src/loushang/coding/hosted/_method_work.py'),
-        # COD-KD-HG-001: original registry/guard drives one bounded Goal.
         Path('src/loushang/coding/hosted/goal.py'),
-        Path('src/loushang/coding/hosted/_goal_work.py'),
-        # COD-KD-HG-002: fixed repository command selection in that same guard.
-        Path('src/loushang/coding/hosted/_repository_work.py'),
         Path("src/loushang/apphost/managed/bootstrap.py"),
         Path("src/loushang/apphost/managed/mux_creation.py"),
         Path("src/loushang/apphost/managed/mux_management.py"),
@@ -193,26 +191,29 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
                      if isinstance(node, ast.Call)
                      and ast.unparse(node.func) == "create_coding_execution_service_binding"]
     assert len(factory_calls) == 1
-    assert any(isinstance(node, ast.Assign) and node.value is factory_calls[0]
+    assert any(isinstance(node, ast.Assign)
+               and isinstance(node.value, ast.IfExp)
+               and node.value.body is factory_calls[0]
                and [ast.unparse(target) for target in node.targets] == ["execution"]
                for node in request_factory.body)
     request_return = next(node for node in request_factory.body
                           if isinstance(node, ast.Return))
     assert isinstance(request_return.value, ast.Call)
     assert ast.unparse(request_return.value.func) == "CodingForegroundHostedApplicationRequestV1"
-    assert [ast.unparse(item.value) for item in request_return.value.keywords
-            if item.arg == "execution"] == ["execution"]
+    execution = next(item.value for item in request_return.value.keywords if item.arg == "execution")
+    assert isinstance(execution, ast.IfExp)
+    assert ast.unparse(execution.body) == "execution"
     execution_source = ast.parse(_read(Path('src/loushang/coding/hosted/execution.py')))
     apphost_imports = [node for node in ast.walk(execution_source)
                        if isinstance(node, ast.ImportFrom)
                        and node.module and node.module.startswith("loushang.apphost")]
     assert [(node.module, [alias.name for alias in node.names])
             for node in apphost_imports] == [
-        ("loushang.apphost", ["SessionBindingKeyV1"]),
-        ("loushang.apphost.integrations._canonical_transcript_catalog", [
-            "session_identity_matches_open",
-        ]),
         ("loushang.apphost.integrations.session_control", ["_ExecutionSessionServiceAdapter"]),
+        ("loushang.apphost.integrations.session_control", ["_HostedGoalInvocation"]),
+        ("loushang.apphost.integrations.session_control", ["_HostedMethodInvocation"]),
+        ("loushang.apphost.integrations.session_control", ["_HostedMethodPrompt"]),
+        ("loushang.apphost.integrations.session_product", ["_owns_execution_projection"]),
     ]
     # The foreground owner may select the optional adapter, but only within
     # its explicit execution branch. Default construction must not import it.
@@ -338,7 +339,9 @@ def test_g11_package_budgets_keep_new_owners_reviewable() -> None:
         # errors and codec projection. Native file IO remains in AppHost.
         # Unified reasoning adds 9 lines across model and codec.
         # Logical Workspace routing and resource errors add 114 lines.
-        "appserver": 2_360 + 126 + 20 + 140 + 9 + 114,
+        # Shared foreground launch admission adds 11 lines of client
+        # connection-profile validation in the existing protocol owner (d591c49de).
+        "appserver": 2_360 + 126 + 20 + 140 + 9 + 114 + 11,
         # LMUX M0 §60 reviewed ManagedCreate adds 170 net lines for the same
         # state lock/atomic continuity authority; all four core files still count.
         # LMUX M0 §72 keeps close coordination on the same state/continuity

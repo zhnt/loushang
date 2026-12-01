@@ -373,10 +373,12 @@ class HostedLocalRuntimeV1(_LocalStartup):
         await self._run_local_phase(name, action, deadline)
 
 
-def _require_budget(timeout: float) -> None:
+def _require_budget(
+    timeout: float, *, exceeds_bound: str = "local application budget exceeds profile bound"
+) -> None:
     require_timeout(timeout)
     if timeout > 30:
-        raise ValueError("local application budget exceeds profile bound")
+        raise ValueError(exceeds_bound)
 
 
 async def _wait(

@@ -63,31 +63,10 @@ def prepare_owner_bindings(
         else:
             assert base_assembly is not None
             base_host_environment = base_assembly.host_environment
-        get_external_tool_policy = getattr(
+        tool_options = ToolsOptions.for_session_owner(
             settings_manager,
-            "get_external_tool_policy",
-            None,
-        )
-        get_shell_path = getattr(settings_manager, "get_shell_path", None)
-        get_shell_command_prefix = getattr(
-            settings_manager,
-            "get_shell_command_prefix",
-            None,
-        )
-        tool_options = ToolsOptions(
             diagnostics_service=diagnostics_service,
-            external_tool_policy=(
-                get_external_tool_policy()
-                if callable(get_external_tool_policy)
-                else None
-            ),
             host_environment=base_host_environment,
-            shell_path=(get_shell_path() if callable(get_shell_path) else None),
-            command_prefix=(
-                get_shell_command_prefix()
-                if callable(get_shell_command_prefix)
-                else None
-            ),
         )
         if product_base is not None:
             base_owners = product_base.build_owners(

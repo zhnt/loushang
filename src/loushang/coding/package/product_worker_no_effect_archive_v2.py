@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.worker.history._base_codec import wire_history_record
 from loushang.harness.worker.history._no_effect import (
     _NoEffectArchiveMethods,
     _NoEffectProofMethods,
@@ -36,13 +37,9 @@ class CodingWorkerNoEffectProofV2(_NoEffectProofMethods):
     _product_id = "coding"
 
 
-@dataclass(frozen=True, slots=True)
+@wire_history_record
 class CodingWorkerNoEffectArchiveV2(_NoEffectArchiveMethods):
-    scope_id: str
-    store_id: str
-    checkpoint_digest: str
     proofs: tuple[CodingWorkerNoEffectProofV2, ...]
-    version: int = 2
     _proof_type = CodingWorkerNoEffectProofV2
 
 
@@ -50,17 +47,12 @@ def read_bound_coding_worker_no_effect_archive_v2(
     rooted: RootedFile,
 ) -> CodingWorkerNoEffectArchiveV2 | None:
     """Read only the archive selected by the committed Product owner index."""
-    from .product_worker_history_stage_v2 import _PREPARATION_HISTORY
+    from .product_worker_history_prepared_v2 import _PREPARATION_HISTORY
 
     return cast(
         CodingWorkerNoEffectArchiveV2 | None,
         _PREPARATION_HISTORY.read_bound_archive(rooted),
     )
-
-
-CodingWorkerNoEffectArchiveV2._wire_schema = (
-    CodingWorkerNoEffectArchiveV2._make_wire_schema()
-)
 
 
 __all__ = [

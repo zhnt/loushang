@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from threading import Event
 from typing import TYPE_CHECKING, Generic, TypeVar
@@ -42,6 +43,7 @@ from loushang.harness.transcript.export.bundle import (
 from loushang.harness.transcript.jsonl_file import (
     _read_stable_regular_file,
     decode_agent_transcript_bytes,
+    load_agent_transcript_file,
     load_agent_transcript_header,
 )
 from loushang.harness.transcript.lifecycle import (
@@ -143,6 +145,51 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
         self._pending: dict[TranscriptWriterPreparation[BindingInputT, ProductBindingT], None] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
         self._closing = False
+
+    def _for_layout(
+        self,
+        *,
+        session_file_factory: SessionFileFactory | None = None,
+        lifecycle: AgentTranscriptLifecycle[BindingInputT, ProductBindingT] | None = None,
+        index_writable: bool = True,
+        owned_product_id: str | None = None,
+        store_state_root: Path | None = None,
+        store_root_observed: Event | None = None,
+        enroll_legacy_shared_store: bool = False,
+    ) -> AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]:
+        """Reuse a Product template's codecs with independent factory state."""
+        if self.owns_persistent_sessions:
+            raise ValueError("an owned Writer factory cannot configure another layout")
+        lifecycle = self._lifecycle if lifecycle is None else lifecycle
+        if owned_product_id is not None and session_file_factory is None:
+            session_file_factory = lifecycle.default_jsonl_session_file
+        return AgentTranscriptSessionFactory(
+            lifecycle=lifecycle,
+            resolve_binding_input=self._resolve_binding_input,
+            header_metadata=self._header_metadata,
+            validate_restored_header=self._validate_restored_header,
+            session_file_factory=session_file_factory,
+            conversation_version=self._conversation_version,
+            clock=self._clock,
+            conversation_id_factory=self._conversation_id_factory,
+            index_writable=index_writable,
+            owned_product_id=owned_product_id,
+            store_state_root=store_state_root,
+            store_root_observed=store_root_observed,
+            enroll_legacy_shared_store=enroll_legacy_shared_store,
+        )
+
+    def _for_read_only_transients(
+        self,
+    ) -> AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]:
+        return self._for_layout(
+            lifecycle=AgentTranscriptLifecycle(
+                bind_runtime=self._lifecycle._bind_runtime,
+                header_loader=partial(load_agent_transcript_header, read_only=True),
+                snapshot_loader=partial(load_agent_transcript_file, read_only=True),
+            ),
+            index_writable=False,
+        )
 
     @property
     def pending_preparations(self) -> tuple[TranscriptWriterPreparation[BindingInputT, ProductBindingT], ...]:

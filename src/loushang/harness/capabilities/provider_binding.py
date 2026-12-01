@@ -270,6 +270,20 @@ class CapabilityProviderContext:
         raise KeyError(f"Provider has no declared dependency: {capability_id}")
 
 
+def require_provider_dependency_facets(
+    context: CapabilityProviderContext,
+    requirement: CapabilityRequirement,
+    facets: tuple[tuple[str, str, tuple[str, ...]], ...],
+    *, label: str,
+) -> tuple[object, ...]:
+    """Resolve every declared facet before checking its operations, in order."""
+    dependency = context.dependency(requirement.capability)
+    values = tuple(dependency.require(facet_id) for facet_id, _, _ in facets)
+    for value, (_, name, members) in zip(values, facets, strict=True):
+        require_provider_facet_members(value, members, label=f"{label} {name} facet")
+    return values
+
+
 CapabilityProviderFactory: TypeAlias = Callable[
     [CapabilityProviderContext],
     CapabilityBundleValue | Awaitable[CapabilityBundleValue],

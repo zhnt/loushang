@@ -2,23 +2,13 @@
 
 from __future__ import annotations
 
-import argparse
-import os
-import sys
-from collections.abc import Callable, Sequence
-from contextlib import AbstractContextManager
+from collections.abc import Sequence
 from functools import partial
-from importlib.metadata import PackageNotFoundError, version
-from typing import TYPE_CHECKING, Literal, cast
+from importlib.metadata import version
+from typing import Literal
 
 from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.coding.package.cutover_backup import inspect_coding_package_cutover_backup
-from loushang.coding.package.epoch_layout import (
-    CodingPackageEpochLayoutV1,
-    resolve_coding_lifecycle_pre_b_members,
-    resolve_coding_package_epoch_layout,
-    resolve_coding_package_pre_b_store_members,
-)
 from loushang.coding.package.legacy_builtin_adoption import (
     adopt_coding_first_b_builtin_only,
 )
@@ -47,49 +37,18 @@ from loushang.coding.package.legacy_skill_cutover_admission import (
     admit_coding_single_legacy_skill_snapshot,
     require_coding_fenced_single_legacy_data,
 )
-from loushang.coding.package.legacy_snapshot_member import CodingFencedEpochRuntime
-from loushang.coding.package.pre_b_snapshot import (
-    CodingCutoverSnapshotAdmission,
-    cutover_and_bootstrap_coding_package_product,
-    prepare_and_cutover_coding_package_store_from_legacy,
-    prepare_coding_package_cutover_roots,
-    reopen_coding_package_cutover,
-)
+from loushang.coding.package.pre_b_snapshot import _FRESH_BOOTSTRAP
 from loushang.coding.package.product_runtime import (
     CODING_PACKAGE_PRODUCT_POLICY_REVISION,
-    CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-    _fresh_coding_product_namespace_id,
     bootstrap_coding_accepted_disabled_only_product_plugins,
-    bootstrap_coding_builtin_product_plugins,
-    is_coding_fresh_first_b_snapshot,
-    require_fresh_coding_product_inputs_without_writes,
 )
 from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.cli.package_lifecycle import (
-    package_operator_workspace,
-    write_package_operator_result,
+    PackageCutoverReviewRoute,
+    run_package_cutover_operator,
 )
-from loushang.harness.config.agent import SettingsManager
-from loushang.harness.package_product._legacy_runtime import (
-    hold_legacy_product_cutover_review,
-    inspect_fresh_product_epoch,
-    legacy_product_fence_exists,
-)
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
-)
-from loushang.harness.resources.packages.product_pre_b_snapshot import (
-    PackagePosixEpochCutoverResultV1,
-)
-
-if TYPE_CHECKING:
-    from loushang.harness.package_product._legacy_local_migration import (
-        _FirstAcceptanceRecord,
-        _FirstAcceptanceReview,
-    )
 
 _WINDOWS_CANDIDATE_ROUTE_ADMITTED = True
 
@@ -102,350 +61,58 @@ _LEGACY_DATA_ROUTES: tuple[tuple[_LegacyResourceKind, str], ...] = (
 )
 
 
-class _SelectCutoverAction(argparse.Action):
-    def __call__(
-        self, parser: argparse.ArgumentParser, namespace: argparse.Namespace,
-        values: str | Sequence[str] | None, option_string: str | None = None,
-    ) -> None:
-        action, kind = self.const
-        setattr(namespace, self.dest, (action, kind, values))
-
-
 def main(argv: Sequence[str] | None = None) -> int:
-    review_routes = {
-        "disabled": (
-            (
-                "read the first-B snapshot's scoped disabled-only migration review",
-                "commit the offline first-B fence and return a disabled-only review",
-                "accept exactly one reviewed snapshot and seed Product Desired State",
-            ),
-            review_coding_first_b_disabled_only,
-            None,
-            bootstrap_coding_accepted_disabled_only_product_plugins,
-        ),
-        "builtin": (
-            (
-                "read a fenced old builtin Desired State review",
-                "fence an eligible builtin-only old Desired State and return its review",
-                "accept one reviewed old builtin Desired State into Product",
-            ),
-            review_coding_first_b_builtin_only,
-            admit_coding_builtin_only_snapshot,
-            adopt_coding_first_b_builtin_only,
-        ),
-        "removed": (
-            (
-                "read a fenced old local Plugin removal review",
-                "fence an eligible old local removal set and return its review",
-                "accept one reviewed old local removal set into Product",
-            ),
-            review_coding_first_b_removed_local,
-            admit_coding_removed_local_snapshot,
-            adopt_coding_first_b_removed_local,
-        ),
-    }
-    parser = argparse.ArgumentParser(prog="loushang-package-cutover")
-    parser.add_argument("--workspace", default=".", help="existing Coding workspace")
-    parser.add_argument(
-        "--windows-candidate",
-        action="store_true",
-        help=argparse.SUPPRESS,
-    )
-    actions = parser.add_mutually_exclusive_group()
-    add_action = partial(actions.add_argument, dest="cutover_action", action=_SelectCutoverAction)
-    add_action(
-        "--backup-status",
-        nargs=0,
-        const=("backup", None),
-        help="read the current cutover snapshot owner's verified status",
-    )
-    for kind, ((read_help, _, _), *_handlers) in review_routes.items():
-        add_action(
-            f"--review-legacy-{kind}-only", nargs=0, const=("review", kind), help=read_help,
-        )
-    add_action(
-        "--review-legacy-local-plugin",
-        const=("review_local", None),
-        metavar="PLUGIN_ID",
-        help="read one installed local Plugin review under an existing first-B fence",
-    )
-    for kind, ((_, prepare_help, _), *_handlers) in review_routes.items():
-        add_action(
-            f"--prepare-legacy-{kind}-review", nargs=0, const=("prepare", kind), help=prepare_help,
-        )
-    for kind, label in _LEGACY_DATA_ROUTES:
-        add_action(
-            f"--prepare-legacy-local-{kind}-review",
-            const=("prepare_local", kind),
-            metavar="PLUGIN_ID",
-            help=f"fence eligible old local {label}s and review one Plugin",
-        )
-    for kind, ((_, _, adopt_help), *_handlers) in review_routes.items():
-        add_action(
-            f"--adopt-legacy-{kind}-review", const=("adopt", kind), metavar="REVIEW_ID", help=adopt_help,
-        )
-    for kind, label in _LEGACY_DATA_ROUTES:
-        add_action(
-            f"--adopt-legacy-local-{kind}-review",
-            nargs=2,
-            const=("adopt_local", kind),
-            metavar=("PLUGIN_ID", "REVIEW_ID"),
-            help=f"accept a reviewed old local {label} and complete its Product adoption",
-        )
-    args = parser.parse_args(argv)
-    action, selected_kind, value = cast(
-        "tuple[str, str | None, str | list[str] | None]",
-        args.cutover_action or ("fresh", None, None),
-    )
-    try:
-        workspace = package_operator_workspace(
-            args.workspace, not_directory="Coding workspace must be a directory"
-        )
-        lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
-        epoch = resolve_coding_package_epoch_layout(lifecycle)
-        if action == "backup":
-            document = inspect_coding_package_cutover_backup(lifecycle).to_dict()
-            return write_package_operator_result(document)
-        windows = os.name == "nt"
-        if windows:
-            if (
-                not args.windows_candidate
-                or not _WINDOWS_CANDIDATE_ROUTE_ADMITTED
-                or (action != "fresh" and selected_kind != "builtin")
-            ):
-                raise RuntimeError(
-                    "Windows Coding Product write CLI requires an admitted candidate"
-                )
-        elif args.windows_candidate:
-            raise ValueError("Windows Product candidate requires Windows")
-        if action in {"review", "prepare"}:
-            _, project_review, admit_snapshot, _ = review_routes[cast(str, selected_kind)]
-            prepare_review = action == "prepare"
-            settings = open_coding_workspace_settings(workspace)
-            with _hold_cutover_review(
-                lifecycle, epoch, windows=windows,
-                settings=settings if prepare_review else None,
-                snapshot_admission=(
-                    partial(admit_snapshot, lifecycle)
-                    if prepare_review and admit_snapshot is not None
-                    else None
+    return run_package_cutover_operator(
+        argv, program="loushang-package-cutover", label="Coding",
+        bootstrap=_FRESH_BOOTSTRAP,
+        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+        open_settings=open_coding_workspace_settings,
+        runtime_version=partial(version, "loushang"),
+        review_routes={
+            "disabled": PackageCutoverReviewRoute(
+                (
+                    "read the first-B snapshot's scoped disabled-only migration review",
+                    "commit the offline first-B fence and return a disabled-only review",
+                    "accept exactly one reviewed snapshot and seed Product Desired State",
                 ),
-                disabled_only=admit_snapshot is None,
-            ) as owner:
-                # The Windows gate admits only the cross-platform builtin reviewer.
-                review = project_review(
-                    lifecycle, cast(PackageProductPosixFencedRuntimeOwner, owner),
-                    settings_manager=settings,
-                )
-                if windows:
-                    document = review.to_dict()
-            return write_package_operator_result(document if windows else review.to_dict())
-
-        if action in {"review_local", "prepare_local"} and value:
-            review_plugin_id = cast(str, value)
-            prepare_kind = cast("_LegacyResourceKind | None", selected_kind)
-            with _hold_cutover_review(
-                lifecycle, epoch,
-                settings=open_coding_workspace_settings(workspace) if prepare_kind is not None else None,
-                snapshot_admission=(
-                    partial(
-                        admit_coding_single_legacy_skill_snapshot,
-                        lifecycle,
-                        plugin_id=review_plugin_id,
-                        resource_kind=prepare_kind,
-                    ) if prepare_kind is not None else None
+                read=review_coding_first_b_disabled_only,
+                admit=None,
+                adopt=bootstrap_coding_accepted_disabled_only_product_plugins,
+            ),
+            "builtin": PackageCutoverReviewRoute(
+                (
+                    "read a fenced old builtin Desired State review",
+                    "fence an eligible builtin-only old Desired State and return its review",
+                    "accept one reviewed old builtin Desired State into Product",
                 ),
-            ) as owner:
-                posix_owner = cast(PackageProductPosixFencedRuntimeOwner, owner)
-                if prepare_kind is not None:
-                    require_coding_fenced_single_legacy_data(
-                        lifecycle, posix_owner, plugin_id=review_plugin_id, resource_kind=prepare_kind
-                    )
-                local_review = review_coding_legacy_installed_local_source(
-                    lifecycle,
-                    posix_owner,
-                    plugin_id=review_plugin_id,
-                    policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
-                )
-            return write_package_operator_result(local_review.to_dict())
-
-        if action == "adopt" and (windows or value):
-            # The Windows gate admits only builtin adoption.
-            adopt_review = (
-                partial(adopt_coding_first_b_builtin_only, windows_candidate=True)
-                if windows else cast(
-                    "Callable[..., _FirstAcceptanceRecord[_FirstAcceptanceReview]]",
-                    review_routes[cast(str, selected_kind)][3],
-                )
-            )
-            receipt = adopt_review(
-                lifecycle,
-                open_coding_workspace_settings(workspace),
-                workspace=workspace,
-                accepted_review_id=cast(str, value),
-                runtime_version=version("loushang"),
-                runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-            )
-            return write_package_operator_result(
-                {
-                    "disposition": "adopted",
-                    "acceptanceId": receipt.acceptance_id,
-                    "reviewId": receipt.review.review_id,
-                },
-            )
-        if action == "adopt_local":
-            plugin_id, review_id = cast("list[str]", value)
-            adopted = adopt_coding_legacy_local_data_review(
-                lifecycle,
-                workspace=workspace,
-                plugin_id=plugin_id,
-                accepted_review_id=review_id,
-                runtime_version=version("loushang"),
-                runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-                resource_kind=cast(_LegacyResourceKind, selected_kind),
-            )
-            return write_package_operator_result(
-                {
-                    "disposition": "adopted",
-                    "pluginId": plugin_id,
-                    "reviewId": review_id,
-                    "acceptanceId": adopted.acceptance.acceptance_id,
-                    "installOperationId": adopted.installation.operation_id,
-                    "enableOperationId": (
-                        None
-                        if adopted.enablement is None
-                        else adopted.enablement.enable_operation_id
-                    ),
-                },
-            )
-        namespace_id = _fresh_coding_product_namespace_id(epoch.store_id)
-        has_fence = legacy_product_fence_exists(epoch.control_root)
-        if not has_fence:
-            require_fresh_coding_product_inputs_without_writes(
-                lifecycle, workspace=workspace
-            )
-        settings = open_coding_workspace_settings(workspace)
-        if has_fence:
-            # Preserve the POSIX version lookup before opening the existing fence.
-            if not windows:
-                runtime_version = version("loushang")
-            result = reopen_coding_package_cutover(
-                lifecycle, expected_namespace=namespace_id
-            )
-        if has_fence and windows:
-            if not inspect_fresh_product_epoch(
-                epoch.fenced_runtime_open_kwargs(),
-                windows=True,
-                verify_snapshot=partial(is_coding_fresh_first_b_snapshot, lifecycle),
-            ):
-                raise RuntimeError("Coding Product fence is not a fresh cutover")
-            if result.disposition != "fenced":
-                raise RuntimeError("Coding Product fence was not committed")
-            bootstrap_coding_builtin_product_plugins(
-                lifecycle,
-                settings,
-                workspace=workspace,
-                runtime_version=version("loushang"),
-                runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-                windows_candidate=True,
-            )
-        elif has_fence:
-            replay_coding_posix_legacy_product_cutover(
-                lifecycle,
-                lambda: settings,
-                roots=epoch.fenced_runtime_open_kwargs(),
-                workspace=workspace,
-                runtime_version=runtime_version,
-                runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-            )
-        else:
-            cutover = cutover_and_bootstrap_coding_package_product(
-                lifecycle,
-                settings,
-                workspace=workspace,
-                namespace_id=namespace_id,
-                runtime_version=version("loushang"),
-                runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-                windows_candidate=windows,
-            )
-            result = cutover.attempt.result
-        if result.disposition != "fenced":
-            raise RuntimeError("Coding Product fence was not committed")
-    except (OSError, RuntimeError, ValueError, PackageNotFoundError) as error:
-        sys.stderr.write(f"Coding Package Product cutover refused: {error}\n")
-        return 1
-    return write_package_operator_result(
-        {
-            "disposition": "fenced",
-            "namespaceId": namespace_id,
-            "storeId": epoch.store_id,
+                read=review_coding_first_b_builtin_only,
+                admit=admit_coding_builtin_only_snapshot,
+                adopt=adopt_coding_first_b_builtin_only,
+            ),
+            "removed": PackageCutoverReviewRoute(
+                (
+                    "read a fenced old local Plugin removal review",
+                    "fence an eligible old local removal set and return its review",
+                    "accept one reviewed old local removal set into Product",
+                ),
+                read=review_coding_first_b_removed_local,
+                admit=admit_coding_removed_local_snapshot,
+                adopt=adopt_coding_first_b_removed_local,
+            ),
         },
+        resource_kinds=_LEGACY_DATA_ROUTES,
+        admit_windows_candidate=_WINDOWS_CANDIDATE_ROUTE_ADMITTED,
+        windows_review_kinds=frozenset({"builtin"}),
+        inspect_backup=inspect_coding_package_cutover_backup,
+        read_local=partial(
+            review_coding_legacy_installed_local_source,
+            policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
+        ),
+        require_local=require_coding_fenced_single_legacy_data,
+        admit_local=admit_coding_single_legacy_skill_snapshot,
+        adopt_local=adopt_coding_legacy_local_data_review,
+        replay_posix=replay_coding_posix_legacy_product_cutover,
     )
-
-
-def _hold_cutover_review(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch: CodingPackageEpochLayoutV1,
-    *,
-    windows: bool = False,
-    settings: SettingsManager | None,
-    snapshot_admission: CodingCutoverSnapshotAdmission | None = None,
-    disabled_only: bool = False,
-) -> AbstractContextManager[CodingFencedEpochRuntime]:
-    namespace_id = _fresh_coding_product_namespace_id(epoch.store_id)
-
-    def prepare() -> PackagePosixEpochCutoverResultV1:
-        assert settings is not None
-        if disabled_only:
-            _require_disabled_only_preflight(lifecycle, settings)
-        return prepare_and_cutover_coding_package_store_from_legacy(
-            lifecycle,
-            settings,
-            namespace_id=namespace_id,
-            minimum_runtime_version=version("loushang"),
-            minimum_runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-            snapshot_admission=snapshot_admission,
-        ).attempt.result
-
-    return hold_legacy_product_cutover_review(
-        epoch.fenced_runtime_open_kwargs(),
-        windows=windows,
-        first_cutover=(namespace_id, prepare) if settings is not None else None,
-        label="Coding Product",
-    )
-
-
-def _require_disabled_only_preflight(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    settings: SettingsManager,
-) -> None:
-    """Avoid known incompatible inputs before the irreversible first fence."""
-
-    prepare_coding_package_cutover_roots(lifecycle)
-    with settings.transaction():
-        patches = (
-            settings.get_global_settings(),
-            settings.get_project_settings(),
-        )
-        if not any(patch.get("disabled_plugins") for patch in patches):
-            raise RuntimeError("Coding workspace has no legacy disabled Plugins")
-        if any(
-            patch.get(key)
-            for patch in patches
-            for key in (
-                "plugin_sources",
-                "package_roots",
-                "package_sources",
-                "packages",
-            )
-        ):
-            raise RuntimeError("Coding configured Sources need a separate migration")
-        if settings.get_session_settings():
-            raise RuntimeError("Coding session settings cannot enter offline cutover")
-    state = resolve_coding_lifecycle_pre_b_members(lifecycle)
-    package = resolve_coding_package_pre_b_store_members(lifecycle)
-    if any(state.domain_members().values()) or any(package.domain_members().values()):
-        raise RuntimeError("Coding old Plugin state needs a separate migration")
 
 
 if __name__ == "__main__":

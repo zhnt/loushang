@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.management_binding import (
     build_coding_fenced_product_management_cli_ports as build_coding_fenced_product_management_cli_ports,
 )
@@ -43,11 +43,11 @@ from loushang.harness.plugin_management.operation_explanation import (
     project_plugin_operation_explanation,
 )
 from loushang.harness.plugin_management.support_evidence import (
-    recheck_plugin_support_evidence,
+    read_plugin_support_evidence,
 )
 from loushang.harness.workspace.paths import (
     WorkspaceOperationGuard,
-    assert_workspace_directory_identity,
+    _BoundWorkspaceDirectory,
     capture_workspace_directory_identity,
     is_workspace_directory_identity,
     require_workspace_directory,
@@ -60,8 +60,14 @@ class CodingPluginManagementReadSdkError(RuntimeError):
         self.code = code
 
 
+def _workspace_changed() -> CodingPluginManagementReadSdkError:
+    return CodingPluginManagementReadSdkError(
+        "Coding management workspace changed", code="coding_management_workspace_changed"
+    )
+
+
 @dataclass(frozen=True, slots=True)
-class CodingPluginManagementReadClientV1:
+class CodingPluginManagementReadClientV1(_BoundWorkspaceDirectory):
     workspace: Path
     layout: CodingPluginLifecycleStateLayout
     workspace_identity: tuple[int, int]
@@ -125,18 +131,13 @@ class CodingPluginManagementReadClientV1:
         correlation_id: str,
         composition_set_id: str = "coding-standard",
     ) -> dict[str, object]:
-        with WorkspaceOperationGuard(self._assert_workspace_identity):
-            return project_plugin_current_preview(
-                bind_coding_current_preview_query(
-                    self.workspace, workspace_guard=self._assert_workspace_identity
-                ),
-                PluginCurrentPreviewRequestV1(
-                    correlation_id=correlation_id,
-                    product_id=CODING_PRODUCT_ID,
-                    scope_id=self.layout.scope_id,
-                    composition_set_id=composition_set_id,
-                ),
-            )
+        return self._project_workspace_query(
+            bind_coding_current_preview_query,
+            lambda: PluginCurrentPreviewRequestV1(
+                correlation_id, CODING_PRODUCT_ID, self.layout.scope_id, composition_set_id,
+            ),
+            project_plugin_current_preview,
+        )
 
     def support_status(
         self,
@@ -150,26 +151,18 @@ class CodingPluginManagementReadClientV1:
             project_coding_plugin_support_status,
         )
 
-        before = self.management_snapshot(correlation_id=f"{correlation_id}:before")
-        preview = self.preview_current(
-            correlation_id=f"{correlation_id}:preview",
-            composition_set_id=composition_set_id,
-        )
-        after = self.management_snapshot(correlation_id=f"{correlation_id}:after")
-        policy_revision, authority_revision, settings_revision = (
-            bind_coding_current_preview_query(
+        management, preview = read_plugin_support_evidence(
+            correlation_id=correlation_id,
+            management_snapshot=lambda key: self.management_snapshot(correlation_id=key),
+            preview_current=lambda key: self.preview_current(
+                correlation_id=key, composition_set_id=composition_set_id
+            ),
+            owner_revisions=lambda: bind_coding_current_preview_query(
                 self.workspace, workspace_guard=self._assert_workspace_identity
-            ).owner_revisions()
-        )
-
-        preview = recheck_plugin_support_evidence(
-            before, preview, after,
-            policy_revision=policy_revision,
-            authority_revision=authority_revision,
-            settings_revision=settings_revision,
+            ).owner_revisions(),
         )
         return project_coding_plugin_support_status(
-            after, preview, correlation_id=correlation_id
+            management, preview, correlation_id=correlation_id
         )
 
     def explain_operation(
@@ -178,28 +171,15 @@ class CodingPluginManagementReadClientV1:
         *,
         correlation_id: str,
     ) -> dict[str, object]:
-        with WorkspaceOperationGuard(self._assert_workspace_identity):
-            return project_plugin_operation_explanation(
-                bind_coding_plugin_operation_explanation_query(
-                    self.workspace, workspace_guard=self._assert_workspace_identity
-                ),
-                PluginOperationExplanationRequestV1(
-                    correlation_id=correlation_id,
-                    product_id=CODING_PRODUCT_ID,
-                    scope_id=self.layout.scope_id,
-                    operation_id=operation_id,
-                ),
-            )
-
-    def _assert_workspace_identity(self) -> None:
-        assert_workspace_directory_identity(
-            self.workspace,
-            self.workspace_identity,
-            changed=lambda: CodingPluginManagementReadSdkError(
-                "Coding management workspace changed",
-                code="coding_management_workspace_changed",
+        return self._project_workspace_query(
+            bind_coding_plugin_operation_explanation_query,
+            lambda: PluginOperationExplanationRequestV1(
+                correlation_id, CODING_PRODUCT_ID, self.layout.scope_id, operation_id,
             ),
+            project_plugin_operation_explanation,
         )
+
+    _workspace_change_error = staticmethod(_workspace_changed)
 
     def assert_workspace_current(self) -> None:
         """Keep the original workspace identity across a CLI or RPC operation."""
@@ -220,10 +200,7 @@ def open_coding_plugin_management_read_client(
         expected_workspace_identity is not None
         and identity != expected_workspace_identity
     ):
-        raise CodingPluginManagementReadSdkError(
-            "Coding management workspace changed",
-            code="coding_management_workspace_changed",
-        )
+        raise _workspace_changed()
     client = CodingPluginManagementReadClientV1(
         workspace=root,
         layout=resolve_coding_plugin_lifecycle_state_layout(root),

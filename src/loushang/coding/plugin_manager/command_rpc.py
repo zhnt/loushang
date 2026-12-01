@@ -6,25 +6,24 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.command_sdk import (
     CodingPluginManagementCommandClientV1,
     open_coding_plugin_management_command_client,
 )
 from loushang.harness.plugin_management.application import (
+    PluginManagementApplicationPorts,
     PluginManagementApplicationResultV1,
 )
 from loushang.harness.plugin_management.desired_command import (
     PluginDesiredCommandAuthorityV1,
     PluginDesiredCommandRequestV1,
-    PluginDesiredRepairResultV1,
-    resume_plugin_desired_operation,
-    submit_plugin_desired_command,
+    _PluginDesiredCommandRoute,
 )
 
 
 @dataclass(frozen=True, slots=True)
-class CodingPluginDesiredRpcClientV1:
+class CodingPluginDesiredRpcClientV1(_PluginDesiredCommandRoute):
     """Share the Product owner route while recording RPC as the caller."""
 
     local: CodingPluginManagementCommandClientV1
@@ -44,28 +43,13 @@ class CodingPluginDesiredRpcClientV1:
     def submit_desired(
         self, request: PluginDesiredCommandRequestV1
     ) -> PluginManagementApplicationResultV1:
-        return submit_plugin_desired_command(
-            self.local._ports(),
-            self._authority(),
-            request,
-        )
+        return self._submit_desired_result(lambda: request)
 
-    def repair(
-        self, operation_id: str, *, correlation_id: str
-    ) -> PluginDesiredRepairResultV1:
-        return resume_plugin_desired_operation(
-            self.local._ports(),
-            self._authority(),
-            operation_id=operation_id,
-            correlation_id=correlation_id,
-        )
+    repair = _PluginDesiredCommandRoute._repair_desired_result
+    operation = _PluginDesiredCommandRoute._desired_operation_result
 
-    def operation(
-        self, operation_id: str, *, correlation_id: str
-    ) -> PluginManagementApplicationResultV1 | None:
-        return self.local._ports().commands.operation(
-            operation_id, correlation_id=correlation_id
-        )
+    def _ports(self) -> PluginManagementApplicationPorts:
+        return self.local._ports()
 
     def _authority(self) -> PluginDesiredCommandAuthorityV1:
         return PluginDesiredCommandAuthorityV1(

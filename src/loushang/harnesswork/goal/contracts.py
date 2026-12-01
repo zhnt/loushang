@@ -8,7 +8,15 @@ from typing import Protocol
 
 from loushang.harnesswork.types import WorkOperation, WorkRun, WorkRunSpec, WorkStepSpec
 
-from .records import GoalBatch, GoalHeader, GoalRecord, GoalState, basis_data, document
+from .records import (
+    GoalBatch,
+    GoalHeader,
+    GoalRecord,
+    GoalState,
+    basis_data,
+    document,
+    goal_work_identity,
+)
 
 # Shared physical exclusion protocol; implementations still own roots and I/O.
 GOAL_LOCK_DIRECTORY = ".goal-writers"
@@ -24,6 +32,9 @@ class GoalBasis:
     @property
     def identity(self) -> Mapping[str, object]:
         return basis_data(self.header, self.goal, self.sequence)
+
+    def work_identity(self, operation_id: str) -> dict[str, object]:
+        return goal_work_identity(self.goal.id, self.goal.revision, self.goal.epoch, operation_id)
 
 
 @dataclass(frozen=True)

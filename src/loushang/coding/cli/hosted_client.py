@@ -5,11 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import stat
 import sys
 import time
-from collections.abc import Sequence
-from pathlib import Path
+from collections.abc import Callable, Sequence
+from functools import partial
 from typing import TYPE_CHECKING, TextIO
 
 if TYPE_CHECKING:
@@ -53,50 +52,6 @@ def _launch_request(launch: CodingHostedLaunchV1) -> ProcessLaunchRequest:
     )
 
 
-def _launch_identity(request: ProcessLaunchRequest) -> tuple[int, ...]:
-    executable, cwd = os.stat(request.argv[0]), os.stat(request.cwd)
-    if not stat.S_ISREG(executable.st_mode) or not stat.S_ISDIR(cwd.st_mode):
-        raise ValueError("hosted_launch_changed")
-    return (
-        executable.st_dev, executable.st_ino, executable.st_mode,
-        executable.st_size, executable.st_mtime_ns,
-        cwd.st_dev, cwd.st_ino, cwd.st_mode,
-    )
-
-
-class _PreparedLaunch:
-    def __init__(self, request: ProcessLaunchRequest, identity: tuple[int, ...]) -> None:
-        self.request = request
-        self._identity, self._closed = identity, False
-
-    async def verify_current(self) -> None:
-        if self._closed or _launch_identity(self.request) != self._identity:
-            raise ValueError("hosted_launch_changed")
-
-    async def close(self) -> None:
-        self._closed = True
-
-
-class _LaunchPreparation:
-    """Recheck the whole admitted request, not sealed execution or sandboxing.
-
-    Preserve the venv interpreter's path; resolving its symlink can select a
-    different installation. Isolated Python ignores workspace/PYTHONPATH and
-    user-site imports. The installed environment itself remains trusted.
-    """
-
-    def __init__(self, request: ProcessLaunchRequest) -> None:
-        self._request = request
-        self._identity = _launch_identity(request)
-        self._used = False
-
-    async def prepare(self, request: ProcessLaunchRequest) -> _PreparedLaunch:
-        if self._used or type(request) is not type(self._request) or request != self._request:
-            raise ValueError("hosted_launch_not_admitted")
-        self._used = True
-        return _PreparedLaunch(self._request, self._identity)
-
-
 class CodingHostedTuiCommandV1:
     """Product launch intent, prefix-task fence and one terminal settlement.
 
@@ -113,40 +68,26 @@ class CodingHostedTuiCommandV1:
         started_at: float | None = None,
     ) -> None:
         started_at = time.monotonic() if started_at is None else started_at
-        _remaining_at(started_at)
+        from loushang.apphost.integrations._foreground_launch import (
+            require_foreground_startup_remaining,
+        )
+
+        require_foreground_startup_remaining(started_at, now=time.monotonic())
         from loushang.apphost.integrations._foreground_client_control import (
             _ForegroundClientControl,
         )
-        from loushang.apphost.launcher import HostedForegroundClientV1
-        from loushang.appserver.protocol import MuxSelectorV1
-        from loushang.appserver.protocol.connection_profile import (
-            AppConnectionProfileV1,
-        )
-        from loushang.hosting.runtime import create_process_host
 
-        selector = MuxSelectorV1(name=mux_name)
-        request = _launch_request(launch)
-        preparation = _LaunchPreparation(request)
-        remaining = _remaining_at(started_at)
-        owner = HostedForegroundClientV1(
-            request,
-            host=create_process_host(max_processes=1),
-            preparation=preparation,
-            startup_timeout=remaining,
-            profile=AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION,
-        )
-        # Preserve this original late import, including constructor failure.
-        from loushang.harnesstui.mux.shell import HostedMuxShellV1  # noqa: F401
+        def bind_shell(owner: HostedForegroundClientV1) -> Callable[
+            [type[MuxSelectorV1]], _ShellFactory[HostedMuxShellV1]
+        ]:
+            # Keep terminal presentation admission after construction of the process owner.
+            from loushang.harnesstui.mux.shell import HostedMuxShellV1  # noqa: F401
 
-        def bind_shell(
-            selector_type: type[MuxSelectorV1],
-        ) -> _ShellFactory[HostedMuxShellV1]:
-            return _bind_shell_factory(launch, owner, selector_type)
+            return partial(_bind_shell_factory, launch, owner)
 
-        self._control: _ForegroundClientControl[HostedMuxShellV1] = (
-            _ForegroundClientControl(
-                owner, selector, started_at, bind_shell, _bind_terminal_runner
-            )
+        self._control = _ForegroundClientControl.for_launch(
+            partial(_launch_request, launch), mux_name=mux_name, started_at=started_at,
+            bind_shell=bind_shell, bind_terminal=_bind_terminal_runner,
         )
 
     @property
@@ -162,13 +103,6 @@ class CodingHostedTuiCommandV1:
 
     async def close(self, *, retry_timeout: float | None = None) -> None:
         await self._control.close(retry_timeout=retry_timeout)
-
-
-def _remaining_at(started_at: float) -> float:
-    remaining = 30 - (time.monotonic() - started_at)
-    if not 0 < remaining <= 30:
-        raise TimeoutError("hosted_startup_timeout")
-    return remaining
 
 
 def _bind_shell_factory(
@@ -215,13 +149,18 @@ def _execute(command: CodingHostedTuiCommandV1, output: TextIO) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     started_at = time.monotonic()
+    from loushang.apphost.integrations._foreground_launch import (
+        add_foreground_launch_arguments,
+        resolve_foreground_launch_arguments,
+    )
+
     parser = argparse.ArgumentParser(
         prog="loushang-hosted-tui",
         description="Explicit foreground Coding TUI; exit ends its application, never backgrounds it.",
     )
-    for flag in ("workspace", "application-root", "cwd-sessions", "home-sessions"):
-        parser.add_argument(f"--{flag}", required=True, type=Path)
-    parser.add_argument("--application-id", default="coding.default")
+    add_foreground_launch_arguments(
+        parser, default_application_id="coding.default", application_id_last=True,
+    )
     parser.add_argument("--mux", default="main", help="select this mux, creating it only if absent")
     parser.add_argument("--describe", action="store_true", help="path-free selectors without startup")
     args = parser.parse_args(argv)
@@ -236,11 +175,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
 
         MuxSelectorV1(name=args.mux)
-        launch = CodingHostedLaunchV1(
-            args.workspace.expanduser().resolve(),
-            args.application_root.expanduser().resolve(), args.application_id,
-            args.cwd_sessions.expanduser().resolve(), args.home_sessions.expanduser().resolve(),
-        )
+        launch = CodingHostedLaunchV1(*resolve_foreground_launch_arguments(args))
         if args.describe:
             value = launch.describe(
                 profile=AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION

@@ -29,15 +29,15 @@ from loushang.coding.resume.composition_comparison import (
 )
 from loushang.coding.resume.history import CodingResumeHistoryPreview
 from loushang.harness.resources.loader import ResourceLoader
-from loushang.harness.resume_effects import is_resume_digest
 from loushang.harness.session._resume_continuation import (
     checked_activation_plan_owner_refs,
     project_activation_plan_identity,
+    require_activation_owner_reference,
     require_activation_plan_workspace_root,
+    require_current_activation_plan_inputs,
     resume_plan_matches_history,
 )
 
-_OWNER = re.compile(r"[a-z][a-z0-9._-]{0,127}\Z")
 _GENERATION = re.compile(r"[A-Za-z0-9._:-]{1,128}\Z")
 
 
@@ -64,10 +64,7 @@ class ActivationOwnerSelectionRefV1:
     generation: str
 
     def __post_init__(self) -> None:
-        if type(self.owner_id) is not str or _OWNER.fullmatch(self.owner_id) is None:
-            raise ValueError("activation owner id is invalid")
-        if not is_resume_digest(self.fingerprint):
-            raise ValueError("activation owner fingerprint is invalid")
+        require_activation_owner_reference(self)
         if (
             type(self.generation) is not str
             or _GENERATION.fullmatch(self.generation) is None
@@ -83,10 +80,7 @@ class ActivationOwnerInputRefV1:
     fingerprint: str
 
     def __post_init__(self) -> None:
-        if type(self.owner_id) is not str or _OWNER.fullmatch(self.owner_id) is None:
-            raise ValueError("activation input owner id is invalid")
-        if not is_resume_digest(self.fingerprint):
-            raise ValueError("activation input fingerprint is invalid")
+        require_activation_owner_reference(self, input_only=True)
 
 
 def _resume_domain_input_refs(
@@ -291,16 +285,10 @@ def require_current_resume_plan_inputs(
 
     if not isinstance(plan, SessionActivationPlanV1):
         raise TypeError(f"invalid {_PLAN_LABEL}")
-    inputs = checked_activation_plan_owner_refs(
-        current_owner_inputs,
-        ActivationOwnerInputRefV1,
-        type_error=f"{_PLAN_LABEL} owner inputs are invalid",
-        order_error=f"{_PLAN_LABEL} owner inputs must be sorted and unique",
+    require_current_activation_plan_inputs(
+        current_owner_inputs, ActivationOwnerInputRefV1,
+        recorded=lambda: plan.owner_inputs, label=_PLAN_LABEL, stale=ResumePlanStaleError,
     )
-    if inputs != plan.owner_inputs:
-        raise ResumePlanStaleError(
-            f"{_PLAN_LABEL} owner inputs changed"
-        )
 
 
 __all__ = [

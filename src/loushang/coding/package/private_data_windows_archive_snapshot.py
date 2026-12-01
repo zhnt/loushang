@@ -60,7 +60,6 @@ def capture_windows_arch_backup_archive(
         key,
         source,
         receipt,
-        manifest_type=CodingArchPrivateDataMemberV1,
         snapshot_type=CodingWindowsArchBackupArchiveSnapshotV1,
     )
 

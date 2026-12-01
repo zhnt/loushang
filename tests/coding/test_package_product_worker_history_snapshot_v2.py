@@ -10,6 +10,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from loushang.coding.package.product_worker_history_segments import (
+    _head_name,
+    _segment_name,
+    commit_coding_worker_active_segment,
+)
+from loushang.coding.package.product_worker_history_v2_names import DELETION_LEDGER_NAME
 
 from loushang.coding.package.product_worker_history_commit_v2 import (
     commit_coding_worker_v2_owner_under_guard,
@@ -17,22 +23,16 @@ from loushang.coding.package.product_worker_history_commit_v2 import (
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
 )
-from loushang.coding.package.product_worker_history_segments import (
-    _head_name,
-    _segment_name,
-    commit_coding_worker_active_segment,
-)
 from loushang.coding.package.product_worker_history_stream_snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
     CodingWorkerHistoryStreamSnapshotV1,
     capture_coding_worker_history_streams_under_gc_guard,
     verify_coding_worker_history_stream_extensions_under_gc_guard,
 )
-from loushang.coding.package.product_worker_history_v2_names import DELETION_LEDGER_NAME
-from loushang.coding.package.product_worker_opt_in import _opt_in_line
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
+from loushang.harness.worker.history._opt_in import opt_in_line
 from tests.coding.test_package_product_worker_history_commit_v2 import _locks
 from tests.coding.test_package_product_worker_history_prepared_v2 import _sources
 from tests.coding.test_package_product_worker_history_read_v2 import _write_sources
@@ -99,7 +99,7 @@ def test_v2_snapshot_preserves_old_checkpoint_after_retirement_and_append(
         stem = "worker-opt-in"
         active = rooted.sibling(_segment_name(stem, 1))
         previous_raw = active.read_bytes(max_bytes=32 * 1024 * 1024)
-        line = _opt_in_line(
+        line = opt_in_line(
             _allow(
                 plugin_id="plugin-b",
                 revision=5,

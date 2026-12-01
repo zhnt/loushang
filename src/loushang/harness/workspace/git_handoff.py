@@ -21,7 +21,7 @@ from uuid import uuid4
 from loushang.harness.journal import journal_file_lock
 
 from .exec import ExecLaunchError, ExecRequest, ExecResult, ExecService
-from .git import GitPaths, find_git_paths, list_git_worktree_paths
+from .git import GitPaths, find_git_paths, iter_git_numstat, list_git_worktree_paths
 
 GitWorkspaceStatus = Literal[
     "allocating",
@@ -134,6 +134,14 @@ class _Artifact:
         )
 
 
+def require_git_workspace_directory(cwd: str | Path) -> Path:
+    """Canonicalize the working directory before inspecting Git state."""
+    directory = Path(cwd).expanduser().resolve()
+    if not directory.is_dir():
+        raise NotADirectoryError(errno.ENOTDIR, "Not a directory", str(directory))
+    return directory
+
+
 class GitWorkspaceManager:
     """Git-only mechanics with persistent records and no Product dependency."""
 
@@ -147,9 +155,7 @@ class GitWorkspaceManager:
         uuid_factory: _UuidFactory | None = None,
         timeout_seconds: float = 60.0,
     ) -> None:
-        resolved_cwd = Path(cwd).expanduser().resolve()
-        if not resolved_cwd.is_dir():
-            raise NotADirectoryError(20, "Not a directory", str(resolved_cwd))
+        resolved_cwd = require_git_workspace_directory(cwd)
         git_paths = find_git_paths(resolved_cwd)
         if git_paths is None:
             raise GitWorkspaceError(f"Git workspace requires a repository: {cwd}")
@@ -1143,13 +1149,10 @@ def _validate_touched_paths(
 
 def _parse_numstat_paths(output: str) -> tuple[str, ...]:
     paths: list[str] = []
-    for row in output.split("\0"):
-        if not row:
-            continue
-        fields = row.split("\t", 2)
-        if len(fields) != 3 or not fields[2]:
+    for row in iter_git_numstat(output):
+        if row is None or not row[2]:
             raise GitWorkspaceError("artifact patch path summary is invalid")
-        paths.append(fields[2])
+        paths.append(row[2])
     return tuple(paths)
 
 

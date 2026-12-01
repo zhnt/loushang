@@ -22,6 +22,9 @@ import loushang.harness.package_product.product_worker_candidate as c
 from loushang.harness.resources.packages.plugin_lifecycle.tree_transfer import (
     PackagePhysicalStagingError,
 )
+from loushang.harness.resources.plugins.declarations import (
+    PluginLocalWorkerConfiguration,
+)
 from tests.harness.worker.test_product_activation import _policy, _receipt
 
 EXPECTED = Path(__file__).parent / "fixtures" / "worker_receipt_reads_v1.json.gz"
@@ -133,7 +136,7 @@ def test_flow(monkeypatch, flow, scenario):
     trace = []
     depth = 0
     witness_calls = 0
-    configuration = p.PluginLocalWorkerConfiguration(
+    configuration = PluginLocalWorkerConfiguration(
         entrypoint="bin/worker", protocol="query", protocol_version=1
     )
     profile = p.CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID
@@ -330,8 +333,11 @@ def test_flow(monkeypatch, flow, scenario):
             raise RuntimeError("constructor failure")
         return payload_class(**kwargs)
 
-    for module in (p, w):
-        monkeypatch.setattr(module, "CodingWorkerSelectedPayloadV1", construct)
+    if hasattr(cls, "_payload_type"):
+        monkeypatch.setattr(cls, "_payload_type", staticmethod(construct))
+    else:
+        for module in (p, w):
+            monkeypatch.setattr(module, "CodingWorkerSelectedPayloadV1", construct)
 
     def normalize(value):
         if value is selected:

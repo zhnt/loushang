@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import secrets
-import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import partial
@@ -37,7 +35,11 @@ from loushang.harness.package_product.product_runtime import (
 )
 from loushang.harness.session._cleanup import ExplicitTemporaryDirectory
 from loushang.harness.session.bootstrap_construction import (
+    _SESSION_MANAGER_PLUGIN_OWNER_LOCK as _SESSION_MANAGER_PLUGIN_OWNER_LOCK,
+)
+from loushang.harness.session.bootstrap_construction import (
     prepare_managed_plugin_startup,
+    session_plugin_owner_id,
 )
 from loushang.harness.session.bootstrap_services import BootstrapServices
 from loushang.harness.session.product_composition_assembly import ProductPluginPlanSeed
@@ -48,7 +50,6 @@ _MANAGED_PACKAGE_AUTHORITY_MISMATCH = (
 )
 _MANAGED_PACKAGE_REPLAY_CHECK = "coding_base_exact_replay"
 
-_SESSION_MANAGER_PLUGIN_OWNER_LOCK = threading.Lock()
 _SESSION_MANAGER_PLUGIN_OWNER_ATTRIBUTE = "_loushang_coding_plugin_owner_id"
 
 _Cleanup = Callable[[], None]
@@ -100,6 +101,13 @@ class ManagedPluginPreparation:
         )
 
 
+def session_plugin_lifecycle_layout(session_manager: SessionManager) -> CodingPluginLifecycleStateLayout:
+    return resolve_coding_plugin_lifecycle_state_layout(
+        session_manager.package_product_workspace(),
+        historical_origin=session_manager.legacy_plugin_workspace(),
+    )
+
+
 def prepare_managed_plugins(
     *,
     session_manager: SessionManager,
@@ -115,10 +123,7 @@ def prepare_managed_plugins(
     def resolve_layout(ephemeral: str | None) -> CodingPluginLifecycleStateLayout:
         cwd = session_manager.get_cwd()
         if ephemeral is None:
-            return resolve_coding_plugin_lifecycle_state_layout(
-                session_manager.package_product_workspace(),
-                historical_origin=session_manager.legacy_plugin_workspace(),
-            )
+            return session_plugin_lifecycle_layout(session_manager)
         return resolve_ephemeral_coding_plugin_lifecycle_state_layout(ephemeral, cwd=cwd)
 
     def record_failure(error: BaseException) -> None:
@@ -190,20 +195,8 @@ def prepare_deferred_capability(
     )
 
 
-def _session_manager_plugin_owner_id(session_manager: SessionManager) -> str:
-    with _SESSION_MANAGER_PLUGIN_OWNER_LOCK:
-        owner_id = getattr(
-            session_manager,
-            _SESSION_MANAGER_PLUGIN_OWNER_ATTRIBUTE,
-            None,
-        )
-        if owner_id is None:
-            owner_id = f"session-manager:{secrets.token_hex(16)}"
-            setattr(
-                session_manager,
-                _SESSION_MANAGER_PLUGIN_OWNER_ATTRIBUTE,
-                owner_id,
-            )
-        if not isinstance(owner_id, str) or not owner_id:
-            raise RuntimeError("Coding SessionManager Plugin owner id is invalid")
-        return owner_id
+_session_manager_plugin_owner_id = partial(
+    session_plugin_owner_id,
+    attribute=_SESSION_MANAGER_PLUGIN_OWNER_ATTRIBUTE,
+    invalid="Coding SessionManager Plugin owner id is invalid",
+)

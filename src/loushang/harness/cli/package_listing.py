@@ -4,7 +4,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping
-from typing import TextIO
+from pathlib import Path
+from typing import TYPE_CHECKING, TextIO
+
+if TYPE_CHECKING:
+    from loushang.harness.cli.agent_args import AgentCliArgs
 
 PackageRecord = Mapping[str, object]
 PackageRecordLoader = Callable[[], list[PackageRecord]]
@@ -84,6 +88,54 @@ def run_package_listing_operation(
         return 1
     stdout.write(format_package_records(packages, output_format))
     return 0
+
+
+def run_session_package_listing_operation(
+    args: AgentCliArgs,
+    session: object,
+    services: object,
+    *,
+    cwd: Path,
+    stdout: TextIO,
+    stderr: TextIO,
+    format_error: Callable[[BaseException], str] = str,
+) -> int | None:
+    """Prefer the Session's package projection, with a legacy settings fallback."""
+    get_packages = getattr(session, "get_packages", None)
+    settings_manager = getattr(services, "settings_manager", None)
+    get_settings = getattr(settings_manager, "get_settings", None)
+
+    def fallback_records() -> list[PackageRecord]:
+        if not callable(get_settings):
+            return []
+        from loushang.harness.resources.packages.catalog import (
+            collect_configured_package_catalog,
+        )
+        from loushang.harness.resources.packages.projection import (
+            project_package_entries,
+        )
+
+        entries = collect_configured_package_catalog(
+            settings_manager,
+            read_settings=get_settings,
+            get_cwd=lambda: cwd,
+            catalog_path=args.package_catalog,
+            get_materializer=lambda: getattr(session, "_package_materializer", None),
+            allow_missing_fields=True,
+        )
+        return list(project_package_entries(entries))
+
+    return run_package_listing_operation(
+        requested=args.list_packages,
+        output_format=args.list_packages_format,
+        list_records=(
+            lambda: get_packages(catalog_path=args.package_catalog)
+        ) if callable(get_packages) else None,
+        fallback_records=fallback_records,
+        stdout=stdout,
+        stderr=stderr,
+        format_error=format_error,
+    )
 
 
 def _package_scope_title(scope: str) -> str:

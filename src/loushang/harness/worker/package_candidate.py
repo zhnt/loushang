@@ -19,15 +19,14 @@ from loushang.harness.resources.plugins.manifest import (
     PluginManifestError,
     PluginManifestParser,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 
 _MAX_FILES = 64
 _MAX_TOTAL_BYTES = 16 * 1024 * 1024
 
 
-class WorkerPackageCandidateError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class WorkerPackageCandidateError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from typing import ClassVar, Generic, Literal, Protocol, Self, TypeVar, cast
@@ -19,7 +20,11 @@ from loushang.harness.journal import (
     append_jsonl_record,
     decode_jsonl,
 )
-from loushang.harness.journal._rooted_io import RootedFile, bind_private_journal
+from loushang.harness.journal._rooted_io import (
+    RootedFile,
+    bind_private_journal,
+    read_optional_bytes,
+)
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
@@ -53,6 +58,7 @@ def _require_native_approval_command(
         raise ValueError(invalid)
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _NativeApprovalMethods:
     __slots__ = ()
     wheel_sha256: str
@@ -102,6 +108,7 @@ class _NativeApprovalMethods:
 _ApprovalT = TypeVar("_ApprovalT", bound=_NativeApprovalMethods)
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _NativeReviewMethods(Generic[_ApprovalT]):
     __slots__ = ()
     scope_id: str
@@ -157,6 +164,7 @@ class _NativeReviewMethods(Generic[_ApprovalT]):
         return {**self._unsigned_dict(), "reviewId": self.review_id}
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _NativeDecisionMethods(Generic[_ApprovalT]):
     __slots__ = ()
     journal_revision: int
@@ -405,9 +413,8 @@ class RootedNativeApprovalRecords(Generic[_A, _N]):
             yield rooted
 
     def _load(self, rooted: RootedFile) -> tuple[_N, ...]:
-        try:
-            raw = rooted.read_bytes(max_bytes=NATIVE_APPROVAL_MAX_BYTES)
-        except FileNotFoundError:
+        raw = read_optional_bytes(rooted, max_bytes=NATIVE_APPROVAL_MAX_BYTES)
+        if raw is None:
             return ()
         return decode_native_approval_history(
             raw,

@@ -21,6 +21,9 @@ from loushang.harness.resources.packages._file_consumption import (
     closing_descriptor,
     consume_file,
 )
+from loushang.harness.resources.packages._private_directory import (
+    require_private_directory_descriptor,
+)
 
 from .local_source import open_regular_no_follow
 
@@ -38,6 +41,19 @@ def file_identity(
         value.st_mtime_ns,
         value.st_ctime_ns,
     )
+
+
+def open_private_source_directory(
+    root: Path, *, owner_uid: Callable[[], int], unsafe: Callable[[], Exception]
+) -> int:
+    """Open a private Source root, transferring the descriptor only on success."""
+    descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        require_private_directory_descriptor(descriptor, owner_uid=owner_uid, unsafe=unsafe)
+    except BaseException:
+        os.close(descriptor)
+        raise
+    return descriptor
 
 
 def publish_controlled_source(
@@ -126,13 +142,10 @@ def verify_private_controlled_source(
     except OSError as exc:
         raise error_factory(f"{label} Source root is unavailable") from exc
     try:
-        metadata = os.fstat(directory)
-        if (
-            not stat.S_ISDIR(metadata.st_mode)
-            or stat.S_IMODE(metadata.st_mode) & 63
-            or metadata.st_uid != os.geteuid()
-        ):
-            raise error_factory(f"{label} Source root is not private")
+        require_private_directory_descriptor(
+            directory, owner_uid=os.geteuid,
+            unsafe=lambda: error_factory(f"{label} Source root is not private"),
+        )
         try:
             member = os.open(
                 filename, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=directory

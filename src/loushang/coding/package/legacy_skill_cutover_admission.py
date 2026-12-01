@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-import zipfile as zipfile
 from dataclasses import dataclass
 from typing import Literal
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_data_admission import (
     LegacyDataSnapshotAdmission,
-)
-from loushang.harness.package_product._legacy_runtime import (
-    guard_legacy_snapshot_admission,
 )
 from loushang.harness.plugin_authoring.resource_item import (
     _inspect_legacy_local_data_wheel,
@@ -23,28 +19,27 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 
-from .legacy_configured_source import (
-    _LEGACY_EVIDENCE_MAX_SOURCES,
-    _index_configured_sources,
-)
 from .legacy_installation_inventory import (
     _MAX_REMOVAL_BINDINGS,
     _legacy_inventory_reader,
 )
-from .legacy_local_wheel import (
-    CodingLegacyLocalWheelCandidateV1,
-    _new_wheel_candidate,
-)
-from .legacy_reacquisition import _reacquire_source
+from .legacy_local_wheel import CodingLegacyLocalWheelCandidateV1
 from .legacy_snapshot_member import _snapshot_reader
 from .pre_b_snapshot import CodingPreBSnapshotPreparation
-from .source_snapshot import _PROJECTION_NAME
+from .source_snapshot import _source_projection
 
-_RESOURCE_REFUSAL_CODES = {
-    "skill": "coding_legacy_skill_snapshot_refused",
-    "prompt": "coding_legacy_prompt_snapshot_refused",
-    "theme": "coding_legacy_theme_snapshot_refused",
-}
+_DATA_ADMISSION = LegacyDataSnapshotAdmission(
+    source_projection=_source_projection,
+    maximum_bindings=_MAX_REMOVAL_BINDINGS,
+    inventory_reader=_legacy_inventory_reader,
+    open_snapshot=_snapshot_reader,
+    label="Coding",
+    refusal_codes={
+        "skill": "coding_legacy_skill_snapshot_refused",
+        "prompt": "coding_legacy_prompt_snapshot_refused",
+        "theme": "coding_legacy_theme_snapshot_refused",
+    },
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,26 +66,9 @@ def admit_coding_single_legacy_skill_snapshot(
         raise TypeError("Coding lifecycle layout is required")
     if not isinstance(prepared, CodingPreBSnapshotPreparation):
         raise TypeError("Coding pre-B snapshot preparation is required")
-    if not isinstance(snapshot, PackageEpochCutoverSnapshotReceiptV1):
-        raise TypeError("Package snapshot receipt is required")
-    if not isinstance(plugin_id, str) or not plugin_id:
-        raise ValueError("Coding legacy Plugin identity is required")
-    if resource_kind not in _RESOURCE_REFUSAL_CODES:
-        raise ValueError("Unsupported legacy Resource type")
-    with guard_legacy_snapshot_admission(
-        "Coding legacy data snapshot cannot be admitted before first fence",
-        code=_RESOURCE_REFUSAL_CODES[resource_kind],
-        extra_errors=(KeyError, zipfile.BadZipFile),
-    ):
-        _data_snapshot_admission(lifecycle).admit_before_fence(
-            prepared.owner,
-            snapshot,
-            has_legacy_state=prepared.legacy_classification.kind == "legacy_state",
-            legacy_package_root=lifecycle.package_root,
-            plugin_id=plugin_id,
-            required_kind=resource_kind,
-            result_factory=_new_wheel_candidate,
-        )
+    _DATA_ADMISSION.admit(
+        lifecycle, prepared, snapshot, plugin_id=plugin_id, resource_kind=resource_kind
+    )
 
 
 def require_coding_fenced_single_legacy_skill_snapshot(
@@ -101,8 +79,7 @@ def require_coding_fenced_single_legacy_skill_snapshot(
 ) -> None:
     """Check frozen old inputs without depending on the original live Source."""
 
-    reader = _snapshot_reader(lifecycle, epoch_runtime)
-    _data_snapshot_admission(lifecycle).require_frozen_sources(reader, plugin_id)
+    _DATA_ADMISSION.require_frozen_sources(lifecycle, epoch_runtime, plugin_id=plugin_id)
 
 
 def require_coding_fenced_single_legacy_skill(
@@ -130,27 +107,8 @@ def require_coding_fenced_single_legacy_data(
 ) -> None:
     """Reacquire exact live bytes and enforce the operator's selected type."""
 
-    if resource_kind not in _RESOURCE_REFUSAL_CODES:
-        raise ValueError("Unsupported legacy Resource type")
-    require_coding_fenced_single_legacy_skill_snapshot(
-        lifecycle, epoch_runtime, plugin_id=plugin_id
-    )
-    _, _, wheel = _reacquire_source(lifecycle, epoch_runtime, plugin_id=plugin_id)
-    inspected_kind, _ = _inspect_legacy_local_data_wheel(wheel)
-    if inspected_kind != resource_kind:
-        raise ValueError("Legacy data Resource type changed")
-    epoch_runtime.assert_current()
-
-
-def _data_snapshot_admission(
-    lifecycle: CodingPluginLifecycleStateLayout,
-) -> LegacyDataSnapshotAdmission:
-    return LegacyDataSnapshotAdmission(
-        source_member=_PROJECTION_NAME,
-        inventory_reader=_legacy_inventory_reader(lifecycle),
-        maximum_bindings=_MAX_REMOVAL_BINDINGS,
-        maximum_sources=_LEGACY_EVIDENCE_MAX_SOURCES,
-        index_configured_sources=_index_configured_sources,
+    _DATA_ADMISSION.require_live_source(
+        lifecycle, epoch_runtime, plugin_id=plugin_id, resource_kind=resource_kind
     )
 
 

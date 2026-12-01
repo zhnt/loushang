@@ -839,7 +839,6 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
         and any(name in _read(path) for name in composition_names)
     }
     assert outside_worker == {
-        CODING_CANARY,
         Path("src/loushang/harness/session/_worker_operator_query.py"),
         Path("src/loushang/harness/session/_worker_provider.py"),
     }
@@ -873,9 +872,29 @@ def test_c50_guard_transitions_are_exact_through_c54() -> None:
             "loushang.harness.worker.history._windows_record_journals.WindowsNativeApprovalRecords",
         }
     }
+    optional_product_types = {
+        HARNESS_ROOT / "package_product/_application_runtime.py": {
+            "loushang.harness.worker.package_candidate",
+            "loushang.harness.worker.package_candidate.WorkerPackageCandidateV1",
+        },
+        HARNESS_ROOT / "package_product/_worker_history_access.py": {
+            "loushang.harness.worker.product_activation",
+            "loushang.harness.worker.product_activation._ActivationStateStore",
+        },
+    }
+    bounded_product_types = {
+        path
+        for path, allowed in optional_product_types.items()
+        if {
+            imported
+            for imported in resolved_imports(path)
+            if imported.startswith("loushang.harness.worker")
+        } <= allowed
+    }
     assert (
         worker_consumers
         - optional_backend_release
+        - bounded_product_types
         - {HARNESS_ROOT / "package_product/_worker_product_authority.py"}
     ) == {
         SANDBOX_RUNTIME,
@@ -993,7 +1012,6 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_activation_base_v2.py",
         CODING_ROOT / "package/product_worker_history_prepared_v2.py",
         CODING_ROOT / "package/product_worker_history_retention.py",
-        CODING_ROOT / "package/product_worker_history_segments.py",
         CODING_ROOT / "package/product_worker_no_effect_closure.py",
         CODING_ROOT / "package/product_worker_registered_payload_repair.py",
         CODING_ROOT / "package/product_worker_registered_recovery.py",
@@ -1017,14 +1035,11 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_supervisor_base_v2.py",
         CODING_ROOT / "package/product_worker_start_gate_recovery.py",
         CODING_ROOT / "package/product_worker_windows_provisioning.py",
-        CODING_ROOT / "package/product_worker_windows_provisioning_journal.py",
-        CODING_ROOT / "package/product_worker_windows_crash_cleanup_review.py",
         CODING_ROOT / "package/product_worker_windows_crash_stage_review.py",
         CODING_ROOT / "package/product_worker_windows_crash_supervisor_settlement.py",
         CODING_ROOT / "package/product_worker_windows_launch_intent.py",
         CODING_ROOT / "package/product_worker_windows_payload.py",
         CODING_ROOT / "package/product_worker_windows_history_sources.py",
-        CODING_ROOT / "package/product_worker_windows_base_files.py",
         CODING_ROOT / "package/product_worker_windows_gc_history.py",
         CODING_ROOT / "package/product_worker_windows_history_join.py",
         CODING_ROOT / "package/product_worker_windows_opt_in_base.py",
@@ -1047,9 +1062,7 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "package/product_worker_history_deletion_v2.py",
         CODING_ROOT / "package/product_worker_history_read_v2.py",
         CODING_ROOT / "package/product_worker_history_retirement_preview.py",
-        CODING_ROOT / "package/product_worker_history_stage_v2.py",
         CODING_ROOT / "package/product_worker_history_stream_snapshot.py",
-        CODING_ROOT / "package/product_worker_history_v2_names.py",
         CODING_ROOT / "package/product_worker_no_effect_archive_v2.py",
         CODING_ROOT / "package/product_worker_opt_in.py",
         CODING_ROOT / "package/product_worker_opt_in_base_v2.py",
@@ -1065,6 +1078,16 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         Path("src/loushang/coding/package/product_worker_gc_references.py"),
         Path("src/loushang/coding/package/product_worker_native_approval.py"),
         Path("src/loushang/coding/package/product_worker_windows_payload_inventory.py"),
+        CODING_ROOT / "package/product_worker_history_commit_v2.py",
+        CODING_ROOT / "package/product_worker_history_preflight_v2.py",
+        CODING_ROOT / "package/product_worker_history_retire_v2.py",
+        CODING_ROOT / "package/product_worker_history_rotate_v2.py",
+        CODING_ROOT / "package/product_worker_opt_in_owner.py",
+        CODING_ROOT / "package/product_worker_ordinary_error.py",
+        CODING_ROOT / "package/product_worker_windows_cleanup_evidence.py",
+        CODING_ROOT / "package/product_worker_windows_crash_cleanup_review.py",
+        CODING_ROOT / "package/product_worker_windows_partial_stage_retirement.py",
+        CODING_ROOT / "package/product_worker_windows_unlaunched_stage_retirement.py",
     }
     hosting_consumers = {
         path
@@ -1074,18 +1097,17 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
             for imported in _imports_containing(path, "hosting")
         )
     }
-    optional_shared_receipt_owner = {
+    optional_shared_hosting_consumers = {
         CODING_ROOT / "package/product_worker_windows_receipt.py",
+        CODING_ROOT / "control/sandbox.py",
     }
-    assert hosting_consumers - optional_shared_receipt_owner == {
-        CODING_ROOT / 'hosted/managed/service.py',
+    assert hosting_consumers - optional_shared_hosting_consumers == {
+        APPHOST_ROOT / "managed/coordinator.py",
+        APPHOST_ROOT / "integrations/_foreground_client_control.py",
         CODING_APPHOST_CANARY,
         CODING_ROOT / "package/product_worker_windows_backend_release.py",
         CODING_ROOT / "package/product_worker_windows_installed_backend.py",
-        CODING_ROOT / "package/product_worker_windows_receipt.py",
-        CODING_ROOT / "package/product_worker_windows_orphan_review.py",
         CODING_ROOT / "cli/hosted_client.py",
-        CODING_ROOT / "control/sandbox.py",
         APPHOST_ROOT / "launcher.py",
         APPHOST_ROOT / "local_application.py",
         APPHOST_ROOT / "managed/handoff.py",
@@ -1100,11 +1122,15 @@ def test_c50_keeps_private_profiles_confined_and_product_layers_clean() -> None:
         CODING_ROOT / "hosted/macos_service.py",
         APPHOST_ROOT / "managed/systemd.py",
         CODING_ROOT / 'hosted/managed/process.py',
-    } - optional_shared_receipt_owner
+    }
     # Managed AppHost composition consumes public Hosting contracts only. Keep the reviewed
     # module and symbol edges exact rather than exempting the managed package.
     managed_edges = {
-        CODING_ROOT / 'hosted/managed/service.py': {"errors": {"HostingError"}},
+        APPHOST_ROOT / "managed/coordinator.py": {"errors": {"HostingError"}},
+        APPHOST_ROOT / "integrations/_foreground_client_control.py": {
+            "contracts": {"ProcessLaunchRequest"},
+            "runtime": {"create_process_host"},
+        },
         APPHOST_ROOT / "local_application.py": {
             "foreground_service": {"foreground_stop_signals"},
         },

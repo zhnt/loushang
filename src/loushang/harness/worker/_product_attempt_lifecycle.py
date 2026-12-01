@@ -11,7 +11,16 @@ import asyncio
 import inspect
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
-from typing import Generic, Literal, NamedTuple, NoReturn, Protocol, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Generic,
+    Literal,
+    NoReturn,
+    Protocol,
+    Self,
+    TypeVar,
+    cast,
+)
 
 from loushang.hosting.contracts import ChildSessionHostingPort
 
@@ -42,6 +51,9 @@ from .product_activation import (
 from .session import ManagedWorkerSessionLaunchPort
 from .supervisor import WorkerSupervisor
 
+if TYPE_CHECKING:
+    from ..runtime._owned_tasks import _UnpublishedProductOwners
+
 _WorkerReadiness = Literal[
     "current", "selected", "starting", "ready", "degraded", "unavailable", "rolled_back"
 ]
@@ -55,12 +67,32 @@ class _LifecycleStatus(Protocol):
 
 
 _StatusT = TypeVar("_StatusT", bound=_LifecycleStatus)
+_CandidateKeyT = TypeVar("_CandidateKeyT")
+_ActivationBindingT = TypeVar("_ActivationBindingT")
 
 
-class _WorkerAttemptEffects(NamedTuple):
-    receipt: Callable[[str], object]
-    recover: Callable[[], Awaitable[object]]
-    start: Callable[..., Awaitable[object]]
+def _project_worker_attempt_status(
+    status_type: Callable[..., _StatusT],
+    *,
+    code: str,
+    readiness: _WorkerReadiness,
+    policy: ProductWorkerActivationPolicyV1,
+    receipt: ProductWorkerActivationReceiptV1,
+    request: ManagedWorkerLaunchRequestV1,
+    requested_owner: Literal["current", "hosting"],
+    effective_owner: Literal["current", "hosting"] = "hosting",
+) -> _StatusT:
+    """Report a selected attempt from its existing policy and launch identity."""
+    return status_type(
+        code=code,
+        readiness=readiness,
+        required=policy.effective_required,
+        requested_owner=requested_owner,
+        effective_owner=effective_owner,
+        receipt_fingerprint=receipt.fingerprint,
+        attempt_id=request.identity.attempt_id,
+        owner_generation=request.identity.owner_generation,
+    )
 
 
 class _BoundProductWorkerAttempt(Generic[_StatusT]):
@@ -70,12 +102,11 @@ class _BoundProductWorkerAttempt(Generic[_StatusT]):
         "_close",
         "_close_lock",
         "_closed",
-        "_effects",
         "_status_owner",
     )
 
     _status_type: type[_StatusT]
-    _failure: Callable[[str], Exception]
+    _failure: Callable[[str], RuntimeError]
 
     def __init__(self, raw: object) -> None:
         close = getattr(raw, "close", None)
@@ -84,49 +115,69 @@ class _BoundProductWorkerAttempt(Generic[_StatusT]):
         self._close = cast(Callable[[], Awaitable[None]], close)
         self._close_lock = asyncio.Lock()
         self._closed = False
-        self._effects: _WorkerAttemptEffects | None = None
         self._status_owner: object | None = raw
 
-    def bind(self) -> None:
-        raw = self._status_owner
-        if raw is None:
-            raise self._failure("attempt_invalid")
-        receipt = getattr(raw, "receipt_for_entrypoint", None)
-        recover = getattr(raw, "recover", None)
-        start = getattr(raw, "start", None)
-        if (
-            not callable(receipt)
-            or not inspect.iscoroutinefunction(recover)
-            or not inspect.iscoroutinefunction(start)
-        ):
-            raise self._failure("attempt_invalid")
-        self._effects = _WorkerAttemptEffects(receipt, recover, start)
+    async def activate_unpublished(
+        self: Self,
+        owners: _UnpublishedProductOwners[Self],
+        key: _CandidateKeyT,
+        *,
+        require_receipt: Callable[[ProductWorkerActivationReceiptV1, _CandidateKeyT], None],
+        bind_status: Callable[[
+            _CandidateKeyT, ProductWorkerActivationReceiptV1, _StatusT
+        ], _ActivationBindingT],
+        correlation_id_factory: Callable[[], str],
+        product_error: type[RuntimeError],
+    ) -> _ActivationBindingT:
+        """Keep the attempt owned from effect binding through recovery and start."""
 
-    def _require_effects(self) -> _WorkerAttemptEffects:
-        effects = self._effects
-        if effects is None:
-            raise self._failure("attempt_invalid")
-        return effects
+        owners.adopt(self)
+        try:
+            raw = self._status_owner
+            if raw is None:
+                raise self._failure("attempt_invalid")
+            read_receipt = getattr(raw, "receipt_for_entrypoint", None)
+            recover = getattr(raw, "recover", None)
+            start = getattr(raw, "start", None)
+            if (
+                not callable(read_receipt)
+                or not inspect.iscoroutinefunction(recover)
+                or not inspect.iscoroutinefunction(start)
+            ):
+                raise self._failure("attempt_invalid")
 
-    def receipt(self) -> ProductWorkerActivationReceiptV1:
-        value = self._require_effects().receipt("product")
-        if type(value) is not ProductWorkerActivationReceiptV1:
-            raise self._failure("receipt_required")
-        return value
-
-    async def recover(self) -> tuple[str, ...]:
-        value = await self._require_effects().recover()
-        if (
-            not isinstance(value, tuple)
-            or not value
-            or any(not isinstance(item, str) or not item for item in value)
-        ):
-            raise self._failure("recovery_invalid")
-        return value
-
-    async def start(self, *, correlation_id: str) -> _StatusT:
-        value = await self._require_effects().start(correlation_id=correlation_id)
-        return self._checked_status(value)
+            receipt = read_receipt("product")
+            if type(receipt) is not ProductWorkerActivationReceiptV1:
+                raise self._failure("receipt_required")
+            require_receipt(receipt, key)
+            recovered = await recover()
+            if (
+                not isinstance(recovered, tuple)
+                or not recovered
+                or any(not isinstance(item, str) or not item for item in recovered)
+            ):
+                raise self._failure("recovery_invalid")
+            correlation_id = correlation_id_factory()
+            if (
+                not isinstance(correlation_id, str)
+                or not correlation_id
+                or len(correlation_id.encode("utf-8")) > 128
+                or any(character.isspace() for character in correlation_id)
+            ):
+                raise self._failure("correlation_invalid")
+            status = self._checked_status(await start(correlation_id=correlation_id))
+            binding = bind_status(key, receipt, status)
+            if self.status != status:
+                raise self._failure("status_changed")
+        except BaseException as error:
+            await owners.abort(
+                self, failure=self._failure("cleanup_incomplete"), join_close=True,
+            )
+            if isinstance(error, (asyncio.CancelledError, product_error)):
+                raise
+            raise self._failure("runtime_unavailable") from None
+        owners.publish(self)
+        return binding
 
     @property
     def status(self) -> _StatusT:
@@ -157,6 +208,18 @@ class _BoundProductWorkerAttempt(Generic[_StatusT]):
 class _StartGatePort(_ProductGatePort, Protocol):
     @property
     def start_gate_read_fd(self) -> int: ...
+
+    @property
+    def receipt_owner(self) -> object: ...
+
+    @property
+    def receipt_fingerprint(self) -> str: ...
+
+    @property
+    def attempt_id(self) -> str: ...
+
+    @property
+    def worker_identity_fingerprint(self) -> str: ...
 
 
 class _WorkerDomainPort(Protocol):
@@ -241,6 +304,43 @@ def _require_worker_composition_digest(
         )
 
 
+def _unavailable_worker_attempt(required: bool) -> tuple[str, _WorkerReadiness]:
+    if required:
+        return "worker_required_unavailable", "unavailable"
+    return "worker_optional_degraded", "degraded"
+
+
+def _classify_worker_attempt_route(
+    policy: ProductWorkerActivationPolicyV1 | None,
+    receipt: ProductWorkerActivationReceiptV1 | None,
+    *,
+    product_id: str,
+    has_start_gate: bool,
+    reject: Callable[[str], NoReturn],
+    invalid_policy: str,
+) -> tuple[str, _WorkerReadiness] | None:
+    """Settle closed routes before validating or binding any attempt owners."""
+    if policy is None:
+        if receipt is not None or has_start_gate:
+            reject("product_missing")
+        return "worker_product_missing", "current"
+    if not isinstance(policy, ProductWorkerActivationPolicyV1):
+        raise TypeError(invalid_policy)
+    if policy.product_id != product_id:
+        reject("product_mismatch")
+    if not policy.enabled or policy.requested_owner == "current":
+        if receipt is not None or has_start_gate:
+            reject("disabled_receipt_present")
+        return "worker_disabled_by_policy", "current"
+    if receipt is None:
+        if has_start_gate:
+            reject("start_gate_receipt_missing")
+        return _unavailable_worker_attempt(policy.effective_required)
+    if not isinstance(receipt, ProductWorkerActivationReceiptV1) or receipt.policy != policy:
+        reject("receipt_mismatch")
+    return None
+
+
 def _bind_selected_worker_components(
     *,
     policy: ProductWorkerActivationPolicyV1,
@@ -250,7 +350,7 @@ def _bind_selected_worker_components(
     error_code_prefix: str,
     receipt: ProductWorkerActivationReceiptV1,
     start_gate: _StartGatePort | None,
-    require_start_gate: Callable[[ManagedWorkerLaunchRequestV1], None],
+    start_gate_type: type[_StartGatePort],
     start_gate_error: type[RuntimeError],
     authority: ProductWorkerActivationAuthorityPort | None,
     evidence_authority: object | None,
@@ -420,7 +520,15 @@ def _bind_selected_worker_components(
     ):
         reject("worker_capability_binding_mismatch")
 
-    require_start_gate(request)
+    if start_gate is not None and (
+        type(start_gate) is not start_gate_type
+        or policy.native_profile_id != posix_profile_id
+        or start_gate.receipt_owner is not authority
+        or start_gate.receipt_fingerprint != receipt.fingerprint
+        or start_gate.attempt_id != request.identity.attempt_id
+        or start_gate.worker_identity_fingerprint != request.identity.fingerprint
+    ):
+        reject("worker_start_gate_binding_mismatch")
     assert trusted_evidence_authority_id is not None
     assert trusted_evidence_authority_fingerprint is not None
     assert containment_launcher_sha256 is not None
@@ -501,6 +609,8 @@ class _ActivationAdmissionLease(Protocol):
 
 
 class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
+    _status_type: type[_StatusT]
+
     def __init__(
         self,
         *,
@@ -540,6 +650,10 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
         self._adapter: CapabilityQueryWorkerAdapter | None = None
         self._operation_lock = asyncio.Lock()
         self._closed = False
+
+    @property
+    def status(self) -> _StatusT:
+        return self._status
 
     async def start(self, *, correlation_id: str) -> _StatusT:
         """Start, handshake, admit, and publish exactly one Hosting attempt."""
@@ -656,14 +770,8 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
                     await self._reclaim_failed_attempt(
                         domain_publish_started=domain_publish_started
                     )
-                readiness: _WorkerReadiness = (
-                    "unavailable" if policy.effective_required else "degraded"
-                )
-                code = (
-                    self._lifecycle_code("worker_required_unavailable")
-                    if policy.effective_required
-                    else self._lifecycle_code("worker_optional_degraded")
-                )
+                reason, readiness = _unavailable_worker_attempt(policy.effective_required)
+                code = self._lifecycle_code(reason)
                 self._status = self._attempt_status(code=code, readiness=readiness)
                 await domain.settle_readiness(
                     required=policy.effective_required, ready=False, code=code
@@ -895,14 +1003,8 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
     async def _settle_closed_decision(self, *, code: str) -> _StatusT:
         policy = cast(ProductWorkerActivationPolicyV1, self._policy)
         native_profile = cast(ProductWorkerNativeProfilePort, self._native_profile)
-        readiness: _WorkerReadiness = (
-            "unavailable" if policy.effective_required else "degraded"
-        )
-        stable_code = (
-            self._lifecycle_code("worker_required_unavailable")
-            if policy.effective_required
-            else self._lifecycle_code("worker_optional_degraded")
-        )
+        reason, readiness = _unavailable_worker_attempt(policy.effective_required)
+        stable_code = self._lifecycle_code(reason)
         domain = cast(_WorkerDomainPort, self._domain)
         await native_profile.close()
         await domain.settle_readiness(
@@ -955,4 +1057,14 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
         readiness: _WorkerReadiness,
         effective_owner: Literal["current", "hosting"] = "hosting",
     ) -> _StatusT:
-        raise NotImplementedError
+        policy = cast(ProductWorkerActivationPolicyV1, self._policy)
+        return _project_worker_attempt_status(
+            self._status_type,
+            code=code,
+            readiness=readiness,
+            policy=policy,
+            receipt=cast(ProductWorkerActivationReceiptV1, self._receipt),
+            request=cast(ManagedWorkerLaunchRequestV1, self._request),
+            requested_owner=policy.requested_owner,
+            effective_owner=effective_owner,
+        )

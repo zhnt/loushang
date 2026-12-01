@@ -180,6 +180,12 @@ class AgentSessionAdapterMixin(SessionFacade[Any, Any, Any, Any, Any, Any, Any])
     ) -> tuple[ToolDefinition, ...]:
         """Register live-bound tools without exposing composition internals."""
 
+        admit = self._peer_runtime_tool_admission()
+        if admit is not None:
+            # Products with an admission rule preflight the entire batch before mutation.
+            tools = tuple(tools)
+            for tool in tools:
+                admit(tool)
         definitions = tuple(
             self._composition.tool_controller.register_runtime_tool(
                 tool,
@@ -483,9 +489,18 @@ class AgentSessionAdapterMixin(SessionFacade[Any, Any, Any, Any, Any, Any, Any])
     def _default_active_tool_names(self) -> list[str]:
         return self._composition.tool_controller.default_active_tool_names()
 
+    def _peer_runtime_tool_admission(self) -> Callable[[object], None] | None:
+        return None
+
+    def _require_peer_runtime_tool(self, tool: object) -> None:
+        admit = self._peer_runtime_tool_admission()
+        if admit is not None:
+            admit(tool)
+
     def _register_extension_runtime_tool(
         self, tool: object, source_info: object | None = None
     ) -> None:
+        self._require_peer_runtime_tool(tool)
         definition = self._composition.tool_controller.register_runtime_tool(
             tool, source_info=source_info
         )
@@ -500,6 +515,7 @@ class AgentSessionAdapterMixin(SessionFacade[Any, Any, Any, Any, Any, Any, Any])
         owner: RegistrationOwner | str,
         source_info: object | None = None,
     ) -> RegistrationLease:
+        self._require_peer_runtime_tool(tool)
         session_id = str(self.session_manager.get_session_record().session_id)
         resolved_owner = (
             owner
@@ -530,6 +546,7 @@ class AgentSessionAdapterMixin(SessionFacade[Any, Any, Any, Any, Any, Any, Any])
         owner: RegistrationOwner,
         source_info: object | None = None,
     ) -> RegistrationLease | None:
+        self._require_peer_runtime_tool(tool)
         return self._composition.tool_controller.adopt_runtime_tool(
             tool,
             owner=owner,
@@ -542,6 +559,7 @@ class AgentSessionAdapterMixin(SessionFacade[Any, Any, Any, Any, Any, Any, Any])
         owner: RegistrationOwner,
         source_info: object | None = None,
     ) -> RegistrationLease:
+        self._require_peer_runtime_tool(tool)
         return self._composition.tool_controller.stage_runtime_tool(
             tool,
             owner=owner,

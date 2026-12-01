@@ -19,6 +19,7 @@ from typing import (
 
 from .contracts import (
     AppHostSessionLeaseV1,
+    ProductProfileBindingV1,
     SessionBindingKeyV1,
     SessionCandidateRefV1,
     SessionCreateRequestV1,
@@ -39,7 +40,7 @@ AsyncCall = Callable[..., Awaitable[Any]]
 PayloadT = TypeVar("PayloadT")
 
 
-class _CandidatePayloadView(Generic[PayloadT]):
+class _OpaqueBindingView(Generic[PayloadT]):
     __slots__ = ("_binding",)
 
     _binding: PayloadT
@@ -49,7 +50,7 @@ class _CandidatePayloadView(Generic[PayloadT]):
         return self._binding
 
 
-class _ClaimedCandidateView(_CandidatePayloadView[PayloadT]):
+class _ClaimedCandidateView(_OpaqueBindingView[PayloadT]):
     __slots__ = ("_reference",)
 
     def __init__(self, reference: SessionCandidateRefV1, binding: PayloadT) -> None:
@@ -61,7 +62,9 @@ class _ClaimedCandidateView(_CandidatePayloadView[PayloadT]):
         return self._reference
 
 
-class _OpenedCandidateView(_CandidatePayloadView[PayloadT]):
+class _ProductBindingView(_OpaqueBindingView[PayloadT]):
+    """Expose Product payload facts without granting close authority."""
+
     __slots__ = ("_binding_key",)
 
     def __init__(self, binding_key: SessionBindingKeyV1, binding: PayloadT) -> None:
@@ -71,6 +74,24 @@ class _OpenedCandidateView(_CandidatePayloadView[PayloadT]):
     @property
     def binding_key(self) -> SessionBindingKeyV1:
         return self._binding_key
+
+
+class _OpenedCandidateView(_ProductBindingView[PayloadT]):
+    __slots__ = ()
+
+
+def _read_product_binding(
+    raw: ProductProfileBindingV1, *, invalid: Callable[[], RuntimeError],
+) -> tuple[SessionBindingKeyV1, object]:
+    """Read the binding in order and map an invalid Product edge to its caller's error."""
+    try:
+        key = raw.binding_key
+        opaque = raw.opaque_binding
+    except BaseException:
+        raise invalid() from None
+    if type(key) is not SessionBindingKeyV1:
+        raise invalid()
+    return key, opaque
 
 
 class RetryableCloser:
@@ -379,6 +400,13 @@ def _observe_background_result(task: asyncio.Task[Any]) -> None:
         task.exception()
 
 
+def _settlement_completed(
+    child: _CompletionReport | None, *, ready: bool, blocked: bool,
+) -> bool:
+    """A phase completes only after its child and all prerequisites settle."""
+    return ready and not blocked and child is not None and child.completed
+
+
 def _report_task_needs_retry(task: asyncio.Task[_ReportT]) -> bool:
     return task.done() and (
         task.cancelled() or task.exception() is not None or not task.result().completed
@@ -531,16 +559,12 @@ class _ExplicitProductAppHostLifecycle(Generic[_LatchT, _ReportT]):
                 failed.append("product_cleanup")
 
         failed_phases = tuple(dict.fromkeys(failed))
-        completed = (
-            (mode == "close" or self._rollback_latch is not None)
-            and shutdown is not None
-            and shutdown.completed
-            and product_cleanup_complete
-            and not failed_phases
-        )
+        rollback_settled = mode == "close" or self._rollback_latch is not None
         return self._settlement_report_type(
             mode=mode,
-            completed=completed,
+            completed=_settlement_completed(
+                shutdown, blocked=bool(failed_phases), ready=product_cleanup_complete and rollback_settled,
+            ),
             admission_fenced=True,
             rollback_latch=(self._rollback_latch if mode == "rollback" else None),
             apphost_shutdown=shutdown,
@@ -588,6 +612,14 @@ def _method_descriptor(value: object, name: str) -> object:
 def _require_async_method(value: object, name: str, *, label: str) -> None:
     if not inspect.iscoroutinefunction(_method_descriptor(value, name)):
         raise TypeError(f"{label} {name} port is invalid")
+
+
+def _require_product_admission_ports(
+    admission_sources: tuple[object, ...], candidate_validator: object, *, label: str,
+) -> None:
+    for source in admission_sources:
+        _require_async_method(source, "acquire_pin", label=label)
+    _require_async_method(candidate_validator, "open_product_candidate", label=label)
 
 
 def _require_session_catalog_methods(value: object, *, label: str) -> None:

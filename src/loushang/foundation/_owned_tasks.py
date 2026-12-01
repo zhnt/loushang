@@ -73,6 +73,20 @@ async def _join_preserving_cancellation(task: asyncio.Task[T]) -> T:
     return result
 
 
+async def _join_for_execution_settlement(task: asyncio.Task[object]) -> bool:
+    """Settle the wait for retained business work, leaving physical cleanup to the owner."""
+    try:
+        await asyncio.shield(task)
+    except asyncio.CancelledError:
+        if not task.done():
+            raise
+        return True
+    except Exception:
+        # A business failure does not settle or invalidate cleanup.
+        pass
+    return False
+
+
 def _task_failed_or_cancelled(task: asyncio.Task[T]) -> bool:
     return task.done() and (task.cancelled() or task.exception() is not None)
 

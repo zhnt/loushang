@@ -5,17 +5,16 @@ from dataclasses import replace
 from secrets import token_hex
 
 from loushang.appserver.goal import (
-    GoalBatchObservationV1,
     GoalCapabilityV1,
     GoalObservationV1,
 )
+from loushang.appserver.method_work import MethodWorkObservationV1
 from loushang.appserver.protocol import AppErrorCodeV1, AppServiceError
 from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
 from loushang.coding.adapters.goal import CodingGoal
 from loushang.coding.hosted._goal_config import HostedGoalSetup
 from loushang.coding.hosted._goal_work import GoalInvocation
-from loushang.coding.hosted._work_observation import observe_work_run
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
 
@@ -68,65 +67,17 @@ class CodingHostedGoalSessionV1(CodingHostedExecutionSessionV1):
             return GoalObservationV1("not_started", "not_started")
         if invocation.execution_id != execution_id:
             raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
-        usage = dict(advances=invocation.advances, model_calls=self._setup.allowance.total_calls)
+        advances, model_calls = invocation.advances, self._setup.allowance.total_calls
         if not invocation.initialized:
             return GoalObservationV1("initializing" if invocation.initializing else
                                      "unavailable" if invocation.initialization_failed else "not_started",
-                                     invocation.reason, **usage)
-        if not progress:
-            assert owner is not None
-        try:
-            assert owner is not None
-            view = None if progress else await owner.query(self._setup.goal_id)
-            core = owner.controller
-            if progress:
-                state = core.query(self._setup.goal_id)
-                if len(core.history.batches) > self._setup.config.max_advances:
-                    raise ValueError("unexpected Goal batch count")
-            batches, unresolved = [], core.fenced if progress else False
-            for batch in core.history.batches:
-                run = None
-                if not progress:
-                    run = owner._work.get_run_for_operation(batch.operation_id)
-                elif batch.run_receipt is not None and not batch.not_submitted:
-                    run = owner._work.get_run(batch.run_receipt)
-                    if run.operation_id != batch.operation_id or run.session_id != core.header.session_id:
-                        raise ValueError("Goal/Work identity mismatch")
-                observed = observe_work_run(owner._work, run, progress=progress) if run is not None else None
-                if observed is not None and self._setup.repository is not None:
-                    observed = _repository_observation(observed)
-                if progress and not batch.not_submitted:
-                    assert run is None or observed is not None
-                    cancellation = observed.cancellation if observed is not None else None
-                    unresolved |= (
-                        run is None or run.status == "orphaned" or cancellation is None
-                        or cancellation.status not in {"not_requested", "settled"}
-                    )
-                batches.append(GoalBatchObservationV1(
-                    batch.id, batch.operation_id, observed.work if observed else None,
-                    observed.recording if observed else None, observed.cancellation if observed else None,
-                    observed.errors if observed else
-                    (() if progress and batch.not_submitted else ("work_observation_unavailable",)),
-                ))
-            reason = invocation.reason
-            if progress:
-                validity = "unknown" if core.fenced or any(batch.errors for batch in batches) else "not_checked"
-                if reason in {"planning", "advancing"}:
-                    reason = "advancing"
-            else:
-                assert view is not None
-                state = view.goal
-                validity = (
-                    "unknown" if core.fenced or any(batch.recording is None for batch in batches)
-                    else view.validity
-                )
-                unresolved = view.execution_unresolved or core.fenced
-            result = GoalObservationV1(
-                "present", reason, state.id, state.status, state.revision, state.epoch,
-                core.history.sequence, validity, unresolved, batches=tuple(batches), **usage,
-            )
-        except Exception:
-            result = GoalObservationV1("unavailable", "goal_observation_unavailable", **usage)
+                                     invocation.reason, advances=advances, model_calls=model_calls)
+        result = await self._observe_goal_details(
+            owner, invocation, self._setup.goal_id,
+            progress=progress, max_batches=self._setup.config.max_advances,
+            project_work=_repository_observation if self._setup.repository is not None else None,
+            advances=advances, model_calls=model_calls,
+        )
         if not progress:
             self._require_open()
         return result
@@ -157,8 +108,7 @@ class CodingHostedGoalSessionV1(CodingHostedExecutionSessionV1):
 
     def _release_execution_resources(self) -> None:
         if self._invocation is not None:
-            self._invocation.task = None
-            self._invocation.owner = None
+            self._invocation.release_work()
         self._goal = None
 
 
@@ -172,7 +122,7 @@ def create_coding_goal_service_binding(application_id, *, service_instance_id=No
     )
 
 
-def _repository_observation(observed):
+def _repository_observation(observed: MethodWorkObservationV1) -> MethodWorkObservationV1:
     work = observed.work
     if work is None:
         return observed

@@ -8,21 +8,23 @@ joined by a separate recovery owner before retirement is possible.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 
 from loushang.harness.package_product._worker_windows_attempt import (
     WindowsProductWorkerPayload,
 )
+from loushang.harness.worker._windows_provisioning_journal import (
+    WindowsWorkerProvisioningStateJournalError,
+)
 from loushang.harness.worker.contracts import (
     WorkerBindingError,
-    WorkerLaunchIdentityV1,
+    WorkerOperationError,
     WorkerRuntimeBindingV1,
+)
+from loushang.harness.worker.contracts import (
+    WorkerLaunchIdentityV1 as WorkerLaunchIdentityV1,
 )
 from loushang.harness.worker.journal import WorkerSupervisorJournalError
 from loushang.harness.worker.payload._selected_payload import PendingPayloadMethods
-from loushang.harness.worker.payload._windows_stage_io import (
-    require_payload_root,
-)
 
 from .product_worker_receipt import CodingWorkerReceiptError
 from .product_worker_windows_installed_backend import (
@@ -30,31 +32,19 @@ from .product_worker_windows_installed_backend import (
 )
 from .product_worker_windows_payload_inventory import (
     CodingWindowsWorkerPayloadInventoryError,
-    inspect_windows_worker_payload_stages,
-)
-from .product_worker_windows_provisioning_journal import (
-    WindowsWorkerProvisioningStateJournalError,
 )
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 from .product_worker_windows_recovery_inventory import (
-    _RECOVERY_ADMISSION,
+    _HISTORY_INVENTORY,
     CodingWindowsWorkerRecoveryAttemptV1,
-    _current_after_verified_retirements_under_gc_guard,
-    _inspect_windows_worker_recovery_inventory_under_gc_guard,
-)
-from .product_worker_windows_supervisor_journal import (
-    open_coding_windows_product_worker_supervisor_journal,
 )
 
 _MAX_PAYLOAD_BYTES = 16 * 1024 * 1024
 _MAX_RETAINED_ATTEMPTS = 1024
-_MARKER = "worker-payload.json"
 
 
-class CodingWindowsWorkerPayloadMaterializationError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWindowsWorkerPayloadMaterializationError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,17 +63,8 @@ class CodingWindowsWorkerPayloadLeaseV1:
 class CodingWindowsProductWorkerPendingLaunchV1(PendingPayloadMethods):
     """Product-checked identity held before Windows payload materialization."""
 
-    receipt_fingerprint: str
-    identity: WorkerLaunchIdentityV1
     _pending_exact_identity = True
     _pending_invalid_message = "Windows Worker pending launch identity is invalid"
-
-
-_require_root = partial(
-    require_payload_root,
-    error_type=CodingWindowsWorkerPayloadMaterializationError,
-    error_prefix="coding_worker_payload",
-)
 
 
 __all__ = [
@@ -108,13 +89,8 @@ _PAYLOAD_PROGRAM: WindowsProductWorkerPayload[
     receipt_owner_type=CodingWindowsWorkerProductReceiptOwner,
     lease_type=CodingWindowsWorkerPayloadLeaseV1,
     pending_type=CodingWindowsProductWorkerPendingLaunchV1,
-    inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
-    current_attempts=_current_after_verified_retirements_under_gc_guard,
-    inspect_payload=inspect_windows_worker_payload_stages,
-    supervisor_journal=open_coding_windows_product_worker_supervisor_journal,
-    admission=_RECOVERY_ADMISSION,
+    histories=_HISTORY_INVENTORY,
     limits=_payload_limits,
-    marker_name=_MARKER,
     error_type=CodingWindowsWorkerPayloadMaterializationError,
     error_prefix="coding_worker_payload",
     stale_errors=(

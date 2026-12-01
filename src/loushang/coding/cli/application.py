@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import platform
 import sys
@@ -10,12 +9,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal, TextIO, cast
+from typing import Any, TextIO, cast
 
-from loushang.ai.model import (
-    model_selection_ref,
-    parse_model_selection_reference,
-)
 from loushang.ai.model.registry import get_default_model_registry
 from loushang.coding.adapters.harnesswork import (
     create_coding_work_runtime,
@@ -38,7 +33,10 @@ from loushang.coding.cli.composition_choice import resolve_cli_composition_choic
 from loushang.coding.cli.lsp import extract_lsp_argv, run_coding_lsp_command
 from loushang.coding.cli.multiagent import run_coding_multiagent_command
 from loushang.coding.cli.prompt import run_prompt_command, run_prompt_plan_command
-from loushang.coding.cli.startup_route import _cli_launch_plan
+from loushang.coding.cli.startup_route import (
+    _cli_launch_plan,
+    early_screen_project_root,
+)
 from loushang.coding.cli.workspace import (
     extract_workspace_argv,
     run_coding_workspace_command,
@@ -74,10 +72,6 @@ from loushang.coding.domain import (
     CodingDomainPreparedTurn,
     CodingDomainRequest,
 )
-from loushang.coding.interaction.model_selection import (
-    apply_model_selection,
-    persistence_warning_message,
-)
 from loushang.coding.package.epoch_layout import coding_fenced_product_exists
 from loushang.coding.package.management_binding import (
     repair_coding_fenced_cli_desired_operation,
@@ -100,24 +94,21 @@ from loushang.coding.plugin_manager.explanation import (
     CodingPluginOperationExplanationError,
 )
 from loushang.coding.plugin_manager.lifecycle import (
+    CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.plugin_manager.local_discovery import (
-    blocked_coding_local_discovery,
-    discover_coding_local_plugins,
-    format_coding_local_discovery,
-)
+from loushang.coding.plugin_manager.local_discovery import discover_coding_local_plugins
 from loushang.coding.plugin_manager.preview import (
     CodingCurrentPreviewError,
+    CodingCurrentPreviewQuery,
     bind_coding_current_preview_query,
 )
 from loushang.coding.plugin_manager.read_sdk import (
-    CodingPluginManagementReadClientV1,
     CodingPluginManagementReadSdkError,
     open_coding_plugin_management_read_client,
 )
-from loushang.coding.resources.runtime import collect_coding_package_entries
 from loushang.coding.session.continuity import (
+    CodingContinuityRuntimePort,
     shutdown_coding_continuity,
 )
 from loushang.coding.ui.mode import run_coding_tui
@@ -141,15 +132,12 @@ from loushang.harness.cli import (
     CliParseResult,
     CliPhaseResult,
     CliSessionContext,
-    MethodListingError,
-    MethodListingRequest,
     PreparedAgentCliHostInput,
     agent_cli_output_mode,
     agent_image_auto_resize,
     agent_standard_cli_operation_request,
     agent_tool_selection,
     capture_cli_parse,
-    configure_agent_cli_session,
     distribution_version,
     extract_machine_resource_argv,
     extract_multiagent_argv,
@@ -157,33 +145,31 @@ from loushang.harness.cli import (
     prepare_agent_cli_host_input,
     project_domain_turns_to_cli,
     resolve_agent_prompt_input,
-    resolve_effective_tui,
     run_agent_cli_application,
-    run_diagnostics_export_operation,
     run_machine_resource_command,
-    run_method_listing,
-    run_package_listing_operation,
     run_resource_toggle_operation,
     run_standard_cli_operations,
 )
 from loushang.harness.cli import (
     format_cli_error as _format_cli_error,
 )
-from loushang.harness.cli.agent_args import prepare_agent_cli_runtime_options
+from loushang.harness.cli.agent_args import (
+    prepare_agent_cli_runtime_options,
+)
 from loushang.harness.cli.application import (
     cli_options_match_defaults,
-    run_guarded_cli_operation,
+    configure_bound_agent_cli_session,
+    run_agent_cli_continuity_bootstrap,
+    run_plugin_current_preview,
+    run_standalone_plugin_management,
 )
-from loushang.harness.cli.plugin_explanation import (
-    format_plugin_operation_explanation,
-)
-from loushang.harness.cli.plugin_listing import (
-    format_plugin_records,
-    list_plugin_records,
-)
+from loushang.harness.cli.host_operations import run_agent_cli_pre_runtime_operations
+from loushang.harness.cli.method_listing import run_method_listing_operation
+from loushang.harness.cli.package_lifecycle import preflight_product_package_wheels
+from loushang.harness.cli.package_listing import run_session_package_listing_operation
+from loushang.harness.cli.parser import dispatch_root_command
 from loushang.harness.cli.session_resolution import (
     configure_agent_cli_session_discovery,
-    resolve_agent_cli_continuity_session,
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.diagnostics.observability_runtime import (
@@ -196,12 +182,7 @@ from loushang.harness.host.product_host import (
     stream_is_tty,
 )
 from loushang.harness.host.rpc import run_rpc_host
-from loushang.harness.plugin_management.current_preview import (
-    PluginCurrentPreviewRequestV1,
-    project_plugin_current_preview,
-)
 from loushang.harness.plugin_management.desired_command import (
-    PluginDesiredCommandRepairError,
     PluginDesiredRepairResultV1,
 )
 from loushang.harness.policy_engine import PolicyEngine
@@ -210,14 +191,12 @@ from loushang.harness.resources.packages import (
 )
 from loushang.harness.resources.packages.security import PackageSecurityPolicy
 from loushang.harness.resources.plugins import is_remote_plugin_source
-from loushang.harness.scenario import run_fake_workflow_cli
 from loushang.harness.tools import AGENT_DELEGATE_TOOL_NAME
 from loushang.harness.tools.workspace import (
     WorkspaceToolRuntimeSettings,
     workspace_tool_runtime_settings,
 )
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
-from loushang.harness.workspace.paths import capture_workspace_directory_identity
 from loushang.harnesstui.continuity import run_continuity_picker
 from loushang.harnesstui.conversation.agent_binding import (
     run_agent_mode,
@@ -361,13 +340,6 @@ def default_runtime_builder(
         approval_resolver=approval_resolver,
         tool_policy_evaluator=tool_policy_evaluator,
     )
-    selection = parse_model_selection_reference(
-        getattr(args, "model", None),
-        provider=getattr(args, "provider", None),
-        registry=services.model_registry.ai_registry,
-    )
-    if selection is not None:
-        runtime_options["model"] = selection
     runtime_options["enable_multiagent"] = True
     runtime_factory = (
         _create_agent_invocation_session_runtime
@@ -468,35 +440,24 @@ async def run_cli(
         return 2
     if package_mutation_option_requested(raw_argv):
         candidate = _parse_application_args(raw_argv, resolved_stderr, None, True)
-        # Wheels use the fenced Product installer. Existing source-package
-        # commands keep their compatible owner in an unfenced workspace.
-        if candidate.args is not None and any(
-            Path(source).suffix == ".whl"
-            for source in (
-                *candidate.args.install_packages, *candidate.args.update_packages,
-            )
-        ):
-            try:
-                project_root = (
-                    Path(cwd or candidate.args.cwd or Path.cwd())
-                    .expanduser()
-                    .resolve(strict=True)
+
+        def require_wheel_workspace(workspace: Path) -> None:
+            layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
+            if not coding_fenced_product_exists(layout):
+                settings = getattr(services, "settings_manager", None)
+                require_fresh_coding_product_inputs_without_writes(
+                    layout, workspace=workspace,
+                    settings_manager=settings if isinstance(settings, SettingsManager) else None,
                 )
-                layout = resolve_coding_plugin_lifecycle_state_layout(project_root)
-                if not coding_fenced_product_exists(layout):
-                    supplied_settings = getattr(services, "settings_manager", None)
-                    require_fresh_coding_product_inputs_without_writes(
-                        layout,
-                        workspace=project_root,
-                        settings_manager=(
-                            supplied_settings
-                            if isinstance(supplied_settings, SettingsManager)
-                            else None
-                        ),
-                    )
-            except (OSError, RuntimeError, ValueError) as error:
-                resolved_stderr.write(f"Error: {error}\n")
-                return 1
+
+        refusal = preflight_product_package_wheels(
+            candidate.args,
+            cwd=cwd,
+            require_workspace=require_wheel_workspace,
+            stderr=resolved_stderr,
+        )
+        if refusal is not None:
+            return refusal
     if plugin_management_option_requested(raw_argv):
         parsed = _parse_application_args(raw_argv, resolved_stderr, None, False)
         if parsed.args is None:
@@ -505,114 +466,46 @@ async def run_cli(
         if args.help:
             (stdout or sys.stdout).write(help_text())
             return 0
-        try:
-            project_root = (
-                Path(cwd or args.cwd or Path.cwd()).expanduser().resolve(strict=True)
-            )
-            workspace_client = open_coding_plugin_management_read_client(
-                project_root,
-                expected_workspace_identity=capture_workspace_directory_identity(
-                    project_root, unavailable="Coding management workspace is unavailable"
-                ),
-            )
-        except (OSError, RuntimeError, ValueError) as error:
-            if isinstance(error, CodingPluginManagementReadSdkError):
-                code = error.code
-            elif args.discover_local_plugins:
-                code = "local_discovery_workspace_unavailable"
-            elif args.repair_plugin_desired_operation is not None:
-                code = "plugin_repair_workspace_unavailable"
-            elif args.explain_plugin_operation is not None:
-                code = "plugin_explanation_workspace_unavailable"
-            else:
-                code = "plugin_preview_workspace_unavailable"
-            if args.discover_local_plugins:
-                (stdout or sys.stdout).write(
-                    format_coding_local_discovery(
-                        blocked_coding_local_discovery(code),
-                        args.discover_local_plugins_format,
-                    )
-                )
-            else:
-                resolved_stderr.write(f"Error: {code}\n")
-            return 1
-        if args.repair_plugin_desired_operation is not None:
-            return _run_coding_plugin_desired_repair_cli(
-                args,
-                project_root=project_root,
-                workspace_guard=workspace_client.assert_workspace_current,
-                stdout=stdout or sys.stdout,
-                stderr=resolved_stderr,
-            )
-        if args.discover_local_plugins:
-            return _run_coding_local_discovery_cli(
-                args,
-                client=workspace_client,
-                stdout=stdout or sys.stdout,
-                stderr=resolved_stderr,
-            )
-        if args.explain_plugin_operation is not None:
-            return _run_coding_plugin_operation_explanation_cli(
-                args,
-                client=workspace_client,
-                stdout=stdout or sys.stdout,
-                stderr=resolved_stderr,
-            )
-        return _run_coding_current_preview_cli(
+        return run_standalone_plugin_management(
             args,
-            project_root=project_root,
-            workspace_guard=workspace_client.assert_workspace_current,
-            stdout=stdout or sys.stdout,
-            stderr=resolved_stderr,
-        )
-    apphost_argv = extract_apphost_argv(raw_argv)
-    if apphost_argv is not None:
-        return await apphost_runner(
-            apphost_argv,
-            stdout=stdout or sys.stdout,
-            stderr=resolved_stderr,
             cwd=cwd,
-        )
-    machine_resource_argv = extract_machine_resource_argv(raw_argv)
-    if machine_resource_argv is not None:
-        return await machine_resource_runner(
-            machine_resource_argv,
-            stdout=stdout or sys.stdout,
+            stdout=stdout,
             stderr=resolved_stderr,
-            cwd=cwd,
+            open_client=open_coding_plugin_management_read_client,
+            workspace_unavailable="Coding management workspace is unavailable",
+            client_error=CodingPluginManagementReadSdkError,
+            product_id=CODING_PRODUCT_ID,
+            discover=discover_coding_local_plugins,
+            options_match=lambda parsed, fields: cli_options_match_defaults(
+                parsed, parse_args([]), "cwd", *fields
+            ),
+            explanation_error=CodingPluginOperationExplanationError,
+            repair=_repair_coding_plugin_desired_cli,
+            repair_value_error_codes=(
+                "coding_product_not_fenced", "coding_management_workspace_changed",
+            ),
+            preview=_run_coding_current_preview_cli,
         )
-    workspace_argv = extract_workspace_argv(raw_argv)
-    if workspace_argv is not None:
-        return await workspace_runner(
-            workspace_argv,
-            stdin=stdin or sys.stdin,
-            stdout=stdout or sys.stdout,
-            stderr=resolved_stderr,
-            cwd=cwd,
-        )
-    lsp_argv = extract_lsp_argv(raw_argv)
-    if lsp_argv is not None:
-        return await lsp_runner(
-            lsp_argv,
-            stdin=stdin or sys.stdin,
-            stdout=stdout or sys.stdout,
-            stderr=resolved_stderr,
-            cwd=cwd,
-            services=services,
-            build_services=build_default_services,
-        )
-    multiagent_argv = extract_multiagent_argv(raw_argv)
-    if multiagent_argv is not None:
-        return await multiagent_runner(
-            multiagent_argv,
-            stdin=stdin or sys.stdin,
-            stdout=stdout or sys.stdout,
-            stderr=resolved_stderr,
-            cwd=cwd,
-            services=services,
-            build_services=build_default_services,
-            build_tool_registry=build_builtin_tool_registry,
-        )
+    command_options: dict[str, object] = {"cwd": cwd}
+    service_options = {**command_options, "services": services, "build_services": build_default_services}
+    command_status = await dispatch_root_command(
+        raw_argv,
+        (
+            (extract_apphost_argv, apphost_runner, False, command_options),
+            (extract_machine_resource_argv, machine_resource_runner, False, command_options),
+            (extract_workspace_argv, workspace_runner, True, command_options),
+            (extract_lsp_argv, lsp_runner, True, service_options),
+            (
+                extract_multiagent_argv, multiagent_runner, True,
+                {**service_options, "build_tool_registry": build_builtin_tool_registry},
+            ),
+        ),
+        stdin=stdin,
+        stdout=stdout or sys.stdout,
+        stderr=resolved_stderr,
+    )
+    if command_status is not None:
+        return command_status
     host_lifecycle = ProductHostLifecycle.resolve(
         stdin=stdin,
         stdout=stdout,
@@ -684,7 +577,7 @@ async def run_cli(
             cwd=context.project_root,
             source_resolver=coding_diagnostic_source,
         ),
-        configure_session=_configure_coding_cli_session,
+        configure_session=configure_bound_agent_cli_session,
         session_operations=_run_coding_cli_operations,
         run_host=host_binding.bind(host_runners),
         host_lifecycle=host_lifecycle,
@@ -692,39 +585,37 @@ async def run_cli(
             dispose_runtime_or_session, runtime_method="dispose_session_runtime"
         ),
         services=services,
-        session_resolution_error=_coding_session_resolution_error,
-        pre_session_bootstrap=lambda context: _run_coding_pre_session_bootstrap(
-            context,
-            continuity_runner=continuity_runner,
+        pre_session_bootstrap=partial(
+            run_agent_cli_continuity_bootstrap,
+            open_composition=lambda context: bind_coding_configured_continuity(
+                cast(CodingContinuityRuntimePort, context.runtime),
+                settings_manager=context.state.settings_manager,
+                session_dir=context.state.session_dir,
+                cwd=context.bootstrap.project_root,
+                all_sessions=context.state.args.all_sessions,
+                diagnostics_service=getattr(context.state.services, "diagnostics_service", None),
+            ),
+            shutdown_continuity=shutdown_coding_continuity,
+            run_picker=continuity_runner,
+            cleanup_label="Coding Continuity bootstrap cleanup",
         ),
     )
     if _prepared_screen_runner is not None:
         return await _prepared_screen_runner(binding, host_binding, host_runners)
-    if (
-        tui_runner is run_coding_tui
-        and stream_is_tty(host_lifecycle.streams.stdin)
-        and stream_is_tty(host_lifecycle.streams.stdout)
-    ):
-        from io import StringIO
-
-        from loushang.coding.cli.screen_startup import (
-            run_screen_first_cli,
-            screen_startup_eligible,
+    if tui_runner is run_coding_tui:
+        screen_project_root = early_screen_project_root(
+            raw_argv, stdin=host_lifecycle.streams.stdin,
+            stdout=host_lifecycle.streams.stdout, cwd=cwd,
         )
+        if screen_project_root is not None:
+            from loushang.coding.cli.screen_startup import run_screen_first_cli
 
-        candidate = _parse_application_args(raw_argv, StringIO(), None, True)
-        if candidate.args is not None and screen_startup_eligible(
-            candidate.args,
-            _cli_launch_plan(candidate.args),
-            stdin=host_lifecycle.streams.stdin,
-            stdout=host_lifecycle.streams.stdout,
-        ):
             return await run_screen_first_cli(
                 raw_argv,
                 binding=binding,
                 host_binding=host_binding,
                 host_runners=host_runners,
-                project_root=Path(cwd or candidate.args.cwd or Path.cwd()).resolve(),
+                project_root=screen_project_root,
                 cwd=cwd,
             )
     return await run_agent_cli_application(
@@ -732,59 +623,6 @@ async def run_cli(
         binding=binding,
         cwd=cwd,
     )
-
-
-def _coding_session_resolution_error(context) -> str | None:
-    args = context.state.args
-    if args.resume is True and not resolve_effective_tui(
-        context.bootstrap.launch_plan,
-        stdin_is_tty=stream_is_tty(context.bootstrap.stdin),
-        stdout_is_tty=stream_is_tty(context.bootstrap.stdout),
-    ):
-        return (
-            "--resume without a session reference requires an interactive TUI; "
-            "use --continue for the latest session or --resume <session>"
-        )
-    return None
-
-
-async def _run_coding_pre_session_bootstrap(
-    context,
-    *,
-    continuity_runner,
-) -> CliPhaseResult[object] | None:
-    args = context.state.args
-    if args.resume is not True:
-        return None
-    message = _coding_session_resolution_error(context)
-    if message is not None:
-        raise RuntimeError(message)
-
-    settings_manager = context.state.settings_manager
-    session = await resolve_agent_cli_continuity_session(
-        context.runtime,
-        open_composition=lambda: bind_coding_configured_continuity(
-            context.runtime,
-            settings_manager=settings_manager,
-            session_dir=context.state.session_dir,
-            cwd=context.bootstrap.project_root,
-            all_sessions=args.all_sessions,
-            diagnostics_service=getattr(
-                context.state.services,
-                "diagnostics_service",
-                None,
-            ),
-        ),
-        shutdown_continuity=shutdown_coding_continuity,
-        run_picker=continuity_runner,
-        stdin=context.bootstrap.stdin,
-        stdout=context.bootstrap.stdout,
-        settings_manager=settings_manager,
-        cleanup_label="Coding Continuity bootstrap cleanup",
-    )
-    if session is None:
-        return CliPhaseResult.exit(0)
-    return CliPhaseResult.continue_with(session)
 
 
 def _parse_application_args(
@@ -828,13 +666,7 @@ def _coding_state_preparation_ports(
 ) -> AgentCliStatePreparationPorts[CliArgs]:
     return AgentCliStatePreparationPorts(
         build_services=build_default_services,
-        product_catalog_operation=lambda args: any(
-            (
-                args.list_methods,
-                args.show_method is not None,
-                args.show_method_plan is not None,
-            )
-        ),
+        product_catalog_operation=lambda args: args.method_listing.requested,
         pre_runtime_operation=lambda context: _run_coding_pre_runtime_operation(
             context,
             workflow_runner=workflow_runner,
@@ -866,56 +698,9 @@ def _coding_state_preparation_ports(
         build_plugin_management_read=build_coding_plugin_management_cli_read_binding,
         evaluate_plugin_source=_package_source_policy_reason,
         is_remote_plugin_source=is_remote_plugin_source,
-        on_policy_denied=lambda services, package_source, reason: (
-            record_package_source_policy_denial(
-                getattr(services, "diagnostics_service", None),
-                package_source=package_source,
-                reason=reason,
-            )
-        ),
+        on_policy_denied=_record_package_source_denial,
         format_error=_format_cli_error,
     )
-
-
-def _run_coding_local_discovery_cli(
-    args: CliArgs,
-    *,
-    client: CodingPluginManagementReadClientV1,
-    stdout: TextIO,
-    stderr: TextIO,
-) -> int:
-    if not cli_options_match_defaults(
-        args, parse_args([]), "cwd", "discover_local_plugins",
-        "discover_local_plugins_format", "discover_local_query",
-        "discover_local_kind", "discover_local_source", "discover_local_limit",
-    ):
-        stderr.write("Error: local_discovery_operation_conflict\n")
-        return 2
-    try:
-        document = discover_coding_local_plugins(
-            client,
-            query=args.discover_local_query,
-            kind=args.discover_local_kind,
-            source=args.discover_local_source,
-            limit=args.discover_local_limit,
-        )
-        stdout.write(
-            format_coding_local_discovery(document, args.discover_local_plugins_format)
-        )
-        return 1 if document["disposition"] == "blocked" else 0
-    except (OSError, RuntimeError, ValueError) as error:
-        code = (
-            error.code
-            if isinstance(error, CodingPluginManagementReadSdkError)
-            else "local_discovery_unavailable"
-        )
-        stdout.write(
-            format_coding_local_discovery(
-                blocked_coding_local_discovery(code),
-                args.discover_local_plugins_format,
-            )
-        )
-        return 1
 
 
 def _run_coding_current_preview_cli(
@@ -933,135 +718,44 @@ def _run_coding_current_preview_cli(
         stderr.write("Error: plugin_preview_operation_conflict\n")
         return 2
 
-    def project() -> CliPhaseResult[str]:
-        layout = resolve_coding_plugin_lifecycle_state_layout(project_root)
-        query = bind_coding_current_preview_query(
-            project_root, workspace_guard=workspace_guard
-        )
-        configured_capabilities = query.configured_capabilities()
-        if (
-            args.preview_composition_set is not None
-            and args.composition_set is not None
-            and args.preview_composition_set != args.composition_set
-        ):
-            stderr.write("Error: plugin_preview_composition_conflict\n")
-            return CliPhaseResult.exit(2)
-        selected_set = resolve_cli_composition_choice(
-            args.preview_composition_set or args.composition_set,
-            configured_capabilities,
-        )
-        projected = project_plugin_current_preview(
-            query,
-            PluginCurrentPreviewRequestV1(
-                correlation_id="cli:preview-current-plugins",
-                product_id=CODING_PRODUCT_ID,
-                scope_id=layout.scope_id,
-                composition_set_id=selected_set,
-            ),
-        )
+    def bind_query() -> tuple[CodingPluginLifecycleStateLayout, CodingCurrentPreviewQuery]:
+        query = bind_coding_current_preview_query(project_root, workspace_guard=workspace_guard)
+        return query.layout, query
+
+    def describe_composition(selected_set: str) -> dict[str, object]:
         plan = resolve_coding_composition_set(selected_set)
-        projected["requestedComposition"] = {
+        return {
             "setId": plan.set_id,
             "planFingerprint": plan.fingerprint,
             "pluginRequests": [item.to_dict() for item in plan.plugin_requests],
         }
-        document = json.dumps(projected, ensure_ascii=False, sort_keys=True) + "\n"
-        if query.configured_capabilities() != configured_capabilities:
-            raise CodingCurrentPreviewError(code="plugin_preview_settings_stale")
-        return CliPhaseResult.continue_with(document)
 
-    result = run_guarded_cli_operation(
-        project,
+    return run_plugin_current_preview(
+        bind_query=bind_query,
+        product_id=CODING_PRODUCT_ID,
+        composition_set=args.composition_set,
+        preview_composition_set=args.preview_composition_set,
+        choose_composition=resolve_cli_composition_choice,
+        describe_composition=describe_composition,
         workspace_guard=workspace_guard,
-        stderr=stderr,
         coded_errors=(CodingPluginManagementReadSdkError, CodingCurrentPreviewError),
-        unavailable_code="plugin_preview_unavailable",
-    )
-    if result.exit_code is not None:
-        return result.exit_code
-    assert result.value is not None
-    stdout.write(result.value)
-    return 0
-
-
-def _run_coding_plugin_operation_explanation_cli(
-    args: CliArgs,
-    *,
-    client: CodingPluginManagementReadClientV1,
-    stdout: TextIO,
-    stderr: TextIO,
-) -> int:
-    if not cli_options_match_defaults(args, parse_args([]), "cwd", "explain_plugin_operation"):
-        stderr.write("Error: plugin_explanation_operation_conflict\n")
-        return 2
-    operation_id = args.explain_plugin_operation
-    if operation_id is None or not operation_id or operation_id != operation_id.strip():
-        stderr.write("Error: plugin_explanation_invalid_operation\n")
-        return 2
-    try:
-        document = client.explain_operation(
-            operation_id, correlation_id="cli:explain-plugin-operation"
-        )
-    except (CodingPluginManagementReadSdkError, CodingPluginOperationExplanationError) as error:
-        stderr.write(f"Error: {error.code}\n")
-        return 1
-    except Exception:
-        stderr.write("Error: plugin_explanation_unavailable\n")
-        return 1
-    stdout.write(format_plugin_operation_explanation(document))
-    return 0
-
-
-def _run_coding_plugin_desired_repair_cli(
-    args: CliArgs,
-    *,
-    project_root: Path,
-    workspace_guard: Callable[[], None],
-    stdout: TextIO,
-    stderr: TextIO,
-) -> int:
-    if not cli_options_match_defaults(
-        args, parse_args([]), "cwd", "repair_plugin_desired_operation"
-    ):
-        stderr.write("Error: plugin_repair_operation_conflict\n")
-        return 2
-    operation_id = args.repair_plugin_desired_operation
-    if operation_id is None or not operation_id or operation_id != operation_id.strip():
-        stderr.write("Error: plugin_repair_invalid_operation\n")
-        return 2
-
-    def repair() -> CliPhaseResult[PluginDesiredRepairResultV1]:
-        layout = resolve_coding_plugin_lifecycle_state_layout(project_root)
-        return CliPhaseResult.continue_with(
-            repair_coding_fenced_cli_desired_operation(
-                layout,
-                operation_id,
-                workspace=project_root,
-                workspace_guard=workspace_guard,
-                correlation_id="cli:repair-plugin-desired-operation",
-            )
-        )
-
-    outcome = run_guarded_cli_operation(
-        repair,
-        workspace_guard=workspace_guard,
+        settings_stale=lambda: CodingCurrentPreviewError(code="plugin_preview_settings_stale"),
+        stdout=stdout,
         stderr=stderr,
-        coded_errors=(CodingPluginManagementReadSdkError, PluginDesiredCommandRepairError),
-        unavailable_code="plugin_repair_unavailable",
-        value_error_codes=("coding_product_not_fenced", "coding_management_workspace_changed"),
     )
-    if outcome.exit_code is not None:
-        return outcome.exit_code
-    result = outcome.value
-    assert result is not None
-    stdout.write(json.dumps(result.to_dict(), sort_keys=True) + "\n")
-    if result.result is None:
-        return 1
-    operation_result = result.result.operation.result
-    return (
-        0
-        if operation_result is not None and operation_result.disposition == "succeeded"
-        else 1
+
+
+def _repair_coding_plugin_desired_cli(
+    project_root: Path,
+    operation_id: str,
+    workspace_guard: Callable[[], None],
+) -> PluginDesiredRepairResultV1:
+    return repair_coding_fenced_cli_desired_operation(
+        resolve_coding_plugin_lifecycle_state_layout(project_root),
+        operation_id,
+        workspace=project_root,
+        workspace_guard=workspace_guard,
+        correlation_id="cli:repair-plugin-desired-operation",
     )
 
 
@@ -1070,114 +764,25 @@ async def _run_coding_pre_runtime_operation(
     *,
     workflow_runner: Any,
 ) -> int | None:
-    args = context.args
     layout = resolve_coding_plugin_lifecycle_state_layout(context.project_root)
-    if args.list_plugins and args.export is None:
-        try:
-            records = list_plugin_records(
-                build_coding_plugin_management_cli_read_binding(
-                    context.project_root,
-                    getattr(context.services, "settings_manager", None),
-                )
-            )
-            context.stdout.write(
-                format_plugin_records(records, args.list_plugins_format)
-            )
-            return 0
-        except (OSError, RuntimeError, ValueError) as error:
-            context.stderr.write(f"Error: {error}\n")
-            return 1
-    if coding_fenced_product_exists(layout):
-        changes: tuple[tuple[Literal["install", "update"], Sequence[str]], ...] = (
-            ("install", args.install_packages),
-            ("update", args.update_packages),
-        )
-        for action, sources in changes:
-            if sources:
-                return route_coding_fenced_data_wheels(
-                    layout,
-                    action=action,
-                    workspace=context.project_root,
-                    sources=sources,
-                    scope=args.package_scope,
-                    stdout=context.stdout,
-                    stderr=context.stderr,
-                )
-        if args.uninstall_packages:
-            return uninstall_coding_fenced_data_wheels(
-                layout,
-                workspace=context.project_root,
-                plugin_ids=args.uninstall_packages,
-                scope=args.package_scope,
-                stdout=context.stdout,
-                stderr=context.stderr,
-            )
-    if args.capability_modes:
-        settings_manager = getattr(context.services, "settings_manager", None)
-        apply_overrides = getattr(settings_manager, "apply_overrides", None)
-        if callable(apply_overrides):
-            apply_overrides({"capabilities": dict(args.capability_modes)})
-    diagnostics_result = run_diagnostics_export_operation(
-        requested=args.diag_export,
-        project_root=context.project_root,
-        session_dir=context.session_dir,
-        output=args.diag_output,
-        diagnostics_service=getattr(
-            context.services,
-            "diagnostics_service",
-            None,
+    return await run_agent_cli_pre_runtime_operations(
+        context,
+        open_plugin_management=lambda: build_coding_plugin_management_cli_read_binding(
+            context.project_root,
+            getattr(context.services, "settings_manager", None),
         ),
-        debug_latest_path=args.debug_file,
-        trace_latest_path=args.trace_file,
-        stdout=context.stdout,
-        stderr=context.stderr,
-        format_error=_format_cli_error,
-    )
-    if diagnostics_result is not None or args.prompt_steps is None:
-        return diagnostics_result
-    return await run_fake_workflow_cli(
-        args.prompt_steps,
-        project_root=context.project_root,
-        runner=workflow_runner,
-        stdout=context.stdout,
-        stderr=context.stderr,
-        verbose=args.verbose,
-        output_mode=agent_cli_output_mode(args),
-        format_error=_format_cli_error,
-    )
-
-
-async def _configure_coding_cli_session(
-    context: CliSessionContext[
-        CliArgs,
-        AgentCliApplicationState[CliArgs],
-        object,
-        object,
-    ],
-) -> int | None:
-    args = context.args
-    return await configure_agent_cli_session(
-        context.session,
-        session_name=args.session_name,
-        extension_flag_values=args.extension_flag_values,
-        model_selection=None,
-        resolve_model_selection=lambda: parse_model_selection_reference(
-            args.model,
-            provider=args.provider,
-            registry=getattr(
-                getattr(context.state.services, "model_registry", None),
-                "ai_registry",
-                None,
-            ),
+        package_fenced=partial(coding_fenced_product_exists, layout),
+        change_packages=lambda action, sources: route_coding_fenced_data_wheels(
+            layout, action=action, sources=sources, workspace=context.project_root,
+            scope=context.args.package_scope, stdout=context.stdout, stderr=context.stderr,
         ),
-        thinking_level=args.thinking,
-        apply_model_selection=lambda session, selection: apply_model_selection(
-            session,
-            selection,
-            settings_manager=context.state.settings_manager,
+        uninstall_packages=lambda plugin_ids: uninstall_coding_fenced_data_wheels(
+            layout, plugin_ids=plugin_ids, workspace=context.project_root,
+            scope=context.args.package_scope, stdout=context.stdout, stderr=context.stderr,
         ),
-        model_result_warning=_model_result_warning,
-        stderr=context.bootstrap.stderr,
+        capability_modes=context.args.capability_modes,
+        workflow_path=context.args.prompt_steps,
+        workflow_runner=workflow_runner,
         format_error=_format_cli_error,
     )
 
@@ -1199,24 +804,23 @@ async def _run_coding_cli_operations(
         agent_standard_cli_operation_request(args),
         stdout=bootstrap.stdout,
         stderr=bootstrap.stderr,
-        additional_listing_requested=any(
-            (
-                args.list_packages,
-                args.list_methods,
-                args.show_method is not None,
-                args.show_method_plan is not None,
-            )
-        ),
+        additional_listing_requested=args.list_packages or args.method_listing.requested,
         plugin_management=context.state.plugin_management,
         insertions=(
             CliOperationInsertion(
                 CliOperationStage(
                     "method_visibility",
-                    lambda: _run_method_visibility(
-                        args,
-                        bootstrap.project_root,
-                        bootstrap.stdout,
-                        bootstrap.stderr,
+                    lambda: run_method_listing_operation(
+                        args.method_listing,
+                        discover_methods=lambda: _coding_method_loader().discover_methods(
+                            bootstrap.project_root
+                        ),
+                        compile_plan=lambda method: MethodCompiler().compile(
+                            method, context=MethodContext(domain="coding")
+                        ),
+                        stdout=bootstrap.stdout,
+                        stderr=bootstrap.stderr,
+                        format_error=_format_cli_error,
                     ),
                 ),
                 target_operation_id="list_skills",
@@ -1224,26 +828,21 @@ async def _run_coding_cli_operations(
             CliOperationInsertion(
                 CliOperationStage(
                     "list_packages",
-                    lambda: _run_list_packages(
+                    lambda: run_session_package_listing_operation(
                         args,
                         session,
                         context.state.services,
-                        bootstrap.project_root,
-                        bootstrap.stdout,
-                        bootstrap.stderr,
+                        cwd=bootstrap.project_root,
+                        stdout=bootstrap.stdout,
+                        stderr=bootstrap.stderr,
+                        format_error=_format_cli_error,
                     ),
                 ),
                 target_operation_id="list_plugins",
             ),
         ),
         evaluate_install_source=_package_source_policy_reason,
-        on_policy_denied=lambda package_source, reason: (
-            record_package_source_policy_denial(
-                getattr(context.state.services, "diagnostics_service", None),
-                package_source=package_source,
-                reason=reason,
-            )
-        ),
+        on_policy_denied=partial(_record_package_source_denial, context.state.services),
         format_error=_format_cli_error,
     )
 
@@ -1319,103 +918,17 @@ def _format_method_cli_error(error: ValueError) -> str:
     return message
 
 
-def _model_result_warning(result: object) -> str | None:
-    warning = persistence_warning_message(result)
-    if warning is None:
-        return None
-    selection = getattr(result, "selection")
-    return f"Model changed to {model_selection_ref(selection)}, but {warning}"
-
-
-def _run_method_visibility(
-    args: CliArgs,
-    project_root: Path,
-    stdout: TextIO,
-    stderr: TextIO,
-) -> int | None:
-    if (
-        not args.list_methods
-        and args.show_method is None
-        and args.show_method_plan is None
-    ):
-        return None
-
-    request = MethodListingRequest(
-        list_methods=args.list_methods,
-        list_format=args.list_methods_format,
-        show_method=args.show_method,
-        show_format=args.show_method_format,
-        show_method_plan=args.show_method_plan,
-        show_plan_format=args.show_method_plan_format,
-    )
-    if not request.has_operation:
-        return None
-    try:
-        result = run_method_listing(
-            request,
-            discover_methods=lambda: _coding_method_loader().discover_methods(
-                project_root
-            ),
-            compile_plan=lambda method: MethodCompiler().compile(
-                method, context=MethodContext(domain="coding")
-            ),
-        )
-    except MethodListingError as error:
-        stderr.write(f"Error: {_format_cli_error(error)}\n")
-        return 1
-    stdout.write(result.output)
-    return 0
-
-
 def _coding_method_loader() -> MethodLoader:
     return MethodLoader()
 
 
-def _run_list_packages(
-    args: CliArgs,
-    session: Any,
-    services: Any,
-    project_root: Path,
-    stdout: TextIO,
-    stderr: TextIO,
-) -> int | None:
-    get_packages = getattr(session, "get_packages", None)
-    settings_manager = getattr(services, "settings_manager", None)
-    get_settings = getattr(settings_manager, "get_settings", None)
-
-    def fallback_records() -> list[Mapping[str, object]]:
-        if not callable(get_settings):
-            return []
-        settings = get_settings()
-        return collect_coding_package_entries(
-            package_roots=tuple(getattr(settings, "package_roots", ())),
-            plugin_sources=tuple(getattr(settings, "plugin_sources", ())),
-            package_sources=tuple(getattr(settings, "package_sources", ())),
-            disabled_plugins=tuple(getattr(settings, "disabled_plugins", ())),
-            cwd=project_root,
-            settings_manager=settings_manager,
-            catalog_path=Path(args.package_catalog).expanduser().resolve()
-            if args.package_catalog
-            else None,
-            materializer=getattr(session, "_package_materializer", None),
-        )
-
-    return run_package_listing_operation(
-        requested=args.list_packages,
-        output_format=args.list_packages_format,
-        list_records=(
-            lambda: (
-                get_packages(catalog_path=args.package_catalog)
-                if callable(get_packages)
-                else []
-            )
-        )
-        if callable(get_packages)
-        else None,
-        fallback_records=fallback_records,
-        stdout=stdout,
-        stderr=stderr,
-        format_error=_format_cli_error,
+def _record_package_source_denial(
+    services: object, package_source: str, reason: str | None,
+) -> None:
+    record_package_source_policy_denial(
+        getattr(services, "diagnostics_service", None),
+        package_source=package_source,
+        reason=reason,
     )
 
 

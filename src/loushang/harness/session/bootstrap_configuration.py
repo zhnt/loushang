@@ -17,7 +17,7 @@ from loushang.harness.diagnostics.service import (
     run_standard_startup_checks,
 )
 from loushang.harness.diagnostics.types import StartupCheckResult
-from loushang.harness.model_catalog import ModelCatalog
+from loushang.harness.model_catalog import ModelCatalog, reload_workspace_model_layer
 from loushang.harness.resources.activation import SkillActivationRuntime
 from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.resources.packages.catalog_diagnostics import (
@@ -338,10 +338,7 @@ class StandardAgentSessionConfigurationRuntime(Generic[StandardExtensionT]):
             if context.resource_bundle.agents_path is not None
             else Path(request.cwd)
         )
-        request.model_registry.reload_if_project_layer(
-            user_dir=Path.home() / ".loushang" / "models",
-            project_dir=project_root / ".loushang" / "models",
-        )
+        reload_workspace_model_layer(request.model_registry, project_root)
 
 
 __all__ = [

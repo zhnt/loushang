@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import replace
 from pathlib import Path
 from typing import Generic, Literal, TypeVar, cast
@@ -15,22 +15,20 @@ from loushang.harness.journal import (
     JournalLoadPolicy,
     JournalRecordCodec,
     append_jsonl_record,
-    decode_jsonl,
 )
-from loushang.harness.journal._rooted_io import RootedFile, bind_private_journal
+from loushang.harness.journal._rooted_io import RootedFile
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
 
 from .._segmented_history import (
-    CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
+    _bind_worker_history_stream,
+    _decode_numbered_worker_history,
+    _read_worker_history_for_journal,
     append_coding_worker_active_record,
-    initialize_coding_worker_active_head,
-    read_coding_worker_segmented_history,
 )
 from ._checkpoint import _CheckpointMethods
-from ._checkpoint_history import _CodedFailure
 from ._opt_in import (
     _MAX_EVENTS,
     _MAX_SEGMENT_BYTES,
@@ -159,19 +157,20 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
         with self._bound_journal(create_lock=False) as rooted:
             if self._v2_owner_exists(rooted):
                 events, _history, replay = self._load_v2_state(rooted)
-                prepared = self._history_reader.preparation.read(rooted)
-                if prepared is None:
-                    raise self._error_type("coding_worker_opt_in_v2_preparation_absent")
+                prepared = self._history_reader.preparation.require_prepared(
+                    rooted, error_type=self._error_type,
+                    missing="coding_worker_opt_in_v2_preparation_absent",
+                )
                 base = prepared.semantic_bases[0]
                 if not isinstance(
-                    base, self._history_reader.preparation.prepared_type._opt_in_type
+                    base, self._history_reader.preparation.stream_type._opt_in_type
                 ):
                     raise self._error_type("coding_worker_opt_in_v2_base_changed")
                 archive = prepared.no_effect_archive
                 references = {
-                    item.decision_digest: item
-                    for item in (*base.latest_decisions, *events)
+                    item.decision_digest: item for item in base.latest_decisions
                 }
+                references.update((item.decision_digest, item) for item in events)
                 if archive is not None:
                     references.update(
                         (item.historical_allow.decision_digest, item.historical_allow)
@@ -243,18 +242,12 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
                 else cast(tuple[_DecisionT, ...], v2_replay.latest_decisions),
                 plugin_id,
             )
-            generation, kill = mutation.next_generation(
-                previous, failure=self._failure
-            )
-            decision = self._decision_type.create(
+            decision = mutation.next_decision(
+                previous,
+                record_type=self._decision_type,
                 journal_revision=revision + 1,
                 scope_id=self._scope_id,
-                plugin_id=plugin_id,
-                operation_id=operation_id,
-                generation=generation + 1,
-                kill_switch_generation=kill,
-                action=action,
-                opt_in=opt_in,
+                failure=self._failure,
             )
             line = opt_in_line(decision)
             if len(line) > self._max_history_bytes():
@@ -353,72 +346,14 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
                     "coding_worker_opt_in_checkpoint_high_water_changed"
                 )
 
-    @contextmanager
-    def _bound_journal(self, *, create_lock: bool = True) -> Iterator[RootedFile]:
-        with bind_private_journal(
-            self._path,
-            error_type=self._error_type,
-            label="coding_worker_opt_in_state_root",
-            durable=True,
-        ) as rooted:
-            v2_owner = self._v2_owner_exists(rooted)
-            if v2_owner:
-                try:
-                    rooted.sibling(self._path.name + ".lock").acquire_lock(
-                        exclusive=create_lock, suffix="", create=False
-                    )
-                except FileNotFoundError as exc:
-                    raise self._error_type("coding_worker_opt_in_lock_missing") from exc
-            elif create_lock:
-                try:
-                    rooted.stat()
-                except FileNotFoundError:
-                    try:
-                        rooted.sibling(self._path.name + ".lock").stat()
-                    except FileNotFoundError:
-                        pass
-                    else:
-                        raise self._error_type(
-                            "coding_worker_opt_in_orphan_lock"
-                        ) from None
-                else:
-                    try:
-                        rooted.sibling(self._path.name + ".lock").stat()
-                    except FileNotFoundError as exc:
-                        raise self._error_type(
-                            "coding_worker_opt_in_lock_missing"
-                        ) from exc
-                created = rooted.acquire_lock(
-                    exclusive=True,
-                    suffix=".lock",
-                    initialize_empty_target_if_new=True,
-                )
-                if created:
-                    initialize_coding_worker_active_head(
-                        rooted, stem=_STEM, stream_id=_STEM
-                    )
-            else:
-                try:
-                    rooted.stat()
-                except FileNotFoundError:
-                    try:
-                        rooted.sibling(self._path.name + ".lock").stat()
-                    except FileNotFoundError:
-                        pass
-                    else:
-                        raise self._error_type(
-                            "coding_worker_opt_in_orphan_lock"
-                        ) from None
-                else:
-                    try:
-                        rooted.acquire_lock(
-                            exclusive=False, suffix=".lock", create=False
-                        )
-                    except FileNotFoundError as exc:
-                        raise self._error_type(
-                            "coding_worker_opt_in_lock_missing"
-                        ) from exc
-            yield rooted
+    def _bound_journal(
+        self, *, create_lock: bool = True
+    ) -> AbstractContextManager[RootedFile]:
+        return _bind_worker_history_stream(
+            self._path, stem=_STEM, root_label="coding_worker_opt_in_state_root",
+            error_type=self._error_type, error_prefix="coding_worker_opt_in_",
+            owner_exists=self._v2_owner_exists, create_lock=create_lock, require_v1_pair=True,
+        )
 
     def _load(self, rooted: RootedFile) -> tuple[_DecisionT, ...]:
         events, _history = self._load_history(rooted)
@@ -444,7 +379,7 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
                 stem=_STEM,
                 scope_id=self._scope_id,
                 store_id=self._store_id,
-                replay_type=self._history_reader.preparation.prepared_type._opt_in_type._replay_type,
+                replay_type=self._history_reader.preparation.stream_type._opt_in_type._replay_type,
                 failure=failure,
             )
             events = tuple(
@@ -459,43 +394,19 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
     def _load_history(
         self, rooted: RootedFile
     ) -> tuple[tuple[_DecisionT, ...], CodingWorkerSegmentedHistoryV1]:
-        try:
-            history = read_coding_worker_segmented_history(
-                rooted,
-                stem=_STEM,
-                stream_id=_STEM,
-                max_segment_bytes=self._max_history_bytes(),
-            )
-        except CodingWorkerHistorySegmentError as exc:
-            raise self._error_type(cast(_CodedFailure, exc).code) from exc
-        events: list[_DecisionT] = []
-        for generation, raw in enumerate(history.segments):
-            segment = decode_jsonl(
-                raw.decode("utf-8"),
-                target=self._path,
-                record_codec=self._record_codec,
-                load_policy=JournalLoadPolicy(partial_tail="raise", create_lock=False),
-            ).records
-            lines = raw.splitlines(keepends=True)
-            if (
-                len(segment) > self._max_history_records()
-                or len(segment) != len(lines)
-                or any(
-                    event.journal_revision != revision or line != opt_in_line(event)
-                    for revision, (event, line) in enumerate(
-                        zip(segment, lines, strict=True), len(events) + 1
-                    )
-                )
-            ):
-                raise self._error_type("coding_worker_opt_in_corrupt")
-            events.extend(segment)
-            if (
-                history.manifest is not None
-                and generation < history.active_generation
-                and len(events) != history.manifest.sealed[generation].last_revision
-            ):
-                raise self._error_type("coding_worker_opt_in_corrupt")
-        result = tuple(events)
+        history = _read_worker_history_for_journal(
+            rooted, stem=_STEM,
+            max_segment_bytes=self._max_history_bytes(), error_type=self._error_type,
+        )
+
+        result = _decode_numbered_worker_history(
+            history,
+            path=self._path, record_codec=self._record_codec,
+            load_policy=JournalLoadPolicy(partial_tail="raise", create_lock=False),
+            max_records=self._max_history_records,
+            encode_line=opt_in_line,
+            segment_error=lambda: self._error_type("coding_worker_opt_in_corrupt"),
+        )
         fold_opt_in_events(result, scope_id=self._scope_id, error_type=self._error_type)
         return result, history
 
@@ -511,7 +422,7 @@ class OptInJournal(Generic[_DecisionT, _ProjectionT, _PolicyT]):
     def _decision_type(self) -> type[_DecisionT]:
         return cast(
             type[_DecisionT],
-            self._history_reader.preparation.prepared_type._opt_in_type._decision_type,
+            self._history_reader.preparation.stream_type._opt_in_type._decision_type,
         )
 
     @property

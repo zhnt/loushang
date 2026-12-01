@@ -152,7 +152,7 @@ Harness 核心继续不依赖 Coding、HarnessWork/Method、AppService/AppHost�
 
 ### F02 Worker 已有共享状态机，Product 存储/历史适配仍过厚
 
-[Coding Supervisor Journal](../../../../src/loushang/coding/package/product_worker_supervisor_journal.py#L67)继承原 Harness `WorkerSupervisorJournal`，说明状态迁移引擎已经复用。残留 [分段历史原语](../../../../src/loushang/coding/package/product_worker_history_segments.py)、多条 opt-in/receipt/start-gate/activation 流及 Windows 原生读写，应按统一 rooted/segmented storage 合同收敛。
+[Coding Supervisor Journal](../../../../src/loushang/coding/package/product_worker_supervisor_journal.py#L67)继承原 Harness `WorkerSupervisorJournal`，说明状态迁移引擎已经复用。残留 [分段历史原语](../../../../src/loushang/harness/worker/_segmented_history.py)、多条 opt-in/receipt/start-gate/activation 流及 Windows 原生读写，应按统一 rooted/segmented storage 合同收敛。
 
 不要另建 Worker 引擎，也不要把每种 Journal 合成一份“统一业务日志”：启动批准、物理进程结清、声明选用和回执是不同事实。共享的是读取、codec、CAS/append、checkpoint/replay、身份固定和平台操作；Product 保留具体允许与选择政策。110 文件的 41,167 行是审查范围，不是承诺全部删除量。
 

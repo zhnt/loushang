@@ -7,12 +7,10 @@ Capability publication, and public Worker authoring remain separate gates.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
-from typing import Protocol, cast
+from typing import Protocol
 
-from loushang.coding.hosted._worker_canary import (
-    CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
-)
 from loushang.coding.package.worker_history_access import _CodingHistoryAccess
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.journal import (
@@ -20,54 +18,34 @@ from loushang.harness.journal import (
 )
 from loushang.harness.journal import (
     FunctionalJournalRecordCodec,
-    JournalLoadPolicy,
-    JournalRecordCodec,
 )
 from loushang.harness.package_product._worker_product_authority import (
     ProductNativeClosureReadPort,
     ProductSessionDiscoveryReadPort,
+    _PosixWorkerPreparationBindings,
     _PosixWorkerProductReceiptAuthority,
     _ProductWorkerReceiptAuthority,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PackageProductSelectedPluginManifestV1,
-    PosixLocalWheelProductSessionOwner,
-)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeActivationError,
-    PackageProductRuntimeBindingV1,
 )
 from loushang.harness.package_product.product_worker_candidate import (
-    ProductWorkerNativeClosureFacts,
-    ProductWorkerOptInFacts,
     ProductWorkerSelectedPayloadFacts,
 )
 from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
-from loushang.harness.resources.packages.product_local_wheel_policy import (
-    PackageProductLocalWheelPolicy,
-)
-from loushang.harness.resources.plugins.declarations import (
-    PluginLocalWorkerConfiguration,
-)
-from loushang.harness.transcript.directory import AgentTranscriptDirectoryRuntime
-from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
+from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._receipt_store import (
     ReceiptHistory,
 )
 from loushang.harness.worker.history._receipts import (
-    _MAX_RECEIPT_SEGMENT_BYTES,
-    _MAX_RECEIPTS,
     _ReceiptRecordMethods,
-    decode_receipt_history,
-    is_receipt_fingerprint,
     parse_receipt_segment,
-    receipt_line,
 )
 from loushang.harness.worker.product_activation import (
-    ProductWorkerActivationPolicyV1,
-    ProductWorkerActivationReceiptV1,
+    ProductWorkerActivationReceiptV1 as ProductWorkerActivationReceiptV1,
 )
 
 from .product_worker_discovery import CodingWorkerTranscriptDiscoveryReader
@@ -78,11 +56,12 @@ from .product_worker_installed_native import (
 )
 from .product_worker_opt_in import CodingWorkerOptInJournal
 from .product_worker_policy import (
+    _DERIVE_SELECTED_WORKER_POLICY,
+    CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
     CodingWorkerNativeClosureReadError,
     CodingWorkerNativeClosureV1,
     CodingWorkerOptInV1,
     CodingWorkerPolicySelectionError,
-    derive_coding_selected_worker_policy,
 )
 
 
@@ -96,29 +75,18 @@ class CodingWorkerSessionDiscoveryReadPort(ProductSessionDiscoveryReadPort, Prot
     """Product-bound resumed Session discovery, rechecked for each witness."""
 
 
-class CodingWorkerReceiptError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerReceiptError(WorkerOperationError):
+    pass
 
 
 @dataclass(frozen=True, slots=True)
 class CodingWorkerSelectedPayloadV1(ProductWorkerSelectedPayloadFacts):
     """Fresh Product Store bytes for one receipt; no executable authority."""
 
-    configuration: PluginLocalWorkerConfiguration
-    body: bytes
-    digest: str
 
-
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerReceiptRecordV1(_ReceiptRecordMethods):
-    journal_revision: int
-    scope_id: str
-    opt_in_decision_digest: str
-    receipt: ProductWorkerActivationReceiptV1
-    record_digest: str
-    record_version: int = 1
+    pass
 
 
 _CODEC = FunctionalJournalRecordCodec.with_decode_error(
@@ -130,6 +98,9 @@ _CODEC = FunctionalJournalRecordCodec.with_decode_error(
 
 
 class _CodingReceiptHistory(ReceiptHistory[CodingWorkerReceiptRecordV1]):
+    _record_type = CodingWorkerReceiptRecordV1
+    _record_codec = _CODEC
+
     def __init__(self, path: Path, *, access: _CodingHistoryAccess) -> None:
         from .product_worker_history_read_v2 import _HISTORY_READER
 
@@ -139,20 +110,6 @@ class _CodingReceiptHistory(ReceiptHistory[CodingWorkerReceiptRecordV1]):
             history_reader=_HISTORY_READER,
             error_type=CodingWorkerReceiptError,
         )
-
-    @property
-    def _record_type(self) -> type[CodingWorkerReceiptRecordV1]:
-        return CodingWorkerReceiptRecordV1
-
-    @property
-    def _record_codec(self) -> JournalRecordCodec[CodingWorkerReceiptRecordV1]:
-        return _CODEC
-
-    def _max_history_records(self) -> int:
-        return _MAX_RECEIPTS
-
-    def _max_history_bytes(self) -> int:
-        return _MAX_RECEIPT_SEGMENT_BYTES
 
 
 class _CodingWorkerReceiptAuthority(
@@ -172,35 +129,9 @@ class _CodingWorkerReceiptAuthority(
     _native_closure_type = CodingWorkerNativeClosureV1
     _native_profile_id = CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID
 
-    def _make_payload(
-        self, *, configuration: PluginLocalWorkerConfiguration, body: bytes, digest: str
-    ) -> CodingWorkerSelectedPayloadV1:
-        return CodingWorkerSelectedPayloadV1(
-            configuration=configuration, body=body, digest=digest
-        )
+    _derive_domain_policy = staticmethod(_DERIVE_SELECTED_WORKER_POLICY)
 
-    def _derive_domain_policy(
-        self,
-        *,
-        runtime: PackageProductRuntimeBindingV1,
-        product_policy: PackageProductLocalWheelPolicy,
-        selected: PackageProductSelectedPluginManifestV1,
-        session_id: str,
-        product_runtime_id: str,
-        opt_in: ProductWorkerOptInFacts,
-        native_closure: ProductWorkerNativeClosureFacts,
-        session_discovery: SessionDiscoveryMetadata | None,
-    ) -> ProductWorkerActivationPolicyV1 | None:
-        return derive_coding_selected_worker_policy(
-            runtime=runtime,
-            product_policy=product_policy,
-            selected=selected,
-            session_id=session_id,
-            product_runtime_id=product_runtime_id,
-            opt_in=cast(CodingWorkerOptInV1, opt_in),
-            native_closure=cast(CodingWorkerNativeClosureV1, native_closure),
-            session_discovery=session_discovery,
-        )
+    _payload_type = CodingWorkerSelectedPayloadV1
 
 
 class CodingWorkerProductReceiptOwner(
@@ -215,6 +146,7 @@ class CodingWorkerProductReceiptOwner(
     """Issue/recheck through the original storage and Core authority."""
 
     _native_reader_type = CodingProductInstalledWorkerReleaseReader
+    _open_installed_native_reader = staticmethod(open_coding_product_installed_worker_release_reader)
     _native_error = CodingWorkerNativeClosureReadError
 
     _receipt_factory_label = "Coding Worker"
@@ -228,82 +160,25 @@ class CodingWorkerProductReceiptOwner(
     )
 
     _opt_in: CodingWorkerOptInJournal
-    _receipt_history_initialize = _CodingReceiptHistory.__init__
-    _receipt_history_access = staticmethod(_CodingHistoryAccess)
+    _receipt_history_type = _CodingReceiptHistory
 
     __init__ = _PosixWorkerProductReceiptAuthority._initialize_receipt_owner
 
-    def _history_for_product(
-        self, product: PosixLocalWheelProductSessionOwner
-    ) -> ReceiptHistory[CodingWorkerReceiptRecordV1]:
-        return _receipt_history_for_product(product)
+    def _worker_preparation(self) -> _PosixWorkerPreparationBindings:
+        from .worker_preparation_inputs import _POSIX_PREPARATION
+
+        return _POSIX_PREPARATION
 
 
-def read_coding_product_worker_receipt_record(
-    product: PosixLocalWheelProductSessionOwner, *, receipt_fingerprint: str
-) -> CodingWorkerReceiptRecordV1 | None:
-    """Read one exact historical Product receipt without a Session runtime."""
-
-    if not isinstance(product, PosixLocalWheelProductSessionOwner):
-        raise TypeError("Coding Worker Product owner is required")
-    if not is_receipt_fingerprint(receipt_fingerprint):
-        raise ValueError("Coding Worker receipt fingerprint is invalid")
-    return _receipt_history_for_product(product).find_retained_record(
-        receipt_fingerprint
-    )
+read_coding_product_worker_receipt_record = CodingWorkerProductReceiptOwner._read_retained_receipt
 
 
-def read_coding_product_worker_receipt_records(
-    product: PosixLocalWheelProductSessionOwner,
-    *,
-    retained_only: bool = False,
-) -> tuple[CodingWorkerReceiptRecordV1, ...]:
-    """Read complete V1 history or explicitly retained V2 receipts."""
-
-    return _receipt_history_for_product(product).read_records(
-        retained_only=retained_only
-    )
+read_coding_product_worker_receipt_records = CodingWorkerProductReceiptOwner._read_receipt_records
 
 
-_linux_receipt_line = receipt_line
-
-
-def _decode_coding_worker_receipt_history(
-    raw: bytes,
-    *,
-    path: Path,
-    scope_id: str,
-    load_policy: JournalLoadPolicy,
-    first_revision: int = 1,
-) -> tuple[CodingWorkerReceiptRecordV1, ...]:
-    return decode_receipt_history(
-        raw,
-        path=path,
-        scope_id=scope_id,
-        load_policy=load_policy,
-        first_revision=first_revision,
-        record_codec=_CODEC,
-        error_type=CodingWorkerReceiptError,
-        max_receipts=_MAX_RECEIPTS,
-        max_segment_bytes=_MAX_RECEIPT_SEGMENT_BYTES,
-    )
-
-
-def _parse_receipt_segment(
-    raw: bytes,
-    *,
-    scope_id: str,
-    first_revision: int,
-) -> tuple[CodingWorkerReceiptRecordV1, ...]:
-    return parse_receipt_segment(
-        raw,
-        scope_id=scope_id,
-        first_revision=first_revision,
-        record_codec=_CODEC,
-        error_type=CodingWorkerReceiptError,
-        max_receipts=_MAX_RECEIPTS,
-        max_segment_bytes=_MAX_RECEIPT_SEGMENT_BYTES,
-    )
+_parse_receipt_segment = partial(
+    parse_receipt_segment, record_codec=_CODEC, error_type=CodingWorkerReceiptError
+)
 
 
 open_coding_selected_worker_receipt_owner = (
@@ -311,31 +186,9 @@ open_coding_selected_worker_receipt_owner = (
 )
 
 
-def open_coding_product_selected_worker_receipt_owner(
-    *,
-    product_owner: PosixLocalWheelProductSessionOwner,
-    runtime: PackageProductRuntimeBindingV1,
-    plugin_id: str,
-    transcript_directory: AgentTranscriptDirectoryRuntime,
-    session_manager: SessionManager,
-    active_session: bool = False,
-) -> CodingWorkerProductReceiptOwner:
-    """Open native closure from Product custody for one selected Session.
-
-    This path accepts no caller-provided launcher digest, profile digest,
-    release directory, or native-closure reader.
-    """
-
-    native_reader = open_coding_product_installed_worker_release_reader(product_owner)
-    return open_coding_selected_worker_receipt_owner(
-        product_owner=product_owner,
-        runtime=runtime,
-        plugin_id=plugin_id,
-        native_closure_reader=native_reader,
-        transcript_directory=transcript_directory,
-        session_manager=session_manager,
-        active_session=active_session,
-    )
+open_coding_product_selected_worker_receipt_owner = (
+    CodingWorkerProductReceiptOwner._open_product_selected
+)
 
 
 __all__ = [
@@ -349,13 +202,3 @@ __all__ = [
     "read_coding_product_worker_receipt_record",
     "read_coding_product_worker_receipt_records",
 ]
-
-
-def _receipt_history_for_product(
-    product: PosixLocalWheelProductSessionOwner,
-) -> _CodingReceiptHistory:
-    """Admit the original Product and construct its existing history owner."""
-    if not isinstance(product, PosixLocalWheelProductSessionOwner):
-        raise TypeError("Coding Worker Product owner is required")
-    path = product.state_root / "worker-activation-receipts.jsonl"
-    return _CodingReceiptHistory(path, access=_CodingHistoryAccess(product))

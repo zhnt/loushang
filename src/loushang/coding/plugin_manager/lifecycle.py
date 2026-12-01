@@ -4,24 +4,23 @@ from __future__ import annotations
 
 import hashlib
 import json as json
-import os
 import secrets
 import sys as sys
-from collections.abc import Iterator
-from contextlib import contextmanager, nullcontext
+from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from functools import partial
 from importlib.metadata import version as version
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal, TypeVar, cast
 
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.owner_generations import (
     CodingOwnerGenerationEvidenceEventV1,
     CodingOwnerGenerationEvidenceLedger,
     CodingOwnerGenerationFamilyEvidence,
 )
-from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
+from loushang.foundation.platform_paths import PlatformPaths
 from loushang.harness.journal import (
     JournalLoadPolicy as JournalLoadPolicy,
 )
@@ -35,10 +34,7 @@ from loushang.harness.package_product import _legacy_runtime
 from loushang.harness.plugin_management import (
     PluginDesiredStateLedger,
     PluginEnablementCompatibilityProjectionV1,
-    PluginEnablementCompatibilityProjector,
     PluginEnablementMigrationCoordinator,
-    PluginEnablementMigrationRequestV1,
-    PluginEnablementMigrationSnapshotV1,
     PluginInstallationKeyV1,
     PluginInstanceLeaseFamilyV1,
     PluginInstanceRuntimeLedger,
@@ -64,10 +60,8 @@ from loushang.harness.plugin_management import (
 )
 from loushang.harness.plugin_management.assembly import (
     LegacyPluginLifecycleBindings,
-    _FirstPartyDefaultBootstrap,
-    _FirstPartyDefaultPolicy,
-    _gc_writer_epoch_ready,
-    _prepare_gc_writer_epoch,
+    _LegacyPluginManagementLifecycle,
+    _LegacyPluginManagementPolicy,
     _SettledHostRetirementPolicy,
     assemble_legacy_plugin_management,
 )
@@ -78,6 +72,9 @@ from loushang.harness.plugin_management.security_acceptance import (
     PluginInstanceSecurityRetirementJournal,
 )
 from loushang.harness.resources.packages import _private_directory as _private_state_io
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 from loushang.harness.resources.plugins import PluginInstanceRevisionRef
 from loushang.harness.session._plugin_retirement import (
     OwnerRetirementReportPolicy,
@@ -88,7 +85,10 @@ from loushang.harness.session.plugin_lifecycle._membership import (
     _MembershipPolicy,
     _PluginSessionLifecycle,
 )
-from loushang.harness.session.plugin_lifecycle._session_lease import _PluginSessionLease
+from loushang.harness.session.plugin_lifecycle._session_lease import (
+    _PluginManagementChangeFields,
+    _PluginSessionLease,
+)
 
 _PRODUCT_POLICY_REVISION = "coding-plugin-lifecycle-v1"
 _DEFAULT_APPROVAL_REFERENCE = "coding-first-party-default"
@@ -222,57 +222,15 @@ _MEMBERSHIP_POLICY = _MembershipPolicy(
 )
 
 
-@dataclass(frozen=True, slots=True)
-class CodingPluginLifecycleStateLayout:
+@compatibility_record
+class CodingPluginLifecycleStateLayout(_legacy_runtime.LegacyPluginLifecycleLayout):
     """One workspace namespace for every Coding Plugin Installation."""
 
-    root: Path
-    private_state_base: Path
-    package_root: Path
-    private_data_base: Path
-    scope_id: str
-    desired_state: Path
-    management_operations: Path
-    retirement_intents: Path
-    retirement_sets: Path
-    instance_runtime: Path
-    package_lifecycle: Path
-
-    historical_origin: Path | None = None
-
-    @property
-    def package_install_root(self) -> Path:
-        return self.package_root / "installed"
-
-    @property
-    def package_lockfile(self) -> Path:
-        return self.package_root / "package-lock.json"
-
-    @property
-    def plugin_revision_root(self) -> Path:
-        return self.package_root / "plugin-revisions"
-
-    @property
-    def owner_generation_evidence(self) -> Path:
-        return self.root / "owner-generation-evidence.jsonl"
-
-    @property
-    def enablement_migration(self) -> Path:
-        return self.root / "enablement-migration.jsonl"
-
-    @property
-    def coordination_lock(self) -> Path:
-        return self.root / "lifecycle-coordination"
-
-    @property
-    def package_gc_reservations(self) -> Path:
-        return self.root / "package-gc-reservations.jsonl"
-
-
-@dataclass(frozen=True, slots=True)
-class _CodingPluginEnablementStateCapture:
-    desired_raw: str
-    migration_raw: str
+    # Keep the deployed Continuity namespace so existing journals stay reachable.
+    _workspace_digest_domain = b"loushang.coding-continuity-workspace/v1\0"
+    _state_workspace_path = ("plugins", "coding", "continuity", "workspaces")
+    _data_workspace_path = ("plugins", "coding", "workspaces")
+    _session_namespace = "coding-lifecycle"
 
 
 def _startup_lease_path(
@@ -293,7 +251,7 @@ def _session_owner_lease_path(
 
 @dataclass(slots=True)
 class CodingPluginLifecycle(
-    _FirstPartyDefaultBootstrap,
+    _LegacyPluginManagementLifecycle,
     _PluginSessionLifecycle[
         CodingPluginLifecycleStateLayout,
         CodingOwnerGenerationEvidenceEventV1,
@@ -316,7 +274,7 @@ class CodingPluginLifecycle(
     owner_evidence: CodingOwnerGenerationEvidenceLedger = field(repr=False)
     _owns_process_startup_lease: bool = field(repr=False)
 
-    _first_party_default_policy = _FirstPartyDefaultPolicy(
+    _legacy_management_policy = _LegacyPluginManagementPolicy(
         product_id=CODING_PRODUCT_ID,
         product_label="Coding",
         actor_id="product:coding",
@@ -341,63 +299,12 @@ class CodingPluginLifecycle(
         family_release=_MEMBERSHIP_POLICY.family_release,
     )
 
-    def prepare_gc_writer_epoch(self) -> None:
-        _prepare_gc_writer_epoch(
-            coordination_lock=self.layout.coordination_lock,
-            packages=self.packages,
-            reservations=self._gc_reservations,
-            desired=self.desired,
-            instances=self.instances,
-            unavailable_error=lambda: CodingPluginLifecycleError(
-                "Coding Plugin GC writer graph is not quiescent and bound",
-                code="coding_plugin_gc_writer_epoch_unavailable",
-            ),
-        )
-
-    def gc_writer_epoch_ready(self) -> bool:
-        return _gc_writer_epoch_ready(
-            packages=self.packages,
-            reservations=self._gc_reservations,
-            desired=self.desired,
-            instances=self.instances,
-        )
-
     def installation_key(self, plugin_id: str) -> PluginInstallationKeyV1:
         return PluginInstallationKeyV1(
             product_id=CODING_PRODUCT_ID,
             installation_scope="workspace",
             scope_id=self.layout.scope_id,
             plugin_id=_nonempty(plugin_id, name="Plugin id"),
-        )
-
-    def migrate_legacy_enablement(
-        self,
-        key: PluginInstallationKeyV1,
-        package_revision: PluginPackageRevisionRefV1 | None,
-        *,
-        legacy_disabled: bool,
-        manifest_enabled_default: bool,
-        legacy_input_fingerprint: str,
-    ) -> PluginEnablementMigrationSnapshotV1:
-        """Import an immutable legacy snapshot once through canonical commands."""
-
-        if (
-            key.product_id != CODING_PRODUCT_ID
-            or key.installation_scope != "workspace"
-            or key.scope_id != self.layout.scope_id
-        ):
-            raise CodingPluginLifecycleError(
-                "Enablement migration Installation is outside this Coding scope",
-                code="coding_plugin_enablement_migration_scope_mismatch",
-            )
-        return self.enablement_migrations.migrate(
-            PluginEnablementMigrationRequestV1(
-                installation_key=key,
-                package_revision=package_revision,
-                legacy_disabled=legacy_disabled,
-                manifest_enabled_default=manifest_enabled_default,
-                legacy_input_fingerprint=legacy_input_fingerprint,
-            )
         )
 
     def acquire_session(
@@ -453,60 +360,16 @@ class CodingPluginSessionLease(
     _membership_policy = CodingPluginLifecycle._membership_policy
 
     def evaluate_management_change(self) -> CodingPluginManagementChange:
-        inventory_revision, selection, disposition, reason = self._read_management_change()
-        return CodingPluginManagementChange(
-            disposition=disposition,
-            reason=reason,
-            inventory_revision=inventory_revision,
-            desired_state=selection.desired_state,
-            pinned_instance_revision_ref=self.instance_revision_ref,
-            current_instance_revision_ref=selection.instance_revision_ref,
-            pinned_package_revision=self.package_revision,
-            current_package_revision=selection.package_revision,
-        )
+        return self._project_management_change(CodingPluginManagementChange)
 
 
-@dataclass(frozen=True, slots=True)
-class CodingPluginManagementChange:
-    disposition: Literal["no_change", "restart_required"]
-    reason: str
-    inventory_revision: int
-    desired_state: Literal["absent", "installed_disabled", "installed_enabled"]
-    pinned_instance_revision_ref: PluginInstanceRevisionRef
-    current_instance_revision_ref: PluginInstanceRevisionRef | None
-    pinned_package_revision: PluginPackageRevisionRefV1
-    current_package_revision: PluginPackageRevisionRefV1 | None
-
-    def diagnostic_details(self) -> dict[str, object]:
-        return {
-            "currentInstanceRevisionRef": (
-                None
-                if self.current_instance_revision_ref is None
-                else self.current_instance_revision_ref.to_dict()
-            ),
-            "currentPackageRevision": (
-                None
-                if self.current_package_revision is None
-                else self.current_package_revision.to_dict()
-            ),
-            "desiredState": self.desired_state,
-            "inventoryRevision": self.inventory_revision,
-            "pinnedInstanceRevisionRef": self.pinned_instance_revision_ref.to_dict(),
-            "pinnedPackageRevision": self.pinned_package_revision.to_dict(),
-            "reason": self.reason,
-            "restartRequired": self.disposition == "restart_required",
-        }
-
-
-def _workspace_digest(workspace: Path) -> str:
-    # Keep the deployed Continuity namespace so existing journals stay reachable.
-    return hashlib.sha256(
-        b"loushang.coding-continuity-workspace/v1\0" + os.fsencode(str(workspace))
-    ).hexdigest()
+@compatibility_record
+class CodingPluginManagementChange(_PluginManagementChangeFields):
+    pass
 
 
 def _workspace_scope_id(workspace: Path) -> str:
-    return f"workspace:{_workspace_digest(workspace)}"
+    return f"workspace:{CodingPluginLifecycleStateLayout._workspace_digest(workspace)}"
 
 
 def resolve_coding_plugin_lifecycle_state_layout(
@@ -515,38 +378,9 @@ def resolve_coding_plugin_lifecycle_state_layout(
     platform_paths: PlatformPaths | None = None,
     historical_origin: Path | None = None,
 ) -> CodingPluginLifecycleStateLayout:
-    # A legacy catalog already admitted this exact canonical spelling. A link
-    # that later replaces it must never direct old Plugin state to another root.
-    if historical_origin is not None and (
-        not historical_origin.is_absolute() or os.path.normpath(historical_origin) != str(historical_origin)
-    ):
-        raise ValueError("invalid historical Plugin workspace")
-    workspace = historical_origin if historical_origin is not None else Path(cwd).expanduser().resolve(strict=False)
-    digest = _workspace_digest(workspace)
-    paths = platform_paths or resolve_platform_paths()
-    root = paths.state / "plugins" / "coding" / "continuity" / "workspaces" / digest
-    package_root = paths.data / "plugins" / "coding" / "workspaces" / digest
-    private_state_base = (
-        paths.home
-        if paths.state == paths.home or paths.home in paths.state.parents
-        else paths.state
-    )
-    return CodingPluginLifecycleStateLayout(
-        root=root,
-        private_state_base=private_state_base,
-        package_root=package_root,
-        private_data_base=(
-            paths.home
-            if paths.data == paths.home or paths.home in paths.data.parents
-            else paths.data
-        ),
-        scope_id=f"workspace:{digest}",
-        desired_state=root / "desired-state.jsonl",
-        management_operations=root / "management-operations.jsonl",
-        retirement_intents=root / "retirement-intents.jsonl",
-        retirement_sets=root / "retirement-sets.jsonl",
-        instance_runtime=root / "instance-runtime.jsonl",
-        package_lifecycle=root / "package-lifecycle.jsonl",
+    return CodingPluginLifecycleStateLayout._for_workspace(
+        cwd,
+        platform_paths=platform_paths,
         historical_origin=historical_origin,
     )
 
@@ -569,23 +403,7 @@ def resolve_ephemeral_coding_plugin_lifecycle_state_layout(
 ) -> CodingPluginLifecycleStateLayout:
     """Bind non-persistent Sessions to disposable management evidence."""
 
-    base = Path(session_dir).expanduser().resolve(strict=False)
-    root = base / "plugin-state" / "coding-lifecycle"
-    workspace = Path(cwd).expanduser().resolve(strict=False)
-    scope_id = _workspace_scope_id(workspace)
-    return CodingPluginLifecycleStateLayout(
-        root=root,
-        private_state_base=base,
-        package_root=base / "plugin-packages" / "coding-lifecycle",
-        private_data_base=base,
-        scope_id=scope_id,
-        desired_state=root / "desired-state.jsonl",
-        management_operations=root / "management-operations.jsonl",
-        retirement_intents=root / "retirement-intents.jsonl",
-        retirement_sets=root / "retirement-sets.jsonl",
-        instance_runtime=root / "instance-runtime.jsonl",
-        package_lifecycle=root / "package-lifecycle.jsonl",
-    )
+    return CodingPluginLifecycleStateLayout._for_disposable_session(session_dir, cwd=cwd)
 
 
 def build_coding_plugin_lifecycle(
@@ -628,6 +446,9 @@ def build_coding_plugin_management_application(
     )
 
 
+_AssemblyResultT = TypeVar("_AssemblyResultT")
+
+
 def _assemble_legacy_plugin_management(
     layout: CodingPluginLifecycleStateLayout,
     *,
@@ -635,7 +456,8 @@ def _assemble_legacy_plugin_management(
     mode: Literal["lifecycle", "commands", "queries"],
     source: PluginSourceProjectionSourcePort | None = None,
     security_acceptances: PluginInstanceSecurityRetirementJournal | None = None,
-) -> CodingPluginLifecycle | PluginManagementApplicationPorts:
+    finish_ports: Callable[[PluginManagementApplicationPorts], _AssemblyResultT] | None = None,
+) -> CodingPluginLifecycle | PluginManagementApplicationPorts | _AssemblyResultT:
     def build_lifecycle(
         bindings: LegacyPluginLifecycleBindings,
     ) -> CodingPluginLifecycle:
@@ -648,34 +470,28 @@ def _assemble_legacy_plugin_management(
             **bindings,
         )
 
-    read_only = mode == "queries"
-    lifecycle = mode == "lifecycle"
-    startup = _legacy_runtime.legacy_plugin_management_startup(
-        layout,
-        policy=_STARTUP_POLICY,
-        hold_startup=partial(_hold_process_startup_lease, layout, startup_id=startup_id),
-        release_startup=partial(
-            _release_process_startup_lease, layout, startup_id=startup_id
-        ),
-        read_only=read_only,
-        lifecycle=lifecycle,
-    )
     return assemble_legacy_plugin_management(
         layout,
         startup_id=startup_id,
-        startup=startup,
+        startup=partial(
+            _legacy_runtime.legacy_plugin_management_startup, layout,
+            policy=_STARTUP_POLICY,
+            hold_startup=partial(_hold_process_startup_lease, layout, startup_id=startup_id),
+            release_startup=partial(_release_process_startup_lease, layout, startup_id=startup_id),
+        ),
         runtime_version=lambda: version("loushang"),
-        read_only=read_only,
+        read_only=mode == "queries",
         source=source,
         security_acceptances=security_acceptances,
-        build_lifecycle=build_lifecycle if lifecycle else None,
+        build_lifecycle=build_lifecycle if mode == "lifecycle" else None,
+        finish_ports=finish_ports,
     )
 
 
 def project_coding_plugin_enablement_compatibility(
     layout: CodingPluginLifecycleStateLayout,
     *,
-    _capture: _CodingPluginEnablementStateCapture | None = None,
+    _capture: _enablement_capture._EnablementCapture | None = None,
 ) -> tuple[PluginEnablementCompatibilityProjectionV1, frozenset[str]]:
     """Read Coding's derived downgrade view without exposing owner stores."""
 
@@ -686,26 +502,11 @@ def project_coding_plugin_enablement_compatibility(
         if _capture is not None
         else _capture_existing_plugin_enablement_state(layout)
     ) as captured:
-        if captured is None:
-            empty = PluginEnablementCompatibilityProjectionV1(
-                desired_inventory_revision=0,
-                migration_journal_revision=0,
-                disabled_plugin_ids=(),
-            )
-            return empty, frozenset()
-        desired = decode_plugin_desired_state_snapshot(
-            captured.desired_raw,
-            path=layout.desired_state,
-            gc_gate=PluginPackageGcReservationJournal(layout.package_gc_reservations),
-        )
-        return PluginEnablementCompatibilityProjector.from_snapshots(
-            desired,
-            decode_plugin_enablement_migration_snapshots(
-                captured.migration_raw, path=layout.enablement_migration
-            ),
+        return _enablement_capture.project_captured_plugin_enablement(
+            layout,
+            captured,
             product_id=CODING_PRODUCT_ID,
             installation_scope=_MEMBERSHIP_INSTALLATION_SCOPE,
-            scope_id=layout.scope_id,
         )
 
 
@@ -726,16 +527,13 @@ def package_revision_ref(
     )
 
 
-@contextmanager
 def _capture_existing_plugin_enablement_state(
     layout: CodingPluginLifecycleStateLayout,
-) -> Iterator[_CodingPluginEnablementStateCapture | None]:
-    with _enablement_capture._capture_existing_plugin_enablement_state(
+) -> AbstractContextManager[_enablement_capture._EnablementCapture | None]:
+    return _enablement_capture._capture_existing_plugin_enablement_state(
         layout,
         error_factory=_private_state_read_error,
-        capture_factory=_CodingPluginEnablementStateCapture,
-    ) as captured:
-        yield captured
+    )
 
 
 def _nonempty(value: str, *, name: str) -> str:

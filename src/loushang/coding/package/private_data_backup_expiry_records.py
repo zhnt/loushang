@@ -1,160 +1,62 @@
-"""Platform-neutral exact plan for Coding Arch backup expiry."""
+"""Coding Arch bindings for the shared backup-expiry records."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.package_product._backup_topology import BackupRetentionProjection
 from loushang.harness.plugin_management._private_data_expiry import (
+    ExpiryPlan,
+    PrivateDataBackupExpiryConfirmationWire,
+    PrivateDataBackupExpiryReceiptWire,
     expiry_acceptance_matches,
-)
-from loushang.harness.plugin_management._private_data_records import (
-    PRIVATE_DATA_INSTALLATION_KEY_FIELD,
-    PrivateDataRecordWire,
-    private_data_identity_digest,
+    expiry_confirmation_digest,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    RecordField,
-)
 
-from .private_data_backup_records import _digest as _digest
+from .private_data_backup_records import _PLUGIN_ID, _RECEIPT_PREFIX
+
+_CONFIRMATION_PREFIX = "arch-backup-expiry-confirm:"
 
 
 @dataclass(frozen=True, slots=True)
-class CodingArchPrivateDataBackupExpiryPlanV1(PrivateDataRecordWire):
-    installation_key: PluginInstallationKeyV1
-    backup_id: str
-    backup_receipt_id: str
-    source_target_id: str
-    confirmation_id: str
-    restore_completion_digest: str
-    restored_target_id: str
-    desired_inventory_revision: int
-    archive_root_identity: tuple[int, int, int, int, int]
-    archive_target_id: str
-    plan_version: int = 1
-
-    def __post_init__(self) -> None:
-        if (
-            not isinstance(self.installation_key, PluginInstallationKeyV1)
-            or self.installation_key.plugin_id != "coding.arch.default"
-            or not _digest(self.backup_id)
-            or self.backup_receipt_id != "arch-backup:" + self.backup_id
-            or not isinstance(self.source_target_id, str)
-            or not self.source_target_id.startswith("present:")
-            or not isinstance(self.confirmation_id, str)
-            or not self.confirmation_id.startswith("arch-restore-confirm:")
-            or not _digest(self.restore_completion_digest)
-            or not isinstance(self.restored_target_id, str)
-            or not self.restored_target_id.startswith("present:")
-            or type(self.desired_inventory_revision) is not int
-            or self.desired_inventory_revision < 0
-            or type(self.archive_root_identity) is not tuple
-            or len(self.archive_root_identity) != 5
-            or any(
-                type(item) is not int or item < 0 for item in self.archive_root_identity
-            )
-            or not isinstance(self.archive_target_id, str)
-            or not self.archive_target_id.startswith("present:")
-            or self.plan_version != 1
-        ):
-            raise ValueError("Coding Arch backup expiry plan is invalid")
-
-    @property
-    def fingerprint(self) -> str:
-        return private_data_identity_digest(
-            b"loushang.coding-arch-backup-expiry-plan/v1\0", self.to_dict()
-        )
-
+class CodingArchPrivateDataBackupExpiryPlanV1(ExpiryPlan):
+    _label = "Coding Arch"
+    _plugin_id = _PLUGIN_ID
+    _backup_receipt_prefix = _RECEIPT_PREFIX
+    _restore_confirmation_prefix = "arch-restore-confirm:"
+    _fingerprint_domain = b"loushang.coding-arch-backup-expiry-plan/v1\0"
     _invalid_fields = "Coding Arch backup expiry plan fields are invalid"
 
-    @classmethod
-    def from_dict(cls, value: object) -> CodingArchPrivateDataBackupExpiryPlanV1:
-        document = cls._wire_document(value)
-        if type(document["archiveRootIdentity"]) is not list:
-            raise ValueError("Coding Arch backup expiry identity is invalid")
-        return cls._wire_schema.decode(cls, document)
-
 
 @dataclass(frozen=True, slots=True)
-class CodingArchPrivateDataBackupExpiryConfirmationV1(PrivateDataRecordWire):
-    plan_fingerprint: str
-    actor_id: str
-    policy_revision: str
-    confirmation_id: str
-    confirmation_version: int = 1
-
-    def __post_init__(self) -> None:
-        if (
-            not _digest(self.plan_fingerprint)
-            or not _label(self.actor_id)
-            or not _label(self.policy_revision)
-            or self.confirmation_id
-            != _confirmation_id(
-                self.plan_fingerprint, self.actor_id, self.policy_revision
-            )
-            or self.confirmation_version != 1
-        ):
-            raise ValueError("Coding Arch backup expiry confirmation is invalid")
-
-    @classmethod
-    def create(
-        cls,
-        plan: CodingArchPrivateDataBackupExpiryPlanV1,
-        *,
-        actor_id: str,
-        policy_revision: str,
-    ) -> CodingArchPrivateDataBackupExpiryConfirmationV1:
-        return cls(
-            plan_fingerprint=plan.fingerprint,
-            actor_id=actor_id,
-            policy_revision=policy_revision,
-            confirmation_id=_confirmation_id(
-                plan.fingerprint, actor_id, policy_revision
-            ),
-        )
-
+class CodingArchPrivateDataBackupExpiryConfirmationV1(
+    PrivateDataBackupExpiryConfirmationWire
+):
+    _label = "Coding Arch"
+    _confirmation_prefix = _CONFIRMATION_PREFIX
+    _confirmation_domain = b"loushang.coding-arch-backup-expiry-confirmation/v1\0"
     _invalid_fields = "Coding Arch backup expiry confirmation fields are invalid"
 
 
 @dataclass(frozen=True, slots=True)
-class CodingArchPrivateDataBackupExpiryReceiptV1(PrivateDataRecordWire):
-    installation_key: PluginInstallationKeyV1
-    backup_id: str
-    plan_fingerprint: str
-    confirmation_id: str
-    receipt_id: str
-    receipt_version: int = 1
-
-    def __post_init__(self) -> None:
-        if (
-            not isinstance(self.installation_key, PluginInstallationKeyV1)
-            or self.installation_key.plugin_id != "coding.arch.default"
-            or not _digest(self.backup_id)
-            or not _digest(self.plan_fingerprint)
-            or not isinstance(self.confirmation_id, str)
-            or not self.confirmation_id.startswith("arch-backup-expiry-confirm:")
-            or self.receipt_id
-            != _receipt_id(self.plan_fingerprint, self.confirmation_id)
-            or self.receipt_version != 1
-        ):
-            raise ValueError("Coding Arch backup expiry receipt is invalid")
-
-    @classmethod
-    def create(
-        cls,
-        plan: CodingArchPrivateDataBackupExpiryPlanV1,
-        confirmation: CodingArchPrivateDataBackupExpiryConfirmationV1,
-    ) -> CodingArchPrivateDataBackupExpiryReceiptV1:
-        return cls(
-            installation_key=plan.installation_key,
-            backup_id=plan.backup_id,
-            plan_fingerprint=plan.fingerprint,
-            confirmation_id=confirmation.confirmation_id,
-            receipt_id=_receipt_id(plan.fingerprint, confirmation.confirmation_id),
-        )
-
+class CodingArchPrivateDataBackupExpiryReceiptV1(PrivateDataBackupExpiryReceiptWire):
+    _label = "Coding Arch"
+    _plugin_id = _PLUGIN_ID
+    _confirmation_prefix = _CONFIRMATION_PREFIX
+    _receipt_prefix = "arch-backup-expiry:"
+    _receipt_domain = b"loushang.coding-arch-backup-expiry-receipt/v1\0"
     _invalid_fields = "Coding Arch backup expiry receipt fields are invalid"
+
+
+def require_expiry_plan_installation(
+    plan: object, key: PluginInstallationKeyV1, *, label: str = "Coding Arch"
+) -> None:
+    if (
+        not isinstance(plan, CodingArchPrivateDataBackupExpiryPlanV1)
+        or plan.installation_key != key
+    ):
+        raise ValueError(f"{label} backup expiry plan is foreign")
 
 
 def require_expiry_acceptance(
@@ -172,63 +74,22 @@ def require_expiry_acceptance(
         raise ValueError(f"{label} backup expiry acceptance is invalid")
 
 
-def _confirmation_id(plan_fingerprint: str, actor_id: str, policy: str) -> str:
-    return "arch-backup-expiry-confirm:" + private_data_identity_digest(
-        b"loushang.coding-arch-backup-expiry-confirmation/v1\0",
-        {
-            "actorId": actor_id,
-            "planFingerprint": plan_fingerprint,
-            "policyRevision": policy,
-        },
-    )
-
-
-def _receipt_id(plan_fingerprint: str, confirmation_id: str) -> str:
-    return "arch-backup-expiry:" + private_data_identity_digest(
-        b"loushang.coding-arch-backup-expiry-receipt/v1\0",
-        {"confirmationId": confirmation_id, "planFingerprint": plan_fingerprint},
-    )
-
-
-def _label(value: object) -> bool:
-    return (
-        isinstance(value, str)
-        and 0 < len(value) <= 128
-        and value.strip() == value
-        and all(character.isprintable() for character in value)
-    )
-
-
-_SCHEMA_BACKUP_EXPIRY_PLAN_V1 = (
-    CodingArchPrivateDataBackupExpiryPlanV1._bind_wire_schema(
-        PRIVATE_DATA_INSTALLATION_KEY_FIELD,
-        RecordField("archive_root_identity", decoder=tuple, encoder=list),
-    )
-)
-
-_SCHEMA_BACKUP_EXPIRY_CONFIRMATION_V1 = (
-    CodingArchPrivateDataBackupExpiryConfirmationV1._bind_wire_schema()
-)
-
-_SCHEMA_BACKUP_EXPIRY_RECEIPT_V1 = (
-    CodingArchPrivateDataBackupExpiryReceiptV1._bind_wire_schema(
-        PRIVATE_DATA_INSTALLATION_KEY_FIELD,
-    )
-)
-
-
 def _tombstone_name(
-    plan: CodingArchPrivateDataBackupExpiryPlanV1,
-    confirmation: CodingArchPrivateDataBackupExpiryConfirmationV1,
+    plan: ExpiryPlan,
+    confirmation: PrivateDataBackupExpiryConfirmationWire,
 ) -> str:
-    return ".expiring-" + private_data_identity_digest(
+    return ".expiring-" + expiry_confirmation_digest(
         b"loushang.coding-arch-backup-expiry-tombstone/v1\0",
-        {
-            "confirmationId": confirmation.confirmation_id,
-            "planFingerprint": plan.fingerprint,
-        },
+        confirmation.confirmation_id,
+        plan.fingerprint,
     )
 
+
+_RETENTION = BackupRetentionProjection(
+    revision_domain=b"loushang.coding-arch-backup-retention/v1\0",
+    revision_prefix="coding-arch-backup:",
+    tombstone_name=_tombstone_name,
+)
 
 __all__ = [
     "CodingArchPrivateDataBackupExpiryPlanV1",

@@ -56,13 +56,22 @@ from loushang.harness.worker.capability_query import (
 )
 from loushang.harness.worker.facet_proxy import CapabilityWorkerReadOnlyFacetProxy
 from loushang.harness.worker.payload._selected_payload import _PendingPayload
-from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
+from loushang.harness.worker.product_activation import (
+    ProductWorkerActivationReceiptV1,
+    _WorkerResumeSettlementMethods,
+)
 
 if TYPE_CHECKING:
     from loushang.harness.package_product.product_local_wheel_runtime import (
         PackageProductSelectedPluginManifestV1,
     )
+    from loushang.harness.session.product_composition_assembly import (
+        _WorkerSessionComposition,
+    )
     from loushang.harness.worker.contracts import WorkerLaunchIdentityV1
+    from loushang.harness.worker.native_executable_format import (
+        WorkerNativeExecutablePlatform,
+    )
     from loushang.harness.worker.supervisor import WorkerSupervisor
 
 
@@ -299,29 +308,22 @@ _ReceiptOwnerCo = TypeVar("_ReceiptOwnerCo", covariant=True)
 _BasePolicyCo = TypeVar("_BasePolicyCo", bound=_BasePolicyGuard, covariant=True)
 
 
-class _PendingProviderInputs(Protocol[_ReceiptOwnerCo, _BasePolicyCo]):
-    @property
-    def receipt_owner(self) -> _ReceiptOwnerCo: ...
-    @property
-    def receipt(self) -> ProductWorkerActivationReceiptV1: ...
-    @property
-    def pending_launch(self) -> _PendingPayload: ...
-    @property
-    def expected_admission(self) -> CapabilityWorkerAdmissionV1: ...
-    @property
-    def resolved_providers(self) -> ResolvedCapabilityProviderSet: ...
-    @property
-    def provider_owner(self) -> CapabilityProviderOwnerAuthority: ...
-    @property
-    def binding(self) -> CapabilityWorkerBindingV1: ...
-    @property
-    def base_policy_binding(self) -> _BasePolicyCo: ...
-    @property
-    def clock(self) -> Callable[[], int]: ...
-    @property
-    def resume_parent_context(self) -> ResumeEffectParentContextV1 | None: ...
-    @property
-    def resume_settlement(self) -> _ResumeBinding | None: ...
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class _PendingProviderInputs(Generic[_ReceiptOwnerCo, _BasePolicyCo]):
+    """Fields common to pending Worker hosts, in their deployed order."""
+
+    __slots__ = ()
+    resolved_providers: ResolvedCapabilityProviderSet
+    provider_owner: CapabilityProviderOwnerAuthority
+    receipt_owner: _ReceiptOwnerCo
+    receipt: ProductWorkerActivationReceiptV1
+    pending_launch: _PendingPayload
+    expected_admission: CapabilityWorkerAdmissionV1
+    binding: CapabilityWorkerBindingV1
+    base_policy_binding: _BasePolicyCo
+    clock: Callable[[], int]
+    resume_parent_context: ResumeEffectParentContextV1 | None = None
+    resume_settlement: _ResumeBinding | None = None
 
 
 class _PreparedWorkerProviderMethods(
@@ -436,10 +438,8 @@ class _PreparedWorkerProviderMethods(
         )
 
     @classmethod
-    async def _prepare_pending(
+    def _bind_pending_prepare(
         cls,
-        host: _PendingProviderInputs[_ReceiptOwnerT, _BasePolicyT],
-        graph_generation: int,
         *,
         policy: PendingWorkerSessionPolicy,
         native_prepare: Callable[..., Coroutine[None, None, _NativeWorkerAttempt]],
@@ -447,51 +447,61 @@ class _PreparedWorkerProviderMethods(
         capability_id: str,
         facet_id: str,
         parent_failure: Callable[[str], RuntimeError],
-        require_recovered: Callable[[], None] | None = None,
-    ) -> Self:
-        """Check the admitted host before letting graph preparation start native effects."""
-        if type(graph_generation) is not int or graph_generation < 1:
-            raise TypeError(policy.invalid_generation)
-        if require_recovered is not None or host.base_policy_binding is not None:
-            host.base_policy_binding.assert_current()
-        if require_recovered is not None:
-            require_recovered()
-        return await cls._prepare_native(
-            prepare_native=partial(
-                native_prepare,
-                launch_source=host.receipt_owner,
-                activation=host.receipt_owner,
-                pending_launch=host.pending_launch,
-                receipt=host.receipt,
-                resume_parent_context=host.resume_parent_context,
-                resume_settlement=host.resume_settlement,
-                failure=policy.failure,
-                parent_failure=parent_failure,
-                failure_code_prefix=policy.error_prefix,
-                task_name_prefix=policy.task_name_prefix,
+        require_recovered: Callable[[_ReceiptOwnerT], None] | None = None,
+    ) -> Callable[
+        [_PendingProviderInputs[_ReceiptOwnerT, _BasePolicyT], int],
+        Coroutine[None, None, Self],
+    ]:
+        """Bind platform preparation to one deferred Session graph callback."""
+
+        async def prepare(
+            self: _PendingProviderInputs[_ReceiptOwnerT, _BasePolicyT], graph_generation: int
+        ) -> Self:
+            if type(graph_generation) is not int or graph_generation < 1:
+                raise TypeError(policy.invalid_generation)
+            if require_recovered is not None or self.base_policy_binding is not None:
+                self.base_policy_binding.assert_current()
+            if require_recovered is not None:
+                require_recovered(self.receipt_owner)
+            return await cls._prepare_native(
+                prepare_native=partial(
+                    native_prepare,
+                    launch_source=self.receipt_owner,
+                    activation=self.receipt_owner,
+                    pending_launch=self.pending_launch,
+                    receipt=self.receipt,
+                    resume_parent_context=self.resume_parent_context,
+                    resume_settlement=self.resume_settlement,
+                    failure=policy.failure,
+                    parent_failure=parent_failure,
+                    failure_code_prefix=policy.error_prefix,
+                    task_name_prefix=policy.task_name_prefix,
+                    cleanup_note=policy.cleanup_note,
+                    correlation_id=policy.correlation_id,
+                ),
+                bind_authority=partial(
+                    bind_authority,
+                    receipt_owner=self.receipt_owner,
+                    receipt=self.receipt,
+                    binding=self.binding,
+                    provider_owner=self.provider_owner,
+                ),
+                capability_id=capability_id,
+                facet_id=facet_id,
+                receipt_owner=self.receipt_owner,
+                receipt=self.receipt,
+                resolved_providers=self.resolved_providers,
+                expected_admission=self.expected_admission,
+                graph_generation=graph_generation,
+                clock=self.clock,
+                base_policy_binding=self.base_policy_binding,
+                renewing_provider_owner=self.provider_owner,
+                pending_failure=policy.failure,
                 cleanup_note=policy.cleanup_note,
-                correlation_id=policy.correlation_id,
-            ),
-            bind_authority=partial(
-                bind_authority,
-                receipt_owner=host.receipt_owner,
-                receipt=host.receipt,
-                binding=host.binding,
-                provider_owner=host.provider_owner,
-            ),
-            capability_id=capability_id,
-            facet_id=facet_id,
-            receipt_owner=host.receipt_owner,
-            receipt=host.receipt,
-            resolved_providers=host.resolved_providers,
-            expected_admission=host.expected_admission,
-            graph_generation=graph_generation,
-            clock=host.clock,
-            base_policy_binding=host.base_policy_binding,
-            renewing_provider_owner=host.provider_owner,
-            pending_failure=policy.failure,
-            cleanup_note=policy.cleanup_note,
-        )
+            )
+
+        prepare.__annotations__ = {"graph_generation": int, "return": cls}
+        return prepare
 
     @classmethod
     async def _prepare_native(
@@ -551,7 +561,7 @@ class _PreparedWorkerProviderMethods(
 def _read_worker_provider_inputs(
     *,
     resolved: ResolvedCapabilityProvider,
-    receipt_owner: object,
+    receipt_owner: _SelectedWorkerManifestOwner,
     receipt: ProductWorkerActivationReceiptV1,
     capability_authority: _QueryAuthority,
     adapter: CapabilityQueryWorkerAdapter,
@@ -565,7 +575,6 @@ def _read_worker_provider_inputs(
     receipt_owner_types: tuple[type[object], ...],
     capability_authority_type: type[_QueryAuthority],
     read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
-    native_platform_for_owner: Callable[..., str],
     error_type: type[RuntimeError],
     error_prefix: str,
     invalid_inputs: str,
@@ -608,7 +617,7 @@ def _read_worker_provider_inputs(
     if (
         candidate != resolved.admission.candidate
         or candidate.binding_spec != spec
-        or spec.native_platform != native_platform_for_owner(receipt_owner)
+        or spec.native_platform != type(receipt_owner)._provider_native_platform
         or (authority.owner_policy_revision != resolved.admission.owner_policy_revision)
         or (authority.revocation_epoch != resolved.admission.revocation_epoch)
         or (authority.plugin_revision_digest != receipt.policy.plugin_revision_digest)
@@ -630,6 +639,8 @@ def _read_worker_provider_inputs(
 
 
 class _SelectedWorkerManifestOwner(Protocol):
+    _provider_native_platform: ClassVar[WorkerNativeExecutablePlatform]
+
     def current_selected_manifest(
         self, receipt: ProductWorkerActivationReceiptV1
     ) -> PackageProductSelectedPluginManifestV1: ...
@@ -654,7 +665,7 @@ class _PendingWorkerHost(Protocol):
     ) -> Awaitable[PreparedSessionWorkerCapabilityComponent]: ...
 
 
-_ResumeSettlementT = TypeVar("_ResumeSettlementT")
+_ResumeSettlementT = TypeVar("_ResumeSettlementT", bound=_WorkerResumeSettlementMethods)
 _PendingLaunchT = TypeVar("_PendingLaunchT", bound=_PendingPayload)
 
 
@@ -669,14 +680,7 @@ class _PendingWorkerSessionInputs(
     base_policy_type: type[_BasePolicyT]
     receipt_owner_type: type[_ReceiptOwnerT]
     pending_launch_type: type[_PendingLaunchT]
-    resume_matches: Callable[
-        [
-            ProductWorkerActivationReceiptV1,
-            ResumeEffectParentContextV1 | None,
-            _ResumeSettlementT | None,
-        ],
-        bool,
-    ]
+    resume_settlement_type: type[_ResumeSettlementT]
     host_type: Callable[..., _PendingWorkerHost]
     prepare_session_inputs: Callable[..., SessionCapabilityCompositionInputs]
     policy: PendingWorkerSessionPolicy
@@ -706,7 +710,9 @@ class _PendingWorkerSessionInputs(
         elif not isinstance(pending_launch, self.pending_launch_type):
             raise self.policy.failure("selection_invalid")
         if (
-            not self.resume_matches(receipt, resume_parent_context, resume_settlement)
+            not self.resume_settlement_type._matches_pending_parent(
+                receipt, resume_parent_context, resume_settlement
+            )
             or pending_launch.receipt_fingerprint != receipt.fingerprint
             or not isinstance(base_policy_binding, self.base_policy_type)
             or (
@@ -770,14 +776,8 @@ def _prepare_worker_session_inputs(
         [int], Awaitable[PreparedSessionWorkerCapabilityComponent]
     ]
     | None = None,
-    read_candidate: Callable[..., CapabilityProviderCandidateEnvelope],
+    worker_composition: _WorkerSessionComposition,
     prepare_binding: Callable[..., PreparedSessionWorkerCapabilityComponent],
-    consumer_requirements: Callable[
-        [ResolvedCapabilityProvider, CapabilityProviderOwnerAuthority],
-        tuple[CapabilityRequirement, ...],
-    ],
-    error_type: type[RuntimeError],
-    error_prefix: str,
     receipt_owner_types: tuple[type[object], ...],
     capability_authority_type: type[object],
     invalid_inputs_message: str,
@@ -817,12 +817,12 @@ def _prepare_worker_session_inputs(
         or resolved_providers.prebound_providers
         or resolved_providers.optional_decisions
     ):
-        raise error_type(error_prefix + "_session_provider_closure_invalid")
+        raise worker_composition._failure("session_provider_closure_invalid")
     resolved = resolved_providers.entries[0]
     spec = resolved.binding_spec
     if not isinstance(spec, CapabilityWorkerProviderBindingSpec):
-        raise error_type(error_prefix + "_session_provider_not_worker")
-    candidate = read_candidate(
+        raise worker_composition._failure("session_provider_not_worker")
+    candidate = worker_composition.read_candidate(
         receipt_owner=receipt_owner,
         receipt=receipt,
         definition=resolved.definition,
@@ -859,8 +859,16 @@ def _prepare_worker_session_inputs(
         )
         or (resolved_providers.evaluated_at != evaluated_at)
     ):
-        raise error_type(error_prefix + "_session_selection_stale")
-    host_consumer_requirements = consumer_requirements(resolved, provider_owner)
+        raise worker_composition._failure("session_selection_stale")
+    host_consumer_requirements: tuple[CapabilityRequirement, ...] = ()
+    worker_definition = worker_composition.worker_definition
+    if resolved.capability_id == worker_definition.capability_id:
+        if (
+            resolved.definition != worker_definition
+            or provider_owner.policy != worker_composition.make_provider_owner().policy
+        ):
+            raise worker_composition._failure("query_owner_contract_mismatch")
+        host_consumer_requirements = (worker_composition.worker_requirement,)
     composition = ProductCompositionCompiler().compile(
         authority_context=ProductCompositionAuthorityContext(
             product_id=receipt.policy.product_id,

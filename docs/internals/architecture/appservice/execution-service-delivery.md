@@ -1078,8 +1078,10 @@ Session operations stay on the existing AppServer protocol.
 Codex, acting as the implementation reviewer for the HarnessGUI, AppServer,
 and Coding boundary, reviewed the workspace inspection change on
 `feature/gui-session-inspection` against `lane/gui` revision `ea580afcd`.
-The accepted design keeps Git inspection and project toolchain discovery in
-Coding. The existing workspace operation accepts an explicit `inspect`
+That design placed Git inspection and project toolchain discovery in Coding.
+The current implementation uses Harness Workspace for the bounded Git
+observation. Coding selects the registered project and discovers its
+toolchains. The existing workspace operation accepts an explicit `inspect`
 action and returns a bounded report for a registered project. Ordinary
 workspace listings keep their existing response shape. The GUI verifies the
 returned workspace fingerprint against the selected Session before displaying

@@ -3365,7 +3365,7 @@ def test_offline_local_skill_review_adoption_and_replay(
     assert cutover_main(("--workspace", str(workspace))) == 1
     assert capsys.readouterr().out == ""
     with patch(
-        "loushang.coding.package_legacy_local_adoption.enable_coding_accepted_legacy_local_data_plugin",
+        "loushang.harness.package_product._legacy_local_migration._LegacyLocalInstallation.enable",
         side_effect=RuntimeError("interrupted after install"),
     ):
         assert cutover_main(adoption) == 1
@@ -3781,7 +3781,7 @@ def test_builtin_only_cli_review_is_frozen_and_does_not_claim_adoption(
         review["reviewId"],
     )
     with patch(
-        "loushang.coding.package_legacy_builtin_adoption.open_coding_fenced_product_application_owner",
+        "loushang.coding.package.product_runtime.open_coding_fenced_product_application_owner",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1

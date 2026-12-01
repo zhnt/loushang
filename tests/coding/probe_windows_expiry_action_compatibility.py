@@ -298,7 +298,8 @@ def _observe(case, base, monkeypatch):
         trace.append("transaction-enter")
         fd = open_dir(state)
         restore = SimpleNamespace(
-            state_fd=fd, _require_active=lambda: trace.append("active")
+            state_fd=fd, _require_active=lambda: trace.append("active"),
+            _backup_parent=lambda _: parent,
         )
         try:
             yield cls(layout, product, restore)
@@ -330,22 +331,25 @@ def _observe(case, base, monkeypatch):
             "write_private_receipt",
             lambda self, path, payload, **kwargs: write(path, payload, **kwargs),
         )
-    monkeypatch.setattr(
-        journal.CodingWindowsArchPrivateDataBackupExpiryPreview,
-        "__post_init__",
-        lambda self: None,
-    )
-    monkeypatch.setattr(
-        journal.CodingWindowsArchPrivateDataBackupExpiryPreview,
-        "_preview_locked",
-        lambda self, *args: trace.append("journal-preview") or plan,
-    )
+    if hasattr(cls, "_preview_plan"):
+        monkeypatch.setattr(cls, "_require_preview_binding", lambda self: None)
+        monkeypatch.setattr(
+            cls, "_preview_plan", lambda self, *args: trace.append("journal-preview") or plan
+        )
+    else:
+        preview_type = journal.CodingWindowsArchPrivateDataBackupExpiryPreview
+        monkeypatch.setattr(preview_type, "__post_init__", lambda self: None)
+        monkeypatch.setattr(
+            preview_type, "_preview_locked",
+            lambda self, *args: trace.append("journal-preview") or plan,
+        )
     binding = cls if migrated else owner.CodingWindowsArchPrivateDataBackupExpiryOwner
     monkeypatch.setattr(binding, "_require_pre_effect_archive", preflight)
     monkeypatch.setattr(binding, "_require_recovery_authority", recovery)
-    monkeypatch.setattr(
-        journal if migrated else owner, "backup_parent", lambda *_: parent
-    )
+    if not migrated:
+        monkeypatch.setattr(owner, "backup_parent", lambda *_: parent)
+    elif "backup_parent" in vars(journal):
+        monkeypatch.setattr(journal, "backup_parent", lambda *_: parent)
     for engine in engines:
         for symbol, value in (
             ("WindowsPrivateDirectoryAcl", ACL),

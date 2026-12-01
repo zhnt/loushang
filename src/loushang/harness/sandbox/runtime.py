@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING
@@ -30,6 +31,7 @@ from loushang.harness.workspace.exec import (
 from loushang.harness.workspace.process import AuthorizedProcessLauncher
 from loushang.harness.workspace.process.host import ProcessHost
 
+from .authorization import WorkspaceSandboxScopePolicy
 from .binding import SandboxExecutionBinding, bind_sandbox_execution
 from .exec_backend import SandboxScopeRequestFactory
 from .process import HostedProcessContainmentPlanner
@@ -149,9 +151,15 @@ def bind_sandbox_execution_runtime(
     execution_profile_provider: ExecutionProfileProvider | None = None,
     diagnostics_service: DiagnosticsService | None = None,
     session_id: str | None = None,
+    prepare_workspace_scope: Callable[[], WorkspaceSandboxScopePolicy] | None = None,
 ) -> SandboxExecutionRuntime:
     """Wrap one existing execution service without creating a bypass path."""
 
+    if prepare_workspace_scope is not None and settings.enabled:
+        if scope_request_factory is not None:
+            raise ValueError("sandbox runtime requires one workspace scope")
+        scope_request_factory = prepare_workspace_scope()
+        execution_profile = scope_request_factory.execution_profile
     base_profile = getattr(base_exec_service, "execution_profile", None)
     if base_profile is not None and not isinstance(
         base_profile,

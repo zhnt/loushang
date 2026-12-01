@@ -341,8 +341,8 @@ def test_confirmation_rejects_successor_without_native_or_stop_effect(namespace,
 
 @pytest.mark.parametrize("answer", ["\n", "no\n", "yes", "yesxxxxx\n"])
 def test_batch_cancel_has_no_stop_owner(namespace, monkeypatch, answer):
+    from loushang.apphost.integrations import _managed_mux_command
     from loushang.apphost.managed.namespace_admission import ManagedNamespaceAdmissionV1
-    from loushang.coding.cli import lmux_command
 
     admission = ManagedNamespaceAdmissionV1(namespace.namespace, runtime_root=str(namespace.platform.runtime),
                                             create_if_missing=True)
@@ -354,5 +354,5 @@ def test_batch_cancel_has_no_stop_owner(namespace, monkeypatch, answer):
     monkeypatch.setattr(stdin, "isatty", lambda: True)
     monkeypatch.setattr(sys, "stdin", stdin)
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
-    monkeypatch.setattr(lmux_command, "StopAll", lambda *a, **kw: pytest.fail("cancel allocated batch"))
+    monkeypatch.setattr(_managed_mux_command, "_ManagedMuxStopBatch", lambda *a, **kw: pytest.fail("cancel allocated batch"))
     assert lmux.main(["stop", "--all"]) == 0

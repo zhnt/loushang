@@ -12,7 +12,7 @@ from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.resources.packages.catalog import (
     PackageSummaryProvider,
-    collect_package_catalog,
+    collect_configured_package_catalog,
 )
 from loushang.harness.resources.packages.catalog_diagnostics import (
     PackageCatalogDiagnosticsRecorder,
@@ -128,18 +128,12 @@ class SessionPackageController:
         settings_manager = self.get_settings_manager()
         if settings_manager is None:
             return []
-        settings = settings_manager.get_settings()
-        entries = collect_package_catalog(
-            package_roots=tuple(settings.package_roots),
-            plugin_sources=tuple(settings.plugin_sources),
-            package_sources=tuple(settings.package_sources),
-            disabled_plugins=tuple(settings.disabled_plugins),
-            cwd=Path(self.get_cwd()),
-            settings_manager=settings_manager,
-            catalog_path=(
-                Path(catalog_path).expanduser().resolve() if catalog_path else None
-            ),
-            materializer=self.get_package_materializer(),
+        entries = collect_configured_package_catalog(
+            settings_manager,
+            read_settings=settings_manager.get_settings,
+            get_cwd=lambda: Path(self.get_cwd()),
+            catalog_path=catalog_path,
+            get_materializer=self.get_package_materializer,
             summary_provider=self.summary_provider,
         )
         PackageCatalogDiagnosticsRecorder(

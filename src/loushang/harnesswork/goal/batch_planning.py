@@ -107,9 +107,7 @@ class BatchPlanningPolicy:
                 basis, facts
             )
             batches = []
-            for batch in facts.batches:
-                if batch.goal_id != basis.goal.id:
-                    continue
+            for batch in self._goal_batches(basis, facts):
                 run = self._run(batch, facts)
                 batches.append(
                     {
@@ -170,6 +168,9 @@ class BatchPlanningPolicy:
         return run
 
     def _report(self, batch, run, role):
+        return self._report_with_record(batch, run, role)[0]
+
+    def _report_with_record(self, batch, run, role):
         reports = self.planning_report_records(batch.operation_id, role)
         if len(reports) != 1 or reports[0].run_id != run.run_id:
             raise GoalError(f"{role}: required original evidence missing or ambiguous")
@@ -182,7 +183,7 @@ class BatchPlanningPolicy:
             or value.get("run_id") != run.run_id
         ):
             raise GoalError("planning report identity/version mismatch")
-        return value
+        return value, reports[0]
 
     def _proposal(self, batch, run):
         report = self._report(batch, run, "goal_planning_report")
@@ -225,9 +226,7 @@ class BatchPlanningPolicy:
                 return PolicyStop("planning_invalid_limit")
             if stalled >= self.limits["no_progress"]:
                 return PolicyStop("planning_no_progress_limit")
-            batches = [
-                batch for batch in work_facts.batches if batch.goal_id == basis.goal.id
-            ]
+            batches = list(self._goal_batches(basis, work_facts))
             latest = batches[-1] if batches else None
             if (
                 latest is not None

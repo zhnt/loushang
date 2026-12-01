@@ -7,11 +7,9 @@ custody adds no deletion permission, root registry or restore transaction.
 from __future__ import annotations
 
 import json
-import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from hashlib import sha256
 from pathlib import Path
 from typing import Generic, Protocol, TypeVar
 
@@ -32,40 +30,27 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     prepare_windows_product_private_directory_chain,
 )
 
+from ._private_data_records import private_data_root_path_digest
 from .private_data_deletion import (
     PluginPrivateDataDeletionEventV1,
     PrivateDataDeletionTarget,
+    read_windows_deletion_history,
 )
 from .records import PluginInstallationKeyV1
 
 _WINDOWS_GENERATION_SUFFIX = re.compile(r"([0-9]{8})\.(?:intent\.)?json(?:\.stage)?\Z")
 
 
-class _Generation(Protocol):
-    def __init__(
-        self,
-        number: int,
-        predecessor_receipt_id: str | None,
-        intent_path: Path,
-        receipt_path: Path,
-        intent: bytes | None,
-        receipt: bytes | None,
-        identity: tuple[int, int] | None,
-    ) -> None: ...
-    @property
-    def number(self) -> int: ...
-    @property
-    def predecessor_receipt_id(self) -> str | None: ...
-    @property
-    def intent_path(self) -> Path: ...
-    @property
-    def receipt_path(self) -> Path: ...
-    @property
-    def intent(self) -> bytes | None: ...
-    @property
-    def receipt(self) -> bytes | None: ...
-    @property
-    def identity(self) -> tuple[int, int] | None: ...
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class WindowsInstallationRootGeneration:
+    __slots__ = ()
+    number: int
+    predecessor_receipt_id: str | None
+    intent_path: Path
+    receipt_path: Path
+    intent: bytes | None
+    receipt: bytes | None
+    identity: tuple[int, int] | None
 
 
 class _RootDeletionTarget(PrivateDataDeletionTarget, Protocol):
@@ -81,7 +66,7 @@ class _DeletionRecords(Protocol):
     def _close(self) -> None: ...
 
 
-G = TypeVar("G", bound=_Generation)
+G = TypeVar("G", bound=WindowsInstallationRootGeneration, covariant=True)
 _TargetT = TypeVar("_TargetT", bound=_RootDeletionTarget)
 _CaptureResultT = TypeVar("_CaptureResultT", bound=_RootDeletionTarget, covariant=True)
 
@@ -98,9 +83,16 @@ def read_windows_private_target(
     absent: Callable[[Path], _TargetT],
     changed: str,
     expected_target_id: str | None = None,
+    absent_changed: str | None = None,
+    recheck_absent: bool = False,
 ) -> _TargetT:
     """Observe a bound target and recheck the lineage before returning it."""
     expected = observe_root()
+    if expected is None and absent_changed is not None:
+        _require_absent_root(root, absent_changed)
+        if recheck_absent and observe_root() is not None:
+            raise ValueError(absent_changed)
+        return absent(root)
     target = absent(root) if expected is None else capture(root, expected_root=expected)
     if expected_target_id is not None and target.target_id != expected_target_id:
         raise ValueError(changed)
@@ -109,32 +101,12 @@ def read_windows_private_target(
     return target
 
 
-def read_windows_deletion_target(
-    root: Path,
-    *,
-    observe_root: Callable[[], tuple[int, int] | None],
-    capture: _CaptureTarget[_TargetT],
-    absent: Callable[[Path], _TargetT],
-    recheck_absent: bool,
-    changed: str,
-    absent_changed: str,
-) -> _TargetT:
-    """Recheck the native deletion target, including a pending generation."""
-    expected = observe_root()
-    if expected is None:
-        try:
-            root.lstat()
-        except FileNotFoundError:
-            pass
-        else:
-            raise ValueError(absent_changed)
-        if recheck_absent and observe_root() is not None:
-            raise ValueError(absent_changed)
-        return absent(root)
-    target = capture(root, expected_root=expected)
-    if observe_root() != expected:
-        raise ValueError(changed)
-    return target
+def _require_absent_root(root: Path, changed: str) -> None:
+    try:
+        root.lstat()
+    except FileNotFoundError:
+        return
+    raise ValueError(changed)
 
 
 def require_unchanged_windows_target(
@@ -145,14 +117,11 @@ def require_unchanged_windows_target(
     changed: str,
 ) -> None:
     """Recheck a staged start without consulting its own unpublished journal."""
-    if target.root_path_digest != sha256(os.fsencode(str(root))).hexdigest():
+    if target.root_path_digest != private_data_root_path_digest(root):
         raise ValueError(changed)
     if target.root_identity is None:
-        try:
-            root.lstat()
-        except FileNotFoundError:
-            return
-        raise ValueError(changed)
+        _require_absent_root(root, changed)
+        return
     if capture(root, expected_root=target.root_identity[:2]) != target:
         raise ValueError(changed)
 
@@ -168,7 +137,7 @@ class _WindowsInstallationRootLineage(Generic[G]):
     receipt_io: Callable[[], WindowsPrivateReceiptIO]
     receipt_error_type: type[RuntimeError]
     deletion_type: Callable[[], type[_DeletionRecords]]
-    generation_type: type[G]
+    generation_type: Callable[..., G]
 
     def bind(
         self,
@@ -197,12 +166,9 @@ class _WindowsInstallationRootLineage(Generic[G]):
             generation.predecessor_receipt_id,
         )
         if generation.intent is None:
-            try:
-                installation_root.lstat()
-            except FileNotFoundError:
-                pass
-            else:
-                raise ValueError(f"{self.label} private-data root is unclaimed")
+            _require_absent_root(
+                installation_root, f"{self.label} private-data root is unclaimed"
+            )
             self._write_or_match_receipt(generation.intent_path, intent)
         if generation.receipt is None:
             prepare_windows_product_private_directory_chain(
@@ -260,11 +226,8 @@ class _WindowsInstallationRootLineage(Generic[G]):
         package_root: Path,
     ) -> tuple[int, int] | None:
         """Read one bound Windows Installation root without creating or repairing it."""
-        package_root_identity = inspect_windows_product_private_directory_identity(
-            package_root
-        )
         generation = self.current_generation(
-            key, installation_root, state_root, package_root_identity
+            key, installation_root, state_root, package_root
         )
         if generation.intent is None and generation.receipt is None:
             try:
@@ -310,9 +273,7 @@ class _WindowsInstallationRootLineage(Generic[G]):
         The restore owner calls this while holding offline Product authority, after
         its start event and before publishing any restored directory bytes.
         """
-        package_identity = inspect_windows_product_private_directory_identity(
-            package_root
-        )
+        package_identity = inspect_windows_product_private_directory_identity(package_root)
         generation = self.current_generation(
             key, installation_root, state_root, package_identity, recover_stage=True
         )
@@ -350,11 +311,8 @@ class _WindowsInstallationRootLineage(Generic[G]):
         package_root: Path,
     ) -> tuple[int, int]:
         """Bind a separately verified restored tree to the retired generation."""
-        package_identity = inspect_windows_product_private_directory_identity(
-            package_root
-        )
         generation = self.current_generation(
-            key, installation_root, state_root, package_identity, recover_stage=True
+            key, installation_root, state_root, package_root, recover_stage=True
         )
         if (
             generation.number != generation_number
@@ -392,6 +350,25 @@ class _WindowsInstallationRootLineage(Generic[G]):
             state_root / (basename + ".json"),
         )
 
+    def require_deletion_tombstone_parent(
+        self,
+        key: PluginInstallationKeyV1,
+        root: Path,
+        identity: tuple[int, int],
+        *,
+        state_root: Path,
+        package_root: Path,
+        label: str,
+    ) -> tuple[int, int]:
+        """Prove the original generation before observing its native tombstone."""
+        parent = inspect_windows_product_private_directory_identity(root.parent)
+        generation = self.current_generation(
+            key, root, state_root, package_root, allow_pending=True
+        )
+        if generation.receipt is None or generation.identity != identity:
+            raise ValueError(f"{label} tombstone root receipt changed")
+        return parent
+
     def generation_paths(
         self, installation_root: Path, state_root: Path, number: int
     ) -> tuple[Path, Path]:
@@ -412,11 +389,15 @@ class _WindowsInstallationRootLineage(Generic[G]):
         key: PluginInstallationKeyV1,
         installation_root: Path,
         state_root: Path,
-        package_root_identity: tuple[int, int],
+        package_root_identity: tuple[int, int] | Path,
         *,
         recover_stage: bool = False,
         allow_pending: bool = False,
     ) -> G:
+        if isinstance(package_root_identity, Path):
+            package_root_identity = inspect_windows_product_private_directory_identity(
+                package_root_identity
+            )
         events = self._deletion_events(state_root)
         if (
             not allow_pending
@@ -435,7 +416,7 @@ class _WindowsInstallationRootLineage(Generic[G]):
             )
         )
         predecessor: str | None = None
-        path_digest = sha256(os.fsencode(str(installation_root))).hexdigest()
+        path_digest = private_data_root_path_digest(installation_root)
         for number, event in enumerate(completed, start=1):
             target_identity = event.target.root_identity
             generation = self._read_generation(
@@ -477,11 +458,7 @@ class _WindowsInstallationRootLineage(Generic[G]):
         with private_windows_directory(
             state_root, revalidate_on_success=True
         ) as descriptor:
-            transaction = transaction_type(state_root, descriptor)
-            try:
-                return transaction.events()
-            finally:
-                transaction._close()
+            return read_windows_deletion_history(transaction_type, state_root, descriptor)
 
     def _require_no_future_generations(
         self, state_root: Path, installation_root: Path, current_number: int

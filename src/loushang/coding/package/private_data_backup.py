@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from pathlib import Path
+from functools import partial
 
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
@@ -17,34 +17,17 @@ from loushang.coding.plugin_manager.lifecycle import (
 from loushang.coding.plugin_manager.lifecycle import (
     prepare_coding_plugin_private_tree as _prepare_private_tree,
 )
-from loushang.harness.package_product._backup_topology import (
-    read_posix_private_backup_retention,
-)
 from loushang.harness.package_product._legacy_runtime import matches_epoch_layout
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
-from loushang.harness.plugin_management._private_data_records import (
-    _valid_digest as _digest,
-)
-from loushang.harness.plugin_management.application import (
-    PluginBackupRetentionRecordV1 as PluginBackupRetentionRecordV1,
-)
 from loushang.harness.plugin_management.application import (
     PluginBackupRetentionSnapshotV1,
 )
-from loushang.harness.plugin_management.application import (
-    PluginBackupRetentionStatus as PluginBackupRetentionStatus,
-)
 from loushang.harness.plugin_management.private_data_backup import (
     enumerate_private_archives,
-    retain_private_archive,
-    verify_retained_private_archive,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages._file_consumption import (
-    closing_descriptor as closing_descriptor,
-)
 from loushang.harness.resources.packages._private_tree_posix import PrivatePosixTreeIO
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
@@ -52,21 +35,18 @@ from loushang.harness.resources.packages.product_epoch_guard import (
 
 from .epoch_layout import resolve_coding_package_epoch_layout
 from .installation_private_data import (
-    coding_arch_installation_private_data_root,
+    _ROOTS,
+    _bind_posix_arch_private_data,
+    _hold_posix_arch_private_data,
     coding_arch_workspace_installation_key,
 )
 from .private_data_backup_records import (
     CodingArchPrivateDataBackupReceiptV1,
     backup_manifest_codec,
-    make_backup_receipt,
-)
-from .private_data_backup_records import (
-    _backup_retention_revision as _backup_retention_revision,
 )
 from .private_data_backup_records import backup_parent as _backup_parent
 from .private_data_deletion_preview import _MAX_TOTAL_BYTES as _MAX_READ_BYTES
 from .private_data_deletion_preview import (
-    CodingArchPrivateDataDeletionPreview,
     _capture_target_snapshot,
 )
 from .product_backup_types import require_coding_arch_backup_writer
@@ -75,6 +55,11 @@ _private_io = PrivatePosixTreeIO("Coding Arch", _MAX_READ_BYTES)
 
 
 _archive_codec = backup_manifest_codec(windows=False)
+_retain_backup = partial(
+    _ROOTS.retain_posix_backup, io=_private_io, codec=_archive_codec,
+    capture_target=_capture_target_snapshot, prepare_tree=_prepare_private_tree,
+)
+_verify_backup = partial(_ROOTS.verify_posix_backup, io=_private_io, codec=_archive_codec)
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,42 +71,15 @@ class CodingArchPrivateDataBackupOwner:
         if os.name != "posix":
             raise RuntimeError("Coding Arch POSIX backup owner is unavailable")
         require_coding_arch_backup_writer(self.product)
-        CodingArchPrivateDataDeletionPreview(self.layout, self.product)
+        _bind_posix_arch_private_data(self.layout, self.product)
 
     def retain(
         self, key: PluginInstallationKeyV1
     ) -> CodingArchPrivateDataBackupReceiptV1:
-        source_root = coding_arch_installation_private_data_root(self.layout, key)
-        preview = CodingArchPrivateDataDeletionPreview(self.layout, self.product)
-        with preview._offline():
-            state = self.product.desired_state.snapshot().installation(key)
-            if state.latest_instance_revision_ref is None:
-                raise ValueError(
-                    "Coding Arch backup Installation has no Product history"
-                )
-            source = _capture_target_snapshot(
-                source_root, private_base=self.layout.private_data_base
-            )
-            if source.root_identity is None:
-                raise ValueError("Coding Arch private-data source is absent")
-            return retain_private_archive(
-                source_root,
-                source,
-                make_backup_receipt(key, source),
-                key,
-                private_base=self.layout.private_data_base,
-                backup_parent=_backup_parent(self.layout, key),
-                io=_private_io,
-                codec=_archive_codec,
-                recapture=lambda: _capture_target_snapshot(
-                    source_root, private_base=self.layout.private_data_base
-                ),
-                prepare=_prepare_private_tree,
-            )
+        return _retain_backup(self.layout, self.product, key)
 
     def snapshot(self) -> PluginBackupRetentionSnapshotV1:
-        preview = CodingArchPrivateDataDeletionPreview(self.layout, self.product)
-        with preview._offline():
+        with _hold_posix_arch_private_data(self.layout, self.product):
             return CodingArchPrivateDataBackupReadSource(
                 self.layout, self.product.epoch_runtime
             ).snapshot()
@@ -131,14 +89,10 @@ class CodingArchPrivateDataBackupOwner:
     ) -> CodingArchPrivateDataBackupReceiptV1:
         """Reopen one exact archive without requiring its source to survive."""
 
-        if not _digest(backup_id):
-            raise ValueError("Coding Arch backup ID is invalid")
-        parent = _backup_parent(self.layout, key)
-        preview = CodingArchPrivateDataDeletionPreview(self.layout, self.product)
-        with preview._offline():
-            return _verify_retained_archive(
-                self.layout.private_data_base, parent, key, backup_id
-            )
+        return _verify_backup(
+            self.layout, key, backup_id,
+            offline=partial(_hold_posix_arch_private_data, self.layout, self.product),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,57 +115,26 @@ class CodingArchPrivateDataBackupReadSource:
         from .private_data_backup_expiry_journal import (
             CodingArchPrivateDataBackupExpiryJournal,
         )
-        from .private_data_backup_expiry_records import _tombstone_name
+        from .private_data_backup_expiry_records import _RETENTION
 
         self.epoch_runtime.assert_current()
         key = coding_arch_workspace_installation_key(self.layout.scope_id)
-        return read_posix_private_backup_retention(
+        return _RETENTION.read_posix(
             self.epoch_runtime,
             key,
             read_expiry=lambda: CodingArchPrivateDataBackupExpiryJournal(
                 self.epoch_runtime.control_root / "product-state"
             ).events(),
-            retained_receipts=lambda tombstone: _retained_receipts(
-                self.layout, key, allowed_tombstone=tombstone
+            retained_receipts=lambda tombstone: enumerate_private_archives(
+                parent=_backup_parent(self.layout, key),
+                private_base=self.layout.private_data_base,
+                key=key,
+                io=_private_io,
+                codec=_archive_codec,
+                allowed_tombstone=tombstone,
             ),
-            tombstone_name=lambda item: _tombstone_name(item.plan, item.confirmation),
-            revision_for=_backup_retention_revision,
-            revision_prefix="coding-arch-backup:",
             label="Coding Arch",
         )
-
-
-def _verify_retained_archive(
-    private_base: Path, parent: Path, key: PluginInstallationKeyV1, backup_id: str
-) -> CodingArchPrivateDataBackupReceiptV1:
-    return verify_retained_private_archive(
-        private_base,
-        parent,
-        backup_id,
-        key,
-        io=_private_io,
-        codec=_archive_codec,
-        installation_error="Coding Arch backup Installation changed",
-    )
-
-
-def _retained_receipts(
-    layout: CodingPluginLifecycleStateLayout,
-    key: PluginInstallationKeyV1,
-    *,
-    allowed_tombstone: str | None = None,
-) -> tuple[CodingArchPrivateDataBackupReceiptV1, ...]:
-    parent = _backup_parent(layout, key)
-    return enumerate_private_archives(
-        layout.private_data_base,
-        parent,
-        key,
-        io=_private_io,
-        codec=_archive_codec,
-        is_archive_name=_digest,
-        staging_suffix=".staging",
-        allowed_tombstone=allowed_tombstone,
-    )
 
 
 __all__ = [

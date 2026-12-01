@@ -332,9 +332,9 @@ def test_non_tty_queries_and_confirmed_continue_do_not_initialize_missing_namesp
     ["create", "--server", "a" * 64, "--operation", "b" * 32, "--continue"],
 ])
 def test_invalid_or_unconfirmed_non_tty_creation_recovery_has_zero_lookup(monkeypatch, arguments):
-    from loushang.coding.cli import lmux_command
+    from loushang.apphost.integrations import _managed_mux_command
 
-    monkeypatch.setattr(lmux_command, "resolve_managed_defaults", lambda **_: pytest.fail("unexpected lookup"))
+    monkeypatch.setattr(_managed_mux_command, "resolve_managed_defaults", lambda **_: pytest.fail("unexpected lookup"))
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
     monkeypatch.setattr(sys.stdout, "isatty", lambda: False)
     with pytest.raises(SystemExit) as caught:

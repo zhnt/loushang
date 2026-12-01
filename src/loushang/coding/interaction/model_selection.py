@@ -7,12 +7,12 @@ from collections.abc import Iterable
 from loushang.ai.model import ModelSelection
 from loushang.harness.session.model_preferences import (
     PreferredModel,
+    apply_session_model_preference,
     persistence_warning_message,
     preferred_model_candidates,
 )
 from loushang.harness.session.model_selection import (
     ModelSelectionApplyResult,
-    apply_session_model_selection,
 )
 from loushang.harness.session.model_selection import (
     ensure_usable_session_model as _ensure_usable_session_model,
@@ -30,22 +30,8 @@ async def apply_model_selection(
     settings_manager: object | None = None,
     scope: str = "global",
 ) -> ModelSelectionApplyResult:
-    resolved_settings_manager = (
-        settings_manager
-        if settings_manager is not None
-        else getattr(session, "settings_manager", None)
-    )
-    persist = getattr(resolved_settings_manager, "set_default_model", None)
-    if not callable(persist):
-        return await apply_session_model_selection(session, selection)
-
-    def persist_default(model: ModelSelection) -> object:
-        return persist(model, scope=scope)
-
-    return await apply_session_model_selection(
-        session,
-        selection,
-        persist=persist_default,
+    return await apply_session_model_preference(
+        session, selection, settings_manager=settings_manager, scope=scope,
     )
 
 

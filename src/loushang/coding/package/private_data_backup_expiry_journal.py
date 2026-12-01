@@ -6,19 +6,13 @@ the exact reviewed plan, original archive tree, rename checkpoint, and receipt.
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
-from loushang.harness.journal import FunctionalJournalRecordCodec
+from loushang.harness.journal._path_admission import private_journal_path
 from loushang.harness.plugin_management._private_data_expiry import (
+    PrivateDataBackupExpiryEventWire,
     PrivateDataExpiryJournal,
-    expiry_event_schema,
-    validate_expiry_event,
-)
-from loushang.harness.plugin_management._private_data_records import (
-    PrivateDataRecordWire,
 )
 
 from .private_data_backup_expiry_records import (
@@ -34,34 +28,24 @@ _MAX_BYTES = 64 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
-class CodingArchPrivateDataBackupExpiryEventV1(PrivateDataRecordWire):
-    revision: int
-    phase: Literal["confirmed", "started", "renamed", "completed"]
+class CodingArchPrivateDataBackupExpiryEventV1(PrivateDataBackupExpiryEventWire):
     plan: CodingArchPrivateDataBackupExpiryPlanV1
     confirmation: CodingArchPrivateDataBackupExpiryConfirmationV1
     archive: CodingArchPrivateDataTargetSnapshotV1 | None = None
     receipt: CodingArchPrivateDataBackupExpiryReceiptV1 | None = None
-    record_version: int = 1
 
-    def __post_init__(self) -> None:
-        validate_expiry_event(
-            self,
-            plan_type=CodingArchPrivateDataBackupExpiryPlanV1,
-            confirmation_type=CodingArchPrivateDataBackupExpiryConfirmationV1,
-            archive_type=CodingArchPrivateDataTargetSnapshotV1,
-            receipt_for=CodingArchPrivateDataBackupExpiryReceiptV1.create,
-            receipt_type=CodingArchPrivateDataBackupExpiryReceiptV1,
-            label="Coding Arch",
-            unstarted_effects_error="Unstarted backup expiry has effects",
-            unfinished_receipt_error="Unfinished backup expiry cannot claim a receipt",
-        )
-
+    _label = "Coding Arch"
+    _plan_type = CodingArchPrivateDataBackupExpiryPlanV1
+    _confirmation_type = CodingArchPrivateDataBackupExpiryConfirmationV1
+    _archive_type = CodingArchPrivateDataTargetSnapshotV1
+    _receipt_type = CodingArchPrivateDataBackupExpiryReceiptV1
+    _unstarted_effects_error = "Unstarted backup expiry has effects"
+    _unfinished_receipt_error = "Unfinished backup expiry cannot claim a receipt"
+    _require_receipt_type = True
     _invalid_fields = "Coding Arch backup expiry event fields are invalid"
 
 
-_CODEC = FunctionalJournalRecordCodec.with_decode_error(
-    encoder=CodingArchPrivateDataBackupExpiryEventV1.to_dict,
-    decoder=lambda value: CodingArchPrivateDataBackupExpiryEventV1.from_dict(value),
+_CODEC = CodingArchPrivateDataBackupExpiryEventV1._bind_journal_codec(
     message="Coding Arch backup expiry event is invalid",
     code="coding_arch_backup_expiry_record_invalid",
 )
@@ -78,31 +62,17 @@ class CodingArchPrivateDataBackupExpiryJournal(
     """Bind original Arch identity, limits and records to the shared Journal."""
 
     def __init__(self, state_root: Path) -> None:
-        if (
-            not isinstance(state_root, Path)
-            or not state_root.is_absolute()
-            or ".." in state_root.parts
-        ):
-            raise ValueError("Coding Arch backup expiry state root is invalid")
-        super().__init__(state_root / _JOURNAL_NAME, codec=_CODEC)
+        path = private_journal_path(
+            state_root, _JOURNAL_NAME, invalid_root="Coding Arch backup expiry state root is invalid"
+        )
+        super().__init__(path, codec=_CODEC)
 
     _label = "Coding Arch"
+    _event_wire_type = CodingArchPrivateDataBackupExpiryEventV1
 
     @property
     def _event_factory(self) -> type[CodingArchPrivateDataBackupExpiryEventV1]:
         return CodingArchPrivateDataBackupExpiryEventV1
-
-    @property
-    def _confirmation_factory(
-        self,
-    ) -> Callable[..., CodingArchPrivateDataBackupExpiryConfirmationV1]:
-        return CodingArchPrivateDataBackupExpiryConfirmationV1.create
-
-    @property
-    def _receipt_factory(
-        self,
-    ) -> Callable[..., CodingArchPrivateDataBackupExpiryReceiptV1]:
-        return CodingArchPrivateDataBackupExpiryReceiptV1.create
 
     @property
     def _max_records(self) -> int:
@@ -113,14 +83,7 @@ class CodingArchPrivateDataBackupExpiryJournal(
         return _MAX_BYTES
 
 
-_SCHEMA_BACKUP_EXPIRY_EVENT_V1 = expiry_event_schema(
-    CodingArchPrivateDataBackupExpiryEventV1,
-    plan=CodingArchPrivateDataBackupExpiryPlanV1,
-    confirmation=CodingArchPrivateDataBackupExpiryConfirmationV1,
-    archive=CodingArchPrivateDataTargetSnapshotV1,
-    receipt=CodingArchPrivateDataBackupExpiryReceiptV1,
-)
-CodingArchPrivateDataBackupExpiryEventV1._wire_schema = _SCHEMA_BACKUP_EXPIRY_EVENT_V1
+_SCHEMA_BACKUP_EXPIRY_EVENT_V1 = CodingArchPrivateDataBackupExpiryEventV1._bind_expiry_event_schema()
 
 __all__ = [
     "CodingArchPrivateDataBackupExpiryConfirmationV1",

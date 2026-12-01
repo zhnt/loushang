@@ -5,6 +5,7 @@ from time import monotonic
 
 import pytest
 
+from loushang.apphost.integrations import _managed_mux_command
 from loushang.apphost.managed.contracts import (
     ManagedContractError,
     ManagedHandoffPhaseV1,
@@ -34,7 +35,7 @@ def committed_observation(name="dev"):
 
 def test_sole_committed_candidate_is_only_a_selection():
     item = committed_observation()
-    assert module._single_candidate((item,)) is item
+    assert _managed_mux_command._single_recorded_mux((item,), product_id="coding") is item
 
 
 @pytest.mark.parametrize("case", ["empty", "multiple", "pending", "provisional", "aborting", "stop", "clean", "product", "full_page"])
@@ -56,8 +57,8 @@ def test_automatic_selection_rejects_ineligible_observations(monkeypatch, case):
         page = (replace(item, reservation=replace(item.reservation, service=service),
                         instance=replace(item.instance, service_id=service.service_id)),)
     elif case == "full_page":
-        monkeypatch.setattr(module, "MAX_PAGE", 1)
-    assert module._single_candidate(page) is None
+        monkeypatch.setattr(_managed_mux_command, "MAX_PAGE", 1)
+    assert _managed_mux_command._single_recorded_mux(page, product_id="coding") is None
 
 
 def select(monkeypatch, text, observations):
@@ -66,7 +67,7 @@ def select(monkeypatch, text, observations):
         ManagedMuxProbeSnapshotV1,
     )
 
-    monkeypatch.setattr(module, "MAX_PAGE", 2)
+    monkeypatch.setattr(_managed_mux_command, "MAX_PAGE", 2)
     command = object.__new__(module.ManagedMuxCommand)
     command.stdin, command.stdout = StringIO(text), StringIO()
     command.deadline = 0.0
@@ -105,7 +106,7 @@ def test_invalid_selection_rejects_without_page_io(monkeypatch, text):
 def test_bare_pending_snapshot_cancel_never_creates_main(managed_cli, monkeypatch):
     _, commands = managed_cli
     with monkeypatch.context() as patch:
-        patch.setattr(module, "_execute", lambda *args, **kwargs: 1)
+        patch.setattr(_managed_mux_command, "run_local_mux_process", lambda *args, **kwargs: 1)
         assert lmux.main(["new", "-s", "pending"]) == 1
     monkeypatch.setattr(sys, "stdin", StringIO("\n"))
     assert lmux.main([]) == 0
@@ -122,7 +123,7 @@ def test_probe_selector_pages_only_frozen_values(monkeypatch):
         ManagedMuxProbeSnapshotV1,
     )
 
-    monkeypatch.setattr(module, "MAX_PAGE", 2)
+    monkeypatch.setattr(_managed_mux_command, "MAX_PAGE", 2)
     command = object.__new__(module.ManagedMuxCommand)
     command.stdin, command.stdout = StringIO("n\nr\nn\n1\n"), StringIO()
     monkeypatch.setattr(command, "_probe_snapshot", lambda: pytest.fail("paging must not probe"))

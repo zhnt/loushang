@@ -27,8 +27,8 @@ import pytest
 
 import loushang.coding.package.legacy_windows_receipt as windows_receipt_module
 import loushang.coding.package.private_data_windows_backup as windows_backup_module
-import loushang.coding.package.private_data_windows_restore_journal as windows_restore_journal_module
 import loushang.coding.package.product_backup_types as backup_types_module
+import loushang.harness.plugin_management._installation_root_windows as windows_root_lineage
 import loushang.harness.plugin_management._private_data_backup_windows as windows_archive_action
 import loushang.harness.plugin_management._private_data_expiry_windows as windows_expiry_action
 import loushang.harness.resources.packages._private_tree_windows as windows_deletion_module
@@ -1720,8 +1720,8 @@ def test_windows_arch_private_data_deletion_recovers_after_rename(
     finally:
         unrelated_owner.close()
     with patch.object(
-        windows_restore_journal_module,
-        "_publish_windows_arch_restored_root_receipt",
+        windows_root_lineage._WindowsInstallationRootLineage,
+        "publish_restored_receipt",
         side_effect=OSError("injected Windows restore receipt interruption"),
     ):
         with pytest.raises(OSError, match="restore receipt interruption"):
@@ -4142,7 +4142,7 @@ def _assert_windows_worker_retired_history_allows_gc(
         for observed_absence in (False, None):
             with (
                 patch(
-                    "loushang.coding.package_product_worker_windows_gc_history._observe_native_job_absence",
+                    "loushang.harness.package_product._windows_worker_recovery.WindowsProductWorkerHistoryJournals.observe_job_absence",
                     return_value=observed_absence,
                 ),
                 pytest.raises(PackageProductGcExecutionError) as job_unverified,
@@ -4265,7 +4265,7 @@ def _assert_windows_worker_retired_history_allows_gc(
         try:
             with (
                 patch(
-                    "loushang.coding.package_product_worker_windows_history_cutover_preflight._current_checkpoint_under_guard",
+                    "loushang.harness.package_product._windows_worker_history.WindowsProductWorkerHistoryCommands.checkpoint_under_guard",
                     side_effect=tamper_base_after_source_review,
                 ),
                 pytest.raises(ValueError, match="base"),
@@ -7578,11 +7578,11 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global" / "settings.json",
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_project_settings_path",
+            "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
         patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
@@ -7777,11 +7777,11 @@ def test_windows_builtin_candidate_cli_prepares_reviews_and_adopts(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global" / "settings.json",
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_project_settings_path",
+            "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
         patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
@@ -8486,11 +8486,11 @@ def test_windows_fresh_candidate_refuses_pre_b_without_writing(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global" / "settings.json",
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_project_settings_path",
+            "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=project_path,
         ),
         patch(
@@ -8521,11 +8521,11 @@ def test_windows_coding_fresh_candidate_cli_fences_bootstraps_and_replays(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global" / "settings.json",
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_project_settings_path",
+            "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
         patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
@@ -8617,11 +8617,11 @@ def test_windows_fresh_candidate_replay_refuses_old_desired_snapshot(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=settings_path,
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_project_settings_path",
+            "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
         patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
@@ -8672,7 +8672,7 @@ def test_windows_coding_gc_cli_requires_candidate_and_reads_product(
             "loushang.coding.cli.package_gc.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
-        patch("loushang.coding.cli.package_gc.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
     ):
         base = ("--workspace", str(workspace))
         assert gc_cli_main((*base, "list")) == 1
@@ -8773,7 +8773,7 @@ def test_windows_coding_gc_cli_deletes_exact_removed_builtin_root(
             "loushang.coding.cli.package_gc.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
-        patch("loushang.coding.cli.package_gc.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
     ):
         args = ("--workspace", str(workspace), "--windows-candidate")
         assert gc_cli_main((*args, "prepare")) == 0

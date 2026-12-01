@@ -3,13 +3,18 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Coroutine, Mapping
-from dataclasses import replace
+import inspect
+from collections.abc import Awaitable, Callable, Coroutine, Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, replace
+from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar, cast
 from weakref import ref
 
 from loushang.foundation.json import JSONValue
+from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.diagnostics.types import DiagnosticPhase
 from loushang.harness.extensions.context import (
@@ -21,6 +26,7 @@ from loushang.harness.extensions.context import (
 )
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.runtime import FileCopy, VerifiedFileCopy, copy_file_exclusive
+from loushang.harness.runtime.session_operations import SessionOperationResult
 from loushang.harness.session.composition import SessionExtensionCompositionPort
 from loushang.harness.session.diagnostics import (
     SessionDiagnosticScope,
@@ -57,13 +63,20 @@ from loushang.harness.transcript.session_catalog import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.config.agent import SettingsManager
     from loushang.harness.resources.loader import ResourceLoader
     from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
     from loushang.harness.session._resume_continuation import (
         ResumeContinuationCleanupFailure,
+        _ActivationSourcePlan,
+        _DisplayedResumeHistory,
+        _PublishedResumeInput,
         _ResumeCleanupSession,
     )
-    from loushang.harness.transcript._resume_continuation import _ResumePlanRead
+    from loushang.harness.transcript._resume_continuation import (
+        _ResumeIntentRead,
+        _ResumePlanRead,
+    )
     from loushang.harness.transcript.session_factory import (
         AgentTranscriptSessionFactory,
     )
@@ -82,14 +95,88 @@ HistoryPreviewT = TypeVar("HistoryPreviewT", bound=_SessionHistoryPreview)
 
 
 PlanningT = TypeVar("PlanningT")
+_PlanningHistoryT = TypeVar("_PlanningHistoryT")
+_PlanningCompositionT = TypeVar("_PlanningCompositionT")
+_PlanningInputT = TypeVar("_PlanningInputT")
+_PlanningInputCo = TypeVar("_PlanningInputCo", covariant=True)
+_PlanningResultT = TypeVar("_PlanningResultT")
 _ResumeAttemptT = TypeVar("_ResumeAttemptT")
+_EmbeddedAttemptT = TypeVar("_EmbeddedAttemptT", bound="_ResumeIntentRead")
 _ContinuationT = TypeVar("_ContinuationT")
 
 
-class _SessionPlanningSlot(Generic[PlanningT]):
+class _OwnedResumePreparation(Protocol[SessionT]):
+    @property
+    def _root(self) -> object: ...
+    @property
+    def _operation(self) -> PreparedSessionLifecycleOperation[SessionT, str]: ...
+    @property
+    def consumed(self) -> bool: ...
+    @property
+    def continuation(self) -> _PublishedResumeInput: ...
+
+
+class _SessionPlanningConfiguration(Generic[_PlanningHistoryT, _PlanningCompositionT, PlanningT]):
+    """Apply one source and budget to either planning priority."""
+
+    __slots__ = ()
+    current_composition: _PlanningCompositionT
+    workspace_root: Path
+    resource_loader: ResourceLoader
+    subject_digest: Callable[[], str]
+    policy_digest: Callable[[], str]
+    max_work_units: int
+    time_budget_seconds: float
+
+    def plan(
+        self, operation: Callable[..., _PlanningResultT], history: _PlanningHistoryT,
+    ) -> _PlanningResultT:
+        return operation(
+            history, self.current_composition,
+            workspace_root=self.workspace_root,
+            resource_loader=self.resource_loader,
+            subject_digest=self.subject_digest(),
+            policy_digest=self.policy_digest(),
+            max_work_units=self.max_work_units,
+            time_budget_seconds=self.time_budget_seconds,
+        )
+
+    async def foreground(self, history: _PlanningHistoryT) -> PlanningT:
+        raise NotImplementedError
+
+
+def _resume_planning_budget_error(work_units: int, time_seconds: float) -> str | None:
+    if type(work_units) is not int or work_units < 1:
+        return "invalid Resume planning work budget"
+    if type(time_seconds) not in {int, float} or not 0 < time_seconds <= 60:
+        return "invalid Resume planning time budget"
+    return None
+
+
+class _SessionPlanningSlot(
+    Generic[PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT]
+):
     """Own one Session waiter reference and a completed data-only result."""
 
     _error_prefix: ClassVar[str]
+    _stale_plan: ClassVar[type[Exception]]
+
+    @property
+    def _baseline_plan(self) -> Callable[..., _ResumePlanRead]:
+        raise NotImplementedError
+
+    @property
+    def _resource_plan(self) -> Callable[..., Coroutine[Any, Any, PlanningT]]:
+        raise NotImplementedError
+
+    def _domain_plan_inputs(self, *, policy_digest: str, subject_digest: str) -> tuple[object, ...]:
+        raise NotImplementedError
+
+    def _require_current_plan(
+        self, plan: PlanningT, history: _PlanningHistoryT,
+        owner_inputs: Sequence[_PlanningInputT],
+    ) -> None:
+        raise NotImplementedError
 
     def __init__(self) -> None:
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -106,39 +193,55 @@ class _SessionPlanningSlot(Generic[PlanningT]):
         elif self._loop is not loop:
             raise RuntimeError(f"{self._error_prefix}_loop_changed")
 
-    async def _start_validated_planning(
+    async def start(
         self,
-        build_baseline: Callable[[], _ResumePlanRead],
-        resource_loader: ResourceLoader,
+        history: _PlanningHistoryT,
+        current_composition: _PlanningCompositionT,
         *,
+        workspace_root: Path,
+        resource_loader: ResourceLoader,
+        subject_digest: str,
+        policy_digest: str,
         max_work_units: int,
         time_budget_seconds: float,
-        work_factory: Callable[[], Coroutine[Any, Any, PlanningT]],
     ) -> None:
-        """Validate the request before replacing or coalescing queued work."""
+        """Start bounded background work through the original Resource owner."""
         self._on_loop()
         if self._closed:
             raise RuntimeError(f"{self._error_prefix}_closed")
-        baseline = build_baseline()
-        if type(max_work_units) is not int or max_work_units < 1:
-            raise ValueError("invalid Resume planning work budget")
-        if (
-            type(time_budget_seconds) not in {int, float}
-            or not 0 < time_budget_seconds <= 60
-        ):
-            raise ValueError("invalid Resume planning time budget")
+        baseline = self._baseline_plan(
+            history,
+            current_composition,
+            workspace_root=workspace_root,
+            owner_inputs=self._domain_plan_inputs(
+                policy_digest=policy_digest, subject_digest=subject_digest
+            ),
+        )
+        budget_error = _resume_planning_budget_error(max_work_units, time_budget_seconds)
+        if budget_error is not None:
+            raise ValueError(budget_error)
         from loushang.harness.resources.loader import ResourceLoader
 
         if not isinstance(resource_loader, ResourceLoader):
             raise TypeError("Resume planning requires the original ResourceLoader")
         await self._start_work(
             (baseline.plan_id, ref(resource_loader), max_work_units, time_budget_seconds),
-            work_factory,
+            lambda: self._resource_plan(
+                history,
+                current_composition,
+                workspace_root=workspace_root,
+                resource_loader=resource_loader,
+                subject_digest=subject_digest,
+                policy_digest=policy_digest,
+                max_work_units=max_work_units,
+                time_budget_seconds=time_budget_seconds,
+                priority="background",
+            ),
         )
 
-    def _current_validated_plan(
-        self, require_current: Callable[[PlanningT], None], *,
-        stale_error: type[Exception],
+    def current(
+        self, history: _PlanningHistoryT, *,
+        current_owner_inputs: Sequence[_PlanningInputT],
     ) -> PlanningT | None:
         """Discard stale cache entries after their original owner rechecks."""
         self._on_loop()
@@ -148,12 +251,18 @@ class _SessionPlanningSlot(Generic[PlanningT]):
         if plan is None:
             return None
         try:
-            require_current(plan)
-        except stale_error:
+            self._require_current_plan(plan, history, current_owner_inputs)
+        except self._stale_plan:
             self._plan = None
             self._key = None
             return None
         return plan
+
+    def promote(self, history: _PlanningHistoryT, fresh: PlanningT) -> PlanningT:
+        """Reuse a background result only against the foreground owner's inputs."""
+        inputs = cast("_PlanWithOwnerInputs[_PlanningInputT]", fresh).owner_inputs
+        cached = self.current(history, current_owner_inputs=inputs)
+        return fresh if cached is None else cached
 
     async def _start_work(
         self,
@@ -229,6 +338,121 @@ class _SessionPlanningSlot(Generic[PlanningT]):
             self._closed = True
             await self._discard_reference()
 
+
+class _PlanWithOwnerInputs(Protocol[_PlanningInputCo]):
+    @property
+    def owner_inputs(self) -> Sequence[_PlanningInputCo]: ...
+
+
+class _ConfiguredSessionResumePlanning(
+    Generic[PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT]
+):
+    """Bind the Root's planning inputs and promote its Resource-owned work."""
+
+    _resume_view_label: ClassVar[str]
+    _resume_planning: _SessionPlanningSlot[
+        PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT
+    ]
+    _resume_planning_configuration: Callable[
+        ..., _SessionPlanningConfiguration[_PlanningHistoryT, _PlanningCompositionT, PlanningT]
+    ]
+    _configured_resume_planning: _SessionPlanningConfiguration[
+        _PlanningHistoryT, _PlanningCompositionT, PlanningT
+    ] | None
+
+    @property
+    def _resume_planning_composition_type(self) -> type[_PlanningCompositionT]:
+        raise NotImplementedError
+
+    def _resume_planning_available(self) -> bool:
+        raise NotImplementedError
+
+    async def start_resume_planning(
+        self, history: _PlanningHistoryT, current_composition: _PlanningCompositionT,
+        *, workspace_root: Path, resource_loader: ResourceLoader, subject_digest: str,
+        policy_digest: str, max_work_units: int, time_budget_seconds: float,
+    ) -> None:
+        """Plan during history display without selecting a writable Session."""
+
+        if not self._resume_planning_available():
+            raise RuntimeError(f"{self._resume_planning._error_prefix}_unavailable")
+        await self._resume_planning.start(
+            history, current_composition, workspace_root=workspace_root,
+            resource_loader=resource_loader, subject_digest=subject_digest,
+            policy_digest=policy_digest, max_work_units=max_work_units,
+            time_budget_seconds=time_budget_seconds,
+        )
+
+    def configure_resume_planning(
+        self, *, current_composition: _PlanningCompositionT,
+        workspace_root: Path, resource_loader: ResourceLoader,
+        subject_digest: Callable[[], str], policy_digest: Callable[[], str],
+        max_work_units: int = 200, time_budget_seconds: float = 5.0,
+    ) -> None:
+        """Bind data-only planning inputs retained by the existing Root owners."""
+
+        from loushang.harness.resources.loader import ResourceLoader
+
+        if (
+            not self._resume_planning_available()
+            or not isinstance(current_composition, self._resume_planning_composition_type)
+            or not isinstance(resource_loader, ResourceLoader)
+            or not isinstance(workspace_root, Path) or not workspace_root.is_absolute()
+            or not callable(subject_digest) or not callable(policy_digest)
+            or _resume_planning_budget_error(max_work_units, time_budget_seconds) is not None
+        ):
+            raise ValueError(f"{self._resume_view_label} planning configuration is invalid")
+        if self._configured_resume_planning is not None:
+            raise RuntimeError(f"{self._resume_planning._error_prefix}_already_configured")
+        self._configured_resume_planning = self._resume_planning_configuration(
+            current_composition=current_composition,
+            workspace_root=workspace_root,
+            resource_loader=resource_loader,
+            subject_digest=subject_digest,
+            policy_digest=policy_digest,
+            max_work_units=max_work_units,
+            time_budget_seconds=time_budget_seconds,
+        )
+
+    async def start_configured_resume_planning(
+        self, history: _PlanningHistoryT,
+    ) -> bool:
+        """Start the configured pure Plan while a history preview is visible."""
+
+        configured = self._configured_resume_planning
+        if configured is None:
+            return False
+        await configured.plan(self.start_resume_planning, history)
+        return True
+
+    async def prepare_configured_resume_plan(
+        self, history: _PlanningHistoryT,
+    ) -> PlanningT:
+        """Promote current planning work and return one freshly checked Plan.
+
+        A completed background Plan is reused only after the original Resource,
+        subject and Policy inputs have been observed again. If those inputs or
+        the selected history changed, the fresh foreground Plan is returned.
+        Matching in-flight Resource work is promoted by its original owner.
+        """
+
+        configured = self._configured_resume_planning
+        if configured is None or not self._resume_planning_available():
+            raise RuntimeError(f"{self._resume_planning._error_prefix}_unavailable")
+        fresh = await configured.foreground(history)
+        if self._resume_planning_available():
+            return self._resume_planning.promote(history, fresh)
+        return fresh
+
+    def current_resume_plan(
+        self, history: _PlanningHistoryT, *,
+        current_owner_inputs: Sequence[_PlanningInputT],
+    ) -> PlanningT | None:
+        """Observe a completed pure Plan with fresh original-owner inputs."""
+
+        if not self._resume_planning_available():
+            return None
+        return self._resume_planning.current(history, current_owner_inputs=current_owner_inputs)
 
 def build_agent_session_lifecycle_hooks(
     *,
@@ -464,12 +688,42 @@ def build_agent_product_session_runtime_ports(
 
 
 class _SessionRuntimeSelectionOwner(Protocol):
+    def prepare_resume_epoch(
+        self, workspace: Path, *, require_current_admission: Callable[[], None],
+        settings_manager: SettingsManager | None = None,
+        recheck_caller_after_selection: bool = False,
+    ) -> str: ...
+
+    def resume_epoch_fingerprint(self, workspace: Path) -> str: ...
     def fence(self) -> None: ...
     def close(self) -> None: ...
 
 
 class _SessionRuntimePlanningOwner(Protocol):
     async def close(self) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class _ResumeHistoryViewScope:
+    runtime: object
+    target: Path
+    history: _DisplayedResumeHistory
+    require_current_view: Callable[[], None] | None
+
+    def recheck(self, label: str) -> None:
+        if self.require_current_view is not None:
+            from loushang.harness.package_product._application_runtime import (
+                invoke_current_admission,
+            )
+
+            invoke_current_admission(
+                self.require_current_view, invalid_return=f"{label} view check must return None"
+            )
+
+
+_RESUME_HISTORY_VIEW_SCOPE: ContextVar[_ResumeHistoryViewScope | None] = ContextVar(
+    "session_resume_history_view_scope", default=None
+)
 
 
 class AgentProductSessionRuntime(
@@ -479,11 +733,16 @@ class AgentProductSessionRuntime(
     """Standard Agent conventions bound to the shared Product session runtime."""
 
     _resume_shutdown_error_prefix: ClassVar[str] = "session_resume"
+    _resume_view_label: ClassVar[str] = "Session Resume"
+    _embedded_resume_label: ClassVar[str] = "Embedded Resume"
+    _embedded_resume_subject_domain: ClassVar[bytes] = b"loushang.session.embedded-resume-subject/v1\0"
+    _resume_history_type: ClassVar[type[_DisplayedResumeHistory] | None] = None
     _owned_transcript_factory: (
         AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]
         | None
     )
     _product_owner_selection: _SessionRuntimeSelectionOwner | None
+    _embedded_resume_approval_owner: InteractiveApprovalResolver | None
     _resume_planning: _SessionRuntimePlanningOwner
 
     def __init__(
@@ -619,6 +878,177 @@ class AgentProductSessionRuntime(
         if failure is not None:
             raise failure
 
+    def _resume_planning_available(self) -> bool:
+        return not self._resume_history_closed and self.current_session is None
+
+    @contextmanager
+    def resume_history_view_scope(
+        self, session_ref: str | Path, history: _DisplayedResumeHistory,
+        *, require_current_view: Callable[[], None] | None = None,
+    ) -> Iterator[None]:
+        """Restrict a UI preparer's native entry to its displayed intent.
+
+        This transient data guard grants no authority. Current owner checks and
+        the original Writer still verify fresh inputs/source after this guard.
+        """
+
+        if type(history) is not self._resume_history_type:
+            raise TypeError(f"{self._resume_view_label} view requires an original history preview")
+        if require_current_view is not None and (
+            not callable(require_current_view) or inspect.iscoroutinefunction(require_current_view)
+        ):
+            raise TypeError(f"{self._resume_view_label} view check must be synchronous")
+        target = self.resolve_discovered_session_source(session_ref).path
+        token = _RESUME_HISTORY_VIEW_SCOPE.set(
+            _ResumeHistoryViewScope(self, target, history, require_current_view)
+        )
+        try:
+            yield
+        finally:
+            _RESUME_HISTORY_VIEW_SCOPE.reset(token)
+
+    def _require_resume_history_input_scope(self, missing_message: str) -> None:
+        view = _RESUME_HISTORY_VIEW_SCOPE.get()
+        if view is None or view.runtime is not self:
+            raise PermissionError(missing_message)
+        view.recheck(self._resume_view_label)
+
+    def _bind_embedded_resume_approval_owner(self, owner: InteractiveApprovalResolver) -> None:
+        """Bind the native CLI's original Root approval owner once at startup."""
+
+        if type(owner) is not InteractiveApprovalResolver:
+            raise TypeError(f"{self._embedded_resume_label} requires its native Root Approval owner")
+        if self._resume_history_closed or self.current_session is not None or self.lifecycle._retained_preparation_tasks:
+            raise PermissionError(f"{self._embedded_resume_label} Root binding is no longer available")
+        if self._embedded_resume_approval_owner is not None and self._embedded_resume_approval_owner is not owner:
+            raise PermissionError(f"{self._embedded_resume_label} Approval owner cannot be replaced")
+        owner.require_current_root_subject()
+        self._embedded_resume_approval_owner = owner
+
+    def _current_embedded_resume_subject_digest(self) -> str:
+        owner = self._embedded_resume_approval_owner
+        if self._resume_history_closed or owner is None:
+            raise PermissionError(f"{self._embedded_resume_label} subject is unavailable")
+        owner.require_current_root_subject()
+        # Original object custody, not a serialized actor/configuration claim.
+        # A confirmation retains the actual Root and owner, preventing identity
+        # reuse for its lifetime. This digest grants no execution permission.
+        identity = f"root={id(self):x};approval={id(owner):x};actor=root".encode("ascii")
+        return sha256(self._embedded_resume_subject_domain + identity).hexdigest()
+
+    def embedded_resume_subject_digest(self) -> str:
+        """Observe the native CLI Root subject from its current history input."""
+
+        self._require_resume_history_input_scope(
+            f"{self._embedded_resume_label} requires its original history input scope"
+        )
+        return self._current_embedded_resume_subject_digest()
+
+    def embedded_resume_approval_owner(self) -> InteractiveApprovalResolver:
+        """Borrow the original native Approval owner from the current history input."""
+
+        # Reuse the view and Root lifetime checks instead of exposing the
+        # retained owner as general application state.
+        self.embedded_resume_subject_digest()
+        owner = self._embedded_resume_approval_owner
+        assert owner is not None
+        return owner
+
+    def prepare_embedded_resume_epoch(
+        self,
+        workspace: Path,
+        *,
+        settings_manager: SettingsManager | None = None,
+    ) -> str:
+        """Select the native Product epoch from the current history input.
+
+        Epoch initialization can write Product state, so it is deliberately
+        separate from history display and background planning. The original
+        Root is checked before, during and after the Product selection entry.
+        """
+
+        self.embedded_resume_subject_digest()
+        selection = self._product_owner_selection
+        if selection is None:
+            raise RuntimeError(f"{self._resume_view_label} Product owner is unavailable")
+
+        def current() -> None:
+            self.embedded_resume_subject_digest()
+
+        return selection.prepare_resume_epoch(
+            workspace,
+            require_current_admission=current,
+            settings_manager=settings_manager,
+            recheck_caller_after_selection=True,
+        )
+
+    def require_current_embedded_resume_subject(
+        self, attempt: _ResumeIntentRead, *, approval_owner: InteractiveApprovalResolver | None = None,
+    ) -> None:
+        """Recheck retained native Root custody after the history input scope."""
+
+        if approval_owner is not None and approval_owner is not self._embedded_resume_approval_owner:
+            raise PermissionError(f"{self._embedded_resume_label} Approval owner changed")
+        if attempt.subject_digest != self._current_embedded_resume_subject_digest():
+            raise PermissionError(f"{self._embedded_resume_label} subject changed")
+
+    def _bind_embedded_resume_admission(
+        self,
+        selection: _SessionRuntimeSelectionOwner,
+        *,
+        plan: _ResumePlanRead,
+        require_current_admission: Callable[[_EmbeddedAttemptT], None],
+        recovery_required: Callable[[str], RuntimeError],
+    ) -> Callable[[_EmbeddedAttemptT], None]:
+        from loushang.harness.package_product._application_runtime import (
+            invoke_current_admission,
+        )
+
+        label = self._resume_view_label
+        if not callable(require_current_admission) or inspect.iscoroutinefunction(
+            require_current_admission
+        ):
+            raise TypeError(f"{label} requires synchronous current owner checks")
+
+        def admit_current(observed: _EmbeddedAttemptT) -> None:
+            if self._embedded_resume_approval_owner is not None:
+                self.require_current_embedded_resume_subject(observed)
+            invoke_current_admission(
+                lambda: require_current_admission(observed),
+                invalid_return=f"{label} owner check must return None",
+            )
+            # Borrow the selected epoch, including before acquiring the Writer.
+            if selection.resume_epoch_fingerprint(Path(plan.workspace_root)) != observed.epoch_fingerprint:
+                raise recovery_required("input.epoch_changed")
+
+        return admit_current
+
+    def _prepare_resume_history_view(
+        self, session_ref: str | Path, plan: _ActivationSourcePlan,
+    ) -> Callable[[], None]:
+        from loushang.harness.session._resume_continuation import (
+            resume_plan_matches_history,
+        )
+
+        if self._resume_history_closed:
+            raise RuntimeError(f"{self._resume_shutdown_error_prefix}_root_closed")
+        view = _RESUME_HISTORY_VIEW_SCOPE.get()
+        if view is not None and (
+            view.runtime is not self
+            or self.resolve_discovered_session_source(session_ref).path != view.target
+            or not resume_plan_matches_history(
+                plan, view.history, session_id=view.history.header_preview.header.conversation_id
+            )
+        ):
+            raise self._resume_delivery_error("input.history_view_changed")
+
+        def current_view() -> None:
+            if view is not None:
+                view.recheck(self._resume_view_label)
+
+        current_view()
+        return current_view
+
     async def _prepare_retained_resume(
         self,
         session_ref: str | Path,
@@ -662,11 +1092,8 @@ class AgentProductSessionRuntime(
                 raise RuntimeError(f"{prefix}_active_session_changed")
             prepared_value = await prepare(admit)
             session = cast("_ResumeCleanupSession", prepared_value[0])
-            try:
+            async with cleanup_error.guard_candidate_handoff(session):
                 session.set_extension_runtime_host(self)
-            except BaseException as error:
-                await cleanup_error.discard_candidate(session, error)
-                raise
             return prepared_value[0]
 
         def bind_operation(
@@ -694,6 +1121,47 @@ class AgentProductSessionRuntime(
             ),
         )
 
+    @staticmethod
+    def _resume_delivery_error(reason_code: str) -> RuntimeError:
+        return RuntimeError(reason_code)
+
+    async def _consume_resume_preparation(
+        self, prepared: _OwnedResumePreparation[SessionT],
+    ) -> SessionOperationResult[SessionT, str | None]:
+        prefix = self._resume_shutdown_error_prefix
+        if self._resume_history_closed:
+            raise RuntimeError(f"{prefix}_root_closed")
+        operation = prepared._operation
+        if prepared._root is not self:
+            raise RuntimeError(f"{prefix}_preparation_not_owned")
+        return await self.lifecycle.consume_retained_preparation(operation, error_prefix=prefix)
+
+    async def _abort_resume_preparation(
+        self, prepared: _OwnedResumePreparation[SessionT],
+    ) -> None:
+        if prepared._root is not self:
+            raise RuntimeError(f"{self._resume_shutdown_error_prefix}_preparation_not_owned")
+        await self.lifecycle.abort_retained_preparation(prepared._operation)
+
+    async def _run_resume_first_input(
+        self, prepared: _OwnedResumePreparation[SessionT],
+    ) -> None:
+        """Run the already published input after delivery by its original slot."""
+        if self._resume_history_closed:
+            raise self._resume_delivery_error("model.root_closed")
+        if (
+            prepared._root is not self
+            or not prepared.consumed
+            or self.current_session is not prepared.continuation.session
+        ):
+            raise self._resume_delivery_error("model.root_not_delivered")
+        if self.lifecycle._retained_preparation_loop is not asyncio.get_running_loop():
+            raise RuntimeError(f"{self._resume_shutdown_error_prefix}_activation_loop_changed")
+        continuation = prepared.continuation
+        await continuation.session._run_published_resume_input(
+            attempt_id=continuation.attempt_id, input_record_id=continuation.input_record_id,
+        )
+
     async def _drain_resume_activations(self) -> None:
         await self.lifecycle.drain_retained_preparations(
             error_prefix=self._resume_shutdown_error_prefix
@@ -703,6 +1171,7 @@ class AgentProductSessionRuntime(
         await self._drain_session_history_reads()
 
     def _initialize_session_history_reads(self) -> None:
+        self._embedded_resume_approval_owner = None
         self._resume_history_reads: set[asyncio.Task[_SessionHistoryPreview]] = set()
         self._resume_history_loop: asyncio.AbstractEventLoop | None = None
         self._resume_history_closed = False

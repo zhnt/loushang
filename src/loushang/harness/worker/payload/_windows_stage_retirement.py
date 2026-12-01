@@ -20,7 +20,14 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine imp
     windows_stat_at,
 )
 
-from ._windows_stage_io import FileIdentity, LaunchIntent, WindowsStageInspection
+from ._windows_stage_io import (
+    WINDOWS_PAYLOAD_MARKER,
+    WINDOWS_PAYLOAD_MARKER_MAX_BYTES,
+    WINDOWS_PAYLOAD_STAGE_PREFIX,
+    FileIdentity,
+    LaunchIntent,
+    WindowsStageInspection,
+)
 
 
 class DirectoryProof(Protocol):
@@ -98,7 +105,7 @@ class WindowsStageRetirement:
     def stage(
         self, root: int, review: DirectoryProof
     ) -> Iterator[tuple[int | None, WindowsPrivateDirectoryAcl]]:
-        stage_name = "worker-payload-" + review.attempt_id
+        stage_name = WINDOWS_PAYLOAD_STAGE_PREFIX + review.attempt_id
         with WindowsPrivateDirectoryAcl() as acl:
             self.inspection.require_direct(root, acl, directory=True)
             try:
@@ -126,7 +133,7 @@ class WindowsStageRetirement:
             self.delete_payload_path(stage, review, acl, parent_owner=self)
             self.delete_file_if_present(
                 stage,
-                "worker-payload.json",
+                WINDOWS_PAYLOAD_MARKER,
                 review.marker_identity,
                 None,
                 acl,
@@ -209,11 +216,11 @@ class WindowsStageRetirement:
         ):
             raise self.error_type(self.error_prefix + "_stage_changed")
         parts = review.entrypoint.split("/")
-        if not set(windows_listdir_at(stage)) <= {"worker-payload.json", parts[0]}:
+        if not set(windows_listdir_at(stage)) <= {WINDOWS_PAYLOAD_MARKER, parts[0]}:
             raise self.error_type(self.error_prefix + "_extra_member")
-        if "worker-payload.json" in windows_listdir_at(stage):
+        if WINDOWS_PAYLOAD_MARKER in windows_listdir_at(stage):
             marker, identity = self.inspection.read_checked_file(
-                stage, "worker-payload.json", acl, maximum_bytes=1024
+                stage, WINDOWS_PAYLOAD_MARKER, acl, maximum_bytes=WINDOWS_PAYLOAD_MARKER_MAX_BYTES
             )
             marker_entrypoint, payload_size = self.inspection.verify_marker(
                 marker, intent=intent, stage_identity=review.stage_identity[:2]
@@ -466,7 +473,7 @@ class PartialWindowsStageRetirement:
         )
         names = set(windows_listdir_at(stage))
         if (
-            any(name.casefold() == "worker-payload.json" for name in names)
+            any(name.casefold() == WINDOWS_PAYLOAD_MARKER for name in names)
             or (first_name is None and names)
             or (first_name is not None and not names <= {first_name.split("/")[0]})
         ):

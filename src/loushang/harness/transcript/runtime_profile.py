@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 from loushang.foundation.json import JSONValue
 from loushang.harness.conversation import (
@@ -176,13 +176,31 @@ class AgentTranscriptProfileRuntime:
         self,
         metadata: Mapping[str, JSONValue],
     ) -> RuntimeProfileSnapshot | None:
-        raw_snapshot = metadata.get(self.spec.metadata_key)
+        return self._read_product_snapshot(
+            metadata.get(self.spec.metadata_key), profile_kind="runtime", action="resume"
+        )
+
+    def read_capability_snapshot(
+        self,
+        metadata: Mapping[str, JSONValue],
+        *,
+        metadata_key: str,
+        action: Literal["view", "resume"],
+    ) -> RuntimeProfileSnapshot | None:
+        """Observe the historical capability Profile using its Product metadata key."""
+        return self._read_product_snapshot(
+            metadata.get(metadata_key), profile_kind="capability", action=action
+        )
+
+    def _read_product_snapshot(
+        self, raw_snapshot: JSONValue, *, profile_kind: str, action: str,
+    ) -> RuntimeProfileSnapshot | None:
         if raw_snapshot is None:
             return None
         snapshot = RuntimeProfileSnapshot.from_json(raw_snapshot)
         if snapshot.product_id != self.spec.product_id:
             raise ValueError(
-                f"{self.spec.product_name} cannot resume a session with a runtime "
+                f"{self.spec.product_name} cannot {action} a session with a {profile_kind} "
                 f"profile for Product {snapshot.product_id!r}"
             )
         return snapshot

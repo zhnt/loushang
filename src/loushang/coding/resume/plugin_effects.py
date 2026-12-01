@@ -14,6 +14,7 @@ from loushang.coding.composition.capability_specs import CODING_CAPABILITY_PLUGI
 from loushang.harness.approval._plugin_resume_parents import (
     require_receipt_without_plugin_effects,
 )
+from loushang.harness.resume_effects import require_exact_native_resume_effect_owners
 from loushang.harness.session.bootstrap_utils import NoToolsMode, normalize_no_tools
 
 from .activation_attempt import CodingResumeRecoveryRequired
@@ -52,19 +53,6 @@ def _resume_capability_plugins_required(
         return eager_lsp or arch != "disabled"
     raise ValueError("Coding Resume composition set is unsupported")
 
-def _require_resume_effect_owners(
-    attempt: CodingActivationAttemptV2,
-    owner_ids: set[str],
-    expected_owner_ids: set[str] | frozenset[str],
-) -> None:
-    if (
-        owner_ids != expected_owner_ids
-        or attempt.effect_classes
-        or any(owner.effect_classes for owner in attempt.effect_owners)
-    ):
-        raise CodingResumeRecoveryRequired("input.effect_owner_set_unsupported")
-
-
 def _require_no_capability_plugin_effects(
     attempt: CodingActivationAttemptV2,
     receipt: Mapping[str, object],
@@ -72,8 +60,11 @@ def _require_no_capability_plugin_effects(
     expected_set_id: str,
     allowed_owner_ids: frozenset[str] = frozenset(),
 ) -> None:
-    _require_resume_effect_owners(
-        attempt, {owner.owner_id for owner in attempt.effect_owners}, allowed_owner_ids
+    require_exact_native_resume_effect_owners(
+        attempt.effect_owners,
+        effect_classes=attempt.effect_classes,
+        expected_owner_ids=allowed_owner_ids,
+        unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
     )
     require_receipt_without_plugin_effects(
         receipt,

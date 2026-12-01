@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal, Protocol
+
+from loushang.harness.workspace.git_handoff import (
+    GitWorkspaceManager,
+    GitWorkspaceRecord,
+)
 
 from .types import AgentRef, require_agent_name
 
@@ -76,7 +83,72 @@ class WorkspaceLeasePort(Protocol):
     async def release(self, lease: WorkspaceLease) -> WorkspaceLeaseSnapshot: ...
 
 
+class GitWorktreeLeasePort(WorkspaceLeasePort):
+    """Bind Git acquisition, capture and release to the same execution path."""
+
+    _isolated_mode_error = "Git worktree leases require isolated mode"
+
+    def __init__(self, create_manager: Callable[[], GitWorkspaceManager]) -> None:
+        self._create_manager = create_manager
+        self._manager_instance: GitWorkspaceManager | None = None
+
+    @property
+    def manager(self) -> GitWorkspaceManager:
+        if self._manager_instance is None:
+            self._manager_instance = self._create_manager()
+        return self._manager_instance
+
+    async def acquire(self, request: WorkspaceLeaseRequest) -> WorkspaceLease:
+        if request.mode != "isolated":
+            raise ValueError(self._isolated_mode_error)
+        record = await self.manager.acquire(
+            owner_ref=str(request.agent_ref),
+            name_hint="-".join(request.agent_ref.path.parts),
+        )
+        return WorkspaceLease(
+            workspace_ref=record.workspace_ref,
+            execution_ref=record.path,
+        )
+
+    async def snapshot(self, lease: WorkspaceLease) -> WorkspaceLeaseSnapshot:
+        self._require_execution_ref(lease)
+        capture = await self.manager.capture(lease.workspace_ref)
+        return WorkspaceLeaseSnapshot(
+            workspace_ref=capture.record.workspace_ref,
+            artifact_refs=capture.artifact_refs,
+            changed=capture.changed,
+            retained=capture.changed,
+        )
+
+    async def release(self, lease: WorkspaceLease) -> WorkspaceLeaseSnapshot:
+        self._require_execution_ref(lease)
+        record = await self.manager.release(lease.workspace_ref)
+        if record.status == "discarded":
+            return WorkspaceLeaseSnapshot(workspace_ref=None)
+        changed = record.status in {
+            "retained",
+            "applied",
+            "needs_inspection",
+            "missing",
+        }
+        return WorkspaceLeaseSnapshot(
+            workspace_ref=record.workspace_ref,
+            artifact_refs=record.artifact_refs,
+            changed=changed,
+            retained=changed,
+        )
+
+    def _require_execution_ref(self, lease: WorkspaceLease) -> GitWorkspaceRecord:
+        record = self.manager.get(lease.workspace_ref)
+        if Path(record.path).resolve() != Path(lease.execution_ref).resolve():
+            raise RuntimeError(
+                f"workspace execution reference changed: {lease.workspace_ref}"
+            )
+        return record
+
+
 __all__ = [
+    "GitWorktreeLeasePort",
     "WorkspaceLease",
     "WorkspaceLeasePort",
     "WorkspaceLeaseRequest",

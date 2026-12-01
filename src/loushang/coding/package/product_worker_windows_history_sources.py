@@ -12,13 +12,11 @@ from loushang.harness.package_product._windows_worker_history import (
     WindowsProductWorkerHistorySources,
     _WindowsHistorySemanticReadMethods,
 )
-from loushang.harness.package_product._windows_worker_references import (
-    windows_worker_desired_history_digest,
-)
 from loushang.harness.plugin_management.journal_codecs import (
     PluginDesiredStateJournalTransition,
 )
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._windows_sources import (
     WINDOWS_WORKER_BASE_STAGE_NAMES as WINDOWS_WORKER_BASE_STAGE_NAMES,
 )
@@ -30,33 +28,24 @@ from loushang.harness.worker.history._windows_sources import (
 
 from .product_worker_windows_gc_history import CodingWindowsWorkerGcHistoryAuthority
 from .product_worker_windows_recovery_inventory import (
+    _HISTORY_INVENTORY,
     CodingWindowsWorkerOfflineRecoverySnapshotV1,
-    _inspect_coding_windows_product_worker_offline_recovery_under_gc_guard,
 )
-
-_coding_windows_worker_desired_history_digest = windows_worker_desired_history_digest
 
 _MAX_FILES = 8192
 _MAX_FILE_BYTES = 64 * 1024 * 1024
 _MAX_TOTAL_BYTES = 256 * 1024 * 1024
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWindowsWorkerHistorySourceFileV1(_WindowsHistorySourceFileMethods):
     @staticmethod
     def _file_limit() -> int:
         return _MAX_FILE_BYTES
 
-    name: str
-    size: int
-    sha256_digest: str
-
-    @classmethod
-    def from_dict(cls, value: object) -> CodingWindowsWorkerHistorySourceFileV1:
-        return cls._from_file_dict(value)
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWindowsWorkerHistorySourceSnapshotV1(_WindowsHistorySourceSnapshotMethods):
     _source_file_type = CodingWindowsWorkerHistorySourceFileV1
 
@@ -64,31 +53,7 @@ class CodingWindowsWorkerHistorySourceSnapshotV1(_WindowsHistorySourceSnapshotMe
     def _source_limits() -> tuple[int, int, int]:
         return _MAX_FILES, _MAX_FILE_BYTES, _MAX_TOTAL_BYTES
 
-    scope_id: str
-    store_id: str
-    lease_owner_revision: int
     files: tuple[CodingWindowsWorkerHistorySourceFileV1, ...]
-    snapshot_digest: str
-
-    @classmethod
-    def from_dict(cls, value: object) -> CodingWindowsWorkerHistorySourceSnapshotV1:
-        return cls._from_source_dict(value)
-
-    @classmethod
-    def create(
-        cls,
-        *,
-        scope_id: str,
-        store_id: str,
-        lease_owner_revision: int,
-        files: tuple[CodingWindowsWorkerHistorySourceFileV1, ...],
-    ) -> CodingWindowsWorkerHistorySourceSnapshotV1:
-        return cls._from_files(
-            scope_id=scope_id,
-            store_id=store_id,
-            lease_owner_revision=lease_owner_revision,
-            files=files,
-        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,12 +65,6 @@ class CodingWindowsWorkerHistorySettlementReviewV1(_WindowsHistorySettlementMeth
 
     source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
     review_digest: str
-
-    @classmethod
-    def create(
-        cls, source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
-    ) -> CodingWindowsWorkerHistorySettlementReviewV1:
-        return cls._from_snapshot(source_snapshot)
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,7 +103,7 @@ _HISTORY_SOURCES: WindowsProductWorkerHistorySources[
     semantic_type=CodingWindowsWorkerHistorySemanticReadV1,
     settlement_review=CodingWindowsWorkerHistorySettlementReviewV1.create,
     settlement_type=CodingWindowsWorkerGcHistoryAuthority,
-    recovery_reader=_inspect_coding_windows_product_worker_offline_recovery_under_gc_guard,
+    recovery_reader=_HISTORY_INVENTORY.inspect_offline_under_guard,
 )
 
 capture_coding_windows_worker_history_sources = _HISTORY_SOURCES.capture_sources
@@ -152,9 +111,6 @@ review_coding_windows_worker_settled_history_sources = (
     _HISTORY_SOURCES.review_settled_sources
 )
 read_coding_windows_worker_history_semantics = _HISTORY_SOURCES.read_semantics
-_capture_coding_windows_worker_history_sources_under_gc_guard = (
-    _HISTORY_SOURCES.capture_sources_under_guard
-)
 _capture_coding_windows_worker_semantics_under_gc_guard = (
     _HISTORY_SOURCES.capture_semantics_under_guard
 )

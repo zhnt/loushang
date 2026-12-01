@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -12,9 +12,6 @@ from uuid import uuid4
 from loushang.agent import ThinkingLevel
 from loushang.ai.model import Model, ModelSelection
 from loushang.coding.composition.bootstrap import BootstrapServices, NoToolsMode
-from loushang.coding.composition.capability_plugins import (
-    require_coding_resume_plugin_effect_settlement,
-)
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
 )
@@ -33,18 +30,13 @@ from loushang.coding.runtime.agent_session_runtime import (
     AgentSessionRuntime,
     CodingRuntimePreparedResume,
 )
-from loushang.harness.approval import (
-    ApprovalOutcome,
-    ApprovalPermissionsSnapshot,
-    InteractiveApprovalResolver,
-)
+from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.permissions import PermissionProfileSnapshot
 from loushang.harness.session.approval_interaction import (
     _apply_permission_action,
-    _open_approval_presentation,
+    _ApprovalInteractionPresentation,
 )
-from loushang.harness.session.facade import ApprovalPresentationLease
 from loushang.harnesstui.conversation.agent_binding import (
     agent_image_parts_from_prompt_attachments,
 )
@@ -68,41 +60,12 @@ class EmbeddedResumeStartup:
 
 
 @dataclass(slots=True)
-class EmbeddedResumeApprovalInteraction:
+class EmbeddedResumeApprovalInteraction(_ApprovalInteractionPresentation):
     """Screen interaction over the retained Root resolver before Session birth."""
 
     resolver: InteractiveApprovalResolver
     settings_manager: SettingsManager
     _presenter_generation: int = 0
-
-    def bind_presenter(
-        self,
-        presenter: Callable[[dict[str, object]], Awaitable[None] | None],
-        *,
-        dismisser: Callable[[str], Awaitable[None] | None] | None = None,
-    ) -> ApprovalPresentationLease:
-        self._presenter_generation += 1
-        generation = self._presenter_generation
-        return _open_approval_presentation(
-            self.resolver,
-            presenter,
-            dismisser=dismisser,
-            close_callback=lambda _reason: self._close_presenter(generation),
-        )
-
-    async def respond(
-        self,
-        action_id: str,
-        *,
-        outcome: ApprovalOutcome,
-        reason: str | None = None,
-    ) -> bool:
-        return await self.resolver.handle_result(
-            action_id, outcome=outcome, reason=reason
-        )
-
-    def permissions_snapshot(self) -> ApprovalPermissionsSnapshot:
-        return self.resolver.permissions_snapshot()
 
     def permission_profile_snapshot(self) -> PermissionProfileSnapshot:
         return self.settings_manager.get_permission_profile_snapshot()
@@ -115,9 +78,7 @@ class EmbeddedResumeApprovalInteraction:
             require_profile_id=False,
         )
 
-    def _close_presenter(self, generation: int) -> None:
-        if generation != self._presenter_generation:
-            return
+    def _close_current_presenter(self, reason: str) -> None:
         self.resolver.set_request_presenter(None)
 
 
@@ -181,14 +142,6 @@ class EmbeddedResumeInputCoordinator:
             subject_digest=subject_digest,
             clock=self.clock_ms,
             worker_owner=worker_owner,
-            allowed_external_owner_ids=(
-                frozenset({"harness.worker-activation"})
-                if worker_owner is not None
-                else frozenset()
-            ),
-            verify_plugin_effects=lambda *args, **kwargs: (
-                require_coding_resume_plugin_effect_settlement(*args, **kwargs)
-            ),
         )
 
         def admit(observed: CodingActivationAttemptV1) -> None:

@@ -8,7 +8,6 @@ member deletion is resumed from that review and never broadens its file set.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 
 from loushang.harness.package_product._windows_worker_retirement import (
     WindowsProductWorkerCompleteStageRetirement,
@@ -16,74 +15,30 @@ from loushang.harness.package_product._windows_worker_retirement import (
 from loushang.harness.package_product._worker_windows_attempt import (
     WindowsWorkerRetirementRecords,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    RecordField,
-    RecordSchema,
-)
-from loushang.harness.worker.history._base_codec import _unchanged
+from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_recovery import (
     _WindowsStageRetirementReceiptMethods,
 )
 
-from .legacy_windows_receipt import _receipt_io, read_windows_private_receipt
-from .product_worker_windows_launch_intent import _read_intent_under_gc_guard
-from .product_worker_windows_recovery_inventory import (
-    _inspect_windows_worker_recovery_inventory_under_gc_guard,
-)
+from .legacy_windows_receipt import _receipt_io
 from .product_worker_windows_stage_review import (
+    _STAGE_REVIEWS,
     CodingWindowsWorkerStageReviewV1,
-    _inspection,
-    _review_complete_stage_under_gc_guard,
 )
 
 
-class CodingWindowsWorkerStageRetirementError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWindowsWorkerStageRetirementError(WorkerOperationError):
+    pass
 
 
+@bind_history_schema
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerStageRetirementReceiptV1(
     _WindowsStageRetirementReceiptMethods
 ):
-    _wire_label = "Worker stage retirement receipt"
-    _wire_lists = ("stageIdentity",)
     _wire_error_type = CodingWindowsWorkerStageRetirementError
     _wire_error_code = "coding_worker_stage_retirement_receipt_invalid"
-    _wire_invalid_encoding = "bytes changed"
-
-    attempt_id: str
-    review_fingerprint: str
-    stage_identity: tuple[int, int]
-    receipt_version: int = 1
-
-
-CodingWindowsWorkerStageRetirementReceiptV1._wire_schema = RecordSchema.for_dataclass(
-    CodingWindowsWorkerStageRetirementReceiptV1,
-    _unchanged,
-    RecordField("stage_identity", decoder=tuple),
-)
-
-
-def _read_retirement_bytes(path: Path, maximum_bytes: int) -> bytes | None:
-    return read_windows_private_receipt(
-        path, maximum_bytes=maximum_bytes, allow_unpublished_stage=True
-    )
-
-
-_records = WindowsWorkerRetirementRecords(
-    stem="worker-stage",
-    review_type=CodingWindowsWorkerStageReviewV1,
-    receipt_type=CodingWindowsWorkerStageRetirementReceiptV1,
-    read_bytes=_read_retirement_bytes,
-    error_type=CodingWindowsWorkerStageRetirementError,
-    start_invalid="coding_worker_stage_retirement_start_invalid",
-    root_intent_invalid="coding_worker_stage_retirement_root_intent_invalid",
-    receipt_invalid="coding_worker_stage_retirement_receipt_invalid",
-)
-_start_path = _records.start_path
-_read_receipt = _records.read_receipt
 
 
 __all__ = [
@@ -94,23 +49,21 @@ __all__ = [
 
 
 _operations = WindowsProductWorkerCompleteStageRetirement(
-    records=_records,
-    io=_receipt_io,
-    inspect_inventory=_inspect_windows_worker_recovery_inventory_under_gc_guard,
-    read_intent=_read_intent_under_gc_guard,
-    review_stage=_review_complete_stage_under_gc_guard,
-    inspection=_inspection,
+    records=WindowsWorkerRetirementRecords(
+        stem="worker-stage",
+        review_type=CodingWindowsWorkerStageReviewV1,
+        receipt_type=CodingWindowsWorkerStageRetirementReceiptV1,
+        io=_receipt_io,
+        error_type=CodingWindowsWorkerStageRetirementError,
+        start_invalid="coding_worker_stage_retirement_start_invalid",
+        root_intent_invalid="coding_worker_stage_retirement_root_intent_invalid",
+        receipt_invalid="coding_worker_stage_retirement_receipt_invalid",
+    ),
+    reviews=_STAGE_REVIEWS,
     error_prefix="coding_worker_stage_retirement",
     entry_product_id="coding",
     entry_required_message="Windows Worker stage retirement requires a Product review",
 )
-
-
-_require_completed_retirement_under_gc_guard = _operations.require_completed
-_remove_remaining_stage = _operations.remove_remaining
-_retirement = _operations.physical
-_inspect_retirement_attempt_ids_under_gc_guard = _operations.inspect_attempt_ids
-_retirement_attempt_ids_from_names = _operations.attempt_ids_from_names
 
 
 retire_coding_windows_product_worker_complete_stage = _operations.retire

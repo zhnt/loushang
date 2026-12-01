@@ -8,11 +8,10 @@ must hold Product quiescence around execution.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
-from loushang.harness.journal import (
-    FunctionalJournalRecordCodec,
-)
+from loushang.harness.journal._path_admission import private_journal_path
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionEventV1,
@@ -20,15 +19,18 @@ from loushang.harness.plugin_management.private_data_deletion import (
     confirmed_deletion_digest,
 )
 from loushang.harness.plugin_management.private_data_deletion_journal import (
+    PRIVATE_DATA_DELETION_JOURNAL_NAME as _JOURNAL_NAME,
+)
+from loushang.harness.plugin_management.private_data_deletion_journal import (
     PrivateDataDeletionJournal,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    RecordField,
+from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+
+from .private_data_deletion_preview import (
+    _OWNER_ID,
+    CodingArchPrivateDataTargetSnapshotV1,
+    _capture_target_snapshot,
 )
-
-from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
-
-_JOURNAL_NAME = "private-data-deletions.jsonl"
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,9 +59,11 @@ def _receipt_id(
 
 
 
-_CODEC = FunctionalJournalRecordCodec.with_decode_error(
-    encoder=CodingArchPrivateDataDeletionEventV1.to_dict,
-    decoder=lambda value: CodingArchPrivateDataDeletionEventV1.from_dict(value),
+CodingArchPrivateDataDeletionEventV1._bind_target_schema(
+    decode_target=CodingArchPrivateDataTargetSnapshotV1.from_dict,
+    encode_target=CodingArchPrivateDataTargetSnapshotV1.to_dict,
+)
+_CODEC = CodingArchPrivateDataDeletionEventV1._bind_journal_codec(
     message="Coding Arch private-data deletion event is invalid",
     code="coding_arch_private_data_deletion_record_invalid",
 )
@@ -71,27 +75,24 @@ class CodingArchPrivateDataDeletionJournal(
     ]
 ):
     def __init__(self, state_root: Path) -> None:
-        if (
-            not isinstance(state_root, Path)
-            or not state_root.is_absolute()
-            or ".." in state_root.parts
-        ):
-            raise ValueError("Coding Arch deletion Product state root is invalid")
+        path = private_journal_path(
+            state_root, _JOURNAL_NAME, invalid_root="Coding Arch deletion Product state root is invalid"
+        )
         super().__init__(
-            state_root / _JOURNAL_NAME,
+            path,
             event_type=CodingArchPrivateDataDeletionEventV1,
             codec=_CODEC,
             label="Coding Arch deletion",
         )
 
+    def preview_target(
+        self, key: PluginInstallationKeyV1, root: Path, *, private_base: Path
+    ) -> PluginPrivateDataDeletionPlanV1:
+        return self.preview_plan(
+            key, owner_id=_OWNER_ID,
+            capture_target=partial(_capture_target_snapshot, root, private_base=private_base),
+        )
 
-_SCHEMA_DELETION_EVENT_V1 = CodingArchPrivateDataDeletionEventV1._bind_target_schema(
-    RecordField(
-        "target",
-        decoder=CodingArchPrivateDataTargetSnapshotV1.from_dict,
-        encoder=CodingArchPrivateDataTargetSnapshotV1.to_dict,
-    ),
-)
 
 __all__ = [
     "CodingArchPrivateDataDeletionEventV1",

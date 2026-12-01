@@ -8,6 +8,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from loushang.harness.worker._segmented_history import (
+    CodingWorkerSegmentedHistoryV1 as CodingWorkerSegmentedHistoryV1,
+)
+from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import wire_history_record
+from loushang.harness.worker.history._preparation import (
+    PreparationHistory,
+    _PreparationIntentMethods,
+)
 from loushang.harness.worker.history._prepared import (
     _PreparedMethods,
     require_retained_reference_closure,
@@ -15,17 +24,9 @@ from loushang.harness.worker.history._prepared import (
 
 from .product_worker_activation_base_v2 import CodingWorkerActivationSemanticBaseV2
 from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
-from .product_worker_history_checkpoint import CodingWorkerHistoryCheckpointV1
-from .product_worker_history_checkpoint_anchor import CodingWorkerCheckpointAnchorV1
 from .product_worker_history_cutover_v2 import (
     CodingWorkerProductCutoverIndexV2,
     CodingWorkerStreamCutoverV2,
-)
-from .product_worker_history_retirement_preview import (
-    CodingWorkerStreamRetirementPreviewV2,
-)
-from .product_worker_history_segments import (
-    CodingWorkerSegmentedHistoryV1 as CodingWorkerSegmentedHistoryV1,
 )
 from .product_worker_no_effect_archive_v2 import CodingWorkerNoEffectArchiveV2
 from .product_worker_opt_in_base_v2 import CodingWorkerOptInSemanticBaseV2
@@ -55,17 +56,27 @@ class CodingWorkerPreparedProductCutoverV2(_PreparedMethods):
     semantic_bases: CodingWorkerTypedBasesV2
     no_effect_archive: CodingWorkerNoEffectArchiveV2 | None = None
     _retained_type = CodingProductWorkerRetainedAttemptV1
-    _activation_type = CodingWorkerActivationSemanticBaseV2
-    _anchor_type = CodingWorkerCheckpointAnchorV1
-    _checkpoint_type = CodingWorkerHistoryCheckpointV1
-    _archive_type = CodingWorkerNoEffectArchiveV2
-    _opt_in_type = CodingWorkerOptInSemanticBaseV2
     _index_type = CodingWorkerProductCutoverIndexV2
-    _receipt_type = CodingWorkerReceiptSemanticBaseV2
-    _gate_type = CodingWorkerStartGateSemanticBaseV2
-    _stream_type = CodingWorkerStreamCutoverV2
-    _preview_type = CodingWorkerStreamRetirementPreviewV2
-    _supervisor_type = CodingWorkerSupervisorSemanticBaseV2
+
+
+class CodingWorkerV2PreparationError(WorkerOperationError):
+    pass
+
+
+@wire_history_record
+class CodingWorkerV2PreparationIntent(_PreparationIntentMethods):
+    _prepared_type = CodingWorkerPreparedProductCutoverV2
+
+
+# The historical command module re-exports these values for old pickle data.
+for _record in (CodingWorkerV2PreparationIntent, CodingWorkerV2PreparationError):
+    _record.__module__ = "loushang.coding.package_product_worker_history_stage_v2"
+
+_PREPARATION_HISTORY = PreparationHistory(
+    CodingWorkerPreparedProductCutoverV2,
+    CodingWorkerV2PreparationIntent,
+    CodingWorkerV2PreparationError,
+)
 
 
 require_coding_worker_no_effect_archive_sources = (

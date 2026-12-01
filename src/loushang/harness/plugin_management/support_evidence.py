@@ -312,16 +312,19 @@ def project_plugin_support_evidence(
 
 
 
-def recheck_plugin_support_evidence(
-    before: dict[str, object],
-    preview: dict[str, object],
-    after: dict[str, object],
+def read_plugin_support_evidence(
     *,
-    policy_revision: str,
-    authority_revision: str,
-    settings_revision: str,
-) -> dict[str, object]:
-    """Mark any changed owner evidence before support projection."""
+    correlation_id: str,
+    management_snapshot: Callable[[str], dict[str, object]],
+    preview_current: Callable[[str], dict[str, object]],
+    owner_revisions: Callable[[], tuple[str, str, str]],
+) -> tuple[dict[str, object], dict[str, object]]:
+    """Collect support facts and recheck their owners before projection."""
+    before = management_snapshot(f"{correlation_id}:before")
+    preview = preview_current(f"{correlation_id}:preview")
+    after = management_snapshot(f"{correlation_id}:after")
+    policy_revision, authority_revision, settings_revision = owner_revisions()
+
     def desired_revision(document: dict[str, object]) -> int:
         revisions = document.get("ownerRevisions")
         value = revisions.get("desiredState") if isinstance(revisions, dict) else None
@@ -350,4 +353,4 @@ def recheck_plugin_support_evidence(
             **preview,
             "evidenceGaps": sorted(set(gaps) | drift | {"stale_snapshot"}),
         }
-    return preview
+    return after, preview

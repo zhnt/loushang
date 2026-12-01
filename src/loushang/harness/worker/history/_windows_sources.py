@@ -21,6 +21,18 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_quarantine imp
     windows_regular_file_stream_names,
     windows_stat_at,
 )
+from loushang.harness.worker.history._windows_base_names import (
+    WINDOWS_WORKER_ACTIVATION_STATE_NAME,
+    WINDOWS_WORKER_BASE_NAMES,
+    WINDOWS_WORKER_BASE_STAGE_NAMES,
+    WINDOWS_WORKER_SUPERVISOR_NAME,
+)
+from loushang.harness.worker.history._windows_base_names import (
+    WINDOWS_WORKER_BASE_FILES as WINDOWS_WORKER_BASE_FILES,
+)
+from loushang.harness.worker.history._windows_base_names import (
+    WINDOWS_WORKER_HISTORY_CUTOVER_NAME as WINDOWS_WORKER_HISTORY_CUTOVER_NAME,
+)
 from loushang.harness.worker.history._windows_semantic_contracts import _DIGEST
 
 
@@ -144,26 +156,11 @@ class WindowsHistorySourceCapture(Generic[_SourceT]):
 
 
 WINDOWS_WORKER_HISTORY_PREPARATION_NAME = "worker-history-preparation-v1.json"
+WINDOWS_WORKER_HISTORY_PREPARATION_MAX_BYTES = 8 * 1024 * 1024
 WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME = "worker-history-checkpoint-v1.json"
 WINDOWS_WORKER_HISTORY_CHECKPOINT_MAX_BYTES = 8 * 1024 * 1024
 WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES = 32 * 1024 * 1024
-WINDOWS_WORKER_HISTORY_CUTOVER_NAME = "worker-history-cutover-v1.json"
 WINDOWS_WORKER_HISTORY_CUTOVER_MAX_BYTES = 4096
-
-WINDOWS_WORKER_BASE_FILES = (
-    ("optIn", "worker-history-base-opt-in-v1.json"),
-    ("receipt", "worker-history-base-receipt-v1.json"),
-    ("supervisor", "worker-history-base-supervisor-v1.json"),
-    ("c5", "worker-history-base-c5-v1.json"),
-    ("launchIntent", "worker-history-base-launch-intent-v1.json"),
-    ("nativeProvisioning", "worker-history-base-native-provisioning-v1.json"),
-)
-
-WINDOWS_WORKER_BASE_NAMES = frozenset(name for _, name in WINDOWS_WORKER_BASE_FILES)
-
-WINDOWS_WORKER_BASE_STAGE_NAMES = frozenset(
-    name + ".stage" for name in WINDOWS_WORKER_BASE_NAMES
-)
 
 WINDOWS_WORKER_RETIREMENT_STEMS = (
     "worker-stage",
@@ -173,8 +170,8 @@ WINDOWS_WORKER_RETIREMENT_STEMS = (
 )
 
 WINDOWS_WORKER_RETIREMENT_NAME = re.compile(
-    r"(?:worker-stage|worker-partial-stage|worker-unlaunched-stage|worker-crash-stage)-(?:retire|root-delete|retired)-"
-    r"([0-9a-f]{32})\.json(?:\.stage)?\Z"
+    rf"(?:{'|'.join(WINDOWS_WORKER_RETIREMENT_STEMS)})-"
+    r"(?:retire|root-delete|retired)-([0-9a-f]{32})\.json(?:\.stage)?\Z"
 )
 
 WINDOWS_WORKER_RETIREMENT_NAME_PREFIXES = tuple(
@@ -194,30 +191,6 @@ _NATIVE = re.compile(r"worker-native-provisioning-[0-9a-f]{32}\.jsonl(?:\.lock)?
 
 _C5_HEAD = re.compile(r"worker-activation-state\.h[0-9]{8}\.json\Z")
 
-_WINDOWS_HISTORY_EXACT = (
-    frozenset(
-        {
-            "worker-activation-state.jsonl",
-            "worker-activation-state.jsonl.lock",
-            "worker-supervisor.jsonl",
-            "worker-supervisor.jsonl.lock",
-            "worker-activation-receipts.jsonl",
-            "worker-activation-receipts.jsonl.lock",
-            "worker-opt-in.jsonl",
-            "worker-opt-in.jsonl.lock",
-            "worker-native-release-approvals.jsonl",
-            "worker-native-release-approvals.jsonl.lock",
-            "worker-native-backend-release-v1.whl",
-            WINDOWS_WORKER_HISTORY_PREPARATION_NAME,
-            f"{WINDOWS_WORKER_HISTORY_PREPARATION_NAME}.stage",
-            WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME,
-            f"{WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME}.stage",
-        }
-    )
-    | WINDOWS_WORKER_BASE_NAMES
-    | WINDOWS_WORKER_BASE_STAGE_NAMES
-)
-
 WINDOWS_WORKER_NON_SOURCE_NAMES = (
     frozenset(
         {
@@ -229,6 +202,25 @@ WINDOWS_WORKER_NON_SOURCE_NAMES = (
     )
     | WINDOWS_WORKER_BASE_NAMES
     | WINDOWS_WORKER_BASE_STAGE_NAMES
+)
+
+_WINDOWS_HISTORY_EXACT = (
+    frozenset(
+        {
+            WINDOWS_WORKER_ACTIVATION_STATE_NAME,
+            WINDOWS_WORKER_ACTIVATION_STATE_NAME + ".lock",
+            WINDOWS_WORKER_SUPERVISOR_NAME,
+            WINDOWS_WORKER_SUPERVISOR_NAME + ".lock",
+            "worker-activation-receipts.jsonl",
+            "worker-activation-receipts.jsonl.lock",
+            "worker-opt-in.jsonl",
+            "worker-opt-in.jsonl.lock",
+            "worker-native-release-approvals.jsonl",
+            "worker-native-release-approvals.jsonl.lock",
+            "worker-native-backend-release-v1.whl",
+        }
+    )
+    | WINDOWS_WORKER_NON_SOURCE_NAMES
 )
 
 
@@ -244,6 +236,7 @@ def windows_worker_history_names() -> WindowsHistoryNames:
     )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsHistorySourceFileMethods:
     __slots__ = ()
 
@@ -273,7 +266,7 @@ class _WindowsHistorySourceFileMethods:
         return {"name": self.name, "size": self.size, "sha256": self.sha256_digest}
 
     @classmethod
-    def _from_file_dict(cls, value: object) -> Self:
+    def from_dict(cls, value: object) -> Self:
         if type(value) is not dict or set(value) != {"name", "size", "sha256"}:
             raise ValueError("Windows Worker history source file is invalid")
         return cast(Callable[..., Self], cls)(
@@ -283,6 +276,7 @@ class _WindowsHistorySourceFileMethods:
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsHistorySourceSnapshotMethods:
     __slots__ = ()
     _source_file_type: ClassVar[type[_WindowsHistorySourceFileMethods]]
@@ -343,7 +337,7 @@ class _WindowsHistorySourceSnapshotMethods:
         return {**self._unsigned_dict(), "snapshotDigest": self.snapshot_digest}
 
     @classmethod
-    def _from_source_dict(cls, value: object) -> Self:
+    def from_dict(cls, value: object) -> Self:
         if (
             type(value) is not dict
             or set(value)
@@ -362,13 +356,13 @@ class _WindowsHistorySourceSnapshotMethods:
             store_id=value["storeId"],
             lease_owner_revision=value["leaseOwnerRevision"],
             files=tuple(
-                cls._source_file_type._from_file_dict(item) for item in value["files"]
+                cls._source_file_type.from_dict(item) for item in value["files"]
             ),
             snapshot_digest=value["snapshotDigest"],
         )
 
     @classmethod
-    def _from_files(
+    def create(
         cls,
         *,
         scope_id: str,
@@ -415,7 +409,7 @@ class _WindowsHistorySettlementMethods:
             raise ValueError("Windows Worker history settlement review is invalid")
 
     @classmethod
-    def _from_snapshot(
+    def create(
         cls, source_snapshot: _WindowsHistorySourceSnapshotMethods
     ) -> Self:
         return cast(Callable[..., Self], cls)(

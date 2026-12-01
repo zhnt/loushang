@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -29,8 +28,7 @@ from loushang.coding.composition.external_data import (
 )
 from loushang.coding.composition.product_capability_plugins import (
     CodingBuiltinProductCompositionPreparation,
-    prepare_coding_builtin_product_composition,
-    prepare_coding_product_capability_plugin_composition,
+    _prepare_fenced_capabilities,
 )
 from loushang.coding.composition.sets import CodingCompositionSetPlan
 from loushang.coding.resources.catalog import (
@@ -61,15 +59,11 @@ from loushang.harness.session.bootstrap_construction import (
 from loushang.harness.session.product_composition_assembly import (
     ProductCompositionAssemblyRequest,
     ProductPluginPlanSeed,
-    assemble_product_composition,
 )
 
 if TYPE_CHECKING:
     from loushang.coding.composition.capability_specs import (
         CodingCapabilityPluginConfig,
-    )
-    from loushang.harness.resource_catalog.product_inputs import (
-        InitialResourceCatalogProductAdapter,
     )
     from loushang.harness.resources.types import ResourceBundle
     from loushang.harness.session.bootstrap_services import BootstrapServices
@@ -79,6 +73,7 @@ if TYPE_CHECKING:
 class InitialCatalogHandoff(
     SessionStartupCustody[
         CodingCapabilityPluginCompositionPreparation,
+        CodingResourceCatalogSourcePolicy,
         CodingBaseProductCompilation,
         CodingExternalDataProductCompilation,
         CodingBuiltinProductCompositionPreparation,
@@ -87,18 +82,26 @@ class InitialCatalogHandoff(
     """Keep startup Catalog projection and its Session intake in one place."""
 
     services: BootstrapServices
-    source_policy: CodingResourceCatalogSourcePolicy
+    disabled_source_policy: CodingResourceCatalogSourcePolicy = field(
+        default=CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY, init=False
+    )
+    initial_data_source_policy: CodingResourceCatalogSourcePolicy = field(
+        default=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY, init=False
+    )
     base_assembly: CodingBasePluginAssembly | None
     supplied: ProductCompositionAssemblyRequest | None
     include_configured: bool
-    clock: Callable[[], int]
     legacy_preparation: CodingBasePluginSessionPreparation | None = field(
         default=None, init=False
     )
+    _bind_catalog_adapter = staticmethod(build_coding_initial_resource_catalog_adapter)
 
-    def record_admission_failure(
-        self, error: CodingResourceCatalogAdmissionError
-    ) -> None:
+    def _catalog_disabled_skills(self) -> Sequence[str]:
+        return self.services.settings_manager.get_settings().disabled_skills
+
+    def record_admission_failure(self, error: BaseException) -> None:
+        if not isinstance(error, CodingResourceCatalogAdmissionError):
+            return
         self.services.diagnostics_service.capture_failure(
             code=error.code,
             error=str(error),
@@ -126,38 +129,6 @@ class InitialCatalogHandoff(
         ],
         resume_parents: CodingResumePluginParents | None,
     ) -> ResourceBundle:
-        def prepare_capabilities(
-            base: CodingBaseProductCompilation | None,
-            state_root: Path,
-            configurations: Mapping[str, CodingCapabilityPluginConfig],
-            external_ids: tuple[str, ...],
-        ) -> tuple[
-            CodingBaseProductCompilation | None,
-            CodingCapabilityPluginCompositionPreparation,
-            CodingBuiltinProductCompositionPreparation | None,
-        ]:
-            if base is None:
-                preparation = prepare_coding_product_capability_plugin_composition(
-                    runtime,
-                    session_id=self.session_id,
-                    configurations=configurations,
-                    state_root=state_root,
-                    clock=self.clock,
-                    resume_parents=resume_parents,
-                )
-                return None, preparation, None
-            builtin = prepare_coding_builtin_product_composition(
-                runtime,
-                base_compilation=base,
-                session_id=self.session_id,
-                configurations=configurations,
-                external_data_plugin_ids=external_ids,
-                state_root=state_root,
-                clock=self.clock,
-                resume_parents=resume_parents,
-            )
-            return builtin.base_compilation, builtin.capability_preparation, builtin
-
         return self.prepare_fenced_catalog(
             runtime, loader, cwd=cwd,
             base_plugin_id=CODING_BASE_PLUGIN_ID,
@@ -165,108 +136,17 @@ class InitialCatalogHandoff(
             require_capabilities=resume_parents is not None,
             max_files=max_files,
             max_total_bytes=max_total_bytes,
-            clock=self.clock,
             compile_base=compile_base,
             compile_data=partial(
                 compile_coding_selected_data_resources,
                 composition_set=composition_set, session_id=self.session_id,
             ),
             prepare_capability_inputs=prepare_capability_inputs,
-            prepare_capabilities=prepare_capabilities,
-            private_cleanup_label="Coding Product Arch private-state cleanup",
-            build_adapter=partial(
-                self._build_fenced_catalog_adapter,
-                enabled_data_policy=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
+            prepare_capabilities=partial(
+                _prepare_fenced_capabilities,
+                runtime, session_id=self.session_id, clock=self.clock, resume_parents=resume_parents,
             ),
-        )
-
-    def _build_legacy_refresh_adapter(
-        self,
-        receipt: ResourceCatalogInputReceipt,
-        evaluated_at: int,
-    ) -> InitialResourceCatalogProductAdapter:
-        return self.build_adapter(
-            receipt,
-            composition=self._refresh_legacy_composition(receipt, evaluated_at),
-            evaluated_at=evaluated_at,
-            clock=self.clock if self.base_assembly is not None else None,
-        )
-
-    def _build_fenced_catalog_adapter(
-        self,
-        receipt: ResourceCatalogInputReceipt,
-        base: CodingBaseProductCompilation | None,
-        external: CodingExternalDataProductCompilation | None,
-        evaluated_at: int | None,
-        *,
-        enabled_data_policy: CodingResourceCatalogSourcePolicy | None = None,
-    ) -> InitialResourceCatalogProductAdapter:
-        disabled_composition = self._disabled_composition(external) if base is None else None
-        policy = self.source_policy
-        if base is None:
-            policy = (
-                (enabled_data_policy or self.source_policy)
-                if disabled_composition is not None
-                else CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY
-            )
-        return self.build_adapter(
-            receipt,
-            composition=base.product_composition if base is not None else disabled_composition,
-            snapshot=base if base is not None else external,
-            empty_snapshot=disabled_composition is not None,
-            evaluated_at=evaluated_at,
-            clock=self.clock,
-            source_policy=policy,
-        )
-
-    def build_adapter(
-        self,
-        receipt: ResourceCatalogInputReceipt,
-        composition: ProductCompositionCompilation | None,
-        evaluated_at: int | None,
-        *,
-        clock: Callable[[], int] | None,
-        snapshot: CodingBaseProductCompilation | CodingExternalDataProductCompilation | None = None,
-        empty_snapshot: bool = False,
-        source_policy: CodingResourceCatalogSourcePolicy | None = None,
-    ) -> InitialResourceCatalogProductAdapter:
-        disabled_skills = self.services.settings_manager.get_settings().disabled_skills
-        resources = snapshot.product_resource_inputs() if snapshot is not None else (
-            () if empty_snapshot else None
-        )
-        if evaluated_at is None:
-            evaluated_at = clock() if clock is not None else int(time.time())
-        return build_coding_initial_resource_catalog_adapter(
-            receipt,
-            product_scope_id=self.session_id,
-            disabled_skills=disabled_skills,
-            product_composition=composition,
-            product_snapshot_resources=resources,
-            package_admission_now=evaluated_at,
-            clock=clock,
-            source_policy=self.source_policy if source_policy is None else source_policy,
-        )
-
-    def _disabled_composition(
-        self, external: CodingExternalDataProductCompilation | None
-    ) -> ProductCompositionCompilation | None:
-        if external is not None:
-            return external.product_composition
-        preparation = self.preparation
-        return preparation.product_composition if preparation is not None else None
-
-    def _legacy_plan_seed(
-        self,
-        receipt: ResourceCatalogInputReceipt,
-        evaluated_at: int,
-        base_seed: ProductPluginPlanSeed | None,
-    ) -> ProductPluginPlanSeed | None:
-        return prepare_coding_package_plugin_plan_seed(
-            receipt,
-            product_scope_id=self.session_id,
-            evaluated_at=evaluated_at,
-            plan_seed=base_seed,
-            include_configured_resource_plugins=self.include_configured,
+            private_cleanup_label="Coding Product Arch private-state cleanup",
         )
 
     def compile_legacy_composition(
@@ -277,52 +157,35 @@ class InitialCatalogHandoff(
         prepare_capabilities: Callable[
             [ProductPluginPlanSeed | None],
             CodingCapabilityPluginCompositionPreparation | None,
-        ] | None,
+        ] | None = None,
+        refresh: bool = False,
     ) -> ProductCompositionCompilation | None:
+        """Reuse Catalog compilation while keeping refresh free of new Capability owners."""
         base = self.base_assembly
-        seed = self._legacy_plan_seed(
-            receipt, evaluated_at, base.plan_seed if base is not None else None
+        base_seed = None
+        if base is not None:
+            base_seed = prepare_coding_base_resource_plan_seed(base) if refresh else base.plan_seed
+        composition, base_preparation = self.compile_legacy_catalog_selection(
+            base_seed,
+            evaluated_at=evaluated_at,
+            refresh=refresh,
+            include_package_resources=self.source_policy.include_package_resources,
+            merge_configured=lambda seed: prepare_coding_package_plugin_plan_seed(
+                receipt, product_scope_id=self.session_id, evaluated_at=evaluated_at,
+                plan_seed=seed, include_configured_resource_plugins=self.include_configured,
+            ),
+            supplied=self.supplied,
+            prepare_capabilities=prepare_capabilities,
+            prepare_base=partial(_bind_base_catalog_plan, base, evaluated_at=evaluated_at)
+            if base is not None else None,
         )
-        if base is not None and seed is None:
-            raise CodingResourceCatalogAdmissionError(("product_selected_package_missing",))
-        if self.supplied is not None:
-            if prepare_capabilities is not None:
-                raise CodingResourceCatalogAdmissionError(("peer_product_compilation",))
-            return assemble_product_composition(self.supplied, evaluated_at=evaluated_at)
-        if prepare_capabilities is not None:
-            self.preparation = prepare_capabilities(seed)
-            if self.preparation is not None:
-                return self.preparation.product_composition
-        if base is None:
-            return None
-        assert seed is not None
-        prepared = _bind_base_catalog_plan(base, seed, evaluated_at)
-        composition = prepared.product_composition
-        self.legacy_preparation = prepared
+        if not refresh and base_preparation is not None:
+            self.legacy_preparation = base_preparation
         return composition
-
-    def _refresh_legacy_composition(
-        self, receipt: ResourceCatalogInputReceipt, evaluated_at: int
-    ) -> ProductCompositionCompilation | None:
-        base = self.base_assembly
-        if base is None:
-            return (
-                assemble_product_composition(self.supplied, evaluated_at=evaluated_at)
-                if self.supplied is not None
-                else None
-            )
-        base_seed = prepare_coding_base_resource_plan_seed(base)
-        if base_seed is not None:
-            seed = self._legacy_plan_seed(receipt, evaluated_at, base_seed)
-            if seed is not None:
-                return _bind_base_catalog_plan(base, seed, evaluated_at).product_composition
-        if self.source_policy.include_package_resources:
-            raise CodingResourceCatalogAdmissionError(("product_selected_package_missing",))
-        return None
 
 
 def _bind_base_catalog_plan(
-    base: CodingBasePluginAssembly, seed: ProductPluginPlanSeed, evaluated_at: int
+    base: CodingBasePluginAssembly, seed: ProductPluginPlanSeed, *, evaluated_at: int
 ) -> CodingBasePluginSessionPreparation:
     return prepare_coding_base_plugin_session(
         base,

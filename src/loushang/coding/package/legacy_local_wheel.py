@@ -2,36 +2,22 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
     _LegacyLocalWheelFields,
-    _LegacyWheelValues,
     _reacquire_legacy_local_plugin_wheel,
 )
 from loushang.harness.resources.plugins.dependencies import PluginDependencyClosureLock
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingLegacyLocalWheelCandidateV1(_LegacyLocalWheelFields):
     """Inert bytes; only a later Product policy can authorize publication."""
 
-    plugin_id: str
-    original_source_identity: str
-    source_content_digest: str
-    manifest_digest: str
-    requested_package: str
-    plugin_manifest_path: str
-    filename: str
-    artifact_digest: str
-    wheel_bytes: bytes
-
-
-def _new_wheel_candidate(
-    values: _LegacyWheelValues,
-) -> CodingLegacyLocalWheelCandidateV1:
-    return CodingLegacyLocalWheelCandidateV1(*values)
 
 
 def reacquire_coding_legacy_local_plugin_wheel(
@@ -60,7 +46,7 @@ def reacquire_coding_legacy_local_plugin_wheel(
         expected_content_digest=expected_content_digest,
         expected_manifest_digest=expected_manifest_digest,
         expected_dependency_lock=expected_dependency_lock,
-        result_factory=_new_wheel_candidate,
+        record_type=CodingLegacyLocalWheelCandidateV1,
     )
 
 

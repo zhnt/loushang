@@ -10,30 +10,22 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
 from loushang.ai.types import UserMessage
 from loushang.coding.composition.provenance import CodingCompositionProvenanceV1
 from loushang.foundation.json import JSONValue
-from loushang.harness.resume_effects import (
-    is_resume_digest,
-    is_resume_effect_code,
-    is_resume_identifier,
-)
+from loushang.harness.resume_effects import is_resume_identifier
 from loushang.harness.transcript import _resume_records as _records
 from loushang.harness.transcript._resume_records import SelectedAncestry
+from loushang.harness.transcript._resume_records import matches_intent as matches_intent
 from loushang.harness.transcript.types import AgentTranscriptRecord
-
-if TYPE_CHECKING:
-    from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
-
 
 CODING_RUNTIME_BINDING_METADATA_KEY = "coding.runtimeBindingV1"
 CODING_RUNTIME_BINDING_VERSION = 1
 CODING_RUNTIME_BINDING_MAX_BYTES = 4096
 
 _ANCESTRY_DOMAIN = b"loushang.coding.resume-ancestry/v1\0"
-_FIELDS = _records.RESUME_BINDING_FIELDS
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,43 +50,16 @@ class CodingRuntimeBindingV1:
         _require_v1_budget(self._document())
 
     def _validate_v1_fields(self) -> None:
-        for name in ("attempt_id", "input_id", "record_id", "session_id"):
-            _require_identifier(getattr(self, name), name=name)
-        if self.original_leaf_id is not None:
-            _require_identifier(self.original_leaf_id, name="original leaf id")
-        for name in (
-            "ancestry_digest", "subject_digest", "planned_fingerprint",
-            "actual_fingerprint", "payload_digest",
-        ):
-            _require_digest(getattr(self, name), name=name)
-        origin = self.origin_composition
-        if origin is not None:
-            if not isinstance(origin, CodingCompositionProvenanceV1):
-                raise TypeError("RuntimeBinding origin composition is invalid")
-            _require_identifier(origin.set_id, name="origin composition set")
-            _require_digest(origin.plan_fingerprint, name="origin plan fingerprint")
-        if type(self.difference_codes) is not tuple or len(self.difference_codes) > 16:
-            raise ValueError("RuntimeBinding difference codes exceed the limit")
-        if self.difference_codes != tuple(sorted(set(self.difference_codes))):
-            raise ValueError("RuntimeBinding difference codes must be sorted and unique")
-        if not all(is_resume_effect_code(code) for code in self.difference_codes):
-            raise ValueError("RuntimeBinding difference codes must be redacted identifiers")
+        _records.require_resume_binding_fields(
+            self, origin_type=CodingCompositionProvenanceV1,
+        )
 
     def to_message_metadata(self) -> dict[str, JSONValue]:
         return {CODING_RUNTIME_BINDING_METADATA_KEY: self._document()}
 
     def _document(self) -> dict[str, JSONValue]:
-        origin: dict[str, JSONValue]
-        if self.origin_composition is None:
-            origin = {"kind": "legacy_unknown"}
-        else:
-            origin = {
-                "kind": "composition",
-                "setId": self.origin_composition.set_id,
-                "planFingerprint": self.origin_composition.plan_fingerprint,
-            }
         return _records.encode_resume_binding_document(
-            self, version=CODING_RUNTIME_BINDING_VERSION, origin=origin
+            self, version=CODING_RUNTIME_BINDING_VERSION, origin=self.origin_composition,
         )
 
 
@@ -144,49 +109,18 @@ def inspect_coding_runtime_binding(
 ) -> CodingRuntimeBindingObservation:
     """Decode known metadata; leave later schema versions inert in history."""
 
-    if any(
-        key.startswith("coding.runtimeBinding")
-        and key != CODING_RUNTIME_BINDING_METADATA_KEY
-        for key in metadata
-    ):
-        return CodingRuntimeBindingObservation("unknown_version")
-    if CODING_RUNTIME_BINDING_METADATA_KEY not in metadata:
-        return CodingRuntimeBindingObservation("absent")
-    raw = metadata[CODING_RUNTIME_BINDING_METADATA_KEY]
-    if not isinstance(raw, Mapping):
-        raise ValueError("RuntimeBinding metadata is malformed")
-    version = raw.get("version")
-    if type(version) is int and version > CODING_RUNTIME_BINDING_VERSION:
-        return CodingRuntimeBindingObservation("unknown_version")
-    if type(version) is not int or version != CODING_RUNTIME_BINDING_VERSION:
-        raise ValueError("RuntimeBinding metadata version is invalid")
-    return CodingRuntimeBindingObservation("known", _decode_runtime_binding_fields(raw))
-
-
-def _decode_runtime_binding_fields(raw: Mapping[str, object]) -> CodingRuntimeBindingV1:
-    if set(raw) != _FIELDS:
-        raise ValueError("RuntimeBinding metadata fields are invalid")
-    return _records.decode_resume_binding_document(
-        raw, construct=CodingRuntimeBindingV1, construct_origin=CodingCompositionProvenanceV1
+    return _records.inspect_legacy_resume_binding(
+        metadata, metadata_prefix="coding.runtimeBinding",
+        metadata_key=CODING_RUNTIME_BINDING_METADATA_KEY,
+        version=CODING_RUNTIME_BINDING_VERSION,
+        observe=CodingRuntimeBindingObservation,
+        decode=_decode_runtime_binding_fields,
     )
 
 
-def matches_intent(
-    binding: CodingRuntimeBindingV1,
-    attempt: CodingActivationAttemptV1,
-    *,
-    check_session: bool,
-) -> bool:
-    """Compare common fields after the caller selects the version and parent."""
-    return not (
-        binding.attempt_id != attempt.attempt_id
-        or binding.input_id != attempt.request_id
-        or (check_session and binding.session_id != attempt.session_id)
-        or binding.original_leaf_id != attempt.original_leaf_id
-        or binding.ancestry_digest != attempt.ancestry_digest
-        or binding.planned_fingerprint != attempt.plan_fingerprint
-        or binding.actual_fingerprint != attempt.epoch_fingerprint
-        or binding.subject_digest != attempt.subject_digest
+def _decode_runtime_binding_fields(raw: Mapping[str, object]) -> CodingRuntimeBindingV1:
+    return _records.decode_resume_binding_document(
+        raw, construct=CodingRuntimeBindingV1, construct_origin=CodingCompositionProvenanceV1
     )
 
 
@@ -260,7 +194,7 @@ def validate_coding_runtime_binding_record(
 
 _require_v1_user_payload = _records.require_legacy_resume_user_payload
 _require_decoded_v1_binding = partial(
-    _records.require_legacy_resume_binding, digest=coding_user_payload_digest
+    _records.require_resume_binding, digest=coding_user_payload_digest
 )
 
 
@@ -274,11 +208,6 @@ def _require_v1_budget(document: object) -> None:
 
 def _require_identifier(value: object, *, name: str) -> None:
     if not is_resume_identifier(value):
-        raise ValueError(f"RuntimeBinding {name} is invalid")
-
-
-def _require_digest(value: object, *, name: str) -> None:
-    if not is_resume_digest(value):
         raise ValueError(f"RuntimeBinding {name} is invalid")
 
 

@@ -9,6 +9,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, TextIO, TypeVar
 
+from loushang.ai.model import ModelSelection, parse_model_selection_reference
+from loushang.ai.model.registry import ModelRegistry
 from loushang.harness.environment import resolve_platform_paths
 from loushang.harness.host.prompt_input import PromptInputPlan, resolve_prompt_input
 
@@ -133,6 +135,13 @@ class AgentCliArgs:
     message_prompts: tuple[str, ...]
     unknown_flags: dict[str, bool | str]
     extension_flag_values: dict[str, bool | str]
+
+
+def resolve_agent_cli_model_selection(args: object, registry: ModelRegistry | None) -> ModelSelection | None:
+    """Bind the CLI model reference against the caller's current registry."""
+    return parse_model_selection_reference(
+        getattr(args, "model", None), provider=getattr(args, "provider", None), registry=registry
+    )
 
 
 def agent_cli_argument_values(
@@ -477,7 +486,7 @@ def prepare_agent_cli_runtime_options(
         create_services_options=create_services_options,
     )
     allowed, active = tool_selection
-    return {
+    options: dict[str, object] = {
         "session_dir": session_dir,
         "services": services,
         "services_factory": services_factory,
@@ -495,6 +504,10 @@ def prepare_agent_cli_runtime_options(
         "approval_resolver": approval_resolver,
         "tool_policy_evaluator": tool_policy_evaluator,
     }
+    selection = resolve_agent_cli_model_selection(args, services.model_registry.ai_registry)
+    if selection is not None:
+        options["model"] = selection
+    return options
 
 
 def _normalize_package_command(argv: list[str]) -> list[str]:

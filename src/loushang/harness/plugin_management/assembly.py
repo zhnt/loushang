@@ -7,6 +7,7 @@ import secrets
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Literal, Protocol, TypedDict, TypeVar
 
@@ -21,6 +22,8 @@ from loushang.harness.plugin_management.enablement_migration import (
     PLUGIN_ENABLEMENT_MIGRATION_EPOCH,
     PluginEnablementMigrationCoordinator,
     PluginEnablementMigrationJournal,
+    PluginEnablementMigrationRequestV1,
+    PluginEnablementMigrationSnapshotV1,
     plugin_enablement_legacy_input_fingerprint,
 )
 from loushang.harness.plugin_management.instance_records import (
@@ -58,9 +61,15 @@ from loushang.harness.plugin_management.service import PluginManagementService
 if TYPE_CHECKING:
     from loushang.harness.resources.packages.materializer import PackageMaterializer
     from loushang.harness.resources.plugins.authority import (
+        PluginResolutionAuthority,
         PluginRuntimeResolution,
     )
     from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
+    from loushang.harness.resources.plugins.types import (
+        InstalledPlugin,
+        PluginSourceBinding,
+        PublishedPluginPackage,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,16 +131,17 @@ def assemble_legacy_plugin_management(
     layout: _LegacyManagementLayout,
     *,
     startup_id: str,
-    startup: AbstractContextManager[bool],
+    startup: Callable[[bool, bool, bool], AbstractContextManager[bool]],
     runtime_version: Callable[[], str],
     read_only: bool,
     source: PluginSourceProjectionSourcePort | None,
     security_acceptances: PluginInstanceSecurityRetirementJournal | None,
     build_lifecycle: Callable[[LegacyPluginLifecycleBindings], _LifecycleT] | None,
+    finish_ports: Callable[[PluginManagementApplicationPorts], _LifecycleT] | None = None,
 ) -> PluginManagementApplicationPorts | _LifecycleT:
     """Assemble and reconcile the legacy ledgers under the existing startup scope."""
 
-    with startup as owns_startup:
+    with startup(read_only, build_lifecycle is not None, finish_ports is not None) as owns_startup:
         gc_path = layout.package_gc_reservations
         desired_path = layout.desired_state
         operations_path = layout.management_operations
@@ -218,7 +228,7 @@ def assemble_legacy_plugin_management(
                     _owns_process_startup_lease=owns_startup,
                 )
             )
-        return PluginManagementApplicationPorts(
+        ports = PluginManagementApplicationPorts(
             commands=PluginManagementCommandApplication(management),
             queries=PluginManagementReadModelProjector(
                 desired_state=desired,
@@ -230,6 +240,7 @@ def assemble_legacy_plugin_management(
                 retirement=retirement_sets,
             ),
         )
+        return ports if finish_ports is None else finish_ports(ports)
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,42 +258,6 @@ class _SettledHostRetirementPolicy:
     family_release: Callable[
         [PluginInstanceLeaseFamilyV1], PluginInstanceLeaseFamilyReleaseV1
     ]
-
-
-def _prepare_gc_writer_epoch(
-    *,
-    coordination_lock: Path,
-    packages: PluginPackageLifecycleLedger,
-    reservations: PluginPackageGcReservationJournal,
-    desired: PluginDesiredStateLedger,
-    instances: PluginInstanceRuntimeLedger,
-    unavailable_error: Callable[[], RuntimeError],
-) -> None:
-    with journal_file_lock(coordination_lock, "exclusive"):
-        if (
-            not packages.gc_reservation_graph_bound_to(reservations)
-            or reservations.snapshot().active
-        ):
-            raise unavailable_error()
-        packages.gc_candidates()
-        desired.seal_gc_writer_epoch()
-        instances.seal_gc_writer_epoch()
-        packages.seal_gc_writer_epoch()
-
-
-def _gc_writer_epoch_ready(
-    *,
-    packages: PluginPackageLifecycleLedger,
-    reservations: PluginPackageGcReservationJournal,
-    desired: PluginDesiredStateLedger,
-    instances: PluginInstanceRuntimeLedger,
-) -> bool:
-    return (
-        packages.gc_reservation_graph_bound_to(reservations)
-        and desired.gc_writer_epoch_sealed()
-        and instances.gc_writer_epoch_sealed()
-        and packages.gc_writer_epoch_sealed()
-    )
 
 
 def _complete_settled_host_retirement(
@@ -346,7 +321,7 @@ def _complete_settled_host_retirement(
 
 
 @dataclass(frozen=True, slots=True)
-class _FirstPartyDefaultPolicy:
+class _LegacyPluginManagementPolicy:
     product_id: str
     product_label: str
     actor_id: str
@@ -357,19 +332,87 @@ class _FirstPartyDefaultPolicy:
     make_error: Callable[[str, str], Exception]
 
 
-class _FirstPartyBootstrapScope(Protocol):
+class _LegacyPluginLifecycleScope(Protocol):
     @property
     def scope_id(self) -> str: ...
+    @property
+    def coordination_lock(self) -> Path: ...
 
 
-class _FirstPartyDefaultBootstrap:
-    """Resume only this Product's own default install through existing commands."""
+class _LegacyPluginManagementLifecycle:
+    """Use the Product's existing management graph for legacy startup operations."""
 
     __slots__ = ()
-    layout: _FirstPartyBootstrapScope
+    layout: _LegacyPluginLifecycleScope
     desired: PluginDesiredStateLedger
     management: PluginManagementService
-    _first_party_default_policy: ClassVar[_FirstPartyDefaultPolicy]
+    enablement_migrations: PluginEnablementMigrationCoordinator
+    instances: PluginInstanceRuntimeLedger
+    packages: PluginPackageLifecycleLedger
+    _gc_reservations: PluginPackageGcReservationJournal
+    _legacy_management_policy: ClassVar[_LegacyPluginManagementPolicy]
+
+    def _matches_workspace_installation(self, key: PluginInstallationKeyV1) -> bool:
+        return (
+            key.product_id == self._legacy_management_policy.product_id
+            and key.installation_scope == "workspace"
+            and key.scope_id == self.layout.scope_id
+        )
+
+    def prepare_gc_writer_epoch(self) -> None:
+        coordination_lock = self.layout.coordination_lock
+        packages, reservations = self.packages, self._gc_reservations
+        desired, instances = self.desired, self.instances
+        with journal_file_lock(coordination_lock, "exclusive"):
+            if (
+                not packages.gc_reservation_graph_bound_to(reservations)
+                or reservations.snapshot().active
+            ):
+                policy = self._legacy_management_policy
+                raise policy.make_error(
+                    f"{policy.product_label} Plugin GC writer graph is not quiescent and bound",
+                    f"{policy.error_code_prefix}_gc_writer_epoch_unavailable",
+                )
+            packages.gc_candidates()
+            desired.seal_gc_writer_epoch()
+            instances.seal_gc_writer_epoch()
+            packages.seal_gc_writer_epoch()
+
+    def gc_writer_epoch_ready(self) -> bool:
+        packages, reservations = self.packages, self._gc_reservations
+        desired, instances = self.desired, self.instances
+        return (
+            packages.gc_reservation_graph_bound_to(reservations)
+            and desired.gc_writer_epoch_sealed()
+            and instances.gc_writer_epoch_sealed()
+            and packages.gc_writer_epoch_sealed()
+        )
+
+    def migrate_legacy_enablement(
+        self,
+        key: PluginInstallationKeyV1,
+        package_revision: PluginPackageRevisionRefV1 | None,
+        *,
+        legacy_disabled: bool,
+        manifest_enabled_default: bool,
+        legacy_input_fingerprint: str,
+    ) -> PluginEnablementMigrationSnapshotV1:
+        """Import an immutable legacy snapshot once through canonical commands."""
+        policy = self._legacy_management_policy
+        if not self._matches_workspace_installation(key):
+            raise policy.make_error(
+                f"Enablement migration Installation is outside this {policy.product_label} scope",
+                f"{policy.error_code_prefix}_enablement_migration_scope_mismatch",
+            )
+        return self.enablement_migrations.migrate(
+            PluginEnablementMigrationRequestV1(
+                installation_key=key,
+                package_revision=package_revision,
+                legacy_disabled=legacy_disabled,
+                manifest_enabled_default=manifest_enabled_default,
+                legacy_input_fingerprint=legacy_input_fingerprint,
+            )
+        )
 
     def bootstrap_first_party_default(
         self,
@@ -382,13 +425,8 @@ class _FirstPartyDefaultBootstrap:
         therefore never resurrected by Product composition.
         """
 
-        policy = self._first_party_default_policy
-        if (
-            not isinstance(key, PluginInstallationKeyV1)
-            or key.product_id != policy.product_id
-            or key.installation_scope != "workspace"
-            or key.scope_id != self.layout.scope_id
-        ):
+        policy = self._legacy_management_policy
+        if not isinstance(key, PluginInstallationKeyV1) or not self._matches_workspace_installation(key):
             raise policy.make_error(
                 f"First-party default Installation is outside this {policy.product_label} scope",
                 f"{policy.error_code_prefix}_default_bootstrap_scope_mismatch",
@@ -458,7 +496,7 @@ class _FirstPartyDefaultBootstrap:
         *,
         package_revision: PluginPackageRevisionRefV1,
     ) -> bool:
-        policy = self._first_party_default_policy
+        policy = self._legacy_management_policy
         matching = tuple(
             transition
             for transition in self.desired.transitions()
@@ -485,7 +523,7 @@ class _FirstPartyDefaultBootstrap:
         package_revision: PluginPackageRevisionRefV1 | None,
         expected_inventory_revision: int,
     ) -> str | None:
-        policy = self._first_party_default_policy
+        policy = self._legacy_management_policy
         identity = hashlib.sha256(
             repr((key, action, package_revision, expected_inventory_revision)).encode(
                 "utf-8"
@@ -579,9 +617,33 @@ class _ManagedPluginErrors:
         return self.make_error(message.format(plugin_id=plugin_id), code)
 
 
+def _migrate_managed_plugin_enablement(
+    lifecycle: _ManagedPluginLifecycle[_ManagedPluginLease],
+    key: PluginInstallationKeyV1,
+    revision: PluginPackageRevisionRefV1 | None,
+    *,
+    legacy_disabled: bool,
+    manifest_enabled_default: bool,
+) -> None:
+    lifecycle.migrate_legacy_enablement(
+        key,
+        revision,
+        legacy_disabled=legacy_disabled,
+        manifest_enabled_default=manifest_enabled_default,
+        legacy_input_fingerprint=plugin_enablement_legacy_input_fingerprint(
+            key,
+            legacy_disabled=legacy_disabled,
+            manifest_enabled_default=manifest_enabled_default,
+        ),
+    )
+
+
+_ResolvedManagedLeaseT = TypeVar("_ResolvedManagedLeaseT", bound=_ManagedPluginLease)
+
+
 def _prepare_managed_plugin_runtime(
     *,
-    lifecycle: _ManagedPluginLifecycle[_ManagedLeaseT],
+    lifecycle: _ManagedPluginLifecycle[_ResolvedManagedLeaseT],
     package_materializer: PackageMaterializer,
     plugin_id: str,
     session_id: str,
@@ -590,10 +652,14 @@ def _prepare_managed_plugin_runtime(
     source_root: Callable[[], Path],
     owner_contributions: Callable[[], tuple[tuple[str, tuple[str, ...]], ...]],
     finish: Callable[
-        [PluginRuntimeResolution, PluginInstanceRevisionRef, _ManagedLeaseT], _AssemblyT
+        [PluginRuntimeResolution, PluginInstanceRevisionRef, _ResolvedManagedLeaseT], _AssemblyT
     ],
     errors: _ManagedPluginErrors,
     state_cleanup: Callable[[], None] | None,
+    authority: PluginResolutionAuthority | None = None,
+    preserve_group_failure: (
+        Callable[[PublishedPluginPackage | None, _ResolvedManagedLeaseT | None], None] | None
+    ) = None,
 ) -> _AssemblyT | None:
     """Resolve and pin one exact managed runtime; Product projects its plan."""
     from loushang.harness.resources.plugins.authority import (
@@ -604,52 +670,47 @@ def _prepare_managed_plugin_runtime(
     from loushang.harness.resources.plugins.revisions import PluginRevisionError
     from loushang.harness.resources.plugins.types import PluginSource
 
+    grouped = preserve_group_failure is not None
+    error_plugin_id = plugin_id if grouped else ""
     key = lifecycle.installation_key(plugin_id)
     snapshot = lifecycle.desired.snapshot()
     state = snapshot.installation(key)
     seen = any((item.installation_key == key for item in snapshot.installations))
     if seen and lifecycle.enablement_migrations.journal.snapshot(key) is None:
-        lifecycle.migrate_legacy_enablement(
-            key,
-            state.selection.package_revision,
-            legacy_disabled=legacy_disabled,
-            manifest_enabled_default=True,
-            legacy_input_fingerprint=plugin_enablement_legacy_input_fingerprint(
-                key, legacy_disabled=legacy_disabled, manifest_enabled_default=True
-            ),
+        _migrate_managed_plugin_enablement(
+            lifecycle, key, state.selection.package_revision,
+            legacy_disabled=legacy_disabled, manifest_enabled_default=True,
         )
         state = lifecycle.desired.snapshot().installation(key)
     runtime: PluginRuntimeResolution | None = None
-    lease: _ManagedLeaseT | None = None
+    lease: _ResolvedManagedLeaseT | None = None
+    acquired_package: PublishedPluginPackage | None = None
     try:
         if not seen:
-            authority = PluginResolutionAuthority()
-            inspection = authority.inspect(PluginSource(path=source_root()))
-            runtime = authority.publish_runtime(
-                (inspection,), binding_store=package_materializer
+            if authority is None:
+                authority = PluginResolutionAuthority()
+            runtime = authority.publish_sources(
+                (PluginSource(path=source_root()),), binding_store=package_materializer
             )
             [package] = runtime.packages
             [binding] = runtime.bindings
+            acquired_package = package
             revision = PluginPackageRevisionRefV1.from_published_package(
                 package, source_identity=binding.source_identity
             )
-            manifest_default = package.manifest.enabled
-            lifecycle.migrate_legacy_enablement(
-                key,
-                revision,
+            _migrate_managed_plugin_enablement(
+                lifecycle, key, revision,
                 legacy_disabled=legacy_disabled,
-                manifest_enabled_default=manifest_default,
-                legacy_input_fingerprint=plugin_enablement_legacy_input_fingerprint(
-                    key,
-                    legacy_disabled=legacy_disabled,
-                    manifest_enabled_default=manifest_default,
-                ),
+                manifest_enabled_default=package.manifest.enabled,
             )
             state = lifecycle.desired.snapshot().installation(key)
-        else:
+        # The standalone Base skips reconciliation only for its initial publish.
+        if seen or grouped:
             lifecycle.reconcile_retirements()
         if state.selection.desired_state != "installed_enabled":
-            if runtime is not None:
+            if grouped and acquired_package is not None:
+                acquired_package.revision_handle.close()
+            elif runtime is not None:
                 runtime.close()
             if state_cleanup is not None:
                 state_cleanup()
@@ -657,7 +718,7 @@ def _prepare_managed_plugin_runtime(
         selected_revision = state.selection.package_revision
         selected_instance = state.selection.instance_revision_ref
         if selected_revision is None or selected_instance is None:
-            raise errors.make("management_selection_incomplete")
+            raise errors.make("management_selection_incomplete", error_plugin_id)
         if runtime is None:
             try:
                 replay_binding = package_materializer.get_plugin_binding_by_revision(
@@ -666,20 +727,25 @@ def _prepare_managed_plugin_runtime(
                     dependency_lock_digest=selected_revision.dependency_lock_digest,
                 )
             except PluginManifestError as exc:
-                raise errors.make("binding_lock_replay_invalid") from exc
+                kind = "binding_replay_invalid" if grouped else "binding_lock_replay_invalid"
+                raise errors.make(kind, error_plugin_id) from exc
             if replay_binding is None:
-                raise errors.make("binding_replay_unavailable")
+                raise errors.make("binding_replay_unavailable", error_plugin_id)
             try:
                 package = package_materializer.reopen_plugin_package(replay_binding)
+                acquired_package = package
             except PluginRevisionError as exc:
-                error_kind = (
-                    "revision_replay_unavailable"
-                    if exc.code == "plugin_revision_unavailable"
-                    else "revision_replay_integrity_failed"
-                )
-                raise errors.make(error_kind) from exc
+                if grouped:
+                    kind = "revision_replay_failed"
+                elif exc.code == "plugin_revision_unavailable":
+                    kind = "revision_replay_unavailable"
+                else:
+                    kind = "revision_replay_integrity_failed"
+                raise errors.make(kind, error_plugin_id) from exc
             except PluginManifestError as exc:
-                raise errors.make("binding_replay_invalid") from exc
+                if grouped:
+                    raise
+                raise errors.make("binding_replay_invalid", error_plugin_id) from exc
             runtime = PluginRuntimeResolution(
                 packages=(package,), plugins=(), bindings=(replay_binding,)
             )
@@ -689,10 +755,10 @@ def _prepare_managed_plugin_runtime(
             package, source_identity=binding.source_identity
         )
         if actual_revision != selected_revision:
-            raise errors.make("selected_revision_mismatch")
+            raise errors.make("selected_revision_mismatch", error_plugin_id)
         lease = lifecycle.acquire_session(
             key,
-            session_id=session_id,
+            session_id=session_id.strip() if grouped else session_id,
             lease_attempt_id=secrets.token_hex(16),
             owner_contributions=owner_contributions(),
             session_owner_id=session_owner_id,
@@ -701,9 +767,12 @@ def _prepare_managed_plugin_runtime(
             lease.package_revision != selected_revision
             or lease.instance_revision_ref != selected_instance
         ):
-            raise errors.make("session_lease_mismatch")
+            raise errors.make("session_lease_mismatch", error_plugin_id)
         return finish(runtime, selected_instance, lease)
     except BaseException as error:
+        if preserve_group_failure is not None:
+            preserve_group_failure(acquired_package, lease)
+            raise
         if lease is not None:
             try:
                 lease.close()
@@ -734,140 +803,80 @@ def _resolve_managed_plugin_runtimes(
     *,
     session_id: str,
     package_materializer: PackageMaterializer,
-    lifecycle: _ManagedPluginLifecycle[_ManagedLeaseT] | None,
+    lifecycle: _ManagedPluginLifecycle[_ResolvedManagedLeaseT] | None,
     session_owner_id: str | None,
     legacy_disabled_plugin_ids: frozenset[str],
     owner_contributions: Callable[[_SpecT], tuple[tuple[str, tuple[str, ...]], ...]],
     errors: _ManagedPluginErrors,
     attach_failure: Callable[
-        [BaseException, PluginRuntimeResolution, Mapping[str, _ManagedLeaseT]], None
+        [BaseException, PluginRuntimeResolution, Mapping[str, _ResolvedManagedLeaseT]], None
     ],
 ) -> tuple[
-    PluginRuntimeResolution, Mapping[str, _ConfigurationT], Mapping[str, _ManagedLeaseT]
+    PluginRuntimeResolution, Mapping[str, _ConfigurationT], Mapping[str, _ResolvedManagedLeaseT]
 ]:
     """Retain the exact ordered prefix and leases for the Product custodian."""
     from loushang.harness.resources.plugins.authority import (
         PluginResolutionAuthority,
         PluginRuntimeResolution,
     )
-    from loushang.harness.resources.plugins.manifest import PluginManifestError
-    from loushang.harness.resources.plugins.revisions import PluginRevisionError
     from loushang.harness.resources.plugins.types import PluginSource
 
     authority = PluginResolutionAuthority()
     if lifecycle is None:
-        inspections = tuple(
-            (authority.inspect(PluginSource(path=spec.source_root())) for spec in specs)
-        )
         return (
-            authority.publish_runtime(inspections, binding_store=package_materializer),
+            authority.publish_sources(
+                (PluginSource(path=spec.source_root()) for spec in specs),
+                binding_store=package_materializer,
+            ),
             dict(configurations),
             {},
         )
-    packages = []
-    plugins = []
-    bindings = []
+    packages: list[PublishedPluginPackage] = []
+    plugins: list[InstalledPlugin] = []
+    bindings: list[PluginSourceBinding] = []
     selected_configurations: dict[str, _ConfigurationT] = {}
-    leases: dict[str, _ManagedLeaseT] = {}
-    current_package = None
+    leases: dict[str, _ResolvedManagedLeaseT] = {}
+    current_package: PublishedPluginPackage | None = None
+
+    def preserve_failure(
+        package: PublishedPluginPackage | None, lease: _ResolvedManagedLeaseT | None
+    ) -> None:
+        nonlocal current_package
+        if lease is not None:
+            leases[spec.plugin_id] = lease
+        current_package = package
+
+    def include(
+        runtime: PluginRuntimeResolution,
+        _: PluginInstanceRevisionRef,
+        lease: _ResolvedManagedLeaseT,
+    ) -> None:
+        [package] = runtime.packages
+        [binding] = runtime.bindings
+        leases[spec.plugin_id] = lease
+        packages.append(package)
+        plugins.append(authority.project_package(package))
+        bindings.append(binding)
+        selected_configurations[spec.plugin_id] = configurations[spec.plugin_id]
+
     try:
         for spec in specs:
             current_package = None
-            key = lifecycle.installation_key(spec.plugin_id)
-            snapshot = lifecycle.desired.snapshot()
-            state = snapshot.installation(key)
-            seen = any(
-                (item.installation_key == key for item in snapshot.installations)
-            )
-            legacy_disabled = spec.plugin_id in legacy_disabled_plugin_ids
-            if seen and lifecycle.enablement_migrations.journal.snapshot(key) is None:
-                lifecycle.migrate_legacy_enablement(
-                    key,
-                    state.selection.package_revision,
-                    legacy_disabled=legacy_disabled,
-                    manifest_enabled_default=True,
-                    legacy_input_fingerprint=plugin_enablement_legacy_input_fingerprint(
-                        key,
-                        legacy_disabled=legacy_disabled,
-                        manifest_enabled_default=True,
-                    ),
-                )
-                state = lifecycle.desired.snapshot().installation(key)
-            package = None
-            binding = None
-            if not seen:
-                published = authority.publish_runtime(
-                    (authority.inspect(PluginSource(path=spec.source_root())),),
-                    binding_store=package_materializer,
-                )
-                [package] = published.packages
-                [binding] = published.bindings
-                current_package = package
-                revision = PluginPackageRevisionRefV1.from_published_package(
-                    package, source_identity=binding.source_identity
-                )
-                manifest_default = package.manifest.enabled
-                lifecycle.migrate_legacy_enablement(
-                    key,
-                    revision,
-                    legacy_disabled=legacy_disabled,
-                    manifest_enabled_default=manifest_default,
-                    legacy_input_fingerprint=plugin_enablement_legacy_input_fingerprint(
-                        key,
-                        legacy_disabled=legacy_disabled,
-                        manifest_enabled_default=manifest_default,
-                    ),
-                )
-                state = lifecycle.desired.snapshot().installation(key)
-            lifecycle.reconcile_retirements()
-            if state.selection.desired_state != "installed_enabled":
-                if package is not None:
-                    package.revision_handle.close()
-                    current_package = None
-                continue
-            selected_revision = state.selection.package_revision
-            selected_instance = state.selection.instance_revision_ref
-            if selected_revision is None or selected_instance is None:
-                raise errors.make("management_selection_incomplete", spec.plugin_id)
-            if package is None or binding is None:
-                try:
-                    binding = package_materializer.get_plugin_binding_by_revision(
-                        selected_revision.package_source_identity,
-                        content_digest=selected_revision.package_content_digest,
-                        dependency_lock_digest=selected_revision.dependency_lock_digest,
-                    )
-                except PluginManifestError as exc:
-                    raise errors.make("binding_replay_invalid", spec.plugin_id) from exc
-                if binding is None:
-                    raise errors.make("binding_replay_unavailable", spec.plugin_id)
-                try:
-                    package = package_materializer.reopen_plugin_package(binding)
-                    current_package = package
-                except PluginRevisionError as exc:
-                    raise errors.make("revision_replay_failed", spec.plugin_id) from exc
-            actual_revision = PluginPackageRevisionRefV1.from_published_package(
-                package, source_identity=binding.source_identity
-            )
-            if actual_revision != selected_revision:
-                raise errors.make("selected_revision_mismatch", spec.plugin_id)
-            lease = lifecycle.acquire_session(
-                key,
-                session_id=session_id.strip(),
-                lease_attempt_id=secrets.token_hex(16),
-                owner_contributions=owner_contributions(spec),
+            _prepare_managed_plugin_runtime(
+                lifecycle=lifecycle,
+                package_materializer=package_materializer,
+                plugin_id=spec.plugin_id,
+                session_id=session_id,
                 session_owner_id=session_owner_id,
+                legacy_disabled=spec.plugin_id in legacy_disabled_plugin_ids,
+                source_root=spec.source_root,
+                owner_contributions=partial(owner_contributions, spec),
+                finish=include,
+                errors=errors,
+                state_cleanup=None,
+                authority=authority,
+                preserve_group_failure=preserve_failure,
             )
-            leases[spec.plugin_id] = lease
-            if (
-                lease.package_revision != selected_revision
-                or lease.instance_revision_ref != selected_instance
-            ):
-                raise errors.make("session_lease_mismatch", spec.plugin_id)
-            packages.append(package)
-            current_package = None
-            plugins.append(authority.project_package(package))
-            bindings.append(binding)
-            selected_configurations[spec.plugin_id] = configurations[spec.plugin_id]
         return (
             PluginRuntimeResolution(
                 packages=tuple(packages),

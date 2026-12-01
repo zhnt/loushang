@@ -3,6 +3,7 @@
 import importlib
 import json
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -185,8 +186,13 @@ def observe(case, patch):
     transaction_type = journal.CodingWindowsArchPrivateDataRestoreTransaction
     bound_recovery = hasattr(transaction_type, "require_expiry_recovery")
     binding = journal if bound_recovery else code
-    patch.setattr(binding, "coding_arch_installation_private_data_root", lambda *a: root)
-    patch.setattr(binding, "CodingWindowsArchPrivateDataDeletionTransaction", Deletion)
+    targets = getattr(transaction_type, "_targets", None)
+    if targets is not None:
+        patch.setattr(type(targets.roots), "installation_root", lambda *a: root)
+        patch.setattr(transaction_type, "_deletion_journal", staticmethod(Deletion))
+    else:
+        patch.setattr(binding, "coding_arch_installation_private_data_root", lambda *a: root)
+        patch.setattr(binding, "CodingWindowsArchPrivateDataDeletionTransaction", Deletion)
     native = importlib.import_module(
         "loushang.harness.resources.packages._private_tree_windows"
     )
@@ -208,16 +214,17 @@ def observe(case, patch):
     patch.setattr(native, "closing_descriptor", closing)
     patch.setattr(type(binding._native_io), "directory_identity", lambda _io, fd: (1, 2))
     patch.setattr(native, "windows_listdir_at", names)
-    patch.setattr(
-        binding, "inspect_coding_windows_arch_installation_root", lambda *a, **k: (3, 4)
-    )
-    patch.setattr(
-        binding,
-        "_capture_windows_target_snapshot",
-        lambda *a, **k: NS(
-            root_identity=(3, 4, 5, 6, 7), target_id=plan.restored_target_id
-        ),
-    )
+    def inspect(*args, **kwargs):
+        return 3, 4
+
+    def capture(*args, **kwargs):
+        return NS(root_identity=(3, 4, 5, 6, 7), target_id=plan.restored_target_id)
+
+    if targets is not None:
+        patch.setattr(transaction_type, "_targets", replace(targets, inspect_root=inspect, capture=capture))
+    else:
+        patch.setattr(binding, "inspect_coding_windows_arch_installation_root", inspect)
+        patch.setattr(binding, "_capture_windows_target_snapshot", capture)
     product = NS(
         state_root=root.parent / "state",
         desired_state=NS(

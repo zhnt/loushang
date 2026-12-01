@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from loushang.appserver.local_record import (
     LocalConnectionDirectoryV1,
@@ -18,12 +19,17 @@ from loushang.appserver.local_record import (
 )
 from loushang.appserver.managed_mux import ManagedMuxCreatedV1, ManagedMuxCreateV1
 from loushang.appservice.managed_mux import CommitMux, ManagedMuxServiceBindingV1
+from loushang.harness.machine_resources import prepare_private_directory_chain
 from loushang.hosting.foreground_service import foreground_stop_signals
 
 from . import local
 from .application import HostedApplicationError
 from .continuity import HostedApplicationContinuityRuntimeV1
 from .local import _LocalStartup, _require_budget, _wait
+from .managed.paths import _overlaps
+
+if TYPE_CHECKING:
+    from .managed.output_capture import ManagedOutputCaptureFactory
 
 
 def publish_local_service_endpoint(endpoint: Path, value: dict[str, object]) -> None:
@@ -82,6 +88,32 @@ class ForegroundNamedMuxProvisioner:
         await commit(request)
 
 
+async def run_foreground_named_mux_application(
+    home: Path,
+    state: Path,
+    *,
+    provision: Callable[[Path], ForegroundNamedMuxProvisioner],
+    build: Callable[[Path, Path, ForegroundNamedMuxProvisioner], _LocalApplicationStartup],
+) -> None:
+    """Prepare local roots, publish readiness, and fence the original Mux owner."""
+    connections = state / "connections"
+    for directory in (home, state, connections):
+        prepare_private_directory_chain(directory)
+    application = state / "application"
+    provisioner = provision(application)
+    command = build(application, connections, provisioner)
+
+    def ready() -> None:
+        publish_local_service_endpoint(state / "endpoint.json", {
+            "pid": os.getpid(), "instanceId": provisioner.instance,
+            "recordRoot": str(connections),
+        })
+
+    await command.run_under_service_manager(
+        ready=ready, include_interrupt=True, fence_external_admission=provisioner.fence,
+    )
+
+
 class _LocalLaunchFacts(Protocol):
     """Only facts consumed by the shared local application lifetime."""
 
@@ -96,6 +128,40 @@ class _LocalLaunchFacts(Protocol):
 
     @property
     def scopes(self) -> tuple[LocalRecordScopeV1, ...]: ...
+
+
+def _validate_local_launch(
+    launch: _LocalLaunchFacts,
+    *,
+    host_root: Path,
+    durable_roots: tuple[Path, ...],
+    application_id: str,
+    product_id: str,
+    root_error: str,
+    overlap_error: str,
+    admission_state: Path | None = None,
+    instance: str | None = None,
+    mux_management: bool = False,
+) -> None:
+    """Validate private connection roots before projecting the closed listener record."""
+    root = launch.connection_root
+    if (
+        not isinstance(root, Path)
+        or not root.is_absolute()
+        or root != root.resolve()
+        or not root.parent.is_dir()
+        or host_root.is_relative_to(root)
+    ):
+        raise ValueError(root_error)
+    if any(_overlaps(root, durable) for durable in durable_roots):
+        raise ValueError(overlap_error)
+    if admission_state is not None and _overlaps(root, admission_state):
+        raise ValueError("managed connection and store admission state must be separate")
+    LocalConnectionRecordV1(
+        endpoint=launch.endpoint, application_id=application_id, product_id=product_id,
+        instance="0" * 32 if instance is None else instance, key=bytes(32), port=1,
+        scopes=launch.scopes, mux_management=mux_management,
+    )
 
 
 class _ApplicationAttempt(Protocol):
@@ -113,6 +179,7 @@ class _LocalApplicationStartup(_LocalStartup):
     _launch: _LocalLaunchFacts
     _directory: LocalConnectionDirectoryV1
     _attempt: _ApplicationAttempt
+    _output_capture_factory: ManagedOutputCaptureFactory | None = None
 
     def __init__(self, startup_timeout: float, settlement_timeout: float) -> None:
         super().__init__(startup_timeout, settlement_timeout)
@@ -142,7 +209,10 @@ class _LocalApplicationStartup(_LocalStartup):
 
     @property
     def cleanup_pending(self) -> bool:
-        return not self._settled
+        if not self._settled:
+            return True
+        capture = self._output_capture_factory
+        return capture is not None and not capture.settled
 
     async def _start_once(self) -> None:
         self._remaining_startup()
@@ -223,14 +293,15 @@ class _LocalApplicationStartup(_LocalStartup):
     async def close(self, *, retry_timeout: float | None = None) -> None:
         if retry_timeout is not None:
             self._check_retry_budget(retry_timeout)
-        if self._settled:
-            return
-        self.fence()
-        if self._deadline is None:
-            self._deadline = asyncio.get_running_loop().time() + self._timeout
-        await asyncio.shield(
-            self._schedule_close(lambda: self._close_once(retry_timeout), retry_timeout)
-        )
+        if not self._settled:
+            self.fence()
+            if self._deadline is None:
+                self._deadline = asyncio.get_running_loop().time() + self._timeout
+            await asyncio.shield(
+                self._schedule_close(lambda: self._close_once(retry_timeout), retry_timeout)
+            )
+        if self._output_capture_factory is not None:
+            await self._output_capture_factory.close()
 
     def fence(self) -> None:
         """Revoke startup and client admission without creating a cleanup task."""

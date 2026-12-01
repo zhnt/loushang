@@ -7,17 +7,21 @@ Product cutover, replace the receipt journal, or authorize source deletion.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import cast
 
-from loushang.coding.hosted._worker_canary import (
-    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
+from loushang.harness.worker.history._base_codec import (
+    bind_history_schema,
+    history_record,
 )
+from loushang.harness.worker.history._receipts import _ReceiptReplayFields
 from loushang.harness.worker.history._windows_receipt_base import (
     _WindowsReceiptBaseMethods,
 )
 
 from .product_worker_opt_in import CodingWorkerOptInDecisionV1
-from .product_worker_policy import coding_worker_session_scope_id
+from .product_worker_policy import (
+    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
+    coding_worker_session_scope_id,
+)
 from .product_worker_receipt import CodingWorkerReceiptRecordV1
 from .product_worker_windows_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
@@ -27,17 +31,17 @@ from .product_worker_windows_history_sources import (
 )
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerReceiptReplayV1:
-    last_issue_sequence: int
+@history_record
+class CodingWindowsWorkerReceiptReplayV1(_ReceiptReplayFields):
     retained_records: tuple[CodingWorkerReceiptRecordV1, ...]
-    receipt_fingerprints: frozenset[str]
 
 
+@bind_history_schema
 @dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerReceiptSemanticBaseV1(_WindowsReceiptBaseMethods):
+class CodingWindowsWorkerReceiptSemanticBaseV1(
+    _WindowsReceiptBaseMethods[CodingWindowsWorkerReceiptReplayV1]
+):
     _preparation_type = CodingWindowsWorkerHistoryPreparationV1
-    _preparation_label = "receipt"
     _decision_type = CodingWorkerOptInDecisionV1
     _record_type = CodingWorkerReceiptRecordV1
     _replay_type = CodingWindowsWorkerReceiptReplayV1
@@ -46,16 +50,8 @@ class CodingWindowsWorkerReceiptSemanticBaseV1(_WindowsReceiptBaseMethods):
     _product_id = "coding"
     _native_platform = "windows-amd64"
 
-    def replay(
-        self, records: tuple[CodingWorkerReceiptRecordV1, ...]
-    ) -> CodingWindowsWorkerReceiptReplayV1:
-        return cast(CodingWindowsWorkerReceiptReplayV1, self._replay_retained(records))
-
 
 __all__ = [
     "CodingWindowsWorkerReceiptReplayV1",
     "CodingWindowsWorkerReceiptSemanticBaseV1",
 ]
-
-
-CodingWindowsWorkerReceiptSemanticBaseV1._bind_record_schema()
