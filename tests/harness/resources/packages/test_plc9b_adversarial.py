@@ -6036,7 +6036,7 @@ def _exercise_posix_local_wheel_product_composition(
                             composition_set="coding-standard",
                         )
                     asyncio.run(product_coding_session.prepare_model_call_runtime())
-                    native_skill = workspace / "skills" / "review" / "SKILL.md"
+                    native_skill = workspace / ".agents" / "skills" / "review" / "SKILL.md"
                     native_skill.parent.mkdir(parents=True)
                     native_skill.write_text(
                         "---\nname: review\ndescription: Local review\n---\nLocal review.\n",

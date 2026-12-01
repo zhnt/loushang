@@ -96,3 +96,11 @@ above records the pre-integration implementation, not the conflict resolution.
 Remote PR/check/merge status is recorded in the delivery conversation and Git
 history. No CLI installation or new CI gate is included. Native platform
 verification limitations above remain applicable.
+
+Supplementary integration checks passed: HarnessTUI **1,078**, Coding UI
+**614**, and TUI render contracts **319**, together with their Ruff/Mypy checks.
+The first remote run also found one Linux-only package-composition test still
+writing to project `skills/`; its fixture and the two native Skill locations
+in the fenced external-data integration were migrated to `.agents/skills/`.
+The owning Linux CI rerun supplies execution evidence for this platform-only
+case; the local macOS invocation skips it.
