@@ -104,3 +104,18 @@ writing to project `skills/`; its fixture and the two native Skill locations
 in the fenced external-data integration were migrated to `.agents/skills/`.
 The owning Linux CI rerun supplies execution evidence for this platform-only
 case; the local macOS invocation skips it.
+
+The subsequent Coding shards exposed old native Skill fixtures in Linux Resume
+continuation/publication tests and the malformed-entry discovery test. These
+fixtures, the first-input Skill-change fixture, and the native macOS Resume
+fixture now use `.agents/skills/`. Local verification passed **3 tests** and
+skipped **61 Linux-only cases**; the owning remote shards verify those cases.
+
+Local Plugin discovery also treated the normal `skill_discovery_coverage`
+record as an error solely because a diagnostic existed. Its report projection
+now excludes only `complete_within_policy` coverage records from that partial
+classification, while retaining the record itself. Catalog incompleteness,
+incomplete/not-scanned coverage and other diagnostics still report partial.
+The real CLI normal, malformed and budget-exhaustion paths passed **3 tests**;
+Ruff and the affected report source's Mypy check passed. No body-loading or
+selection authority was changed by this report correction.

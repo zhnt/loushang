@@ -54,7 +54,7 @@ def test_canonical_resume_continuation_uses_original_owners_in_order(tmp_path, m
         header = original.header
         await original.dispose_runtime_profile()
         assert path is not None
-        skill = tmp_path / "skills" / "review" / "SKILL.md"
+        skill = tmp_path / ".agents" / "skills" / "review" / "SKILL.md"
         skill.parent.mkdir(parents=True)
         skill.write_text("---\nname: review\ndescription: Review source\n---\nReview actual source bytes.\n")
         (tmp_path / "AGENTS.md").write_text("Project guidance\n")

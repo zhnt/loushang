@@ -738,7 +738,14 @@ class LocalDiscoveryEvidence:
             )
         self.diagnostics.update(item.code for item in catalog.diagnostics)
         self.completeness["catalog"] = (
-            "complete" if catalog.complete and not catalog.diagnostics else "partial"
+            "complete"
+            if catalog.complete
+            and not any(
+                item.code != "skill_discovery_coverage"
+                or item.reason != "complete_within_policy"
+                for item in catalog.diagnostics
+            )
+            else "partial"
         )
         self.owner_evidence["catalogGeneration"] = catalog.catalog_generation
         self.owner_evidence["catalogSnapshotFingerprint"] = catalog.snapshot_fingerprint
