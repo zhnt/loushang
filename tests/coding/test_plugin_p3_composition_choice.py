@@ -379,7 +379,7 @@ def test_resume_uses_current_model_permissions_and_resources_after_workspace_cha
     workspace.mkdir()
     agents = workspace / "AGENTS.md"
     agents.write_text("Initial workspace instructions.\n", encoding="utf-8")
-    skill = workspace / "skills" / "review" / "SKILL.md"
+    skill = workspace / ".agents" / "skills" / "review" / "SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text(
         "---\nname: review\ndescription: Review code\n---\nReview carefully.\n",
@@ -761,7 +761,7 @@ def test_fenced_product_startup_records_effective_selection(
     workspace.mkdir()
     # Fix the project-native Resource root independently of ancestor guidance.
     (workspace / "AGENTS.md").write_text("Test project guidance\n", encoding="utf-8")
-    skill_root = workspace / "skills" / "review"
+    skill_root = workspace / ".agents" / "skills" / "review"
     skill_root.mkdir(parents=True)
     (skill_root / "SKILL.md").write_text(
         "---\nname: review\ndescription: Review code\n---\nReview carefully.\n",
@@ -961,7 +961,7 @@ def test_disabled_base_keeps_capability_and_catalog_evidence_exact(
     workspace.mkdir()
     # Fix the project-native Resource root independently of ancestor guidance.
     (workspace / "AGENTS.md").write_text("Test project guidance\n", encoding="utf-8")
-    skill_root = workspace / "skills" / "review"
+    skill_root = workspace / ".agents" / "skills" / "review"
     skill_root.mkdir(parents=True)
     (skill_root / "SKILL.md").write_text(
         "---\nname: review\ndescription: Review code\n---\nReview carefully.\n",

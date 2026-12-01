@@ -7578,11 +7578,11 @@ def test_windows_coding_first_b_reviews_frozen_builtin_desired_state(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global" / "settings.json",
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_project_settings_path",
+            "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
         patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
@@ -7777,11 +7777,11 @@ def test_windows_builtin_candidate_cli_prepares_reviews_and_adopts(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global" / "settings.json",
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_project_settings_path",
+            "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
         patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
@@ -8486,11 +8486,11 @@ def test_windows_fresh_candidate_refuses_pre_b_without_writing(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global" / "settings.json",
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_project_settings_path",
+            "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=project_path,
         ),
         patch(
@@ -8521,11 +8521,11 @@ def test_windows_coding_fresh_candidate_cli_fences_bootstraps_and_replays(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=tmp_path / "global" / "settings.json",
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_project_settings_path",
+            "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
         patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
@@ -8617,11 +8617,11 @@ def test_windows_fresh_candidate_replay_refuses_old_desired_snapshot(
             return_value=lifecycle,
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_global_settings_path",
+            "loushang.coding.control.settings_store.default_global_settings_path",
             return_value=settings_path,
         ),
         patch(
-            "loushang.coding.cli.package_cutover.default_project_settings_path",
+            "loushang.coding.control.settings_store.default_project_settings_path",
             return_value=workspace / ".loushang" / "settings.json",
         ),
         patch("loushang.coding.cli.package_cutover.version", return_value="2.0.0"),
@@ -8672,7 +8672,7 @@ def test_windows_coding_gc_cli_requires_candidate_and_reads_product(
             "loushang.coding.cli.package_gc.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
-        patch("loushang.coding.cli.package_gc.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
     ):
         base = ("--workspace", str(workspace))
         assert gc_cli_main((*base, "list")) == 1
@@ -8773,7 +8773,7 @@ def test_windows_coding_gc_cli_deletes_exact_removed_builtin_root(
             "loushang.coding.cli.package_gc.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
-        patch("loushang.coding.cli.package_gc.version", return_value="2.0.0"),
+        patch("loushang.coding.package.product_runtime.version", return_value="2.0.0"),
     ):
         args = ("--workspace", str(workspace), "--windows-candidate")
         assert gc_cli_main((*args, "prepare")) == 0
