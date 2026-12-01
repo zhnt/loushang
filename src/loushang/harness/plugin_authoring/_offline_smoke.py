@@ -14,7 +14,7 @@ from io import StringIO
 from pathlib import Path
 from re import Pattern
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Literal, TypeVar
+from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 from zipfile import BadZipFile, ZipFile
 
 from loushang.harness.capabilities.prompt import expand_prompt_template
@@ -26,8 +26,22 @@ from loushang.harness.resources.packages._file_consumption import (
 
 if TYPE_CHECKING:
     from loushang.harness.resources.types import ResourceBundle
-    from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.transcript.product_session import ProductTranscriptSession
+
+
+class _AuthoringSmokeContext(Protocol):
+    @property
+    def messages(self) -> Sequence[object]: ...
+
+
+class _AuthoringSmokeSessionPort(Protocol):
+    async def execute_command_async(self, invocation_name: str, args: str, /) -> object: ...
+
+    def get_active_tool_names(self) -> list[str]: ...
+
+    async def prompt(self, user_input: str, /) -> None: ...
+
+    def get_session_context(self) -> _AuthoringSmokeContext: ...
 
 
 class _SelectionRefusal(RuntimeError):
@@ -280,7 +294,7 @@ def _extension_smoke_failure(
 
 
 async def prove_authoring_extension_tool(
-    session: AgentProductSession,
+    session: _AuthoringSmokeSessionPort,
     *,
     extension_name: str,
     tool_name: str,

@@ -36,9 +36,6 @@ if TYPE_CHECKING:
     from loushang.harness.plugin_management.package_product import (
         PackageProductSelectedRootSnapshotV1,
     )
-    from loushang.harness.resource_catalog.bootstrap_projection import (
-        ResourceCatalogBootstrapResult,
-    )
     from loushang.harness.resources._catalog_input_receipt import (
         ResourceCatalogInputReceipt,
     )
@@ -1015,6 +1012,11 @@ read_local_native_fallback_metadata = partial(
 )
 
 
+class _LocalDiscoveryCatalogProjection(Protocol):
+    @property
+    def catalog(self) -> ResourceCatalogSnapshot: ...
+
+
 def discover_local_plugins(
     client: _LocalDiscoveryReader,
     *,
@@ -1028,7 +1030,7 @@ def discover_local_plugins(
     read_inert_kinds: _ReadInertKinds,
     capture_settings: Callable[[Path], tuple[tuple[str, ...], str]],
     prepare_receipt: Callable[[Path], ResourceCatalogInputReceipt],
-    prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
+    prepare_catalog: Callable[..., tuple[object, _LocalDiscoveryCatalogProjection]],
     fallback_metadata: Callable[[ResourceCatalogInputReceipt], tuple[list[dict[str, object]], set[str]]],
     catalog_admission_error: type[RuntimeError],
     fallback_authority_error: type[RuntimeError],
