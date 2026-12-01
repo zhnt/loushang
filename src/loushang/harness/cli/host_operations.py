@@ -671,7 +671,29 @@ def run_skill_listing_operation(
         records = list_skill_records(session)
     except SkillListingError as error:
         return _write_error(stderr, error, format_error=format_error)
-    stdout.write(format_skill_records(records, output_format))
+    getter = getattr(session, "skill_discovery_report", None)
+    report = getter() if callable(getter) else None
+    if output_format == "report-json":
+        if not isinstance(report, dict):
+            return _write_error(
+                stderr,
+                SkillListingError("Skill discovery report is unavailable"),
+                format_error=format_error,
+            )
+        stdout.write(json.dumps(report, ensure_ascii=False) + "\n")
+    else:
+        stdout.write(format_skill_records(records, output_format))
+        if isinstance(report, dict) and not report["discovery"]["complete"]:
+            stderr.write(
+                "Skill discovery is incomplete; unavailable Skills were omitted. Use --list-skills-format report-json for coverage.\n"
+            )
+        if isinstance(report, dict) and any(
+            item.get("reason") == "legacy_project_skills_ignored"
+            for item in report.get("diagnostics", [])
+        ):
+            stderr.write(
+                "Project skills/ is no longer discovered automatically; move selected Skills to .agents/skills/ or .loushang/skills/.\n"
+            )
     return 0
 
 

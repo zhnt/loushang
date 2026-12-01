@@ -90,7 +90,7 @@ def agent_cli_launch_plan(
         args.list_models is not False and args.list_models_format == "json",
         args.list_commands and args.list_commands_format == "json",
         args.list_diagnostics and args.list_diagnostics_format == "json",
-        args.list_skills and args.list_skills_format == "json",
+        args.list_skills and args.list_skills_format in {"json", "report-json"},
         args.list_plugins and args.list_plugins_format == "json",
         args.list_packages and args.list_packages_format == "json",
         args.export is not None and args.export_result_format == "json",

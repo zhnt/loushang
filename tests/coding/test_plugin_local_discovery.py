@@ -89,7 +89,7 @@ def test_local_discovery_lists_native_resources_without_product_or_writes(
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     _declare_fixture_project(workspace)
-    skill = workspace / "skills" / "review" / "SKILL.md"
+    skill = workspace / ".agents" / "skills" / "review" / "SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text(
         "---\nname: review\ndescription: Review changes.\n---\n# Review\n",
@@ -175,7 +175,7 @@ def test_malformed_native_entry_keeps_readable_sibling_as_partial_metadata(
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     _declare_fixture_project(workspace)
-    unsafe = workspace / "skills" / "bad" / "SKILL.md"
+    unsafe = workspace / ".agents" / "skills" / "bad" / "SKILL.md"
     unsafe.parent.mkdir(parents=True)
     outside = workspace / "outside"
     outside.write_text("# Outside\n", encoding="utf-8")
@@ -195,6 +195,43 @@ def test_malformed_native_entry_keeps_readable_sibling_as_partial_metadata(
     assert row["discoveryEvidence"] == "fallback_metadata"
     assert row["candidateFingerprint"] is None
     assert row["nativeCatalogSelection"] == "not_checked"
+
+
+def test_incomplete_skill_coverage_remains_partial_in_local_discovery(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from loushang.harness.resources.skill_discovery import SkillDiscoveryPolicy
+
+    class BoundedLoader(CodingResourceLoader):
+        def __init__(self, *args, **kwargs):
+            super().__init__(
+                *args,
+                skill_discovery_policy=SkillDiscoveryPolicy(maximum_entries=1),
+                **kwargs,
+            )
+
+    monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "home"))
+    monkeypatch.setattr(
+        "loushang.coding.plugin_manager.local_discovery.CodingResourceLoader",
+        BoundedLoader,
+    )
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    _declare_fixture_project(workspace)
+    for name in ("review", "audit"):
+        skill = workspace / ".agents" / "skills" / name / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text(
+            f"---\nname: {name}\ndescription: Review changes\n---\nReview\n",
+            encoding="utf-8",
+        )
+
+    code, document, stderr = _discover(workspace)
+
+    assert code == 0 and not stderr
+    assert document["sourceCompleteness"]["catalog"] == "partial"
+    assert "skill_discovery_coverage" in document["diagnosticCodes"]
+    assert not any(row["resourceKind"] == "skill" for row in document["rows"])
 
 
 def test_unavailable_workspace_blocks_versioned_inventory(tmp_path: Path) -> None:
@@ -343,7 +380,7 @@ def test_public_discovery_keeps_same_name_native_and_installed_rows_when_source_
     assert installed["pluginId"] == "reviewpack"
     _product_command(workspace, "--enable-plugin", "reviewpack")
 
-    native = workspace / "skills" / "review" / "SKILL.md"
+    native = workspace / ".agents" / "skills" / "review" / "SKILL.md"
     native.parent.mkdir(parents=True)
     native.write_text(
         "---\nname: review\ndescription: Native review.\n---\n# Native review\n",

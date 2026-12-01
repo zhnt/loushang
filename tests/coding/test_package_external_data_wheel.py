@@ -3922,7 +3922,7 @@ def test_external_data_skill_enters_fenced_session_catalog(
             )
             == 0
         ), stderr.getvalue()
-    native_skill = workspace / "skills" / "local-review" / "SKILL.md"
+    native_skill = workspace / ".agents" / "skills" / "local-review" / "SKILL.md"
     native_skill.parent.mkdir(parents=True)
     native_skill.write_text(
         "---\nname: local-review\ndescription: Workspace review\n---\n# Local review\n",
@@ -4574,7 +4574,7 @@ def test_external_data_skill_enters_fenced_session_catalog(
     same_body = (
         "---\nname: review\ndescription: review files v2\n---\n# Review v2\n"
     ).encode()
-    native_collision = workspace / "skills" / "review" / "SKILL.md"
+    native_collision = workspace / ".agents" / "skills" / "review" / "SKILL.md"
     native_collision.parent.mkdir(parents=True)
     native_collision.write_bytes(same_body)
     with zipfile.ZipFile(io.BytesIO(_data_wheel(version="2"))) as wheel:

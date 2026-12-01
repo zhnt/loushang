@@ -211,7 +211,10 @@ class StandardAgentSessionConfigurationRuntime(Generic[StandardExtensionT]):
             missing_source_action="install",
             phase="startup",
         )
-        if request.package_product_lifecycle_mode == "enforced" and resolved.failed_sources:
+        if (
+            request.package_product_lifecycle_mode == "enforced"
+            and resolved.failed_sources
+        ):
             raise PackageProductStartupSourceError(
                 "Package Product startup source was refused"
             )
@@ -223,6 +226,9 @@ class StandardAgentSessionConfigurationRuntime(Generic[StandardExtensionT]):
     ) -> None:
         del selection
         request = context.request
+        request.resource_loader.configure_skill_discovery(
+            request.settings_manager.get_skill_discovery_max_depth()
+        )
         configure_resource_loader_roots(
             resource_loader=request.resource_loader,
             settings_manager=request.settings_manager,

@@ -368,6 +368,26 @@ loushang --list-skills
 
 `--method` 支持非交互的 prompt/print/json 路径。在 method step UI 与 work-event projection 路径就绪前，TUI 和 RPC mode 会继续拒绝 `--method`。
 
+技能默认放在项目的 `.agents/skills/<名称>/SKILL.md` 或 `.loushang/skills/<名称>/SKILL.md`。跨项目共享使用 `~/.agents/skills/`；Loushang 专属的用户技能使用 `$LOUSHANG_HOME/skills/`，缺省为 `~/.loushang/skills/`。共享目录只引入技能。
+
+项目搜索从当前目录向上，到最近的 Git 根或 Host 授权边界停止；没有 Git 或显式边界时只搜索当前目录。同层双根同名会报告冲突，较近项目层优先于较远层。祖先技能目录不会引入祖先配置。
+
+Harness 缺省扫描六层，技能根自身为第零层；第六层可发现，第七层会剪枝。找到 `SKILL.md` 后不再深入其 references/scripts。可在当前工作区的 `.loushang/settings.json` 或用户配置中显式设置：
+
+```json
+{"skills": {"discovery": {"max_depth": 6}}}
+```
+
+`max_depth` 接受 0–32 的整数；未设置或 `null` 继承已有配置，最终使用 Harness 默认。SDK 可通过 `SkillDiscoveryPolicy` 显式覆盖。预算耗尽时首次启动会省略不可用技能并给出诊断；refresh 不完整则保留旧代。
+
+```bash
+loushang --list-skills --list-skills-format report-json
+```
+
+`report-json` 返回 `{skills, discovery, diagnostics}`，可检查深度剪枝、未扫描根和抑制原因。旧 TSV/JSON 格式仍保留原字段与绝对路径。
+
+项目顶层的 `skills/` 不再自动发现。请仅移动准备使用的技能，例如先确认目标不存在，再执行 `mkdir -p .agents/skills` 和 `mv skills/review .agents/skills/`；工具不会自动迁移。用 `/skill:review` 调用；找不到、冲突或不可用时会本地拒绝，不发送给模型。
+
 ## Work Logs
 
 Work log 会为一次性 prompt/print/json 运行记录 `WorkOperation` 与 `WorkEvent`：

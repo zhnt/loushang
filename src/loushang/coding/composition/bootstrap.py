@@ -315,11 +315,13 @@ def _create_agent_session_services(
         resource_catalog_source_policy
     )
 
+
     def create_cwd_services(resolved_cwd: Path) -> BootstrapServices:
-        return create_services(
+        resolved_services = create_services(
             ai_model_registry=ai_model_registry,
             resource_loader=resource_loader,
-            settings_manager=settings_manager or open_coding_workspace_settings(
+            settings_manager=settings_manager
+            or open_coding_workspace_settings(
                 resolved_cwd,
                 global_settings_path=global_settings_path,
                 project_settings_path=project_settings_path,
@@ -328,6 +330,15 @@ def _create_agent_session_services(
             default_model=default_model,
             thinking_level=thinking_level,
             system_prompt=system_prompt,
+        )
+        resolved_services.resource_loader.configure_skill_discovery(
+            resolved_services.settings_manager.get_skill_discovery_max_depth()
+        )
+        return resolved_services
+
+    if services is not None:
+        services.resource_loader.configure_skill_discovery(
+            services.settings_manager.get_skill_discovery_max_depth()
         )
 
     return prepare_standard_agent_session_services(
@@ -527,6 +538,35 @@ def _create_agent_session(
         resource_catalog_source_policy
     )
     session_no_tools_mode = normalize_no_tools(no_tools)
+    services = services or create_services()
+
+    def configure_session_skill_discovery() -> None:
+        services.resource_loader.configure_skill_discovery(
+            services.settings_manager.get_skill_discovery_max_depth()
+        )
+        hosted = session_manager._hosted_workspace
+        if hosted is None:
+            services.resource_loader.set_skill_workspace_boundary(None)
+            return
+        cwd_path = Path(session_manager.get_cwd()).resolve()
+        denied = tuple(root.resolve() for root in hosted.private_roots)
+        allowed = [
+            root.resolve()
+            for root in hosted.current_roots()
+            if cwd_path.is_relative_to(root.resolve())
+        ]
+        private = any(cwd_path.is_relative_to(root) for root in denied)
+        if not allowed and not private:
+            raise ValueError("Skill cwd is outside the Host-authorized workspace roots")
+        services.resource_loader.set_skill_workspace_boundary(
+            max(allowed, key=lambda root: len(root.parts))
+            if allowed and not private
+            else None,
+            project_enabled=bool(allowed) and not private,
+            denied_roots=denied,
+        )
+
+    configure_session_skill_discovery()
     resolved_composition_set, resolved_services = _COMPOSITION_STARTUP.prepare_startup_choice(
         session_manager, _canonical_coding_composition_set(composition_set),
         explicit=composition_set_explicit,
@@ -668,7 +708,9 @@ def _create_agent_session(
         else default_lsp_environment()
     )
     explicit_lsp_definitions = tuple(lsp_definitions)
-    has_workspace_tools = session_manager._hosted_workspace is None or bool(session_manager._hosted_workspace.roots)
+    has_workspace_tools = session_manager._hosted_workspace is None or bool(
+        session_manager._hosted_workspace.roots
+    )
     lsp_enabled_for_session = (
         "coding.lsp.default" in requested_plugin_ids
         and (
@@ -805,6 +847,7 @@ def _create_agent_session(
         and initial_resource_catalog_product_composition_assembly is None
         and (use_managed_base or capability_plugins_enabled_for_session)
     ):
+
         def prepare_primary(
             lifecycle: CodingPluginLifecycle,
             selected_materializer: PackageMaterializer,
@@ -822,9 +865,7 @@ def _create_agent_session(
                 include_skill_contribution=include_base_skills,
                 include_command_contribution=include_base_commands,
                 state_cleanup=cleanup,
-                session_owner_id=(
-                    _session_manager_plugin_owner_id(session_manager)
-                ),
+                session_owner_id=(_session_manager_plugin_owner_id(session_manager)),
             )
 
         # A configured settings runtime keeps Product desired state durable
@@ -837,7 +878,8 @@ def _create_agent_session(
             resolved_package_materializer=resolved_package_materializer,
             ephemeral_prefix=(
                 None
-                if session_manager.persist or services.settings_manager.global_base_dir is not None
+                if session_manager.persist
+                or services.settings_manager.global_base_dir is not None
                 else "loushang-coding-plugin-"
             ),
             prepare_primary=prepare_primary if use_managed_base else None,
@@ -920,9 +962,7 @@ def _create_agent_session(
         plan_seed: ProductPluginPlanSeed | None = None,
     ) -> CodingCapabilityPluginCompositionPreparation | None:
 
-        initial_catalog.begin_once(
-            "Coding Capability Plugins were already prepared"
-        )
+        initial_catalog.begin_once("Coding Capability Plugins were already prepared")
         state_root = prepare_capability_roots(
             fenced=False, arch_enabled=arch_enabled_for_session,
         )
@@ -1055,13 +1095,17 @@ def _create_agent_session(
         product_base_compilation = initial_catalog.base
         product_base_runtime = catalog_selection.runtime
 
-        prepare_resource_catalog_refresh = partial(
-            initial_catalog.prepare_catalog_refresh,
-            loader=services.resource_loader,
-            get_cwd=session_manager.get_cwd,
-            legacy_base_present=initial_catalog.base_assembly is not None,
-            compile_legacy=partial(initial_catalog.compile_legacy_composition, refresh=True),
-        )
+        def prepare_resource_catalog_refresh(catalog_generation: int):
+            configure_session_skill_discovery()
+            return initial_catalog.prepare_catalog_refresh(
+                catalog_generation,
+                loader=services.resource_loader,
+                get_cwd=session_manager.get_cwd,
+                legacy_base_present=initial_catalog.base_assembly is not None,
+                compile_legacy=partial(
+                    initial_catalog.compile_legacy_composition, refresh=True
+                ),
+            )
 
         bind_workspace = partial(
             bind_workspace_execution,
@@ -1406,7 +1450,6 @@ def _create_agent_session(
     return result.session
 
 
-
 def _select_direct_coding_product_factory(
     manager: SessionManager,
     *,
@@ -1747,7 +1790,6 @@ def _coding_capability_plugin_state_root(
 ) -> Path:
     relative_path = coding_session_plugin_state_relative_path(session_id)
     return session_manager.get_session_dir() / relative_path
-
 
 
 def _source_identity_startup_check(cwd: str) -> StartupCheckResult:

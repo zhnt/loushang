@@ -55,6 +55,8 @@ from loushang.harness.resources._discovery_conventions import (
     DEFAULT_CONTEXT_FILE_NAMES,
 )
 from loushang.harness.resources.plugins.revisions import VerifiedRevisionHandle
+from loushang.harness.resources.skill_discovery import SkillDiscoveryPolicy
+from loushang.harness.resources.skills import skill_matches_selectors
 from loushang.harness.resources.types import ResourceBundle
 
 SessionT = TypeVar("SessionT")
@@ -72,6 +74,9 @@ class ProductNativeResourceRootSpec:
     source_class: NativeResourceSourceClass
     root_kind: NativeResourceRootKind
     source_root_order: int = 0
+    unavailable: bool = False
+    admission_base: Path | None = None
+    denied_roots: tuple[Path, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.handle_id, str) or not self.handle_id.strip():
@@ -83,7 +88,14 @@ class ProductNativeResourceRootSpec:
             "temporary",
         }:
             raise ValueError("Product native Resource source class is unsupported")
-        if self.root_kind not in {"context", "standard", "combined"}:
+        if self.root_kind not in {
+            "context",
+            "standard",
+            "combined",
+            "skills",
+            "standard_without_skills",
+            "combined_without_skills",
+        }:
             raise ValueError("Product native Resource root kind is unsupported")
         if isinstance(self.source_root_order, bool) or not isinstance(
             self.source_root_order, int
@@ -186,6 +198,7 @@ class InitialResourceCatalogProductSelection:
     package_discovery_budget: PackageResourceDiscoveryBudget | None = None
     embedded_discovery_budget: EmbeddedResourceDiscoveryBudget | None = None
     disabled_skill_selectors: tuple[str, ...] = ()
+    skill_discovery_policy: SkillDiscoveryPolicy | None = None
 
     def __post_init__(self) -> None:
         if (
@@ -272,9 +285,7 @@ class InitialResourceCatalogProductSelection:
         if (
             package_admission_fingerprints | snapshot_fingerprints
         ) != composition_admission_fingerprints:
-            raise ValueError(
-                "Product Resources must exact-match Product composition"
-            )
+            raise ValueError("Product Resources must exact-match Product composition")
         if product_composition is not None and (
             product_composition.authority_context.product_policy_revision
             != self.product_policy_revision
@@ -315,7 +326,9 @@ class InitialResourceCatalogProductSelection:
             raise ValueError("Product disabled Skill selectors must not repeat")
         object.__setattr__(self, "native_roots", native_roots)
         object.__setattr__(self, "package_resources", package_resources)
-        object.__setattr__(self, "product_snapshot_resources", product_snapshot_resources)
+        object.__setattr__(
+            self, "product_snapshot_resources", product_snapshot_resources
+        )
         object.__setattr__(self, "embedded_collections", embedded_collections)
         object.__setattr__(self, "context_file_names", context_file_names)
         object.__setattr__(
@@ -424,6 +437,7 @@ class InitialResourceCatalogProductAdapter:
                 embedded_collections=embedded_handles,
                 context_file_names=selection.context_file_names,
                 disabled_skill_selectors=selection.disabled_skill_selectors,
+                skill_discovery_policy=selection.skill_discovery_policy,
             )
 
         return self._prepare_with_catalog_sources(prepare, projection=True)
@@ -501,6 +515,7 @@ class InitialResourceCatalogProductAdapter:
                     now=now,
                     base_resource_bundle=base_resource_bundle,
                     discovery_budget=selection.native_discovery_budget,
+                    skill_discovery_policy=selection.skill_discovery_policy,
                     package_discovery_budget=(selection.package_discovery_budget),
                     embedded_discovery_budget=(selection.embedded_discovery_budget),
                     context_file_names=selection.context_file_names,
@@ -563,6 +578,9 @@ class InitialResourceCatalogProductAdapter:
                 root=spec.root,
                 source_class=spec.source_class,
                 root_kind=spec.root_kind,
+                unavailable=spec.unavailable,
+                admission_base=spec.admission_base,
+                denied_roots=spec.denied_roots,
                 source_root_order=spec.source_root_order,
             )
             for spec in self.selection.native_roots
@@ -571,7 +589,10 @@ class InitialResourceCatalogProductAdapter:
     def _prepare_with_catalog_sources(
         self,
         prepare: Callable[
-            [tuple[AdmittedPackageResource, ...], tuple[EmbeddedResourceCollectionHandle, ...]],
+            [
+                tuple[AdmittedPackageResource, ...],
+                tuple[EmbeddedResourceCollectionHandle, ...],
+            ],
             CatalogResultT,
         ],
         *,
@@ -631,17 +652,7 @@ def _skill_matches_selectors(
     skill: object,
     selectors: tuple[str, ...],
 ) -> bool:
-    if not selectors:
-        return False
-    return bool(
-        set(selectors)
-        & {
-            str(getattr(skill, "name", "")),
-            str(getattr(skill, "id", "")),
-            str(getattr(skill, "canonical_name", "")),
-            str(getattr(skill, "source_path", "")),
-        }
-    )
+    return skill_matches_selectors(skill, selectors)
 
 
 __all__ = [

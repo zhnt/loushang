@@ -135,7 +135,7 @@ async def _stream_fn(model, context, options=None):
 async def main() -> None:
     with TemporaryDirectory(prefix="loushang-skill-adv-") as tmpdir:
         project_root = Path(tmpdir)
-        skills_dir = project_root / "skills"
+        skills_dir = project_root / ".agents" / "skills"
         skills_dir.mkdir(parents=True)
         (skills_dir / "review").mkdir(parents=True)
         (skills_dir / "test").mkdir(parents=True)
