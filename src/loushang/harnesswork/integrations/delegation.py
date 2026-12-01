@@ -8,19 +8,21 @@ Products supply value policies and the existing child factory.
 from __future__ import annotations
 
 import asyncio
-import json
 from dataclasses import asdict, dataclass, replace
-from hashlib import sha256
+from functools import partial
 from types import SimpleNamespace
 
-from loushang.ai.json_codec import deserialize_message, serialize_message
-from loushang.ai.tool.transform import MessagePairingError, transform_messages_result
 from loushang.harness.multiagent import (
     AgentPath,
     AgentRef,
     ForkTier,
     HostCaller,
     MultiAgentError,
+)
+from loushang.harness.session.delegated_history import (
+    delegated_message_digest,
+    detach_delegated_message,
+    require_strict_delegated_history,
 )
 from loushang.harness.session.model_selection import model_identity_data
 from loushang.harness.session.multiagent import build_agent_context_plan
@@ -32,15 +34,6 @@ from loushang.harnesswork.plan_projection import project_work_plan_runs
 
 from .evidence import WorkEvidenceCodec
 from .session_goal import publish_goal_report
-
-
-def delegated_message_digest(messages):
-    payload = canonical([serialize_message(message) for message in messages])
-    return sha256(payload.encode()).hexdigest()
-
-
-def detach_delegated_message(message):
-    return deserialize_message(json.loads(canonical(serialize_message(message))))
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,7 +52,7 @@ class DelegatedContextHistory:
             system_prompt=system_prompt,
             allowed_tools=self.allowed_tools,
             error_type=GoalError,
-            detach_message=detach_delegated_message,
+            detach_message=partial(detach_delegated_message, canonical=canonical),
         )
         return plan, self.material(
             session_id=session.session_id, source_identity=source_identity,
@@ -74,14 +67,10 @@ class DelegatedContextHistory:
             and not choice.allow_empty
         ):
             raise GoalError("inherited history is empty; fallback was not authorized")
-        try:
-            normalized = transform_messages_result(
-                list(history.messages), pairing_mode="strict"
-            )
-        except MessagePairingError as error:
-            raise GoalError("inherited history needs tool/message repair") from error
-        if normalized.diagnostics or normalized.messages != list(history.messages):
-            raise GoalError("inherited history needs tool/message repair")
+        require_strict_delegated_history(
+            history.messages,
+            repair_error=lambda: GoalError("inherited history needs tool/message repair"),
+        )
         return {
             "mapper": self.mapper,
             "source_session_id": session_id if watermark else None,
@@ -91,7 +80,7 @@ class DelegatedContextHistory:
             "turns": choice.tier.turns,
             "effective_tier": history.effective_tier.mode,
             "allow_empty": choice.allow_empty,
-            "messages_sha256": delegated_message_digest(history.messages),
+            "messages_sha256": delegated_message_digest(history.messages, canonical=canonical),
             "diagnostics": [diagnostic.code for diagnostic in history.diagnostics],
         }
 

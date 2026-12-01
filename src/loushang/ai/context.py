@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass
 from typing import Any
@@ -8,6 +8,10 @@ from typing import Any
 from loushang.ai.diagnostics import NormalizationDiagnostic
 from loushang.ai.messages import normalize_messages_result
 from loushang.ai.options import PairingMode
+from loushang.ai.tool.transform import (
+    MessagePairingError as MessagePairingError,
+)
+from loushang.ai.tool.transform import transform_messages_result
 from loushang.ai.types import (
     AssistantMessage,
     Context,
@@ -45,6 +49,13 @@ class NormalizedContext:
 class NormalizationResult:
     context: NormalizedContext
     diagnostics: tuple[NormalizationDiagnostic, ...] = ()
+
+
+def strict_message_pairing_preserves_history(messages: Sequence[object]) -> bool:
+    """Check strict tool pairing without normalizing the saved message values."""
+    original = list(messages)
+    result = transform_messages_result(original, pairing_mode="strict")
+    return not result.diagnostics and result.messages == original
 
 
 def normalize_context(

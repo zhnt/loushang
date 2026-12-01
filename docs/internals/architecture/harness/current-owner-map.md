@@ -185,6 +185,10 @@ The original Session multiagent integration also supplies exact-watermark Agent
 Transcript replay and image hydration to the existing context factory. Its
 HarnessWork integration owns the complete admitted Work-to-child-round
 association, dispatch/creation tasks, cancellation settlement and cleanup retry.
+Session owns the AI codec operations and strict pairing check for delegated
+history. HarnessWork supplies the existing Goal evidence encoding and errors.
+Session also exposes the original AI message and assistant-event codecs used
+by the Work fact projection. HarnessWork retains that projection.
 The original MultiAgent control/runtime remains the identity, round and resource
 authority; no second runtime or registry is introduced. Coding keeps actual types,
 Product factory/policy, frozen context/report fields and pure evidence codecs.
