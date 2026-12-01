@@ -1313,7 +1313,9 @@ def _create_agent_session(
                 catalog_generation,
                 loader=services.resource_loader,
                 get_cwd=session_manager.get_cwd,
-                prepare_adapter=initial_catalog.build_refresh_adapter,
+                legacy_clock=initial_catalog.clock if initial_catalog.base_assembly is not None else None,
+                build_legacy_adapter=initial_catalog._build_legacy_refresh_adapter,
+                build_fenced_adapter=initial_catalog._build_fenced_catalog_adapter,
             )
 
         sandbox_runtime, workspace_binding = bind_session_workspace(

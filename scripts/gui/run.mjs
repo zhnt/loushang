@@ -101,7 +101,8 @@ function buildWeb() {
 
 function prepareDevMux() {
   const windows = process.platform === "win32";
-  if ((!windows && process.platform !== "linux") || childEnv.LOUSHANG_MUX || childEnv.LOUSHANG_APP_RECORD_ROOT) return;
+  if (!["linux", "darwin", "win32"].includes(process.platform)
+    || childEnv.LOUSHANG_MUX || childEnv.LOUSHANG_APP_RECORD_ROOT) return;
 
   const environment = path.resolve(projectDir, childEnv.UV_PROJECT_ENVIRONMENT || ".venv");
   const mux = windows
@@ -123,21 +124,18 @@ function prepareDevMux() {
   }
   if (installed) {
     childEnv.LOUSHANG_MUX = mux;
-    if (!windows) childEnv.LOUSHANG_MUX_BACKEND ??= "managed";
   } else {
     process.stderr.write(`Local AppHost command not found at ${mux}.\n`);
     process.stderr.write("Run uv sync --locked in this checkout or set LOUSHANG_MUX to the absolute path of the installed command.\n");
   }
 }
 
-function runNative(command, fixtureBridge = false) {
+function runNative(command) {
   if (command === "dev") prepareDevMux();
   const webManifest = path.join(guiDir, "web", "Cargo.toml");
   if (command === "build") run(cargo, ["build", "--locked", "--manifest-path", webManifest, "--release"]);
   const args = ["exec", "--", "tauri", command];
-  if (command === "build") args.push("--no-bundle");
-  if (fixtureBridge) args.push("--features", "fixture-bridge");
-  if (command === "build") args.push("--", "--locked");
+  if (command === "build") args.push("--no-bundle", "--", "--locked");
   runNpm(args);
   if (command === "build") {
     const name = process.platform === "win32" ? "loushang-web.exe" : "loushang-web";
@@ -173,6 +171,9 @@ try {
     check();
   } else if (mode === "check-full") {
     checkFull();
+  } else if (mode === "dev-web") {
+    prepareDevMux();
+    runNpm(["exec", "--", "vite", ...process.argv.slice(3)]);
   } else if (mode === "dev-native") {
     runNative("dev");
   } else if (mode === "build-native") {

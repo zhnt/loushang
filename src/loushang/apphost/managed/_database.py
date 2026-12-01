@@ -130,13 +130,18 @@ _SCHEMA_ROWS = tuple(sorted((
 )))
 
 
-def _database_uri(parent: int, mode: str) -> str:
+def _database_uri(parent: int, root: Path, mode: str) -> str:
     if _WINDOWS:
         # SQLite's file URI uses a DOS drive path. The native directory
         # handles deny delete sharing through the entire retained walk.
         directory = str(windows_final_directory_path(parent))
         dos_path = directory.removeprefix("\\\\?\\")
         return (Path(dos_path) / DATABASE_NAME).as_uri() + f"?mode={mode}"
+    if sys.platform == "darwin":
+        # Darwin has no traversable procfs directory-fd aliases. The caller
+        # retains and checks the private ancestry and the named file around
+        # this pathname-based SQLite connection.
+        return (root / DATABASE_NAME).as_uri() + f"?mode={mode}"
     return f"file:/proc/self/fd/{parent}/{DATABASE_NAME}?mode={mode}"
 
 
@@ -275,7 +280,7 @@ class ManagedDatabase:
                 # Root identity remains guarded while SQLite uses the retained
                 # directory path. mode=rw prohibits SQLite from inventing a DB.
                 mode = "ro" if read_only else "rw"
-                uri = _database_uri(parent, mode)
+                uri = _database_uri(parent, directory._root, mode)
                 # Every connection use/close, including debt retries on another
                 # worker thread, is serialized by the directory mutex.
                 _check_deadline(deadline)

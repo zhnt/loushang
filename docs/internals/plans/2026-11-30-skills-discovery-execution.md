@@ -85,7 +85,14 @@ focused run; runtime source bytes are unchanged. The frozen SD-R2 digest above
 is unchanged. The adopted local architecture-method revision is
 `0f9bd3ff51afabeaaf76cc38dff1ceb279b7d37e`.
 
-Delivery is a local commit on `feat/skills-discovery-956`, in
-`.worktrees/skills-discovery-956`. No merge into the user's active lane, CLI
-installation, remote publication or new CI gate is included. Issue #956 remains
-open pending integration and any required platform verification.
+Implementation was committed locally on `feat/skills-discovery-956`, in
+`.worktrees/skills-discovery-956`. On 2026-12-01 the user authorized push, merge
+and main synchronization. Integrating `origin/main` at `c19752eaf` required one
+conflict resolution: retain Skill discovery reconfiguration while forwarding
+the updated Catalog refresh adapter arguments. The integration focused suite
+passed **72 tests** (`integration-focused.log`), Ruff passed, and Mypy passed
+for the two affected bootstrap source files. The original source manifest
+above records the pre-integration implementation, not the conflict resolution.
+Remote PR/check/merge status is recorded in the delivery conversation and Git
+history. No CLI installation or new CI gate is included. Native platform
+verification limitations above remain applicable.

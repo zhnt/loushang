@@ -1226,7 +1226,12 @@ class PreparationRootCustody(Generic[_PreparationT]):
 
 
 _StartupSessionT = TypeVar("_StartupSessionT", bound="AgentProductSession")
-_CatalogBaseT = TypeVar("_CatalogBaseT", bound=ProductBaseSelectionEvidence)
+class _CatalogBaseCompilation(ProductBaseSelectionEvidence, Protocol):
+    @property
+    def product_composition(self) -> ProductCompositionCompilation: ...
+
+
+_CatalogBaseT = TypeVar("_CatalogBaseT", bound=_CatalogBaseCompilation)
 
 
 class _CatalogDataCompilation(Protocol):
@@ -1235,10 +1240,15 @@ class _CatalogDataCompilation(Protocol):
 
 
 _CatalogDataT = TypeVar("_CatalogDataT", bound=_CatalogDataCompilation)
+_BuiltinPreparationT = TypeVar("_BuiltinPreparationT")
+_CatalogConfigurationT = TypeVar("_CatalogConfigurationT")
 
 
 @dataclass(slots=True, kw_only=True)
-class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
+class SessionStartupCustody(
+    PreparationRootCustody[_PreparationT],
+    Generic[_PreparationT, _CatalogBaseT, _CatalogDataT, _BuiltinPreparationT],
+):
     """Hand prepared Catalog and Plugin owners to one original Session."""
 
     product_id: str
@@ -1251,6 +1261,9 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
     catalog_selection: ProductCatalogSelection = field(
         default_factory=ProductCatalogSelection, init=False, repr=False
     )
+    base: _CatalogBaseT | None = field(default=None, init=False)
+    external: _CatalogDataT | None = field(default=None, init=False)
+    builtin_preparation: _BuiltinPreparationT | None = field(default=None, init=False)
     _constructed_session: AgentProductSession | None = field(
         default=None, init=False, repr=False
     )
@@ -1272,21 +1285,24 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
             [_CatalogBaseT | None, tuple[PackageProductSelectedPluginManifestV1, ...], int],
             tuple[_CatalogBaseT | None, _CatalogDataT | None],
         ],
+        prepare_capability_inputs: Callable[[list[str]], tuple[Path, _CatalogConfigurationT]],
         prepare_capabilities: Callable[
-            [_CatalogBaseT | None, list[str]], tuple[_CatalogBaseT | None, _PreparationT]
+            [_CatalogBaseT | None, Path, _CatalogConfigurationT, tuple[str, ...]],
+            tuple[_CatalogBaseT | None, _PreparationT, _BuiltinPreparationT | None],
         ],
+        private_cleanup_label: str,
         build_adapter: Callable[
             [ResourceCatalogInputReceipt, _CatalogBaseT | None, _CatalogDataT | None, int | None],
             InitialResourceCatalogProductAdapter,
         ],
-    ) -> tuple[ResourceBundle, _CatalogBaseT | None, _CatalogDataT | None]:
+    ) -> ResourceBundle:
         """Prepare and retain one fenced selection for Session handoff and refresh."""
         disabled_base = capture_catalog_base_selection(runtime, base_plugin_id, self.admission_failure)
         capture_manifests = partial(
             capture_selected_manifests, runtime.capture_selected_plugin_manifest_for,
             max_files=max_files, max_total_bytes=max_total_bytes,
         )
-        base = external = receipt = evaluated_at = None
+        base = external = receipt = evaluated_at = builtin = None
         if disabled_base is not None:
             external_ids = runtime.selected_external_data_plugin_ids()
             if external_ids:
@@ -1301,7 +1317,22 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
             runtime, capability_requests, self.admission_failure
         )
         if enabled:
-            base, self.preparation = prepare_capabilities(base, enabled)
+            state_root, configuration = prepare_capability_inputs(enabled)
+            try:
+                external_ids = runtime.selected_external_data_plugin_ids() if base is not None else ()
+                base, self.preparation, builtin = prepare_capabilities(
+                    base, state_root, configuration, external_ids,
+                )
+            except BaseException as error:
+                if base is None:
+                    self.cleanup_roots_sequentially()
+                else:
+                    self.cleanup_roots_with_notes(
+                        error,
+                        state_label=f"{self.product_label} Product Capability state cleanup",
+                        private_label=private_cleanup_label,
+                    )
+                raise
             self.attach_cleanup(self.preparation)
         elif require_capabilities:
             raise self.admission_failure(("resume_plugin_participation_changed",))
@@ -1329,7 +1360,8 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
                 else external.selected_manifests if external is not None else ()
             ),
         )
-        return bundle, base, external
+        self.base, self.external, self.builtin_preparation = base, external, builtin
+        return bundle
 
     def prepare_legacy_catalog(
         self,
@@ -1376,8 +1408,13 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
         *,
         loader: ResourceLoader,
         get_cwd: Callable[[], str],
-        prepare_adapter: Callable[
-            [ResourceCatalogInputReceipt], InitialResourceCatalogProductAdapter
+        legacy_clock: Callable[[], int] | None,
+        build_legacy_adapter: Callable[
+            [ResourceCatalogInputReceipt, int], InitialResourceCatalogProductAdapter
+        ],
+        build_fenced_adapter: Callable[
+            [ResourceCatalogInputReceipt, _CatalogBaseT | None, _CatalogDataT | None, int],
+            InitialResourceCatalogProductAdapter,
         ],
     ) -> InitialSessionResourceCatalogBootstrap:
         """Read and prepare a replacement only after rechecking startup evidence."""
@@ -1385,7 +1422,17 @@ class SessionStartupCustody(PreparationRootCustody[_PreparationT]):
             product_label=self.product_label, refresh_failure=self.admission_failure
         )
         cwd = Path(get_cwd())
-        adapter = prepare_adapter(self.require_catalog_input(loader, cwd))
+        receipt = self.require_catalog_input(loader, cwd)
+        base = self.base
+        evaluated_at = (
+            base.product_composition.authority_context.evaluated_at
+            if base is not None
+            else legacy_clock() if legacy_clock is not None else int(time.time())
+        )
+        if base is not None or self.catalog_selection.disabled_base is not None:
+            adapter = build_fenced_adapter(receipt, base, self.external, evaluated_at)
+        else:
+            adapter = build_legacy_adapter(receipt, evaluated_at)
         return adapter.prepare_session_bootstrap(
             product_id=self.product_id,
             session_id=self.session_id,
