@@ -19,6 +19,7 @@ from loushang.harness.cli.agent_args import (
     agent_cli_argument_values,
     normalize_agent_cli_argv,
 )
+from loushang.harness.cli.method_listing import MethodListingRequest
 from loushang.harness.cli.parser import root_option_requested
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.extensions.types import RegisteredFlag, ResolvedFlag
@@ -89,6 +90,17 @@ class CliArgs(AgentCliArgs):
     discover_local_limit: int
     explain_plugin_operation: str | None
     repair_plugin_desired_operation: str | None
+
+    @property
+    def method_listing(self) -> MethodListingRequest:
+        return MethodListingRequest(
+            list_methods=self.list_methods,
+            list_format=self.list_methods_format,
+            show_method=self.show_method,
+            show_format=self.show_method_format,
+            show_method_plan=self.show_method_plan,
+            show_plan_format=self.show_method_plan_format,
+        )
 
 
 def build_parser() -> ArgumentParser:

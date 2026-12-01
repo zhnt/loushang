@@ -10,6 +10,7 @@ import asyncio
 import json
 import os
 import signal
+import stat
 import sys
 import time
 from collections.abc import Awaitable, Callable
@@ -35,6 +36,63 @@ from loushang.appserver.protocol import (
 if TYPE_CHECKING:
     from loushang.apphost.launcher import HostedForegroundClientV1
     from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
+    from loushang.hosting.contracts import ProcessLaunchRequest
+
+from ._foreground_launch import require_foreground_startup_remaining
+
+
+class _LaunchLocation(Protocol):
+    @property
+    def argv(self) -> tuple[str, ...]: ...
+    @property
+    def cwd(self) -> str: ...
+
+
+LaunchRequestT = TypeVar("LaunchRequestT", bound=_LaunchLocation)
+
+
+def _launch_identity(request: _LaunchLocation) -> tuple[int, ...]:
+    executable, cwd = os.stat(request.argv[0]), os.stat(request.cwd)
+    if not stat.S_ISREG(executable.st_mode) or not stat.S_ISDIR(cwd.st_mode):
+        raise ValueError("hosted_launch_changed")
+    return (
+        executable.st_dev, executable.st_ino, executable.st_mode,
+        executable.st_size, executable.st_mtime_ns,
+        cwd.st_dev, cwd.st_ino, cwd.st_mode,
+    )
+
+
+class _PreparedLaunch(Generic[LaunchRequestT]):
+    def __init__(self, request: LaunchRequestT, identity: tuple[int, ...]) -> None:
+        self.request = request
+        self._identity, self._closed = identity, False
+
+    async def verify_current(self) -> None:
+        if self._closed or _launch_identity(self.request) != self._identity:
+            raise ValueError("hosted_launch_changed")
+
+    async def close(self) -> None:
+        self._closed = True
+
+
+class _LaunchPreparation(Generic[LaunchRequestT]):
+    """Recheck the whole admitted request, not sealed execution or sandboxing.
+
+    Preserve the venv interpreter's path; resolving its symlink can select a
+    different installation. Isolated Python ignores workspace/PYTHONPATH and
+    user-site imports. The installed environment itself remains trusted.
+    """
+
+    def __init__(self, request: LaunchRequestT) -> None:
+        self._request = request
+        self._identity = _launch_identity(request)
+        self._used = False
+
+    async def prepare(self, request: LaunchRequestT) -> _PreparedLaunch[LaunchRequestT]:
+        if self._used or type(request) is not type(self._request) or request != self._request:
+            raise ValueError("hosted_launch_not_admitted")
+        self._used = True
+        return _PreparedLaunch(self._request, self._identity)
 
 
 class _Shell(Protocol):
@@ -49,7 +107,7 @@ _LocalMuxPresentation: TypeAlias = tuple[
 ]
 
 
-def emit_local_mux_value(value: dict[str, object], stream: TextIO) -> None:
+def emit_local_mux_value(value: object, stream: TextIO) -> None:
     # ASCII JSON escapes terminal control sequences.
     print(json.dumps(value, ensure_ascii=True, sort_keys=True), file=stream, flush=True)
 
@@ -205,6 +263,36 @@ def _observe(task: asyncio.Task[object]) -> None:
 
 
 class _ForegroundClientControl(Generic[ShellT]):
+    @classmethod
+    def for_launch(
+        cls,
+        build_request: Callable[[], ProcessLaunchRequest],
+        *,
+        mux_name: str,
+        started_at: float,
+        bind_shell: Callable[
+            [HostedForegroundClientV1], Callable[[type[MuxSelectorV1]], _ShellFactory[ShellT]]
+        ],
+        bind_terminal: Callable[[], _TerminalRunner[ShellT]],
+    ) -> _ForegroundClientControl[ShellT]:
+        """Bind one bounded process owner to its authoritative mux selector."""
+        from loushang.apphost.launcher import HostedForegroundClientV1
+        from loushang.appserver.protocol import MuxSelectorV1
+        from loushang.appserver.protocol.connection_profile import (
+            AppConnectionProfileV1,
+        )
+        from loushang.hosting.runtime import create_process_host
+
+        selector = MuxSelectorV1(name=mux_name)
+        request = build_request()
+        preparation = _LaunchPreparation(request)
+        remaining = require_foreground_startup_remaining(started_at, now=time.monotonic())
+        owner = HostedForegroundClientV1(
+            request, host=create_process_host(max_processes=1), preparation=preparation,
+            startup_timeout=remaining, profile=AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION,
+        )
+        return cls(owner, selector, started_at, bind_shell(owner), bind_terminal)
+
     def __init__(
         self,
         owner: HostedForegroundClientV1,
@@ -222,10 +310,7 @@ class _ForegroundClientControl(Generic[ShellT]):
         self._closing = self._settled = False
 
     def _remaining(self) -> float:
-        remaining = 30 - (time.monotonic() - self._started_at)
-        if not 0 < remaining <= 30:
-            raise TimeoutError("hosted_startup_timeout")
-        return remaining
+        return require_foreground_startup_remaining(self._started_at, now=time.monotonic())
 
     def _admit_next(self) -> None:
         if self._closing:

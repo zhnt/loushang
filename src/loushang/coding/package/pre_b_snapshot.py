@@ -1,11 +1,9 @@
-"""Coding-owned preparation of the complete pre-B Package snapshot."""
+"""Bind the Coding compatibility records and policies for pre-B cutover."""
 
 from __future__ import annotations
 
-import json as json
-import os
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -22,31 +20,29 @@ from loushang.coding.package.epoch_layout import (
 )
 from loushang.coding.package.legacy_classification import (
     CodingLegacyWorkspaceClassificationV1,
+    _bind_legacy_workspace_classification,
 )
 from loushang.coding.package.legacy_classification import (
     classify_coding_legacy_workspace as classify_coding_legacy_workspace,
 )
 from loushang.coding.package.product_runtime import (
-    _require_current_coding_product_admission,
-    bootstrap_coding_builtin_product_plugins,
-    require_fresh_coding_product_inputs,
-)
-from loushang.coding.package.source_snapshot import (
-    _PROJECTION_NAME,
-    require_coding_fresh_settings_without_writes,
+    _CODING_BUILTIN_BOOTSTRAP_POLICY,
+    _FRESH_INPUTS,
+    CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+    open_coding_fenced_product_application_owner,
 )
 from loushang.coding.package.source_snapshot import (
     hold_coding_pre_b_source_configuration as hold_coding_pre_b_source_configuration,
 )
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.coding.plugin_manager.lifecycle import (
+    CodingPluginLifecycleStateLayout,
+    resolve_coding_plugin_lifecycle_state_layout,
+)
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_runtime import (
-    commit_legacy_product_snapshot,
-    hold_legacy_pre_b_snapshot_owner,
-    legacy_product_projection_parent,
-    prepare_legacy_product_cutover_roots,
-    reopen_legacy_product_cutover,
+    LegacyProductSnapshotCutover,
 )
+from loushang.harness.package_product._plugin_bootstrap import FreshProductBootstrap
 from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
     PackageEpochCutoverSnapshotReceiptV1,
 )
@@ -54,20 +50,11 @@ from loushang.harness.resources.packages.product_pre_b_snapshot import (
     PackagePosixEpochCutoverResultV1,
     PackageProductPosixCutoverAttemptV1,
     PackageProductPreBSnapshotOwner,
-    hold_legacy_product_projection_root,
-)
-from loushang.harness.resources.packages.product_pre_b_snapshot import (
-    PackageProductPreBSnapshotSharedMemberV1 as PackageProductPreBSnapshotSharedMemberV1,
-)
-from loushang.harness.resources.packages.product_pre_b_snapshot import (
-    read_legacy_product_projection as read_legacy_product_projection,
 )
 from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
     PackageProductWindowsCutoverAttemptV1,
     PackageProductWindowsPreBSnapshotOwner,
 )
-
-_FRESH_SETTINGS_PATHS_REQUIRED = "Coding fresh Product settings paths are required"
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,16 +77,23 @@ CodingCutoverSnapshotAdmission = Callable[
 ]
 
 
+_SNAPSHOT_CUTOVER = LegacyProductSnapshotCutover(
+    inputs=_FRESH_INPUTS,
+    resolve_epoch=resolve_coding_package_epoch_layout,
+    observe_store=resolve_coding_package_pre_b_store_members,
+    observe_lifecycle=resolve_coding_lifecycle_pre_b_members,
+    bind_classification=_bind_legacy_workspace_classification,
+    bind_preparation=CodingPreBSnapshotPreparation,
+    bind_result=CodingPackagePreBCutover,
+    projection_prefix="coding-pre-b-projection-",
+    pointer_prefix="coding-pre-b-legacy-pointer-",
+)
+
 def prepare_coding_package_cutover_roots(
     lifecycle: CodingPluginLifecycleStateLayout,
 ) -> CodingPackageEpochLayoutV1:
     """Prepare only missing private roots for an offline first B cutover."""
-
-    return prepare_legacy_product_cutover_roots(
-        lifecycle,
-        resolve_epoch=partial(resolve_coding_package_epoch_layout, lifecycle),
-        label="Coding Package",
-    )
+    return _SNAPSHOT_CUTOVER.prepare_roots(lifecycle)
 
 
 def prepare_and_cutover_coding_package_store_from_legacy(
@@ -113,41 +107,12 @@ def prepare_and_cutover_coding_package_store_from_legacy(
     fresh_only: bool = False,
 ) -> CodingPackagePreBCutover:
     """Run one offline B cutover from an empty or existing Coding workspace."""
-
-    if type(fresh_only) is not bool:
-        raise TypeError("Coding fresh Product cutover policy is invalid")
-    require_fresh = fresh_only or (os.name == "nt" and snapshot_admission is None)
-    if require_fresh:
-        if (
-            settings_manager.global_settings_path is None
-            or settings_manager.project_settings_path is None
-        ):
-            raise RuntimeError(_FRESH_SETTINGS_PATHS_REQUIRED)
-        require_coding_fresh_settings_without_writes(
-            settings_manager.global_settings_path,
-            settings_manager.project_settings_path,
-        )
-        require_fresh_coding_product_inputs(
-            lifecycle, settings_manager, roots_may_be_absent=True
-        )
-    prepare_coding_package_cutover_roots(lifecycle)
-    if require_fresh:
-        require_fresh_coding_product_inputs(lifecycle, settings_manager)
-    with hold_legacy_product_projection_root(
-        legacy_product_projection_parent(lifecycle.root),
-        prefix="coding-pre-b-projection-",
-        projection_name=_PROJECTION_NAME,
-        projection_label="Coding Source projection",
-    ) as projection_parent:
-        return cutover_coding_package_store_from_legacy(
-            lifecycle,
-            settings_manager,
-            projection_parent=projection_parent,
-            namespace_id=namespace_id,
-            minimum_runtime_version=minimum_runtime_version,
-            minimum_runtime_protocol_epoch=minimum_runtime_protocol_epoch,
-            snapshot_admission=snapshot_admission,
-        )
+    return _SNAPSHOT_CUTOVER.prepare_and_commit(
+        lifecycle, settings_manager, namespace_id=namespace_id,
+        minimum_runtime_version=minimum_runtime_version,
+        minimum_runtime_protocol_epoch=minimum_runtime_protocol_epoch,
+        snapshot_admission=snapshot_admission, fresh_only=fresh_only,
+    )
 
 
 def cutover_and_bootstrap_coding_package_product(
@@ -169,33 +134,11 @@ def cutover_and_bootstrap_coding_package_product(
     admits the ordinary Session route.
     """
 
-    if type(windows_candidate) is not bool or os.name not in {"posix", "nt"}:
-        raise RuntimeError(
-            "Coding Product bootstrap requires a native Package runtime owner"
-        )
-    if os.name == "nt" and not windows_candidate:
-        raise RuntimeError("Coding Windows fresh Product bootstrap is not yet admitted")
-    _require_current_coding_product_admission(require_current_admission)
-    cutover = prepare_and_cutover_coding_package_store_from_legacy(
-        lifecycle,
-        settings_manager,
-        namespace_id=namespace_id,
-        minimum_runtime_version=runtime_version,
-        minimum_runtime_protocol_epoch=runtime_protocol_epoch,
-        fresh_only=True,
+    return _FRESH_BOOTSTRAP.first_cutover(
+        lifecycle, settings_manager, workspace=workspace, namespace_id=namespace_id,
+        runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
+        windows_candidate=windows_candidate, require_current_admission=require_current_admission,
     )
-    if cutover.attempt.result.disposition != "fenced":
-        raise RuntimeError("Coding Package Product cutover refused")
-    bootstrap_coding_builtin_product_plugins(
-        lifecycle,
-        settings_manager,
-        workspace=workspace,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-        windows_candidate=windows_candidate,
-        require_current_admission=require_current_admission,
-    )
-    return cutover
 
 
 def reopen_coding_package_cutover(
@@ -205,13 +148,8 @@ def reopen_coding_package_cutover(
     expected_namespace: str | None = None,
 ) -> PackagePosixEpochCutoverResultV1:
     """Reopen the current B root without reading legacy Coding Source state."""
-
-    epoch = resolve_coding_package_epoch_layout(lifecycle)
-    return reopen_legacy_product_cutover(
-        **epoch.fenced_runtime_open_kwargs(),
-        read_only=read_only,
-        expected_namespace=expected_namespace,
-        label="Coding Product",
+    return _SNAPSHOT_CUTOVER.reopen(
+        lifecycle, read_only=read_only, expected_namespace=expected_namespace,
     )
 
 
@@ -226,87 +164,40 @@ def cutover_coding_package_store_from_legacy(
     snapshot_admission: CodingCutoverSnapshotAdmission | None = None,
 ) -> CodingPackagePreBCutover:
     """Hold real Coding Source state until Product finishes the first B fence."""
-
-    epoch = resolve_coding_package_epoch_layout(lifecycle)
-    with commit_legacy_product_snapshot(
-        epoch,
-        hold_coding_pre_b_snapshot_owner(lifecycle, settings_manager, projection_parent=projection_parent),
-        namespace_id=namespace_id,
+    return _SNAPSHOT_CUTOVER.commit(
+        lifecycle, settings_manager, projection_parent=projection_parent, namespace_id=namespace_id,
         minimum_runtime_version=minimum_runtime_version,
         minimum_runtime_protocol_epoch=minimum_runtime_protocol_epoch,
         snapshot_admission=snapshot_admission,
-    ) as (attempt, snapshots):
-        return CodingPackagePreBCutover(attempt=attempt, snapshots=snapshots)
+    )
 
 
-@contextmanager
 def hold_coding_pre_b_snapshot_owner(
     lifecycle: CodingPluginLifecycleStateLayout,
     settings_manager: SettingsManager,
     *,
     projection_parent: Path,
-) -> Iterator[CodingPreBSnapshotPreparation]:
+) -> AbstractContextManager[CodingPreBSnapshotPreparation]:
     """Pin real settings and map every deployed Coding pre-B state member."""
+    return _SNAPSHOT_CUTOVER.hold_snapshot(
+        lifecycle, settings_manager, projection_parent=projection_parent,
+    )
 
-    if not isinstance(lifecycle, CodingPluginLifecycleStateLayout):
-        raise TypeError("Coding Plugin lifecycle layout is required")
-    if not isinstance(settings_manager, SettingsManager):
-        raise TypeError("Coding settings manager is required")
-    global_path = settings_manager.global_settings_path
-    project_path = settings_manager.project_settings_path
-    if not isinstance(global_path, Path) or not isinstance(project_path, Path):
-        raise ValueError("Coding pre-B Source settings paths are required")
-    epoch = resolve_coding_package_epoch_layout(lifecycle)
 
-    def observe(source_root: Path) -> tuple[
-        tuple[tuple[Path, dict[str, tuple[str, ...]]], ...],
-        tuple[PackageProductPreBSnapshotSharedMemberV1, ...],
-        CodingLegacyWorkspaceClassificationV1,
-    ]:
-        package = resolve_coding_package_pre_b_store_members(lifecycle)
-        state = resolve_coding_lifecycle_pre_b_members(lifecycle)
-        source_projection = json.loads(
-            read_legacy_product_projection(source_root, name=_PROJECTION_NAME)
-        )
-        classification = classify_coding_legacy_workspace(
-            source_projection, lifecycle=state, package=package,
-        )
-        shared_members = (
-            (
-                PackageProductPreBSnapshotSharedMemberV1(
-                    source_root=package.source_root,
-                    member_name="package-lock.json",
-                    domains=("binding_history", "lock_history"),
-                ),
-            )
-            if package.binding_history
-            else ()
-        )
-        return (
-            ((package.source_root, package.domain_members()), (state.source_root, state.domain_members())),
-            shared_members,
-            classification,
-        )
+_FRESH_BOOTSTRAP = FreshProductBootstrap(
+    label="Coding",
+    policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
+    runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+    resolve_epoch=resolve_coding_package_epoch_layout,
+    inputs=_FRESH_INPUTS,
+    prepare=_SNAPSHOT_CUTOVER.prepare_and_commit,
+    open_application=open_coding_fenced_product_application_owner,
+)
 
-    with hold_legacy_pre_b_snapshot_owner(
-        epoch,
-        hold_coding_pre_b_source_configuration(
-            settings_manager,
-            global_settings_path=global_path,
-            project_settings_path=project_path,
-            projection_parent=projection_parent,
-        ),
-        projection_parent=projection_parent,
-        projection_name=_PROJECTION_NAME,
-        projection_label="Coding Source projection",
-        pointer_prefix="coding-pre-b-legacy-pointer-",
-        observe=observe,
-    ) as (owner, source_root, classification):
-        yield CodingPreBSnapshotPreparation(
-            owner=owner,
-            source_configuration_root=source_root,
-            legacy_classification=classification,
-        )
+bind_disposable_coding_product_bootstrap = partial(
+    _FRESH_BOOTSTRAP.bind_disposable_workspace,
+    layout_for=resolve_coding_plugin_lifecycle_state_layout,
+)
 
 
 __all__ = [

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
-from typing import ClassVar, Protocol
+from typing import ClassVar, Protocol, cast
 
 from loushang.harness.continuity.activation import CallbackPreparedActivationLease
 from loushang.harness.continuity.types import (
@@ -23,6 +23,7 @@ from loushang.harness.continuity.types import (
 from loushang.harness.conversation import IndexedProjection
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.runtime import SessionOperationResult
+from loushang.harness.session.composition_evidence import _CompositionChoice
 from loushang.harness.transcript import (
     AgentTranscriptSessionCatalog,
     SessionAssetHealthSummary,
@@ -33,6 +34,25 @@ from loushang.harness.transcript import (
     session_summary_authority_is_current,
     session_summary_revision,
 )
+from loushang.harness.transcript.interaction import readonly_transcript_history_text
+from loushang.harness.transcript.session_catalog import (
+    _PreviewHistory,
+    _ResumeHistoryHeader,
+    observe_transcript_history,
+)
+
+
+class _IndexedHistoryHeader(_ResumeHistoryHeader, Protocol):
+    @property
+    def product_identity(self) -> str: ...
+
+    @property
+    def composition(self) -> _CompositionChoice | None: ...
+
+
+class _SelectedHistory(_PreviewHistory, Protocol):
+    @property
+    def selected_records(self) -> Sequence[object]: ...
 
 
 class _PreparedIndexedSession(Protocol):
@@ -154,6 +174,57 @@ class _IndexedSessionContinuity:
         self, summary: SessionSummary, path: Path, rows: list[tuple[str, str]],
     ) -> tuple[str | None, bool]:
         raise NotImplementedError
+
+    async def _preview_transcript_history(
+        self,
+        summary: SessionSummary,
+        rows: list[tuple[str, str]],
+        *,
+        read_header: Callable[[], Awaitable[_IndexedHistoryHeader]],
+        read_history: Callable[[], Awaitable[_PreviewHistory]],
+        recent_page_type: type[_PreviewHistory],
+    ) -> tuple[str | None, bool]:
+        """Present history through the same source check and read-only plan admission."""
+        history, observed, changed = await observe_transcript_history(
+            session_id=summary.session_id,
+            authority_fingerprint=summary.authority_fingerprint,
+            read_header=read_header,
+            read_history=read_history,
+            recent_page_type=recent_page_type,
+        )
+        if history is None:
+            rows.append(("History identity", "Changed; refresh" if changed else "Unavailable"))
+            return None, changed
+
+        identity = (
+            self._product_label if history.product_identity == self._domain_id else "Unverified"
+        )
+        rows.append(("History identity", identity))
+        composition = history.composition
+        rows.append((
+            "Historical composition",
+            composition.set_id if composition is not None else "Legacy unknown",
+        ))
+        if isinstance(observed, recent_page_type):
+            text = readonly_transcript_history_text(observed.records)
+            rows.append(("Recent history", "Unverified tail preview"))
+            return text, changed
+        if observed is None:
+            if not changed:
+                rows.append(("Recent history", "Bounded preview unavailable"))
+            return None, changed
+
+        text = readonly_transcript_history_text(cast(_SelectedHistory, observed).selected_records)
+        start_planning = getattr(self._runtime, "start_configured_resume_planning", None)
+        if callable(start_planning):
+            try:
+                planning_started = await start_planning(observed)
+            except (OSError, RuntimeError, TypeError, ValueError):
+                rows.append(("Resume preparation", "Unavailable"))
+            else:
+                if planning_started is True:
+                    rows.append(("Resume preparation", "In progress"))
+        return text, changed
 
     async def preview(self, target: ContinuityTarget) -> ContinuityPreview:
         indexed = self._cached_target(target)

@@ -15,6 +15,7 @@ from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderOwnerAuthority,
     CapabilityProviderOwnerSnapshot,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 
 from .capability_query import (
     CapabilityWorkerAuthorityV1,
@@ -23,10 +24,8 @@ from .capability_query import (
 )
 
 
-class CapabilityWorkerFacetOwnerError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CapabilityWorkerFacetOwnerError(WorkerOperationError):
+    pass
 
 
 class CapabilityWorkerFacetOwnerPolicy:

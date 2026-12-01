@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextlib import redirect_stderr
 from dataclasses import dataclass
+from io import StringIO
+from pathlib import Path
+from typing import TextIO, TypeVar
 
 from loushang.harness.cli.agent_args import AgentCliArgs
+from loushang.harness.host.product_host import stream_is_tty
+
+_ArgsT = TypeVar("_ArgsT", bound=AgentCliArgs)
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,13 +148,57 @@ def resolve_effective_tui(
         return False
     if not (stdin_is_tty and stdout_is_tty):
         return False
-    if plan.mode != "text":
-        return False
-    if plan.prompt_requested or plan.workflow_requested:
-        return False
-    if plan.message_input or plan.file_input or plan.follow_up_input:
-        return False
-    return not plan.command_operation
+    return _allows_automatic_tui(plan)
+
+
+def _allows_automatic_tui(plan: CliLaunchPlan) -> bool:
+    return (
+        plan.mode == "text"
+        and not plan.prompt_requested
+        and not plan.workflow_requested
+        and not plan.message_input
+        and not plan.file_input
+        and not plan.follow_up_input
+        and not plan.command_operation
+    )
+
+
+def screen_startup_eligible(
+    args: AgentCliArgs, plan: CliLaunchPlan, *, stdin: TextIO, stdout: TextIO
+) -> bool:
+    """Admit only terminal conversations that can open a screen before bootstrap."""
+    return (
+        stream_is_tty(stdin)
+        and stream_is_tty(stdout)
+        and not (args.help or args.version or args.resume is True)
+        and _allows_automatic_tui(plan)
+        and not (plan.work_log_requested or plan.method_requested or plan.disable_tui)
+        and cli_static_error(plan) is None
+    )
+
+
+def resolve_screen_startup_workspace(
+    argv: tuple[str, ...],
+    *,
+    parse: Callable[[tuple[str, ...]], _ArgsT | None],
+    launch_plan: Callable[[_ArgsT], CliLaunchPlan],
+    stdin: TextIO,
+    stdout: TextIO,
+    cwd: str | Path | None = None,
+) -> Path | None:
+    """Probe the Product grammar quietly and resolve an eligible screen workspace."""
+    if not stream_is_tty(stdin) or not stream_is_tty(stdout):
+        return None
+    try:
+        with redirect_stderr(StringIO()):
+            args = parse(argv)
+    except SystemExit:
+        return None
+    if args is None or not screen_startup_eligible(
+        args, launch_plan(args), stdin=stdin, stdout=stdout
+    ):
+        return None
+    return Path(cwd or args.cwd or Path.cwd()).resolve()
 
 
 def cli_static_error(plan: CliLaunchPlan) -> str | None:
@@ -229,4 +281,6 @@ __all__ = [
     "cli_runtime_error",
     "cli_static_error",
     "resolve_effective_tui",
+    "resolve_screen_startup_workspace",
+    "screen_startup_eligible",
 ]

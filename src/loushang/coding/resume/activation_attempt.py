@@ -6,7 +6,7 @@ current authority nor evidence that an effect or user input completed.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
@@ -14,27 +14,17 @@ from typing import Literal
 
 from loushang.coding.resume.binding import (
     _ANCESTRY_DOMAIN,
-    CodingRuntimeBindingV1,
     coding_user_payload_digest,
     inspect_coding_runtime_binding,
-    matches_intent,
 )
-from loushang.foundation.json import JSONValue, require_json_mapping
-from loushang.harness.resume_effects import (
-    is_resume_digest,
-    is_resume_identifier,
-    valid_resume_effect_codes,
-)
+from loushang.foundation.json import JSONValue
+from loushang.harness.resume_effects import is_resume_identifier
 from loushang.harness.transcript import _resume_records as _records
 from loushang.harness.transcript._resume_records import SelectedAncestry
-from loushang.harness.transcript.kinds import EXTENSION_DATA_KIND
-from loushang.harness.transcript.types import AgentTranscriptRecord, ExtensionData
+from loushang.harness.transcript.types import AgentTranscriptRecord
 
 CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE = "coding.activation-attempt/v1"
 CODING_ACTIVATION_ATTEMPT_MAX_BYTES = 4096
-
-_FIELDS = _records.ACTIVATION_ATTEMPT_FIELDS
-
 
 @dataclass(frozen=True, slots=True)
 class CodingActivationAttemptV1:
@@ -55,21 +45,7 @@ class CodingActivationAttemptV1:
         _require_v1_budget(self.to_data())
 
     def _validate_v1_fields(self) -> None:
-        for name in ("attempt_id", "request_id", "session_id"):
-            value = getattr(self, name)
-            if not is_resume_identifier(value):
-                raise ValueError(f"activation attempt {name} is invalid")
-        if self.original_leaf_id is not None and not is_resume_identifier(self.original_leaf_id):
-            raise ValueError("activation attempt original leaf is invalid")
-        for name in (
-            "ancestry_digest", "plan_fingerprint", "epoch_fingerprint",
-            "subject_digest",
-        ):
-            value = getattr(self, name)
-            if not is_resume_digest(value):
-                raise ValueError(f"activation attempt {name} is invalid")
-        if not valid_resume_effect_codes(self.effect_classes):
-            raise ValueError("activation attempt effect classes are invalid")
+        _records.require_legacy_resume_identity(self, kind="intent")
 
     def to_data(self) -> dict[str, JSONValue]:
         return _records.encode_attempt_document(self)
@@ -140,25 +116,11 @@ def project_coding_activation_attempt_path(
     )
 
 
-def _read_legacy_attempt_binding(
-    record: AgentTranscriptRecord, pending: Mapping[str, CodingActivationAttemptV1],
-) -> CodingRuntimeBindingV1 | Literal["unknown_version"] | None:
-    binding = _records.read_legacy_runtime_binding(
-        record,
-        inspect_binding=inspect_coding_runtime_binding,
-        digest=coding_user_payload_digest,
-        payload_error="activation Binding requires a user message",
-        missing_error="activation Binding known schema is missing",
-    )
-    if binding is None or isinstance(binding, str):
-        return binding
-    attempt = pending.get(binding.session_id)
-    if attempt is not None and (
-        record.parent_id != attempt.attempt_id
-        or not matches_intent(binding, attempt, check_session=False)
-    ):
-        raise ValueError("activation Binding does not match intent")
-    return binding
+_read_legacy_attempt_binding = partial(
+    _records.read_legacy_attempt_binding,
+    inspect_binding=inspect_coding_runtime_binding,
+    digest=coding_user_payload_digest,
+)
 
 
 def prepare_coding_activation_attempt_record(
@@ -168,15 +130,10 @@ def prepare_coding_activation_attempt_record(
 
     if not isinstance(attempt, CodingActivationAttemptV1):
         raise TypeError("activation attempt record requires a Coding attempt")
-    record = _records.make_resume_record(
-        EXTENSION_DATA_KIND,
-        ExtensionData(CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE, attempt.to_data()),
-        record_id=attempt.attempt_id,
-        parent_id=attempt.original_leaf_id,
-        created_at=created_at,
+    return _records.make_resume_attempt_record(
+        CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE, attempt, created_at=created_at,
+        validate=validate_coding_activation_attempt_record,
     )
-    validate_coding_activation_attempt_record(record)
-    return record
 
 
 def validate_coding_activation_attempt_record(
@@ -184,26 +141,9 @@ def validate_coding_activation_attempt_record(
 ) -> CodingActivationAttemptV1:
     """Decode an exact v1 selected-path fact; reject unknown or malformed intent."""
 
-    if record.kind != EXTENSION_DATA_KIND or not isinstance(record.payload, ExtensionData):
-        raise ValueError("activation attempt requires an extension data record")
-    payload = record.payload
-    if payload.extension_type != CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE:
-        raise ValueError("activation attempt extension type is invalid")
-    raw = payload.data
-    if not isinstance(raw, dict) or set(raw) != _FIELDS:
-        raise ValueError("activation attempt fields are invalid")
-    data = require_json_mapping(raw, name="activation attempt")
-    if type(data["version"]) is not int or data["version"] != 1:
-        raise ValueError("activation attempt version is invalid")
-    effects = data["effectClasses"]
-    if not isinstance(effects, list):
-        raise ValueError("activation attempt effect classes are invalid")
-    return _records.decode_attempt_record_fields(
-        record,
-        data,
-        effect_classes=tuple(effects),
+    return _records.decode_resume_attempt_record(
+        record, extension_type=CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE,
         construct=CodingActivationAttemptV1,
-        identity_error="activation attempt record identity or parent differs",
     )
 
 

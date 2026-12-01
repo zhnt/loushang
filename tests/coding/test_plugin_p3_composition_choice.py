@@ -44,6 +44,7 @@ from loushang.coding.resources.tool_authority import (
     CODING_LSP_EXACT_OWNER_TOOL_NAMES,
 )
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.cli import plugin_preview
 from loushang.harness.config.agent import (
     ControlConfig,
     PermissionSettings,
@@ -133,6 +134,8 @@ def test_preview_uses_start_precedence_and_separates_requested_plan(
     expected: str,
 ) -> None:
     class Query:
+        layout = resolve_coding_plugin_lifecycle_state_layout(tmp_path)
+
         def configured_capabilities(self) -> dict[str, str]:
             return {"coding.arch": "disabled"}
 
@@ -140,11 +143,12 @@ def test_preview_uses_start_precedence_and_separates_requested_plan(
         application, "bind_coding_current_preview_query", lambda *_a, **_k: Query()
     )
     monkeypatch.setattr(
-        application,
+        plugin_preview,
         "project_plugin_current_preview",
         lambda _query, request: {
             "compositionSetId": request.composition_set_id,
             "compiledPluginIds": [],
+            "scopeId": request.scope_id,
         },
     )
     out, err = StringIO(), StringIO()
@@ -158,6 +162,7 @@ def test_preview_uses_start_precedence_and_separates_requested_plan(
 
     assert result == 0, err.getvalue()
     document = json.loads(out.getvalue())
+    assert document["scopeId"] == Query.layout.scope_id
     assert document["compositionSetId"] == expected
     assert document["requestedComposition"]["setId"] == expected
     assert document["requestedComposition"]["planFingerprint"] == (
@@ -170,6 +175,7 @@ def test_preview_rejects_settings_drift_before_publishing(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     class Query:
+        layout = resolve_coding_plugin_lifecycle_state_layout(tmp_path)
         reads = 0
 
         def configured_capabilities(self) -> dict[str, str]:
@@ -180,7 +186,7 @@ def test_preview_rejects_settings_drift_before_publishing(
         application, "bind_coding_current_preview_query", lambda *_a, **_k: Query()
     )
     monkeypatch.setattr(
-        application,
+        plugin_preview,
         "project_plugin_current_preview",
         lambda _query, _request: {"compiledPluginIds": []},
     )

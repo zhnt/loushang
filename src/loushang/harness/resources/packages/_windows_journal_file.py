@@ -51,10 +51,24 @@ class WindowsJournalFileIO:
     lock_commit_error: str
     append_error: str
     lock_stream_policy: Literal["before_metadata", "after_metadata"] = "before_metadata"
+    lock_marker_error: Callable[[], Exception] | None = None
 
     def __post_init__(self) -> None:
         if self.lock_stream_policy not in ("before_metadata", "after_metadata"):
             raise ValueError("Unsupported Windows Journal lock stream policy")
+
+    def lock_stat(
+        self, root: int, *, missing_lock_error: Callable[[], Exception]
+    ) -> os.stat_result | None:
+        """Detect an absent journal without allowing a replacement lock around history."""
+        try:
+            return windows_stat_at(root, self.name + ".lock")
+        except FileNotFoundError:
+            try:
+                windows_stat_at(root, self.name)
+            except FileNotFoundError:
+                return None
+            raise missing_lock_error() from None
 
     @contextmanager
     def read_snapshot(
@@ -70,19 +84,12 @@ class WindowsJournalFileIO:
             acl.validate(root)
             assert_visible_root()
             lock_name = self.name + ".lock"
-            try:
-                windows_stat_at(root, lock_name)
-            except FileNotFoundError:
-                try:
-                    windows_stat_at(root, self.name)
-                except FileNotFoundError:
-                    assert_visible_root()
-                    yield None
-                    return
-                raise missing_lock_error() from None
+            if self.lock_stat(root, missing_lock_error=missing_lock_error) is None:
+                assert_visible_root()
+                yield None
+                return
             with journal_file_lock_at(root, lock_name, "shared") as lock_handle:
-                initialized = self.validate_lock(root, acl, locked_handle=lock_handle)
-                raw = self.read(root, acl)
+                initialized, raw = self.read_locked(root, acl, lock=lock_handle)
                 if raw is None:
                     if initialized:
                         raise orphan_lock_error()
@@ -180,10 +187,17 @@ class WindowsJournalFileIO:
             if locked_handle is None:
                 os.close(descriptor)
 
+    def read_locked(
+        self, root: int, acl: WindowsPrivateDirectoryAcl, *, lock: BinaryIO
+    ) -> tuple[bool, bytes | None]:
+        """Check the already-held lock before reading the named journal."""
+        return self.validate_lock(root, acl, locked_handle=lock), self.read(root, acl)
+
     def mark_initialized(self, handle: BinaryIO) -> None:
         handle.seek(0)
         if handle.read(1) != b"\0":
-            raise self.lock_error()
+            error = self.lock_error if self.lock_marker_error is None else self.lock_marker_error
+            raise error()
         handle.seek(0)
         if handle.write(b"\1") != 1:
             raise OSError(self.lock_commit_error)

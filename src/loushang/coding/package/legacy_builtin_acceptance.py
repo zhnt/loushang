@@ -2,20 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_local_migration import (
     _FirstAcceptanceEnvelope,
     _FirstAcceptanceJournal,
     _FirstAcceptanceRecord,
 )
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
-)
-from loushang.harness.resources.packages.product_windows_epoch_guard import (
-    PackageProductWindowsFencedRuntimeOwner,
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 
 from .epoch_layout import (
@@ -25,7 +18,7 @@ from .legacy_builtin_review import (
     CodingLegacyBuiltinOnlyReviewV1,
     review_coding_first_b_builtin_only,
 )
-from .legacy_disabled_acceptance import CodingLegacyDisabledOnlyAcceptanceError
+from .legacy_disabled_acceptance import _POSIX_DIAGNOSTICS
 from .legacy_windows_receipt import _receipt_io
 
 
@@ -41,13 +34,11 @@ _envelope = _FirstAcceptanceEnvelope(
 )
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingLegacyBuiltinOnlyAcceptanceV1(
     _FirstAcceptanceRecord[CodingLegacyBuiltinOnlyReviewV1]
 ):
     review: CodingLegacyBuiltinOnlyReviewV1
-    acceptance_id: str
-    acceptance_version: int = 1
 
     _envelope = _envelope
     _review_type = CodingLegacyBuiltinOnlyReviewV1
@@ -58,13 +49,10 @@ _acceptance_journal = _FirstAcceptanceJournal(
     review=review_coding_first_b_builtin_only,
     resolve_epoch=resolve_coding_package_epoch_layout,
     filename="legacy-builtin-acceptance.jsonl",
-    codec=CodingLegacyBuiltinOnlyAcceptanceV1._record_codec(),
+    record_type=CodingLegacyBuiltinOnlyAcceptanceV1,
     error_type=CodingLegacyBuiltinOnlyAcceptanceError,
     directory_label="Builtin-only Product state directory",
-    posix_read_error_type=CodingLegacyDisabledOnlyAcceptanceError,
-    posix_read_label="Disabled-only Product",
-    untouched_message="Disabled-only adoption requires an untouched Product Desired State",
-    create=CodingLegacyBuiltinOnlyAcceptanceV1.create,
+    posix=_POSIX_DIAGNOSTICS,
     changed_review="Builtin-only review ID changed",
     accept_conflict="Builtin-only acceptance conflicts with prior review",
     read_conflict="Builtin-only acceptance conflicts with first-B review",
@@ -75,38 +63,8 @@ _acceptance_journal = _FirstAcceptanceJournal(
 )
 
 
-def accept_coding_first_b_builtin_only(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: (
-        PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
-    ),
-    *,
-    settings_manager: SettingsManager,
-    accepted_review_id: str,
-) -> CodingLegacyBuiltinOnlyAcceptanceV1:
-    """Accept exactly one review before mutating the Product Desired ledger."""
-
-    return _acceptance_journal.accept_review(
-        lifecycle,
-        epoch_runtime,
-        settings_manager=settings_manager,
-        accepted_review_id=accepted_review_id,
-    )
-
-
-def read_coding_first_b_builtin_only_acceptance(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: (
-        PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
-    ),
-    *,
-    settings_manager: SettingsManager,
-) -> CodingLegacyBuiltinOnlyAcceptanceV1 | None:
-    """Reopen the accepted review without creating Product state."""
-
-    return _acceptance_journal.read_acceptance(
-        lifecycle, epoch_runtime, settings_manager=settings_manager
-    )
+accept_coding_first_b_builtin_only = _acceptance_journal.accept_review
+read_coding_first_b_builtin_only_acceptance = _acceptance_journal.read_acceptance
 
 
 __all__ = [

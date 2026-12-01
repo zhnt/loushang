@@ -22,24 +22,28 @@ from typing import (
 )
 
 from loushang.harness.package_product._legacy_binding_evidence import (
-    LEGACY_BINDING_CAPTURE_MAX_BYTES,
+    LEGACY_BINDING_LOCK_NAME,
     LegacyLocalBindingEvidence,
     decode_legacy_local_binding_heads,
+    read_legacy_binding_lock,
+    read_required_legacy_binding_lock,
 )
 from loushang.harness.package_product._legacy_management_evidence import (
-    LEGACY_DESIRED_CAPTURE_MAX_BYTES,
-    SERVICE_LOCK_MARKERS,
-    LegacyManagementCapturePaths,
     classify_management_members,
     decode_legacy_desired_evidence,
+    read_legacy_desired_journal,
     read_settled_management_history,
-    require_empty_lock_markers,
-    require_service_lock_markers,
+    require_captured_package_lock_marker,
 )
 from loushang.harness.package_product._legacy_runtime import (
+    LEGACY_PRODUCT_STATE_DOMAINS,
+    LegacyPluginLifecycleLayout,
     LegacyReviewFenceIdentity,
     _FencedRuntime,
     _LegacyFirstSnapshot,
+    _SnapshotPreparation,
+    guard_legacy_snapshot_admission,
+    legacy_review_fence_identity,
     require_legacy_snapshot_members,
 )
 from loushang.harness.plugin_management.journal_codecs import (
@@ -61,7 +65,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
 from loushang.harness.resources.packages.product_legacy_source_wheel import (
-    _LegacyWheelValues,
+    _LegacyWheelCapture,
     _reacquire_legacy_local_plugin_wheel,
 )
 from loushang.harness.resources.packages.product_pre_b_snapshot import (
@@ -73,9 +77,6 @@ from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
 from loushang.harness.resources.plugins.dependencies import PluginDependencyClosureLock
 
 _InstalledState = Literal["installed_disabled", "installed_enabled"]
-_BINDING_LOCK = "package-lock.json"
-_PACKAGE_LOCK_MARKER = "package-lock.json.lock"
-_DESIRED_JOURNAL = "desired-state.jsonl"
 
 LEGACY_REVIEW_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 LEGACY_REVIEW_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,255}\Z")
@@ -101,7 +102,6 @@ class _BindingHead(Protocol):
 
 
 _BindingT = TypeVar("_BindingT", bound=_BindingHead)
-_WheelT = TypeVar("_WheelT")
 _BuiltinIntentT = TypeVar("_BuiltinIntentT")
 
 
@@ -111,6 +111,20 @@ class LegacyInventoryFacts(NamedTuple, Generic[_BindingT]):
     removed_plugin_ids: tuple[str, ...]
     unselected_source_identities: tuple[str, ...]
     lockfile_digest: str | None
+
+    def active_source_identities(self) -> tuple[str, ...]:
+        return tuple(binding.source_identity for binding, _, _ in self.active_local)
+
+    def active_local_position(self, plugin_id: str) -> int | None:
+        return next(
+            (i for i, (binding, _, _) in enumerate(self.active_local) if binding.plugin_id == plugin_id),
+            None,
+        )
+
+    def builtin_intent_records(
+        self, bind: Callable[[str, _InstalledState], _BuiltinIntentT],
+    ) -> tuple[_BuiltinIntentT, ...]:
+        return tuple(bind(*item) for item in self.builtin_intent)
 
     def require_builtin_only(
         self, *, desired_digest: str | None, removable_ids: Set[str], error: ValueError
@@ -131,7 +145,7 @@ class LegacyInventoryFacts(NamedTuple, Generic[_BindingT]):
         removable_ids: Set[str],
     ) -> tuple[tuple[_BuiltinIntentT, ...], tuple[str, ...]]:
         return (
-            tuple(intent_type(*item) for item in self.builtin_intent),
+            self.builtin_intent_records(intent_type),
             tuple(item for item in self.removed_plugin_ids if item in removable_ids),
         )
 
@@ -163,6 +177,136 @@ class _LegacyScopedDisable(Protocol):
     def plugin_id(self) -> str: ...
 
 
+class _LegacyReviewConfiguration(Protocol):
+    @property
+    def disabled_plugins(self) -> tuple[_LegacyScopedDisable, ...]: ...
+    @property
+    def configured_source_keys(self) -> tuple[str, ...]: ...
+
+
+class _LegacyReviewWorkspaceConfiguration(_LegacyReviewConfiguration, Protocol):
+    @property
+    def kind(self) -> str: ...
+
+
+class LegacyReviewPreparation(_SnapshotPreparation, Protocol):
+    @property
+    def legacy_classification(self) -> _LegacyReviewWorkspaceConfiguration: ...
+
+
+class _LegacyReviewSource(Protocol):
+    @property
+    def classification(self) -> _LegacyReviewConfiguration: ...
+    @property
+    def projection_bytes(self) -> bytes: ...
+    @property
+    def projection_digest(self) -> str: ...
+
+
+_LegacySourceT = TypeVar("_LegacySourceT", bound=_LegacyReviewSource)
+_BuiltinReviewT = TypeVar("_BuiltinReviewT", bound="LegacyBuiltinReviewRecord")
+_DisabledReviewT = TypeVar("_DisabledReviewT", bound="LegacyDisabledReviewRecord")
+
+
+class _LegacyReviewSettings(Protocol):
+    @property
+    def global_settings_path(self) -> Path | None: ...
+    @property
+    def project_settings_path(self) -> Path | None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class LegacySnapshotReview(Generic[_LegacySourceT]):
+    """Verify the immutable pre-fence inputs under their original Product owner."""
+
+    epoch: _FencedRuntime
+    settings: _LegacyReviewSettings
+    open_snapshot: Callable[[], _LegacyFirstSnapshot]
+    read_source: Callable[[_LegacyFirstSnapshot, tuple[Path, Path]], _LegacySourceT]
+    read_scope_id: Callable[[], str]
+
+    def settings_paths(self) -> tuple[Path | None, Path | None]:
+        return self.settings.global_settings_path, self.settings.project_settings_path
+
+    @staticmethod
+    def require_settings_paths(
+        paths: tuple[Path | None, Path | None], *, invalid: ValueError
+    ) -> tuple[Path, Path]:
+        global_path, project_path = paths
+        if not isinstance(global_path, Path) or not isinstance(project_path, Path):
+            raise invalid
+        return global_path, project_path
+
+    def disabled_only(
+        self, *, label: str, review_error: type[ValueError],
+        review_type: type[_DisabledReviewT],
+    ) -> _DisabledReviewT:
+        paths = self.require_settings_paths(
+            self.settings_paths(), invalid=review_error(f"{label} legacy settings paths are unavailable")
+        )
+        identity = legacy_review_fence_identity(
+            self.epoch, missing=review_error(f"{label} first-B fence is unavailable")
+        )
+        reader = self.open_snapshot()
+        source = self.read_source(reader, paths)
+        if not source.classification.disabled_plugins or source.classification.configured_source_keys:
+            raise review_error(f"{label} first-B snapshot is not disabled-only")
+        require_legacy_snapshot_members(
+            reader.list_members,
+            dict.fromkeys(LEGACY_PRODUCT_STATE_DOMAINS, ()),
+            error=review_error(f"{label} first-B snapshot contains old Plugin state"),
+        )
+        self.epoch.assert_current()
+        create: Callable[..., _DisabledReviewT] = review_type
+        return create(
+            **identity, scope_id=self.read_scope_id(),
+            source_projection_digest=source.projection_digest,
+            disabled_plugins=source.classification.disabled_plugins,
+        )
+
+    def builtin_only(
+        self,
+        *,
+        label: str,
+        source_member: str,
+        review_type: type[_BuiltinReviewT],
+        operation_error: type[ValueError],
+        inventory_reader: Callable[[], LegacyInventoryReader],
+    ) -> _BuiltinReviewT:
+        review_error = review_type._error_type
+        paths = self.settings_paths()
+        identity = legacy_review_fence_identity(
+            self.epoch, missing=review_error(f"{label} first-B fence is missing")
+        )
+        verified_paths = self.require_settings_paths(
+            paths, invalid=review_error(f"{label} legacy settings paths are unavailable")
+        )
+        reader = self.open_snapshot()
+        classify_legacy_builtin_snapshot(
+            reader.list_members,
+            _builtin_snapshot_members(source_member),
+            shape_error=review_error(f"{label} first-B snapshot is not builtin-only"),
+            operation_error=operation_error,
+            label=label,
+        )
+        source = self.read_source(reader, verified_paths)
+        if source.classification.configured_source_keys:
+            raise review_error(f"{label} first-B snapshot has configured Sources")
+        self.epoch.assert_current()
+        evidence = inventory_reader().read(reader)
+        evidence.inventory.require_builtin_only(
+            desired_digest=evidence.desired_journal_digest,
+            removable_ids=review_type._removable_builtin_ids,
+            error=review_error(f"{label} old Desired State is not builtin-only"),
+        )
+        self.epoch.assert_current()
+        return review_type._from_verified_inventory(
+            identity, evidence, scope_id=self.read_scope_id(),
+            source_projection_digest=source.projection_digest,
+            disables=source.classification.disabled_plugins,
+        )
+
+
 class _LegacyBuiltinIntent(Protocol):
     def __init__(
         self,
@@ -184,6 +328,11 @@ def legacy_review_scalar_schema(record_type: type, *excluded: str) -> RecordSche
 
 def legacy_record_digest(document: dict[str, object]) -> str:
     return sha256(canonical_json_bytes(document)).hexdigest()
+
+
+def legacy_operation_digest(*parts: str) -> str:
+    """Encode the deployed NUL-separated identity of an old replay operation."""
+    return sha256("\0".join(f"{part}" for part in parts).encode()).hexdigest()
 
 
 class LegacyReviewWireSelections(NamedTuple):
@@ -325,24 +474,39 @@ def valid_legacy_builtin_intent(
     )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _LegacyFencedReviewRecord:
     """Share the identity seal for the nominal first-fence review records."""
 
     __slots__ = ()
     _schema: ClassVar[RecordSchema]
     _disable_type: ClassVar[type[_LegacyScopedDisable]]
+    store_id: str
+    namespace_id: str
+    scope_id: str
+    first_fence_id: str
+    snapshot_receipt_id: str
 
     if TYPE_CHECKING:
-        store_id: str
-        namespace_id: str
-        scope_id: str
-        first_fence_id: str
-        snapshot_receipt_id: str
-        disabled_plugins: tuple[_LegacyScopedDisable, ...]
-        review_id: str
+        @property
+        def disabled_plugins(self) -> tuple[_LegacyScopedDisable, ...]: ...
+        @property
+        def review_id(self) -> str: ...
 
     def _seal_review(self, identity: dict[str, object]) -> None:
         object.__setattr__(self, "review_id", legacy_record_digest(identity))
+
+    def reviewed_disabled_ids(
+        self, builtin_intent: Sequence[_LegacyBuiltinIntent] = ()
+    ) -> set[str]:
+        """Combine explicit settings disables and disabled builtin history."""
+        disabled = {item.plugin_id for item in self.disabled_plugins}
+        disabled.update(
+            item.plugin_id
+            for item in builtin_intent
+            if item.desired_state == "installed_disabled"
+        )
+        return disabled
 
     def _selection_identity(
         self,
@@ -367,7 +531,15 @@ class _LegacyFencedReviewRecord:
         return {**self._identity(), "reviewId": self.review_id}
 
 
-class LegacyDisabledReviewRecord(_LegacyFencedReviewRecord):
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class LegacySourceReviewRecord(_LegacyFencedReviewRecord):
+    """Bind a settings review to the authenticated first-fence projection."""
+
+    __slots__ = ()
+    source_projection_digest: str
+
+
+class LegacyDisabledReviewRecord(LegacySourceReviewRecord):
     """Decode the historical settings-only review and verify its exact identity."""
 
     __slots__ = ()
@@ -431,7 +603,8 @@ class LegacyDisabledReviewRecord(_LegacyFencedReviewRecord):
         return review
 
 
-class LegacyBuiltinReviewRecord(_LegacyFencedReviewRecord):
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class LegacyBuiltinReviewRecord(LegacySourceReviewRecord):
     """Validate and encode historical builtin intent with Product-supplied IDs."""
 
     __slots__ = ()
@@ -439,13 +612,15 @@ class LegacyBuiltinReviewRecord(_LegacyFencedReviewRecord):
     _builtin_ids: ClassVar[frozenset[str]]
     _removable_builtin_ids: ClassVar[frozenset[str]]
     _builtin_intent_type: ClassVar[type[_LegacyBuiltinIntent]]
+    desired_journal_digest: str
 
     if TYPE_CHECKING:
-        desired_journal_digest: str
-        source_projection_digest: str
-        builtin_intent: tuple[_LegacyBuiltinIntent, ...]
-        removed_builtin_ids: tuple[str, ...]
-        review_version: int
+        @property
+        def builtin_intent(self) -> tuple[_LegacyBuiltinIntent, ...]: ...
+        @property
+        def removed_builtin_ids(self) -> tuple[str, ...]: ...
+        @property
+        def review_version(self) -> int: ...
 
     @classmethod
     def _from_verified_inventory(
@@ -542,6 +717,50 @@ class LegacyBuiltinReviewRecord(_LegacyFencedReviewRecord):
         return review
 
 
+def _builtin_snapshot_members(source_member: str) -> dict[str, tuple[str, ...]]:
+    return {
+        "binding_history": (),
+        "source_configuration": (source_member,),
+        "enablement_state": (),
+        "lock_history": (),
+        "store_bytes": (),
+    }
+
+
+def admit_legacy_builtin_snapshot(
+    prepared: LegacyReviewPreparation,
+    snapshot: PackageEpochCutoverSnapshotReceiptV1,
+    *,
+    label: str,
+    source_member: str,
+    inventory_reader: Callable[[], LegacyInventoryReader],
+    review_type: type[LegacyBuiltinReviewRecord],
+    refusal_code: str,
+) -> None:
+    """Check frozen builtin-only evidence before publishing the first fence."""
+    with guard_legacy_snapshot_admission(
+        f"{label} builtin-only snapshot cannot be admitted before first fence",
+        code=refusal_code,
+    ):
+        classification = prepared.legacy_classification
+        if (
+            classification.kind != "legacy_state"
+            or classification.configured_source_keys
+            or any(
+                item.plugin_id not in review_type._builtin_ids
+                for item in classification.disabled_plugins
+            )
+        ):
+            raise review_type._error_type(f"{label} old snapshot is not builtin-only")
+        inventory_reader().read_builtin_admission(
+            prepared.owner,
+            snapshot,
+            expected=_builtin_snapshot_members(source_member),
+            removable_ids=review_type._removable_builtin_ids,
+            review_error=review_type._error_type,
+        )
+
+
 def classify_legacy_builtin_snapshot(
     list_members: Callable[..., tuple[str, ...] | None],
     expected: Mapping[str, tuple[str, ...]],
@@ -567,10 +786,8 @@ def classify_legacy_builtin_snapshot(
 class LegacyInventoryReader:
     """Read and classify the Product's authenticated legacy Installation inventory."""
 
-    desired_path: Path
-    management_paths: LegacyManagementCapturePaths
+    layout: LegacyPluginLifecycleLayout
     product_id: str
-    scope_id: str
     builtin_ids: Set[str]
     inventory_error: type[ValueError]
     lock_error: type[ValueError]
@@ -603,7 +820,6 @@ class LegacyInventoryReader:
     ) -> tuple[LegacyLocalBindingEvidence, ...]:
         return decode_legacy_local_binding_heads(
             raw,
-            maximum_bytes=LEGACY_BINDING_CAPTURE_MAX_BYTES,
             error_type=self.lock_error,
             label=f"{self.label} legacy",
         )
@@ -617,10 +833,8 @@ class LegacyInventoryReader:
     ]:
         return decode_legacy_desired_evidence(
             raw,
-            path=self.desired_path,
+            layout=self.layout,
             product_id=self.product_id,
-            scope_id=self.scope_id,
-            maximum_bytes=LEGACY_DESIRED_CAPTURE_MAX_BYTES,
             error_type=self.desired_error,
             label=f"{self.label} legacy",
         )
@@ -630,18 +844,65 @@ class LegacyInventoryReader:
         bindings: tuple[LegacyLocalBindingEvidence, ...],
         desired: PluginDesiredStateSnapshotV1 | None,
     ) -> LegacyInventoryFacts[LegacyLocalBindingEvidence]:
-        if not isinstance(self.scope_id, str) or not self.scope_id.startswith(
-            "workspace:"
-        ):
-            raise ValueError(f"{self.label} legacy workspace scope is invalid")
         return classify_legacy_installations(
             bindings,
             desired,
             product_id=self.product_id,
-            scope_id=self.scope_id,
+            scope_id=self.layout.scope_id,
             builtin_ids=self.builtin_ids,
             error_type=self.inventory_error,
             label=f"{self.label} legacy",
+        )
+
+    def prove_removals(
+        self,
+        bindings: tuple[_BindingT, ...],
+        transitions: tuple[PluginDesiredStateJournalTransition, ...],
+        inventory: LegacyInventoryFacts[_BindingT],
+        *,
+        maximum_bindings: int,
+    ) -> tuple[LegacyRemovedBinding[_BindingT], ...]:
+        return prove_removed_legacy_bindings(
+            bindings, transitions, inventory=inventory, builtin_ids=self.builtin_ids,
+            maximum_bindings=maximum_bindings, error_type=self.inventory_error,
+            label=f"{self.label} old local removal",
+        )
+
+    def check_management_history(
+        self,
+        read: Callable[..., bytes | None],
+        desired: PluginDesiredStateSnapshotV1,
+        transitions: tuple[PluginDesiredStateJournalTransition, ...],
+        *,
+        instance_members: tuple[str, ...],
+        builtin_admission_error: type[ValueError] | None = None,
+        before_data_cutover: bool = False,
+    ) -> None:
+        """Verify the same journals on reopened inventory and both admission routes."""
+        label = f"{self.label} old"
+        diagnostic_label = "Legacy" if before_data_cutover else label
+        operations_missing = (
+            f"{diagnostic_label} management operation journal is missing"
+            if builtin_admission_error is None
+            else f"{diagnostic_label} management operations are missing"
+        )
+        instance_evidence = "Instance evidence" if before_data_cutover else "Instance runtime evidence"
+        read_settled_management_history(
+            read,
+            layout=self.layout,
+            instance_members=instance_members,
+            desired_snapshot=desired,
+            desired_transitions=transitions,
+            error_type=ValueError if before_data_cutover else builtin_admission_error or self.inventory_error,
+            missing_messages=(
+                operations_missing,
+                f"{diagnostic_label} retirement journals are missing",
+                f"{diagnostic_label} {instance_evidence} is missing",
+            ),
+            operation_error=self.operation_error,
+            operation_label=label,
+            instance_error=builtin_admission_error or self.instance_error,
+            lock_changed_message=f"{diagnostic_label} management lock changed",
         )
 
     def read_builtin_admission(
@@ -667,32 +928,14 @@ class LegacyInventoryReader:
             label=self.label,
         )
         read = partial(owner.read_regular_member, receipt_id)
-        raw = read(domain="desired_state", member_name=_DESIRED_JOURNAL)
+        raw = read_legacy_desired_journal(read, bounded=False)
         if raw is None:
             raise review_error(f"{self.label} old Desired State is missing")
         desired, digest, transitions = self.decode_desired(raw)
         if has_operations:
-            require_empty_lock_markers(
-                read,
-                SERVICE_LOCK_MARKERS,
-                error_type=review_error,
-                message=f"{self.label} old management lock changed",
-            )
-            read_settled_management_history(
-                read,
-                paths=self.management_paths,
-                instance_members=(),
-                desired_snapshot=desired,
-                desired_transitions=transitions,
-                error_type=review_error,
-                missing_messages=(
-                    f"{self.label} old management operations are missing",
-                    f"{self.label} old retirement journals are missing",
-                    f"{self.label} old Instance runtime evidence is missing",
-                ),
-                operation_error=self.operation_error,
-                operation_label=f"{self.label} old",
-                instance_error=review_error,
+            self.check_management_history(
+                read, desired, transitions, instance_members=(),
+                builtin_admission_error=review_error,
             )
         self.classify((), desired).require_builtin_only(
             desired_digest=digest,
@@ -703,7 +946,7 @@ class LegacyInventoryReader:
     def read(self, reader: _LegacyFirstSnapshot) -> LegacyInventoryEvidence:
         """Join first-fence facts using only immutable snapshot read authority."""
         binding_members = reader.list_members(domain="binding_history")
-        if binding_members not in ((), (_BINDING_LOCK,)):
+        if binding_members not in ((), (LEGACY_BINDING_LOCK_NAME,)):
             raise self.inventory_error(
                 f"{self.label} legacy binding members are ambiguous"
             )
@@ -716,16 +959,10 @@ class LegacyInventoryReader:
             )
         bindings: tuple[LegacyLocalBindingEvidence, ...] = ()
         if binding_members:
-            lock_raw = reader.read_member(
-                domain="binding_history",
-                member_name=_BINDING_LOCK,
-                maximum_bytes=LEGACY_BINDING_CAPTURE_MAX_BYTES,
+            lock = read_required_legacy_binding_lock(
+                reader.read_required_member, error_type=self.lock_error, label=f"{self.label} legacy"
             )
-            if lock_raw is None:
-                raise self.lock_error(
-                    f"{self.label} legacy Package binding lock is missing"
-                )
-            bindings = self.decode_binding_heads(lock_raw)
+            bindings = self.decode_binding_heads(lock)
 
         desired_members = reader.list_members(domain="desired_state")
         instance_members = reader.list_members(domain="instance_state")
@@ -740,45 +977,20 @@ class LegacyInventoryReader:
                 lock_members,
                 has_binding=bool(binding_members),
             )
-            desired_raw = reader.read_member(
-                domain="desired_state",
-                member_name=_DESIRED_JOURNAL,
-                maximum_bytes=LEGACY_DESIRED_CAPTURE_MAX_BYTES,
-            )
+            desired_raw = read_legacy_desired_journal(reader.read_member)
             if desired_raw is None:
                 raise self.inventory_error(f"{self.label} old Desired state is missing")
             desired_snapshot, desired_digest, transitions = self.decode_desired(
                 desired_raw
             )
-            if _PACKAGE_LOCK_MARKER in lock_members:
-                require_empty_lock_markers(
-                    reader.read_member,
-                    (("lock_history", _PACKAGE_LOCK_MARKER),),
-                    error_type=self.inventory_error,
-                    message=f"{self.label} old Package lock changed",
-                )
+            require_captured_package_lock_marker(
+                reader.read_member, lock_members,
+                error_type=self.inventory_error, message=f"{self.label} old Package lock changed",
+            )
             if has_operations:
-                require_service_lock_markers(
-                    reader.read_member,
-                    instance_members,
-                    error_type=self.inventory_error,
-                    message=f"{self.label} old management lock changed",
-                )
-                read_settled_management_history(
-                    reader.read_member,
-                    paths=self.management_paths,
+                self.check_management_history(
+                    reader.read_member, desired_snapshot, transitions,
                     instance_members=instance_members,
-                    desired_snapshot=desired_snapshot,
-                    desired_transitions=transitions,
-                    error_type=self.inventory_error,
-                    missing_messages=(
-                        f"{self.label} old management operation journal is missing",
-                        f"{self.label} old retirement journals are missing",
-                        f"{self.label} old Instance runtime evidence is missing",
-                    ),
-                    operation_error=self.operation_error,
-                    operation_label=f"{self.label} old",
-                    instance_error=self.instance_error,
                 )
         inventory = self.classify(bindings, desired_snapshot)
         reader.runtime.assert_current()
@@ -793,6 +1005,16 @@ class LegacyInventoryReader:
             bindings,
             transitions,
         )
+
+
+def read_legacy_lock_and_desired(
+    read_member: Callable[..., bytes | None], *, bounded: bool,
+) -> tuple[bytes | None, bytes | None]:
+    """Read the old lock and Desired pair in order, using the fence's original bounds."""
+    return (
+        read_legacy_binding_lock(read_member, bounded=bounded),
+        read_legacy_desired_journal(read_member, bounded=bounded),
+    )
 
 
 def _matches_binding(
@@ -811,8 +1033,7 @@ def reacquire_legacy_bound_wheel(
     *,
     legacy_package_root: Path,
     staging_prefix: str,
-    result_factory: Callable[[_LegacyWheelValues], _WheelT],
-) -> _WheelT:
+) -> _LegacyWheelCapture:
     """Use disposable staging while the original Source is recaptured."""
     with TemporaryDirectory(prefix=staging_prefix) as staging:
         return _reacquire_legacy_local_plugin_wheel(
@@ -824,35 +1045,32 @@ def reacquire_legacy_bound_wheel(
             expected_content_digest=binding.content_digest,
             expected_manifest_digest=binding.manifest_digest,
             expected_dependency_lock=binding.dependency_lock,
-            result_factory=result_factory,
+            record_type=_LegacyWheelCapture,
         )
 
 
 def reacquire_legacy_inventory_source(
+    inventory: LegacyInventoryEvidence,
     read_inventory: Callable[[], LegacyInventoryEvidence],
     epoch_runtime: _FencedRuntime,
     *,
     legacy_package_root: Path,
     plugin_id: str,
-    staging_prefix: str,
     error_type: type[ValueError],
     label: str,
-    result_factory: Callable[[_LegacyWheelValues], _WheelT],
-) -> tuple[LegacyInventoryEvidence, int, _WheelT]:
-    """Rebuild a live Source against the same inventory before and after capture."""
-    inventory = read_inventory()
-    for position, (binding, _, _) in enumerate(inventory.inventory.active_local):
-        if binding.plugin_id == plugin_id:
-            break
-    else:
+) -> tuple[LegacyInventoryEvidence, int, _LegacyWheelCapture]:
+    """Rebuild a live Source and revalidate the caller's authenticated inventory."""
+    facts = inventory.inventory
+    position = facts.active_local_position(plugin_id)
+    if position is None:
         raise error_type(f"{label} legacy Plugin is not an installed local candidate")
+    binding = facts.active_local[position][0]
     if not binding.source_identity.startswith("local:/"):
         raise error_type(f"{label} legacy local Source changed")
     wheel = reacquire_legacy_bound_wheel(
         binding,
         legacy_package_root=legacy_package_root,
-        staging_prefix=staging_prefix,
-        result_factory=result_factory,
+        staging_prefix="loushang-legacy-review-",
     )
     epoch_runtime.assert_current()
     if read_inventory() != inventory:
@@ -873,6 +1091,8 @@ def classify_legacy_installations(
     error_type: type[ValueError],
     label: str,
 ) -> LegacyInventoryFacts[_BindingT]:
+    if not isinstance(scope_id, str) or not scope_id.startswith("workspace:"):
+        raise ValueError(f"{label} workspace scope is invalid")
     by_plugin: dict[str, _BindingT] = {}
     source_ids: set[str] = set()
     lock_digests = {item.lockfile_digest for item in bindings}
@@ -942,14 +1162,14 @@ def prove_removed_legacy_bindings(
     bindings: tuple[_BindingT, ...],
     transitions: tuple[PluginDesiredStateJournalTransition, ...],
     *,
-    unselected_source_identities: tuple[str, ...],
-    removed_plugin_ids: tuple[str, ...],
+    inventory: LegacyInventoryFacts[_BindingT],
     builtin_ids: Set[str],
     maximum_bindings: int,
     error_type: type[ValueError],
     label: str,
 ) -> tuple[LegacyRemovedBinding[_BindingT], ...]:
-    unselected = set(unselected_source_identities)
+    unselected = set(inventory.unselected_source_identities)
+    removed_ids = set(inventory.removed_plugin_ids)
     removed_bindings = {
         binding.plugin_id: binding
         for binding in bindings
@@ -960,8 +1180,8 @@ def prove_removed_legacy_bindings(
         or not removed_bindings
         or unselected
         != {binding.source_identity for binding in removed_bindings.values()}
-        or not set(removed_bindings) <= set(removed_plugin_ids)
-        or set(removed_plugin_ids) - removed_bindings.keys() - builtin_ids
+        or not set(removed_bindings) <= removed_ids
+        or removed_ids - removed_bindings.keys() - builtin_ids
         or not transitions
     ):
         raise error_type(f"{label} set is unsupported")

@@ -959,12 +959,11 @@ def test_full_session_execution_changes_files_commands_and_processes_immediately
 
 def test_full_keeps_required_workspace_containment_at_bootstrap(tmp_path: Path, monkeypatch) -> None:
     import loushang.coding.composition.bootstrap as bootstrap
-    from loushang.coding.composition import workspace_bootstrap
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.session.manager import SessionManager
     from loushang.harness.sandbox import SandboxSettings
 
-    original_bind = workspace_bootstrap.bind_coding_sandbox_runtime
+    original_bind = bootstrap.bind_coding_sandbox_runtime
     bindings = []
 
     def bind_with_test_backend(**kwargs):
@@ -974,7 +973,7 @@ def test_full_keeps_required_workspace_containment_at_bootstrap(tmp_path: Path, 
         return original_bind(**{**kwargs, "settings": SandboxSettings()})
 
     monkeypatch.setattr(
-        workspace_bootstrap, "bind_coding_sandbox_runtime", bind_with_test_backend
+        bootstrap, "bind_coding_sandbox_runtime", bind_with_test_backend
     )
 
     async def scenario() -> None:
@@ -5214,6 +5213,7 @@ def test_create_agent_session_fails_closed_and_records_lockfile_diagnostics(
     assert len(diagnostics) == 1
     assert diagnostics[0].type == "warning"
     assert diagnostics[0].source_path == lockfile
+    assert diagnostics[0].occurrence_count == 1
 
 
 @pytest.mark.usefixtures("legacy_coding_route")

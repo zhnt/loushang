@@ -13,16 +13,18 @@ import pytest
 from loushang.coding.package.product_worker_activation_history import (
     CodingProductWorkerRetainedAttemptV1,
 )
-from loushang.coding.package.product_worker_windows_gc_history import (
-    _require_c5_gc_history,
-    _require_known_windows_worker_state_names,
-)
 from loushang.coding.package.product_worker_windows_history_sources import (
     CodingWindowsWorkerHistorySourceFileV1,
     CodingWindowsWorkerHistorySourceSnapshotV1,
 )
 from loushang.coding.package.product_worker_windows_recovery_inventory import (
     CodingWindowsWorkerRecoveryAttemptV1,
+)
+from loushang.harness.worker.history._windows_recovery import (
+    require_windows_worker_c5_gc_history as _require_c5_gc_history,
+)
+from loushang.harness.worker.history._windows_sources import (
+    windows_worker_history_names,
 )
 
 
@@ -55,7 +57,7 @@ def test_windows_worker_history_source_identity_round_trips_strictly() -> None:
 
 def test_windows_worker_gc_accepts_current_owned_state_names() -> None:
     attempt_id = "ab" * 16
-    _require_known_windows_worker_state_names(
+    windows_worker_history_names().require_known(
         (
             "worker-opt-in.jsonl",
             "worker-opt-in.jsonl.lock",
@@ -295,7 +297,7 @@ def test_windows_worker_history_source_capture_is_private_and_fail_closed(
 )
 def test_windows_worker_gc_rejects_unknown_or_staged_owner(name: str) -> None:
     with pytest.raises(ValueError, match="state owner is unrecognized"):
-        _require_known_windows_worker_state_names((name,))
+        windows_worker_history_names().require_known((name,))
 
 
 def test_windows_worker_gc_requires_settled_c5_to_match_launched_attempt_and_receipt() -> (

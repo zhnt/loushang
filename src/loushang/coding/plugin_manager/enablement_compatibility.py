@@ -5,7 +5,7 @@ from __future__ import annotations
 from contextlib import nullcontext as nullcontext
 from dataclasses import dataclass, field
 
-from loushang.coding.composition.plan import CODING_PRODUCT_ID as CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
     project_coding_plugin_enablement_compatibility,
@@ -57,41 +57,18 @@ class CodingPluginEnablementCompatibilityWriter:
     _registry: _CodingPluginEnablementCompatibilityRegistry = field(repr=False)
 
     def reconcile(self) -> None:
-        """Publish the latest canonical view under the Product coordination lock."""
-
-        defer = getattr(
-            self._registry.settings_manager,
-            "defer_plugin_enablement_compatibility_notifications",
-            None,
+        """Publish the derived view from one captured Product scope."""
+        self._registry.reconcile(
+            self,
+            capture=lambda: _capture_existing_plugin_enablement_state(self.layout),
+            project=lambda capture: project_coding_plugin_enablement_compatibility(
+                self.layout, _capture=capture
+            ),
+            coordination_missing=lambda: CodingPluginEnablementCompatibilityError(
+                "Coding Plugin lifecycle coordination evidence disappeared",
+                code="coding_plugin_compatibility_coordination_missing",
+            ),
         )
-        notifications = defer() if callable(defer) else nullcontext()
-        with notifications:
-            try:
-                with _capture_existing_plugin_enablement_state(
-                    self.layout
-                ) as capture:
-                    if capture is None:
-                        return
-                    projection, migrated = (
-                        project_coding_plugin_enablement_compatibility(
-                            self.layout,
-                            _capture=capture,
-                        )
-                    )
-                    if not migrated:
-                        return
-                    compatibility = LegacyPluginCompatibilityProjectionV1(
-                        disabled_plugin_ids=projection.disabled_plugin_ids,
-                        migrated_plugin_ids=tuple(sorted(migrated)),
-                        desired_inventory_revision=projection.desired_inventory_revision,
-                        migration_journal_revision=(projection.migration_journal_revision),
-                    )
-                self._registry.publish(self, compatibility)
-            except FileNotFoundError:
-                raise CodingPluginEnablementCompatibilityError(
-                    'Coding Plugin lifecycle coordination evidence disappeared',
-                    code='coding_plugin_compatibility_coordination_missing',
-                )
 
     def _assert_legacy_mutation_allowed(self, plugin_id: str) -> None:
         key = PluginInstallationKeyV1(

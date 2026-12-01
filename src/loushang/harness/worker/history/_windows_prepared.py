@@ -6,8 +6,7 @@ ledger retains its own existing fold and exact nominal preparation binding.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import ClassVar, Self
+from typing import ClassVar, Self, TypeVar
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
@@ -23,15 +22,7 @@ from ._windows_semantic_contracts import (
 )
 from ._windows_sources import WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES
 
-
-def _record_tuple_field(
-    attribute: str, decode_item: Callable[[object], object]
-) -> RecordField:
-    return RecordField(
-        attribute,
-        decoder=lambda items: tuple(decode_item(item) for item in items),
-        encoder=lambda values: [value.to_dict() for value in values],
-    )
+_ReplayT = TypeVar("_ReplayT")
 
 
 class _WindowsPreparationBinding:
@@ -44,6 +35,7 @@ class _WindowsPreparedSourceMethods(
 ):
     __slots__ = ()
     _preparation_label: ClassVar[str]
+    record_digest: str
     _wire_max_bytes = WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES
 
     @classmethod
@@ -65,7 +57,7 @@ class _WindowsPreparedSourceMethods(
             raise ValueError(
                 f"Windows Worker {cls._preparation_label} preparation is invalid"
             )
-        prepared._require_semantic_read(semantic)
+        prepared.require_semantic_read(semantic)
         return cls._from_source_read(
             semantic.source_snapshot, semantic.offline_recovery
         )

@@ -76,7 +76,7 @@ def test_unadmitted_posix_platform_keeps_existing_session_route(tmp_path: Path) 
             "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
-        patch("loushang.coding.package_product_runtime.sys.platform", "darwin"),
+        patch("loushang.harness.package_product._legacy_runtime.sys.platform", "darwin"),
     ):
         assert selection.factory_for_session(manager) is None
     assert (lifecycle.package_root / "package-lock.json").read_text() == "{}"
@@ -104,7 +104,7 @@ def test_unadmitted_posix_platform_preserves_old_settings(tmp_path: Path) -> Non
             "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
-        patch("loushang.coding.package_product_runtime.sys.platform", "darwin"),
+        patch("loushang.harness.package_product._legacy_runtime.sys.platform", "darwin"),
     ):
         assert selection.factory_for_session(manager, settings_manager=settings) is None
     assert not lifecycle.package_root.exists()
@@ -137,7 +137,7 @@ def test_unadmitted_posix_platform_validates_existing_fence(tmp_path: Path) -> N
             "loushang.coding.package_product_runtime.resolve_coding_plugin_lifecycle_state_layout",
             return_value=lifecycle,
         ),
-        patch("loushang.coding.package_product_runtime.sys.platform", "darwin"),
+        patch("loushang.harness.package_product._legacy_runtime.sys.platform", "darwin"),
         pytest.raises(PackageEpochFenceError),
     ):
         selection.factory_for_session(manager)

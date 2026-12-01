@@ -2,20 +2,13 @@
 
 from __future__ import annotations
 
-from loushang.harness.package_product._windows_worker_backend_release import (
-    _WindowsBackendInstalledMethods,
-)
 from loushang.harness.package_product._worker_product_authority import (
     _WindowsWorkerProductOptInAuthority,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
-)
 
 from .product_worker_opt_in import CodingWorkerOptInDecisionV1
-from .product_worker_opt_in_owner import CodingWorkerProductOptInError
+from .product_worker_opt_in_owner import _CodingWorkerOptInPolicy
 from .product_worker_policy import CodingWorkerOptInV1
-from .product_worker_windows_backend_release import _require_candidate_product
 from .product_worker_windows_installed_backend import (
     read_coding_windows_worker_installed_backend_release,
 )
@@ -23,30 +16,13 @@ from .product_worker_windows_opt_in_journal import CodingWindowsWorkerOptInJourn
 
 
 class CodingWindowsWorkerProductOptInOwner(
+    _CodingWorkerOptInPolicy,
     _WindowsWorkerProductOptInAuthority[
         CodingWorkerOptInDecisionV1, CodingWorkerOptInV1
     ]
 ):
-    _opt_in_type = CodingWorkerOptInV1
-    _opt_in_error = CodingWorkerProductOptInError
-    _error_prefix = "coding_worker_"
-    _product_id = "coding"
-    _requiredness_error = "Coding Worker requiredness must be boolean"
-    _selection_error_prefix = "coding_worker"
-
-    def __init__(self, product: WindowsLocalWheelProductSessionOwner) -> None:
-        _require_candidate_product(product)
-        product.assert_root_gc_authority_current()
-        self._product = product
-        self._journal = CodingWindowsWorkerOptInJournal(
-            product.state_root / "worker-opt-in.jsonl",
-            scope_id=product.policy.project_scope_id,
-        )
-
-    def _read_backend(
-        self, product: WindowsLocalWheelProductSessionOwner
-    ) -> _WindowsBackendInstalledMethods:
-        return read_coding_windows_worker_installed_backend_release(product)
+    _journal_type = CodingWindowsWorkerOptInJournal
+    _read_backend = staticmethod(read_coding_windows_worker_installed_backend_release)
 
 
 __all__ = ["CodingWindowsWorkerProductOptInOwner"]

@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Literal, NoReturn, Protocol
+from typing import TYPE_CHECKING, Literal, NoReturn, Protocol, TypeVar
 
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAdmissionRecord,
@@ -150,13 +150,17 @@ def _captured_store_body(
     return members.get(captured_path)
 
 
+_CapturedBodyT = TypeVar("_CapturedBodyT", bound="_CapturedProductResourceBody")
+
+
 def capture_selected_resource_bodies(
     admissions: tuple[OwnerContributionAdmissionRecord, ...],
     selected: tuple[PackageProductSelectedPluginManifestV1, ...],
     *,
     reject: Callable[[Literal["store_provenance", "unsupported_directory", "missing_body"]], Exception],
-) -> Iterator[tuple[OwnerContributionAdmissionRecord, str, bytes]]:
-    """Verify the early composition capture before initial Catalog admission."""
+    record_type: Callable[..., _CapturedBodyT],
+) -> Iterator[_CapturedBodyT]:
+    """Capture each admitted Resource and bind its immutable content digest."""
     by_id = {item.manifest.name: item for item in selected}
     for admission in admissions:
         candidate = admission.candidate
@@ -180,7 +184,13 @@ def capture_selected_resource_bodies(
         body = _captured_store_body(members, root, locator)
         if body is None:
             raise reject("missing_body")
-        yield admission, locator, body
+        yield record_type(
+            admission_fingerprint=admission.fingerprint,
+            contribution_id=candidate.contribution_id,
+            logical_path=locator,
+            content_digest=sha256(body).hexdigest(),
+            body=body,
+        )
 
 
 class _CapturedProductResourceBody(Protocol):

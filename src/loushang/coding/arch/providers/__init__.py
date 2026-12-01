@@ -1,13 +1,4 @@
-"""Built-in language providers for Coding architecture analysis."""
+"""Compatibility imports for the workspace import graph."""
 
-from loushang.coding.arch.providers.base import ImportGraphProvider
-from loushang.coding.arch.providers.python import (
-    PYTHON_IMPORT_PROVIDER_VERSION,
-    PythonImportGraphProvider,
-)
-
-__all__ = [
-    "PYTHON_IMPORT_PROVIDER_VERSION",
-    "ImportGraphProvider",
-    "PythonImportGraphProvider",
-]
+from loushang.harness.tools.workspace.import_graph.providers import *  # noqa: F403
+from loushang.harness.tools.workspace.import_graph.providers import __all__ as __all__

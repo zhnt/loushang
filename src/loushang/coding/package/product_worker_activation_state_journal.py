@@ -11,18 +11,9 @@ from loushang.harness.worker.activation_state_journal import (
 from loushang.harness.worker.activation_state_journal import (
     _FORMAT as _FORMAT,
 )
-from loushang.harness.worker.activation_state_journal import (
-    _MAX_JOURNAL_BYTES as _DEFAULT_MAX_BYTES,
-)
-from loushang.harness.worker.activation_state_journal import (
-    _MAX_REVISIONS as _DEFAULT_MAX_REVISIONS,
-)
 from loushang.harness.worker.history._activation_store import SegmentedActivationJournal
 
 from .product_worker_activation_history import CodingProductWorkerRetainedAttemptV1
-
-_MAX_BYTES = _DEFAULT_MAX_BYTES
-_MAX_REVISIONS = _DEFAULT_MAX_REVISIONS
 
 
 class CodingProductWorkerActivationStateJournal(SegmentedActivationJournal):
@@ -42,12 +33,6 @@ class CodingProductWorkerActivationStateJournal(SegmentedActivationJournal):
             tuple[CodingProductWorkerRetainedAttemptV1, ...],
             super().retained_attempts_read_only(),
         )
-
-    def _max_history_bytes(self) -> int:
-        return _MAX_BYTES
-
-    def _max_history_records(self) -> int:
-        return _MAX_REVISIONS
 
 
 __all__ = [

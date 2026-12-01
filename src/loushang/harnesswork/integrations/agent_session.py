@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import cast
+from typing import Any, cast
 
 from loushang.agent.json_codec import serialize_tool_result
 from loushang.agent.types import AgentToolResult
@@ -16,7 +16,7 @@ from loushang.foundation.json import (
 )
 from loushang.harness.events import RuntimeEvent, project_session_runtime_event
 from loushang.harness.transcript import create_agent_transcript_message_codec
-from loushang.harnesswork.event_log import EventLogBackend
+from loushang.harnesswork.event_log import EventLogBackend, EventLogEntry
 from loushang.harnesswork.integrations.session import (
     SessionPromptPort,
     SessionWorkProfile,
@@ -35,6 +35,27 @@ class AgentWorkFactProjectionContext:
 
 
 _TRANSCRIPT_MESSAGE_CODEC = create_agent_transcript_message_codec()
+_AGENT_INVOCATION_COMPLETED = "AgentInvocationCompleted"
+
+
+def first_agent_invocation_failure(
+    entries: Iterable[EventLogEntry], *, run_id: str, session_id: str,
+) -> str | None:
+    """Read the first model-call error recorded for the original Work run."""
+    for entry in entries:
+        if (
+            entry.run_id != run_id
+            or entry.session_id != session_id
+            or entry.payload.get("kind") != _AGENT_INVOCATION_COMPLETED
+        ):
+            continue
+        payload = cast(Mapping[str, Any], entry.payload.get("payload", {}))
+        for message in payload.get("messages", []):
+            if message.get("stopReason") == "error":
+                info = message.get("errorInfo") or {}
+                code = info.get("code", "unknown")
+                return code if isinstance(code, str) else "unknown"
+    return None
 
 
 def project_agent_runtime_event_to_work_facts(
@@ -116,7 +137,7 @@ def project_agent_event_to_work_facts(
         return [
             _event(
                 context,
-                kind="AgentInvocationCompleted",
+                kind=_AGENT_INVOCATION_COMPLETED,
                 delivery_hint="coalesce",
                 payload={
                     "source_type": source_type,

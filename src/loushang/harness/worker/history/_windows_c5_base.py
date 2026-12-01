@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
-from typing import ClassVar, Self, cast
+from typing import ClassVar, Generic, Self, cast
 
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
@@ -22,7 +22,11 @@ from loushang.harness.worker.history._activation import (
     fold_activation_attempt_history,
     project_retained_attempts,
 )
+from loushang.harness.worker.history._windows_base_names import (
+    WINDOWS_WORKER_ACTIVATION_STATE_NAME,
+)
 from loushang.harness.worker.history._windows_prepared import (
+    _ReplayT,
     _WindowsPreparedSourceMethods,
 )
 from loushang.harness.worker.history._windows_semantic_contracts import (
@@ -34,8 +38,9 @@ from loushang.harness.worker.history._windows_semantic_contracts import (
 
 
 @dataclass(frozen=True, init=False, repr=False, eq=False)
-class _WindowsC5BaseMethods(_WindowsPreparedSourceMethods):
+class _WindowsC5BaseMethods(_WindowsPreparedSourceMethods, Generic[_ReplayT]):
     __slots__ = ()
+    _preparation_label = "C5"
     _wire_label = "Windows Worker C5 semantic base"
     _wire_lists = ("retiredAttemptIds",)
     _wire_errors = (KeyError, RecursionError, TypeError, UnicodeError, ValueError)
@@ -134,7 +139,7 @@ class _WindowsC5BaseMethods(_WindowsPreparedSourceMethods):
     def _from_source_read(cls, source: _SourceFacts, recovery: _RecoveryFacts) -> Self:
         records = recovery.activation_state_records
         names = {item.name for item in source.files}
-        if records and "worker-activation-state.jsonl" not in names:
+        if records and WINDOWS_WORKER_ACTIVATION_STATE_NAME not in names:
             raise ValueError("Windows Worker C5 source is absent")
         if any(type(item) is not _StateRecord for item in records):
             raise ValueError("Windows Worker C5 history is invalid")
@@ -144,7 +149,7 @@ class _WindowsC5BaseMethods(_WindowsPreparedSourceMethods):
                 _canonical_json_bytes(item.to_dict()) + b"\n" for item in records
             )
             journal_bytes = b"".join(lines)
-            journal = by_name["worker-activation-state.jsonl"]
+            journal = by_name[WINDOWS_WORKER_ACTIVATION_STATE_NAME]
             if (
                 journal.size != len(journal_bytes)
                 or journal.sha256_digest != sha256(journal_bytes).hexdigest()
@@ -210,7 +215,7 @@ class _WindowsC5BaseMethods(_WindowsPreparedSourceMethods):
             record_digest=sha256(canonical_json_bytes(unsigned)).hexdigest(),
         )
 
-    def _replay_retained(self, records: tuple[_StateRecord, ...]) -> object:
+    def replay(self, records: tuple[_StateRecord, ...]) -> _ReplayT:
         if type(records) is not tuple:
             raise ValueError("Windows Worker C5 retained replay is invalid")
         for revision, item in enumerate(records, self.cutoff_revision + 1):
@@ -224,7 +229,8 @@ class _WindowsC5BaseMethods(_WindowsPreparedSourceMethods):
             )
         except (KeyError, RecursionError, TypeError, ValueError) as exc:
             raise ValueError("Windows Worker C5 retained replay is invalid") from exc
-        return self._replay_type(
+        make_replay = cast(Callable[..., _ReplayT], self._replay_type)
+        return make_replay(
             last_record=self.last_record if not records else records[-1],
             retired_attempt_ids=retired,
         )

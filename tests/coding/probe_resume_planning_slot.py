@@ -454,6 +454,9 @@ def test_actual_hosted_background_slot_retains_plan_and_closes_waiter(
                 slot.current(source.history, current_owner_inputs=plan.owner_inputs)
                 is plan
             )
+            await binding.start_background_planning()
+            assert binding._planning is slot
+            assert slot._plan is plan and slot._task is None
             assert binding._active is None
             assert path.read_bytes() == before
             await binding.close()

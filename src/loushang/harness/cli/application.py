@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import json
+import sys
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager, redirect_stderr
 from dataclasses import dataclass, replace
 from io import StringIO
 from pathlib import Path
-from typing import Generic, TextIO, TypeAlias, TypeVar, cast
+from typing import TYPE_CHECKING, Generic, Protocol, TextIO, TypeAlias, TypeVar, cast
 
 from loushang.foundation._owned_tasks import _join_failure_first
 from loushang.harness.cli.agent_args import (
     AgentCliArgs,
     agent_cli_bootstrap_args,
     apply_agent_offline_mode,
+    resolve_agent_cli_model_selection,
     resolve_agent_session_dir,
 )
 from loushang.harness.cli.extension_flags import collect_extension_flags
@@ -28,22 +31,50 @@ from loushang.harness.cli.launch import (
     CliLaunchPlan,
     cli_output_guard_enabled,
     cli_static_error,
+    resolve_effective_tui,
 )
+from loushang.harness.cli.plugin_explanation import format_plugin_operation_explanation
 from loushang.harness.cli.plugin_management import PluginManagementCliBinding
 from loushang.harness.cli.resource_toggles import (
     agent_resource_toggle_request,
     report_agent_resource_settings_errors,
 )
+from loushang.harness.cli.session_configuration import (
+    configure_agent_cli_session,
+    model_preference_warning,
+)
 from loushang.harness.cli.session_resolution import (
     SessionResolutionRuntime,
+    resolve_agent_cli_continuity_session,
     resolve_agent_cli_session,
 )
-from loushang.harness.host.product_host import ProductHostLifecycle
+from loushang.harness.host.product_host import ProductHostLifecycle, stream_is_tty
+from loushang.harness.plugin_management.desired_command import (
+    PluginDesiredCommandRepairError,
+    PluginDesiredRepairResultV1,
+)
+from loushang.harness.session.model_preferences import apply_session_model_preference
 from loushang.harness.tools.workspace import (
     ToolPolicyEvaluator,
     WorkspaceToolRuntimeSettings,
     workspace_tool_runtime_settings,
 )
+from loushang.harness.workspace.paths import resolve_workspace_directory_identity
+
+if TYPE_CHECKING:
+    from loushang.harness.cli.plugin_preview import _ConfigurablePreviewQuery
+    from loushang.harness.cli.session_resolution import _ContinuitySelection
+    from loushang.harness.continuity._binding_lifetime import (
+        _ContinuityCompositionLifetime,
+    )
+    from loushang.harness.package_product._legacy_runtime import (
+        LegacyPluginLifecycleLayout,
+    )
+    from loushang.harness.plugin_management.current_preview import (
+        LocalKind,
+        LocalSource,
+    )
+
 
 ArgsT = TypeVar("ArgsT")
 StateT = TypeVar("StateT")
@@ -117,6 +148,222 @@ def run_guarded_cli_operation(
                     code = message
         stderr.write(f"Error: {code}\n")
         return CliPhaseResult.exit(1)
+
+
+def run_plugin_current_preview(
+    *,
+    bind_query: Callable[[], tuple[LegacyPluginLifecycleLayout, _ConfigurablePreviewQuery]],
+    product_id: str,
+    composition_set: str | None,
+    preview_composition_set: str | None,
+    choose_composition: Callable[[str | None, Mapping[str, str]], str],
+    describe_composition: Callable[[str], Mapping[str, object]],
+    workspace_guard: Callable[[], None],
+    coded_errors: tuple[type[Exception], ...],
+    settings_stale: Callable[[], Exception],
+    stdout: TextIO,
+    stderr: TextIO,
+) -> int:
+    """Publish a read-only preview under the original workspace and settings."""
+    from loushang.harness.cli.plugin_preview import format_plugin_current_preview
+    from loushang.harness.plugin_management.current_preview import (
+        PluginCurrentPreviewRequestV1,
+    )
+
+    def project() -> CliPhaseResult[str]:
+        layout, query = bind_query()
+        configured = query.configured_capabilities()
+        if (
+            preview_composition_set is not None
+            and composition_set is not None
+            and preview_composition_set != composition_set
+        ):
+            stderr.write("Error: plugin_preview_composition_conflict\n")
+            return CliPhaseResult.exit(2)
+        selected = choose_composition(preview_composition_set or composition_set, configured)
+        document = format_plugin_current_preview(
+            query,
+            PluginCurrentPreviewRequestV1(
+                correlation_id="cli:preview-current-plugins",
+                product_id=product_id,
+                scope_id=layout.scope_id,
+                composition_set_id=selected,
+            ),
+            requested_composition=lambda: describe_composition(selected),
+        )
+        if query.configured_capabilities() != configured:
+            raise settings_stale()
+        return CliPhaseResult.continue_with(document)
+
+    result = run_guarded_cli_operation(
+        project,
+        workspace_guard=workspace_guard,
+        stderr=stderr,
+        coded_errors=coded_errors,
+        unavailable_code="plugin_preview_unavailable",
+    )
+    if result.exit_code is not None:
+        return result.exit_code
+    assert result.value is not None
+    stdout.write(result.value)
+    return 0
+
+
+class _StandalonePluginArgs(Protocol):
+    @property
+    def cwd(self) -> str | None: ...
+    @property
+    def discover_local_plugins(self) -> bool: ...
+    @property
+    def discover_local_plugins_format(self) -> str: ...
+    @property
+    def discover_local_query(self) -> str: ...
+    @property
+    def discover_local_kind(self) -> LocalKind: ...
+    @property
+    def discover_local_source(self) -> LocalSource: ...
+    @property
+    def discover_local_limit(self) -> int: ...
+    @property
+    def explain_plugin_operation(self) -> str | None: ...
+    @property
+    def repair_plugin_desired_operation(self) -> str | None: ...
+
+
+class _PluginWorkspaceClient(Protocol):
+    def assert_workspace_current(self) -> None: ...
+
+    def explain_operation(
+        self, operation_id: str, *, correlation_id: str,
+    ) -> dict[str, object]: ...
+
+
+_PluginArgsT = TypeVar("_PluginArgsT", bound=_StandalonePluginArgs)
+_PluginClientT = TypeVar("_PluginClientT", bound=_PluginWorkspaceClient)
+
+
+def run_standalone_plugin_management(
+    args: _PluginArgsT,
+    *,
+    cwd: str | Path | None,
+    stdout: TextIO | None,
+    stderr: TextIO,
+    open_client: Callable[..., _PluginClientT],
+    workspace_unavailable: str,
+    client_error: type[Exception],
+    product_id: str,
+    discover: Callable[..., dict[str, object]],
+    options_match: Callable[[_PluginArgsT, tuple[str, ...]], bool],
+    explanation_error: type[Exception],
+    repair: Callable[[Path, str, Callable[[], None]], PluginDesiredRepairResultV1],
+    repair_value_error_codes: tuple[str, ...],
+    preview: Callable[..., int],
+) -> int:
+    """Resolve and bind the original workspace before dispatching an operator command."""
+    from loushang.harness.plugin_management.current_preview import (
+        blocked_local_plugin_discovery,
+        format_local_plugin_discovery,
+    )
+
+    def format_blocked_discovery(code: str) -> str:
+        return format_local_plugin_discovery(
+            blocked_local_plugin_discovery(product_id, code), args.discover_local_plugins_format
+        )
+
+    try:
+        root, identity = resolve_workspace_directory_identity(
+            cwd or args.cwd or Path.cwd(),
+            unavailable=lambda: ValueError(workspace_unavailable),
+        )
+        client = open_client(root, expected_workspace_identity=identity)
+    except (OSError, RuntimeError, ValueError) as error:
+        if isinstance(error, client_error):
+            code = getattr(error, "code")
+        elif args.discover_local_plugins:
+            code = "local_discovery_workspace_unavailable"
+        elif args.repair_plugin_desired_operation is not None:
+            code = "plugin_repair_workspace_unavailable"
+        elif args.explain_plugin_operation is not None:
+            code = "plugin_explanation_workspace_unavailable"
+        else:
+            code = "plugin_preview_workspace_unavailable"
+        if args.discover_local_plugins:
+            (stdout or sys.stdout).write(format_blocked_discovery(code))
+        else:
+            stderr.write(f"Error: {code}\n")
+        return 1
+
+    output = stdout or sys.stdout
+    repair_id = args.repair_plugin_desired_operation
+    if repair_id is None and args.discover_local_plugins:
+        discovery_fields = (
+            "discover_local_plugins", "discover_local_plugins_format", "discover_local_query",
+            "discover_local_kind", "discover_local_source", "discover_local_limit",
+        )
+        if not options_match(args, discovery_fields):
+            stderr.write("Error: local_discovery_operation_conflict\n")
+            return 2
+        try:
+            document = discover(
+                client, query=args.discover_local_query, kind=args.discover_local_kind,
+                source=args.discover_local_source, limit=args.discover_local_limit,
+            )
+            output.write(format_local_plugin_discovery(document, args.discover_local_plugins_format))
+            return 1 if document["disposition"] == "blocked" else 0
+        except (OSError, RuntimeError, ValueError) as error:
+            code = getattr(error, "code") if isinstance(error, client_error) else "local_discovery_unavailable"
+            output.write(format_blocked_discovery(code))
+            return 1
+    explanation_id = args.explain_plugin_operation
+    if repair_id is None and explanation_id is None:
+        return preview(
+            args, project_root=root, workspace_guard=client.assert_workspace_current,
+            stdout=output, stderr=stderr,
+        )
+
+    repair_requested = repair_id is not None
+    label, field = (
+        ("plugin_repair", "repair_plugin_desired_operation") if repair_requested
+        else ("plugin_explanation", "explain_plugin_operation")
+    )
+    if not options_match(args, (field,)):
+        stderr.write(f"Error: {label}_operation_conflict\n")
+        return 2
+    operation_id = repair_id if repair_requested else explanation_id
+    if not operation_id or operation_id != operation_id.strip():
+        stderr.write(f"Error: {label}_invalid_operation\n")
+        return 2
+
+    if not repair_requested:
+        try:
+            document = client.explain_operation(
+                operation_id, correlation_id="cli:explain-plugin-operation"
+            )
+        except (client_error, explanation_error) as error:
+            stderr.write(f"Error: {getattr(error, 'code')}\n")
+            return 1
+        except Exception:
+            stderr.write("Error: plugin_explanation_unavailable\n")
+            return 1
+        output.write(format_plugin_operation_explanation(document))
+        return 0
+
+    guard = client.assert_workspace_current
+    repair_result = run_guarded_cli_operation(
+        lambda: CliPhaseResult.continue_with(repair(root, operation_id, guard)),
+        workspace_guard=guard,
+        stderr=stderr,
+        coded_errors=(client_error, PluginDesiredCommandRepairError),
+        unavailable_code="plugin_repair_unavailable",
+        value_error_codes=repair_value_error_codes,
+    )
+    if repair_result.exit_code is not None:
+        return repair_result.exit_code
+    receipt = repair_result.value
+    assert receipt is not None
+    output.write(json.dumps(receipt.to_dict(), sort_keys=True) + "\n")
+    operation = None if receipt.result is None else receipt.result.operation.result
+    return 0 if operation is not None and operation.disposition == "succeeded" else 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -551,6 +798,72 @@ def _run_agent_cli_runtime_operation(
     if result == 0 and context.state.args.export is not None:
         return None
     return result
+
+
+async def configure_bound_agent_cli_session(
+    context: CliSessionContext[
+        AgentArgsT, AgentCliApplicationState[AgentArgsT], object, object
+    ],
+) -> int | None:
+    """Apply the standard CLI session options and report model persistence failures."""
+    args = context.args
+    state = context.state
+    return await configure_agent_cli_session(
+        context.session,
+        session_name=args.session_name,
+        extension_flag_values=args.extension_flag_values,
+        model_selection=None,
+        resolve_model_selection=lambda: resolve_agent_cli_model_selection(
+            args,
+            getattr(getattr(state.services, "model_registry", None), "ai_registry", None),
+        ),
+        thinking_level=args.thinking,
+        apply_model_selection=lambda session, selection: apply_session_model_preference(
+            session, selection, settings_manager=state.settings_manager,
+        ),
+        model_result_warning=model_preference_warning,
+        stderr=context.bootstrap.stderr,
+        format_error=format_cli_error,
+    )
+
+
+async def run_agent_cli_continuity_bootstrap(
+    context: CliRuntimeContext[AgentArgsT, AgentCliApplicationState[AgentArgsT], object],
+    *,
+    open_composition: Callable[
+        [CliRuntimeContext[AgentArgsT, AgentCliApplicationState[AgentArgsT], object]],
+        Awaitable[_ContinuityCompositionLifetime],
+    ],
+    shutdown_continuity: Callable[[object], Awaitable[None]],
+    run_picker: Callable[..., Awaitable[_ContinuitySelection | None]],
+    cleanup_label: str,
+) -> CliPhaseResult[object] | None:
+    """Admit an interactive picker and hand its activated Session to the CLI."""
+    if context.state.args.resume is not True:
+        return None
+    bootstrap = context.bootstrap
+    if not resolve_effective_tui(
+        bootstrap.launch_plan,
+        stdin_is_tty=stream_is_tty(bootstrap.stdin),
+        stdout_is_tty=stream_is_tty(bootstrap.stdout),
+    ):
+        raise RuntimeError(
+            "--resume without a session reference requires an interactive TUI; "
+            "use --continue for the latest session or --resume <session>"
+        )
+    session = await resolve_agent_cli_continuity_session(
+        context.runtime,
+        open_composition=lambda: open_composition(context),
+        shutdown_continuity=shutdown_continuity,
+        run_picker=run_picker,
+        stdin=bootstrap.stdin,
+        stdout=bootstrap.stdout,
+        settings_manager=context.state.settings_manager,
+        cleanup_label=cleanup_label,
+    )
+    if session is None:
+        return CliPhaseResult.exit(0)
+    return CliPhaseResult.continue_with(session)
 
 
 def build_agent_cli_application_ports(

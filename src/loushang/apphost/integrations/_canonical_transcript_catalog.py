@@ -10,18 +10,19 @@ from __future__ import annotations
 import asyncio
 import errno
 import os
+import sys
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar, cast
 
 from loushang.apphost._ownership import _ClaimedCandidateView, _OpenedCandidateView
 from loushang.apphost.contracts import (
     ClaimedSessionCandidateV1,
-    SessionBindingKeyV1,
     SessionCandidateRefV1,
     SessionCreateIntentV1,
     SessionCreateRequestV1,
@@ -29,6 +30,7 @@ from loushang.apphost.contracts import (
     SessionIdentityCatalogPortV1,
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
+    _session_binding_key,
 )
 from loushang.apphost.workspace_registry import (
     Workspace,
@@ -36,6 +38,7 @@ from loushang.apphost.workspace_registry import (
     WorkspacePath,
     WorkspacePreviewError,
     WorkspaceRegistrationError,
+    capture_workspace_runtime_paths,
 )
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
@@ -64,6 +67,8 @@ from loushang.appservice.discovery_ports import (
 from loushang.foundation.json import JSONValue
 from loushang.harness.conversation import ConversationHeader
 from loushang.harness.journal._owned_io import settled_io
+from loushang.harness.package_product.product_runtime import guard_unbound_factory
+from loushang.harness.session._cleanup import get_session_construction_cleanup
 from loushang.harness.transcript import (
     AgentTranscriptLifecycleContext,
     AgentTranscriptLifecycleSession,
@@ -72,6 +77,7 @@ from loushang.harness.transcript import (
 from loushang.harness.transcript._canonical_header import (
     _CanonicalTranscriptSourceMethods,
     read_canonical_transcript_header,
+    transcript_fingerprint_revision,
 )
 from loushang.harness.transcript.jsonl_file import AgentTranscriptFileLayout
 from loushang.harness.transcript.product_session import ProductTranscriptSession
@@ -80,9 +86,26 @@ from loushang.harness.transcript.store_admission import (
     TranscriptStoreAdmission,
     _TranscriptStoreCatalogObservations,
 )
+from loushang.harness.workspace.inspection import (
+    inspect_session_changes,
+    inspect_workspace,
+)
 
 if TYPE_CHECKING:
+    from loushang.ai.model import Model, ModelSelection
+    from loushang.apphost.integrations.session_control import SessionModelsV1
     from loushang.apphost.workspace_registry import HostWorkspaceRegistryPort
+    from loushang.foundation.reasoning import ThinkingLevel
+    from loushang.harness.package_product.product_runtime import (
+        PackageProductRuntimeFactoryPort,
+    )
+    from loushang.harness.policy import PolicyEvaluator
+    from loushang.harness.session._resume_continuation import _DisplayedResumeHistory
+    from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harness.transcript._resume_continuation import (
+        WriterHistoryT,
+        _ResumeWriterHistory,
+    )
 
 
 _WORKSPACE_CREATE_ERRORS: dict[int | None, AppErrorCodeV1] = {
@@ -241,8 +264,93 @@ BindingInputT = TypeVar("BindingInputT")
 ProductBindingT = TypeVar("ProductBindingT")
 BindingT = TypeVar("BindingT", bound=_AsyncBinding)
 ClaimedT = TypeVar("ClaimedT")
-HistoryT = TypeVar("HistoryT")
+HistoryT = TypeVar("HistoryT", bound="_DisplayedResumeHistory")
+HeaderProjectionT = TypeVar("HeaderProjectionT")
 ManagerT = TypeVar("ManagerT", bound=ProductTranscriptSession)
+DisplayT = TypeVar("DisplayT", bound=_AsyncBinding)
+
+
+class _CanonicalHistoryCandidateBinding(
+    _CanonicalTranscriptSourceMethods, Generic[RecordT, BindingT],
+):
+    """Keep the detached display until the catalog transfers it or closes it."""
+
+    record: RecordT
+    _binding: BindingT | None
+    _require_accepting: Callable[[], None]
+
+    def require_current_source(self) -> None:
+        self._require_accepting()
+        self._require_source_revision(
+            self.record.path, self.record.projection.reference.revision
+        )
+
+    def _take_display(self, display_type: type[DisplayT]) -> DisplayT:
+        self.require_current_source()
+        binding = self._binding
+        if type(binding) is not display_type:
+            raise self._catalog_error()
+        self._binding = None
+        return cast(DisplayT, binding)
+
+    async def close(self) -> None:
+        binding = self._binding
+        if binding is not None:
+            await binding.close()
+            self._binding = None
+
+
+class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
+    """Retain the detached view across a verified update by its original Writer."""
+
+    __slots__ = ()
+
+    record: RecordT
+    history_binding: BindingT
+    _require_accepting: Callable[[], None]
+    _closed: bool
+    _candidate_error: ClassVar[type[RuntimeError]]
+
+    def _source_revision(self, path: Path) -> str:
+        raise NotImplementedError
+
+    @property
+    def history(self) -> HistoryT:
+        raise NotImplementedError
+
+    def require_current_source(self) -> None:
+        if self._closed:
+            raise self._candidate_error()
+        self._require_accepting()
+        if self._source_revision(self.record.path) != transcript_fingerprint_revision(
+            self.history.source_fingerprint
+        ):
+            raise self._candidate_error()
+
+    async def _replace_history_after_writer_update(
+        self,
+        manager: ProductTranscriptSession,
+        *,
+        read: Callable[..., WriterHistoryT],
+        bind: Callable[[SessionIdentityV1, WriterHistoryT], BindingT],
+    ) -> None:
+        from loushang.harness.transcript._resume_continuation import (
+            read_history_after_writer_update,
+        )
+
+        previous = self.history_binding
+        history = await read_history_after_writer_update(
+            self.record.path, manager, read=read, current_header=lambda: self.record.header,
+            error=self._candidate_error,
+        )
+        # Storage belongs to the concrete slotted Product record.
+        self.history_binding = bind(self.record.identity, history)  # type: ignore[misc]
+        await previous.close()
+
+    async def close(self) -> None:
+        if not self._closed:
+            self._closed = True  # type: ignore[misc]
+            await self.history_binding.close()
 
 
 class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
@@ -265,9 +373,72 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
             raise self._candidate_error()
         return self._manager
 
-    def retain_constructed_owner(self, dispose: Callable[[], Awaitable[None]]) -> None:
-        self.manager_for_construction()
-        self._dispose = dispose
+    @asynccontextmanager
+    async def construct_with_writer(self) -> AsyncIterator[ManagerT]:
+        """Transfer a completed candidate and retain failed construction for retry."""
+        manager = self.manager_for_construction()
+        try:
+            yield manager
+            self.take_manager()
+        except BaseException as error:
+            cleanup = get_session_construction_cleanup(error)
+            if cleanup is not None and getattr(cleanup.candidate, "session_manager", None) is manager:
+                self._dispose = cleanup.retry_cleanup
+            await self.close()
+            raise
+
+    def resolve_opening_model(
+        self, model: Model | ModelSelection | None, *, created: bool,
+        build_model: Callable[[ModelSelection], Model],
+    ) -> Model | ModelSelection | None:
+        if created or model is None:
+            return model
+        from loushang.harness.session.model_resolution import (
+            resolve_recorded_session_model,
+        )
+
+        manager = self.manager_for_construction()
+        return resolve_recorded_session_model(
+            manager.build_session_context().model, model, build_model=build_model,
+        )
+
+    def prepare_opening_environment(
+        self,
+        model: Model | ModelSelection | None,
+        build_model: Callable[[ModelSelection], Model],
+        policy: PolicyEvaluator | None,
+        workspace_policy: PolicyEvaluator | None,
+        *,
+        runtime_factory: PackageProductRuntimeFactoryPort | None,
+    ) -> tuple[bool, Model | ModelSelection | None, PolicyEvaluator | None]:
+        """Resolve the opening configuration while the current factory is protected."""
+        from .resource_tools import HostReferencePolicy
+
+        with guard_unbound_factory(runtime_factory):
+            created = self.created
+            selected_model = self.resolve_opening_model(model, created=created, build_model=build_model)
+            tool_policy = (
+                HostReferencePolicy.bind_workspace(policy, workspace_policy)
+                if workspace_policy is not None or policy else None
+            )
+            return created, selected_model, tool_policy
+
+    async def prepare_session_publication(self, session: AgentProductSession, *, created: bool) -> None:
+        """Retain the Session for cleanup and record its initial route before transfer."""
+        manager = self.manager_for_construction()
+        self._dispose = session.dispose
+        agent = session.agent
+
+        from loushang.ai.model import normalize_model_selection
+        from loushang.ai.model.selection import is_usable_model_selection
+
+        selection = normalize_model_selection(agent.model)
+        if created and selection is not None and is_usable_model_selection(selection):
+            await manager.append_model_change(
+                selection.provider, selection.model_id, endpoint_id=selection.endpoint_id,
+            )
+            if agent.thinking_level is not None:
+                await manager.append_thinking_level_change(agent.thinking_level)
 
     def take_manager(self) -> ManagerT:
         if self._manager is None:
@@ -300,13 +471,7 @@ class _CanonicalOpenedCandidate(_OpenedCandidateView[RecordBindingT]):
     """A Product construction borrow whose claimed candidate still owns cleanup."""
 
     def __init__(self, binding: RecordBindingT) -> None:
-        identity = binding.record.identity
-        super().__init__(
-            SessionBindingKeyV1(
-                identity.product_id, identity.continuity_id, identity.session_id
-            ),
-            binding,
-        )
+        super().__init__(_session_binding_key(binding.record.identity), binding)
 
     async def close(self) -> None:
         return None
@@ -522,7 +687,6 @@ class _CanonicalTranscriptCatalogMethods(
         self,
         reference: SessionCandidateRefV1,
         read: Callable[[Path], HistoryT],
-        matches_source: Callable[[HistoryT, str, ConversationHeader], bool],
     ) -> HistoryT:
         """Observe the exact discovered history without acquiring a Writer."""
         self._accepting()
@@ -531,9 +695,35 @@ class _CanonicalTranscriptCatalogMethods(
         history = await settled_io(read, path)
         self._accepting()
         self._require_source_revision(record.path, reference.revision)
-        if not matches_source(history, reference.revision, record.header):
+        revision, header = reference.revision, record.header
+        if (
+            transcript_fingerprint_revision(history.source_fingerprint) != revision
+            or history.header_preview.header != header
+        ):
             raise self._catalog_error()
         return history
+
+    async def _preview_discovered_header(
+        self,
+        reference: SessionCandidateRefV1,
+        project: Callable[[ConversationHeader], HeaderProjectionT],
+    ) -> HeaderProjectionT:
+        self._accepting()
+        async with self._current_discovered_record(reference) as record:
+            preview = project(record.header)
+            self._require_source_revision(record.path, reference.revision)
+            return preview
+
+    async def _bind_discovered_history(
+        self,
+        reference: SessionCandidateRefV1,
+        read: Callable[[], Awaitable[HistoryT]],
+        bind: Callable[[SessionIdentityV1, HistoryT], BindingT],
+    ) -> BindingT:
+        history = await read()
+        async with self._current_discovered_record(reference) as record:
+            identity = record.identity
+        return bind(identity, history)
 
     async def _open_discovered_history_candidate(
         self,
@@ -992,6 +1182,82 @@ class _ManagedCanonicalTranscriptCatalogMethods(
     _root_initialization: bool
     _root_observed: threading.Event
 
+    def _validate_scope_roots(self, scopes: tuple[CanonicalTranscriptScope, ...]) -> None:
+        if len({scope.session_dir for scope in scopes}) != 1 or len({scope.cwd for scope in scopes}) != 1:
+            raise ValueError("managed views require one canonical root and workspace")
+
+    def _managed_record_identity(
+        self,
+        scope: CanonicalTranscriptScope,
+        header: ConversationHeader,
+        *,
+        metadata_key: str,
+        continuity_domain: str,
+        legacy_fingerprint: Callable[[SessionScopeV1, Path, str], str],
+        registered_fingerprint: Callable[[SessionScopeV1], str] | None,
+    ) -> tuple[SessionIdentityV1, str, str]:
+        """Recognize both original Hosted creates and ordinary shared-store histories."""
+        error = self._catalog_error_class()
+        cwd = header.metadata.get("cwd")
+        if (
+            type(cwd) is not str or not cwd or "\x00" in cwd
+            or not os.path.isabs(cwd) or cwd.startswith("//") or os.path.normpath(cwd) != cwd
+        ):
+            raise error()
+        try:
+            cwd.encode("utf-8")
+        except UnicodeError:
+            raise error() from None
+        if metadata_key in header.metadata:
+            raw = header.metadata[metadata_key]
+            if not isinstance(raw, Mapping):
+                raise error()
+            try:
+                original = SessionScopeV1(raw.get("scope"))
+            except (TypeError, ValueError):
+                raise error() from None
+            fingerprint = (
+                registered_fingerprint(original) if registered_fingerprint is not None
+                else legacy_fingerprint(original, scope.session_dir, cwd)
+            )
+            return read_canonical_create_identity(
+                header, scope=original, fingerprint=fingerprint,
+                product_id=self._product_id(), metadata_key=metadata_key,
+                create_identity=self._create_identity, error=error,
+            )
+        try:
+            session_id = header.conversation_id
+            if "\x00" in session_id:
+                raise ValueError("invalid canonical identity")
+            product_id = self._product_id()
+            continuity = sha256(
+                "\x00".join(
+                    (continuity_domain, product_id, str(scope.session_dir), session_id)
+                ).encode("utf-8")
+            ).hexdigest()
+            identity = SessionIdentityV1(
+                product_id, continuity, session_id, SessionScopeV1.USER_HOME,
+                legacy_fingerprint(SessionScopeV1.USER_HOME, scope.session_dir, cwd),
+            )
+        except (ValueError, UnicodeError):
+            raise error() from None
+        return identity, self._compatibility_id(), ""
+
+    def _record_available(self, record: RecordT) -> bool:
+        return self._record_compatible(record) and record.header.metadata.get("cwd") == str(record.scope.cwd)
+
+    def _record_visible(self, record: RecordT) -> bool:
+        # Run duplicate detection over all records before applying the display filter.
+        return record.scope.scope is SessionScopeV1.USER_HOME or record.header.metadata.get("cwd") == str(record.scope.cwd)
+
+    def _validate_open_record(self, record: RecordT) -> None:
+        if not self._record_available(record):
+            raise self._catalog_error_class()()
+
+    def _display_identity(self, record: RecordT) -> SessionIdentityV1:
+        # Keep the candidate's original identity while projecting the admitted view.
+        return replace(record.identity, scope=record.scope.scope, scope_fingerprint=record.scope.fingerprint)
+
     def _initialize_managed_store(
         self, store_state_root: Path | None, *, initialize_session_root: bool
     ) -> None:
@@ -1066,9 +1332,6 @@ class _CanonicalTranscriptCandidateMethods(
     _claimed: bool
     _closed: bool
 
-    def _history_source_guard(self) -> Callable[[], None] | None:
-        raise NotImplementedError
-
     def _claim_binding(
         self, reference: SessionCandidateRefV1, binding: BindingT
     ) -> ClaimedT:
@@ -1081,9 +1344,8 @@ class _CanonicalTranscriptCandidateMethods(
     async def verify_current(self) -> None:
         if self._closed:
             raise self._catalog_error_class()()
-        guard = self._history_source_guard()
-        if guard is not None:
-            guard()
+        if isinstance(self._binding, _CanonicalHistoryCandidateBinding):
+            self._binding.require_current_source()
         else:
             self._require_source_revision(self._record.path, self.projection.reference.revision)
 
@@ -1118,6 +1380,11 @@ class _WorkspaceSessionCatalogPort(SessionIdentityCatalogPortV1, Protocol):
     async def discover_sessions(
         self, scope: HostedSessionDiscoveryScopeV1, *, stop: Callable[[], bool]
     ) -> HostedSessionDiscoverySnapshotV1: ...
+    def _catalog_error_class(self) -> type[RuntimeError]: ...
+    def _maximum_transcript_bytes(self) -> int: ...
+    async def preview_history_snapshot(
+        self, reference: SessionCandidateRefV1, *, max_bytes: int
+    ) -> _ResumeWriterHistory: ...
     async def delete_session_history(self, identity: SessionIdentityV1) -> None: ...
     async def delete_workspace_history(self) -> None: ...
     def fence(self) -> None: ...
@@ -1127,31 +1394,98 @@ class _WorkspaceSessionCatalogPort(SessionIdentityCatalogPortV1, Protocol):
 WorkspaceCatalogT = TypeVar("WorkspaceCatalogT", bound=_WorkspaceSessionCatalogPort)
 
 
+_WorkspaceRuntimeT = TypeVar("_WorkspaceRuntimeT")
+
+
 class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT]):
     """Coordinate workspace registration and retained transcript catalogs.
 
-    Products choose the catalog and its construction, inspection, and open
-    policy. The registry and child catalogs keep their own storage lifetimes.
+    Products choose the catalog and its construction and open policy.
+    The registry and child catalogs keep their own storage lifetimes.
     """
 
     registry: HostWorkspaceRegistryPort
     _catalogs: dict[Path, WorkspaceCatalogT]
     _logical_catalogs: dict[str, Path]
+    _root: Path
     _state: Path
     _loaded: bool
     _closed: bool
+    _model: Model | ModelSelection | None
+    _preview_workspace_models: Callable[
+        [Path | None, Model | ModelSelection | None],
+        tuple[Model | None, list[Model], ThinkingLevel | None],
+    ]
 
     def _create_catalog(
         self, path: Path, workspace_id: str | None = None
     ) -> WorkspaceCatalogT:
         raise NotImplementedError
 
+    @property
+    def _native_workspace_transcripts(self) -> bool:
+        return sys.platform in {"win32", "darwin"}
+
+    def _workspace_transcript_roots(self, leaf: str, *, historical: bool = False) -> tuple[Path, ...]:
+        root = self._root / "workspaces" / leaf
+        if self._native_workspace_transcripts:
+            return tuple(root / scope.value for scope in (SessionScopeV1.CWD, SessionScopeV1.USER_HOME))
+        if historical:
+            previous = self._root / leaf
+            # A surviving witness preserves the original root even without the data.
+            if self._retained_transcript_root(previous):
+                return (previous,)
+        return (root,)
+
     def _retained_logical_store(self, workspace_id: str) -> bool:
-        raise NotImplementedError
+        return any(
+            self._retained_transcript_root(root)
+            for root in self._workspace_transcript_roots(workspace_id)
+        )
 
     def _retained_transcript_root(self, root: Path) -> bool:
-        return os.path.lexists(root) or os.path.lexists(
-            TranscriptStoreAdmission(root, state_root=self._state).witness_root
+        return os.path.lexists(root) or (
+            not self._native_workspace_transcripts
+            and os.path.lexists(TranscriptStoreAdmission(root, state_root=self._state).witness_root)
+        )
+
+    def _capture_runtime_workspace(
+        self,
+        scope: CanonicalTranscriptScope,
+        *,
+        construct: Callable[
+            [
+                Path, Path, Path | None, Path | None, tuple[Path, ...], tuple[Path, ...],
+                Callable[[], tuple[Path, ...]], Callable[[], Path | None],
+            ],
+            _WorkspaceRuntimeT,
+        ],
+        unavailable: type[Exception],
+    ) -> _WorkspaceRuntimeT:
+        """Resolve the admitted scope and freeze the workspace paths before handoff."""
+        workspace = next(
+            (
+                item for item in self.registry.workspaces()
+                if item.id == scope.workspace_id or scope.cwd in item.legacy_origins
+            ),
+            None,
+        )
+        if workspace is None:
+            raise unavailable()
+        paths = capture_workspace_runtime_paths(self.registry, workspace)
+        legacy_origin = next(iter(workspace.legacy_origins), None)
+        anchor_id = workspace.id
+        if workspace.default:
+            legacy_origin = scope.cwd if scope.cwd in workspace.legacy_origins else None
+            if legacy_origin is not None:
+                anchor_id = scope.fingerprint[:32]
+        anchor = self.registry.session_context(anchor_id)
+        private_roots = tuple(
+            path for path in (self._root, self._state, anchor.parent.parent) if path.is_dir()
+        )
+        return construct(
+            paths.project_cwd or anchor, anchor, legacy_origin, paths.project_cwd,
+            paths.roots, private_roots, paths.current_roots, paths.current_default,
         )
 
     async def _open_workspace_candidate(self, catalog: WorkspaceCatalogT, reference):
@@ -1161,7 +1495,23 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT]):
         self, path: Path, catalog: WorkspaceCatalogT,
         scope: CanonicalTranscriptScope, session_id: str | None,
     ) -> dict[str, object]:
-        raise NotImplementedError
+        report = await settled_io(inspect_workspace, path)
+        if report["git"] is not None or not session_id:
+            return report
+        try:
+            candidates = await catalog.list_identities((scope.discovery_scope,), limit=128)
+            matches = [
+                item.reference for item in candidates
+                if item.envelope is not None and item.envelope.session_id == session_id
+            ]
+            if len(matches) == 1:
+                history = await catalog.preview_history_snapshot(
+                    matches[0], max_bytes=catalog._maximum_transcript_bytes()
+                )
+                report.update(inspect_session_changes(path, (entry.payload for entry in history.selected_records)))
+        except (catalog._catalog_error_class(), OSError, ValueError):
+            report["limited"] = True
+        return report
 
     async def load(self) -> None:
         if self._loaded:
@@ -1297,6 +1647,27 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT]):
         except ValueError as error:
             raise _workspace_edit_error(error) from error
         return WorkspaceResultV1((await self._logical_info(await settled_io(self.registry.workspace, workspace_id)),))
+
+    async def workspace_models(
+        self, path: str | None, model_id: str | None = None, *,
+        workspace_id: str | None = None,
+    ) -> SessionModelsV1:
+        """Preview models using the current admitted workspace path."""
+        from loushang.apphost.integrations.session_control import (
+            project_workspace_models,
+        )
+
+        if self._closed:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        workspace = await self._select_workspace_for_read(path) if path is not None else None
+        if workspace_id is not None:
+            link = await self._available_default_path(await self._workspace_by_id(workspace_id))
+            if link is not None:
+                workspace = link.path
+        active, choices, default_level = await settled_io(
+            self._preview_workspace_models, workspace, self._model,
+        )
+        return project_workspace_models(active, choices, default_level, model_id=model_id)
 
     async def _select_workspace_for_read(self, path: str) -> Path:
         if self._closed:

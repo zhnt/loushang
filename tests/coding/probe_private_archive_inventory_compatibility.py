@@ -76,6 +76,8 @@ def observe(platform, case, monkeypatch):
     parent = ProbePath("/package/backups/installation")
 
     class Layout:
+        scope_id = "workspace:probe"
+
         @property
         def private_data_base(self):
             trace.append("private-base")
@@ -167,9 +169,14 @@ def observe(platform, case, monkeypatch):
     def verify(*args):
         trace.append(["verify", args[0], args[2] if platform == "windows" else args[1]])
 
-    monkeypatch.setattr(
-        code, "backup_parent" if platform == "windows" else "_backup_parent", mapping
-    )
+    windows_owner = getattr(code, "CodingWindowsArchPrivateDataBackupOwner", None)
+    shared_windows_binding = hasattr(windows_owner, "_archive_parent_for")
+    if shared_windows_binding:
+        monkeypatch.setattr(windows_owner, "_archive_parent_for", staticmethod(mapping))
+    else:
+        monkeypatch.setattr(
+            code, "backup_parent" if platform == "windows" else "_backup_parent", mapping
+        )
     fakeos = SimpleNamespace(close=close, listdir=names)
     if hasattr(code, "os"):
         monkeypatch.setattr(code, "os", fakeos)
@@ -205,13 +212,42 @@ def observe(platform, case, monkeypatch):
 
         monkeypatch.setattr(native, "read_private_archive", shared_read)
         monkeypatch.setattr(native, "verify_private_archive", shared_verify)
-    options = {
-        "allowed_tombstone": tombstone if case in {"tombstone", "collision"} else None
-    }
+    allowed_tombstone = tombstone if case in {"tombstone", "collision"} else None
+    monkeypatch.setattr(code, "coding_arch_workspace_installation_key", lambda _: key)
     if platform == "windows":
-        options["pending_backup_id"] = backup if case == "collision" else None
+        pending = backup if case == "collision" else None
+
+        def read_retention(_product, _key, *, retained_receipts, **_):
+            return retained_receipts(allowed_tombstone, pending)
+
+        snapshot = code.CodingWindowsArchPrivateDataBackupOwner.snapshot
+        if shared_windows_binding:
+            owner = object.__new__(windows_owner)
+            object.__setattr__(owner, "layout", Layout())
+            object.__setattr__(owner, "product", object())
+        else:
+            owner = SimpleNamespace(layout=Layout(), product=object())
+    else:
+        def read_retention(_epoch, _key, *, retained_receipts, **_):
+            return retained_receipts(allowed_tombstone)
+
+        snapshot = code.CodingArchPrivateDataBackupReadSource.snapshot
+        epoch = SimpleNamespace(assert_current=lambda: None)
+        owner = SimpleNamespace(layout=Layout(), epoch_runtime=epoch)
+    reader_name = f"read_{platform}_private_backup_retention"
+    if hasattr(code, reader_name):
+        monkeypatch.setattr(code, reader_name, read_retention)
+    else:
+        from loushang.harness.package_product._backup_topology import (
+            BackupRetentionProjection,
+        )
+
+        monkeypatch.setattr(
+            BackupRetentionProjection, f"read_{platform}",
+            lambda self, *args, **kwargs: read_retention(*args, **kwargs),
+        )
     try:
-        result = code._retained_receipts(Layout(), key, **options)
+        result = snapshot(owner)
         outcome = {"backups": [r.backup_id for r in result]}
     except Exception as error:
         outcome = {

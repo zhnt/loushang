@@ -6,16 +6,16 @@ import hashlib
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TextIO
+from typing import Literal, TextIO
 
 from loushang.harness.cli.agent_args import AgentCliArgs
 from loushang.harness.cli.plugin_management import PluginManagementCliBinding
 from loushang.harness.plugin_management import (
-    PluginDesiredStateMutationV1,
     PluginManagementApplicationCommandV1,
     PluginManagementCommandV1,
     PluginManagementOperationEventV1,
 )
+from loushang.harness.plugin_management.operations import desired_state_for_action
 
 
 class ResourceToggleError(RuntimeError):
@@ -232,7 +232,7 @@ def _apply_plugin_toggle(
     management: PluginManagementCliBinding | None,
     *,
     name: str,
-    action: str,
+    action: Literal["enable", "disable"],
 ) -> None:
     if management is None:
         raise ResourceToggleError(
@@ -272,10 +272,7 @@ def _apply_plugin_toggle(
                 ),
             )
         current = view.desired_state
-        target = {
-            "disable": "installed_disabled",
-            "enable": "installed_enabled",
-        }[action]
+        target = desired_state_for_action(action)
         if current == target:
             _publish_compatibility(management, name=name)
             return
@@ -304,18 +301,13 @@ def _apply_plugin_toggle(
         result = management.ports.commands.submit(
             PluginManagementApplicationCommandV1(
                 correlation_id=f"cli:{action}-plugin:{name}",
-                command=PluginManagementCommandV1(
-                    action=action,  # type: ignore[arg-type]
-                    mutation=PluginDesiredStateMutationV1(
-                        operation_id=operation_id,
-                        idempotency_key=operation_id,
-                        expected_inventory_revision=revision,
-                        installation_key=view.installation_key,
-                        desired_state=target,  # type: ignore[arg-type]
-                        package_revision=None,
-                        actor_id=management.actor_id,
-                        policy_revision=management.policy_revision,
-                    ),
+                command=PluginManagementCommandV1.for_desired_action(
+                    action,
+                    operation_id=operation_id,
+                    expected_inventory_revision=revision,
+                    installation_key=view.installation_key,
+                    actor_id=management.actor_id,
+                    policy_revision=management.policy_revision,
                 ),
             )
         )

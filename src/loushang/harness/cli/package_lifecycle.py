@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import inspect
 import json
-import re
+import os
 import secrets
 import sys
-from argparse import ArgumentParser, Namespace
+from argparse import SUPPRESS, Action, ArgumentParser, Namespace
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass
@@ -15,27 +15,58 @@ from functools import partial
 from importlib.metadata import PackageNotFoundError
 from operator import attrgetter
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol, TextIO, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Literal,
+    NamedTuple,
+    Protocol,
+    TextIO,
+    TypeVar,
+    cast,
+)
 from uuid import uuid4
 
 from loushang.foundation.json import _unique_json_object_hook
+from loushang.harness.host.types import HostActionResult
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,
 )
 from loushang.harness.resources.packages.product_contract import (
+    PACKAGE_REPAIR_ACTIONS_V1,
+    PACKAGE_REPAIR_INSPECTIONS_V1,
     PackageProductLifecycleAction,
     PackageProductLifecycleRecordV1,
+    PackageRepairActionV1,
+    PackageRepairResultPort,
     canonicalize_package_product_scope,
+    is_package_operator_code,
+    package_operator_error_code,
 )
 from loushang.harness.workspace.paths import require_workspace_directory
 
 if TYPE_CHECKING:
+    from loushang.harness.cli.agent_args import AgentCliArgs
+    from loushang.harness.config.agent import SettingsManager
     from loushang.harness.package_product._application_runtime import (
         FencedOrdinaryProductApplication,
         FencedProductManagementApplication,
         PackageChangeFailureEvidence,
         PackageRemovalFailureEvidence,
+        _SessionManagerT,
+    )
+    from loushang.harness.package_product._legacy_local_migration import (
+        _FirstAcceptanceRecord,
+    )
+    from loushang.harness.package_product._legacy_runtime import (
+        _FencedRuntime,
+        _LegacyStateRoots,
+    )
+    from loushang.harness.package_product._plugin_bootstrap import (
+        FreshProductBootstrap,
+        _CutoverReview,
+        _FreshCutoverT,
     )
     from loushang.harness.plugin_management.application import (
         PluginManagementInstallationViewV1,
@@ -45,8 +76,211 @@ if TYPE_CHECKING:
     )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
-_OPERATOR_ERROR_CODE = re.compile(r"[a-z][a-z0-9_]{1,127}\Z")
 _RecordT = TypeVar("_RecordT")
+_CutoverLayoutT = TypeVar("_CutoverLayoutT", bound="_LegacyStateRoots")
+
+
+class PackageCutoverReviewRoute(NamedTuple):
+    help_text: tuple[str, str, str]
+    read: Callable[..., _CutoverReview]
+    admit: Callable[..., None] | None
+    adopt: Callable[..., _FirstAcceptanceRecord[Any]]
+
+
+class _LocalAdoptionInstall(Protocol):
+    @property
+    def operation_id(self) -> str: ...
+
+
+class _LocalAdoptionEnablement(Protocol):
+    @property
+    def enable_operation_id(self) -> str: ...
+
+
+class _LocalAdoptionReceipt(Protocol):
+    @property
+    def acceptance(self) -> _FirstAcceptanceRecord[Any]: ...
+
+    @property
+    def installation(self) -> _LocalAdoptionInstall: ...
+
+    @property
+    def enablement(self) -> _LocalAdoptionEnablement | None: ...
+
+
+class _SelectCutoverAction(Action):
+    def __call__(
+        self, parser: ArgumentParser, namespace: Namespace,
+        values: str | Sequence[str] | None, option_string: str | None = None,
+    ) -> None:
+        action, kind = self.const
+        setattr(namespace, self.dest, (action, kind, values))
+
+
+def run_package_cutover_operator(
+    argv: Sequence[str] | None,
+    *,
+    program: str,
+    label: str,
+    bootstrap: FreshProductBootstrap[_CutoverLayoutT, _FreshCutoverT, _SessionManagerT],
+    resolve_layout: Callable[[Path], _CutoverLayoutT],
+    open_settings: Callable[[Path], SettingsManager],
+    runtime_version: Callable[[], str],
+    review_routes: Mapping[str, PackageCutoverReviewRoute],
+    resource_kinds: tuple[tuple[str, str], ...],
+    admit_windows_candidate: bool,
+    windows_review_kinds: frozenset[str],
+    inspect_backup: Callable[[_CutoverLayoutT], _CutoverReview],
+    read_local: Callable[..., _CutoverReview],
+    require_local: Callable[..., None],
+    admit_local: Callable[..., None],
+    adopt_local: Callable[..., _LocalAdoptionReceipt],
+    replay_posix: Callable[..., None],
+) -> int:
+    """Dispatch offline review and adoption through the Product bootstrap owner."""
+    parser = ArgumentParser(prog=program)
+    parser.add_argument("--workspace", default=".", help=f"existing {label} workspace")
+    parser.add_argument("--windows-candidate", action="store_true", help=SUPPRESS)
+    actions = parser.add_mutually_exclusive_group()
+    add_action = partial(
+        actions.add_argument, dest="cutover_action", action=_SelectCutoverAction
+    )
+    add_action(
+        "--backup-status", nargs=0, const=("backup", None),
+        help="read the current cutover snapshot owner's verified status",
+    )
+    for kind, route in review_routes.items():
+        add_action(
+            f"--review-legacy-{kind}-only", nargs=0,
+            const=("review", kind), help=route.help_text[0],
+        )
+    add_action(
+        "--review-legacy-local-plugin", const=("review_local", None),
+        metavar="PLUGIN_ID",
+        help="read one installed local Plugin review under an existing first-B fence",
+    )
+    for kind, route in review_routes.items():
+        add_action(
+            f"--prepare-legacy-{kind}-review", nargs=0,
+            const=("prepare", kind), help=route.help_text[1],
+        )
+    for kind, title in resource_kinds:
+        add_action(
+            f"--prepare-legacy-local-{kind}-review", const=("prepare_local", kind),
+            metavar="PLUGIN_ID", help=f"fence eligible old local {title}s and review one Plugin",
+        )
+    for kind, route in review_routes.items():
+        add_action(
+            f"--adopt-legacy-{kind}-review", const=("adopt", kind),
+            metavar="REVIEW_ID", help=route.help_text[2],
+        )
+    for kind, title in resource_kinds:
+        add_action(
+            f"--adopt-legacy-local-{kind}-review", nargs=2, const=("adopt_local", kind),
+            metavar=("PLUGIN_ID", "REVIEW_ID"),
+            help=f"accept a reviewed old local {title} and complete its Product adoption",
+        )
+    args = parser.parse_args(argv)
+    action, selected_kind, value = cast(
+        "tuple[str, str | None, str | list[str] | None]",
+        args.cutover_action or ("fresh", None, None),
+    )
+
+    def execute(workspace: Path) -> dict[str, object] | int:
+        layout = resolve_layout(workspace)
+        epoch = bootstrap.resolve_epoch(layout)
+        if action == "backup":
+            return write_package_operator_result(inspect_backup(layout).to_dict())
+        windows = os.name == "nt"
+        if windows:
+            if (
+                not args.windows_candidate
+                or not admit_windows_candidate
+                or (action != "fresh" and selected_kind not in windows_review_kinds)
+            ):
+                raise RuntimeError(
+                    f"Windows {label} Product write CLI requires an admitted candidate"
+                )
+        elif args.windows_candidate:
+            raise ValueError("Windows Product candidate requires Windows")
+        if action in {"review", "prepare"}:
+            route = review_routes[cast(str, selected_kind)]
+            settings = open_settings(workspace)
+            return write_package_operator_result(bootstrap.review_cutover(
+                layout, epoch, windows=windows,
+                read_review=partial(
+                    route.read, layout, settings_manager=settings,
+                ),
+                first_settings=settings if action == "prepare" else None,
+                runtime_version=runtime_version,
+                snapshot_admission=(
+                    partial(route.admit, layout)
+                    if action == "prepare" and route.admit is not None else None
+                ),
+                disabled_only=route.admit is None,
+            ))
+        if action in {"review_local", "prepare_local"} and value:
+            plugin_id = cast(str, value)
+            prepare_kind = selected_kind
+
+            def read_local_review(owner: _FencedRuntime) -> _CutoverReview:
+                if prepare_kind is not None:
+                    require_local(layout, owner, plugin_id=plugin_id, resource_kind=prepare_kind)
+                return read_local(layout, owner, plugin_id=plugin_id)
+
+            return write_package_operator_result(bootstrap.review_cutover(
+                layout, epoch, windows=windows, read_review=read_local_review,
+                first_settings=open_settings(workspace) if prepare_kind is not None else None,
+                runtime_version=runtime_version,
+                snapshot_admission=(
+                    partial(admit_local, layout, plugin_id=plugin_id, resource_kind=prepare_kind)
+                    if prepare_kind is not None else None
+                ),
+            ))
+        if action == "adopt" and (windows or value):
+            adopt = review_routes[cast(str, selected_kind)].adopt
+            if windows:
+                adopt = partial(adopt, windows_candidate=True)
+            receipt = adopt(
+                layout, open_settings(workspace), workspace=workspace,
+                accepted_review_id=cast(str, value), runtime_version=runtime_version(),
+                runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
+            )
+            return write_package_operator_result({
+                "disposition": "adopted",
+                "acceptanceId": receipt.acceptance_id,
+                "reviewId": receipt.review.review_id,
+            })
+        if action == "adopt_local":
+            local_id, review_id = cast("list[str]", value)
+            local_receipt = adopt_local(
+                layout, workspace=workspace, plugin_id=local_id,
+                accepted_review_id=review_id, resource_kind=selected_kind,
+                runtime_version=runtime_version(),
+                runtime_protocol_epoch=bootstrap.runtime_protocol_epoch,
+            )
+            acceptance_id = local_receipt.acceptance.acceptance_id
+            installation_id = local_receipt.installation.operation_id
+            enablement = local_receipt.enablement
+            return write_package_operator_result({
+                "disposition": "adopted",
+                "pluginId": local_id,
+                "reviewId": review_id,
+                "acceptanceId": acceptance_id,
+                "installOperationId": installation_id,
+                "enableOperationId": None if enablement is None else enablement.enable_operation_id,
+            })
+        namespace_id = bootstrap.operator(
+            layout, epoch, workspace=workspace, windows=windows,
+            runtime_version=runtime_version, open_settings=open_settings,
+            replay_posix=replay_posix,
+        )
+        return {"disposition": "fenced", "namespaceId": namespace_id, "storeId": epoch.store_id}
+
+    return run_package_operator_command(
+        args.workspace, execute, not_directory=f"{label} workspace must be a directory",
+        refused=f"{label} Package Product cutover refused",
+    )
 
 PRIVATE_DATA_ACCESS_ACTIONS = frozenset({
     "preview", "backup", "backup-status", "backup-verify",
@@ -97,6 +331,20 @@ class _PrivateDataPlan(_PrivateDataRecord, Protocol):
     def fingerprint(self) -> str: ...
 
 
+_PrivateDataPlanT = TypeVar("_PrivateDataPlanT", bound=_PrivateDataPlan)
+
+
+class _PrivateDataRestoreOutcome(Protocol):
+    @property
+    def backup_id(self) -> str: ...
+
+    @property
+    def disposition(self) -> str: ...
+
+    @property
+    def restore_id(self) -> str: ...
+
+
 class _PrivateDataAccess(Protocol):
     def status(self) -> _PrivateDataRecord: ...
     def retain(self) -> _PrivateDataRecord: ...
@@ -131,18 +379,45 @@ def run_private_data_access(
 
 def run_private_data_expiry(
     args: Namespace,
-    plan: _PrivateDataPlan,
+    plan: _PrivateDataPlanT,
     *,
-    confirm: Callable[[], _PrivateDataRecord],
-    expire: Callable[[Path], _PrivateDataRecord],
+    confirm: Callable[..., _PrivateDataRecord],
+    expire: Callable[[_PrivateDataPlanT, _RecordT], _PrivateDataRecord],
+    read_confirmation: Callable[[Path], _RecordT],
+    actor_id: Callable[[], str],
+    policy_revision: str,
     refused: str,
 ) -> dict[str, object]:
     """Require explicit acceptance for confirmation and read a separate record for expiry."""
     if args.action == "backup-expiry-confirm":
         if args.accept_fingerprint != plan.fingerprint:
             raise ValueError(refused)
-        return {"expiryConfirmation": confirm().to_dict()}
-    return {"expiryReceipt": expire(Path(args.confirmation_file)).to_dict()}
+        confirmation = confirm(
+            plan, actor_id=actor_id(), policy_revision=policy_revision
+        )
+        return {"expiryConfirmation": confirmation.to_dict()}
+    confirmation_record = read_confirmation(Path(args.confirmation_file))
+    return {"expiryReceipt": expire(plan, confirmation_record).to_dict()}
+
+
+def run_private_data_restore(
+    args: Namespace,
+    plan: _PrivateDataPlanT,
+    *,
+    restore: Callable[[_PrivateDataPlanT], _PrivateDataRestoreOutcome],
+    refused: str,
+) -> dict[str, object]:
+    """Apply the accepted restore plan and project the common command result."""
+    if args.accept_fingerprint != plan.fingerprint:
+        raise ValueError(refused)
+    result = restore(plan)
+    return {
+        "restore": {
+            "backupId": result.backup_id,
+            "disposition": result.disposition,
+            "restoreId": result.restore_id,
+        }
+    }
 
 
 def run_private_data_deletion(
@@ -163,9 +438,9 @@ def run_private_data_deletion(
     installation_key: PluginInstallationKeyV1 | None = None,
 ) -> dict[str, object]:
     """Confirm the exact preview or execute with a separate durable confirmation."""
-    plan = records.read(
-        Path(args.plan_file), "plan", PluginPrivateDataDeletionPlanV1.from_dict,
-        label=f"{label} preview", fingerprint=attrgetter("fingerprint"),
+    plan = records.read_plan(
+        args.plan_file, "plan", PluginPrivateDataDeletionPlanV1.from_dict,
+        label=f"{label} preview",
     )
     if installation_key is not None and plan.installation_key != installation_key:
         raise ValueError(f"{label} plan is foreign")
@@ -210,13 +485,6 @@ def package_operator_workspace(value: str, *, not_directory: str) -> Path:
     return require_workspace_directory(value, unavailable=not_directory)
 
 
-def package_operator_error_code(error: Exception, *, fallback: str) -> str:
-    code = getattr(error, "code", None)
-    if isinstance(code, str) and _OPERATOR_ERROR_CODE.fullmatch(code) is not None:
-        return code
-    return fallback
-
-
 def write_package_operator_result(
     document: dict[str, object],
     *,
@@ -236,12 +504,116 @@ def write_package_operator_result(
     return 0
 
 
+class _PackageRepairOperatorResult(PackageRepairResultPort, Protocol):
+    @property
+    def committed(self) -> bool: ...
+
+    def to_dict(self) -> dict[str, object]: ...
+
+
+def run_package_repair_operator(
+    argv: Sequence[str] | None,
+    *,
+    product_label: str,
+    perform: Callable[[str, PackageRepairActionV1, str], _PackageRepairOperatorResult],
+) -> int:
+    """Parse explicit repair actions and report the exact operation result."""
+    parser = ArgumentParser(prog="loushang-package-repair")
+    parser.add_argument("--workspace", default=".", help=f"fenced {product_label} workspace")
+    actions = parser.add_subparsers(dest="action", required=True)
+    help_text = {
+        "repair-handoff": "recover one committed Package handoff without general activation",
+        "inspect-staging": "activate Product and inspect staging without selecting repair",
+        "inspect-published": "inspect a complete published set without selecting repair",
+        "repair-staging": "select and execute one staged recovery in this runtime",
+        "repair-published": "select and commit one complete published set in this runtime",
+        "repair-pinned": "select and execute a pinned attempt before staging",
+        "repair-retryable": "select and execute one failed retryable attempt",
+        "repair-unstarted": "recover an abandoned claim before Package effects",
+        "repair-acquired": "recover an abandoned acquisition or inspection",
+        "repair-resolving": "recover an abandoned closure resolution",
+        "repair-verified": "recover an abandoned verified closure",
+    }
+    for name in PACKAGE_REPAIR_ACTIONS_V1:
+        action = actions.add_parser(name, help=help_text[name])
+        action.add_argument("operation_id", help="exact Package operation ID")
+    args = parser.parse_args(argv)
+    try:
+        result = perform(args.workspace, args.action, args.operation_id)
+    except (OSError, RuntimeError, ValueError, PackageNotFoundError) as error:
+        reason = package_operator_error_code(error, fallback="package_repair_unavailable")
+        sys.stderr.write(f"{product_label} Package repair refused: {reason}\n")
+        return 1
+    write_package_operator_result(result.to_dict())
+    return 0 if args.action in PACKAGE_REPAIR_INSPECTIONS_V1 or result.committed else 1
+
+
+def execute_package_repair_terminal_command(
+    text: str,
+    *,
+    perform: Callable[[PackageRepairActionV1, str], _PackageRepairOperatorResult],
+    result_type: type[_PackageRepairOperatorResult],
+) -> HostActionResult:
+    """Execute one explicit terminal repair without exposing Product details."""
+    from loushang.harness.cli.plugin_management import valid_plugin_terminal_identifier
+
+    tokens = text.split()
+    if (
+        len(tokens) != 4
+        or tokens[0:2] != ["/plugins", "repair-package"]
+        or tokens[2] not in PACKAGE_REPAIR_ACTIONS_V1
+        or not valid_plugin_terminal_identifier(tokens[3])
+    ):
+        return HostActionResult(error_message="Usage: /plugins repair-package ACTION OPERATION_ID")
+    action, operation_id = tokens[2:]
+    try:
+        result = perform(cast(PackageRepairActionV1, action), operation_id)
+        if not isinstance(result, result_type) or result.operation_id != operation_id:
+            raise ValueError("Package repair result changed identity")
+        if action in PACKAGE_REPAIR_INSPECTIONS_V1:
+            if result.staged_node_count is None:
+                raise ValueError("Package checkpoint inspection is invalid")
+            label = "staging" if action == "inspect-staging" else "published set"
+            return HostActionResult(
+                status_message=(
+                    f"Package {label} {operation_id}: {result.phase}; "
+                    f"{result.staged_node_count} staged, "
+                    f"{len(result.missing_node_ids)} missing."
+                )
+            )
+        if result.committed:
+            return HostActionResult(
+                status_message=(
+                    f"Package repair committed: {operation_id}; "
+                    "new Session required to observe changes."
+                )
+            )
+        code = result.failure_code
+        if not is_package_operator_code(code):
+            code = "package_repair_not_committed"
+        return HostActionResult(
+            error_message=f"Package repair refused: {code}; operation {operation_id}"
+        )
+    except Exception as error:
+        code = package_operator_error_code(error, fallback="package_repair_unavailable")
+        return HostActionResult(error_message=f"Package repair refused: {code}")
+
+
 @dataclass(frozen=True, slots=True)
 class PackageOperatorRecordInput:
     """Read a bounded command document and verify its embedded record."""
 
     label: str
     maximum_bytes: int
+
+    def read_plan(
+        self, path: str | Path, field: str,
+        decode: Callable[[object], _PrivateDataPlanT], *, label: str,
+    ) -> _PrivateDataPlanT:
+        """Read a plan and check the fingerprint in its command envelope."""
+        return self.read(
+            Path(path), field, decode, label=label, fingerprint=attrgetter("fingerprint"),
+        )
 
     def read(
         self,
@@ -273,22 +645,56 @@ class PackageOperatorRecordInput:
 
 def run_package_operator_command(
     workspace: str,
-    execute: Callable[[Path], dict[str, object]],
+    execute: Callable[[Path], dict[str, object] | int],
     *,
     not_directory: str,
     refused: str,
-    failure_reason: Callable[[Exception], object] | str,
+    failure_reason: Callable[[Exception], object] | str | None = None,
     compact: bool = False,
 ) -> int:
-    """Resolve and execute one admitted command with its Product's output contract."""
+    """Run an admitted command and publish any result it has not emitted yet."""
     try:
         resolved = package_operator_workspace(workspace, not_directory=not_directory)
         document = execute(resolved)
     except (OSError, RuntimeError, ValueError, PackageNotFoundError) as error:
-        reason = failure_reason(error) if callable(failure_reason) else failure_reason
+        reason: object = error if failure_reason is None else failure_reason
+        if callable(failure_reason):
+            reason = failure_reason(error)
         sys.stderr.write(f"{refused}: {reason}\n")
         return 1
+    if isinstance(document, int):
+        return document
     return write_package_operator_result(document, compact=compact)
+
+
+def preflight_product_package_wheels(
+    args: AgentCliArgs | None,
+    *,
+    cwd: str | Path | None,
+    require_workspace: Callable[[Path], None],
+    stderr: TextIO,
+) -> int | None:
+    """Check a Wheel install or update before CLI preparation can write state."""
+    if args is None or not any(
+        Path(source).suffix == ".whl"
+        for source in (*args.install_packages, *args.update_packages)
+    ):
+        return None
+    try:
+        workspace = Path(cwd or args.cwd or Path.cwd()).expanduser().resolve(strict=True)
+        require_workspace(workspace)
+    except (OSError, RuntimeError, ValueError) as error:
+        stderr.write(f"Error: {error}\n")
+        return 1
+    return None
+
+
+def accepts_fenced_package_cli_scope(action: str, scope: str, stderr: TextIO) -> bool:
+    """An explicitly fenced CLI operation is scoped to its Product workspace."""
+    if scope == "project":
+        return True
+    stderr.write(f"Error: Fenced Product {action} requires --package-scope project\n")
+    return False
 
 
 class _AdmittedPackageWheel(Protocol):

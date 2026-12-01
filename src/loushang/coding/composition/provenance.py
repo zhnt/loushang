@@ -11,13 +11,18 @@ from loushang.coding.composition.sets import (
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.session.composition_evidence import (
+    CompositionStartupEvidence,
     composition_identity_fields,
-    read_composition_header,
-    read_composition_receipt,
 )
 
 CODING_COMPOSITION_HEADER_KEY = "codingCompositionSetV1"
 CODING_COMPOSITION_STARTUP_TYPE = "coding.composition-startup/v1"
+
+_COMPOSITION_STARTUP = CompositionStartupEvidence(
+    header_key=CODING_COMPOSITION_HEADER_KEY,
+    extension_type=CODING_COMPOSITION_STARTUP_TYPE,
+    label="Coding Session",
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,9 +49,7 @@ def historical_composition_provenance(
 ) -> CodingCompositionProvenanceV1 | None:
     """Decode the original Header as evidence without resolving today's plan."""
 
-    identity = read_composition_header(
-        metadata, header_key=CODING_COMPOSITION_HEADER_KEY, label="Coding Session"
-    )
+    identity = _COMPOSITION_STARTUP.read_header(metadata)
     return CodingCompositionProvenanceV1(*identity) if identity is not None else None
 
 
@@ -65,11 +68,8 @@ def pinned_composition_plan(metadata: Mapping[str, object]) -> CodingComposition
 def startup_composition_record(entries: Iterable[object]) -> dict[str, object] | None:
     """Read a receipt for the existing exact-current writable startup gate."""
 
-    return read_composition_receipt(
-        entries,
-        extension_type=CODING_COMPOSITION_STARTUP_TYPE,
-        label="Coding Session",
-        require_current=_require_current_composition_plan,
+    return _COMPOSITION_STARTUP.read_receipt(
+        entries, require_current=_require_current_composition_plan,
     )
 
 
@@ -78,11 +78,7 @@ def historical_startup_composition_record(
 ) -> dict[str, object] | None:
     """Decode a historical receipt without consulting the current set registry."""
 
-    return read_composition_receipt(
-        entries,
-        extension_type=CODING_COMPOSITION_STARTUP_TYPE,
-        label="Coding Session",
-    )
+    return _COMPOSITION_STARTUP.read_receipt(entries)
 
 
 def _require_current_composition_plan(set_id: str, plan_fingerprint: str) -> None:

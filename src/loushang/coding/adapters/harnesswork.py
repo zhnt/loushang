@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
+from functools import partial
 from typing import TextIO, cast
 
 from loushang.channel.adapters.harnesswork import (
@@ -21,6 +22,7 @@ from loushang.harnesswork.integrations.agent_session import (
 )
 from loushang.harnesswork.integrations.session import (
     SessionPromptPort,
+    SessionTurnExecutor,
     SessionWorkProfile,
     SessionWorkRuntime,
 )
@@ -38,6 +40,10 @@ CODING_WORK_CHANNEL_PROFILE = SessionWorkChannelProfile(
 )
 
 project_coding_runtime_event = project_agent_runtime_event_to_work_facts
+_create_coding_turn_executor = partial(
+    SessionTurnExecutor, profile=CODING_WORK_PROFILE,
+    project_event_facts=project_coding_runtime_event,
+)
 
 
 def create_coding_work_runtime(

@@ -899,6 +899,12 @@ def inspect_settled_management_capture(
     Input quota and Product admission are supplied by the caller. Existing
     decoders retain sole replay ownership; this proof adds no journal or writer.
     """
+    if (
+        not isinstance(raw, bytes)
+        or len(raw) > maximum_bytes
+        or not isinstance(path, Path)
+    ):
+        raise error_type(f"{label} management operation evidence is invalid")
     try:
         latest = decode_plugin_management_operation_capture(
             raw.decode("utf-8"), path=path

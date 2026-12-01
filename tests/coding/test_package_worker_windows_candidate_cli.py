@@ -16,6 +16,12 @@ from loushang.harness.resources.packages.plugin_lifecycle.journal import (
 )
 
 
+def _candidate_application(product: object) -> SimpleNamespace:
+    return SimpleNamespace(
+        runtime_owner=SimpleNamespace(product_owner=product), close=lambda: None
+    )
+
+
 @pytest.mark.parametrize("windows_candidate", (True, False))
 def test_windows_worker_candidate_cli_requires_native_platform(
     tmp_path: Path,
@@ -41,12 +47,14 @@ def test_windows_worker_explicit_operator_command_needs_no_candidate_switch(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     monkeypatch.setattr(worker_candidate, "os", SimpleNamespace(name="nt"))
+    product = object()
+    application = _candidate_application(product)
     with (
         patch.object(worker_candidate.platform, "machine", return_value="AMD64"),
         patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout") as layout,
-        patch.object(
-            cli, "_run_product_action", return_value={"workerSelection": "checked"}
-        ) as action,
+        patch.object(cli, "WindowsLocalWheelProductSessionOwner", type(product)),
+        patch.object(cli, "_open_installed_product", return_value=application),
+        patch.object(cli, "_execute", return_value={"workerSelection": "checked"}) as action,
     ):
         assert (
             cli.main(
@@ -72,9 +80,8 @@ def test_windows_worker_update_reports_required_opt_in_revocation(
 ) -> None:
     monkeypatch.setattr(worker_candidate, "os", SimpleNamespace(name="nt"))
 
-    def run_update(_layout, workspace, args):
-        return cli._execute(SimpleNamespace(state_root=workspace), args)
-
+    product = SimpleNamespace(state_root=tmp_path)
+    application = _candidate_application(product)
     selected = SimpleNamespace(
         selection=SimpleNamespace(
             package_revision=SimpleNamespace(package_content_digest="a" * 64),
@@ -85,7 +92,8 @@ def test_windows_worker_update_reports_required_opt_in_revocation(
     with (
         patch.object(worker_candidate.platform, "machine", return_value="AMD64"),
         patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout"),
-        patch.object(cli, "_run_product_action", side_effect=run_update),
+        patch.object(cli, "WindowsLocalWheelProductSessionOwner", type(product)),
+        patch.object(cli, "_open_installed_product", return_value=application),
         patch.object(cli, "CodingWindowsWorkerProductOptInOwner") as opt_in,
         patch.object(PackageLifecycleJournal, "request", return_value=None),
         patch.object(
@@ -126,11 +134,13 @@ def test_native_windows_worker_operator_accepts_command_without_candidate_switch
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    product = object()
+    application = _candidate_application(product)
     with (
         patch.object(cli, "resolve_coding_plugin_lifecycle_state_layout") as layout,
-        patch.object(
-            cli, "_run_product_action", return_value={"workerSelection": "checked"}
-        ) as action,
+        patch.object(cli, "WindowsLocalWheelProductSessionOwner", type(product)),
+        patch.object(cli, "_open_installed_product", return_value=application),
+        patch.object(cli, "_execute", return_value={"workerSelection": "checked"}) as action,
     ):
         assert (
             cli.main(
@@ -146,5 +156,5 @@ def test_native_windows_worker_operator_accepts_command_without_candidate_switch
         )
     layout.assert_called_once_with(tmp_path)
     action.assert_called_once()
-    assert action.call_args.args[2].windows_candidate is False
+    assert action.call_args.args[1].windows_candidate is False
     assert '"workerSelection": "checked"' in capsys.readouterr().out

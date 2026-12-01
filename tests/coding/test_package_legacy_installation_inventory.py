@@ -19,7 +19,6 @@ from loushang.ai.prepared_request import PreparedModelRequest
 from loushang.ai.provider.protocol import APIAdapter, ProviderRequest
 from loushang.coding.cli.package_cutover import main as cutover_main
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
-from loushang.coding.package import legacy_local_acceptance as local_acceptance_module
 from loushang.coding.package.legacy_binding_catalog import (
     CodingLegacyBindingError,
     CodingLegacyLocalBindingCatalog,
@@ -85,7 +84,7 @@ from loushang.coding.package.product_preview import (
     CodingFencedProductReadOnlyPreviewOwner,
 )
 from loushang.coding.package.product_runtime import (
-    CodingFencedProductApplicationSelection,
+    _SOURCE_CATALOGS,
     admit_coding_external_data_wheel,
     open_coding_fenced_product_application_owner,
 )
@@ -1395,7 +1394,7 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
                     follow_symlinks=follow_symlinks,
                 )
 
-            monkeypatch.setattr(local_acceptance_module.os, "link", swap_before_publish)
+            monkeypatch.setattr(os, "link", swap_before_publish)
             try:
                 with pytest.raises(FileExistsError):
                     accept_coding_legacy_installed_local_review(
@@ -1406,7 +1405,7 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
                         accepted_review_id=review.review_id,
                     )
             finally:
-                monkeypatch.setattr(local_acceptance_module.os, "link", original_link)
+                monkeypatch.setattr(os, "link", original_link)
             assert swapped
             assert redirect.read_bytes() == b"must not read or write\n"
             acceptance_path.unlink()
@@ -1472,8 +1471,8 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
                     plugin_id=binding.plugin_id,
                     policy_revision="coding-product-package-policy:1",
                 )
-                assert not CodingFencedProductApplicationSelection._external_bindings_current(
-                    stale_product_owner, lifecycle=lifecycle
+                assert not _SOURCE_CATALOGS.matches_selected_product(
+                    stale_product_owner, scope_id=lifecycle.scope_id
                 )
             finally:
                 stale_product_owner.close()
@@ -1496,8 +1495,8 @@ def test_inventory_reads_one_verified_first_b_snapshot_after_old_roots_change(
             )
             try:
                 assert (
-                    CodingFencedProductApplicationSelection._external_bindings_current(
-                        product_owner, lifecycle=lifecycle
+                    _SOURCE_CATALOGS.matches_selected_product(
+                        product_owner, scope_id=lifecycle.scope_id
                     )
                 )
                 assert binding.plugin_id in {

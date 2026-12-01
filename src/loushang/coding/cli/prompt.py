@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from typing import Any, TextIO
 
 from loushang.coding.adapters.harnesswork import create_coding_work_runtime
@@ -12,6 +13,7 @@ from loushang.harnesstui.conversation.agent_binding import (
 from loushang.harnesstui.conversation.plain_prompt_host import session_identity
 from loushang.harnesswork import EventLogBackend
 from loushang.harnesswork.integrations.session import (
+    SessionWorkHostPort,
     SessionWorkRuntime,
     SessionWorkTurn,
     require_session_work_turn,
@@ -47,38 +49,33 @@ async def run_prompt_command(
     from loushang.coding.presentation.tui.plain import PlainCodingUiRenderer
 
     renderer = PlainCodingUiRenderer(stdout=stdout, stderr=stderr)
-    turn_work_runtime: SessionWorkRuntime | Callable[[], SessionWorkRuntime] | None = (
-        None
-    )
+    read_session_id = partial(session_identity, session)
+    turn_work_runtime: SessionWorkRuntime | Callable[[], SessionWorkRuntime] | None = None
     if work_event_log is not None:
-        turn_work_runtime = work_runtime or (
-            lambda: create_coding_work_runtime(
-                session=session,
-                event_log=work_event_log,
-                session_id=lambda: session_identity(session),
-            )
+        turn_work_runtime = work_runtime or partial(
+            create_coding_work_runtime,
+            session=session, event_log=work_event_log, session_id=read_session_id,
         )
 
-    async def submit_turn(text: str, turn_index: int, turn_count: int) -> None:
-        del turn_count
+    first_turn = SessionWorkTurn(
+        text=prompt,
+        images=images,
+        method_id=method_id,
+        plan_id=plan_id,
+        step_id=step_id,
+        step_index=step_index,
+        step_title=step_title,
+        planned_constraint=planned_constraint,
+        audit_policy=audit_policy,
+        plan_facts=plan_facts,
+        step_facts=step_facts,
+    )
+
+    async def submit_turn(text: str, turn_index: int, _turn_count: int) -> None:
         await submit_session_turn(
             session,
-            SessionWorkTurn(
-                text=text,
-                images=images if turn_index == 0 else None,
-                method_id=method_id if turn_index == 0 else None,
-                plan_id=plan_id if turn_index == 0 else None,
-                step_id=step_id if turn_index == 0 else None,
-                step_index=step_index if turn_index == 0 else None,
-                step_title=step_title if turn_index == 0 else None,
-                planned_constraint=planned_constraint if turn_index == 0 else None,
-                audit_policy=audit_policy if turn_index == 0 else None,
-                plan_facts=plan_facts if turn_index == 0 else None,
-                step_facts=step_facts if turn_index == 0 else None,
-            ),
-            session_id=(
-                session_identity(session) if turn_work_runtime is not None else ""
-            ),
+            first_turn.for_prompt_message(text, turn_index),
+            session_id=read_session_id() if turn_work_runtime is not None else "",
             work_runtime=turn_work_runtime,
         )
 
@@ -112,23 +109,12 @@ async def run_prompt_plan_command(
     from loushang.coding.presentation.tui.plain import PlainCodingUiRenderer
 
     renderer = PlainCodingUiRenderer(stdout=stdout, stderr=stderr)
-
-    async def submit_plan(
-        prepared_turns: Sequence[object],
-        before_turn: Any,
-        after_turn: Any,
-    ) -> None:
-        resolved_work_runtime = work_runtime or create_coding_work_runtime(
-            session=session,
-            event_log=work_event_log,
-            session_id=lambda: session_identity(session),
+    read_session_id = partial(session_identity, session)
+    work_port = SessionWorkHostPort(
+        lambda: work_runtime or create_coding_work_runtime(
+            session=session, event_log=work_event_log, session_id=read_session_id,
         )
-        await resolved_work_runtime.submit_plan(
-            tuple(require_session_work_turn(turn) for turn in prepared_turns),
-            session_id=session_identity(session),
-            before_turn=before_turn,
-            after_turn=after_turn,
-        )
+    )
 
     return await run_agent_plain_prompt_plan(
         runtime=runtime,
@@ -136,7 +122,7 @@ async def run_prompt_plan_command(
         turns=turns,
         renderer=renderer,
         prepare=lambda: ensure_usable_session_model(session),
-        submit_plan=submit_plan,
+        submit_plan=partial(work_port.submit_plan, session_id=read_session_id),
         turn_text=lambda turn: require_session_work_turn(turn).text,
         stderr=stderr,
         verbose=verbose,

@@ -24,17 +24,16 @@ from loushang.harness.resources.packages._tree_observation import require_tree_s
 from .installation_private_data import coding_arch_installation_private_data_root
 from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_windows_confirmation import (
+    _OWNER_ID,
     CodingWindowsArchPrivateDataConfirmationOwner,
 )
 from .private_data_windows_deletion_journal import (
     CodingWindowsArchPrivateDataDeletionJournal,
 )
 from .private_data_windows_preview import (
-    CodingWindowsArchPrivateDataReadPreview,
     _native_io,
 )
 
-_OWNER_ID = "coding.arch.private-data:windows-v1"
 _INVALID_COMMAND = "Windows Coding Arch deletion command is invalid"
 
 
@@ -44,7 +43,6 @@ class CodingWindowsArchPrivateDataDeletionOwner:
     product: WindowsLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        CodingWindowsArchPrivateDataReadPreview(self.layout, self.product)
         CodingWindowsArchPrivateDataDeletionJournal(self.layout, self.product)
 
     def plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:

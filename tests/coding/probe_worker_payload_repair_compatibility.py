@@ -13,6 +13,7 @@ import pytest
 
 import loushang.coding.package.product_worker_payload as payload
 import loushang.coding.package.product_worker_registered_payload_repair as registered
+from loushang.coding.package.product_worker_history_retention import _history_proof_bindings
 
 pytestmark = pytest.mark.skipif(
     sys.platform != "linux", reason="Linux Worker repair profiles"
@@ -78,9 +79,9 @@ def sample(kind):
 
 def profile(kind):
     if kind == "registered":
-        journal = registered._repair_journal()
+        journal = _history_proof_bindings().registered
         return (
-            registered._names,
+            journal.names,
             journal.read,
             lambda fd, intent: journal.publish(fd, intent.attempt_id, intent),
         )

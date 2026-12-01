@@ -15,7 +15,7 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 
 from .product_worker_native_approval import CodingWorkerNativeApprovalDecisionV1
 from .product_worker_windows_backend_release import (
-    _require_candidate_product,
+    CodingWindowsWorkerBackendMaterialReviewV1,
     review_coding_windows_worker_backend_release,
 )
 from .product_worker_windows_native_approval_journal import (
@@ -30,7 +30,7 @@ class CodingWindowsWorkerNativeApprovalOwner(
 
     def __init__(self, product: WindowsLocalWheelProductSessionOwner) -> None:
         self._bind_backend_approval(
-            product, _require_candidate_product, CodingWindowsWorkerNativeApprovalJournal
+            product, CodingWindowsWorkerBackendMaterialReviewV1, CodingWindowsWorkerNativeApprovalJournal
         )
 
     def current(self) -> CodingWorkerNativeApprovalDecisionV1 | None:

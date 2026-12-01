@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 from typing import Literal
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
@@ -22,10 +21,7 @@ from .legacy_desired_evidence import (
     CodingLegacyDesiredError,
     CodingLegacyDesiredEvidenceV1,
 )
-from .legacy_instance_evidence import (
-    CodingLegacyInstanceEvidenceError,
-    _management_capture_paths,
-)
+from .legacy_instance_evidence import CodingLegacyInstanceEvidenceError
 from .legacy_lock_evidence import (
     CodingLegacyLocalBindingEvidenceV1,
     CodingLegacyLockError,
@@ -37,8 +33,8 @@ from .legacy_snapshot_member import (
     CodingFencedEpochRuntime,
     _snapshot_reader,
 )
+from .source_snapshot import _BUILTINS as _BUILTINS
 
-_BUILTINS = frozenset({"coding.base", "coding.lsp.default", "coding.arch.default"})
 _MAX_REMOVAL_BINDINGS = 16
 CodingLegacyInstalledState = Literal["installed_disabled", "installed_enabled"]
 
@@ -98,32 +94,24 @@ def read_coding_legacy_installation_inventory(
 ) -> CodingLegacyInstallationInventoryEvidenceV1:
     """Join authenticated old lock and desired state under the current B fence."""
     return _project_inventory_evidence(
-        _legacy_inventory_query(lifecycle, epoch_runtime)()
+        _read_legacy_inventory(lifecycle, epoch_runtime)
     )
 
 
-def _legacy_inventory_query(
+def _read_legacy_inventory(
     lifecycle: CodingPluginLifecycleStateLayout,
     epoch_runtime: CodingFencedEpochRuntime,
-) -> partial[LegacyInventoryEvidence]:
-
-    if not isinstance(lifecycle, CodingPluginLifecycleStateLayout):
-        raise TypeError("Coding Plugin lifecycle layout is required")
-    if not isinstance(epoch_runtime, CodingFencedEpochRuntime):
-        raise TypeError("Fenced Product epoch owner is required")
-    epoch_runtime.assert_current()
-    reader = _snapshot_reader(lifecycle, epoch_runtime)
-    return partial(_legacy_inventory_reader(lifecycle).read, reader)
+) -> LegacyInventoryEvidence:
+    reader = _snapshot_reader(lifecycle, epoch_runtime, require_current=True)
+    return _legacy_inventory_reader(lifecycle).read(reader)
 
 
 def _legacy_inventory_reader(
     lifecycle: CodingPluginLifecycleStateLayout,
 ) -> LegacyInventoryReader:
     return LegacyInventoryReader(
-        desired_path=lifecycle.desired_state,
-        management_paths=_management_capture_paths(lifecycle),
+        layout=lifecycle,
         product_id="coding",
-        scope_id=lifecycle.scope_id,
         builtin_ids=_BUILTINS,
         inventory_error=CodingLegacyInventoryError,
         lock_error=CodingLegacyLockError,
@@ -154,15 +142,25 @@ def classify_coding_legacy_installations(
 ) -> CodingLegacyInstallationInventoryV1:
     """List only exact installed local heads; preserve negative user intent."""
 
+    return _project_inventory_facts(
+        _classify_inventory_facts(bindings, desired, scope_id=scope_id),
+        desired_journal_digest=None if desired is None else desired.journal_digest,
+    )
+
+
+def _classify_inventory_facts(
+    bindings: tuple[CodingLegacyLocalBindingEvidenceV1, ...],
+    desired: CodingLegacyDesiredEvidenceV1 | None,
+    *,
+    scope_id: str,
+) -> LegacyInventoryFacts[CodingLegacyLocalBindingEvidenceV1]:
     if type(bindings) is not tuple or any(
         not isinstance(item, CodingLegacyLocalBindingEvidenceV1) for item in bindings
     ):
         raise TypeError("Coding legacy local bindings are required")
     if desired is not None and not isinstance(desired, CodingLegacyDesiredEvidenceV1):
         raise TypeError("Coding legacy desired evidence is invalid")
-    if not isinstance(scope_id, str) or not scope_id.startswith("workspace:"):
-        raise ValueError("Coding legacy workspace scope is invalid")
-    facts = classify_legacy_installations(
+    return classify_legacy_installations(
         bindings,
         None if desired is None else desired.snapshot,
         product_id="coding",
@@ -170,10 +168,6 @@ def classify_coding_legacy_installations(
         builtin_ids=_BUILTINS,
         error_type=CodingLegacyInventoryError,
         label="Coding legacy",
-    )
-    return _project_inventory_facts(
-        facts,
-        desired_journal_digest=None if desired is None else desired.journal_digest,
     )
 
 
@@ -196,9 +190,7 @@ def _project_inventory_facts(
             )
             for binding, state, version in facts.active_local
         ),
-        builtin_intent=tuple(
-            CodingLegacyBuiltinIntentV1(*item) for item in facts.builtin_intent
-        ),
+        builtin_intent=facts.builtin_intent_records(CodingLegacyBuiltinIntentV1),
         removed_plugin_ids=facts.removed_plugin_ids,
         unselected_source_identities=facts.unselected_source_identities,
         desired_journal_digest=desired_journal_digest,
@@ -222,16 +214,13 @@ def classify_coding_legacy_removed_local_installations(
 
     if not isinstance(desired, CodingLegacyDesiredEvidenceV1):
         raise TypeError("Coding legacy Desired evidence is required")
-    inventory = classify_coding_legacy_installations(
-        bindings, desired, scope_id=scope_id
-    )
+    inventory = _classify_inventory_facts(bindings, desired, scope_id=scope_id)
     return tuple(
         CodingLegacyRemovedLocalInstallationV1(*item)
         for item in prove_removed_legacy_bindings(
             bindings,
             desired.transitions,
-            unselected_source_identities=inventory.unselected_source_identities,
-            removed_plugin_ids=inventory.removed_plugin_ids,
+            inventory=inventory,
             builtin_ids=_BUILTINS,
             maximum_bindings=_MAX_REMOVAL_BINDINGS,
             error_type=CodingLegacyInventoryError,

@@ -31,7 +31,7 @@ from .contracts import (
     _match,
     _path,
 )
-from .paths import resolve_managed_paths
+from .paths import _resolve_managed_invocation_paths
 
 _VERSION = "loushang.managed-child/v1"
 _VERSION_SCRATCH = "loushang.managed-child/v2"
@@ -66,8 +66,7 @@ class ManagedChildInvocationV1:
 
     def __post_init__(self) -> None:
         # Reuse the exact identity and lexical layout checks, without native IO.
-        resolve_managed_paths(self.namespace, self.service, self.instance, runtime_root=self.runtime_root,
-                              temporary_override=self.temporary_override)
+        _resolve_managed_invocation_paths(self)
         _match(self.attempt_id, _HEX32)
         _validate_trace_deadline(self.trace_deadline_ms)
 
@@ -148,6 +147,13 @@ def _constant(value: str) -> Any:
     raise ManagedContractError()
 
 
+def _require_managed_product_invocation(
+    invocation: ManagedChildInvocationV1, product_id: str
+) -> None:
+    if type(invocation) is not ManagedChildInvocationV1 or invocation.service.product_id != product_id:
+        raise ManagedContractError()
+
+
 def build_managed_child_launch_request(
     invocation: ManagedChildInvocationV1,
     descriptor: int,
@@ -160,8 +166,7 @@ def build_managed_child_launch_request(
     default_session_directory: str,
 ) -> ProcessLaunchRequest | WindowsServiceLaunchRequestV1:
     """Build pure launch material for a selected Product's managed child."""
-    if type(invocation) is not ManagedChildInvocationV1 or invocation.service.product_id != product_id:
-        raise ManagedContractError()
+    _require_managed_product_invocation(invocation, product_id)
     require_managed_descriptor(descriptor)
     _path(executable)
     selected = (
@@ -193,10 +198,7 @@ def require_managed_descriptor(value: int) -> None:
 
 
 def managed_child_environment(invocation: ManagedChildInvocationV1) -> dict[str, str]:
-    paths = resolve_managed_paths(
-        invocation.namespace, invocation.service, invocation.instance,
-        runtime_root=invocation.runtime_root, temporary_override=invocation.temporary_override,
-    )
+    paths = _resolve_managed_invocation_paths(invocation)
     return {
         "LOUSHANG_HOME": invocation.namespace.platform_home,
         "LOUSHANG_RUNTIME_DIR": invocation.runtime_root,

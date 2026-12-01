@@ -8,10 +8,10 @@ from typing import Literal
 
 from loushang.coding.composition.plan import (
     CODING_CAPABILITY_PROFILE_METADATA_KEY,
-    CODING_PRODUCT_ID,
     CODING_TRANSCRIPT_RUNTIME,
 )
 from loushang.coding.composition.provenance import (
+    _COMPOSITION_STARTUP,
     CodingCompositionProvenanceV1,
     historical_composition_provenance,
 )
@@ -28,14 +28,9 @@ from loushang.harness.conversation import ConversationHeader
 from loushang.harness.conversation import (
     ConversationRepository as ConversationRepository,
 )
-from loushang.harness.runtime import RuntimeProfileSnapshot
-from loushang.harness.session.composition_evidence import composition_receipt_matches
+from loushang.harness.session._resume_continuation import read_resume_history_preview
 from loushang.harness.transcript.jsonl_file import (
     load_agent_transcript_header,
-)
-from loushang.harness.transcript.profile import create_transcript_branch_repository
-from loushang.harness.transcript.session_catalog import (
-    capture_transcript_history_snapshot,
 )
 from loushang.harness.transcript.session_catalog import (
     read_agent_transcript_bounded_preview as read_agent_transcript_bounded_preview,
@@ -92,17 +87,9 @@ def inspect_coding_resume_header(
     """Classify historical evidence without resolving the installed composition."""
 
     runtime = CODING_TRANSCRIPT_RUNTIME.read_snapshot(header.metadata)
-    raw_capability = header.metadata.get(CODING_CAPABILITY_PROFILE_METADATA_KEY)
-    capability = (
-        None
-        if raw_capability is None
-        else RuntimeProfileSnapshot.from_json(raw_capability)
+    capability = CODING_TRANSCRIPT_RUNTIME.read_capability_snapshot(
+        header.metadata, metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY, action="view"
     )
-    if capability is not None and capability.product_id != CODING_PRODUCT_ID:
-        raise ValueError(
-            "Coding cannot view a session with a capability profile for Product "
-            f"{capability.product_id!r}"
-        )
     return CodingResumeHeaderPreview(
         header=header,
         product_identity=(
@@ -134,65 +121,17 @@ def read_coding_resume_snapshot(
         or not 1 <= max_bytes <= MAX_CODING_RESUME_HISTORY_BYTES
     ):
         raise ValueError("Coding Resume snapshot budget must be within 1 to 64 MiB")
-    header, records, source_content_digest, source_fingerprint = (
-        capture_transcript_history_snapshot(
-            path,
-            max_bytes=max_bytes,
-            expected_source_fingerprint=expected_source_fingerprint,
-            label="Coding Resume",
-        )
-    )
-    header_preview = inspect_coding_resume_header(header)
-    repository = create_transcript_branch_repository(
-        header=header, records=records, leaf_id=selected_leaf_id, mode="strict",
-    )
-    startup = historical_startup_composition_record(records)
-    composition = header_preview.composition
-    selected_records = repository.active_records()
-    try:
-        projection = project_coding_activation_attempt_path_v2(
-            selected_records,
-            current_session_id=header.conversation_id,
-        )
-        binding_status: Literal["none", "bound", "unknown_version", "invalid"] = (
-            projection.binding_status
-        )
-        binding = projection.binding
-        ancestry_digest = projection.ancestry_digest
-        activation_status: Literal["none", "pending", "unknown_version", "invalid"] = (
-            projection.status
-        )
-        pending_attempt = projection.attempt
-        pending_record_id = projection.record_id
-    except ValueError:
-        # Historical viewing remains possible when persisted Resume facts are unusable.
-        binding_status = "invalid"
-        binding = None
-        ancestry_digest = None
-        activation_status = "invalid"
-        pending_attempt = None
-        pending_record_id = None
-    return CodingResumeHistoryPreview(
-        header_preview=header_preview,
-        records=tuple(records),
-        selected_records=selected_records,
-        selected_leaf_id=repository.leaf_id,
-        startup=startup,
-        provenance_conflict=(
-            startup is not None
-            and composition is not None
-            and not composition_receipt_matches(
-                startup, composition.set_id, composition.plan_fingerprint
-            )
+    return read_resume_history_preview(
+        path, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
+        expected_source_fingerprint=expected_source_fingerprint,
+        label="Coding Resume", inspect_header=inspect_coding_resume_header,
+        composition_identity=lambda preview: (
+            None if preview.composition is None
+            else (preview.composition.set_id, preview.composition.plan_fingerprint)
         ),
-        binding_status=binding_status,
-        binding=binding,
-        selected_ancestry_digest=ancestry_digest,
-        source_fingerprint=source_fingerprint,
-        source_content_digest=source_content_digest,
-        activation_status=activation_status,
-        pending_activation_attempt=pending_attempt,
-        pending_activation_record_id=pending_record_id,
+        startup=_COMPOSITION_STARTUP,
+        project_path=project_coding_activation_attempt_path_v2,
+        construct=CodingResumeHistoryPreview,
     )
 
 

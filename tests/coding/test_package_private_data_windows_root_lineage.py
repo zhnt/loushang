@@ -18,6 +18,9 @@ from loushang.coding.package.private_data_deletion_journal import (
 from loushang.coding.package.private_data_deletion_preview import (
     CodingArchPrivateDataTargetSnapshotV1,
 )
+from loushang.coding.package.private_data_windows_restore_journal import (
+    CodingWindowsArchPrivateDataRestoreTransaction,
+)
 from loushang.harness.plugin_management import _installation_root_windows as lineage
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
@@ -284,7 +287,7 @@ def test_windows_restore_publishes_only_the_retired_successor(
     deletion = _completed_deletion(key, root, first_identity, revision=3)
     assert deletion.receipt is not None
     monkeypatch.setattr(
-        root_module, "coding_arch_installation_private_data_root", lambda _layout, _key: root
+        type(root_module._ROOTS), "installation_root", lambda _owner, _layout, _key: root
     )
     monkeypatch.setattr(
         root_module,
@@ -329,49 +332,29 @@ def test_windows_restore_publishes_only_the_retired_successor(
     monkeypatch.setattr(
         lineage, "inspect_windows_product_private_directory_identity", identity
     )
-    receipt_id = deletion.receipt.receipt_id
+    transaction = CodingWindowsArchPrivateDataRestoreTransaction(
+        layout, SimpleNamespace(state_root=state_root), 0
+    )
+    plan = SimpleNamespace(
+        installation_key=key, deletion_receipt_id=deletion.receipt.receipt_id
+    )
     with pytest.raises(ValueError, match="generation changed"):
-        root_module._prepare_windows_arch_restore_generation_intent(
-            layout, key, state_root=state_root, deletion_receipt_id="wrong"
-        )  # type: ignore[arg-type]
-    number = root_module._prepare_windows_arch_restore_generation_intent(
-        layout, key, state_root=state_root, deletion_receipt_id=receipt_id
-    )  # type: ignore[arg-type]
+        transaction._prepare_root_generation(
+            SimpleNamespace(installation_key=key, deletion_receipt_id="wrong")
+        )
+    number = transaction._prepare_root_generation(plan)
     assert number == 2
-    assert root_module._prepare_windows_arch_restore_generation_intent(
-        layout, key, state_root=state_root, deletion_receipt_id=receipt_id
-    ) == 2  # type: ignore[arg-type]
+    assert transaction._prepare_root_generation(plan) == 2
     root.mkdir()
     root_identity = identity(root)
+    publication = SimpleNamespace(generation_number=number, stage_identity=(99, 100))
     with pytest.raises(ValueError, match="identity changed"):
-        root_module._publish_windows_arch_restored_root_receipt(
-            layout,
-            key,
-            state_root=state_root,
-            generation_number=number,
-            deletion_receipt_id=receipt_id,
-            expected_identity=(99, 100),
-        )  # type: ignore[arg-type]
+        transaction._publish_root_generation(plan, publication)
     with pytest.raises(ValueError, match="already present"):
-        root_module._prepare_windows_arch_restore_generation_intent(
-            layout, key, state_root=state_root, deletion_receipt_id=receipt_id
-        )  # type: ignore[arg-type]
-    assert root_module._publish_windows_arch_restored_root_receipt(
-        layout,
-        key,
-        state_root=state_root,
-        generation_number=number,
-        deletion_receipt_id=receipt_id,
-        expected_identity=root_identity,
-    ) == root_identity  # type: ignore[arg-type]
-    assert root_module._publish_windows_arch_restored_root_receipt(
-        layout,
-        key,
-        state_root=state_root,
-        generation_number=number,
-        deletion_receipt_id=receipt_id,
-        expected_identity=root_identity,
-    ) == root_identity  # type: ignore[arg-type]
+        transaction._prepare_root_generation(plan)
+    publication.stage_identity = root_identity
+    assert transaction._publish_root_generation(plan, publication) == root_identity
+    assert transaction._publish_root_generation(plan, publication) == root_identity
 
 
 def test_windows_arch_root_refuses_future_generation_members(tmp_path: Path) -> None:

@@ -1,5 +1,6 @@
 """Host-owned workspace membership used by Product session catalogs."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, Protocol
@@ -79,3 +80,49 @@ class HostWorkspaceRegistryPort(Protocol):
     def session_context(self, workspace_id: str) -> Path: ...
 
     def preview(self, root: Path, reference: str, base: str) -> WorkspaceFileRead | WorkspaceDirectoryRead: ...
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspaceRuntimePaths:
+    """One Session's admitted paths, with live checks against the registry."""
+
+    roots: tuple[Path, ...]
+    project_cwd: Path | None
+    current_roots: Callable[[], tuple[Path, ...]]
+    current_default: Callable[[], Path | None]
+
+
+def capture_workspace_runtime_paths(
+    registry: HostWorkspaceRegistryPort, workspace: Workspace
+) -> WorkspaceRuntimePaths:
+    observed = {
+        link.id: (link.path, identity)
+        for link in workspace.paths
+        if (identity := registry.path_identity(link)) is not None
+    }
+    default = observed.get(workspace.default_path_id or "")
+
+    def still_admitted(link: WorkspacePath) -> bool:
+        return link.id in observed and observed[link.id] == (
+            link.path, registry.path_identity(link)
+        )
+
+    def current_roots() -> tuple[Path, ...]:
+        current = registry.execution_workspace(workspace.id)
+        return () if current is None else tuple(
+            link.path for link in current.paths if still_admitted(link)
+        )
+
+    def current_default() -> Path | None:
+        current = registry.execution_workspace(workspace.id)
+        link = None if current is None else current.default_path
+        if link is not None and link.id == workspace.default_path_id and still_admitted(link):
+            return link.path
+        return None
+
+    return WorkspaceRuntimePaths(
+        tuple(path for path, _ in observed.values()),
+        None if default is None else default[0],
+        current_roots,
+        current_default,
+    )

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from loushang.coding.composition.base_plugin import CodingBasePluginAssembly
 from loushang.coding.composition.capability_specs import (
@@ -26,7 +27,8 @@ from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginSessionLease,
 )
 from loushang.coding.resources.catalog import (
-    complete_coding_package_plugin_selection_seed as complete_coding_package_plugin_selection_seed,
+    _CATALOG_OWNER_POLICY,
+    CodingResourceCatalogAdmissionError,
 )
 from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.coding.resume.activation_attempt import (
@@ -36,10 +38,15 @@ from loushang.coding.resume.activation_attempt_v2 import (
     CodingActivationAttemptV2,
     CodingResumeEffectOwnerV1,
 )
-from loushang.coding.resume.plugin_effects import _require_resume_effect_owners
+from loushang.harness.approval._plugin_resume_parents import (
+    PLUGIN_ACTIVATION_DECISIONS_FILENAME as _ACTIVATION_DECISIONS_FILENAME,
+)
+from loushang.harness.approval._plugin_resume_parents import (
+    PLUGIN_DEFINITION_DECISIONS_FILENAME as _DEFINITION_DECISIONS_FILENAME,
+)
 from loushang.harness.approval._plugin_resume_parents import (
     _PluginResumeParentMethods,
-    plugin_resume_journals,
+    plugin_resume_effect_owners,
 )
 from loushang.harness.approval.plugin_activation import (
     ContributionActivationApprovalSubject,
@@ -57,25 +64,21 @@ from loushang.harness.approval.plugin_execution import (
 from loushang.harness.approval.plugin_execution import (
     PluginExecutionJournalError as PluginExecutionJournalError,
 )
-from loushang.harness.capabilities.component_host import CapabilityComponentHost
+from loushang.harness.capabilities.component_host import (
+    CapabilityActivationApprovalIssuer,
+    CapabilityComponentHost,
+)
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAuthority,
-    OwnerContributionCandidateEnvelope,
 )
 from loushang.harness.capabilities.provider_admission import (
-    CapabilityProviderAdmissionRecord,
     CapabilityProviderOwnerAuthority,
     CapabilityProviderOwnerPolicy,
-)
-from loushang.harness.capabilities.provider_binding import (
-    CapabilityBundleProviderBinding,
-)
-from loushang.harness.capabilities.provider_selection import (
-    ProductCapabilityProviderChoice,
 )
 from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.plugin_authoring.host import (
     PluginDeclarationHost,
+    PluginDefinitionApprovalIssuer,
     bind_selected_approval_instances,
 )
 from loushang.harness.plugin_management.assembly import (
@@ -89,9 +92,13 @@ from loushang.harness.resources.plugins.selection import (
     PluginExecutionApprovalSubject,
     PluginInstanceRevisionRef,
     PluginSelection,
-    PluginSourceTrustSnapshotV1,
 )
-from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.resume_effects import (
+    PLUGIN_RESUME_EFFECT_OWNER_IDS,
+    ResumeEffectParentContextV1,
+    bind_native_plugin_resume_parents,
+    require_exact_native_resume_effect_owners,
+)
 from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityCompositionInputs,
 )
@@ -100,17 +107,17 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PublishedCapabilityComposition,
 )
 from loushang.harness.session.product_composition_assembly import (
-    ProductCapabilityProviderOwnerBinding,
     ProductPluginCompositionAssembly,
-    ProductPluginCompositionAssemblyRequest,
     ProductPluginCompositionPreparation,
     ProductPluginPlanSeed,
-    ProductPluginSelectionSeed,
     _PreparedCapabilityComposition,
+    prepare_selected_agent_capabilities,
 )
-from loushang.harness.session.product_composition_assembly import (
-    prepare_product_plugin_composition as prepare_product_plugin_composition,
-)
+
+if TYPE_CHECKING:
+    from loushang.harness.package_product.product_local_wheel_runtime import (
+        PackageProductSelectedPluginManifestV1,
+    )
 
 _BASE_PLUGIN_ID = "coding.base"
 _TOOL_OWNER_ID = "coding.tools"
@@ -127,28 +134,12 @@ _DEFAULT_APPROVAL_TTL_MS = 300_000
 _DEFAULT_DEFINITION_ENTRYPOINT = "definition.py:declare"
 _PLUGIN_IDS = CODING_CAPABILITY_PLUGIN_IDS
 _RESUME_PLUGIN_LABEL = "Coding Resume Plugin"
-_DEFINITION_OWNER = "harness.plugin-execution"
-_ACTIVATION_OWNER = "harness.plugin-activation"
-_DEFINITION_DECISIONS_FILENAME = "definition-decisions.jsonl"
-_ACTIVATION_DECISIONS_FILENAME = "activation-decisions.jsonl"
 
 
-class CodingCapabilityPluginApprovalOwner(Protocol):
+class CodingCapabilityPluginApprovalOwner(
+    PluginDefinitionApprovalIssuer, CapabilityActivationApprovalIssuer, Protocol
+):
     """Sole issuer ports retained by one Product-owned composition request."""
-
-    def approve_definition(
-        self,
-        *,
-        journal: PluginExecutionDecisionJournal,
-        subject: PluginExecutionApprovalSubject,
-    ) -> PluginApprovalDecisionRecordV1: ...
-
-    def approve_activation(
-        self,
-        *,
-        journal: PluginActivationDecisionJournal,
-        subject: ContributionActivationApprovalSubject,
-    ) -> PluginActivationDecisionRecordV1: ...
 
 
 class CodingCapabilityPluginCompositionError(RuntimeError):
@@ -165,47 +156,8 @@ class CodingResumePluginParents(_PluginResumeParentMethods):
 
     definition: ResumeEffectParentContextV1
     activation: ResumeEffectParentContextV1
-
-    def __post_init__(self) -> None:
-        if any(
-            type(item) is not ResumeEffectParentContextV1
-            for item in (
-                self.definition,
-                self.activation,
-            )
-        ):
-            raise TypeError("Coding Resume requires exact native parent contexts")
-        if (
-            self.definition.owner_id != "harness.plugin-execution"
-            or self.activation.owner_id != "harness.plugin-activation"
-            or any(
-                getattr(self.definition, name) != getattr(self.activation, name)
-                for name in (
-                    "product_id",
-                    "session_id",
-                    "attempt_id",
-                    "request_id",
-                    "intent_digest",
-                )
-            )
-            or self.definition.product_id != CODING_PRODUCT_ID
-        ):
-            raise ValueError("Coding Resume Plugin parents differ from one intent")
-
-    def _journals(
-        self, *, session_id: str, state_root: Path, clock: Callable[[], int]
-    ) -> tuple[PluginExecutionDecisionJournal, PluginActivationDecisionJournal]:
-        if self.definition.session_id != session_id:
-            raise ValueError(
-                f"{_RESUME_PLUGIN_LABEL} parents belong to another Session"
-            )
-        return plugin_resume_journals(
-            session_id,
-            state_root / _DEFINITION_DECISIONS_FILENAME,
-            state_root / _ACTIVATION_DECISIONS_FILENAME,
-            clock=clock,
-            require_resume_context=True,
-        )
+    _resume_parent_label = "Coding Resume"
+    _resume_parent_product_id = CODING_PRODUCT_ID
 
     def _sealed_parent_error(
         self, *, definition: bool
@@ -226,33 +178,12 @@ def prepare_coding_resume_plugin_effect_owners(
 ) -> tuple[CodingResumeEffectOwnerV1, ...]:
     """Freeze the two original Plugin journal lookup obligations without I/O."""
 
-    if not isinstance(session_id, str) or not session_id.strip():
-        raise ValueError(f"{_RESUME_PLUGIN_LABEL} owner Session id is invalid")
-    if not isinstance(state_root, Path) or not state_root.is_absolute():
-        raise ValueError(f"{_RESUME_PLUGIN_LABEL} owner state root is invalid")
-    definition, activation = plugin_resume_journals(
-        session_id,
-        state_root / _DEFINITION_DECISIONS_FILENAME,
-        state_root / _ACTIVATION_DECISIONS_FILENAME,
-    )
-    return tuple(
-        sorted(
-            (
-                CodingResumeEffectOwnerV1(
-                    _DEFINITION_OWNER,
-                    definition.resume_parent_scope_digest(product_id=CODING_PRODUCT_ID),
-                    definition.resume_parent_contract_digest,
-                    ("declaration",),
-                ),
-                CodingResumeEffectOwnerV1(
-                    _ACTIVATION_OWNER,
-                    activation.resume_parent_scope_digest(product_id=CODING_PRODUCT_ID),
-                    activation.resume_parent_contract_digest,
-                    ("activation",),
-                ),
-            ),
-            key=lambda owner: owner.identity,
-        )
+    return plugin_resume_effect_owners(
+        session_id=session_id,
+        state_root=state_root,
+        product_id=CODING_PRODUCT_ID,
+        label=_RESUME_PLUGIN_LABEL,
+        owner_type=CodingResumeEffectOwnerV1,
     )
 
 
@@ -281,15 +212,14 @@ def require_coding_resume_plugin_effect_settlement(
         raise TypeError(
             f"{_RESUME_PLUGIN_LABEL} settlement requires a current receipt"
         )
-    owners = {owner.owner_id: owner for owner in attempt.effect_owners}
-    _require_resume_effect_owners(
-        attempt,
-        set(owners),
-        {_DEFINITION_OWNER, _ACTIVATION_OWNER} | allowed_external_owner_ids,
+    owners = require_exact_native_resume_effect_owners(
+        attempt.effect_owners,
+        effect_classes=attempt.effect_classes,
+        expected_owner_ids=PLUGIN_RESUME_EFFECT_OWNER_IDS | allowed_external_owner_ids,
+        unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
     )
     parents = CodingResumePluginParents(
-        definition=attempt.parent_context(owners[_DEFINITION_OWNER]),
-        activation=attempt.parent_context(owners[_ACTIVATION_OWNER]),
+        *bind_native_plugin_resume_parents(owners, attempt.parent_context)
     )
     parents.require_settled_revisions(
         receipt,
@@ -408,14 +338,12 @@ class _CodingDefaultCapabilityPluginApprovalOwner:
             instance_revision_refs=self.instance_revision_refs,
         )
         now = _read_clock(self.clock)
-        return journal.issue_execution_decision(
+        return journal.issue_current_execution_approval(
             subject,
-            disposition="approved",
             authorization=_default_approval_authorization(self.approval_source),
             revocation_epoch=0,
             issued_at_unix_ms=now,
             expires_at_unix_ms=now + _DEFAULT_APPROVAL_TTL_MS,
-            expected_journal_revision=journal.snapshot().journal_revision,
         )
 
     def approve_activation(
@@ -552,7 +480,9 @@ class CodingCapabilityPluginCompositionAssembly(_PublishedCapabilityComposition)
 
 
 @dataclass(slots=True)
-class CodingCapabilityPluginCompositionPreparation(_PreparedCapabilityComposition):
+class CodingCapabilityPluginCompositionPreparation(
+    _PreparedCapabilityComposition[CodingCapabilityPluginCompositionAssembly]
+):
     """Definition-approved closure compiled before host Provider construction."""
 
     _cleanup_label = "Coding Capability"
@@ -603,59 +533,43 @@ class CodingCapabilityPluginCompositionPreparation(_PreparedCapabilityCompositio
     def product_composition(self):
         return self.product.product_composition
 
-    def bind_workspace(
+    def _assemble_workspace(
         self,
-        workspace_binding: CapabilityBundleProviderBinding,
+        plugin_assembly: ProductPluginCompositionAssembly,
         *,
         host_boot_id: str,
         tool_modes: Mapping[str, CapabilityMountMode],
         clock: Callable[[], int],
     ) -> CodingCapabilityPluginCompositionAssembly:
-        def complete(plugin_assembly: ProductPluginCompositionAssembly) -> tuple[
-            CapabilityComponentHost,
-            SessionCapabilityCompositionInputs,
-            Mapping[str, CodingCapabilityToolOwner],
-        ]:
-            component_host, session_inputs = _approve_activation_and_bind_inputs(
-                self.selection,
-                plugin_assembly,
-                request=self.request,
-                provider_authorities=self.provider_owner_authorities,
-                scope_id=self.scope_id,
-                state_root=self.state_root,
-                host_boot_id=host_boot_id,
-                clock=clock,
-                resume_parents=self.resume_parents,
-            )
-            tool_owners = plugin_assembly.bind_tool_pack_owners(
-                self.selection,
+        component_host, session_inputs = _approve_activation_and_bind_inputs(
+            self.selection,
+            plugin_assembly,
+            request=self.request,
+            provider_authorities=self.provider_owner_authorities,
+            scope_id=self.scope_id,
+            state_root=self.state_root,
+            host_boot_id=host_boot_id,
+            clock=clock,
+            resume_parents=self.resume_parents,
+        )
+        tool_owners = plugin_assembly.bind_tool_pack_owners(
+            self.selection,
+            (
                 (
-                    (
-                        spec.plugin_id,
-                        spec.tool_contribution_id,
-                        spec.capability.capability_id,
-                        spec.tool_owner_factory,
-                    )
-                    for spec in CODING_CAPABILITY_PLUGIN_SPECS
-                ),
-                authority=self.tool_owner_authority,
-                owner_id=_TOOL_OWNER_ID,
-                product_id=CODING_PRODUCT_ID,
-                scope_id=self.scope_id,
-                tool_modes=tool_modes,
-                clock=clock,
-                label="Coding Tool owner",
-            )
-            return component_host, session_inputs, tool_owners
-
-        plugin_assembly, (component_host, session_inputs, tool_owners) = (
-            self._bind_workspace_provider(
-                workspace_binding,
-                host_boot_id=host_boot_id,
-                tool_modes=tool_modes,
-                clock=clock,
-                complete=complete,
-            )
+                    spec.plugin_id,
+                    spec.tool_contribution_id,
+                    spec.capability.capability_id,
+                    spec.tool_owner_factory,
+                )
+                for spec in CODING_CAPABILITY_PLUGIN_SPECS
+            ),
+            authority=self.tool_owner_authority,
+            owner_id=_TOOL_OWNER_ID,
+            product_id=CODING_PRODUCT_ID,
+            scope_id=self.scope_id,
+            tool_modes=tool_modes,
+            clock=clock,
+            label="Coding Tool owner",
         )
         return CodingCapabilityPluginCompositionAssembly(
             runtime=self.runtime,
@@ -796,26 +710,11 @@ def prepare_coding_capability_plugin_composition(
     resolved_state_root = Path(state_root).expanduser().resolve()
     scope_id = f"session:{session_id.strip()}"
 
-    acquired_runtime: PluginRuntimeResolution | None = None
-    try:
-        resolved_state_root.mkdir(parents=True, exist_ok=True)
-        runtime, selected_configurations, management_leases = (
-            _resolve_managed_capability_plugins(
-                configurations,
-                session_id=session_id,
-                package_materializer=package_materializer,
-                lifecycle=lifecycle,
-                session_owner_id=session_owner_id,
-                legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
-            )
-        )
-        if not selected_configurations:
-            runtime.close()
-            raise CodingCapabilityPluginCompositionError(
-                'No requested Coding Capability Plugin is management-enabled.',
-                code='coding_capability_plugins_management_disabled',
-            )
-        acquired_runtime = runtime
+    def compile_selected(
+        runtime: PluginRuntimeResolution,
+        selected_configurations: Mapping[str, CodingCapabilityPluginConfig],
+        management_leases: Mapping[str, CodingPluginSessionLease],
+    ) -> CodingCapabilityPluginCompositionPreparation:
         resolved_product_seed = coding_product_plan_seed or (
             coding_base_plugin_assembly.plan_seed
             if coding_base_plugin_assembly is not None
@@ -824,15 +723,21 @@ def prepare_coding_capability_plugin_composition(
         tool_authority = _tool_owner_authority(
             frozenset(selected_configurations)
         )
-        plan_seed = _prepare_selection_plan_seed(
+        plan_seed = ProductPluginPlanSeed.compile_published_capability_plan(
             runtime,
+            product_id=CODING_PRODUCT_ID,
             scope_id=scope_id,
-            configurations=selected_configurations,
+            policy_revision=_PRODUCT_POLICY_REVISION,
+            configured_plugin_ids=selected_configurations,
             management_leases=management_leases,
-            coding_product_plan_seed=resolved_product_seed,
+            source_trust_class=_SOURCE_TRUST_CLASS,
+            source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
+            configure_capability=lambda plugin_id: selected_configurations[plugin_id].to_dict(),
+            allowed_authority_ceiling=("filesystem", "process"),
             tool_authority=tool_authority,
+            base=resolved_product_seed,
         )
-        preparation = _prepare_capability_plugin_plan(
+        return _prepare_capability_plugin_plan(
             request,
             plan_seed,
             runtime=runtime,
@@ -841,33 +746,28 @@ def prepare_coding_capability_plugin_composition(
             state_root=resolved_state_root,
             clock=clock,
         )
-        preparation.management_leases = management_leases
-        preparation.management_state_cleanup = management_state_cleanup
-        preparation.state_cleanup = state_cleanup
-        preparation.private_state_cleanup = private_state_cleanup
-        return preparation
-    except BaseException as error:
-        custodian: CodingCapabilityPluginCleanupCustodian | None
-        if acquired_runtime is not None:
-            custodian = CodingCapabilityPluginCleanupCustodian(
-                runtime=acquired_runtime,
-                management_leases=dict(management_leases),
-            )
-        else:
-            custodian = coding_capability_plugin_failure_custodian(error)
-            if custodian is None:
-                custodian = CodingCapabilityPluginCleanupCustodian(
-                    runtime=PluginRuntimeResolution((), (), ()),
-                    management_leases={},
-                )
-        custodian.finish_failed_preparation(
-            error,
-            cleanup_note_prefix="Coding Capability Plugin preparation cleanup also failed: ",
-            management_state_cleanup=management_state_cleanup,
-            state_cleanup=state_cleanup,
-            private_state_cleanup=private_state_cleanup,
-        )
-        raise
+
+    return CodingCapabilityPluginCleanupCustodian.prepare_managed_group(
+        resolved_state_root,
+        resolve=partial(
+            _resolve_managed_capability_plugins,
+            configurations,
+            session_id=session_id,
+            package_materializer=package_materializer,
+            lifecycle=lifecycle,
+            session_owner_id=session_owner_id,
+            legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
+        ),
+        compile_selected=compile_selected,
+        no_selection=lambda: CodingCapabilityPluginCompositionError(
+            "No requested Coding Capability Plugin is management-enabled.",
+            code="coding_capability_plugins_management_disabled",
+        ),
+        cleanup_note_prefix="Coding Capability Plugin preparation cleanup also failed: ",
+        management_state_cleanup=management_state_cleanup,
+        state_cleanup=state_cleanup,
+        private_state_cleanup=private_state_cleanup,
+    )
 
 
 def _prepare_capability_plugin_plan(
@@ -880,9 +780,7 @@ def _prepare_capability_plugin_plan(
     state_root: Path,
     clock: Callable[[], int],
     resume_parents: CodingResumePluginParents | None = None,
-    project_store_owners: Callable[
-        [PluginSelection], tuple[OwnerContributionCandidateEnvelope, ...] | None
-    ] | None = None,
+    fenced_owner_manifests: tuple[PackageProductSelectedPluginManifestV1, ...] | None = None,
 ) -> CodingCapabilityPluginCompositionPreparation:
     request = _bind_default_approval_request_to_plan(request, seed)
     scope_id = seed.plan.context.scope_id
@@ -894,26 +792,19 @@ def _prepare_capability_plugin_plan(
         clock=clock,
         resume_parents=resume_parents,
     )
-    # Fenced composition validates Provider policy before Catalog owners.
-    provider_authorities = (
-        _provider_owner_authorities(plugin_ids)
-        if project_store_owners is not None
-        else None
-    )
-    selected_seed = complete_coding_package_plugin_selection_seed(
-        seed, selection=selection
-    )
-    if provider_authorities is None:
-        provider_authorities = _provider_owner_authorities(plugin_ids)
-    product = prepare_product_plugin_composition(
-        _assembly_request(
-            selected_seed,
-            provider_authorities=provider_authorities,
-            owner_candidates=(
-                project_store_owners(selection) if project_store_owners is not None else None
-            ),
+    product, provider_authorities = prepare_selected_agent_capabilities(
+        seed,
+        selection,
+        catalog_policy=_CATALOG_OWNER_POLICY,
+        reject_catalog=CodingResourceCatalogAdmissionError,
+        product_label="Coding",
+        provider_authorities=lambda: _provider_owner_authorities(plugin_ids),
+        provider_definitions=lambda selected_ids: (
+            spec.capability
+            for spec in ordered_coding_capability_plugin_specs(selected_ids & _PLUGIN_IDS)
         ),
-        evaluated_at=_read_clock(clock),
+        evaluated_at=lambda: _read_clock(clock),
+        fenced_owner_manifests=fenced_owner_manifests,
     )
     return CodingCapabilityPluginCompositionPreparation(
         request=request,
@@ -1015,95 +906,6 @@ def _finalize_selection(
             message, code=code
         ),
         windows_initial_approval_recovery=windows_initial_approval_recovery,
-    )
-
-
-def _prepare_selection_plan_seed(
-    runtime: PluginRuntimeResolution,
-    *,
-    scope_id: str,
-    configurations: Mapping[str, CodingCapabilityPluginConfig],
-    management_leases: Mapping[str, CodingPluginSessionLease],
-    coding_product_plan_seed: ProductPluginPlanSeed | None,
-    tool_authority: OwnerContributionAuthority,
-) -> ProductPluginPlanSeed:
-    package_bindings = tuple(zip(runtime.packages, runtime.bindings, strict=True))
-    base_plan = coding_product_plan_seed.plan if coding_product_plan_seed else None
-    plugin_ids = tuple(sorted(configurations))
-    return ProductPluginPlanSeed.compile_capability_plan(
-        package_bindings,
-        product_id=CODING_PRODUCT_ID,
-        scope_id=scope_id,
-        policy_revision=(
-            _PRODUCT_POLICY_REVISION
-            if base_plan is None
-            else base_plan.context.policy_revision
-        ),
-        plugin_ids=plugin_ids,
-        instance_refs=tuple(
-            management_leases[plugin_id].instance_revision_ref
-            if plugin_id in management_leases
-            else PluginInstanceRevisionRef(
-                instance_id=f"{plugin_id}@{scope_id}", plugin_id=plugin_id, revision=1
-            )
-            for plugin_id in plugin_ids
-        ),
-        source_trust=(
-            PluginSourceTrustSnapshotV1(
-                plugin_id=package.manifest.name,
-                package_source_identity=binding.source_identity,
-                source_trust_class=_SOURCE_TRUST_CLASS,
-                source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
-                trusted=True,
-            )
-            for package, binding in sorted(
-                package_bindings, key=lambda pair: pair[0].manifest.name
-            )
-        ),
-        configuration_packages=(package for package, _ in package_bindings),
-        configure_capability=lambda plugin_id: configurations[plugin_id].to_dict(),
-        allowed_authority_ceiling=("filesystem", "process"),
-        tool_authority=tool_authority,
-        base=coding_product_plan_seed,
-    )
-
-
-def _assembly_request(
-    selection_seed: ProductPluginSelectionSeed,
-    *,
-    provider_authorities: Mapping[str, CapabilityProviderOwnerAuthority],
-    owner_candidates: tuple[OwnerContributionCandidateEnvelope, ...] | None = None,
-) -> ProductPluginCompositionAssemblyRequest:
-    def select(
-        admissions: tuple[CapabilityProviderAdmissionRecord, ...],
-    ) -> tuple[ProductCapabilityProviderChoice, ...]:
-        return tuple(
-            ProductCapabilityProviderChoice(
-                capability_id=item.capability_id,
-                provider_id=item.provider.provider_id,
-                candidate_fingerprint=item.candidate_fingerprint,
-            )
-            for item in admissions
-            if item.capability_id in provider_authorities
-            and item.provider.provider_id
-            == provider_authorities[item.capability_id].policy.allowed_provider_ids[0]
-        )
-
-    return ProductPluginCompositionAssemblyRequest.for_agent_session(
-        selection_seed,
-        provider_definitions=tuple(
-            spec.capability
-            for spec in ordered_coding_capability_plugin_specs(
-                set(selection_seed.selection.plan.selected_plugin_ids) & _PLUGIN_IDS
-            )
-            if spec.capability.capability_id in provider_authorities
-        ),
-        provider_owner_bindings=tuple(
-            ProductCapabilityProviderOwnerBinding(authority=authority)
-            for _capability_id, authority in sorted(provider_authorities.items())
-        ),
-        select_capability_providers=select,
-        owner_candidates=owner_candidates,
     )
 
 

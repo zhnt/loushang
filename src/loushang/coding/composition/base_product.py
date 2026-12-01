@@ -30,9 +30,6 @@ from loushang.coding.package.legacy_data_trust import (
 from loushang.coding.package.legacy_data_trust import (
     permits_external_data_owner as permits_external_data_owner,
 )
-from loushang.harness.capabilities import (
-    WORKSPACE_CAPABILITY_DEFINITION,
-)
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation,
 )
@@ -72,7 +69,8 @@ from loushang.harness.session.product_composition_assembly import (
     assemble_agent_data_composition,
     bind_agent_host_session_inputs,
     prepare_product_selected_contribution_candidate,
-    project_selected_product_data_candidates,
+    require_session_workspace_provider,
+    selected_data_declarations,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
 
@@ -175,16 +173,21 @@ class CodingBaseProductCompilation:
             tool_options=tool_options,
         )
 
+    def _data_base_selection(self) -> ProductDataBaseSelection:
+        return ProductDataBaseSelection(
+            self.plan, self.selected_manifest, self.owner_bindings, ("host-equivalent-local",)
+        )
+
     def bind_workspace(
         self, workspace_binding: CapabilityBundleProviderBinding
     ) -> CodingBaseProductSessionAssembly:
         """Close the data-only Product base over the Session's host Provider."""
 
-        if not isinstance(workspace_binding, CapabilityBundleProviderBinding):
-            raise TypeError("Coding base Product requires a workspace binding")
-        workspace = workspace_binding.provider
-        if workspace.capability_id != WORKSPACE_CAPABILITY_DEFINITION.capability_id:
-            raise ValueError("Coding base Product host Provider is not workspace")
+        workspace = require_session_workspace_provider(
+            workspace_binding,
+            invalid_binding="Coding base Product requires a workspace binding",
+            wrong_provider="Coding base Product host Provider is not workspace",
+        )
         return CodingBaseProductSessionAssembly(
             compilation=self,
             workspace_binding=workspace_binding,
@@ -227,26 +230,16 @@ def compile_coding_base_product_selection(
         include_skill_contribution=include_skill_contribution,
         include_command_contribution=include_command_contribution,
     )
-    selected_refs = set(plan.selected_contributions)
-    candidates = project_selected_product_data_candidates(
+    product_composition, owner_bindings = assemble_agent_data_composition(
         plan,
-        (
-            (selected, reservation, declaration)
-            for reservation, declaration in selected.verified_data_only_declarations()
-        ),
+        selected_data_declarations(selected),
         prepare=_candidate,
-    )
-    if {
-        PluginContributionRef(item.plugin_id, item.contribution_id)
-        for item in candidates
-    } != selected_refs:
-        raise CodingBasePluginAssemblyError(
-            'Selected Coding base Product declarations are incomplete',
-            code='coding_base_product_selection_mismatch',
-        )
-    owner_bindings = _owner_bindings({item.owner_id for item in candidates})
-    product_composition = assemble_agent_data_composition(
-        plan, candidates, owner_bindings, evaluated_at=evaluated_at
+        bind_owners=lambda candidates: _owner_bindings({item.owner_id for item in candidates}),
+        evaluated_at=evaluated_at,
+        incomplete=lambda: CodingBasePluginAssemblyError(
+            "Selected Coding base Product declarations are incomplete",
+            code="coding_base_product_selection_mismatch",
+        ),
     )
     return CodingBaseProductCompilation(
         plan=plan,
@@ -278,12 +271,7 @@ def extend_coding_base_product_data_resources(
         raise ValueError("External data selections must be sorted and unique")
     plan, composition, owners = _EXTERNAL_DATA_RESOURCES.compile(
         external,
-        lambda: ProductDataBaseSelection(
-            plan=base.plan,
-            manifest=base.selected_manifest,
-            owner_bindings=base.owner_bindings,
-            trust_classes=("host-equivalent-local",),
-        ),
+        base._data_base_selection,
         evaluated_at=evaluated_at,
     )
     return replace(
@@ -311,17 +299,11 @@ def _resource_bodies(
     external_selected: tuple[PackageProductSelectedPluginManifestV1, ...] = (),
 ) -> tuple[CodingBaseProductResourceBody, ...]:
     return tuple(
-        CodingBaseProductResourceBody(
-            admission_fingerprint=admission.fingerprint,
-            contribution_id=admission.candidate.contribution_id,
-            logical_path=locator,
-            content_digest=sha256(body).hexdigest(),
-            body=body,
-        )
-        for admission, locator, body in capture_selected_resource_bodies(
+        capture_selected_resource_bodies(
             compilation.resource_admissions,
             ((selected,) if selected is not None else ()) + external_selected,
             reject=_resource_capture_error,
+            record_type=CodingBaseProductResourceBody,
         )
     )
 
@@ -369,7 +351,6 @@ _EXTERNAL_DATA_RESOURCES = ProductDataResourcePolicy(
     prepare_candidate=_candidate,
     make_resource_owners=_make_external_resource_owners,
 )
-_bind_coding_external_resource_owners = _EXTERNAL_DATA_RESOURCES.bind_owners
 
 
 __all__ = [

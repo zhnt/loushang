@@ -2436,6 +2436,25 @@ def test_goal_planning_tool_scope_uses_resolved_effects_and_preserves_caller_den
     assert asyncio.run(chain.evaluate(subject("write", source))).disposition == "deny"
 
 
+def test_goal_verification_reservation_failure_releases_tool_scope(tmp_path):
+    from types import SimpleNamespace
+
+    from loushang.coding.adapters._goal_planning_work import PlanningToolPolicy
+    from loushang.harnesswork.integrations.verification import ScopedVerificationWork
+
+    def reserve():
+        raise GoalError("reservation refused")
+
+    policy = PlanningToolPolicy(tmp_path)
+    work = ScopedVerificationWork(object(), policy=policy, execution=reserve)
+    operation = SimpleNamespace(payload={"command": "check-project"})
+
+    for _ in range(2):
+        with pytest.raises(GoalError, match="reservation refused"):
+            asyncio.run(work.execute(operation, object()))
+        assert policy.verification is None
+
+
 def test_goal_model_planning_sdk_bounds_failed_calls_without_implementation(
     standalone_workspace, monkeypatch
 ):

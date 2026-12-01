@@ -10,7 +10,13 @@ from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import Literal, Protocol, TypeGuard, cast, runtime_checkable
+from typing import (
+    Literal,
+    Protocol,
+    TypeGuard,
+    cast,
+    runtime_checkable,
+)
 
 from loushang.harness.host.types import HostActionResult
 from loushang.harness.plugin_management import (
@@ -115,6 +121,19 @@ class PluginManagementCliProfile:
         )
 
 
+    def bind(
+        self,
+        ports: PluginManagementApplicationPorts,
+        *,
+        publish_compatibility: Callable[[], None] | None = None,
+        fresh_product: bool = False,
+    ) -> PluginManagementCliBinding:
+        return PluginManagementCliBinding(
+            ports, self.product_id, self.installation_scope, self.scope_id,
+            self.actor_id, self.policy_revision, publish_compatibility, fresh_product,
+        )
+
+
 @runtime_checkable
 class PluginManagementCliReadOwnerStrategy(Protocol):
     """Only owner reads needed to choose fenced, legacy, or empty state."""
@@ -131,56 +150,54 @@ class PluginManagementCliReadOwnerStrategy(Protocol):
     def open_legacy_read_ports(self) -> PluginManagementApplicationPorts: ...
 
 
-@runtime_checkable
-class PluginManagementCliCommandOwnerStrategy(Protocol):
-    """Owner commands and Product-owned legacy startup cleanup."""
-
+class _PluginManagementCliCommandOwner(Protocol):
     def fenced_product_exists(self) -> bool: ...
 
     def open_fenced_ports(self) -> PluginManagementApplicationPorts: ...
+
+    def bind_legacy_compatibility(self) -> Callable[[], None] | None: ...
+
+
+@runtime_checkable
+class PluginManagementCliCommandOwnerStrategy(_PluginManagementCliCommandOwner, Protocol):
+    """Owner commands and Product-owned legacy startup cleanup."""
 
     def acquire_legacy_startup(self) -> Callable[[], None] | None: ...
 
     def open_legacy_ports(self) -> PluginManagementApplicationPorts: ...
 
-    def bind_legacy_compatibility(self) -> Callable[[], None] | None: ...
+
+@runtime_checkable
+class _ScopedPluginManagementCliCommandOwner(_PluginManagementCliCommandOwner, Protocol):
+    def complete_legacy_binding(
+        self, finish: Callable[[PluginManagementApplicationPorts], PluginManagementCliBinding]
+    ) -> PluginManagementCliBinding: ...
 
 
 def bind_plugin_management_cli_commands(
     profile: PluginManagementCliProfile,
-    owner: PluginManagementCliCommandOwnerStrategy,
+    owner: PluginManagementCliCommandOwnerStrategy | _ScopedPluginManagementCliCommandOwner,
 ) -> PluginManagementCliBinding:
-    """Open one command owner; roll back a Product startup claim on failure."""
+    """Complete publication inside the command owner's startup scope."""
 
     if profile is None or not isinstance(profile, PluginManagementCliProfile):
         raise TypeError("Plugin management command Product profile is required")
-    if not isinstance(owner, PluginManagementCliCommandOwnerStrategy):
+    if not isinstance(owner, (PluginManagementCliCommandOwnerStrategy, _ScopedPluginManagementCliCommandOwner)):
         raise TypeError("Plugin management command owner strategy is required")
     if owner.fenced_product_exists():
-        return PluginManagementCliBinding(
-            ports=owner.open_fenced_ports(),
-            product_id=profile.product_id,
-            installation_scope=profile.installation_scope,
-            scope_id=profile.scope_id,
-            actor_id=profile.actor_id,
-            policy_revision=profile.policy_revision,
-            fresh_product=True,
-        )
-    release_on_failure = owner.acquire_legacy_startup()
-    try:
-        ports = owner.open_legacy_ports()
+        return profile.bind(owner.open_fenced_ports(), fresh_product=True)
+
+    def finish(ports: PluginManagementApplicationPorts) -> PluginManagementCliBinding:
         publish = owner.bind_legacy_compatibility()
         if publish is not None:
             publish()
-        return PluginManagementCliBinding(
-            ports=ports,
-            product_id=profile.product_id,
-            installation_scope=profile.installation_scope,
-            scope_id=profile.scope_id,
-            actor_id=profile.actor_id,
-            policy_revision=profile.policy_revision,
-            publish_compatibility_projection=publish,
-        )
+        return profile.bind(ports, publish_compatibility=publish)
+
+    if isinstance(owner, _ScopedPluginManagementCliCommandOwner):
+        return owner.complete_legacy_binding(finish)
+    release_on_failure = owner.acquire_legacy_startup()
+    try:
+        return finish(owner.open_legacy_ports())
     except BaseException:
         if release_on_failure is not None:
             release_on_failure()
@@ -206,15 +223,7 @@ def bind_plugin_management_cli_read(
     else:
         ports = empty_management_read_ports(owner.source)
         fresh_product = False
-    return PluginManagementCliBinding(
-        ports=read_only_management_ports(ports),
-        product_id=profile.product_id,
-        installation_scope=profile.installation_scope,
-        scope_id=profile.scope_id,
-        actor_id=profile.actor_id,
-        policy_revision=profile.policy_revision,
-        fresh_product=fresh_product,
-    )
+    return profile.bind(read_only_management_ports(ports), fresh_product=fresh_product)
 
 
 _SAFE_CODE = re.compile(r"[a-z0-9_]{1,96}\Z")

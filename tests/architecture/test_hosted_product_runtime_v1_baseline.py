@@ -511,6 +511,7 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
         "integrations/_canonical_transcript_catalog.py",
         "integrations/_continuity_preparation.py",
         "integrations/_foreground_client_control.py",
+        "integrations/_foreground_launch.py",
         "integrations/_foreground_process.py",
         "integrations/_foreground_stdio.py",
         "integrations/_goal_commands.py",
@@ -720,15 +721,13 @@ def test_current_inventory_matches_source_and_retained_absences() -> None:
             - (
                 {
                     execution_work + "._DeferredSessionControl",
-                    execution_work + "._HostedApprovalPresentation",
                     resource_access,
                     resource_access + ".HostedResourceAccess",
                     resource_tools,
                     resource_tools + ".HostReferencePolicy",
                     resource_tools + ".bind_hosted_session_tools",
                     session_projection,
-                    session_projection + "._HostedApprovalPresentation",
-                    session_projection + "._project_hosted_approval",
+                    session_projection + "._HostedDeferredPresentation",
                     "loushang.apphost.integrations.resource_access",
                     "loushang.apphost.integrations.resource_access.HostedResourceAccess",
                 }

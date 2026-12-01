@@ -7,8 +7,12 @@ publish a cutover, replace the current journal, or authorize deletion.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import cast
 
+from loushang.harness.worker.history._base_codec import (
+    bind_history_schema,
+    history_record,
+)
+from loushang.harness.worker.history._opt_in import _OptInReplayFields
 from loushang.harness.worker.history._windows_opt_in_base import (
     _WindowsOptInBaseMethods,
 )
@@ -25,33 +29,25 @@ from .product_worker_windows_history_sources import (
 )
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerOptInReplayV1:
-    last_revision: int
+@history_record
+class CodingWindowsWorkerOptInReplayV1(_OptInReplayFields):
     latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
-    operation_ids: frozenset[str]
 
 
+@bind_history_schema
 @dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerOptInSemanticBaseV1(_WindowsOptInBaseMethods):
+class CodingWindowsWorkerOptInSemanticBaseV1(
+    _WindowsOptInBaseMethods[CodingWindowsWorkerOptInReplayV1]
+):
     _preparation_type = CodingWindowsWorkerHistoryPreparationV1
-    _preparation_label = "opt-in"
     _decision_type = CodingWorkerOptInDecisionV1
     _error_type = CodingWorkerOptInJournalError
     _replay_type = CodingWindowsWorkerOptInReplayV1
 
     latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
 
-    def replay(
-        self, events: tuple[CodingWorkerOptInDecisionV1, ...]
-    ) -> CodingWindowsWorkerOptInReplayV1:
-        return cast(CodingWindowsWorkerOptInReplayV1, self._replay_retained(events))
-
 
 __all__ = [
     "CodingWindowsWorkerOptInReplayV1",
     "CodingWindowsWorkerOptInSemanticBaseV1",
 ]
-
-
-CodingWindowsWorkerOptInSemanticBaseV1._bind_record_schema()

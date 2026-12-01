@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from loushang.harness.host.rpc.arguments import request_exact_string
+from loushang.harness.host.rpc.commands._plugin_read import run_scoped_plugin_read
 from loushang.harness.host.rpc.output import RpcOutput
 from loushang.harness.host.rpc.routing import LegacyRpcHandler
 from loushang.harness.plugin_management.operation_explanation import (
@@ -40,48 +40,19 @@ class RpcPluginExplanationCommands:
     def explain_plugin_operation(
         self, command_id: str | None, payload: dict[str, Any]
     ) -> None:
-        correlation = request_exact_string(payload.get("correlationId", command_id))
-        product_id = request_exact_string(payload.get("productId"))
-        scope_id = request_exact_string(payload.get("scopeId"))
-        operation_id = request_exact_string(payload.get("operationId"))
-        if (
-            correlation is None
-            or product_id is None
-            or scope_id is None
-            or operation_id is None
-        ):
-            self._output.error(
-                command=_COMMAND,
-                request_id=command_id,
-                error="plugin_explanation_invalid_request",
-                code="invalid_request",
-            )
-            return
-        try:
-            cwd = self._get_cwd()
-            if not isinstance(cwd, str) or not cwd:
-                raise ValueError("Plugin explanation has no current workspace")
-            request = PluginOperationExplanationRequestV1(
-                correlation_id=correlation,
-                product_id=product_id,
-                scope_id=scope_id,
-                operation_id=operation_id,
-            )
-            document = project_plugin_operation_explanation(
-                self._bind_query(cwd), request
-            )
-        except Exception as error:
-            code = getattr(error, "code", None)
-            if code not in _PUBLIC_PRODUCT_CODES:
-                code = "plugin_explanation_unavailable"
-            self._output.error(
-                command=_COMMAND,
-                request_id=command_id,
-                error=code,
-                code=code,
-            )
-            return
-        self._output.success(command=_COMMAND, request_id=command_id, data=document)
+        run_scoped_plugin_read(
+            command_id,
+            payload,
+            command=_COMMAND,
+            error_prefix="plugin_explanation",
+            selector_key="operationId",
+            public_codes=_PUBLIC_PRODUCT_CODES,
+            get_cwd=self._get_cwd,
+            bind_query=self._bind_query,
+            request_type=PluginOperationExplanationRequestV1,
+            project=project_plugin_operation_explanation,
+            output=self._output,
+        )
 
 
 __all__ = ["RpcPluginExplanationCommands"]

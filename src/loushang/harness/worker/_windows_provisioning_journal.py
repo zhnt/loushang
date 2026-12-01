@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
-from typing import cast
+from typing import BinaryIO, cast
 
 from loushang.foundation.json import dump_json_value
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
@@ -49,7 +49,7 @@ from loushang.harness.worker._native_profile_bridge import (
     _require_opaque,
     _validate_windows_journal,
 )
-from loushang.harness.worker.contracts import WorkerBindingError
+from loushang.harness.worker.contracts import WorkerBindingError, WorkerOperationError
 
 _NAME = re.compile(r"worker-native-provisioning-([0-9a-f]{32})\.jsonl\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
@@ -77,10 +77,8 @@ _UNLOCKED = replace(DURABLE_LOCKED_JOURNAL, locking=False)
 _STRICT_LOAD = JournalLoadPolicy(partial_tail="raise", create_lock=False)
 
 
-class WindowsWorkerProvisioningStateJournalError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class WindowsWorkerProvisioningStateJournalError(WorkerOperationError):
+    pass
 
 
 def _journal_file_io(name: str) -> WindowsJournalFileIO:
@@ -454,16 +452,11 @@ class WindowsWorkerProvisioningStateJournal:
     ) -> tuple[tuple[_Record, ...], int]:
         self._require_windows_descriptor(directory_fd)
         lock_name = self._path.name + ".lock"
-        try:
-            lock_stat = windows_stat_at(directory_fd, lock_name)
-        except FileNotFoundError:
-            try:
-                windows_stat_at(directory_fd, self._path.name)
-            except FileNotFoundError:
-                return (), 0
-            raise WindowsWorkerProvisioningStateJournalError(
-                "worker_native_provisioning_lock_missing"
-            ) from None
+        lock_stat = self._file_io.lock_stat(
+            directory_fd, missing_lock_error=self._missing_windows_lock
+        )
+        if lock_stat is None:
+            return (), 0
         if lock_stat.st_size != 1:
             raise WindowsWorkerProvisioningStateJournalError(
                 "worker_native_provisioning_lock_corrupt"
@@ -471,14 +464,7 @@ class WindowsWorkerProvisioningStateJournal:
         with WindowsPrivateDirectoryAcl() as acl:
             windows_stat_at(directory_fd, lock_name)
             with journal_file_lock_at(directory_fd, lock_name, "shared") as lock_handle:
-                initialized = self._file_io.validate_lock(
-                    directory_fd, acl, locked_handle=lock_handle
-                )
-                records, byte_count = self._read_windows_unlocked(directory_fd, acl)
-                if initialized != bool(records):
-                    raise WindowsWorkerProvisioningStateJournalError(
-                        "worker_native_provisioning_lock_corrupt"
-                    )
+                records, byte_count = self._read_windows_under_lock(directory_fd, acl, lock_handle)
                 return records, byte_count
 
     def _compare_and_swap_windows(
@@ -490,32 +476,13 @@ class WindowsWorkerProvisioningStateJournal:
     ) -> bool:
         self._require_windows_descriptor(directory_fd)
         lock_name = self._path.name + ".lock"
-        try:
-            windows_stat_at(directory_fd, lock_name)
-        except FileNotFoundError:
-            try:
-                windows_stat_at(directory_fd, self._path.name)
-            except FileNotFoundError:
-                pass
-            else:
-                # The writer must never manufacture a new lock around an
-                # existing history whose original lock disappeared.
-                raise WindowsWorkerProvisioningStateJournalError(
-                    "worker_native_provisioning_lock_missing"
-                ) from None
+        self._file_io.lock_stat(directory_fd, missing_lock_error=self._missing_windows_lock)
         with WindowsPrivateDirectoryAcl() as acl:
             self._file_io.prepare_lock(directory_fd, acl)
             with journal_file_lock_at(
                 directory_fd, lock_name, "exclusive"
             ) as lock_handle:
-                initialized = self._file_io.validate_lock(
-                    directory_fd, acl, locked_handle=lock_handle
-                )
-                records, byte_count = self._read_windows_unlocked(directory_fd, acl)
-                if initialized != bool(records):
-                    raise WindowsWorkerProvisioningStateJournalError(
-                        "worker_native_provisioning_lock_corrupt"
-                    )
+                records, byte_count = self._read_windows_under_lock(directory_fd, acl, lock_handle)
                 current = 0 if not records else records[-1].revision
                 if current != expected_revision:
                     return False
@@ -526,7 +493,7 @@ class WindowsWorkerProvisioningStateJournal:
                     raise WindowsWorkerProvisioningStateJournalError(
                         "worker_native_provisioning_state_capacity"
                     )
-                if not initialized:
+                if not records:
                     self._file_io.mark_initialized(lock_handle)
 
                 def validate_observation(observed: bytes, created: bool) -> None:
@@ -550,11 +517,22 @@ class WindowsWorkerProvisioningStateJournal:
                 )
                 return True
 
-    def _read_windows_unlocked(
-        self, directory_fd: int, acl: WindowsPrivateDirectoryAcl
+    @staticmethod
+    def _missing_windows_lock() -> WindowsWorkerProvisioningStateJournalError:
+        return WindowsWorkerProvisioningStateJournalError(
+            "worker_native_provisioning_lock_missing"
+        )
+
+    def _read_windows_under_lock(
+        self, directory_fd: int, acl: WindowsPrivateDirectoryAcl, lock: BinaryIO
     ) -> tuple[tuple[_Record, ...], int]:
-        raw = self._file_io.read(directory_fd, acl)
-        return ((), 0) if raw is None else self._decode_raw(raw)
+        initialized, raw = self._file_io.read_locked(directory_fd, acl, lock=lock)
+        records, byte_count = ((), 0) if raw is None else self._decode_raw(raw)
+        if initialized != bool(records):
+            raise WindowsWorkerProvisioningStateJournalError(
+                "worker_native_provisioning_lock_corrupt"
+            )
+        return records, byte_count
 
     @staticmethod
     def _require_windows_descriptor(directory_fd: int) -> None:

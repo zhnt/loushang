@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -34,7 +33,6 @@ from loushang.harness.cli.plugin_management import dispatch_plugin_terminal_comm
 from loushang.harness.cli.plugin_preview import (
     render_plugin_preview as _format_coding_plugin_preview,
 )
-from loushang.harness.commands import CommandEffectKind
 from loushang.harness.conversation import CommandExecutionRecord
 from loushang.harness.host.types import HostActionResult
 from loushang.harness.session import (
@@ -46,7 +44,6 @@ from loushang.harness.session import (
     session_operation_resolver,
 )
 from loushang.harness.workspace.paths import WorkspaceOperationGuard
-from loushang.harnesstui.commands.catalog import ConversationCommandCatalog
 from loushang.harnesstui.conversation.action_presentation import (
     ConversationActionPresentationPort,
     PresentedConversationActionHost,
@@ -59,6 +56,7 @@ from loushang.harnesstui.conversation.controller import (
     ConversationUiController,
     bind_user_bash_executor,
     build_standard_conversation_ui_controller,
+    dispatch_catalog_session_command,
 )
 from loushang.harnesstui.conversation.intents import (
     ConversationIntent,
@@ -203,22 +201,8 @@ def build_coding_ui_controller(
         executor = getattr(current, "execute_command_async", None)
         if not callable(command_provider) or not callable(executor):
             return None
-        catalog = ConversationCommandCatalog(session_commands=command_provider)
-        effect = catalog.effect_for_route("dispatch", intent)
-        if effect is None or effect.kind is not CommandEffectKind.SESSION:
-            return None
-        if effect.command.source not in {"builtin", "extension"}:
-            return None
-        invocation_name = effect.payload.get("invocation_name")
-        args = effect.payload.get("args", "")
-        if not isinstance(invocation_name, str) or not isinstance(args, str):
-            return None
-        execution = executor(invocation_name, args)
-        if inspect.isawaitable(execution):
-            execution = await execution
-        return _coding_result_from_command_execution(
-            execution,
-            invocation_name=invocation_name,
+        return await dispatch_catalog_session_command(
+            intent, session_commands=command_provider, execute=executor,
         )
 
     async def abort_command() -> None:
@@ -274,26 +258,6 @@ def build_coding_session_operation_resolver(
 
 def _current_coding_session(*, session: Any, runtime: Any | None) -> Any:
     return session if runtime is None else require_active_session(runtime)
-
-
-def _coding_result_from_command_execution(
-    execution: object,
-    *,
-    invocation_name: str,
-) -> HostActionResult:
-    result = getattr(execution, "result", None)
-    if result is None and not hasattr(execution, "result"):
-        result = execution
-    if isinstance(result, dict):
-        display = result.get("display")
-        if isinstance(display, str) and display:
-            return HostActionResult(status_message=display)
-        message = result.get("message")
-        if isinstance(message, str) and message:
-            if result.get("status") == "error":
-                return HostActionResult(error_message=message)
-            return HostActionResult(status_message=message)
-    return HostActionResult(status_message=f"Command /{invocation_name} completed.")
 
 
 def _format_coding_plugin_management_list(document: dict[str, object]) -> str:

@@ -11,6 +11,13 @@ import stat
 from pathlib import Path
 
 
+def private_journal_path(root: Path, filename: str, *, invalid_root: str) -> Path:
+    """Bind a named journal to its caller's absolute Product state root."""
+    if not isinstance(root, Path) or not root.is_absolute() or ".." in root.parts:
+        raise ValueError(invalid_root)
+    return root / filename
+
+
 def _private_metadata(metadata: os.stat_result, *, posix_only: bool) -> bool:
     if posix_only:
         return os.name != "posix" or (

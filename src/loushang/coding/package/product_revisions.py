@@ -6,8 +6,6 @@ declaration machinery. It does not approve or execute a Definition itself.
 
 from __future__ import annotations
 
-from typing import cast
-
 from loushang.coding.composition.capability_specs import (
     CODING_CAPABILITY_PLUGIN_SPEC_BY_ID,
     ordered_coding_capability_plugin_specs,
@@ -19,12 +17,10 @@ from loushang.harness.package_product._selected_plugin_revisions import (
     ProductSelectedRevisionHandle,
     ProductSelectedRevisionPolicy,
     open_selected_resolution,
+    select_builtin_and_external_ids,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
-)
-from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
-    InstalledProductWheelSpec,
 )
 from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
 
@@ -40,19 +36,7 @@ _DEFINITION_ENTRYPOINT = "definition.py:declare"
 
 
 class _ProductSelectedRevisionHandle(ProductSelectedRevisionHandle):
-    """Read one immutable capture only while its live Product selection agrees.
-
-    The root is a diagnostic name, never a filesystem source. Every read
-    rechecks the Product selection; bytes come from the pinned, verified
-    capture, so neither a legacy root nor a stale Desired selection can
-    supply executable bytes.
-    """
-
-    def acquire(self) -> _ProductSelectedRevisionHandle:
-        return cast(_ProductSelectedRevisionHandle, super().acquire())
-
-
-_ProductSelectedRevisionHandle._handle_type = _ProductSelectedRevisionHandle
+    """Coding's original selected revision handle type."""
 
 
 def open_coding_product_capability_resolution(
@@ -95,18 +79,14 @@ def open_coding_product_builtin_resolution(
     """Reopen first-party and admitted data-only roots from one Product binding."""
 
     capability_ids = _checked_capability_plugin_ids(capability_plugin_ids)
-    if (
-        not isinstance(external_data_plugin_ids, tuple)
-        or tuple(sorted(set(external_data_plugin_ids))) != external_data_plugin_ids
-        or set(external_data_plugin_ids)
-        & {"coding.base", *capability_ids}
-        or external_data_plugin_ids != runtime.selected_external_data_plugin_ids()
-    ):
-        raise ValueError("Coding external data selection changed")
-    return _open_selected_resolution(
+    plugin_ids, external = select_builtin_and_external_ids(
         runtime,
-        tuple(sorted(("coding.base", *capability_ids, *external_data_plugin_ids))),
-        external_data_plugin_ids=frozenset(external_data_plugin_ids),
+        builtin_ids=("coding.base", *capability_ids),
+        external_ids=external_data_plugin_ids,
+        product_label="Coding",
+    )
+    return _open_selected_resolution(
+        runtime, plugin_ids, external_data_plugin_ids=external
     )
 
 
@@ -136,29 +116,19 @@ def _revision_policy() -> ProductSelectedRevisionPolicy:
 
     from . import builtin_wheel as wheel
 
-    def wheel_spec(plugin_id: str) -> InstalledProductWheelSpec:
-        if plugin_id == "coding.base":
-            return wheel._BASE_SPEC
-        try:
-            return wheel._CAPABILITY_SPECS[plugin_id]
-        except (KeyError, TypeError) as exc:
-            raise ValueError("Unknown Coding Capability Product Plugin") from exc
-
     return ProductSelectedRevisionPolicy(
         product_id="coding",
         product_label="Coding",
-        base_plugin_id="coding.base",
-        base_root_relative="coding_base",
-        plugin_version="1",
+        base_plugin_id=wheel._BASE_SPEC.plugin_id,
+        base_root_relative=wheel._BASE_SPEC.package_name,
+        plugin_version=wheel._BASE_SPEC.version,
         source_trust_class="host-equivalent-local",
         definition_entrypoint=lambda: _DEFINITION_ENTRYPOINT,
         capability_spec=lambda plugin_id: CODING_CAPABILITY_PLUGIN_SPEC_BY_ID[
             plugin_id
         ],
         capability_location=grants.coding_capability_plugin_source_location,
-        source_files=lambda: wheel._product_source_files,
-        wheel_recipe=lambda: wheel._PRODUCT_WHEEL_RECIPE,
-        wheel_spec=wheel_spec,
+        matches_wheel_digest=wheel._INSTALLED_WHEELS.matches_digest,
         distribution_resolver=lambda: coding_plugin_distribution_evidence_resolver(),
         distribution_name="loushang",
         maximum_files=lambda: _MAX_FILES,

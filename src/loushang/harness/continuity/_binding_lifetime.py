@@ -7,11 +7,13 @@ second manager, task registry, profile selection or publication authority.
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Callable, Mapping
-from contextlib import suppress
+from contextlib import ExitStack, suppress
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import ClassVar, Literal, Self, TypeVar
+from typing import ClassVar, Literal, NoReturn, Self, TypeVar
 
 from loushang.harness.capabilities.owner_component_host import (
     CapabilityOwnerComponentHost,
@@ -38,6 +40,11 @@ from .plugin_runtime import (
     construct_continuity_plugin_generation,
     publish_continuity_plugin_generation,
     publish_continuity_plugin_generation_with_mutations,
+)
+
+_STABLE_BOOTSTRAP_CODE = re.compile(r"^[a-z][a-z0-9_]{0,95}$")
+_ConfiguredCompositionT = TypeVar(
+    "_ConfiguredCompositionT", bound="_ContinuityCompositionLifetime"
 )
 
 
@@ -75,6 +82,7 @@ def configured_continuity_request_fingerprint(
     return digest.hexdigest()
 
 
+@dataclass(frozen=True)
 class _ContinuityBootstrapStatus:
     """Publish and recover a Product's diagnostic projection for startup."""
 
@@ -83,13 +91,15 @@ class _ContinuityBootstrapStatus:
     _status_attribute: ClassVar[str]
     _last_ready_attribute: ClassVar[str]
     _product_label: ClassVar[str]
+    _ready_code: ClassVar[str]
+    _failure_code: ClassVar[str]
     state: Literal["idle", "ready", "failed"]
     code: str
-    configured_source_count: int
-    plugin_count: int
-    provider_count: int
-    recovered_deletion_count: int
-    retryable: bool
+    configured_source_count: int = 0
+    plugin_count: int = 0
+    provider_count: int = 0
+    recovered_deletion_count: int = 0
+    retryable: bool = False
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -114,6 +124,111 @@ class _ContinuityBootstrapStatus:
             return status
         current = cls._current_status(runtime)
         return current if current is not None and current.state == "ready" else None
+
+    @classmethod
+    def _record_ready_status(
+        cls,
+        runtime: object,
+        diagnostics: DiagnosticsService | None,
+        plugin_count: int,
+        provider_count: int,
+        recovered_deletion_count: int,
+        *,
+        configured_source_count: int,
+    ) -> None:
+        cls(
+            state="ready",
+            code=cls._ready_code,
+            configured_source_count=configured_source_count,
+            plugin_count=plugin_count,
+            provider_count=provider_count,
+            recovered_deletion_count=recovered_deletion_count,
+        )._publish(runtime, diagnostics)
+
+    @classmethod
+    def _restore_ready_status(
+        cls, runtime: object, diagnostics: DiagnosticsService | None
+    ) -> None:
+        status = cls._previous_ready_status(runtime)
+        if status is not None:
+            cls._record_ready_status(
+                runtime,
+                diagnostics,
+                configured_source_count=status.configured_source_count,
+                plugin_count=status.plugin_count,
+                provider_count=status.provider_count,
+                recovered_deletion_count=status.recovered_deletion_count,
+            )
+
+    @classmethod
+    def _finish_configured_startup(
+        cls,
+        runtime: object,
+        diagnostics: DiagnosticsService | None,
+        *,
+        lease: ExitStack,
+        existing: _ConfiguredCompositionT | None,
+        bind_base: Callable[[], _ConfiguredCompositionT],
+        request_fingerprint: str,
+        has_sources: bool,
+        cwd: str | Path,
+        all_sessions: bool,
+        conflict: Callable[[], Exception],
+        record_ready: Callable[[int, int, int], None],
+    ) -> _ConfiguredCompositionT:
+        """Complete a base binding or reuse a compatible published composition."""
+        if existing is None:
+            composition = bind_base()
+            composition.configured_request_fingerprint = request_fingerprint
+            record_ready(0, 0, 0)
+        else:
+            composition = existing
+            if existing.admit_configured_reentry(
+                request_fingerprint, has_sources=has_sources, cwd=cwd,
+                all_sessions=all_sessions, conflict=conflict,
+            ):
+                cls._restore_ready_status(runtime, diagnostics)
+            else:
+                record_ready(0, 0, 0)
+        lease.close()
+        return composition
+
+    @classmethod
+    def _raise_bootstrap_failure(
+        cls,
+        runtime: object,
+        diagnostics: DiagnosticsService | None,
+        error: BaseException,
+        *,
+        configured_source_count: int,
+        public_error: type[Exception],
+        make_error: Callable[[str], Exception],
+        startup_lease: ExitStack | None = None,
+        preserve_ready_code: str | None = None,
+    ) -> NoReturn:
+        if startup_lease is not None:
+            startup_lease.close()
+        if (
+            preserve_ready_code is not None
+            and isinstance(error, public_error)
+            and getattr(error, "code") == preserve_ready_code
+        ):
+            raise error
+        if not isinstance(error, Exception):
+            raise error
+        code = getattr(error, "code", None)
+        if not isinstance(code, str) or not _STABLE_BOOTSTRAP_CODE.fullmatch(code):
+            code = cls._failure_code
+        product_error = isinstance(error, public_error)
+        cls(
+            state="failed",
+            code=code,
+            configured_source_count=configured_source_count,
+            retryable=getattr(error, "retryable") if product_error else True,
+        )._publish(runtime, diagnostics)
+        if product_error:
+            raise error
+        raise make_error(code) from None
 
     def _publish(self, runtime: object, diagnostics: DiagnosticsService | None) -> None:
         ready = self.state == "ready"

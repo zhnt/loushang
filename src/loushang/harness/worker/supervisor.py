@@ -624,6 +624,13 @@ class WorkerSupervisor:
         _require_failure_code(code)
         await self._terminal_failure(code, fenced=True)
 
+    async def _stop_after_product_use(self, *, failure_code: str) -> None:
+        """Shut down a healthy Worker or fence any other non-terminal state."""
+        if self._state == "healthy":
+            await self.shutdown()
+        elif self._state not in {"stopped", "failed", "fenced"}:
+            await self.fence(code=failure_code)
+
     async def settle_failed_process(self) -> None:
         """Record a failed attempt only after its owned process is reaped."""
 

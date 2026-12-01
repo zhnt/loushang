@@ -7,33 +7,28 @@ selection, activation receipt, native launch, or Capability publication.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
-from typing import Literal
+from typing import Literal as Literal
 
 from loushang.harness.journal import (
     SORTED_UNICODE_JSONL_FORMAT as SORTED_UNICODE_JSONL_FORMAT,
 )
 from loushang.harness.journal import (
     FunctionalJournalRecordCodec,
-    JournalRecordCodec,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._opt_in import (
     _DIGEST as _DIGEST,
 )
 from loushang.harness.worker.history._opt_in import (
-    _MAX_EVENTS,
-    _MAX_SEGMENT_BYTES,
-    _OptInDecisionMethods,
-    decode_opt_in_history,
-    fold_opt_in_events,
-    opt_in_line,
+    _OPAQUE as _OPAQUE,
 )
 from loushang.harness.worker.history._opt_in import (
-    _OPAQUE as _OPAQUE,
+    _OptInDecisionMethods,
 )
 from loushang.harness.worker.history._opt_in_store import OptInJournal
 
@@ -42,24 +37,13 @@ from .product_worker_policy import CodingWorkerOptInV1
 _STEM = "worker-opt-in"
 
 
-class CodingWorkerOptInJournalError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerOptInJournalError(WorkerOperationError):
+    pass
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerOptInDecisionV1(_OptInDecisionMethods):
-    journal_revision: int
-    scope_id: str
-    plugin_id: str
-    operation_id: str
-    generation: int
-    kill_switch_generation: int
-    action: Literal["allow", "revoke"]
     opt_in: CodingWorkerOptInV1 | None
-    decision_digest: str
-    record_version: int = 1
 
     _opt_in_type = CodingWorkerOptInV1
 
@@ -69,28 +53,6 @@ _CODEC = FunctionalJournalRecordCodec.with_decode_error(
     decoder=lambda value: CodingWorkerOptInDecisionV1.from_dict(value),
     message="Coding Worker opt-in decision record is invalid",
     code="coding_worker_opt_in_record_invalid",
-)
-
-
-def _decode_coding_worker_opt_in_history(
-    raw: bytes,
-    *,
-    path: Path,
-    scope_id: str,
-) -> tuple[CodingWorkerOptInDecisionV1, ...]:
-    return decode_opt_in_history(
-        raw,
-        path=path,
-        scope_id=scope_id,
-        record_codec=_CODEC,
-        error_type=CodingWorkerOptInJournalError,
-        max_events=_MAX_EVENTS,
-        max_segment_bytes=_MAX_SEGMENT_BYTES,
-    )
-
-
-_fold_opt_in_events = partial(
-    fold_opt_in_events, error_type=CodingWorkerOptInJournalError
 )
 
 
@@ -113,6 +75,8 @@ class CodingWorkerOptInJournal(
 ):
     """Original Code value family over the shared opt-in history mechanism."""
 
+    _record_codec = _CODEC
+
     def __init__(
         self,
         path: Path,
@@ -132,19 +96,6 @@ class CodingWorkerOptInJournal(
             projection_type=CodingWorkerOptInRetentionProjectionV1,
             error_type=CodingWorkerOptInJournalError,
         )
-
-    @property
-    def _record_codec(self) -> JournalRecordCodec[CodingWorkerOptInDecisionV1]:
-        return _CODEC
-
-    def _max_history_bytes(self) -> int:
-        return _MAX_SEGMENT_BYTES
-
-    def _max_history_records(self) -> int:
-        return _MAX_EVENTS
-
-
-_opt_in_line = opt_in_line
 
 
 __all__ = [

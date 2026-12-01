@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import sys
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Literal, Protocol
 
 from loushang.foundation._owned_tasks import _try_settle_owned_closes
@@ -16,6 +19,10 @@ from .contracts import (
     ProcessHostingPort,
     ProcessLaunchRequest,
     ProcessLease,
+    ProcessStderrMode,
+    ProcessStdinMode,
+    ProcessStdoutMode,
+    ProcessStreamSpec,
 )
 
 
@@ -35,6 +42,31 @@ class ProcessProbeResultError(ValueError):
     def __init__(self, reason: Literal["child_failed", "observation_invalid"]) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+def python_module_probe_request(
+    module: str, args: tuple[str, ...], *, cwd: Path,
+) -> ProcessLaunchRequest | None:
+    """Prepare a bounded-output probe under the installed Python interpreter."""
+    # Keep the virtual environment launcher path so the child can import it.
+    executable = Path(sys.executable).absolute()
+    if not executable.is_absolute() or not executable.is_file():
+        return None
+    environment = {"PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+    for name in ("SYSTEMROOT", "WINDIR"):
+        value = os.environ.get(name)
+        if value:
+            environment[name] = value
+    return ProcessLaunchRequest(
+        argv=(str(executable), "-m", module, *args),
+        cwd=str(cwd),
+        effective_environment=tuple(sorted(environment.items())),
+        streams=ProcessStreamSpec(
+            stdin=ProcessStdinMode.CLOSED,
+            stdout=ProcessStdoutMode.PIPE,
+            stderr=ProcessStderrMode.CAPTURE_TAIL,
+        ),
+    )
 
 
 @dataclass(frozen=True, slots=True)

@@ -16,12 +16,11 @@ from loushang.harness.package_product._worker_windows_attempt import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    RecordField,
-    RecordSchema,
+from loushang.harness.worker.contracts import (
+    ManagedWorkerLaunchRequestV1,
+    WorkerOperationError,
 )
-from loushang.harness.worker.contracts import ManagedWorkerLaunchRequestV1
-from loushang.harness.worker.history._base_codec import _unchanged
+from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_launch_intent_base import (
     WindowsLaunchIntentMethods,
 )
@@ -38,41 +37,20 @@ if TYPE_CHECKING:
 _MAX_BYTES = 4096
 
 
-class CodingWindowsWorkerLaunchIntentError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWindowsWorkerLaunchIntentError(WorkerOperationError):
+    pass
 
 
+@bind_history_schema
 @dataclass(frozen=True, slots=True)
 class CodingWindowsWorkerLaunchIntentV1(WindowsLaunchIntentMethods):
-    _wire_label = "Windows Worker launch intent"
-    _wire_lists = ("stageIdentity",)
     _wire_error_type = CodingWindowsWorkerLaunchIntentError
     _wire_error_code = "coding_worker_launch_intent_invalid"
+    _fingerprint_domain = b"loushang.coding-windows-worker-launch-intent/v1\x00"
 
     @classmethod
     def _wire_maximum(cls) -> int:
         return _MAX_BYTES
-
-    attempt_id: str
-    stage_identity: tuple[int, int]
-    receipt_fingerprint: str
-    request_fingerprint: str
-    identity_fingerprint: str
-    runtime_fingerprint: str
-    payload_digest: str
-    owner_id: str
-    supervisor_epoch: int
-    intent_version: int = 1
-    _fingerprint_domain = b"loushang.coding-windows-worker-launch-intent/v1\x00"
-
-
-CodingWindowsWorkerLaunchIntentV1._wire_schema = RecordSchema.for_dataclass(
-    CodingWindowsWorkerLaunchIntentV1,
-    _unchanged,
-    RecordField("stage_identity", decoder=tuple, encoder=list),
-)
 
 
 def commit_coding_windows_product_worker_launch_intent(
@@ -124,12 +102,10 @@ __all__ = [
 _INTENT_RECORDS = WindowsProductWorkerIntentRecords(
     _product_id="coding",
     _io=_receipt_io,
-    _record_type=CodingWindowsWorkerLaunchIntentV1,
+    record_type=CodingWindowsWorkerLaunchIntentV1,
     _maximum_bytes=_MAX_BYTES,
     _maximum_attempts=1024,
     _error_type=CodingWindowsWorkerLaunchIntentError,
     _error_prefix="coding_worker_launch_intent",
     _write_maximum_bytes=_MAX_RECEIPT_BYTES,
 )
-_inspect_intents_under_gc_guard = _INTENT_RECORDS.inspect_under_guard
-_read_intent_under_gc_guard = _INTENT_RECORDS.read_under_guard

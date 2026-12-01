@@ -8,8 +8,9 @@ from hashlib import sha256
 import pytest
 
 from loushang.coding.package.builtin_wheel import (
+    _PRODUCT_WHEEL_RECIPE,
     CODING_BASE_PRODUCT_WHEEL_FILENAME,
-    _read_member,
+    _product_source_files,
     build_coding_base_product_wheel,
     build_coding_capability_product_wheel,
     coding_builtin_product_local_wheel_policy,
@@ -40,7 +41,11 @@ def test_installed_product_member_accepts_hardlinked_wheel_install(tmp_path):
     os.link(member, tmp_path / "package-cache-member")
 
     assert member.stat().st_nlink == 2
-    assert _read_member(package_root, "plugin.json") == b"installed product member"
+    assert _product_source_files.read_installed_member(
+        package_root,
+        "plugin.json",
+        maximum_bytes=_PRODUCT_WHEEL_RECIPE.maximum_member_bytes,
+    ) == b"installed product member"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX Product Source owner")

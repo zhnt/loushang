@@ -7,13 +7,15 @@ authority. Resource Catalog owns the fenced capture and compilation sequence.
 from __future__ import annotations
 
 import json
+import os
 import re
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager
+from dataclasses import dataclass, field, replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, ClassVar, Literal, Protocol
 
 from loushang.harness.plugin_management.ledger import PluginDesiredStateSnapshotV1
 from loushang.harness.plugin_management.records import (
@@ -25,6 +27,7 @@ from loushang.harness.resources._loader_discovery_filesystem import (
     _discover_native_fallback_metadata,
 )
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
+from loushang.harness.workspace.paths import WorkspaceOperationGuard
 
 if TYPE_CHECKING:
     from loushang.harness.capabilities.contribution_admission import (
@@ -33,10 +36,16 @@ if TYPE_CHECKING:
     from loushang.harness.plugin_management.package_product import (
         PackageProductSelectedRootSnapshotV1,
     )
+    from loushang.harness.resource_catalog.bootstrap_projection import (
+        ResourceCatalogBootstrapResult,
+    )
     from loushang.harness.resources._catalog_input_receipt import (
         ResourceCatalogInputReceipt,
     )
     from loushang.harness.resources._catalog_records import ResourceCatalogSnapshot
+    from loushang.harness.resources.packages.product_epoch_guard import (
+        PackageProductPosixFencedRuntimeOwner,
+    )
     from loushang.harness.resources.packages.product_local_wheel_policy import (
         PackageProductLocalWheelBindingV1,
         PackageProductLocalWheelPolicy,
@@ -272,6 +281,131 @@ class PluginCurrentPreviewQueryPort(Protocol):
     def preview_current(
         self, request: PluginCurrentPreviewRequestV1
     ) -> PluginCurrentCompositionPreviewV1: ...
+
+
+class _PreviewOwner(Protocol):
+    @property
+    def policy(self) -> PackageProductLocalWheelPolicy: ...
+
+    @property
+    def epoch_runtime(self) -> PackageProductPosixFencedRuntimeOwner: ...
+
+    def preview_current_data_resources(
+        self, *, workspace: Path, composition_set_id: str, disabled_skills: tuple[str, ...]
+    ) -> PluginCurrentCompositionPreviewV1: ...
+
+
+_PREVIEW_OWNER_ERRORS = (OSError, RuntimeError, ValueError)
+_PREVIEW_SETTINGS_ERRORS = (*_PREVIEW_OWNER_ERRORS, TypeError)
+
+
+class _PreviewSettings(Protocol):
+    def read_capabilities(self, workspace: Path) -> Mapping[str, str]: ...
+
+    def disabled_skills(self, workspace: Path) -> tuple[tuple[str, ...], str]: ...
+
+
+class _FencedProductPreviewQuery:
+    """Read fenced Product evidence and compare its Settings before publication."""
+
+    __slots__ = ()
+    workspace: Path
+    workspace_guard: Callable[[], None] | None
+    _preview_product_id: ClassVar[str]
+    _preview_settings: ClassVar[_PreviewSettings]
+
+    def _preview_error(self, code: str) -> RuntimeError:
+        raise NotImplementedError
+
+    def _preview_scope_id(self) -> str:
+        raise NotImplementedError
+
+    def _require_preview_fence(self) -> None:
+        raise NotImplementedError
+
+    def _require_preview_composition(self, composition_set_id: str) -> None:
+        raise NotImplementedError
+
+    def configured_capabilities(self) -> dict[str, str]:
+        """Read composition inference inputs under the same bounded settings policy."""
+        with WorkspaceOperationGuard(self.workspace_guard):
+            self._require_preview_fence()
+            with self._map_preview_error("plugin_preview_settings_unavailable"):
+                capabilities = self._preview_settings.read_capabilities(self.workspace)
+        return dict(capabilities)
+
+    def _open_preview_owner(self) -> AbstractContextManager[_PreviewOwner]:
+        raise NotImplementedError
+
+    @contextmanager
+    def _map_preview_error(
+        self, code: str, errors: tuple[type[Exception], ...] = _PREVIEW_SETTINGS_ERRORS
+    ) -> Iterator[None]:
+        try:
+            yield
+        except errors as error:
+            raise self._preview_error(code) from error
+
+    def _disabled_skill_settings(self, error_code: str) -> tuple[tuple[str, ...], str]:
+        with self._map_preview_error(error_code):
+            return self._preview_settings.disabled_skills(self.workspace)
+
+    def owner_revisions(self) -> tuple[str, str, str]:
+        """Read Product policy, authority, and Skill settings without composing."""
+        with WorkspaceOperationGuard(self.workspace_guard):
+            self._require_preview_fence()
+            unavailable = "plugin_preview_owner_unavailable"
+            _, settings_revision = self._disabled_skill_settings(unavailable)
+            with self._map_preview_error(unavailable), self._open_preview_owner() as owner:
+                policy_revision = owner.policy.policy_revision
+                authority_revision = owner.policy.authority_revision
+                owner.epoch_runtime.assert_current()
+            _, after_settings_revision = self._disabled_skill_settings(unavailable)
+        if settings_revision != after_settings_revision:
+            raise self._preview_error("plugin_preview_settings_stale")
+        return policy_revision, authority_revision, settings_revision
+
+    def preview_current(
+        self, request: PluginCurrentPreviewRequestV1
+    ) -> PluginCurrentCompositionPreviewV1:
+        with WorkspaceOperationGuard(self.workspace_guard):
+            if not isinstance(request, PluginCurrentPreviewRequestV1):
+                raise TypeError("Plugin current preview requires a typed request")
+            if (
+                request.product_id != self._preview_product_id
+                or request.scope_id != self._preview_scope_id()
+            ):
+                raise self._preview_error("plugin_preview_scope_mismatch")
+            self._require_preview_fence()
+            if os.name != "posix":
+                raise self._preview_error("plugin_preview_platform_unsupported")
+            with self._map_preview_error(
+                "plugin_preview_composition_invalid", (TypeError, ValueError)
+            ):
+                self._require_preview_composition(request.composition_set_id)
+            disabled_skills, settings_revision = self._disabled_skill_settings(
+                "plugin_preview_settings_unavailable"
+            )
+            if self.workspace_guard is not None:
+                self.workspace_guard()
+            with self._map_preview_error(
+                "plugin_preview_owner_unavailable", _PREVIEW_OWNER_ERRORS
+            ):
+                with self._open_preview_owner() as owner:
+                    preview = owner.preview_current_data_resources(
+                        workspace=self.workspace,
+                        composition_set_id=request.composition_set_id,
+                        disabled_skills=disabled_skills,
+                    )
+            _, after_revision = self._disabled_skill_settings("plugin_preview_settings_unavailable")
+        gaps = set(preview.evidence_gaps)
+        if settings_revision != after_revision:
+            gaps.add("stale_snapshot")
+        return replace(
+            preview,
+            disabled_skill_settings_revision=settings_revision,
+            evidence_gaps=tuple(sorted(gaps)),
+        )
 
 
 def project_current_selection_evidence(
@@ -887,9 +1021,7 @@ def discover_local_plugins(
     read_inert_kinds: _ReadInertKinds,
     capture_settings: Callable[[Path], tuple[tuple[str, ...], str]],
     prepare_receipt: Callable[[Path], ResourceCatalogInputReceipt],
-    project_catalog: Callable[
-        [Path, ResourceCatalogInputReceipt, tuple[str, ...]], ResourceCatalogSnapshot
-    ],
+    prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
     fallback_metadata: Callable[[ResourceCatalogInputReceipt], tuple[list[dict[str, object]], set[str]]],
     catalog_admission_error: type[RuntimeError],
     fallback_authority_error: type[RuntimeError],
@@ -920,7 +1052,11 @@ def discover_local_plugins(
     try:
         disabled_skills, settings_revision = capture_settings(workspace)
         receipt = prepare_receipt(workspace)
-        discovery.project_native_catalog(project_catalog(workspace, receipt, disabled_skills))
+        _, projection = prepare_catalog(
+            receipt, cwd=workspace, product_id=product_id, session_id="plugin-local-discovery",
+            admission_now=None, disabled_skills=disabled_skills,
+        )
+        discovery.project_native_catalog(projection.catalog)
         discovery.owner_evidence["disabledSkillSettingsRevision"] = settings_revision
         _, after_settings_revision = capture_settings(workspace)
         if settings_revision != after_settings_revision:
@@ -947,6 +1083,26 @@ def discover_local_plugins(
         product_id=product_id, scope_id=client.scope_id,
         query=query, kind=kind, source=source, limit=limit,
     )
+
+
+def read_fenced_inert_data_kinds(
+    revisions: Mapping[str, PluginPackageRevisionRefV1],
+    *,
+    open_owner: Callable[[], AbstractContextManager[_PreviewOwner]],
+    legacy_kinds: Mapping[str, str],
+    artifact_kinds: frozenset[str],
+    validate_artifact: Callable[[str | Path], Mapping[str, object]],
+) -> tuple[dict[str, tuple[str, ...]], dict[str, str], dict[str, str]]:
+    """Classify installed data while the original read-only epoch is current."""
+    if not revisions:
+        return {}, {}, {}
+    with open_owner() as owner:
+        result = read_inert_data_kinds(
+            owner.policy.bindings, revisions, legacy_kinds=legacy_kinds,
+            artifact_kinds=artifact_kinds, validate_artifact=validate_artifact,
+        )
+        owner.epoch_runtime.assert_current()
+        return result
 
 
 def read_inert_data_kinds(

@@ -27,6 +27,7 @@ from loushang.coding.package.private_data_deletion_journal import (
 from loushang.coding.package.private_data_deletion_preview import (
     CodingArchPrivateDataTargetSnapshotV1,
 )
+from loushang.harness.plugin_management import _private_data_deletion_windows as native
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,
@@ -141,11 +142,18 @@ def observe(case, directory):
         trace.append("confirmation")
         return case != "authority_missing"
 
-    proof_owner = SimpleNamespace(
-        layout=object(),
-        product=SimpleNamespace(desired_state=State()),
-        is_confirmed=is_confirmed,
-    )
+    confirmation_type = journal.CodingWindowsArchPrivateDataConfirmationOwner
+    targets = getattr(confirmation_type, "_targets", None)
+    proof_layout = object()
+    proof_product = SimpleNamespace(desired_state=State(), state_root=state_root)
+    if targets is None:
+        proof_owner = SimpleNamespace(
+            layout=proof_layout, product=proof_product, is_confirmed=is_confirmed,
+        )
+    else:
+        proof_owner = object.__new__(confirmation_type)
+        object.__setattr__(proof_owner, "layout", proof_layout)
+        object.__setattr__(proof_owner, "product", proof_product)
 
     def tombstone_proof(_owner, event, *, present):
         assert _owner is proof_owner and live == 1 and event.target == target
@@ -251,15 +259,20 @@ def observe(case, directory):
                 else type(error.__cause__).__name__,
             }
 
+    transaction_type = journal.CodingWindowsArchPrivateDataDeletionTransaction
     with ExitStack() as stack:
+        if targets is None:
+            stack.enter_context(patch.object(
+                journal, "coding_arch_installation_private_data_root", lambda _layout, _key: root,
+            ))
+        else:
+            stack.enter_context(patch.object(
+                type(targets.roots), "installation_root", lambda _roots, _layout, _key: root,
+            ))
+            stack.enter_context(patch.object(confirmation_type, "is_confirmed", staticmethod(is_confirmed)))
         for target_module, attr, value in (
             (
                 module,
-                "coding_arch_installation_private_data_root",
-                lambda _layout, _key: root,
-            ),
-            (
-                journal,
                 "coding_arch_installation_private_data_root",
                 lambda _layout, _key: root,
             ),
@@ -268,11 +281,27 @@ def observe(case, directory):
                 "CodingWindowsArchPrivateDataConfirmationOwner",
                 lambda _layout, _product: proof_owner,
             ),
-            (module, "_capture_current_target", capture),
-            (journal, "_capture_current_target", capture),
-            (journal, "_require_staged_start_target_unchanged", staged_proof),
-            (journal, "_require_windows_tombstone", tombstone_proof),
-            (module, "_delete_started", native_effect),
+            (
+                transaction_type,
+                "_capture_current",
+                lambda tx, key, *, allow_pending=False, domain=None: capture(
+                    tx.confirmations, key, allow_pending=allow_pending
+                ),
+            ),
+            (
+                native,
+                "require_unchanged_windows_target",
+                lambda root, target, *, capture, changed: staged_proof(
+                    proof_owner, key, target
+                ),
+            ),
+            (
+                transaction_type,
+                "_require_tombstone",
+                lambda tx, event, *, present, domain=None: tombstone_proof(
+                    tx.confirmations, event, present=present
+                ),
+            ),
         ):
             stack.enter_context(patch.object(target_module, attr, value))
         stack.enter_context(
@@ -285,6 +314,19 @@ def observe(case, directory):
         profile = getattr(
             journal.CodingWindowsArchPrivateDataDeletionTransaction, "_receipt_io", None
         )
+        if hasattr(module, "_delete_started"):
+            stack.enter_context(patch.object(module, "_capture_current_target", capture))
+            stack.enter_context(patch.object(module, "_delete_started", native_effect))
+        else:
+            stack.enter_context(
+                patch.object(
+                    journal.CodingWindowsArchPrivateDataDeletionTransaction,
+                    "_remove_started",
+                    lambda tx, selected_root, event: native_effect(
+                        selected_root, event, tx, tx.confirmations
+                    ),
+                )
+            )
         if profile is None:
             for attr, value in {
                 "windows_listdir_at": list_names,
@@ -293,10 +335,6 @@ def observe(case, directory):
             }.items():
                 stack.enter_context(patch.object(journal, attr, value))
         else:
-            native = __import__(
-                "loushang.harness.plugin_management._private_data_deletion_windows",
-                fromlist=["windows_listdir_at"],
-            )
             stack.enter_context(patch.object(native, "windows_listdir_at", list_names))
             stack.enter_context(
                 patch.object(type(profile), "read_private_receipt", read_native)

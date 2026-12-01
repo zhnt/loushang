@@ -5,9 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 import stat
+from os import stat_result
 from pathlib import Path
 
-from loushang.harness.workspace.git import observe_git_inventory
+from loushang.harness.workspace.git import observe_git_inventory as inventory
 from loushang.harnesswork.goal import GoalError, Requirement
 
 
@@ -15,9 +16,18 @@ def digest(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
-def inventory(root: Path) -> dict[str, str]:
-    """Include tracked and nonignored new files, preserving symlink identity."""
-    return observe_git_inventory(root)
+def is_task_file(info: stat_result) -> bool:
+    return (
+        stat.S_ISREG(info.st_mode)
+        and info.st_nlink == 1
+        and info.st_size <= 1024 * 1024
+    )
+
+
+def require_accepted_manifest(config: dict[str, object]) -> None:
+    version = config.get("version")
+    if type(version) is not int or version != 1 or config.get("accepted") is not True:
+        raise GoalError("repository task package is not accepted")
 
 
 class RepositoryTask:
@@ -28,14 +38,9 @@ class RepositoryTask:
     def __init__(self, manifest: Path, expected_digest: str):
         self.path = manifest.resolve()
         self.digest = expected_digest
-        self.verify()
-        self.config = json.loads(self.path.read_bytes())
-        if (
-            type(self.config.get("version")) is not int
-            or self.config["version"] != 1
-            or self.config.get("accepted") is not True
-        ):
-            raise GoalError("repository task package is not accepted")
+        config = self._verified_config()
+        require_accepted_manifest(config)
+        self.config = config
         self.root = Path(self.config["workspace"]).resolve()
         self.allowed = tuple(self.config["allowed_files"])
         self.readable = tuple(self.config["read_files"])
@@ -50,9 +55,16 @@ class RepositoryTask:
         )
 
     def verify(self):
-        if digest(self.path.read_bytes()) != self.digest:
+        self._verified_config()
+
+    def _read_manifest(self) -> bytes:
+        content = self.path.read_bytes()
+        if digest(content) != self.digest:
             raise GoalError("task manifest changed")
-        config = json.loads(self.path.read_bytes())
+        return content
+
+    def _verified_config(self):
+        config = json.loads(self._read_manifest())
         for name, expected in config["protected"].items():
             path = self.path.parent / name
             if (
@@ -63,6 +75,7 @@ class RepositoryTask:
                 raise GoalError("invalid protected task path")
             if digest(path.read_bytes()) != expected:
                 raise GoalError("protected task input changed")
+        return config
 
     def snapshot(self):
         self.verify()
@@ -78,11 +91,7 @@ class RepositoryTask:
             raise GoalError("protected repository file changed")
         for name in self.allowed:
             info = (self.root / name).lstat()
-            if (
-                not stat.S_ISREG(info.st_mode)
-                or info.st_nlink != 1
-                or info.st_size > 1024 * 1024
-            ):
+            if not is_task_file(info):
                 raise GoalError("task target is not a bounded regular file")
         return {name: current[name] for name in self.allowed}
 

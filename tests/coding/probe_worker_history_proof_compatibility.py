@@ -42,12 +42,10 @@ from loushang.coding.package.product_worker_native_release import (
 )
 from loushang.coding.package.product_worker_opt_in import (
     CodingWorkerOptInJournal,
-    _opt_in_line,
 )
 from loushang.coding.package.product_worker_payload import _STORAGE
 from loushang.coding.package.product_worker_receipt import (
     CodingWorkerReceiptRecordV1,
-    _linux_receipt_line,
 )
 from loushang.coding.package.product_worker_start_gate_journal import (
     CodingWorkerStartGateJournal,
@@ -73,7 +71,9 @@ from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
 from loushang.harness.worker.gated_start import WorkerNativeProcessIdentityV1
+from loushang.harness.worker.history._opt_in import opt_in_line
 from loushang.harness.worker.history._opt_in_store import OptInJournal
+from loushang.harness.worker.history._receipts import receipt_line
 from loushang.harness.worker.history._snapshot_io import SnapshotHistory
 from loushang.harness.worker.product_activation import (
     WorkerCleanupSettlementV1,
@@ -426,7 +426,7 @@ def observe(name, base, patch):
             )
             with _rooted(root) as rooted:
                 target = rooted.sibling("worker-opt-in.jsonl")
-                raw = target.read_bytes(max_bytes=1024 * 1024) + _opt_in_line(revoke)
+                raw = target.read_bytes(max_bytes=1024 * 1024) + opt_in_line(revoke)
                 target.atomic_write(raw)
                 target.sibling(_head_name("worker-opt-in", 0)).atomic_write(
                     _head_bytes("worker-opt-in", 0, raw)
@@ -622,9 +622,9 @@ def observe(name, base, patch):
             (root / (stem + ".jsonl.lock")).touch(mode=0o600)
 
         if case != "opt-in-missing":
-            write_stream("worker-opt-in", _opt_in_line(decision))
+            write_stream("worker-opt-in", opt_in_line(decision))
         if case != "missing-receipt":
-            write_stream("worker-activation-receipts", _linux_receipt_line(recorded))
+            write_stream("worker-activation-receipts", receipt_line(recorded))
         no_effect = case.startswith("archive-") or case in {
             "no-effect",
             "repair-empty",
@@ -790,7 +790,6 @@ def observe(name, base, patch):
             )
             from loushang.coding.package.product_worker_registered_payload_repair import (
                 CodingWorkerRegisteredPayloadRepairIntentV1,
-                _repair_journal,
             )
 
             value = CodingWorkerPayloadDebtPlanV1(
@@ -810,7 +809,7 @@ def observe(name, base, patch):
             )
             fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
             try:
-                _repair_journal().publish(fd, ATTEMPT, intent)
+                code._history_proof_bindings().registered.publish(fd, ATTEMPT, intent)
             finally:
                 os.close(fd)
         if case == "repair-stage":
@@ -839,7 +838,7 @@ def observe(name, base, patch):
             )
             with _rooted(root) as rooted:
                 target = rooted.sibling("worker-activation-receipts.jsonl")
-                raw = target.read_bytes(max_bytes=1024 * 1024) + _linux_receipt_line(
+                raw = target.read_bytes(max_bytes=1024 * 1024) + receipt_line(
                     second_record
                 )
                 target.atomic_write(raw)

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import shlex
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import ClassVar, Protocol, TypeVar
 
 from loushang.harness.artifacts import (
     SessionBlobHealth,
+    SessionBlobRef,
     SessionBlobStore,
 )
 from loushang.harness.artifacts.references import session_blob_authority_id
@@ -19,6 +21,7 @@ from loushang.harness.session.bash import (
     check_bash_verification_report,
 )
 from loushang.harnesswork.event_log import EventLogBackend, EventLogEntry
+from loushang.harnesswork.goal.records import GoalError
 from loushang.harnesswork.ports import WorkExecutionContext
 from loushang.harnesswork.run_projection import project_work_runs
 from loushang.harnesswork.runtime import UnknownWorkRunError
@@ -33,6 +36,32 @@ from loushang.harnesswork.types import (
 from .evidence import EvidenceRecord, SupportReference, WorkEvidenceCodec
 
 
+class ScopedVerificationWork:
+    """Authorize only the already admitted verifier's exact command and input."""
+
+    def __init__(self, delegate, *, policy, session=None, execution=None):
+        self.delegate, self.policy = delegate, policy
+        self.session, self.execution = session, execution
+
+    async def execute(self, operation, context):
+        if self.policy.verification is not None or self.policy.step is not None:
+            raise GoalError("overlapping Goal execution scope")
+        self.policy.verification = operation.payload
+        reservation = None
+        try:
+            reservation = self.execution() if self.execution is not None else None
+            if reservation is not None:
+                self.session.configure_execution(reservation, additional_policy=self.policy)
+            return await self.delegate.execute(operation, context)
+        finally:
+            self.policy.verification = None
+            if reservation is not None:
+                self.session.runtime.execution_configuration.release_execution(reservation)
+
+    async def cancel_and_wait(self, operation, context):
+        return await self.delegate.cancel_and_wait(operation, context)
+
+
 @dataclass(frozen=True)
 class VerificationProfile:
     operation: str
@@ -43,6 +72,28 @@ class VerificationProfile:
     evidence_source: str
     wrong_run: str
     invalid_document: str
+
+    def prepare_python_script(
+        self,
+        *,
+        operation_id: str,
+        session_id: str,
+        python: str,
+        script: str,
+        cwd: str,
+        stdin: str,
+    ) -> tuple[WorkOperation, WorkRunSpec]:
+        """Bind an already selected verifier to its isolated Python invocation."""
+        return self.prepare_command(
+            operation_id=operation_id,
+            session_id=session_id,
+            command=shlex.join((python, "-I", "-S", script)),
+            execution={
+                "stdin": stdin,
+                "cwd": cwd,
+                "env": [["PYTHONDONTWRITEBYTECODE", "1"]],
+            },
+        )
 
     def prepare_command(
         self,
@@ -102,6 +153,27 @@ class VerificationEvidence:
     support: tuple[SupportReference, ...]
     passed: bool | None
     issues: tuple[str, ...]
+
+    def reopen_report_outputs(
+        self,
+        blobs: SessionBlobStore,
+        *,
+        decode_report: Callable[[bytes], dict[str, object]],
+        invalid: type[Exception],
+        stdout_only: bool = False,
+    ) -> tuple[SessionBlobRef, tuple[SessionBlobRef, ...]]:
+        """Reopen the original report before a domain interprets its output."""
+        reports = [record.blob for record in self.records if record.role == "report"]
+        if len(reports) != 1:
+            raise invalid("verification report missing")
+        report_ref = reports[0]
+        report = decode_report(blobs.read_bytes(report_ref))
+        outputs = bash_verification_output_refs(report)
+        if stdout_only and report["output_basis"] != "sdk-text-view":
+            outputs = tuple(ref for ref in outputs if "stdout" in ref.logical_name)
+            if len(outputs) != 1:
+                raise invalid("verification stdout stream ambiguous")
+        return report_ref, outputs
 
 
 VerificationEvidenceT = TypeVar("VerificationEvidenceT", bound=VerificationEvidence)
@@ -307,6 +379,6 @@ class VerificationExecutor:
             source=self._profile.evidence_source,
         )
         self._blobs.read_bytes(blob)
-        fact = self._evidence.work_evidence_fact(blob, role=role, reported_step_id=context.step_id)
-        self._evidence.validate_evidence_fact(fact, session_id=operation.session_id)
-        context.publish(fact)
+        self._evidence.publish_evidence(
+            context, blob, role=role, session_id=operation.session_id,
+        )

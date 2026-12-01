@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import inspect
 import re
 from collections.abc import Callable
@@ -12,16 +11,14 @@ from typing import Literal, Protocol, cast
 
 from loushang.apphost import (
     AdmissionGenerationSourceV1,
-    AdmissionIdentityV1,
-    AppHostAdmissionSubjectKind,
     OpenedProductCandidateV1,
     ProductCandidateValidatorV1,
-    ProductDescriptorV1,
     ProductProfileBindingV1,
     ProductRegistrationV1,
     ScopedProductRuntimeV1,
     SessionBindingKeyV1,
 )
+from loushang.apphost._ownership import _ProductBindingView, _read_product_binding
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted._worker_canary import CodingProductWorkerCanaryStatusV1
 from loushang.harness.runtime._owned_tasks import _UnpublishedProductOwners
@@ -124,23 +121,8 @@ class _WorkerAttemptOwner(_BoundProductWorkerAttempt[CodingProductWorkerCanarySt
     _failure = staticmethod(lambda reason: CodingAppHostProductError(code=f"coding_apphost_{reason}"))
 
 
-class _CodingProductProfileBinding:
-    __slots__ = ("_binding",)
-
-    def __init__(self, binding: CodingAppHostProductBindingV1) -> None:
-        self._binding = binding
-
-    @property
-    def binding_key(self) -> SessionBindingKeyV1:
-        return self._binding.binding_key
-
-    @property
-    def opaque_binding(self) -> object:
-        return self._binding
-
-
 class _CodingScopedProductRuntime:
-    __slots__ = ("_attempt", "_binding", "_profile")
+    __slots__ = ("_attempt", "_profile")
 
     def __init__(
         self,
@@ -148,12 +130,11 @@ class _CodingScopedProductRuntime:
         binding: CodingAppHostProductBindingV1,
     ) -> None:
         self._attempt = attempt
-        self._binding = binding
-        self._profile = _CodingProductProfileBinding(binding)
+        self._profile = _ProductBindingView(binding.binding_key, binding)
 
     @property
     def binding_key(self) -> SessionBindingKeyV1:
-        return self._binding.binding_key
+        return self._profile.binding_key
 
     @property
     def profile_binding(self) -> ProductProfileBindingV1:
@@ -200,7 +181,10 @@ class CodingAppHostProductFactoryV1:
         candidate: OpenedProductCandidateV1,
     ) -> ScopedProductRuntimeV1:
         await self.settle_pending_cleanup()
-        key, opaque = _candidate_facts(candidate)
+        key, opaque = _read_product_binding(
+            candidate,
+            invalid=lambda: CodingAppHostProductError(code="coding_apphost_candidate_invalid"),
+        )
         if key.product_id != CODING_PRODUCT_ID:
             raise CodingAppHostProductError(code="coding_apphost_product_mismatch")
         raw = self._create_attempt(
@@ -213,28 +197,14 @@ class CodingAppHostProductFactoryV1:
             raise CodingAppHostProductError(
                 code="coding_apphost_attempt_unowned"
             ) from None
-        self._unpublished.adopt(owner)
-        try:
-            owner.bind()
-            receipt = owner.receipt()
-            _require_receipt_binding(receipt, key)
-            await owner.recover()
-            status = await owner.start(correlation_id=self._correlation_id())
-            binding = _bind_status(key, receipt, status)
-            if owner.status != status:
-                raise CodingAppHostProductError(code="coding_apphost_status_changed")
-        except BaseException as error:
-            await self._unpublished.abort(
-                owner,
-                failure=CodingAppHostProductError(code="coding_apphost_cleanup_incomplete"),
-                join_close=True,
-            )
-            if isinstance(error, (asyncio.CancelledError, CodingAppHostProductError)):
-                raise
-            raise CodingAppHostProductError(
-                code="coding_apphost_runtime_unavailable"
-            ) from None
-        self._unpublished.publish(owner)
+        binding = await owner.activate_unpublished(
+            self._unpublished,
+            key,
+            require_receipt=_require_receipt_binding,
+            bind_status=_bind_status,
+            correlation_id_factory=self._correlation_id_factory,
+            product_error=CodingAppHostProductError,
+        )
         return _CodingScopedProductRuntime(owner, binding)
 
     async def settle_pending_cleanup(self) -> None:
@@ -243,19 +213,6 @@ class CodingAppHostProductFactoryV1:
 
     async def close(self) -> None:
         await self.settle_pending_cleanup()
-
-    def _correlation_id(self) -> str:
-        value = self._correlation_id_factory()
-        if (
-            not isinstance(value, str)
-            or not value
-            or len(value.encode("utf-8")) > 128
-            or any(character.isspace() for character in value)
-        ):
-            raise CodingAppHostProductError(
-                code="coding_apphost_correlation_invalid"
-            )
-        return value
 
 
 def coding_apphost_product_registration(
@@ -272,35 +229,16 @@ def coding_apphost_product_registration(
 
     if type(product_factory) is not CodingAppHostProductFactoryV1:
         raise TypeError("Coding AppHost Product factory is invalid")
-    return ProductRegistrationV1(
-        descriptor=ProductDescriptorV1(
-            product_id=CODING_PRODUCT_ID,
-            product_version=product_version,
-            compatibility_id=compatibility_id,
-            supported_profile_ids=supported_profile_ids,
-        ),
+    return ProductRegistrationV1.for_generation(
+        generation_id=generation_id,
+        product_id=CODING_PRODUCT_ID,
+        product_version=product_version,
+        compatibility_id=compatibility_id,
+        supported_profile_ids=supported_profile_ids,
         factory=product_factory,
         candidate_validator=candidate_validator,
-        admission_identity=AdmissionIdentityV1(
-            generation_id=generation_id,
-            subject_kind=AppHostAdmissionSubjectKind.PRODUCT,
-            subject_id=CODING_PRODUCT_ID,
-        ),
         admission_source=admission_source,
     )
-
-
-def _candidate_facts(
-    candidate: OpenedProductCandidateV1,
-) -> tuple[SessionBindingKeyV1, object]:
-    try:
-        key = candidate.binding_key
-        opaque = candidate.opaque_binding
-    except BaseException:
-        raise CodingAppHostProductError(code="coding_apphost_candidate_invalid") from None
-    if type(key) is not SessionBindingKeyV1:
-        raise CodingAppHostProductError(code="coding_apphost_candidate_invalid")
-    return key, opaque
 
 
 def _require_receipt_binding(

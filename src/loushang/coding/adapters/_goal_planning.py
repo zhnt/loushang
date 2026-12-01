@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import replace
 from uuid import uuid4
 
-from loushang.harnesswork import WorkOperation, WorkRunSpec, WorkStepSpec
 from loushang.harnesswork.goal import (
     GoalAssessment,
     GoalBasis,
@@ -14,13 +13,14 @@ from loushang.harnesswork.goal import (
     WorkCandidate,
 )
 from loushang.harnesswork.goal.records import plain
+from loushang.harnesswork.integrations.session_goal import build_goal_report_candidate
 from loushang.harnesswork.ports import WorkExecutionBinding
 
 from . import _goal_driver as driver
 from ._goal_calculator import CalculatorPolicy
 from ._goal_planning_shared import BatchPlanningPolicy
 from ._goal_planning_shared import planning_prompt as planning_prompt
-from ._goal_planning_work import InspectionWork, ScopedSessionWork
+from ._goal_planning_work import InspectionWork
 from ._goal_proposal import (
     LIMITS,
     POLICY_ID,
@@ -176,13 +176,7 @@ class ModelPlanningPolicy(BatchPlanningPolicy, CalculatorPolicy):
             candidate = self.prepare_repair(basis, snapshot, proof)
             if isinstance(candidate, WorkCandidate):
                 original = self.prepared[candidate.operation.operation_id]
-                scoped = ScopedSessionWork(
-                    original.executor,
-                    session=self.session,
-                    allowance=self.allowance,
-                    policy=self.tool_policy,
-                    phase="repair", execution=self.execution,
-                )
+                scoped = self._scope_session_work(original.executor, phase="repair")
                 self.prepared[candidate.operation.operation_id] = WorkExecutionBinding(
                     scoped, scoped
                 )
@@ -195,19 +189,10 @@ class ModelPlanningPolicy(BatchPlanningPolicy, CalculatorPolicy):
                 )
             return candidate
         operation_id = f"goal-op-{uuid4().hex}"
-        candidate = WorkCandidate(
-            basis,
-            WorkOperation(
-                operation_id,
-                "InspectGoalCalculator",
-                basis.header.session_id,
-                "coding",
-                {},
-            ),
-            WorkRunSpec(
-                plan_id=f"inspection:{operation_id}", steps=(WorkStepSpec("inspect"),)
-            ),
-            {"phase": "inspect", "inventory": snapshot},
+        candidate = build_goal_report_candidate(
+            basis, operation_id=operation_id, operation_kind="InspectGoalCalculator",
+            domain="coding", plan_id=f"inspection:{operation_id}", step_id="inspect",
+            source={"phase": "inspect", "inventory": snapshot},
         )
         executor = InspectionWork(
             source=source,

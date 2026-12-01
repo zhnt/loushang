@@ -21,6 +21,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
+import loushang.apphost.integrations._foreground_client_control as foreground
 import loushang.apphost.launcher as launcher
 import loushang.coding.cli.hosted_client as code
 import loushang.harnesstui.conversation.theme as theme
@@ -228,7 +229,7 @@ def observe(case, monkeypatch):
     monkeypatch.setattr(shell, "HostedMuxShellV1", Shell)
     monkeypatch.setattr(terminal, "run_hosted_mux_shell", run_terminal)
     monkeypatch.setattr(theme, "terminal_transcript_theme", lambda: "theme")
-    monkeypatch.setattr(code, "_launch_identity", identity)
+    monkeypatch.setattr(foreground, "_launch_identity", identity)
     monkeypatch.setattr(builtins, "__import__", imports)
 
     def construct():

@@ -6,37 +6,32 @@ import os as os
 from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import replace as replace
+from functools import partial
 from pathlib import Path
 
-from loushang.coding.composition.plan import CODING_PRODUCT_ID as CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.epoch_layout import (
     coding_fenced_product_exists as coding_fenced_product_exists,
 )
-from loushang.coding.package.management_binding import (
-    explain_coding_fenced_plugin_operation as explain_coding_fenced_plugin_operation,
-)
-from loushang.coding.package.management_binding import (
-    read_coding_fenced_handoff_desired_commit as read_coding_fenced_handoff_desired_commit,
-)
-from loushang.coding.package.management_binding import (
-    read_coding_fenced_package_handoff as read_coding_fenced_package_handoff,
-)
+from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.plugin_manager.operation_guidance import (
+    _coding_operation_repair_command,
+)
+from loushang.coding.plugin_manager.operation_guidance import (
     project_coding_plugin_operation_guidance as project_coding_plugin_operation_guidance,
+)
+from loushang.harness.package_product._application_runtime import (
+    read_scoped_fenced_plugin_operation,
 )
 from loushang.harness.plugin_management.operation_explanation import (
     PluginOperationExplanationRequestV1,
     PluginOperationExplanationV1,
-    observe_partial_handoff_desired_commit,
 )
-from loushang.harness.workspace.paths import (
-    WorkspaceOperationGuard,
-    require_workspace_directory,
-)
+from loushang.harness.workspace.paths import WorkspaceOperationGuard
 
 
 class CodingPluginOperationExplanationError(RuntimeError):
@@ -53,44 +48,19 @@ class CodingPluginOperationExplanationQuery:
     def explain_plugin_operation(
         self, request: PluginOperationExplanationRequestV1
     ) -> PluginOperationExplanationV1:
-        with WorkspaceOperationGuard(self.workspace_guard):
-            if not isinstance(request, PluginOperationExplanationRequestV1):
-                raise TypeError('Plugin operation explanation requires a typed request')
-            if (
-                request.product_id != CODING_PRODUCT_ID
-                or request.scope_id != self.layout.scope_id
-            ):
-                raise CodingPluginOperationExplanationError(
-                    code='plugin_explanation_scope_mismatch'
-                )
-            if os.name != "posix":
-                raise CodingPluginOperationExplanationError(
-                    code='plugin_explanation_platform_unsupported'
-                )
-            if not coding_fenced_product_exists(self.layout):
-                raise CodingPluginOperationExplanationError(
-                    code='plugin_explanation_product_not_fenced'
-                )
-            explanation = explain_coding_fenced_plugin_operation(
-                self.layout,
-                request.operation_id,
-                correlation_id=request.correlation_id,
-                workspace_guard=self.workspace_guard,
-            )
-            explanation = observe_partial_handoff_desired_commit(
-                explanation,
-                operation_id=request.operation_id,
-                read_handoff=lambda operation_id: read_coding_fenced_package_handoff(
-                    self.layout, operation_id
-                ),
-                read_commit=lambda handoff: read_coding_fenced_handoff_desired_commit(
-                    self.layout, handoff
-                ),
-            )
-        guidance = project_coding_plugin_operation_guidance(explanation.to_dict())
-        repair = guidance["repairCommand"]
-        assert repair is None or isinstance(repair, str)
-        return replace(explanation, repair_command=repair)
+        explanation = read_scoped_fenced_plugin_operation(
+            request,
+            layout=self.layout,
+            product_id=CODING_PRODUCT_ID,
+            workspace_guard=self.workspace_guard,
+            fence_exists=partial(coding_fenced_product_exists, self.layout),
+            bind_owner=partial(_ProductCliOwner, self.layout),
+            error=lambda code: CodingPluginOperationExplanationError(code=code),
+        )
+        return replace(
+            explanation,
+            repair_command=_coding_operation_repair_command(explanation.to_dict()),
+        )
 
 
 def bind_coding_plugin_operation_explanation_query(
@@ -98,14 +68,12 @@ def bind_coding_plugin_operation_explanation_query(
     *,
     workspace_guard: Callable[[], None] | None = None,
 ) -> CodingPluginOperationExplanationQuery:
-    with WorkspaceOperationGuard(workspace_guard):
-        workspace = require_workspace_directory(
-            cwd, unavailable="Plugin operation explanation workspace is unavailable"
-        )
-        return CodingPluginOperationExplanationQuery(
-            layout=resolve_coding_plugin_lifecycle_state_layout(workspace),
-            workspace_guard=workspace_guard,
-        )
+    return WorkspaceOperationGuard(workspace_guard).bind_directory(
+        cwd, unavailable="Plugin operation explanation workspace is unavailable",
+        bind=lambda workspace: CodingPluginOperationExplanationQuery(
+            resolve_coding_plugin_lifecycle_state_layout(workspace), workspace_guard
+        ),
+    )
 
 
 __all__ = [

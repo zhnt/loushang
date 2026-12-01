@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from loushang.harness.package_product._legacy_management_evidence import (
+    LEGACY_MANAGEMENT_CAPTURE_MAX_BYTES,
     classify_management_members,
 )
 from loushang.harness.plugin_management.retirement_sets import (
@@ -14,10 +15,11 @@ from loushang.harness.plugin_management.retirement_sets import (
 from loushang.harness.plugin_management.service import (
     inspect_settled_management_capture,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 
 from .legacy_desired_evidence import CodingLegacyDesiredEvidenceV1
-
-_MAX_OPERATION_BYTES = 2 * 1024 * 1024
 
 
 class CodingLegacyOperationEvidenceError(ValueError):
@@ -53,12 +55,9 @@ class CodingLegacyOperationEvidenceV1:
     update_operation_ids: tuple[str, ...]
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingLegacyRetirementCaptureV1(RetirementCaptureFields):
-    intents_raw: bytes
-    sets_raw: bytes
-    intents_path: Path
-    sets_path: Path
+    pass
 
 
 def parse_coding_legacy_operation_evidence(
@@ -70,15 +69,9 @@ def parse_coding_legacy_operation_evidence(
 ) -> CodingLegacyOperationEvidenceV1:
     """Verify settled operations against one complete old Desired capture."""
 
-    if (
-        not isinstance(raw, bytes)
-        or len(raw) > _MAX_OPERATION_BYTES
-        or not isinstance(desired, CodingLegacyDesiredEvidenceV1)
-        or not isinstance(path, Path)
-        or (
-            retirements is not None
-            and not isinstance(retirements, CodingLegacyRetirementCaptureV1)
-        )
+    if not isinstance(desired, CodingLegacyDesiredEvidenceV1) or (
+        retirements is not None
+        and not isinstance(retirements, CodingLegacyRetirementCaptureV1)
     ):
         raise CodingLegacyOperationEvidenceError(
             "Coding old management operation evidence is invalid"
@@ -89,7 +82,7 @@ def parse_coding_legacy_operation_evidence(
             path=path,
             desired_transitions=desired.transitions,
             retirements=retirements,
-            maximum_bytes=_MAX_OPERATION_BYTES,
+            maximum_bytes=LEGACY_MANAGEMENT_CAPTURE_MAX_BYTES,
             error_type=CodingLegacyOperationEvidenceError,
             label="Coding old",
         )

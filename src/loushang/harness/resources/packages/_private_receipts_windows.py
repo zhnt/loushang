@@ -18,7 +18,10 @@ from loushang.harness.journal._io_loops import write_all
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
 
 from ._file_consumption import read_bounded_prefix
-from ._private_tree_windows import supports_simple_windows_attributes
+from ._private_tree_windows import (
+    supports_simple_windows_attributes,
+    windows_file_identity,
+)
 from .plugin_lifecycle.windows_quarantine import (
     open_windows_directory,
     open_windows_regular_file_at,
@@ -98,34 +101,8 @@ class WindowsPrivateReceiptIO:
             if (
                 len(raw) > maximum_bytes
                 or before.st_size != len(raw)
-                or (
-                    before.st_dev,
-                    before.st_ino,
-                    before.st_nlink,
-                    before.st_size,
-                    before.st_mtime_ns,
-                )
-                != (
-                    after.st_dev,
-                    after.st_ino,
-                    after.st_nlink,
-                    after.st_size,
-                    after.st_mtime_ns,
-                )
-                or (
-                    after.st_dev,
-                    after.st_ino,
-                    after.st_nlink,
-                    after.st_size,
-                    after.st_mtime_ns,
-                )
-                != (
-                    visible.st_dev,
-                    visible.st_ino,
-                    visible.st_nlink,
-                    visible.st_size,
-                    visible.st_mtime_ns,
-                )
+                or windows_file_identity(before) != windows_file_identity(after)
+                or windows_file_identity(after) != windows_file_identity(visible)
                 or (
                     validate_file_acl
                     and getattr(before, "st_file_attributes", None)

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from pathlib import Path
@@ -24,9 +25,11 @@ from loushang.apphost import (
 from loushang.apphost.application import HostedApplicationActivationV1
 from loushang.apphost.catalog import _InstalledAdmissionSource
 from loushang.apphost.continuity import HostedApplicationContinuityActivationV1
+from loushang.apphost.integrations._foreground_launch import (
+    _validate_application_launch_roots,
+)
 from loushang.appserver.protocol import SessionScopeV1
 from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
-from loushang.appservice.continuity import require_application_id
 from loushang.appservice.continuity_file import JsonFileApplicationContinuityStoreV1
 from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,
@@ -40,9 +43,9 @@ from loushang.coding.hosted.application import (
 from loushang.coding.hosted.catalog import (
     CODING_HOSTED_COMPATIBILITY_ID,
     CodingHostedCandidateValidatorV1,
-    CodingHostedResumeCatalogV1,
     CodingHostedScopeV1,
     CodingHostedSessionCatalogV1,
+    _NativeResumeCatalog,
 )
 from loushang.coding.hosted.continuity import (
     CodingHostedContinuityAttemptV1,
@@ -60,6 +63,9 @@ from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 if TYPE_CHECKING:
+    from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
+    from loushang.coding.hosted._goal_config import HostedGoalSetup
+    from loushang.coding.hosted.method import CodingHostedMethodV1
     from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
 
 
@@ -74,32 +80,13 @@ class CodingHostedLaunchV1:
     home_sessions: Path = field(repr=False)
 
     def __post_init__(self) -> None:
-        require_application_id(self.application_id)
-        for path in (
-            self.workspace,
-            self.application_root,
-            self.cwd_sessions,
-            self.home_sessions,
-        ):
-            if (
-                not isinstance(path, Path)
-                or not path.is_absolute()
-                or path != path.resolve()
-            ):
-                raise ValueError("hosted paths must be explicitly canonical")
-        if not self.workspace.is_dir() or not self.application_root.parent.is_dir():
-            raise ValueError("hosted workspace and application parent must exist")
-        roots = (self.application_root, self.cwd_sessions, self.home_sessions)
-        if (
-            any(
-                left.is_relative_to(right)
-                for left in roots
-                for right in roots
-                if left != right
-            )
-            or len(set(roots)) != 3
-        ):
-            raise ValueError("hosted application and Session roots must be separate")
+        _validate_application_launch_roots(
+            self.application_id, self.workspace, self.application_root,
+            self.cwd_sessions, self.home_sessions,
+            canonical_error="hosted paths must be explicitly canonical",
+            missing_error="hosted workspace and application parent must exist",
+            overlap_error="hosted application and Session roots must be separate",
+        )
 
     @property
     def scopes(self) -> tuple[CodingHostedScopeV1, ...]:
@@ -147,12 +134,16 @@ def create_coding_hosted_attempt(
     # existing native Writer support boundary used by Embedded Coding.
     owned_transcripts = owned_transcripts and sys.platform == "linux"
     generation = token_hex(16)
-    catalog = CodingHostedSessionCatalogV1(launch.scopes, owned_transcripts=owned_transcripts)
+    catalog_type = (
+        _NativeResumeCatalog
+        if owned_transcripts and package_product_runtime_factory_for_session is None
+        else CodingHostedSessionCatalogV1
+    )
+    catalog = catalog_type(launch.scopes, owned_transcripts=owned_transcripts)
     return _create_coding_attempt(
         application_root=launch.application_root, application_id=launch.application_id,
         catalog=catalog, generation=generation, model=model, stream_fn=stream_fn, tools=tools,
         session_discovery=session_discovery, owned_transcripts=owned_transcripts,
-        resume_history=owned_transcripts,
         profile_id=CODING_HOSTED_APPLICATION_PROFILE_ID,
         package_product_runtime_factory_for_session=(
             package_product_runtime_factory_for_session
@@ -172,7 +163,7 @@ def _create_coding_attempt(
     *, application_root: Path, application_id: str, catalog: CodingHostedSessionCatalogV1 | CodingWorkspaceCatalog,
     generation: str, model: Model | ModelSelection | None, stream_fn: StreamFn | None,
     tools: list[ToolDefinition] | None, session_discovery: bool, owned_transcripts: bool,
-    profile_id: str, resume_history: bool = False, managed_selection: bool = False,
+    profile_id: str, managed_selection: bool = False,
     managed_mux: ManagedMuxServiceBindingV1 | None = None,
     output_capture_factory: ExecCaptureFactory | None = None,
     package_product_runtime_factory_for_session: (
@@ -183,7 +174,7 @@ def _create_coding_attempt(
     foreground = _coding_foreground_request(
         application_id=application_id, catalog=catalog, generation=generation,
         model=model, stream_fn=stream_fn, tools=tools, session_discovery=session_discovery,
-        owned_transcripts=owned_transcripts, profile_id=profile_id, resume_history=resume_history,
+        owned_transcripts=owned_transcripts, profile_id=profile_id,
         managed_selection=managed_selection, managed_mux=managed_mux,
         output_capture_factory=output_capture_factory,
         package_product_runtime_factory_for_session=package_product_runtime_factory_for_session,
@@ -203,8 +194,11 @@ def _coding_foreground_request(
     *, application_id: str, catalog: CodingHostedSessionCatalogV1 | CodingWorkspaceCatalog,
     generation: str, model: Model | ModelSelection | None, stream_fn: StreamFn | None,
     tools: list[ToolDefinition] | None, session_discovery: bool, owned_transcripts: bool,
-    profile_id: str, resume_history: bool = False, managed_selection: bool = False,
+    profile_id: str, managed_selection: bool = False,
     managed_mux: ManagedMuxServiceBindingV1 | None = None,
+    execution_factory: Callable[[str], HostedExecutionServiceBindingV1] | None = None,
+    method: CodingHostedMethodV1 | None = None,
+    goal: HostedGoalSetup | None = None,
     session_tool_policy: PolicyEvaluator | None = None,
     session_active_tools: list[str] | None = None,
     session_allowed_tools: list[str] | None = None,
@@ -228,19 +222,12 @@ def _coding_foreground_request(
         product_id="coding",
     )
     product_version = hashlib.sha256(version("loushang").encode()).hexdigest()
-    sessions = (
-        CodingHostedResumeCatalogV1(catalog)
-        if (
-            resume_history
-            and isinstance(catalog, CodingHostedSessionCatalogV1)
-            and not managed_selection
-            and package_product_runtime_factory_for_session is None
-        )
-        else catalog
-    )
     from loushang.coding.hosted.execution import create_coding_execution_service_binding
 
-    execution = create_coding_execution_service_binding(application_id)
+    execution = (
+        create_coding_execution_service_binding(application_id)
+        if execution_factory is None else None
+    )
     return CodingForegroundHostedApplicationRequestV1(
         activation=HostedApplicationActivationV1(),
         generation_id=generation,
@@ -259,11 +246,10 @@ def _coding_foreground_request(
             )
         ),
         candidate_validator=CodingHostedCandidateValidatorV1(),
-        sessions=sessions,
+        sessions=catalog,
         workspaces=catalog if type(catalog) is CodingWorkspaceCatalog else None,
         discovery=discovery,
         admitted_scopes=admitted_scopes,
-        execution=execution,
         session_factory=CodingRealHostedSessionFactoryV1(
             services_factory=create_hosted_services,
             workspace_environment=catalog.runtime_workspace if type(catalog) is CodingWorkspaceCatalog else None,
@@ -279,8 +265,11 @@ def _coding_foreground_request(
                 package_product_runtime_factory_for_session
             ),
         ),
+        execution=execution if execution_factory is None else execution_factory(application_id),
+        method=method,
+        goal=goal,
         shutdown_budget=AppHostShutdownBudgetV1(10.0, 5.0),
-        session_owner=sessions if owned_transcripts else None,
+        session_owner=catalog if owned_transcripts else None,
         profile_id=profile_id,
         managed_selection=managed_selection,
         managed_mux=managed_mux,

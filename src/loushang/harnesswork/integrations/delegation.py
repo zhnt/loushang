@@ -8,15 +8,358 @@ Products supply value policies and the existing child factory.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import asdict, replace
+import json
+from dataclasses import asdict, dataclass, replace
+from hashlib import sha256
+from types import SimpleNamespace
 
-from loushang.harness.artifacts import SessionBlobRef
-from loushang.harness.multiagent import HostCaller, MultiAgentError
+from loushang.ai.json_codec import deserialize_message, serialize_message
+from loushang.ai.tool.transform import MessagePairingError, transform_messages_result
+from loushang.harness.multiagent import (
+    AgentPath,
+    AgentRef,
+    ForkTier,
+    HostCaller,
+    MultiAgentError,
+)
 from loushang.harness.session.model_selection import model_identity_data
 from loushang.harness.session.multiagent import build_agent_context_plan
+from loushang.harness.transcript.writer_lease import TranscriptWriterError
 from loushang.harnesswork import WorkCancellationOutcome
 from loushang.harnesswork.goal import GoalError
-from loushang.harnesswork.goal.records import canonical, plain
+from loushang.harnesswork.goal.records import canonical, goal_work_report_fields, plain
+from loushang.harnesswork.plan_projection import project_work_plan_runs
+
+from .evidence import WorkEvidenceCodec
+from .session_goal import publish_goal_report
+
+
+def delegated_message_digest(messages):
+    payload = canonical([serialize_message(message) for message in messages])
+    return sha256(payload.encode()).hexdigest()
+
+
+def detach_delegated_message(message):
+    return deserialize_message(json.loads(canonical(serialize_message(message))))
+
+
+@dataclass(frozen=True, slots=True)
+class DelegatedContextHistory:
+    """Build the same strict history proof for admission and cold replay."""
+
+    mapper: str
+    allowed_tools: tuple[str, ...]
+
+    def build(self, *, session, blobs, choice, system_prompt, source_identity, watermark=None):
+        plan, watermark = build_agent_context_plan(
+            session=session,
+            blobs=blobs,
+            choice=choice,
+            watermark=watermark,
+            system_prompt=system_prompt,
+            allowed_tools=self.allowed_tools,
+            error_type=GoalError,
+            detach_message=detach_delegated_message,
+        )
+        return plan, self.material(
+            session_id=session.session_id, source_identity=source_identity,
+            choice=choice, plan=plan, watermark=watermark,
+        )
+
+    def material(self, *, session_id, source_identity, choice, plan, watermark):
+        history = plan.history
+        if (
+            choice.mode == "inherit"
+            and history.effective_tier.mode == "none"
+            and not choice.allow_empty
+        ):
+            raise GoalError("inherited history is empty; fallback was not authorized")
+        try:
+            normalized = transform_messages_result(
+                list(history.messages), pairing_mode="strict"
+            )
+        except MessagePairingError as error:
+            raise GoalError("inherited history needs tool/message repair") from error
+        if normalized.diagnostics or normalized.messages != list(history.messages):
+            raise GoalError("inherited history needs tool/message repair")
+        return {
+            "mapper": self.mapper,
+            "source_session_id": session_id if watermark else None,
+            "source_store_identity": source_identity if watermark else None,
+            "watermark": watermark,
+            "requested_tier": choice.tier.mode,
+            "turns": choice.tier.turns,
+            "effective_tier": history.effective_tier.mode,
+            "allow_empty": choice.allow_empty,
+            "messages_sha256": delegated_message_digest(history.messages),
+            "diagnostics": [diagnostic.code for diagnostic in history.diagnostics],
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class DelegatedWorkEvidence:
+    """Rejoin the original Work, history, and child round during replay."""
+
+    history: DelegatedContextHistory
+    choice_type: type
+    evidence: WorkEvidenceCodec
+    payload_key: str
+    operation_kind: str
+    phase: str
+    report_role: str
+    domain_report_role: str
+
+    def decode_selection(self, batch, run, entries):
+        """Validate the private recording extension before reporting source absence."""
+        originals = [
+            e for e in entries if e.entry_type == "operation" and e.run_id == run.run_id
+        ]
+        if len(originals) != 1:
+            raise GoalError("original Work operation missing or ambiguous")
+        operation = originals[0].payload
+        selected = plain(batch.source.get(self.payload_key))
+        delegated = operation.get("kind") == self.operation_kind
+        if not delegated:
+            if selected is not None or self.payload_key in operation.get("payload", {}):
+                raise GoalError("delegated choice bound to another operation kind")
+            return None
+        if batch.source.get("phase") != self.phase or selected != plain(
+            operation.get("payload", {}).get(self.payload_key)
+        ):
+            raise GoalError("delegated choice differs from original operation")
+        if (
+            not isinstance(selected, dict)
+            or set(selected)
+            != {
+                "version",
+                "mode",
+                "reason",
+                "selection_revision",
+                "basis",
+                "operation_id",
+                "method_id",
+                "plan_id",
+                "step_id",
+                "model",
+                "tools",
+                "history",
+                "reuse",
+            }
+            or type(selected["version"]) is not int
+            or selected["version"] != 1
+            or not isinstance(selected["mode"], str)
+        ):
+            raise GoalError("unsupported delegated context schema")
+        if (
+            selected["operation_id"] != batch.operation_id
+            or selected["basis"] != plain(batch.source.get("basis"))
+            or selected["method_id"] != run.method_id
+            or selected["plan_id"] != run.plan_id
+            or selected["step_id"] != self.phase
+            or selected["tools"] != list(self.history.allowed_tools)
+            or type(selected["selection_revision"]) is not int
+            or selected["selection_revision"] < 0
+            or not isinstance(selected["model"], dict)
+            or set(selected["model"]) != {"label", "value"}
+            or not isinstance(selected["model"]["value"], str)
+            or not selected["model"]["value"]
+            or not isinstance(selected["model"]["label"], str)
+        ):
+            raise GoalError("delegated context identity mismatch")
+        history = selected["history"]
+        if (
+            not isinstance(history, dict)
+            or set(history)
+            != {
+                "mapper",
+                "source_session_id",
+                "source_store_identity",
+                "watermark",
+                "requested_tier",
+                "turns",
+                "effective_tier",
+                "allow_empty",
+                "messages_sha256",
+                "diagnostics",
+            }
+            or history["mapper"] != self.history.mapper
+            or not isinstance(history["requested_tier"], str)
+            or not isinstance(history["effective_tier"], str)
+            or history["effective_tier"] not in {"none", "all", "last"}
+            or not isinstance(history["messages_sha256"], str)
+            or len(history["messages_sha256"]) != 64
+            or any(c not in "0123456789abcdef" for c in history["messages_sha256"])
+            or not isinstance(history["diagnostics"], list)
+            or any(not isinstance(d, str) for d in history["diagnostics"])
+        ):
+            raise GoalError("delegated history missing or unsupported")
+        reuse = selected["reuse"]
+        target = None
+        if selected["mode"] == "reuse":
+            if not isinstance(reuse, dict) or set(reuse) != {
+                "ref",
+                "session_id",
+                "origin_operation_id",
+                "prior_operation_id",
+                "prior_round",
+            }:
+                raise GoalError("invalid reuse binding")
+            target = _ref(reuse["ref"])
+        elif reuse is not None:
+            raise GoalError("new Session contains a reuse binding")
+        choice = self.choice_type(
+            selected["mode"],
+            target=target,
+            tier=ForkTier(history.get("requested_tier"), history.get("turns")),
+            allow_empty=history.get("allow_empty"),
+            reason=selected["reason"],
+        )
+        if choice.mode == "inherit" and (
+            history.get("source_session_id") != run.session_id
+            or not isinstance(history.get("source_store_identity"), str)
+            or not history["source_store_identity"]
+            or not isinstance(history.get("watermark"), str)
+            or not history["watermark"]
+        ):
+            raise GoalError("inherited source identity mismatch")
+        if history["effective_tier"] != choice.tier.mode and not (
+            history["effective_tier"] == "none" and choice.allow_empty
+        ):
+            raise GoalError("inherited effective tier was not authorized")
+        if choice.mode != "inherit" and any(
+            history[key] is not None
+            for key in ("source_session_id", "source_store_identity", "watermark")
+        ):
+            raise GoalError("fresh/reuse cannot declare inherited history")
+        return selected, choice
+
+
+    def observe(self, policy, batch, run, previous):
+        entries = policy.log.query(operation_id=batch.operation_id)
+        decoded = self.decode_selection(batch, run, entries)
+        if decoded is None:
+            return False
+        selected, choice = decoded
+        history, reuse, target = selected["history"], selected["reuse"], choice.target
+        if choice.mode == "inherit":
+            if policy.source_reader is None:
+                raise GoalError("inherited source reader unavailable")
+            records = tuple(policy.session.session_manager.get_branch(history["watermark"]))
+            try:
+                observed = policy.source_reader.read_sync([r.record_id for r in records])
+            except TranscriptWriterError as error:
+                raise GoalError("inherited source authority unavailable") from error
+            if (
+                observed.store_identity != history["source_store_identity"]
+                or tuple(r.record for r in observed.records) != records
+            ):
+                raise GoalError("inherited source identity or records changed")
+        # Same original projection/mapper at live use and detached reading. Child raw
+        # Transcript is intentionally not a declared source.
+        _, rebuilt = self.history.build(
+            session=SimpleNamespace(
+                session_id=policy.session.session_id,
+                session_manager=policy.session.session_manager,
+            ),
+            blobs=policy.blobs,
+            choice=choice,
+            system_prompt="Validate history material only.",
+            source_identity=history.get("source_store_identity"),
+            watermark=history.get("watermark"),
+        )
+        if rebuilt != history:
+            raise GoalError("inherited material no longer matches admitted history")
+        if run.status != "completed":
+            return True
+        plans = project_work_plan_runs(entries)
+        if (
+            len(plans) != 1
+            or plans[0].plan_id != run.plan_id
+            or plans[0].method_id != run.method_id
+            or plans[0].status != "completed"
+            or len(plans[0].steps) != 1
+        ):
+            raise GoalError("delegated Method execution missing or ambiguous")
+        step = plans[0].steps[0]
+        if (
+            step.step_id != self.phase
+            or step.run_id != run.run_id
+            or step.status != "completed"
+            or run.current_step_id != self.phase
+        ):
+            raise GoalError("delegated Method step mismatch")
+        reports = self.evidence.project_work_evidence(entries)
+        for role in (self.report_role, self.domain_report_role):
+            refs = [r for r in reports if r.role == role]
+            if (
+                len(refs) != 1
+                or refs[0].run_id != run.run_id
+                or refs[0].reported_step_id != self.phase
+            ):
+                raise GoalError("delegated evidence step missing or ambiguous")
+        report = policy._report(batch, run, self.report_role)
+        if set(report) != {
+            "version",
+            "operation_id",
+            "run_id",
+            "session_id",
+            "context",
+            "child_ref",
+            "child_session_id",
+            "origin_operation_id",
+            "round_id",
+            "terminal",
+        } or (
+            report["context"] != selected
+            or report["session_id"] != run.session_id
+            or report["terminal"] != "completed"
+            or type(report["round_id"]) is not int
+            or not isinstance(report["child_session_id"], str)
+            or not report["child_session_id"]
+            or report["child_session_id"] == run.session_id
+        ):
+            raise GoalError("delegated report identity mismatch")
+        ref = _ref(report["child_ref"])
+        if choice.mode == "reuse":
+            prior = previous.get(reuse["prior_operation_id"])
+            if prior is None or (
+                prior["child_ref"] != report["child_ref"]
+                or ref != target
+                or prior["child_session_id"] != report["child_session_id"]
+                or report["child_session_id"] != reuse["session_id"]
+                or prior["origin_operation_id"] != report["origin_operation_id"]
+                or report["origin_operation_id"] != reuse["origin_operation_id"]
+                or type(reuse["prior_round"]) is not int
+                or prior["round_id"] != reuse["prior_round"]
+                or report["round_id"] != prior["round_id"] + 1
+                or any(
+                    p["child_ref"] == report["child_ref"]
+                    and p["round_id"] >= report["round_id"]
+                    for p in previous.values()
+                )
+            ):
+                raise GoalError("reused child origin or round mismatch")
+        elif (
+            report["origin_operation_id"] != batch.operation_id
+            or report["round_id"] != 1
+            or any(
+                p["child_ref"] == report["child_ref"]
+                or p["child_session_id"] == report["child_session_id"]
+                for p in previous.values()
+            )
+        ):
+            raise GoalError("new child identity reused")
+        previous[batch.operation_id] = report
+        return True
+
+
+def _ref(value):
+    if not isinstance(value, dict) or set(value) != {"path", "incarnation"}:
+        raise GoalError("invalid exact child reference")
+    ref = AgentRef(AgentPath.parse(value["path"]), value["incarnation"])
+    if ref.path == AgentPath.root():
+        raise GoalError("parent cannot be a delegated child")
+    return ref
 
 
 class SessionGoalDelegation:
@@ -24,10 +367,9 @@ class SessionGoalDelegation:
 
     The Product binds the actual control/runtime and child factory after this
     state initialization. Private policy attributes declare choice/view/Work
-    types, ref and message value codecs, tool/phase/worker vocabulary, operation
-    and blob labels. _binding, _context_material, _freeze, _report and
-    _evidence_fact are pure value policies. _context_prompt reads the Product
-    prompt; _work_type retains its real compatibility class. These hooks do not
+    types, history format, ref codec, tool/phase/worker vocabulary, operation
+    and report role. _context_prompt reads the Product prompt; _work_type
+    retains its real compatibility class. These hooks do not
     own Task, Transcript, Blob or round operations; those stay in this bridge
     and the original owners it calls.
     """
@@ -131,6 +473,32 @@ class SessionGoalDelegation:
             frozen,
         )
 
+    def _binding(self, child):
+        return {
+            "ref": self._ref_data(child.ref),
+            "session_id": child.session.session_id,
+            "origin_operation_id": child.origin,
+            "prior_operation_id": child.last_operation,
+            "prior_round": child.last_round,
+        }
+
+    def _freeze(self, basis, operation, spec, turn, choice, history, child):
+        return {
+            "version": 1,
+            "mode": choice.mode,
+            "reason": choice.reason,
+            "selection_revision": self.revision,
+            "basis": basis.identity,
+            "operation_id": operation.operation_id,
+            "method_id": spec.method_id,
+            "plan_id": spec.plan_id,
+            "step_id": turn.step_id,
+            "model": self.model,
+            "tools": list(self._tools),
+            "history": history,
+            "reuse": self._binding(child) if child else None,
+        }
+
     def _check_creation(self):
         self.control.check_spawn(
             caller=HostCaller(),
@@ -188,29 +556,16 @@ class SessionGoalDelegation:
         await self.runtime.dispose()
 
     def _build_context(self, choice, watermark=None):
-        plan, watermark = build_agent_context_plan(
-            session=self.session,
-            blobs=self.blobs,
-            choice=choice,
-            watermark=watermark,
-            system_prompt=self._context_prompt,
-            allowed_tools=self._tools,
-            error_type=GoalError,
-            detach_message=self._detach_message,
+        return self._context_history.build(
+            session=self.session, blobs=self.blobs, choice=choice, watermark=watermark,
+            system_prompt=self._context_prompt, source_identity=self.source_identity,
         )
-        return plan, self._context_material(choice, plan, watermark)
 
     def _publish_report(self, context, report, session_id):
-        ref = self.blobs.put_bytes(
-            canonical(report).encode(),
-            logical_name=f"{self._blob_prefix}/{context.run_id}/{self._report_role}.json",
-            kind=self._blob_kind,
-            media_type=self._blob_media_type,
-            source=self._blob_source,
+        publish_goal_report(
+            self.blobs, context, report, role=self._report_role, session_id=session_id,
+            evidence=self._evidence_codec, write_blob=self._report_writer,
         )
-        self.blobs.read_bytes(ref)
-        blob = SessionBlobRef.from_manifest_entry(ref.manifest_entry())
-        context.publish(self._evidence_fact(blob, context, session_id))
 
 
 class DelegatedSessionWork:
@@ -319,10 +674,20 @@ class DelegatedSessionWork:
                 or allowance.failed
             ):
                 raise GoalError("child round did not complete successfully")
-            report = family._report(
-                operation, context, self.frozen, self.ref, self.round, child, completion
+            family._publish_report(
+                context,
+                {
+                    **goal_work_report_fields(operation.operation_id, context.run_id),
+                    "session_id": operation.session_id,
+                    "context": self.frozen,
+                    "child_ref": family._ref_data(self.ref),
+                    "child_session_id": child.session.session_id,
+                    "origin_operation_id": child.origin,
+                    "round_id": self.round,
+                    "terminal": completion.terminal.status,
+                },
+                operation.session_id,
             )
-            family._publish_report(context, report, operation.session_id)
             child.last_operation, child.last_round = operation.operation_id, self.round
             family.last_ref = self.ref
         except BaseException:

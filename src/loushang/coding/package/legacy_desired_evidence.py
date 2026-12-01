@@ -6,8 +6,8 @@ from dataclasses import dataclass
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_management_evidence import (
-    LEGACY_DESIRED_CAPTURE_MAX_BYTES,
     decode_legacy_desired_evidence,
+    read_legacy_desired_journal,
 )
 from loushang.harness.plugin_management.journal_codecs import (
     PluginDesiredStateJournalTransition,
@@ -18,10 +18,8 @@ from loushang.harness.plugin_management.ledger import (
 
 from .legacy_snapshot_member import (
     CodingFencedEpochRuntime,
-    read_coding_first_b_snapshot_member,
+    _snapshot_reader,
 )
-
-_MAX_DESIRED_BYTES = LEGACY_DESIRED_CAPTURE_MAX_BYTES
 
 
 class CodingLegacyDesiredError(ValueError):
@@ -41,13 +39,7 @@ def read_coding_legacy_desired_evidence(
 ) -> CodingLegacyDesiredEvidenceV1 | None:
     """Project committed old desired history without writing its journal."""
 
-    raw = read_coding_first_b_snapshot_member(
-        lifecycle,
-        epoch_runtime,
-        domain="desired_state",
-        member_name="desired-state.jsonl",
-        maximum_bytes=_MAX_DESIRED_BYTES,
-    )
+    raw = read_legacy_desired_journal(_snapshot_reader(lifecycle, epoch_runtime).read_member)
     if raw is None:
         return None
     return parse_coding_legacy_desired_evidence(raw, lifecycle=lifecycle)
@@ -61,10 +53,8 @@ def parse_coding_legacy_desired_evidence(
     return CodingLegacyDesiredEvidenceV1(
         *decode_legacy_desired_evidence(
             raw,
-            path=lifecycle.desired_state,
+            layout=lifecycle,
             product_id="coding",
-            scope_id=lifecycle.scope_id,
-            maximum_bytes=_MAX_DESIRED_BYTES,
             error_type=CodingLegacyDesiredError,
             label="Coding legacy",
         )

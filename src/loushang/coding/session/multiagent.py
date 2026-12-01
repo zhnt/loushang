@@ -7,7 +7,6 @@ from pathlib import Path
 
 from loushang.ai.model import Model, ModelSelection
 from loushang.ai.types import Message
-from loushang.coding.control.sandbox import coding_workspace_execution_profile
 from loushang.coding.prompt.defaults import CODING_KERNEL_SYSTEM_PROMPT
 from loushang.coding.resources.tool_authority import CODING_EXACT_OWNER_TOOL_NAMES
 from loushang.coding.resources.tool_pack import coding_platform_tool_names
@@ -23,6 +22,7 @@ from loushang.harness.multiagent import (
     SubagentContextPlan,
     WorkspaceLeasePort,
 )
+from loushang.harness.sandbox.authorization import workspace_execution_profile
 from loushang.harness.session import BootstrapServices
 from loushang.harness.session.multiagent import (
     SessionMultiAgentRuntime,
@@ -320,7 +320,7 @@ class CodingSubagentFactory(SessionSubagentFactory):
             writable_roles=frozenset(
                 {"implementation_worker", "shared_implementation_worker", "test_runner"}
             ),
-            workspace_ceiling=lambda path, writable: coding_workspace_execution_profile(
+            workspace_ceiling=lambda path, writable: workspace_execution_profile(
                 path, writable=writable
             ),
             role_prompt=coding_agent_type_system_prompt,

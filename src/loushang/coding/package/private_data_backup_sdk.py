@@ -10,20 +10,17 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from loushang.coding.package.epoch_layout import (
-    coding_fenced_product_exists,
-    resolve_coding_package_epoch_layout,
-)
+from loushang.coding.package.epoch_layout import coding_fenced_product_exists
 from loushang.coding.package.installation_private_data import (
     coding_arch_workspace_installation_key,
 )
+from loushang.coding.package.management_binding import _ProductCliOwner
 from loushang.coding.package.private_data_backup import (
     CodingArchPrivateDataBackupOwner,
-    CodingArchPrivateDataBackupReadSource,
     CodingArchPrivateDataBackupReceiptV1,
 )
 from loushang.coding.package.private_data_backup_expiry import (
@@ -33,6 +30,9 @@ from loushang.coding.package.private_data_backup_expiry import (
 from loushang.coding.package.private_data_backup_expiry_journal import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
     CodingArchPrivateDataBackupExpiryReceiptV1,
+)
+from loushang.coding.package.private_data_backup_expiry_records import (
+    require_expiry_plan_installation,
 )
 from loushang.coding.package.private_data_read_owner import (
     CodingArchPrivateDataReadOwner,
@@ -45,18 +45,14 @@ from loushang.coding.package.private_data_restore import (
 from loushang.coding.package.private_data_restore_confirmation import (
     CodingArchPrivateDataRestoreConfirmationV1,
 )
-from loushang.coding.package.product_runtime import (
-    CodingFencedProductApplicationOwner,
-    _open_installed_product,
-)
+from loushang.coding.package.product_runtime import _open_installed_product
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
     matches_coding_workspace_layout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.package_product._application_runtime import handoff_product_open
 from loushang.harness.package_product._private_data_custody import (
-    hold_private_data_product,
+    hold_posix_private_data_product,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -68,13 +64,10 @@ from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionPlanV1,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
-)
 from loushang.harness.workspace.paths import (
-    assert_workspace_directory_identity,
-    capture_workspace_directory_identity,
+    _BoundWorkspaceDirectory,
     is_workspace_directory_identity,
+    resolve_workspace_directory_identity,
 )
 
 _EXPIRY_POLICY_REVISION = "coding-arch-backup-expiry-sdk:1"
@@ -87,7 +80,7 @@ class CodingArchPrivateDataBackupSdkError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingArchPrivateDataBackupClientV1:
+class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
     workspace: Path
     layout: CodingPluginLifecycleStateLayout
     workspace_identity: tuple[int, int]
@@ -131,11 +124,9 @@ class CodingArchPrivateDataBackupClientV1:
     ) -> CodingArchPrivateDataRestoreResultV1:
         """Apply one explicitly supplied plan under the offline Product fence."""
 
-        if (
-            not isinstance(plan, CodingArchPrivateDataRestorePlanV1)
-            or plan.installation_key != self.installation_key
-        ):
-            raise ValueError("Coding Arch restore plan is foreign")
+        CodingArchPrivateDataRestorePlanV1._require_binding(
+            plan, key=lambda: self.installation_key,
+        )
         with self._product() as product:
             return CodingArchPrivateDataRestoreOwner(self.layout, product).restore(
                 self.installation_key, plan.backup_id, expected_plan=plan
@@ -178,11 +169,7 @@ class CodingArchPrivateDataBackupClientV1:
     ) -> CodingArchPrivateDataBackupExpiryConfirmationV1:
         """Record a separate local-operator acceptance of one current plan."""
 
-        if (
-            not isinstance(plan, CodingArchPrivateDataBackupExpiryPlanV1)
-            or plan.installation_key != self.installation_key
-        ):
-            raise ValueError("Coding Arch backup expiry plan is foreign")
+        require_expiry_plan_installation(plan, self.installation_key)
         with self._product() as product:
             return CodingArchPrivateDataBackupExpiryOwner(self.layout, product).confirm(
                 plan,
@@ -197,11 +184,7 @@ class CodingArchPrivateDataBackupClientV1:
     ) -> CodingArchPrivateDataBackupExpiryReceiptV1:
         """Expire only one independently confirmed archive with durable replay."""
 
-        if (
-            not isinstance(plan, CodingArchPrivateDataBackupExpiryPlanV1)
-            or plan.installation_key != self.installation_key
-        ):
-            raise ValueError("Coding Arch backup expiry plan is foreign")
+        require_expiry_plan_installation(plan, self.installation_key)
         with self._product() as product:
             return CodingArchPrivateDataBackupExpiryOwner(self.layout, product).expire(
                 plan, confirmation
@@ -210,84 +193,58 @@ class CodingArchPrivateDataBackupClientV1:
     def status(self) -> PluginBackupRetentionRecordV1:
         """Read the backup owner's typed status without changing retention."""
 
-        self._assert_workspace_identity()
-        _require_backup_product_route(self.layout)
-        layout = resolve_coding_package_epoch_layout(self.layout)
-        with PackageProductPosixFencedRuntimeOwner.open(
-            **layout.fenced_runtime_open_kwargs(), read_only=True
-        ) as epoch:
-            self._assert_workspace_identity()
-            [record] = CodingArchPrivateDataBackupReadSource(
-                self.layout, epoch
-            ).snapshot().records
-            if record.installation_key != self.installation_key:
-                raise ValueError("Coding Arch backup status changed Installation")
-            self._assert_workspace_identity()
-            return record
+        self._require_current_backup_route()
+        owner = _ProductCliOwner(self.layout, self._assert_workspace_identity)
+        with owner.read_backup_retention() as snapshot:
+            return snapshot.require_only_installation(
+                self.installation_key,
+                foreign="Coding Arch backup status changed Installation",
+            )
 
-    def _open_application(self) -> CodingFencedProductApplicationOwner:
-        self._assert_workspace_identity()
-        _require_backup_product_route(self.layout)
-        application = _open_installed_product(self.layout, workspace=self.workspace)
-        with handoff_product_open(
-            application, cleanup_note="Coding Arch backup Product cleanup also failed"
-        ):
-            self._assert_workspace_identity()
-        return application
-
-    def _assert_workspace_identity(self) -> None:
-        assert_workspace_directory_identity(
-            self.workspace,
-            self.workspace_identity,
-            changed=lambda: CodingArchPrivateDataBackupSdkError(
-                "Coding Arch backup workspace changed",
-                code="coding_arch_backup_workspace_changed",
-            ),
-        )
+    @staticmethod
+    def _workspace_change_error() -> CodingArchPrivateDataBackupSdkError:
+        return CodingArchPrivateDataBackupSdkError("Coding Arch backup workspace changed", code="coding_arch_backup_workspace_changed")
 
     @contextmanager
     def _reader(self) -> Iterator[CodingArchPrivateDataReadOwner]:
-        self._assert_workspace_identity()
-        _require_backup_product_route(self.layout)
+        self._require_current_backup_route()
         reader = CodingArchPrivateDataReadOwner.open(
             layout=self.layout,
             workspace=self.workspace,
             workspace_identity=self.workspace_identity,
         )
-        try:
-            yield reader
-        finally:
+        with closing(reader):
             try:
-                self._assert_workspace_identity()
+                yield reader
             finally:
-                reader.close()
+                self._assert_workspace_identity()
 
     @contextmanager
     def _product(self) -> Iterator[PosixLocalWheelProductSessionOwner]:
-        with hold_private_data_product(
-            self._open_application(),
-            PosixLocalWheelProductSessionOwner,
-            PackageProductPosixFencedRuntimeOwner,
+        self._require_current_backup_route()
+        with hold_posix_private_data_product(
+            _open_installed_product(self.layout, workspace=self.workspace),
             error="Coding Arch backup Product owner is unsupported",
+            check_opened=self._assert_workspace_identity,
+            cleanup_note="Coding Arch backup Product cleanup also failed",
         ) as product:
             yield product
 
-
-def _require_backup_product_route(layout: CodingPluginLifecycleStateLayout) -> None:
-    if (
-        os.name != "posix"
-        or not sys.platform.startswith("linux")
-        or not coding_fenced_product_exists(layout)
-    ):
-        raise ValueError("Coding Arch backup Product route is unavailable")
+    def _require_current_backup_route(self) -> None:
+        self._assert_workspace_identity()
+        if (
+            os.name != "posix"
+            or not sys.platform.startswith("linux")
+            or not coding_fenced_product_exists(self.layout)
+        ):
+            raise ValueError("Coding Arch backup Product route is unavailable")
 
 
 def open_coding_arch_private_data_backup_client(
     workspace: str | Path,
 ) -> CodingArchPrivateDataBackupClientV1:
-    root = Path(workspace).expanduser().resolve(strict=True)
-    identity = capture_workspace_directory_identity(
-        root, unavailable="Coding Arch backup workspace is unavailable"
+    root, identity = resolve_workspace_directory_identity(
+        workspace, unavailable=lambda: ValueError("Coding Arch backup workspace is unavailable")
     )
     return CodingArchPrivateDataBackupClientV1(
         workspace=root,

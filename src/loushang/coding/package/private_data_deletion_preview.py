@@ -6,19 +6,14 @@ recapture the target under the same Product fence before a confirmed mutation.
 
 from __future__ import annotations
 
-import os
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from hashlib import sha256
-from pathlib import Path
-from typing import ClassVar, Literal
+from functools import partial
+from typing import ClassVar
 
-from loushang.coding.plugin_manager.lifecycle import (
-    CodingPluginLifecycleStateLayout,
-    resolve_coding_plugin_lifecycle_state_layout,
-)
+from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._private_data_custody import (
-    private_data_mutation_fence,
+    capture_posix_private_target,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -27,23 +22,16 @@ from loushang.harness.plugin_management._private_data_records import (
     PrivateDataMemberV1,
     PrivateDataTargetSnapshotV1,
 )
-from loushang.harness.plugin_management._private_data_records import (
-    _valid_digest as _valid_digest,
-)
-from loushang.harness.plugin_management._private_data_records import (
-    _valid_identity as _valid_identity,
-)
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionPlanV1,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages._private_tree_posix import (
-    capture_private_tree,
-    metadata_identity,
-)
+from loushang.harness.resources.packages._private_tree_posix import metadata_identity
 
-from .epoch_layout import resolve_coding_package_epoch_layout
-from .installation_private_data import coding_arch_installation_private_data_root
+from .installation_private_data import (
+    _ROOTS,
+    _bind_posix_arch_private_data,
+)
 
 _OWNER_ID = "coding.arch.private-data:posix-v1"
 _MAX_ENTRIES = 4096
@@ -55,10 +43,6 @@ _identity = metadata_identity
 @dataclass(frozen=True, slots=True)
 class CodingArchPrivateDataMemberV1(PrivateDataMemberV1):
     label: ClassVar[str] = "Coding Arch"
-    relative_path: str
-    kind: Literal["directory", "file"]
-    identity: tuple[int, int, int, int, int]
-    content_sha256: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,8 +54,6 @@ class CodingArchPrivateDataTargetSnapshotV1(
     fingerprint_domain: ClassVar[bytes] = (
         b"loushang.coding-arch-private-data-preview/v1\0"
     )
-    root_path_digest: str
-    root_identity: tuple[int, int, int, int, int] | None
     members: tuple[CodingArchPrivateDataMemberV1, ...]
 
     @classmethod
@@ -87,17 +69,7 @@ class CodingArchPrivateDataDeletionPreview:
     product: PosixLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        if (
-            not isinstance(self.layout, CodingPluginLifecycleStateLayout)
-            or not isinstance(self.product, PosixLocalWheelProductSessionOwner)
-            or self.product.policy.product_id != "coding"
-            or self.layout
-            != resolve_coding_plugin_lifecycle_state_layout(self.product.workspace)
-            or self.product.policy.project_scope_id != self.layout.scope_id
-            or self.product.epoch_runtime.registry.store_id
-            != resolve_coding_package_epoch_layout(self.layout).store_id
-        ):
-            raise ValueError("Coding Arch private-data Product owner is not bound")
+        _bind_posix_arch_private_data(self.layout, self.product)
 
     def plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
         target = self.snapshot_for(key)
@@ -108,41 +80,24 @@ class CodingArchPrivateDataDeletionPreview:
     def snapshot_for(
         self, key: PluginInstallationKeyV1
     ) -> CodingArchPrivateDataTargetSnapshotV1:
-        root = coding_arch_installation_private_data_root(self.layout, key)
-        with self._offline():
+        with _ROOTS.hold_posix_target(self.layout, key, self._offline) as root:
             return _capture_target_snapshot(
                 root, private_base=self.layout.private_data_base
             )
 
     def _offline(self) -> AbstractContextManager[None]:
-        return private_data_mutation_fence(
-            self.product,
-            active_message="Coding Arch private-data Product runtime is active",
-            require_write=False,
-        )
+        return _ROOTS.hold_bound_posix_product(self.product)
 
 
-def _capture_target_snapshot(
-    root: Path, *, private_base: Path
-) -> CodingArchPrivateDataTargetSnapshotV1:
-    identity, members = capture_private_tree(
-        root,
-        private_base=private_base,
-        label="Coding Arch",
-        max_entries=_MAX_ENTRIES,
-        max_file_bytes=_MAX_FILE_BYTES,
-        max_total_bytes=_MAX_TOTAL_BYTES,
-    )
-    return CodingArchPrivateDataTargetSnapshotV1(
-        sha256(os.fsencode(str(root))).hexdigest(),
-        identity,
-        tuple(
-            CodingArchPrivateDataMemberV1(
-                item.relative_path, item.kind, item.identity, item.content_sha256
-            )
-            for item in members
-        ),
-    )
+_capture_target_snapshot = partial(
+    capture_posix_private_target,
+    label="Coding Arch",
+    max_entries=_MAX_ENTRIES,
+    max_file_bytes=_MAX_FILE_BYTES,
+    max_total_bytes=_MAX_TOTAL_BYTES,
+    member_type=CodingArchPrivateDataMemberV1,
+    project=CodingArchPrivateDataTargetSnapshotV1.for_observed_root,
+)
 
 
 __all__ = [

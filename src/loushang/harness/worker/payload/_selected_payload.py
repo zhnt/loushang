@@ -12,10 +12,10 @@ import re
 import secrets
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
-from typing import Protocol, TypeVar
+from typing import ClassVar, Protocol, TypeVar
 
 from loushang.harness.resources.plugins.declarations import (
     PluginLocalWorkerConfiguration,
@@ -379,12 +379,13 @@ def bind_selected_payload_request(
     )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class PendingPayloadMethods:
     __slots__ = ()
     receipt_fingerprint: str
     identity: WorkerLaunchIdentityV1
-    _pending_exact_identity: bool
-    _pending_invalid_message: str
+    _pending_exact_identity: ClassVar[bool]
+    _pending_invalid_message: ClassVar[str]
 
     def __post_init__(self) -> None:
         if (

@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-import loushang.coding.package.product_worker_activation_state_journal as activation_module
 from loushang.coding.package.product_worker_activation_state_journal import (
     CodingProductWorkerActivationStateJournal,
 )
@@ -79,7 +78,7 @@ def test_activation_v2_cas_after_retired_segment_deletion(
     with pytest.raises(WorkerActivationStateJournalError, match="history_conflict"):
         journal.compare_and_swap(expected_revision=6, document=reused)
 
-    monkeypatch.setattr(activation_module, "_MAX_REVISIONS", 1)
+    monkeypatch.setattr(CodingProductWorkerActivationStateJournal, "_max_history_records", lambda self: 1)
     rotated = _next_state(next_state)
     assert journal.compare_and_swap(expected_revision=6, document=rotated)
     assert journal.load_read_only() == rotated

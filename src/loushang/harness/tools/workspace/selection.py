@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Set
+from collections.abc import Iterable, Iterator, Set
 from dataclasses import replace
 from typing import Literal, TypeVar
 
@@ -67,6 +67,13 @@ def initial_tool_names(
         *selected,
         *(tool.name for tool in peers if tool.name not in base),
     ]
+
+
+def registered_tool_names(registry: WorkspaceToolRegistry | None) -> Iterator[str]:
+    """Read peer identities, including disabled definitions, in registry order."""
+    if registry is not None:
+        for definition in registry.list_definitions():
+            yield definition.name
 
 
 def peer_tool_names(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
+from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, TypeVar
@@ -22,6 +23,7 @@ from loushang.harness.plugin_authoring.host import (
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginLease,
     _ManagedPluginLifecycle,
+    _migrate_managed_plugin_enablement,
 )
 from loushang.harness.plugin_management.continuity_adapter import (
     PluginContinuitySecurityRetirementJournal,
@@ -30,9 +32,6 @@ from loushang.harness.plugin_management.continuity_adapter import (
 from loushang.harness.plugin_management.continuity_mutation import (
     PluginContinuityDeletionAuthority,
     PluginContinuityDeletionJournal,
-)
-from loushang.harness.plugin_management.enablement_migration import (
-    plugin_enablement_legacy_input_fingerprint,
 )
 from loushang.harness.plugin_management.instance_runtime import (
     PluginInstanceRuntimeLedger,
@@ -93,6 +92,40 @@ _CompositionCo = TypeVar(
 _PreparedActivation = tuple[
     ResolvedContinuityPluginSelection, CapabilityOwnerComponentHost, dict[str, str]
 ]
+
+
+class _EnablementCompatibilityWriter(Protocol):
+    def reconcile(self) -> None: ...
+
+
+def prepare_legacy_continuity_startup(
+    lease: ExitStack,
+    *,
+    existing: _ContinuityCompositionLifetime | None,
+    registration_required: bool,
+    hold: Callable[[], bool],
+    release: Callable[[], None],
+    bind_compatibility: Callable[[], _EnablementCompatibilityWriter | None],
+) -> _EnablementCompatibilityWriter | None:
+    """Retain a new registration until the existing publication or writer owns it."""
+    from loushang.harness.package_product._legacy_runtime import (
+        claim_legacy_process_startup,
+    )
+
+    def published() -> bool:
+        return existing is not None and existing.plugin_publication is not None
+
+    rollback = claim_legacy_process_startup(
+        lambda: (registration_required or published()) and hold(), release,
+    )
+    if rollback is not None and not published():
+        lease.callback(rollback)
+
+    writer = bind_compatibility()
+    if writer is not None:
+        lease.pop_all()
+        writer.reconcile()
+    return writer
 
 
 @dataclass(slots=True)
@@ -564,18 +597,10 @@ def reconcile_enabled_continuity_instances(
             unseen
             or lifecycle.enablement_migrations.journal.snapshot(key) is None
         ):
-            lifecycle.migrate_legacy_enablement(
-                key,
-                package_revision,
+            _migrate_managed_plugin_enablement(
+                lifecycle, key, package_revision,
                 legacy_disabled=legacy_disabled,
                 manifest_enabled_default=manifest_default,
-                legacy_input_fingerprint=(
-                    plugin_enablement_legacy_input_fingerprint(
-                        key,
-                        legacy_disabled=legacy_disabled,
-                        manifest_enabled_default=manifest_default,
-                    )
-                ),
             )
             state = desired_state.snapshot().installation(key)
         if state.selection.desired_state == "absent":

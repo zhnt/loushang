@@ -6,16 +6,10 @@ cannot replace the original journals, permit a fresh attempt, or delete bytes.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
-    RecordField,
-    RecordSchema,
-)
-from loushang.harness.worker.history._base_codec import _unchanged
+from loushang.harness.worker.history._base_codec import wire_history_record
 from loushang.harness.worker.history._windows_checkpoint import (
     _WindowsHistoryPreparationMethods,
 )
@@ -26,55 +20,15 @@ from .product_worker_windows_history_sources import (
     CodingWindowsWorkerHistorySourceSnapshotV1,
 )
 
-_MAX_RECORD_BYTES = 8 * 1024 * 1024
 
-
-@dataclass(frozen=True, slots=True)
+@wire_history_record
 class CodingWindowsWorkerHistoryPreparationV1(_WindowsHistoryPreparationMethods):
     """A no-authority commitment to exact source and semantic identities."""
 
     _source_snapshot_type = CodingWindowsWorkerHistorySourceSnapshotV1
     _semantic_read_type = CodingWindowsWorkerHistorySemanticReadV1
-    _wire_label = "Windows Worker history preparation"
-    _wire_lists = ()
-    _wire_invalid_bytes = _wire_invalid_fields = _wire_invalid_encoding = "is invalid"
-    _wire_errors = (TypeError, UnicodeError, ValueError)
-
-    @classmethod
-    def _wire_maximum(cls) -> int:
-        return _MAX_RECORD_BYTES
 
     source_snapshot: CodingWindowsWorkerHistorySourceSnapshotV1
-    semantic_digest: str
-    record_digest: str
-    record_version: int = 1
-
-    @classmethod
-    def create(
-        cls, semantic: CodingWindowsWorkerHistorySemanticReadV1
-    ) -> CodingWindowsWorkerHistoryPreparationV1:
-        return super(
-            CodingWindowsWorkerHistoryPreparationV1, cls
-        )._create_from_semantic_read(semantic)
-
-    def require_semantic_read(
-        self, semantic: CodingWindowsWorkerHistorySemanticReadV1
-    ) -> None:
-        return super(
-            CodingWindowsWorkerHistoryPreparationV1, self
-        )._require_semantic_read(semantic)
-
-
-CodingWindowsWorkerHistoryPreparationV1._wire_schema = RecordSchema.for_dataclass(
-    CodingWindowsWorkerHistoryPreparationV1,
-    _unchanged,
-    RecordField(
-        "source_snapshot",
-        decoder=lambda value: CodingWindowsWorkerHistorySourceSnapshotV1.from_dict(
-            value
-        ),
-    ),
-)
 
 
 def prepare_coding_windows_worker_history(

@@ -13,6 +13,7 @@ from loushang.harness.artifacts.references import (
 )
 from loushang.harnesswork.event_log import EventLogEntry
 from loushang.harnesswork.plan_projection import project_work_plan_runs
+from loushang.harnesswork.ports import WorkExecutionContext
 from loushang.harnesswork.run_projection import project_work_runs
 from loushang.harnesswork.types import WorkEventFact
 
@@ -106,6 +107,13 @@ class WorkEvidenceCodec(Generic[RecordT, SupportT]):
             raise self._invalid(self._invalid_kind_message)
         return self._decode_payload(fact.payload, session_id=session_id)
 
+    def publish_evidence(
+        self, context: WorkExecutionContext, blob: SessionBlobRef, *,
+        role: str, session_id: str,
+    ) -> None:
+        fact = self.work_evidence_fact(blob, role=role, reported_step_id=context.step_id)
+        self.validate_evidence_fact(fact, session_id=session_id)
+        context.publish(fact)
 
     def _decode_payload(
         self, payload: object, *, session_id: str

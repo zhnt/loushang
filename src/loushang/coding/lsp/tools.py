@@ -552,33 +552,17 @@ def _validate_query_input(
     for name, value in (("line", line), ("character", character)):
         if not isinstance(value, int) or isinstance(value, bool) or value < 1:
             raise LspInvalidInputError(f"{name} must be a positive integer")
-    if (
-        not isinstance(limit, int)
-        or isinstance(limit, bool)
-        or not 1 <= limit <= MAX_INSPECT_SYMBOL_RESULTS
-    ):
-        raise LspInvalidInputError(
-            f"limit must be between 1 and {MAX_INSPECT_SYMBOL_RESULTS}"
-        )
+    _require_bounded_query_integer("limit", limit, MAX_INSPECT_SYMBOL_RESULTS)
 
 
 def _validate_outline_input(*, depth: int, limit: int) -> None:
-    if (
-        not isinstance(depth, int)
-        or isinstance(depth, bool)
-        or not 1 <= depth <= MAX_DOCUMENT_OUTLINE_DEPTH
-    ):
-        raise LspInvalidInputError(
-            f"depth must be between 1 and {MAX_DOCUMENT_OUTLINE_DEPTH}"
-        )
-    if (
-        not isinstance(limit, int)
-        or isinstance(limit, bool)
-        or not 1 <= limit <= MAX_DOCUMENT_OUTLINE_RESULTS
-    ):
-        raise LspInvalidInputError(
-            f"limit must be between 1 and {MAX_DOCUMENT_OUTLINE_RESULTS}"
-        )
+    _require_bounded_query_integer("depth", depth, MAX_DOCUMENT_OUTLINE_DEPTH)
+    _require_bounded_query_integer("limit", limit, MAX_DOCUMENT_OUTLINE_RESULTS)
+
+
+def _require_bounded_query_integer(name: str, value: object, maximum: int) -> None:
+    if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= maximum:
+        raise LspInvalidInputError(f"{name} must be between 1 and {maximum}")
 
 
 class _OutlineNormalizer:

@@ -48,9 +48,7 @@ def test_package_gc_cli_refuses_unsupported_platform_before_product_open(
 ) -> None:
     with (
         patch.object(sys, "platform", "win32"),
-        patch(
-            "loushang.coding.cli.package_gc.open_coding_fenced_product_application_owner"
-        ) as opened,
+        patch("loushang.coding.cli.package_gc._open_installed_product") as opened,
     ):
         assert package_gc_main(["prepare"]) == 1
     opened.assert_not_called()

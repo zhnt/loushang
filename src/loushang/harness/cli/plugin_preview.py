@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable, Mapping
+from typing import Protocol
 
 from loushang.harness.cli.plugin_management import is_plugin_terminal_string_list
 from loushang.harness.plugin_management.current_preview import (
@@ -15,12 +17,17 @@ from loushang.harness.plugin_management.current_preview import (
 def format_plugin_current_preview(
     query: PluginCurrentPreviewQueryPort,
     request: PluginCurrentPreviewRequestV1,
+    *,
+    requested_composition: Callable[[], Mapping[str, object]] | None = None,
 ) -> str:
-    return json.dumps(
-        project_plugin_current_preview(query, request),
-        ensure_ascii=False,
-        sort_keys=True,
-    ) + "\n"
+    document = project_plugin_current_preview(query, request)
+    if requested_composition is not None:
+        document["requestedComposition"] = requested_composition()
+    return json.dumps(document, ensure_ascii=False, sort_keys=True) + "\n"
+
+
+class _ConfigurablePreviewQuery(PluginCurrentPreviewQueryPort, Protocol):
+    def configured_capabilities(self) -> dict[str, str]: ...
 
 
 def render_plugin_preview(preview: dict[str, object]) -> str:

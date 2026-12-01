@@ -680,6 +680,23 @@ def test_task_protected_inputs_and_extra_file_are_rejected(tmp_path):
         task.snapshot()
 
 
+def test_task_admission_uses_the_digest_checked_manifest(tmp_path, monkeypatch):
+    task = task_package(tmp_path)
+    changed = dict(task.config, allowed_files=[], protected={})
+    changed_bytes = json.dumps(changed).encode()
+    readings = iter((task.path.read_bytes(), changed_bytes, changed_bytes))
+    read_bytes = Path.read_bytes
+
+    def read(path):
+        return next(readings) if path == task.path else read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read)
+    admitted = RepositoryTask(task.path, task.digest)
+    assert admitted.config == task.config
+    with pytest.raises(GoalError, match="manifest changed"):
+        admitted.verify()
+
+
 def test_model_cannot_supply_review_or_arbitrary_command():
     value = {
         "next_action": "bash",

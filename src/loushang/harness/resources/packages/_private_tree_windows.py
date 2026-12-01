@@ -127,6 +127,14 @@ def prepare_private_windows_directory_chain(
     return target
 
 
+SIMPLE_WINDOWS_DIRECTORY_ATTRIBUTES = 0x00000010 | 0x00000020 | 0x00002000
+SIMPLE_WINDOWS_FILE_ATTRIBUTES = 0x00000020 | 0x00000080 | 0x00002000
+
+
+def windows_file_identity(metadata: os.stat_result) -> tuple[int, int, int, int, int]:
+    return metadata.st_dev, metadata.st_ino, metadata.st_nlink, metadata.st_size, metadata.st_mtime_ns
+
+
 def supports_simple_windows_attributes(
     attributes: object,
     *,

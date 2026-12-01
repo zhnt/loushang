@@ -9,6 +9,7 @@ from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleVisibilityError,
     CapabilityBundleVisibilityGate,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 
 from .capability_query import (
     CapabilityQueryWorkerAdapter,
@@ -19,10 +20,8 @@ from .capability_query import (
 FacetProxyState = Literal["staged", "visible", "retired"]
 
 
-class CapabilityWorkerFacetProxyError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CapabilityWorkerFacetProxyError(WorkerOperationError):
+    pass
 
 
 class CapabilityWorkerReadOnlyFacetProxy:

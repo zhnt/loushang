@@ -21,16 +21,6 @@ def __getattr__(name: str) -> Any:
     return value
 
 
-def _entry_stream_is_tty(stream: Any) -> bool:
-    isatty = getattr(stream, "isatty", None)
-    if not callable(isatty):
-        return False
-    try:
-        return bool(isatty())
-    except OSError:
-        return False
-
-
 async def _run_entry(argv: list[str] | tuple[str, ...]) -> int:
     raw_argv = tuple(argv)
     # Only this exact invocation has no grammar/extension/dispatch decisions.
@@ -48,30 +38,29 @@ async def _run_entry(argv: list[str] | tuple[str, ...]) -> int:
         "run_cli" not in globals()
         and "loushang.coding.cli.application" not in sys.modules
     ):
+        project_root = None
         # These exact forms let the screen appear before application imports.
-        if raw_argv in ((), ("--tui",)) and (
-            _entry_stream_is_tty(sys.stdin) and _entry_stream_is_tty(sys.stdout)
-        ):
-            from pathlib import Path
+        if raw_argv in ((), ("--tui",)):
+            from loushang.harness.host.product_host import stream_is_tty
 
-            from loushang.coding.cli.screen_startup import run_screen_first_cli
+            if stream_is_tty(sys.stdin) and stream_is_tty(sys.stdout):
+                from pathlib import Path
 
-            return await run_screen_first_cli(
-                raw_argv, project_root=Path.cwd().resolve(), cwd=None
+                project_root = Path.cwd().resolve()
+        if project_root is None:
+            from loushang.coding.cli.startup_route import (
+                early_screen_project_root,
+                run_early_apphost_command,
             )
-        from loushang.coding.cli.startup_route import (
-            early_screen_project_root,
-            run_early_apphost_command,
-        )
 
-        apphost_status = await run_early_apphost_command(
-            raw_argv, stdout=sys.stdout, stderr=sys.stderr
-        )
-        if apphost_status is not None:
-            return apphost_status
-        project_root = early_screen_project_root(
-            raw_argv, stdin=sys.stdin, stdout=sys.stdout
-        )
+            apphost_status = await run_early_apphost_command(
+                raw_argv, stdout=sys.stdout, stderr=sys.stderr
+            )
+            if apphost_status is not None:
+                return apphost_status
+            project_root = early_screen_project_root(
+                raw_argv, stdin=sys.stdin, stdout=sys.stdout
+            )
         if project_root is not None:
             from loushang.coding.cli.screen_startup import run_screen_first_cli
 

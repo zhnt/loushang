@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import secrets as secrets
 from collections.abc import Callable
-from functools import partial
 
 from loushang.coding.composition.base_product import CodingBaseProductSessionAssembly
 from loushang.coding.composition.provenance import (
@@ -24,9 +23,6 @@ from loushang.harness.session.product_composition_assembly import (
 )
 
 from .product_worker_ordinary_error import CodingWorkerOrdinaryBootstrapError
-from .product_worker_payload import (
-    plan_coding_product_worker_pending_launch as plan_coding_product_worker_pending_launch,
-)
 from .product_worker_pending_host import (
     prepare_coding_product_worker_pending_session_inputs as prepare_coding_product_worker_pending_session_inputs,
 )
@@ -53,10 +49,6 @@ from .product_worker_session_composition import (
 )
 from .product_worker_session_composition import (
     CodingProductWorkerOrdinarySessionBinding,
-    _resolve_selected_worker_query,
-)
-from .product_worker_windows_payload import (
-    plan_coding_windows_product_worker_pending_launch as plan_coding_windows_product_worker_pending_launch,
 )
 from .product_worker_windows_pending_host import (
     prepare_coding_windows_product_worker_pending_session_inputs as prepare_coding_windows_product_worker_pending_session_inputs,
@@ -96,66 +88,33 @@ def prepare_coding_product_worker_ordinary_binding(
     one only during async preparation and owns its subsequent cleanup.
     """
 
-    if (
-        type(product_owner)
-        not in (
-            PosixLocalWheelProductSessionOwner,
-            WindowsLocalWheelProductSessionOwner,
-        )
-        or not isinstance(runtime, PackageProductRuntimeBindingV1)
-        or not isinstance(session_manager, SessionManager)
-        or not isinstance(ordinary, CodingBaseProductSessionAssembly)
-        or not isinstance(plugin_id, str)
-        or not plugin_id
-        or plugin_id != plugin_id.strip()
-        or not callable(clock)
-        or (
-            resume_parent_context is not None
-            and type(resume_parent_context) is not ResumeEffectParentContextV1
-        )
-    ):
-        raise TypeError('Coding Worker ordinary Product inputs are invalid')
-    platform = (
-        _OrdinaryWorkerPlatform(
-            CodingWindowsWorkerProductReceiptOwner,
-            open_coding_windows_product_selected_worker_receipt_owner,
-            plan_coding_windows_product_worker_pending_launch,
-            prepare_coding_windows_product_worker_pending_session_inputs,
-        )
-        if type(product_owner) is WindowsLocalWheelProductSessionOwner
-        else _OrdinaryWorkerPlatform(
-            CodingWorkerProductReceiptOwner,
-            open_coding_product_selected_worker_receipt_owner,
-            plan_coding_product_worker_pending_launch,
-            prepare_coding_product_worker_pending_session_inputs,
-        )
-    )
     return _WORKER_SESSION_COMPOSITION.prepare_ordinary(
         ordinary,
         transcript=session_manager,
         runtime=runtime,
         product_owner=product_owner,
         plugin_id=plugin_id,
-        definition=CODING_WORKER_QUERY_DEFINITION,
-        platform=platform,
+        transcript_type=SessionManager,
+        ordinary_type=CodingBaseProductSessionAssembly,
+        posix=_OrdinaryWorkerPlatform(
+            CodingWorkerProductReceiptOwner,
+            open_coding_product_selected_worker_receipt_owner,
+            prepare_coding_product_worker_pending_session_inputs,
+        ),
+        windows=_OrdinaryWorkerPlatform(
+            CodingWindowsWorkerProductReceiptOwner,
+            open_coding_windows_product_selected_worker_receipt_owner,
+            prepare_coding_windows_product_worker_pending_session_inputs,
+        ),
+        invalid_inputs="Coding Worker ordinary Product inputs are invalid",
         startup_type=CODING_COMPOSITION_STARTUP_TYPE,
         startup_label="Coding Session",
         manifest_limits=(_STARTUP_MAX_FILES, _STARTUP_MAX_BYTES),
         startup_failure=_startup_failure,
-        bind_receipt_context=lambda receipt: (
-            CodingWorkerResumeSettlementBinding(
-                receipt=receipt, context=resume_parent_context
-            )
-            if resume_parent_context is not None
-            else None
-        ),
+        resume_settlement_type=CodingWorkerResumeSettlementBinding,
         make_base_policy=CodingWorkerBaseCompositionPolicyBinding,
-        make_provider_owner=coding_worker_query_owner_authority,
-        resolve_provider=partial(
-            _resolve_selected_worker_query,
-            eligibility_duration=_PROVIDER_ELIGIBILITY_DURATION,
-            admission_duration=_PROVIDER_ADMISSION_DURATION,
-        ),
+        eligibility_duration=_PROVIDER_ELIGIBILITY_DURATION,
+        admission_duration=_PROVIDER_ADMISSION_DURATION,
         clock=clock,
         resume_parent_context=resume_parent_context,
         binding_type=CodingProductWorkerOrdinarySessionBinding,

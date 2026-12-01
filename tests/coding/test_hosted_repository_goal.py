@@ -634,18 +634,8 @@ def test_review_request_material_size_bound(tmp_path):
     }
     owner = SimpleNamespace(
         _profile=SimpleNamespace(task=task),
-        review_basis=lambda goal: (identity, True),
-        controller=SimpleNamespace(
-            history=SimpleNamespace(batches=[SimpleNamespace(operation_id="op")])
-        ),
-        _work=SimpleNamespace(
-            get_run_for_operation=lambda op: SimpleNamespace(run_id="run")
-        ),
-        _policy=SimpleNamespace(
-            _verification=lambda batch, run: {
-                "passed": True,
-                "detail": "x" * (4 * 1024 * 1024),
-            }
+        _review_evidence=lambda goal: (
+            identity, {"passed": True, "detail": "x" * (4 * 1024 * 1024)},
         ),
     )
     with pytest.raises(ValueError, match="exceeds limit"):

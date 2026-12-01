@@ -9,7 +9,10 @@ from loushang.ai.model import (
 from loushang.coding.composition.bootstrap import BootstrapServices, create_services
 from loushang.coding.control.settings_store import open_coding_workspace_settings
 from loushang.foundation.reasoning import ThinkingLevel
-from loushang.harness.session.model_resolution import resolve_session_model
+from loushang.harness.session.model_resolution import (
+    load_models_from_workspace_preview,
+    preview_workspace_model_catalog,
+)
 
 
 def create_hosted_services(workspace: Path | None) -> BootstrapServices:
@@ -20,26 +23,11 @@ def preview_workspace_models(
     workspace: Path | None, explicit: Model | ModelSelection | None,
 ) -> tuple[Model | None, list[Model], ThinkingLevel | None]:
     services = create_hosted_services(workspace)
-    if workspace is not None:
-        load_workspace_models(services, workspace)
-    catalog = services.model_registry
-    settings = services.settings_manager.get_settings()
-    active = resolve_session_model(
-        explicit, default_selection=settings.default_model,
-        build_model=catalog.build_model,
+    return preview_workspace_model_catalog(
+        catalog=services.model_registry, loader=services.resource_loader,
+        settings_manager=services.settings_manager, workspace=workspace, explicit=explicit,
     )
-    details = catalog.ai_registry.list_models()
-    if active is not None:
-        details.append(active)
-    return active, details, settings.thinking_level
 
 
 def load_workspace_models(services: BootstrapServices, workspace: Path) -> None:
-    inputs = services.resource_loader.preview_catalog_input_receipt(workspace)
-    roots_with_context = {fact.root for fact in inputs.context_file_facts if fact.status == "file"}
-    roots = (*inputs.user_resource_roots, *inputs.project_context_roots)
-    project_root = next((root for root in reversed(roots) if root in roots_with_context), workspace)
-    services.model_registry.reload_if_project_layer(
-        user_dir=Path.home() / ".loushang" / "models",
-        project_dir=project_root / ".loushang" / "models",
-    )
+    load_models_from_workspace_preview(services.model_registry, services.resource_loader, workspace)

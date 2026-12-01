@@ -1,33 +1,31 @@
 """Exact deletion action history over the original Journal and pathname admission.
 
-The caller retains Product quiescence. This owner keeps the original POSIX
-phase/replay contract and invokes a borrowed native deletion operation only
-after the caller has admitted and fenced the exact plan.
+Confirmed POSIX execution borrows the Product fence through receipt publication.
+The lower-level history operations use the caller's existing authority.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
+from contextlib import AbstractContextManager
+from functools import partial
 from pathlib import Path
 from typing import Generic, TypeVar
 
 from loushang.harness.journal import (
-    DURABLE_LOCKED_JOURNAL,
-    SORTED_UNICODE_JSONL_FORMAT,
     JournalLoadPolicy,
     JournalRecordCodec,
-    JsonlJournal,
-    JsonlSnapshot,
-    journal_file_lock,
-    journal_file_read_lock,
 )
-from loushang.harness.journal._path_admission import (
-    private_journal_exists,
-    require_private_journal_parent,
-)
+from loushang.harness.resources.packages._private_tree_posix import PrivatePosixTreeIO
 
+from ._private_data_journal import _PrivateDataJournalStorage
+from .ledger import PluginDesiredStateSnapshotV1
+from .private_data_confirmation import (
+    PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME,
+    PluginPrivateDataConfirmationJournal,
+)
 from .private_data_deletion import (
+    PluginPrivateDataConfirmationAuthorityPort,
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionEventV1,
     PluginPrivateDataDeletionPlanV1,
@@ -37,8 +35,24 @@ from .private_data_deletion import (
     _find_deletion_completion,
     _same_deletion_operation,
     _validate_deletion_sequence,
+    remove_started_private_tree,
+    require_confirmed_deletion_command,
 )
 from .records import PluginInstallationKeyV1
+
+PRIVATE_DATA_DELETION_JOURNAL_NAME = "private-data-deletions.jsonl"
+_DeletionJournalT = TypeVar("_DeletionJournalT")
+
+
+def bind_private_data_journals(
+    state_root: Path, deletion_journal: Callable[[Path], _DeletionJournalT],
+) -> tuple[PluginPrivateDataConfirmationJournal, _DeletionJournalT]:
+    """Bind the confirmation and deletion histories to the same Product state root."""
+    return (
+        PluginPrivateDataConfirmationJournal(state_root / PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME),
+        deletion_journal(state_root),
+    )
+
 
 _TargetT = TypeVar("_TargetT", bound=PrivateDataDeletionTarget)
 _EventT = TypeVar(
@@ -46,8 +60,15 @@ _EventT = TypeVar(
 )
 
 
-class PrivateDataDeletionJournal(Generic[_TargetT, _EventT]):
+class PrivateDataDeletionJournal(
+    _PrivateDataJournalStorage[_EventT], Generic[_TargetT, _EventT]
+):
     """Own exact deletion phases and replay; the caller retains the Product fence."""
+
+    _duplicate_message = "Private-data deletion record has a duplicate JSON key"
+    _unsafe_journal = "{label} journal is unsafe"
+    _unsafe_parent = "{label} Product state is not private"
+    _posix_only = True
 
     def __init__(
         self,
@@ -57,26 +78,13 @@ class PrivateDataDeletionJournal(Generic[_TargetT, _EventT]):
         codec: JournalRecordCodec[_EventT],
         label: str,
     ) -> None:
-        self._path = path
+        super().__init__(path, codec=codec)
         self._event_type = event_type
         self._label = label
-        self._journal: JsonlJournal[None, _EventT] = JsonlJournal(
-            self._path,
-            record_codec=codec,
-            format_profile=SORTED_UNICODE_JSONL_FORMAT,
-            durability=replace(DURABLE_LOCKED_JOURNAL, locking=False),
-        )
         self._write_policy = JournalLoadPolicy(partial_tail="repair")
-        self._read_policy = JournalLoadPolicy(partial_tail="raise", create_lock=False)
-
-    @property
-    def path(self) -> Path:
-        return self._path
 
     def events(self) -> tuple[_EventT, ...]:
-        self._require_private_parent()
-        self._require_safe_journal()
-        with journal_file_read_lock(self._path, "shared", create_lock=False):
+        with self._read_lock(check_existing=True):
             return self._load_unlocked(self._read_policy)
 
     def started_for(self, plan: PluginPrivateDataDeletionPlanV1) -> _EventT | None:
@@ -149,14 +157,55 @@ class PrivateDataDeletionJournal(Generic[_TargetT, _EventT]):
         self.record_completion(terminal_start, receipt)
         return receipt
 
+    def execute_confirmed_posix(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+        *,
+        hold_target: Callable[[PluginInstallationKeyV1], AbstractContextManager[Path]],
+        owner_id: str,
+        io: PrivatePosixTreeIO,
+        capture: Callable[[Path], _TargetT],
+        confirmations: PluginPrivateDataConfirmationAuthorityPort,
+        desired_snapshot: Callable[[], PluginDesiredStateSnapshotV1],
+        tombstone_name: Callable[[_EventT], str],
+        receipt_id: Callable[[], str],
+    ) -> PluginPrivateDataDeletionReceiptV1:
+        """Admit the command and keep Product quiescence through its receipt."""
+        require_confirmed_deletion_command(
+            plan, confirmation, owner_id=owner_id,
+            invalid=f"{io.label} private-data deletion command is invalid",
+        )
+        with hold_target(plan.installation_key) as root:
+            if not confirmations.is_confirmed(plan, confirmation):
+                raise ValueError(f"{io.label} private-data confirmation is missing")
+            installation = desired_snapshot().installation(plan.installation_key)
+            if installation.selection.desired_state != "absent":
+                raise ValueError(f"{io.label} Installation must be removed first")
+
+            def remove_started(
+                started: _EventT,
+            ) -> tuple[PrivateDataDeletionDisposition, _EventT]:
+                return remove_started_private_tree(
+                    root, started, io=io, capture=capture,
+                    make_tombstone_name=partial(tombstone_name, started),
+                    record_renamed=self.record_renamed,
+                )
+
+            return self.execute_deletion(
+                plan, confirmation, capture_target=partial(capture, root),
+                remove_started=remove_started, receipt_id=receipt_id,
+                stale_message=f"{io.label} private-data deletion plan is stale",
+                unfinished_message="Another private-data deletion is unfinished",
+            )
+
     def record_start(
         self,
         plan: PluginPrivateDataDeletionPlanV1,
         confirmation: PluginPrivateDataDeletionConfirmationV1,
         target: _TargetT,
     ) -> _EventT:
-        self._require_private_parent()
-        with journal_file_lock(self._path, "exclusive"):
+        with self._write_lock():
             events = self._load_unlocked(self._write_policy)
             open_start = _open_start(events)
             if open_start is not None:
@@ -192,8 +241,7 @@ class PrivateDataDeletionJournal(Generic[_TargetT, _EventT]):
             raise ValueError("Private-data deletion start is required")
         if (started.target.root_identity is None) != (started.phase == "started"):
             raise ValueError("Private-data deletion rename evidence is required")
-        self._require_private_parent()
-        with journal_file_lock(self._path, "exclusive"):
+        with self._write_lock():
             events = self._load_unlocked(self._write_policy)
             if not events or _open_start(events) != started:
                 replay = _find_deletion_completion(
@@ -219,8 +267,7 @@ class PrivateDataDeletionJournal(Generic[_TargetT, _EventT]):
             or started.target.root_identity is None
         ):
             raise ValueError("Present private-data deletion start is required")
-        self._require_private_parent()
-        with journal_file_lock(self._path, "exclusive"):
+        with self._write_lock():
             events = self._load_unlocked(self._write_policy)
             current = _open_start(events)
             if current is None or not _same_deletion_operation(current, started):
@@ -241,37 +288,17 @@ class PrivateDataDeletionJournal(Generic[_TargetT, _EventT]):
         self._journal.append(event)
 
     def _load_unlocked(self, policy: JournalLoadPolicy) -> tuple[_EventT, ...]:
-        if not self._require_safe_journal():
+        events = self._load_existing(policy)
+        if events is None:
             return ()
-        loaded: JsonlSnapshot[None, _EventT] = self._journal.load(
-            load_policy=replace(policy, collect_duplicate_keys=True)
-        )
-        loaded.require_unique_keys(
-            "Private-data deletion record has a duplicate JSON key"
-        )
         _validate_deletion_sequence(
-            loaded.records,
+            events,
             revision_error="Private-data deletion revisions are inconsistent",
             start_error="Private-data deletion starts are inconsistent",
             rename_error="Private-data deletion rename has no exact start",
             completion_error="Private-data deletion completion has no exact start",
         )
-        return loaded.records
-
-    def _require_safe_journal(self) -> bool:
-        return private_journal_exists(
-            self._path,
-            message=f"{self._label} journal is unsafe",
-            posix_only=True,
-        )
-
-    def _require_private_parent(self) -> None:
-        require_private_journal_parent(
-            self._path,
-            message=f"{self._label} Product state is not private",
-            posix_only=True,
-        )
-
+        return events
 
 def _open_start(
     events: tuple[_EventT, ...],

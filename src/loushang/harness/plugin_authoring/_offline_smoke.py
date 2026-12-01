@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import stat
 import subprocess
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Coroutine, Iterator, Sequence
 from contextlib import contextmanager
 from hashlib import sha256
+from io import StringIO
 from pathlib import Path
+from re import Pattern
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, TypeVar
 from zipfile import BadZipFile, ZipFile
 
+from loushang.harness.capabilities.prompt import expand_prompt_template
+from loushang.harness.resources.frontmatter import strip_frontmatter
 from loushang.harness.resources.packages._file_consumption import (
     borrowed_binary_stream,
     closing_descriptor,
@@ -21,6 +26,7 @@ from loushang.harness.resources.packages._file_consumption import (
 
 if TYPE_CHECKING:
     from loushang.harness.resources.types import ResourceBundle
+    from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.transcript.product_session import ProductTranscriptSession
 
 
@@ -32,16 +38,37 @@ class _UseRefusal(RuntimeError):
     pass
 
 
-def read_authoring_wheel_document(wheel: Path, member: str) -> str:
-    """Read the bounded original UTF-8 document selected by the author check."""
+def _read_authoring_resource_body(
+    wheel: Path, *, kind: Literal["skill", "prompt", "theme"],
+    plugin_id: str, resource_name: str, arguments: str,
+) -> str:
+    member = (
+        f"{plugin_id}/skills/{resource_name}/SKILL.md"
+        if kind == "skill"
+        else f"{plugin_id}/prompts/{resource_name}.md"
+        if kind == "prompt"
+        else f"{plugin_id}/themes/{resource_name}.json"
+    )
     try:
         with ZipFile(wheel) as archive:
             info = archive.getinfo(member)
             if not 0 < info.file_size <= 1024 * 1024:
                 raise _SelectionRefusal("selected Resource document is empty or oversized")
-            return archive.read(info).decode("utf-8")
+            body = archive.read(info).decode("utf-8")
     except (BadZipFile, KeyError, UnicodeDecodeError) as exc:
         raise _SelectionRefusal("Wheel lacks the requested Resource document") from exc
+    try:
+        if kind != "theme":
+            body = strip_frontmatter(body).strip()
+            if kind == "prompt":
+                body = expand_prompt_template(body, arguments)
+    except ValueError as exc:
+        raise _SelectionRefusal(
+            "requested Resource frontmatter or template is invalid"
+        ) from exc
+    if not body:
+        raise _SelectionRefusal("selected Resource document has no body")
+    return body
 
 
 def require_authoring_resource_selection(
@@ -170,11 +197,124 @@ def record_product_smoke_failure(
     return report
 
 
+_ProductSettingsT = TypeVar("_ProductSettingsT")
+
+
+def smoke_authoring_extension(
+    source_file: str | Path,
+    *,
+    tool_name: str,
+    name_pattern: Pattern[str],
+    source_directory: Path,
+    bind_product: Callable[[Path, Path, str], tuple[_ProductSettingsT, Callable[[], object]]],
+    prove_tool: Callable[[Path, str, dict[str, object], _ProductSettingsT], Coroutine[object, object, None]],
+) -> dict[str, object]:
+    """Exercise trusted Extension source in a disposable, offline Product."""
+    report: dict[str, object] = {
+        "status": "failed",
+        "sourceLoad": "not_checked",
+        "sessionSelection": "not_checked",
+        "toolUse": "not_checked",
+        "workspace": "disposable",
+        "modelTransport": "offline",
+        "executionTrust": "trusted_in_process",
+    }
+    source = Path(source_file).expanduser().absolute()
+    if source.suffix != ".py" or name_pattern.fullmatch(source.stem) is None:
+        return _extension_smoke_failure(report, "source_load", "invalid_extension_source")
+    if name_pattern.fullmatch(tool_name) is None:
+        return _extension_smoke_failure(report, "session_selection", "invalid_tool_name")
+    try:
+        source_bytes = capture_authoring_input(
+            source,
+            maximum_bytes=1024 * 1024,
+            invalid_input="source must be a regular Python file of at most 1 MiB",
+            changed_before_read="source changed while being captured",
+            changed_during_read="source changed while being captured",
+            require_visible_source=True,
+        )
+    except (OSError, ValueError) as exc:
+        return _extension_smoke_failure(report, "source_load", "source_capture_refused", str(exc))
+    with (
+        TemporaryDirectory(prefix="loushang-extension-smoke-") as scratch,
+        hold_authoring_home(Path(scratch) / "home"),
+    ):
+        workspace = Path(scratch) / "workspace"
+        extensions = workspace / source_directory
+        extensions.mkdir(mode=0o700, parents=True)
+        (extensions / source.name).write_bytes(source_bytes)
+        try:
+            settings, bootstrap = bind_product(
+                Path(scratch), workspace, sha256(source_bytes).hexdigest()
+            )
+            bootstrap()
+            asyncio.run(prove_tool(workspace, source.stem, report, settings))
+        except Exception as exc:
+            stage = (
+                "tool_use"
+                if report["sessionSelection"] == "passed"
+                else "session_selection"
+                if report["sourceLoad"] == "passed"
+                else "source_load"
+            )
+            return _extension_smoke_failure(report, stage, "extension_smoke_failed", str(exc))
+    report["status"] = "passed"
+    return report
+
+
+def _extension_smoke_failure(
+    report: dict[str, object], stage: str, code: str, detail: str | None = None
+) -> dict[str, object]:
+    report[
+        {
+            "source_load": "sourceLoad",
+            "session_selection": "sessionSelection",
+            "tool_use": "toolUse",
+        }[stage]
+    ] = "failed"
+    report["failedStage"] = stage
+    report["code"] = code
+    if detail:
+        report["detail"] = detail
+    return report
+
+
+async def prove_authoring_extension_tool(
+    session: AgentProductSession,
+    *,
+    extension_name: str,
+    tool_name: str,
+    expected_text: str | None,
+    session_label: str,
+    report: dict[str, object],
+) -> None:
+    """Observe actual Extension discovery, selection and Tool result in order."""
+    extensions_result = await session.execute_command_async("/extensions", "")
+    extension_listing = getattr(extensions_result, "result", None)
+    if extension_name not in str(extension_listing):
+        raise RuntimeError(f"Extension was not listed by the {session_label}")
+    report["sourceLoad"] = "passed"
+    if tool_name not in session.get_active_tool_names():
+        raise RuntimeError(f"Tool {tool_name} is not active in the {session_label}")
+    report["sessionSelection"] = "passed"
+    await session.prompt(f"Call {tool_name} with the supplied arguments.")
+    require_authoring_tool_result(
+        session.get_session_context().messages,
+        tool_name=tool_name,
+        expected_text=expected_text,
+    )
+    report["toolUse"] = "passed"
+
+
 @contextmanager
 def hold_authoring_wheel(
-    path: str | Path, report: dict[str, object], *, native_worker: bool,
-) -> Iterator[tuple[Path, Path, Path] | None]:
-    """Capture one author Wheel and own its isolated environment through cleanup."""
+    path: str | Path,
+    report: dict[str, object],
+    *,
+    native_worker: bool,
+    bind_product: Callable[[Path, Path], tuple[_ProductSettingsT, Callable[[], object]]],
+) -> Iterator[tuple[Path, Path, Path, _ProductSettingsT] | None]:
+    """Capture the Wheel and retain the isolated, bootstrapped Product through use."""
     try:
         source = Path(path)
         body = capture_authoring_input(
@@ -206,27 +346,53 @@ def hold_authoring_wheel(
         captured = artifact_dir / source.name
         captured.write_bytes(body)
         with hold_authoring_home(root / "home"):
-            yield root, workspace, captured
+            settings, bootstrap = bind_product(root, workspace)
+            try:
+                bootstrap()
+            except Exception as exc:
+                record_product_smoke_failure(
+                    report, "workspace_setup", "product_cutover_refused", str(exc), root
+                )
+                yield None
+                return
+            yield root, workspace, captured, settings
 
 
 def smoke_data_plugin_use(
     report: dict[str, object],
     *,
     root: Path,
+    workspace: Path,
     wheel: Path,
     plugin_id: str,
-    run_cli: Callable[[tuple[str, ...]], str | None],
-    prove_resource_use: Callable[[], None],
+    kind: Literal["skill", "prompt", "theme"],
+    resource_name: str,
+    invocation_arguments: str,
+    run_cli: Callable[..., Coroutine[object, object, int]],
+    cli_label: str,
+    prove_resource_use: Callable[[str], Coroutine[object, object, None]],
     after_enable: Callable[[], None] | None = None,
 ) -> dict[str, object]:
     """Prove the standard Package install and enable before checking resource use."""
-    refusal = run_cli(("--install-package", str(wheel), "--package-scope", "project"))
+    def command(*args: str) -> str | None:
+        stderr = StringIO()
+        try:
+            result = asyncio.run(run_cli(
+                list(args), cwd=workspace, stdin=StringIO(), stdout=StringIO(), stderr=stderr,
+            ))
+        except Exception as exc:
+            return f"{type(exc).__name__}: {exc}"
+        if result != 0:
+            return stderr.getvalue().strip()[-1000:] or f"{cli_label} returned {result}"
+        return None
+
+    refusal = command("--install-package", str(wheel), "--package-scope", "project")
     if refusal is not None:
         return record_product_smoke_failure(
             report, "product_admission", "product_install_refused", refusal, root
         )
     report["productAdmission"] = "passed"
-    refusal = run_cli(("--enable-plugin", plugin_id))
+    refusal = command("--enable-plugin", plugin_id)
     if refusal is not None:
         return record_product_smoke_failure(
             report, "product_selection", "product_enable_refused", refusal, root
@@ -234,7 +400,11 @@ def smoke_data_plugin_use(
     if after_enable is not None:
         after_enable()
     try:
-        prove_resource_use()
+        body = _read_authoring_resource_body(
+            wheel, kind=kind, plugin_id=plugin_id, resource_name=resource_name,
+            arguments=invocation_arguments,
+        )
+        asyncio.run(prove_resource_use(body))
     except _SelectionRefusal as exc:
         stage, code, detail = "product_selection", "resource_not_selected", str(exc)
     except _UseRefusal as exc:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Mapping
 from typing import Generic, Protocol, TypeVar
 
 from loushang.harness.capabilities import StagedResourceCompositionCandidate
@@ -30,6 +30,21 @@ class _OwnerEvidenceTarget(Protocol[ReceiptContraT]):
     def publish_owner_generations(self, receipts: ReceiptContraT) -> None: ...
 
     def retire_owner_generations(self, receipts: ReceiptContraT) -> None: ...
+
+
+class _ResourceEvidenceTarget(_OwnerEvidenceTarget[OwnerReceipts], Protocol):
+    @property
+    def owner_contributions(self) -> OwnerContributions: ...
+
+
+class _BaseOwnerEvidence(Protocol):
+    @property
+    def management_lease(self) -> _ResourceEvidenceTarget | None: ...
+
+
+class _CapabilityOwnerEvidence(Protocol):
+    @property
+    def management_leases(self) -> Mapping[str, _OwnerEvidenceTarget[OwnerReceipts]]: ...
 
 
 class _OwnerPublicationHooks(Protocol):
@@ -167,13 +182,16 @@ class _OwnerPublication(Generic[ReceiptT]):
 
 
 def _single_owner_publication(
-    lease: _OwnerEvidenceTarget[OwnerReceipts],
+    read_base: Callable[[], _BaseOwnerEvidence | None],
     *,
     plugin_id: str,
-    owner_contributions: Callable[[], OwnerContributions | None],
-    resource_owner_prefix: str,
     missing_candidate_message: str,
-) -> _OwnerPublication[OwnerReceipts]:
+) -> _OwnerPublication[OwnerReceipts] | None:
+    """Pin the original base lease while reading current mounted Resources."""
+    assembly = read_base()
+    if assembly is None or assembly.management_lease is None:
+        return None
+
     def capture(
         generations: OwnerGenerations,
         read_resource: MountedResource,
@@ -183,15 +201,15 @@ def _single_owner_publication(
         receipts = capture_owner_generation_receipts(
             generations, plugin_id, prepared=prepared
         )
-        owners = owner_contributions()
-        if owners is None:
+        base = read_base()
+        if base is None or base.management_lease is None:
             return ()
         resource_ids = tuple(
             sorted(
                 {
                     contribution_id
-                    for owner_reference, contribution_ids in owners
-                    if owner_reference.startswith(resource_owner_prefix)
+                    for owner_reference, contribution_ids in base.management_lease.owner_contributions
+                    if owner_reference.startswith("resources.")
                     for contribution_id in contribution_ids
                 }
             )
@@ -206,18 +224,24 @@ def _single_owner_publication(
             )
         return tuple(sorted(receipts, key=_receipt_identity))
 
-    return _OwnerPublication(lease, capture, ())
+    return _OwnerPublication(assembly.management_lease, capture, ())
 
 
 def _owner_set_publication(
-    leases: Mapping[str, _OwnerEvidenceTarget[OwnerReceipts]],
-    plugin_ids: Callable[[], Iterable[str]],
-) -> _OwnerPublication[OwnerReceiptGroups]:
+    read_capabilities: Callable[[], _CapabilityOwnerEvidence | None],
+) -> _OwnerPublication[OwnerReceiptGroups] | None:
+    """Pin the original Capability leases and capture current participating IDs."""
+    capabilities = read_capabilities()
+    if capabilities is None:
+        return None
+
     def capture(
         generations: OwnerGenerations,
         _read_resource: MountedResource,
         prepared: bool,
     ) -> OwnerReceiptGroups:
+        assembly = read_capabilities()
+        plugin_ids = () if assembly is None else assembly.management_leases
         return {
             plugin_id: tuple(
                 sorted(
@@ -227,8 +251,8 @@ def _owner_set_publication(
                     key=_receipt_identity,
                 )
             )
-            for plugin_id in plugin_ids()
+            for plugin_id in plugin_ids
         }
 
-    target = _OwnerLeaseSet(leases)
+    target = _OwnerLeaseSet(capabilities.management_leases)
     return _OwnerPublication(target, capture, {}, target.has_targets)

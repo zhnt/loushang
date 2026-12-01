@@ -28,6 +28,22 @@ def closing_descriptor(descriptor: int) -> Iterator[int]:
         os.close(descriptor)
 
 
+def open_relative_directory(
+    root_fd: int, parts: tuple[str, ...], *, open_child: Callable[[int, str], int],
+) -> int:
+    """Walk one admitted directory chain without consuming its root descriptor."""
+    current = os.dup(root_fd)
+    try:
+        for part in parts:
+            child = open_child(current, part)
+            os.close(current)
+            current = child
+        return current
+    except Exception:
+        os.close(current)
+        raise
+
+
 class FileReadPort(Protocol):
     def read(self, max_bytes: int) -> bytes: ...
 

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 import re
-import secrets
 from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass
@@ -16,6 +15,7 @@ from pathlib import Path
 from typing import BinaryIO, Generic, Literal, Protocol, TypeVar
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.journal import JournalRecordCodec
 from loushang.harness.resources.packages._windows_journal_file import (
     WindowsJournalFileIO,
 )
@@ -36,6 +36,7 @@ from ._native_approval import (
     _NativeFactory,
     _next_native_approval_decision,
     _require_native_approval_command,
+    decode_native_approval_history,
 )
 from ._opt_in import (
     _MAX_EVENTS,
@@ -44,14 +45,22 @@ from ._opt_in import (
     _OptInDecisionMethods,
     _OptInMutation,
     _OptInValue,
+    decode_opt_in_history,
     latest_opt_in_decision,
     require_opt_in_plugin_id,
 )
 from ._receipts import (
     _MAX_RECEIPT_SEGMENT_BYTES,
     _MAX_RECEIPTS,
+    WORKER_RECEIPT_JOURNAL_NAME,
     _ReceiptRecordMethods,
+    decode_receipt_history,
     latest_receipt_record,
+    new_activation_receipt,
+    receipt_matches_issuance,
+)
+from ._receipts import (
+    _STRICT_LOAD as _RECEIPT_LOAD_POLICY,
 )
 
 
@@ -60,13 +69,6 @@ class _RecordValue(Protocol):
 
 
 _R = TypeVar("_R", bound=_RecordValue)
-_R_co = TypeVar("_R_co", bound=_RecordValue, covariant=True)
-
-
-class _Decoder(Protocol[_R_co]):
-    def __call__(
-        self, raw: bytes, *, path: Path, scope_id: str
-    ) -> tuple[_R_co, ...]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +85,6 @@ class _WindowsRecords(Generic[_R]):
     _label: str
     _scope_pattern: re.Pattern[str] | None
     _failure: Callable[[str], RuntimeError]
-    _decoder: _Decoder[_R]
     _max_bytes: Callable[[], int]
     _max_events: Callable[[], int]
     _append_error: str
@@ -139,7 +140,7 @@ class _WindowsRecords(Generic[_R]):
         if not raw or len(raw) > self._max_bytes() or (not raw.endswith(b"\n")):
             raise self._failure("corrupt")
         try:
-            events = self._decoder(raw, path=self._path, scope_id=self._scope_id)
+            events = self._decode_records(raw)
             if raw != b"".join(
                 (canonical_json_bytes(event.to_dict()) + b"\n" for event in events)
             ):
@@ -147,6 +148,9 @@ class _WindowsRecords(Generic[_R]):
             return events
         except (UnicodeError, ValueError) as exc:
             raise self._failure("corrupt") from exc
+
+    def _decode_records(self, raw: bytes) -> tuple[_R, ...]:
+        raise NotImplementedError
 
     def _assert_visible_root(self, directory_fd: int) -> None:
         self._file_io.assert_visible_parent(
@@ -199,8 +203,21 @@ class WindowsOptInRecords(_WindowsRecords[_D], Generic[_D, _P]):
     _root_error = "Windows Worker opt-in requires a pinned Product root"
 
     _record_type: type[_D]
+    _record_codec: JournalRecordCodec[_D]
+    _decode_error: type[RuntimeError]
     _opt_in_type: type[_P]
     _latest = staticmethod(latest_opt_in_decision)
+
+    def _decode_records(self, raw: bytes) -> tuple[_D, ...]:
+        return decode_opt_in_history(
+            raw,
+            path=self._path,
+            scope_id=self._scope_id,
+            record_codec=self._record_codec,
+            error_type=self._decode_error,
+            max_events=self._max_events(),
+            max_segment_bytes=self._max_bytes(),
+        )
 
     @property
     def path(self) -> Path:
@@ -233,26 +250,18 @@ class WindowsOptInRecords(_WindowsRecords[_D], Generic[_D, _P]):
             bound = self._bind_record_append(directory_fd, custody)
             events = bound.records
 
-            def failure(code: str) -> RuntimeError:
-                return self._failure(code)
-
-            replay = mutation.replay(events, failure=failure)
+            replay = mutation.replay(events, failure=self._failure)
             if replay is not None:
                 self._assert_visible_root(directory_fd)
                 return replay
             previous = self._latest(events, plugin_id)
-            generation, kill = mutation.next_generation(previous, failure=failure)
-            if len(events) >= self._max_events():
-                raise self._failure("capacity")
-            decision = self._record_type.create(
+            decision = mutation.next_decision(
+                previous,
+                record_type=self._record_type,
                 journal_revision=len(events) + 1,
                 scope_id=self._scope_id,
-                plugin_id=plugin_id,
-                operation_id=operation_id,
-                generation=generation + 1,
-                kill_switch_generation=kill,
-                action=action,
-                opt_in=opt_in,
+                failure=self._failure,
+                maximum_records=self._max_events,
             )
             self._append_bound_record(directory_fd, bound, decision)
             return decision
@@ -267,7 +276,7 @@ class WindowsOptInRecords(_WindowsRecords[_D], Generic[_D, _P]):
 
 
 class WindowsReceiptRecords(_WindowsRecords[_T], Generic[_T]):
-    _name = "worker-activation-receipts.jsonl"
+    _name = WORKER_RECEIPT_JOURNAL_NAME
     _label = "Windows Worker receipt"
     _scope_pattern = None
     _max_bytes = staticmethod(lambda: _MAX_RECEIPT_SEGMENT_BYTES)
@@ -276,6 +285,20 @@ class WindowsReceiptRecords(_WindowsRecords[_T], Generic[_T]):
     _root_error = "Windows Worker receipt requires a pinned Product root"
 
     _record_type: type[_T]
+    _record_codec: JournalRecordCodec[_T]
+    _decode_error: type[RuntimeError]
+
+    def _decode_records(self, raw: bytes) -> tuple[_T, ...]:
+        return decode_receipt_history(
+            raw,
+            path=self._path,
+            scope_id=self._scope_id,
+            load_policy=_RECEIPT_LOAD_POLICY,
+            record_codec=self._record_codec,
+            error_type=self._decode_error,
+            max_receipts=self._max_events(),
+            max_segment_bytes=self._max_bytes(),
+        )
 
     def issue(
         self,
@@ -296,20 +319,14 @@ class WindowsReceiptRecords(_WindowsRecords[_T], Generic[_T]):
             bound = self._bind_record_append(directory_fd, custody)
             records = bound.records
             latest = latest_receipt_record(records, policy)
-            if (
-                latest is not None
-                and latest.opt_in_decision_digest == opt_in_decision_digest
-                and (latest.receipt.policy.fingerprint == policy.fingerprint)
+            if latest is not None and receipt_matches_issuance(
+                latest, policy, opt_in_decision_digest
             ):
                 self._assert_visible_root(directory_fd)
                 return latest.receipt
             if len(records) >= self._max_events():
                 raise self._failure("capacity")
-            receipt = ProductWorkerActivationReceiptV1(
-                policy=policy,
-                issue_sequence=len(records) + 1,
-                issue_nonce=secrets.token_hex(16),
-            )
+            receipt = new_activation_receipt(policy, len(records) + 1)
             record = self._record_type.create(
                 journal_revision=len(records) + 1,
                 scope_id=self._scope_id,
@@ -334,6 +351,18 @@ class WindowsNativeApprovalRecords(_WindowsRecords[_N], Generic[_A, _N]):
 
     _approval_type: type[_A]
     _create_decision: _NativeFactory[_A, _N]
+    _codec: Callable[[], JournalRecordCodec[_N]]
+    _decode_max_events: Callable[[], int]
+
+    def _decode_records(self, raw: bytes) -> tuple[_N, ...]:
+        return decode_native_approval_history(
+            raw,
+            path=self._path,
+            scope_id=self._scope_id,
+            codec=self._codec,
+            max_events=self._decode_max_events,
+            failure=self._failure,
+        )
 
     @property
     def path(self) -> Path:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
 from loushang.harness.config.agent import SettingsManager
@@ -26,6 +26,8 @@ _SOURCE_KEYS = _CONSUMPTION_BLOCKING_SOURCE_KEYS | {
 _PROJECTION_NAME = "coding-source-configuration.json"
 _MAX_SETTINGS_BYTES = 4 * 1024 * 1024
 _SOURCE_KEY_MARKERS = ("plugin", "package", "resource", "source")
+# Original builtin IDs shared by inventory, review and Source reservation.
+_BUILTINS = frozenset({"coding.base", "coding.lsp.default", "coding.arch.default"})
 
 
 _source_projection = _LegacySourceProjection(
@@ -36,6 +38,10 @@ _source_projection = _LegacySourceProjection(
     projection_name=_PROJECTION_NAME,
     prefix="coding-pre-b-sources-",
     maximum_bytes=_MAX_SETTINGS_BYTES,
+    disabled_setting=_LEGACY_DISABLE_SETTING,
+    configured_source_keys=("plugin_sources", "package_roots", "package_sources", "packages"),
+    maximum_local_sources=16,
+    local_builtin_ids=_BUILTINS,
     loaded_fields=(
         _LEGACY_DISABLE_SETTING,
         "plugin_sources",
@@ -46,22 +52,20 @@ _source_projection = _LegacySourceProjection(
 )
 
 
-@contextmanager
 def hold_coding_pre_b_source_configuration(
     settings_manager: SettingsManager,
     *,
     global_settings_path: Path,
     project_settings_path: Path,
     projection_parent: Path,
-) -> Iterator[Path]:
+) -> AbstractContextManager[Path]:
     """Hold the frozen Source projection through the complete cutover scope."""
-    with _source_projection.hold(
+    return _source_projection.hold(
         settings_manager,
         global_settings_path=global_settings_path,
         project_settings_path=project_settings_path,
         projection_parent=projection_parent,
-    ) as root:
-        yield root
+    )
 
 
 def read_coding_settings_patch_without_writes(
@@ -69,18 +73,6 @@ def read_coding_settings_patch_without_writes(
 ) -> tuple[bool, str | None, dict[str, object]]:
     """Read a settings patch before a Product owner creates its first lock."""
     return _source_projection.read_patch(path)
-
-
-def require_coding_fresh_settings_without_writes(*paths: Path) -> None:
-    """Refuse legacy Plugin settings before SettingsManager writes lock files."""
-
-    _source_projection.require_fresh_inputs(_source_projection.has_pre_fence_inputs(*paths))
-
-
-def coding_settings_have_pre_b_inputs_without_writes(*paths: Path) -> bool:
-    """Recognize settings needing the compatible Session storage route."""
-
-    return _source_projection.has_pre_fence_inputs(*paths)
 
 
 @contextmanager

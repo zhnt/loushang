@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import zipfile
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from importlib.metadata import version
 from typing import Any, ClassVar, Generic, Literal, Protocol, Self, TypeVar, cast
@@ -46,7 +47,11 @@ from loushang.hosting.windows_backend_material import (
     verify_windows_backend_material_expectation,
 )
 
-from ._worker_history_access import WindowsProductWorkerHistoryAccess
+from ._worker_history_access import (
+    WindowsProductWorkerHistoryAccess,
+    bind_windows_product_worker_journal,
+    require_windows_worker_candidate_product,
+)
 from .product_worker_candidate import ProductWorkerNativeClosureFacts
 
 _N = TypeVar("_N", bound=_NativeDecision)
@@ -77,15 +82,13 @@ class _WindowsBackendApprovalOwnerMethods(Generic[_N]):
     def _bind_backend_approval(
         self,
         product: WindowsLocalWheelProductSessionOwner,
-        require_product: Callable[[WindowsLocalWheelProductSessionOwner], None],
+        material_type: type[_WindowsBackendMaterialMethods],
         journal_type: type[WindowsNativeApprovalRecords[Any, _N]],
     ) -> None:
-        require_product(product)
-        product.assert_root_gc_authority_current()
+        material_type._require_current_product(product)
         self._product = product
-        self._journal = journal_type(
-            product.state_root / NATIVE_APPROVAL_JOURNAL_NAME,
-            scope_id=product.policy.project_scope_id,
+        self._journal = bind_windows_product_worker_journal(
+            journal_type, product, NATIVE_APPROVAL_JOURNAL_NAME
         )
 
     def _read_backend_approval(self) -> _N | None:
@@ -208,13 +211,18 @@ class _WindowsBackendMaterialMethods:
     expectation: WindowsBackendMaterialExpectationV1
     _candidate_type: ClassVar[type[_WindowsBackendCandidateMethods]]
     _review_type: ClassVar[type[_NativeReviewMethods[Any]]]
-    _admit_product: ClassVar[Callable[[WindowsLocalWheelProductSessionOwner], None]]
+    _product_id: ClassVar[str]
+
+    @classmethod
+    def _require_current_product(cls, product: WindowsLocalWheelProductSessionOwner) -> None:
+        require_windows_worker_candidate_product(product, product_id=cls._product_id)
+        product.assert_root_gc_authority_current()
 
     @classmethod
     def _inspect_material(
         cls, product: WindowsLocalWheelProductSessionOwner, *, loushang_wheel: bytes
     ) -> Self:
-        cls._admit_product(product)
+        require_windows_worker_candidate_product(product, product_id=cls._product_id)
         with product.gc_gate.guard():
             product.assert_root_gc_authority_current()
             images = capture_windows_python_host_images()
@@ -240,6 +248,7 @@ class _WindowsBackendMaterialMethods:
             )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsBackendInstalledMethods:
     __slots__ = ()
     review: _BackendReview
@@ -264,6 +273,7 @@ class _WindowsBackendInstalledMethods:
         loushang_wheel: bytes,
         review_id: str,
     ) -> Self:
+        cls._material_type._require_current_product(product)
         if (
             type(loushang_wheel) is not bytes
             or not 0 < len(loushang_wheel) <= cls._wheel_limit
@@ -310,6 +320,7 @@ class _WindowsBackendInstalledMethods:
 
     @classmethod
     def _read(cls, product: WindowsLocalWheelProductSessionOwner) -> Self:
+        cls._material_type._require_current_product(product)
         try:
             with product.gc_gate.guard():
                 product.assert_root_gc_authority_current()

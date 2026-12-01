@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Set
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from loushang.coding.composition.base_owners import (
     CodingBaseCommandOwner,
@@ -31,11 +31,15 @@ from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
 )
 from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
+from loushang.harness.package_product._selected_plugin_revisions import (
+    capture_data_only_base_contributions,
+)
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
     _prepare_managed_plugin_runtime,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.plugins.authority import (
     PluginResolutionAuthority,
     PluginRuntimeResolution,
@@ -44,12 +48,10 @@ from loushang.harness.resources.plugins.declarations import (
     PluginContributionReservation,
 )
 from loushang.harness.resources.plugins.selection import (
-    PluginContributionRef,
-    PluginEffectiveConfigurationEntry,
     PluginInstanceRevisionRef,
     PluginSelectionPlanV2,
     PluginSourceTrustSnapshotV1,
-    build_product_plugin_selection_plan,
+    build_product_data_selection_plan,
 )
 from loushang.harness.resources.plugins.types import (
     PluginSource,
@@ -69,7 +71,7 @@ from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionPreparation,
     ProductPluginPlanSeed,
     ProductPluginSelectionSeed,
-    bind_compiled_registration_authority,
+    prepare_compiled_registration_packs,
     prepare_product_plugin_composition,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
@@ -90,6 +92,37 @@ _OWNER_SPECS: tuple[tuple[str, OwnerContributionKind, str], ...] = (
     ("resources.theme", "resource_item", "loushang.resource.theme"),
     ("tools.workspace", "tool_pack", "harness.workspace.core"),
 )
+
+
+class _BaseContributions(NamedTuple):
+    """The Coding Base contributions selected for one Session."""
+
+    tools: bool
+    tool_claim_prompt: bool
+    skills: bool
+    commands: bool
+
+    def owner_contributions(self, os_family: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
+        tool = "coding.builtin.windows" if os_family == "windows" else "coding.builtin"
+        return tuple(
+            (owner_id, (contribution_id,))
+            for owner_id, contribution_id, include in (
+                ("commands.session", "coding.standard", self.commands),
+                ("resources.prompt", "prompt-standard", self.tool_claim_prompt),
+                ("resources.skill", "skill-standard", self.skills),
+                ("tools.workspace", tool, self.tools),
+            )
+            if include
+        )
+
+    def policy_revision(self, base: str) -> str:
+        if all(self):
+            return base
+        return (
+            f"{base}:contributions="
+            f"t{int(self.tools)}p{int(self.tool_claim_prompt)}"
+            f"s{int(self.skills)}c{int(self.commands)}"
+        )
 
 
 class CodingBasePluginAssemblyError(RuntimeError):
@@ -129,6 +162,10 @@ class CodingBasePluginAssembly(_PreparedCompositionCleanup):
     _cleanup_label = "Coding base"
     _transferred = False
     _private_state_cleaned = True  # Base has no separate private-state root.
+
+    def selected_package_inputs(self) -> tuple[SelectedPluginPackageInput, ...]:
+        """Project the selected base for discovery and Session mount configuration."""
+        return (SelectedPluginPackageInput(self.package, self.binding),)
 
     def evaluate_management_change(self) -> CodingPluginManagementChange | None:
         if self.management_lease is None:
@@ -224,11 +261,8 @@ def prepare_coding_base_plugin_assembly(
     resolved_environment = host_environment or LocalHostEnvironmentProbe().detect()
     _validate_base_request(composition_set)
 
-    authority = PluginResolutionAuthority()
-    inspection = authority.inspect(PluginSource(path=coding_base_plugin_root()))
-    runtime = authority.publish_runtime(
-        (inspection,),
-        binding_store=package_materializer,
+    runtime = PluginResolutionAuthority().publish_sources(
+        (PluginSource(path=coding_base_plugin_root()),), binding_store=package_materializer
     )
     try:
         return _assemble_base_runtime(
@@ -236,10 +270,12 @@ def prepare_coding_base_plugin_assembly(
             composition_set=composition_set,
             session_id=normalized_session_id,
             host_environment=resolved_environment,
-            include_tool_contribution=include_tool_contribution,
-            include_tool_claim_prompt=include_tool_claim_prompt,
-            include_skill_contribution=include_skill_contribution,
-            include_command_contribution=include_command_contribution,
+            selected=_BaseContributions(
+                tools=include_tool_contribution,
+                tool_claim_prompt=include_tool_claim_prompt,
+                skills=include_skill_contribution,
+                commands=include_command_contribution,
+            ),
             instance_revision_ref=None,
             management_lease=None,
             state_cleanup=None,
@@ -329,6 +365,12 @@ def prepare_managed_coding_base_plugin_assembly(
     _validate_base_request(composition_set)
     normalized_session_id = _normalized(session_id, name="Coding Session id")
     environment = host_environment or LocalHostEnvironmentProbe().detect()
+    selected = _BaseContributions(
+        tools=include_tool_contribution,
+        tool_claim_prompt=include_tool_claim_prompt,
+        skills=include_skill_contribution,
+        commands=include_command_contribution,
+    )
 
     return _prepare_managed_plugin_runtime(
         lifecycle=lifecycle,
@@ -338,22 +380,15 @@ def prepare_managed_coding_base_plugin_assembly(
         session_owner_id=session_owner_id,
         legacy_disabled=legacy_disabled,
         source_root=lambda: coding_base_plugin_root(),
-        owner_contributions=lambda: _selected_owner_contributions(
-            os_family=environment.os_family if include_tool_contribution else "",
-            include_tools=include_tool_contribution,
-            include_prompt=include_tool_claim_prompt,
-            include_skill=include_skill_contribution,
-            include_command=include_command_contribution,
+        owner_contributions=lambda: selected.owner_contributions(
+            environment.os_family if selected.tools else ""
         ),
         finish=lambda runtime, selected_instance, lease: _assemble_base_runtime(
             runtime=runtime,
             composition_set=composition_set,
             session_id=normalized_session_id,
             host_environment=environment,
-            include_tool_contribution=include_tool_contribution,
-            include_tool_claim_prompt=include_tool_claim_prompt,
-            include_skill_contribution=include_skill_contribution,
-            include_command_contribution=include_command_contribution,
+            selected=selected,
             instance_revision_ref=selected_instance,
             management_lease=lease,
             state_cleanup=state_cleanup,
@@ -433,45 +468,21 @@ def _build_coding_base_owners_from_admissions(
 ) -> CodingBasePluginOwners:
     """Bind owner adapters to one exact Product compilation and its authorities."""
 
-    if not isinstance(plan, PluginSelectionPlanV2):
-        raise TypeError("Coding base owner plan is invalid")
-    if not isinstance(product_composition, ProductCompositionCompilation):
-        raise TypeError("Coding base owner Product composition is invalid")
-    if plan.context.scope_id != scope_id:
-        raise ValueError("Coding base owner scope changed Product selection")
-    if not callable(clock):
-        raise TypeError("Coding base owner clock is invalid")
-    if not isinstance(tool_options, ToolsOptions):
-        raise TypeError("Coding base Tool options are invalid")
-    admissions = {
-        (item.owner_id, item.contribution_kind, item.contribution_id): item
-        for item in product_composition.catalog_admissions
-        if item.plugin_id == _PLUGIN_ID
-    }
-    tool_admission = (
-        admissions.get(("tools.workspace", "tool_pack", tool_contribution_id))
-        if tool_contribution_id is not None
-        else None
-    )
-    command_admission = admissions.get(
-        ("commands.session", "command_pack", "coding.standard")
-    )
-    selected_contribution_ids = {
-        item.contribution_id
-        for item in plan.selected_contributions
-        if item.plugin_id == _PLUGIN_ID
-    }
-    command_selected = "coding.standard" in selected_contribution_ids
-    expected_admissions = int(tool_contribution_id is not None) + int(command_selected)
-    if (
-        len(admissions) != expected_admissions
-        or (command_selected and command_admission is None)
-        or (not command_selected and command_admission is not None)
-        or (tool_contribution_id is not None and tool_admission is None)
-    ):
-        raise ValueError("Coding base requires exact Tool and Command admissions")
-    gate = bind_compiled_registration_authority(
-        product_composition, owner_bindings, clock=clock, label="Coding base owner"
+    tool_admission, command_admission, gate = prepare_compiled_registration_packs(
+        plan,
+        product_composition,
+        owner_bindings=owner_bindings,
+        scope_id=scope_id,
+        clock=clock,
+        tool_options=tool_options,
+        plugin_id=_PLUGIN_ID,
+        tool_key=(
+            ("tools.workspace", "tool_pack", tool_contribution_id)
+            if tool_contribution_id is not None
+            else None
+        ),
+        command_key=("commands.session", "command_pack", "coding.standard"),
+        label="Coding base",
     )
     return CodingBasePluginOwners(
         tool=(
@@ -522,37 +533,29 @@ def prepare_coding_base_product_plan(
         raise TypeError("Coding base requires a host environment")
     if not isinstance(installation_key, PluginInstallationKeyV1):
         raise TypeError("Coding base requires an exact Product installation key")
-    manifest = selected.verified_manifest()
-    source_trust_snapshot = selected.source_trust_snapshot
-    if not isinstance(source_trust_snapshot, PluginSourceTrustSnapshotV1):
-        raise CodingBasePluginAssemblyError(
+    source_trust_snapshot, contributions = capture_data_only_base_contributions(
+        selected,
+        installation_key=installation_key,
+        product_id=CODING_PRODUCT_ID,
+        plugin_id=_PLUGIN_ID,
+        trust_class=_SOURCE_TRUST_CLASS,
+        require_requested_base=lambda: _validate_base_request(composition_set),
+        untrusted=lambda: CodingBasePluginAssemblyError(
             "Selected Coding base has no Product source trust decision",
             code="coding_base_product_source_untrusted",
-        )
-    _validate_base_request(composition_set)
-    if (
-        manifest.name != _PLUGIN_ID
-        or selected.snapshot.installation_key != installation_key
-        or selected.snapshot.installation_key.product_id != CODING_PRODUCT_ID
-        or selected.snapshot.instance_revision_ref.plugin_id != _PLUGIN_ID
-        or source_trust_snapshot.plugin_id != _PLUGIN_ID
-        or source_trust_snapshot.package_source_identity
-        != selected.snapshot.package_revision.package_source_identity
-        or source_trust_snapshot.source_trust_class != _SOURCE_TRUST_CLASS
-        or not source_trust_snapshot.trusted
-        or any(
-            item.contribution_execution_model != "data_only"
-            for item in manifest.contribution_index.items
-        )
-    ):
-        raise CodingBasePluginAssemblyError(
+        ),
+        mismatch=lambda: CodingBasePluginAssemblyError(
             "Selected Coding base Product evidence is not admissible",
             code="coding_base_product_selection_mismatch",
-        )
-    contributions = tuple(
-        reservation for reservation, _ in selected.verified_data_only_declarations()
+        ),
     )
     scope_id = f"session:{_normalized(session_id, name='Coding Session id')}"
+    selection = _BaseContributions(
+        tools=include_tool_contribution,
+        tool_claim_prompt=include_tool_claim_prompt,
+        skills=include_skill_contribution,
+        commands=include_command_contribution,
+    )
     return _build_selection_plan_from_evidence(
         contributions=contributions,
         source_trust_snapshot=source_trust_snapshot,
@@ -563,18 +566,9 @@ def prepare_coding_base_product_plan(
             f"{selected.snapshot.committed_record.committed_set.set_id}"
         ),
         scope_id=scope_id,
-        selected_owners=_selected_owner_contributions(
-            os_family=host_environment.os_family,
-            include_tools=include_tool_contribution,
-            include_prompt=include_tool_claim_prompt,
-            include_skill=include_skill_contribution,
-            include_command=include_command_contribution,
-        ),
+        selected_owners=selection.owner_contributions(host_environment.os_family),
         host_environment=host_environment,
-        include_tool_contribution=include_tool_contribution,
-        include_tool_claim_prompt=include_tool_claim_prompt,
-        include_skill_contribution=include_skill_contribution,
-        include_command_contribution=include_command_contribution,
+        selected=selection,
         require_complete=True,
     )
 
@@ -588,70 +582,37 @@ def _build_selection_plan_from_evidence(
     scope_id: str,
     selected_owners: tuple[tuple[str, tuple[str, ...]], ...],
     host_environment: HostEnvironment,
-    include_tool_contribution: bool,
-    include_tool_claim_prompt: bool,
-    include_skill_contribution: bool,
-    include_command_contribution: bool,
+    selected: _BaseContributions,
     require_complete: bool = False,
 ) -> tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]:
     owners = dict(selected_owners)
-    selected_ids = {item for contributions in owners.values() for item in contributions}
-    selected_contributions = tuple(
-        PluginContributionRef(_PLUGIN_ID, item.contribution_id)
-        for item in contributions
-        if item.contribution_id in selected_ids
-    )
+    selected_ids = {(_PLUGIN_ID, item) for ids in owners.values() for item in ids}
     selected_tool_names = (
         tuple(
             sorted(coding_workspace_tool_profile(host_environment).builtin_tool_names)
         )
-        if include_tool_contribution
+        if selected.tools
         else ()
     )
-    policy_revision = policy_revision_base
-    if not all(
-        (
-            include_tool_contribution,
-            include_tool_claim_prompt,
-            include_skill_contribution,
-            include_command_contribution,
-        )
-    ):
-        policy_revision += (
-            ":contributions="
-            f"t{int(include_tool_contribution)}"
-            f"p{int(include_tool_claim_prompt)}"
-            f"s{int(include_skill_contribution)}"
-            f"c{int(include_command_contribution)}"
-        )
-    plan = build_product_plugin_selection_plan(
+    plan = build_product_data_selection_plan(
+        ((_PLUGIN_ID, item) for item in contributions),
         product_id=CODING_PRODUCT_ID,
         scope_id=scope_id,
-        policy_revision=policy_revision,
-        instance_refs=(instance_revision_ref,),
+        policy_revision=selected.policy_revision(policy_revision_base),
         plugin_ids=(_PLUGIN_ID,),
-        selected_contributions=selected_contributions,
+        instance_refs=(instance_revision_ref,),
         source_trust=(source_trust_snapshot,),
-        additions=(
-            PluginEffectiveConfigurationEntry(
-                plugin_id=_PLUGIN_ID,
-                contribution_id=item.contribution_id,
-                configuration=item.configuration,
+        selected_ids=selected_ids,
+        incomplete=(
+            lambda: CodingBasePluginAssemblyError(
+                "Selected Coding base Product contributions are incomplete",
+                code="coding_base_product_selection_mismatch",
             )
-            for item in contributions
-        ),
-        allowed_authority_ceiling=(),
+        ) if require_complete else None,
     )
-    if require_complete and {
-        item.contribution_id for item in plan.selected_contributions
-    } != selected_ids:
-        raise CodingBasePluginAssemblyError(
-            "Selected Coding base Product contributions are incomplete",
-            code="coding_base_product_selection_mismatch",
-        )
     return (
         plan,
-        owners["tools.workspace"][0] if include_tool_contribution else None,
+        owners["tools.workspace"][0] if selected.tools else None,
         selected_tool_names,
     )
 
@@ -662,10 +623,7 @@ def _assemble_base_runtime(
     composition_set: CodingCompositionSetPlan,
     session_id: str,
     host_environment: HostEnvironment,
-    include_tool_contribution: bool,
-    include_tool_claim_prompt: bool,
-    include_skill_contribution: bool,
-    include_command_contribution: bool,
+    selected: _BaseContributions,
     instance_revision_ref: PluginInstanceRevisionRef | None,
     management_lease: CodingPluginSessionLease | None,
     state_cleanup: Callable[[], None] | None,
@@ -673,29 +631,16 @@ def _assemble_base_runtime(
     [package] = runtime.packages
     [binding] = runtime.bindings
     scope_id = f"session:{session_id}"
-    selected_owners = _selected_owner_contributions(
-        os_family=host_environment.os_family,
-        include_tools=include_tool_contribution,
-        include_prompt=include_tool_claim_prompt,
-        include_skill=include_skill_contribution,
-        include_command=include_command_contribution,
-    )
+    selected_owners = selected.owner_contributions(host_environment.os_family)
     plan, tool_contribution_id, tool_names = _build_selection_plan_from_evidence(
         contributions=package.contribution_index.items,
-        source_trust_snapshot=PluginSourceTrustSnapshotV1(
-            plugin_id=_PLUGIN_ID,
-            package_source_identity=binding.source_identity,
-            source_trust_class=_SOURCE_TRUST_CLASS,
-            source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
-            trusted=True,
+        source_trust_snapshot=PluginSourceTrustSnapshotV1.trusted_binding(
+            _PLUGIN_ID, binding,
+            trust_class=_SOURCE_TRUST_CLASS,
+            policy_revision=_SOURCE_TRUST_POLICY_REVISION,
         ),
         instance_revision_ref=(
-            instance_revision_ref
-            or PluginInstanceRevisionRef(
-                instance_id=f"{_PLUGIN_ID}@{scope_id}",
-                plugin_id=_PLUGIN_ID,
-                revision=1,
-            )
+            instance_revision_ref or PluginInstanceRevisionRef.initial_for_scope(_PLUGIN_ID, scope_id)
         ),
         policy_revision_base=(
             f"coding-base-plc6-v1:{composition_set.set_id}:"
@@ -704,19 +649,14 @@ def _assemble_base_runtime(
         scope_id=scope_id,
         selected_owners=selected_owners,
         host_environment=host_environment,
-        include_tool_contribution=include_tool_contribution,
-        include_tool_claim_prompt=include_tool_claim_prompt,
-        include_skill_contribution=include_skill_contribution,
-        include_command_contribution=include_command_contribution,
+        selected=selected,
     )
     return CodingBasePluginAssembly(
         runtime=runtime,
         package=package,
         binding=binding,
-        plan_seed=ProductPluginPlanSeed(
-            plan=plan,
-            packages=(package,),
-            bindings=(binding,),
+        plan_seed=ProductPluginPlanSeed.from_package_bindings(
+            plan, ((package, binding),),
             owner_bindings=_owner_bindings({owner_id for owner_id, _ in selected_owners}),
         ),
         scope_id=scope_id,
@@ -766,27 +706,6 @@ def _owner_bindings(
         )
         for owner_id, contribution_kind, collection_id in _OWNER_SPECS
         if owner_id in owner_ids
-    )
-
-
-def _selected_owner_contributions(
-    *,
-    os_family: str,
-    include_tools: bool,
-    include_prompt: bool,
-    include_skill: bool,
-    include_command: bool,
-) -> tuple[tuple[str, tuple[str, ...]], ...]:
-    tool = "coding.builtin.windows" if os_family == "windows" else "coding.builtin"
-    return tuple(
-        (owner_id, (contribution_id,))
-        for owner_id, contribution_id, include in (
-            ("commands.session", "coding.standard", include_command),
-            ("resources.prompt", "prompt-standard", include_prompt),
-            ("resources.skill", "skill-standard", include_skill),
-            ("tools.workspace", tool, include_tools),
-        )
-        if include
     )
 
 

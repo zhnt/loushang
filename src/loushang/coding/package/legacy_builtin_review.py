@@ -2,20 +2,19 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from hashlib import sha256
-from pathlib import Path as Path
+from dataclasses import field
+from functools import partial
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_inventory import (
     LegacyBuiltinReviewRecord,
-    classify_legacy_builtin_snapshot,
+    admit_legacy_builtin_snapshot,
+    legacy_operation_digest,
     legacy_review_scalar_schema,
 )
-from loushang.harness.package_product._legacy_runtime import (
-    guard_legacy_snapshot_admission,
-    legacy_review_fence_identity,
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
     PackageEpochCutoverSnapshotReceiptV1,
@@ -25,43 +24,23 @@ from .legacy_classification import CodingScopedLegacyDisableV1
 from .legacy_installation_inventory import (
     _BUILTINS,
     CodingLegacyBuiltinIntentV1,
-    _legacy_inventory_query,
     _legacy_inventory_reader,
 )
 from .legacy_operation_evidence import CodingLegacyOperationEvidenceError
-from .legacy_snapshot_member import (
-    CodingFencedEpochRuntime,
-    _snapshot_reader,
-)
+from .legacy_snapshot_member import CodingFencedEpochRuntime
 from .legacy_source_evidence import (
-    read_coding_legacy_source_evidence as read_coding_legacy_source_evidence,
+    _legacy_snapshot_review,
 )
 from .pre_b_snapshot import CodingPreBSnapshotPreparation
 from .source_snapshot import _PROJECTION_NAME
-
-_REMOVABLE = _BUILTINS
-_EXPECTED = {
-    "binding_history": (),
-    "source_configuration": (_PROJECTION_NAME,),
-    "enablement_state": (),
-    "lock_history": (),
-    "store_bytes": (),
-}
 
 
 class CodingLegacyBuiltinOnlyReviewError(ValueError):
     """The frozen old snapshot cannot become a builtin-only Product review."""
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingLegacyBuiltinOnlyReviewV1(LegacyBuiltinReviewRecord):
-    store_id: str
-    namespace_id: str
-    scope_id: str
-    first_fence_id: str
-    snapshot_receipt_id: str
-    source_projection_digest: str
-    desired_journal_digest: str
     disabled_plugins: tuple[CodingScopedLegacyDisableV1, ...]
     builtin_intent: tuple[CodingLegacyBuiltinIntentV1, ...]
     removed_builtin_ids: tuple[str, ...]
@@ -71,18 +50,14 @@ class CodingLegacyBuiltinOnlyReviewV1(LegacyBuiltinReviewRecord):
     _disable_type = CodingScopedLegacyDisableV1
     _error_type = CodingLegacyBuiltinOnlyReviewError
     _builtin_ids = _BUILTINS
-    _removable_builtin_ids = _REMOVABLE
+    _removable_builtin_ids = _BUILTINS
     _builtin_intent_type = CodingLegacyBuiltinIntentV1
 
     def removed_builtin_operation_id(self, plugin_id: str) -> str:
         if plugin_id not in self.removed_builtin_ids:
             raise ValueError("Builtin removal is not reviewed")
-        return (
-            "coding-legacy-builtin-remove:"
-            + sha256(
-                f"{self.store_id}\0{self.review_id}\0{plugin_id}".encode()
-            ).hexdigest()
-        )
+        digest = legacy_operation_digest(self.store_id, self.review_id, plugin_id)
+        return "coding-legacy-builtin-remove:" + digest
 
 
 CodingLegacyBuiltinOnlyReviewV1._schema = legacy_review_scalar_schema(
@@ -102,29 +77,12 @@ def admit_coding_builtin_only_snapshot(
 ) -> None:
     """Refuse unsupported old state before the irreversible first fence."""
 
-    with guard_legacy_snapshot_admission(
-        "Coding builtin-only snapshot cannot be admitted before first fence",
-        code="coding_legacy_builtin_snapshot_refused",
-    ):
-        classification = prepared.legacy_classification
-        if (
-            classification.kind != "legacy_state"
-            or classification.configured_source_keys
-            or any(
-                item.plugin_id not in _BUILTINS
-                for item in classification.disabled_plugins
-            )
-        ):
-            raise CodingLegacyBuiltinOnlyReviewError(
-                "Coding old snapshot is not builtin-only"
-            )
-        _legacy_inventory_reader(lifecycle).read_builtin_admission(
-            prepared.owner,
-            snapshot,
-            expected=_EXPECTED,
-            removable_ids=_REMOVABLE,
-            review_error=CodingLegacyBuiltinOnlyReviewError,
-        )
+    admit_legacy_builtin_snapshot(
+        prepared, snapshot, label="Coding", source_member=_PROJECTION_NAME,
+        inventory_reader=partial(_legacy_inventory_reader, lifecycle),
+        review_type=CodingLegacyBuiltinOnlyReviewV1,
+        refusal_code="coding_legacy_builtin_snapshot_refused",
+    )
 
 
 def review_coding_first_b_builtin_only(
@@ -135,48 +93,13 @@ def review_coding_first_b_builtin_only(
 ) -> CodingLegacyBuiltinOnlyReviewV1:
     """Review only the authenticated snapshot and exact old builtin intent."""
 
-    global_path = settings_manager.global_settings_path
-    project_path = settings_manager.project_settings_path
-    identity = legacy_review_fence_identity(
-        epoch_runtime,
-        missing=CodingLegacyBuiltinOnlyReviewError("Coding first-B fence is missing"),
-    )
-    if not isinstance(global_path, Path) or not isinstance(project_path, Path):
-        raise CodingLegacyBuiltinOnlyReviewError(
-            "Coding legacy settings paths are unavailable"
-        )
-    classify_legacy_builtin_snapshot(
-        _snapshot_reader(lifecycle, epoch_runtime).list_members,
-        _EXPECTED,
-        shape_error=CodingLegacyBuiltinOnlyReviewError(
-            "Coding first-B snapshot is not builtin-only"
-        ),
+    return _legacy_snapshot_review(
+        lifecycle, epoch_runtime, settings_manager
+    ).builtin_only(
+        label="Coding", source_member=_PROJECTION_NAME,
+        review_type=CodingLegacyBuiltinOnlyReviewV1,
         operation_error=CodingLegacyOperationEvidenceError,
-        label="Coding",
-    )
-    source = read_coding_legacy_source_evidence(
-        lifecycle,
-        epoch_runtime,
-        global_settings_path=global_path,
-        project_settings_path=project_path,
-    )
-    if source.classification.configured_source_keys:
-        raise CodingLegacyBuiltinOnlyReviewError(
-            "Coding first-B snapshot has configured Sources"
-        )
-    evidence = _legacy_inventory_query(lifecycle, epoch_runtime)()
-    evidence.inventory.require_builtin_only(
-        desired_digest=evidence.desired_journal_digest,
-        removable_ids=_REMOVABLE,
-        error=CodingLegacyBuiltinOnlyReviewError("Coding old Desired State is not builtin-only"),
-    )
-    epoch_runtime.assert_current()
-    return CodingLegacyBuiltinOnlyReviewV1._from_verified_inventory(
-        identity,
-        evidence,
-        scope_id=lifecycle.scope_id,
-        source_projection_digest=source.projection_digest,
-        disables=source.classification.disabled_plugins,
+        inventory_reader=partial(_legacy_inventory_reader, lifecycle),
     )
 
 

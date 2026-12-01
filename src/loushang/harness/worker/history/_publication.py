@@ -5,7 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from hashlib import sha256
 
-from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
+from loushang.harness.journal._rooted_io import (
+    RootedFile,
+    RootedFileIO,
+    read_optional_bytes,
+)
 
 from .._segmented_history import (
     CodingWorkerSegmentedHistoryV1,
@@ -20,14 +24,14 @@ from .._segmented_history import (
 from ._cutover import _IndexMethods
 from ._preparation import (
     _MAX_BASE_BYTES,
+    _MAX_INDEX_BYTES,
     _MAX_INTENT_BYTES,
     _MAX_STREAM_BYTES,
-    _optional_bytes,
+    PreparationHistory,
 )
 from ._prepared import _PreparedMethods, require_retained_reference_closure
 from ._read_v2 import (
     _MAX_HEAD_BYTES,
-    _MAX_INDEX_BYTES,
     _MAX_LEDGER_BYTES,
     _MAX_SEGMENT_BYTES,
     RetainedHistoryReader,
@@ -58,11 +62,7 @@ class HistoryPublication:
 
     reader: RetainedHistoryReader
 
-    @staticmethod
-    def owner_bytes(
-        rooted: RootedFile, *, max_index_bytes: int = _MAX_INDEX_BYTES
-    ) -> bytes | None:
-        return _optional_bytes(rooted, PRODUCT_OWNER_INDEX_NAME, limit=max_index_bytes)
+    owner_bytes = staticmethod(PreparationHistory.owner_bytes)
 
     @staticmethod
     def _lock_streams(
@@ -240,7 +240,7 @@ class HistoryPublication:
             receipt_replay = verified[1].replay
             if not isinstance(
                 receipt_replay,
-                self.reader.preparation.prepared_type._receipt_type._replay_type,
+                self.reader.preparation.stream_type._receipt_type._replay_type,
             ):
                 raise error_type("coding_worker_v2_receipt_replay_changed")
             require_retained_reference_closure(
@@ -282,7 +282,7 @@ class HistoryPublication:
         if prepared is None:
             raise error_type("coding_worker_v2_preparation_absent")
         ledger = self.reader.ledger_type.from_prepared(prepared)
-        current = _optional_bytes(rooted, DELETION_LEDGER_NAME, limit=max_ledger_bytes)
+        current = read_optional_bytes(rooted, DELETION_LEDGER_NAME, max_bytes=max_ledger_bytes)
         if current is None:
             rooted.sibling(DELETION_LEDGER_NAME).create_new(ledger.to_bytes())
         elif current != ledger.to_bytes():
@@ -292,7 +292,7 @@ class HistoryPublication:
         for stream in prepared.streams:
             for seal in stream.retired_sealed:
                 name = _segment_name(stream.stem, seal.generation)
-                raw = _optional_bytes(rooted, name, limit=max_segment_bytes)
+                raw = read_optional_bytes(rooted, name, max_bytes=max_segment_bytes)
                 if raw is not None:
                     if (
                         len(raw) != seal.byte_count
@@ -308,7 +308,7 @@ class HistoryPublication:
                     )
                     removed = True
                 head_name = _head_name(stream.stem, seal.generation)
-                if _optional_bytes(rooted, head_name, limit=max_head_bytes) is not None:
+                if read_optional_bytes(rooted, head_name, max_bytes=max_head_bytes) is not None:
                     self._unlink_matching(
                         rooted,
                         name=head_name,
@@ -335,7 +335,7 @@ class HistoryPublication:
         error_type: type[RuntimeError],
     ) -> None:
         file = rooted.sibling(name)
-        raw = _optional_bytes(rooted, name, limit=limit)
+        raw = read_optional_bytes(rooted, name, max_bytes=limit)
         if raw is None:
             return
         if raw != expected:

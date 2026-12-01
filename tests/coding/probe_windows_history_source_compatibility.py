@@ -291,7 +291,7 @@ def observe_sources(case, directory, patch):
             bound.setattr(sources, "_MAX_TOTAL_BYTES", 6)
         result = outcome(
             lambda: (
-                sources._capture_coding_windows_worker_history_sources_under_gc_guard(
+                sources._HISTORY_SOURCES.capture_sources_under_guard(
                     Product(),
                     store_id="store-a",
                     lease_owner_revision=2,

@@ -5,16 +5,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from .epoch_layout import CodingLifecyclePreBMembersV1, CodingPackagePreBStoreMembersV1
-from .source_snapshot import _LEGACY_DISABLE_SETTING, _source_projection
-
-CodingLegacyWorkspaceKindV1 = Literal[
-    "fresh", "disabled_only", "configured_source", "legacy_state"
-]
-CodingSourceScopeV1 = Literal["global", "project"]
-_SOURCE_KEYS = frozenset(
-    {"package_roots", "package_sources", "packages", "plugin_sources"}
+from loushang.harness.package_product._legacy_runtime import (
+    LegacyWorkspaceFacts,
+    LegacyWorkspaceKind,
+    classify_legacy_workspace_members,
 )
+
+from .epoch_layout import CodingLifecyclePreBMembersV1, CodingPackagePreBStoreMembersV1
+from .source_snapshot import _source_projection
+
+CodingLegacyWorkspaceKindV1 = LegacyWorkspaceKind
+CodingSourceScopeV1 = Literal["global", "project"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,33 +59,28 @@ def classify_coding_legacy_workspace(
         package, CodingPackagePreBStoreMembersV1
     ):
         raise TypeError("Coding pre-B member mappings are required")
-    configuration = classify_coding_legacy_source_configuration(source_projection)
-    lifecycle_names = tuple(
-        f"{domain}:{name}"
-        for domain, names in lifecycle.domain_members().items()
-        for name in names
+    return _bind_legacy_workspace_classification(
+        classify_legacy_workspace_members(
+            _source_projection.classify(source_projection),
+            lifecycle.domain_members(),
+            package.domain_members(),
+        )
     )
-    package_names = tuple(
-        f"{domain}:{name}"
-        for domain, names in package.domain_members().items()
-        for name in names
-    )
-    kind: CodingLegacyWorkspaceKindV1 = (
-        "legacy_state"
-        if lifecycle_names or package_names
-        else "configured_source"
-        if configuration.configured_source_keys
-        else "disabled_only"
-        if configuration.disabled_plugins
-        else "fresh"
-    )
+
+
+def _bind_legacy_workspace_classification(
+    facts: LegacyWorkspaceFacts,
+) -> CodingLegacyWorkspaceClassificationV1:
     return CodingLegacyWorkspaceClassificationV1(
-        kind=kind,
-        disabled_plugins=configuration.disabled_plugins,
-        configured_source_keys=configuration.configured_source_keys,
-        lifecycle_members=lifecycle_names,
-        package_members=package_names,
+        facts.kind, _scoped_disables(facts.disables), facts.source_keys,
+        facts.lifecycle_names, facts.store_names,
     )
+
+
+def _scoped_disables(
+    disabled: tuple[tuple[CodingSourceScopeV1, str], ...],
+) -> tuple[CodingScopedLegacyDisableV1, ...]:
+    return tuple(CodingScopedLegacyDisableV1(scope, plugin_id) for scope, plugin_id in disabled)
 
 
 def classify_coding_legacy_source_configuration(
@@ -92,15 +88,9 @@ def classify_coding_legacy_source_configuration(
 ) -> CodingLegacySourceConfigurationV1:
     """Validate the frozen settings projection without reading mutable state."""
 
-    disabled, sources = _source_projection.classify(
-        source_projection,
-        disabled_setting=_LEGACY_DISABLE_SETTING,
-        configured_source_keys=_SOURCE_KEYS,
-    )
+    disabled, sources = _source_projection.classify(source_projection)
     return CodingLegacySourceConfigurationV1(
-        disabled_plugins=tuple(
-            CodingScopedLegacyDisableV1(scope, plugin_id) for scope, plugin_id in disabled
-        ),
+        disabled_plugins=_scoped_disables(disabled),
         configured_source_keys=sources,
     )
 

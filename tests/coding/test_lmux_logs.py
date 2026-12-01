@@ -59,13 +59,13 @@ def test_bad_limit_rejects_before_default_resolution(namespace, tmp_path, monkey
 
 def test_logs_are_bounded_pure_values_without_connection_or_writes(logs, tmp_path, monkeypatch, capsys):
     _, service = logs
-    from loushang.coding.cli import lmux_command
+    from loushang.apphost.integrations import _managed_mux_command
 
     def forbidden(*args, **kwargs):
         pytest.fail("logs attempted activation or file mutation")
 
-    monkeypatch.setattr(lmux_command, "ManagedConnectionLeaseV1", forbidden)
-    monkeypatch.setattr(lmux_command, "ManagedServiceCoordinatorV1", forbidden)
+    monkeypatch.setattr(_managed_mux_command, "ManagedConnectionLeaseV1", forbidden)
+    monkeypatch.setattr(_managed_mux_command, "ManagedServiceCoordinatorV1", forbidden)
     monkeypatch.setattr(PrivateManagedDirectory, "append_data", forbidden)
     monkeypatch.setattr(ManagedStorageBudgetV1, "reserve", forbidden)
     before = tree(tmp_path)

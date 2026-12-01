@@ -47,10 +47,7 @@ def repair_coding_windows_product_worker_crash_orphan_runtime(
     """Recheck settlement under Package→Product locks before lease repair."""
     from .product_worker_windows_crash_recovery import _recovery_program
 
-    return cast(
-        "PackageEpochRuntimeLeaseV1",
-        _recovery_program().repair_lease(product, expected_review=expected_review),
-    )
+    return _recovery_program().repair_lease(product, expected_review=expected_review)
 
 
 __all__ = [

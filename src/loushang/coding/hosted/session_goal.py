@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -14,9 +13,6 @@ from loushang.apphost.integrations._goal_commands import (
     _InteractiveGoalStatus,
 )
 from loushang.appserver.execution.goal_model import (
-    ExecutionGoalStatusV1,
-    InteractiveGoalCommandV1,
-    InteractiveGoalReviewSubmissionV1,
     InteractiveGoalReviewV1,
     InteractiveGoalViewV1,
 )
@@ -83,23 +79,6 @@ class HostedSessionGoal(_HostedGoalAttachment["CodingGoal"]):
             check_current=check_current,
         )
 
-    def _attached_interactive_goal_view(self) -> InteractiveGoalViewV1 | None:
-        owner, goal_id = self._interactive_goal_owner, self._interactive_goal_id
-        if owner is not None and owner._closing:
-            return InteractiveGoalViewV1("cleanup_pending")
-        if self._interactive_goal_lock.locked() and goal_id is None:
-            return InteractiveGoalViewV1("creating")
-        if owner is None:
-            return None
-        if goal_id is None:
-            return InteractiveGoalViewV1("cleanup_pending")
-        view = self._interactive_goal_status(owner, goal_id)
-        return InteractiveGoalViewV1(
-            "present", view.goal_id, cast(ExecutionGoalStatusV1, view.status),
-            view.revision, view.epoch, view.execution_unresolved, self._goal_commands.latest,
-            review_available=self._review_available(owner, goal_id),
-        )
-
     def _require_goal_idle(self) -> None:
         self._require_interactive_goal_admission()
         admission = self._session.runtime.execution_admission
@@ -112,36 +91,10 @@ class HostedSessionGoal(_HostedGoalAttachment["CodingGoal"]):
     ) -> InteractiveGoalReviewV1:
         from loushang.coding.adapters.interactive_goal import InteractiveGoal
 
-        if self._interactive_goal_lock.locked():
-            raise GoalError("current hosted Goal busy")
-        async with self._interactive_goal_lock:
-            owner = self._current_goal_owner(goal_id)
-            self._require_goal_idle()
-            if not isinstance(owner, InteractiveGoal) or not self._review_available(owner, goal_id):
-                raise GoalError("current hosted Goal is not ready for review")
-            check_current()
-            result = await summarize_review(owner, goal_id)
-            self._current_goal_owner(goal_id)
-            check_current()
-            return result
-
-    def control_interactive_goal(
-        self, command: InteractiveGoalCommandV1 | InteractiveGoalReviewSubmissionV1,
-        *, check_current: Callable[[], None],
-    ) -> InteractiveGoalViewV1:
-        if self._interactive_goal_lock.locked():
-            raise GoalError("current hosted Goal busy")
-        owner = self._current_goal_owner(command.goal_id)
-
-        def require_idle() -> None:
-            self._require_goal_idle()
-            if isinstance(command, InteractiveGoalReviewSubmissionV1) and not self._review_available(owner, command.goal_id):
-                raise GoalError("current hosted Goal is not ready for review")
-
-        outcome = self._goal_commands.submit(owner, command, check_current=check_current, require_idle=require_idle)
-        view = self._attached_interactive_goal_view()
-        assert view is not None
-        return replace(view, command=outcome)
+        return await self._read_attached_goal_review(
+            goal_id, check_current=check_current,
+            review_owner=InteractiveGoal, summarize=summarize_review,
+        )
 
     async def interactive_goal_view(self) -> InteractiveGoalViewV1:
         from loushang.coding.adapters.interactive_goal import (

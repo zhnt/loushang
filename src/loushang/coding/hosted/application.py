@@ -3,26 +3,20 @@
 from __future__ import annotations
 
 import inspect
-import re
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import partial
 from secrets import token_hex
 from typing import TYPE_CHECKING, Protocol, cast
 
 from loushang.apphost import (
     AdmissionGenerationSourceV1,
-    AdmissionIdentityV1,
-    AppHostAdmissionSubjectKind,
     AppHostCatalogInputV1,
     AppHostRuntimeV1,
-    AppHostSessionLeaseV1,
     AppHostShutdownBudgetV1,
     ProductCandidateValidatorV1,
-    ProductDescriptorV1,
     ProductProfileBindingV1,
     ProductRegistrationV1,
-    ProfileDescriptorV1,
     ProfileLeaseV1,
     ProfileRegistrationV1,
     SessionBindingKeyV1,
@@ -37,6 +31,7 @@ from loushang.apphost import (
 from loushang.apphost._ownership import (
     _construct_product_apphost,
     _require_async_method,
+    _require_product_admission_ports,
     _require_session_catalog_methods,
 )
 from loushang.apphost.application import (
@@ -45,20 +40,14 @@ from loushang.apphost.application import (
     HostedApplicationRuntimeV1,
     create_hosted_application_runtime,
 )
-from loushang.apphost.integrations.session_control import (
-    _validate_foreground_binding,
-)
+from loushang.apphost.contracts import _OPAQUE_TOKEN, _STABLE_ID
 from loushang.apphost.integrations.session_product import (
     _BorrowedProfileLease,
     _ForegroundProductFactory,
     _LeasedForegroundBindingMethods,
-    attach_canonical_foreground_session,
-    bind_foreground_session_lease,
+    open_foreground_session_binding,
 )
-from loushang.appserver.protocol import (
-    SessionIdentityV1,
-    SessionOpenSpecV1,
-)
+from loushang.appserver.protocol import SessionOpenSpecV1
 from loushang.appservice import HostedSessionPortV1
 from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,
@@ -95,10 +84,6 @@ CODING_HOSTED_APPLICATION_PROFILE_ID = "coding.hosted-mux"
 CODING_MANAGED_APPLICATION_PROFILE_ID = "coding.managed-mux"
 CODING_HOSTED_APPLICATION_PROFILE_VERSION = "1"
 CODING_HOSTED_APPLICATION_MAX_CANDIDATES = 256
-
-_OPAQUE_TOKEN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._~-]{0,511})\Z")
-_STABLE_ID = re.compile(r"[a-z0-9](?:[a-z0-9._-]{0,127})\Z")
-
 
 class CodingForegroundSessionFactoryV1(Protocol):
     """Create one independently owned Coding Session from an opened candidate."""
@@ -199,12 +184,10 @@ class CodingForegroundHostedApplicationRequestV1:
                 raise ValueError(f"Coding hosted application {name} is invalid")
         if _STABLE_ID.fullmatch(self.profile_id) is None:
             raise ValueError("Coding hosted application profile_id is invalid")
-        for admission_source in (
-            self.product_admission_source,
-            self.profile_admission_source,
-        ):
-            _require_async_method(admission_source, "acquire_pin", label="Coding hosted application")
-        _require_async_method(self.candidate_validator, "open_product_candidate", label="Coding hosted application")
+        _require_product_admission_ports(
+            (self.product_admission_source, self.profile_admission_source),
+            self.candidate_validator, label="Coding hosted application",
+        )
         _require_session_catalog_methods(self.sessions, label="Coding hosted application")
         _require_async_method(self.session_factory, "create_session", label="Coding hosted application")
         if type(self.shutdown_budget) is not AppHostShutdownBudgetV1:
@@ -238,21 +221,10 @@ class CodingHostedProfileFactoryV1:
         self._profile_id = profile_id
 
     async def bind_profile(self, runtime: ProductProfileBindingV1) -> ProfileLeaseV1:
-        try:
-            key = runtime.binding_key
-            binding = runtime.opaque_binding
-        except BaseException:
-            raise RuntimeError("coding_hosted_profile_invalid") from None
-        if type(key) is not SessionBindingKeyV1:
-            raise RuntimeError("coding_hosted_profile_invalid")
-        _validate_hosted_binding(binding, key)
-        from loushang.coding.hosted.session import CodingRealHostedSessionV1
-
-        if type(binding) is CodingRealHostedSessionV1 and binding.execution_claimed:
-            raise RuntimeError("Coding Session already has an execution owner")
-        return _BorrowedProfileLease(
-            self._profile_id,
-            cast(CodingHostedSessionBindingV1, binding),
+        return _BorrowedProfileLease.from_foreground(
+            self._profile_id, runtime, label="Coding",
+            invalid=lambda: RuntimeError("coding_hosted_profile_invalid"),
+            execution_claimed=_coding_execution_claimed,
         )
 
 
@@ -274,32 +246,6 @@ class _LeasedCodingHostedBinding(
         "_identity",
         "_execution_projection",
     )
-
-    def __init__(
-        self,
-        *,
-        runtime: AppHostRuntimeV1,
-        lease: AppHostSessionLeaseV1,
-        binding: CodingHostedSessionBindingV1,
-        identity: SessionIdentityV1 | None = None,
-    ) -> None:
-        super().__init__(runtime=runtime, lease=lease, binding=binding, identity=identity)
-        self._execution_projection: tuple[object, ...] | None = None
-
-    def project_explicit_title(self) -> str | None:
-        getter = getattr(self._binding, "project_explicit_title", None)
-        return getter() if callable(getter) else None
-
-    def project_title(self) -> str:
-        getter = getattr(self._binding, "project_title", None)
-        return getter() if callable(getter) else self._binding.project_snapshot().title
-
-    def project_event(self, event: object) -> CodingHostedEventProjectionV1 | None:
-        return self._binding.project_event(event)  # type: ignore[arg-type]
-
-    async def respond_interaction(self, interaction_id: str, outcome: str) -> bool:
-        return await self._binding.respond_interaction(interaction_id, outcome)
-
 
 
 class CodingAppHostHostedSessionResolverV1:
@@ -362,41 +308,27 @@ class CodingAppHostHostedSessionResolverV1:
             if request.session_id is not None or self._method_used:
                 raise HostedSessionResolutionErrorV1(HostedSessionResolutionFailureV1.UNAVAILABLE)
             self._method_used = True
-        try:
-            from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
+        from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
 
-            sessions = self._sessions
-            lease = await attach_canonical_foreground_session(
-                self._runtime,
-                request,
-                sessions=sessions,
-                workspace_catalog=sessions if type(sessions) is CodingWorkspaceCatalog else None,
-                profile_id=self._profile_id,
-                operation_id_factory=self._operation_id,
-                limit=CODING_HOSTED_APPLICATION_MAX_CANDIDATES,
-                missing_is_authoritative=self._scopes is not None,
-                label="Coding",
-            )
-        except BaseException:
-            self._method_used = False
-            raise
-        from loushang.coding.hosted.session import CodingRealHostedSessionV1
-
-        existing = lease.profile_binding
-        if type(existing) is CodingRealHostedSessionV1 and existing.execution_claimed:
-            # Detach only this rejected lease; never close the original owner.
-            await lease.close()
-            raise ValueError("Coding Session already has an execution owner")
-        async with bind_foreground_session_lease(
+        sessions = self._sessions
+        async with open_foreground_session_binding(
             self._runtime,
-            lease,
             request,
+            sessions=sessions,
+            workspace_catalog=sessions if type(sessions) is CodingWorkspaceCatalog else None,
+            profile_id=self._profile_id,
+            operation_id_factory=self._operation_id,
+            limit=CODING_HOSTED_APPLICATION_MAX_CANDIDATES,
+            missing_is_authoritative=self._scopes is not None,
             owner_type=_LeasedCodingHostedBinding,
+            execution_claimed=_coding_execution_claimed,
             managed_selection=self._managed_selection,
-            after_cleanup=self._reset_method_attempt,
+            after_failed_open=self._reset_method_attempt,
             cleanup_error="coding_foreground_cleanup_incomplete",
             label="Coding",
         ) as wrapper:
+            from loushang.coding.hosted.session import CodingRealHostedSessionV1
+
             binding = cast(CodingHostedSessionBindingV1, wrapper._binding)
             if self._goal is not None:
                 from loushang.coding.hosted.goal import CodingHostedGoalSessionV1
@@ -493,10 +425,11 @@ async def _create_coding_scoped_work_application(
         session_active_tools=active_tools,
         session_allowed_tools=allowed_tools,
         session_system_prompt=system_prompt,
+        execution_factory=execution,
+        method=method,
+        goal=goal,
     )
-    application = await create_coding_foreground_hosted_application(
-        replace(request, method=method, goal=goal, execution=execution(launch.application_id))
-    )
+    application = await create_coding_foreground_hosted_application(request)
     await application._publish_client_scopes(partial(prepare_coding_hosted_session_roots, launch))
     return application
 
@@ -514,33 +447,21 @@ def _coding_hosted_catalog_input(
     request: CodingForegroundHostedApplicationRequestV1,
     product_factory: CodingForegroundProductFactoryV1,
 ) -> AppHostCatalogInputV1:
-    product = ProductRegistrationV1(
-        descriptor=ProductDescriptorV1(
-            product_id=CODING_PRODUCT_ID,
-            product_version=request.product_version,
-            compatibility_id=request.compatibility_id,
-            supported_profile_ids=(request.profile_id,),
-        ),
+    product = ProductRegistrationV1.for_generation(
+        generation_id=request.generation_id,
+        product_id=CODING_PRODUCT_ID,
+        product_version=request.product_version,
+        compatibility_id=request.compatibility_id,
+        supported_profile_ids=(request.profile_id,),
         factory=product_factory,
         candidate_validator=request.candidate_validator,
-        admission_identity=AdmissionIdentityV1(
-            request.generation_id,
-            AppHostAdmissionSubjectKind.PRODUCT,
-            CODING_PRODUCT_ID,
-        ),
         admission_source=request.product_admission_source,
     )
-    profile = ProfileRegistrationV1(
-        descriptor=ProfileDescriptorV1(
-            request.profile_id,
-            request.profile_version,
-        ),
+    profile = ProfileRegistrationV1.for_generation(
+        generation_id=request.generation_id,
+        profile_id=request.profile_id,
+        profile_version=request.profile_version,
         factory=CodingHostedProfileFactoryV1(request.profile_id),
-        admission_identity=AdmissionIdentityV1(
-            request.generation_id,
-            AppHostAdmissionSubjectKind.PROFILE,
-            request.profile_id,
-        ),
         admission_source=request.profile_admission_source,
     )
     return AppHostCatalogInputV1(
@@ -585,11 +506,10 @@ def _coding_hosted_request_for_runtime(
     )
 
 
-def _validate_hosted_binding(
-    binding: object,
-    key: SessionBindingKeyV1,
-) -> None:
-    _validate_foreground_binding(binding, key, label="Coding")
+def _coding_execution_claimed(binding: object) -> bool:
+    from loushang.coding.hosted.session import CodingRealHostedSessionV1
+
+    return type(binding) is CodingRealHostedSessionV1 and binding.execution_claimed
 
 
 def _require_managed_selection(

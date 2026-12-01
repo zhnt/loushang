@@ -1140,6 +1140,17 @@ def _write_all(fd: int, data: bytes) -> None:
     )
 
 
+def read_optional_bytes(
+    target: RootedFile, name: str | None = None, *, max_bytes: int,
+) -> bytes | None:
+    """Read a possibly absent file or a direct sibling through the pinned parent."""
+    try:
+        entry = target if name is None else target.sibling(name)
+        return entry.read_bytes(max_bytes=max_bytes)
+    except FileNotFoundError:
+        return None
+
+
 def read_private_text(
     path: Path,
     *,

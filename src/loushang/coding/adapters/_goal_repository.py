@@ -3,19 +3,17 @@
 from __future__ import annotations
 
 import json
-import shlex
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import Literal, cast
 from uuid import uuid4
 
 from loushang.foundation.platform_paths import resolve_platform_home
-from loushang.harness.session.bash import bash_verification_output_refs
 from loushang.harness.transcript.source_reader import TranscriptSourceReader
-from loushang.harnesswork import WorkOperation, WorkRunSpec, WorkStepSpec
 from loushang.harnesswork.goal import (
     GoalAssessment,
     GoalBasis,
@@ -24,13 +22,30 @@ from loushang.harnesswork.goal import (
     PolicyStop,
     WorkCandidate,
 )
-from loushang.harnesswork.goal.records import canonical, plain
+from loushang.harnesswork.goal.records import GoalBatch, canonical, plain
+from loushang.harnesswork.goal.tasks import (
+    batches_before_pending_intent,
+    host_verification_has_capacity,
+)
+from loushang.harnesswork.goal.tasks import host_verification_intent as _host_intent
+from loushang.harnesswork.goal.tasks import (
+    host_verification_request as _host_request,  # noqa: F401
+)
+from loushang.harnesswork.integrations.agent_session import (
+    first_agent_invocation_failure,
+)
+from loushang.harnesswork.integrations.planning import (
+    read_planning_transcript,
+    trusted_planning_material,
+)
 from loushang.harnesswork.integrations.session import (
     PreparedSessionWorkTurn,
-    SessionTurnExecutor,
     SessionWorkTurn,
-    prepare_session_work_source,
     project_prepared_session_work_turns,
+)
+from loushang.harnesswork.integrations.session_goal import (
+    prepare_goal_report_work,
+    settle_goal_report_work,
 )
 from loushang.harnesswork.integrations.transcript import CONTRACT_KEY
 from loushang.harnesswork.ports import WorkExecutionBinding
@@ -44,22 +59,28 @@ from loushang.method.runtime import (
 from loushang.method.types import MethodDescriptor
 
 from ._goal_calculator import put, read
-from ._goal_planning_history import PlanningHistory
 from ._goal_planning_shared import BatchPlanningPolicy
-from ._goal_planning_work import PlanningToolPolicy, ScopedSessionWork, publish_report
+from ._goal_planning_work import PlanningToolPolicy, publish_report
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
 from ._goal_proposal import Action, ProposalRejected, _strings, parse_proposal
-from ._goal_repository_review import review_candidate, review_value, validate_review
+from ._goal_repository_review import REPOSITORY_REVIEW, review_candidate
 from ._goal_repository_task import RepositoryTask, digest
 from ._verification_work import (
     inspect_verification,
-    prepare_coding_verification_command,
+    prepare_coding_python_verification,
 )
-from ._work_evidence import project_work_evidence
 from .goal import CodingGoal, CodingGoalView, _inspect_goal, _view
-from .harnesswork import CODING_WORK_PROFILE, project_coding_runtime_event
+from .harnesswork import _create_coding_turn_executor
 
 LIMITS = {**DEFAULT_LIMITS, "planning_intents": 8}
+_CLOSEOUT_PHASES = ("planning", "inspect", "repair", "verification", "review", "check")
+
+
+def _closeout_phase_counts(batches: Sequence[GoalBatch]) -> dict[str, int]:
+    return {
+        phase: sum(batch.source.get("phase") == phase for batch in batches)
+        for phase in _CLOSEOUT_PHASES
+    }
 
 
 def _prepare_repository_repair_turn(
@@ -210,83 +231,6 @@ parse_repository_proposal = partial(
 )
 
 
-def _host_request(goal_id, command_id, revision, epoch, expected_inventory):
-    if (
-        any(not isinstance(v, str) or not v.strip() for v in (goal_id, command_id))
-        or any(type(v) is not int or v < 1 for v in (revision, epoch))
-        or not isinstance(expected_inventory, dict)
-        or not expected_inventory
-        or any(
-            not isinstance(k, str) or not k or not isinstance(v, str) or not v
-            for k, v in expected_inventory.items()
-        )
-    ):
-        raise GoalError("invalid host verification request")
-    return {
-        "version": 1,
-        "goal_id": goal_id,
-        "command_id": command_id,
-        "revision": revision,
-        "epoch": epoch,
-        "expected_inventory": dict(expected_inventory),
-    }
-
-
-def _host_intent(batch, history):
-    if "host_verification" not in batch.source:
-        return None
-    value = plain(batch.source["host_verification"])
-    if (
-        not isinstance(value, dict)
-        or set(value)
-        != {
-            "version",
-            "goal_id",
-            "command_id",
-            "revision",
-            "epoch",
-            "expected_inventory",
-        }
-        or type(value["version"]) is not int
-        or value["version"] != 1
-    ):
-        raise GoalError("unsupported host verification request")
-    _host_request(
-        value["goal_id"],
-        value["command_id"],
-        value["revision"],
-        value["epoch"],
-        value["expected_inventory"],
-    )
-    expected = _host_request(
-        batch.goal_id,
-        batch.command_id,
-        batch.revision,
-        batch.epoch,
-        plain(batch.source.get("inventory")),
-    )
-    basis = plain(batch.source.get("basis", {}))
-    if not 0 < batch.intent_sequence <= len(history.records):
-        raise GoalError("host verification intent missing")
-    intent = history.records[batch.intent_sequence - 1]
-    if (
-        value != expected
-        or intent.kind != "batch_intent"
-        or canonical(basis) != canonical(intent.data.get("basis"))
-        or not isinstance(basis, dict)
-        or batch.source.get("phase") != "verification"
-        or batch.source.get("check") != "all"
-        or "proposal_id" in batch.source
-        or basis.get("goal_id") != batch.goal_id
-        or basis.get("revision") != batch.revision
-        or basis.get("epoch") != batch.epoch
-        or any(type(basis.get(k)) is not int for k in ("revision", "epoch", "sequence"))
-        or basis["sequence"] != batch.intent_sequence - 1
-    ):
-        raise GoalError("host verification intent mismatch")
-    return value
-
-
 def prompt(operation_id, content):
     return (
         "Choose one next action and a revisable route for the supplied repository task from its frozen requirements and current facts. "
@@ -304,8 +248,7 @@ def prompt(operation_id, content):
         "Do not change requirements, protected verifier, Method, paths, permissions or limits. "
         "evidence_refs must use supplied evidence IDs. expected_evidence must match: "
         + canonical({key: sorted(value) for key, value in EVIDENCE.items()})
-        + f"\nTrusted planning operation: {operation_id}; input sha256: {digest(content)}\n"
-        + content.decode()
+        + trusted_planning_material(operation_id, content)
     )
 
 
@@ -353,31 +296,25 @@ class RepositoryProfile:
     def inspect(
         self,
         workspace,
-        data_root,
-        session_id,
-        goal_id,
-        header,
+        directory,
         history,
+        basis: GoalBasis,
+        facts: GoalFacts,
         log,
-        runs,
-        unresolved,
         blobs,
     ):
-        if header.policy_id != self.policy_id or workspace.resolve() != self.task.root:
+        if basis.header.policy_id != self.policy_id or workspace.resolve() != self.task.root:
             raise GoalError("repository cold read identity mismatch")
-        state = history.goal(goal_id)
+        session_id = basis.header.session_id
+        state = basis.goal
         try:
-            manager = (
-                PlanningHistory(data_root.resolve() / "sessions", session_id, blobs)
-                if any(b.source.get("phase") == "planning" for b in history.batches)
-                else None
-            )
+            manager = read_planning_transcript(history, directory, session_id, blobs)
         except (ValueError, OSError, KeyError) as error:
             return CodingGoalView(
                 state,
                 "unknown",
                 "planning_history_unavailable",
-                unresolved,
+                facts.unresolved,
                 {"status": "unknown", "reason": str(error)},
             )
         policy = self.policy(
@@ -392,10 +329,6 @@ class RepositoryProfile:
             tool_policy=None,
             history=lambda: history,
         )
-        basis, facts = (
-            GoalBasis(header, state, history.sequence),
-            GoalFacts(history.batches, runs, unresolved=unresolved),
-        )
         reader = None
         if manager is not None:
             reader = TranscriptSourceReader(
@@ -407,7 +340,7 @@ class RepositoryProfile:
         try:
             assessment = policy.assess_now(basis, facts)
             return replace(
-                _view(state, assessment, unresolved=unresolved),
+                _view(state, assessment, unresolved=facts.unresolved),
                 planning=policy.trace(basis, facts),
             )
         finally:
@@ -455,17 +388,6 @@ class RepositoryDomain:
         self.execution = execution
         self.delegation = None
         self.source_reader = None
-
-    def _bind_source(self, operation, spec, executor):
-        if self.transcript_source is None:
-            return operation, executor
-        return prepare_session_work_source(
-            operation,
-            spec=spec,
-            session=self.execution_session,
-            executor=executor,
-            source=self.transcript_source,
-        )
 
     def _current_inputs(self, basis):
         if (
@@ -532,17 +454,10 @@ class RepositoryDomain:
             return False
 
     def _host_capacity(self, basis, own_operation=None):
-        history = self.history()
-        batches = [b for b in history.batches if b.goal_id == basis.goal.id]
-        own = [b for b in batches if b.operation_id == own_operation]
-        if own and (
-            len(own) != 1
-            or _host_intent(own[0], history) != self.pending_verification
-            or own[0].source.get("basis") != basis.identity
-            or own[0].intent_sequence != basis.sequence + 1
-        ):
-            return False
-        return basis.goal.limit - len(batches) + len(own) >= 2
+        return host_verification_has_capacity(
+            basis, self.history(), self.pending_verification,
+            own_operation=own_operation, minimum_slots=2,
+        )
 
     def confirm_resume(self, basis, work_facts):
         try:
@@ -603,28 +518,14 @@ class RepositoryDomain:
     def _closeout_admits(self, basis, phase, own_operation=None):
         if "inspect_intents" not in self.limits:
             return True
-        batches = [b for b in self.history().batches if b.goal_id == basis.goal.id]
-        own = [b for b in batches if b.operation_id == own_operation]
-        if own:
-            if (
-                len(own) != 1
-                or own[0].source.get("phase") != phase
-                or canonical(own[0].source.get("basis")) != canonical(basis.identity)
-                or own[0].intent_sequence != basis.sequence + 1
-            ):
-                return False
-            batches.remove(own[0])
-        counts = {
-            p: sum(b.source.get("phase") == p for b in batches)
-            for p in (
-                "planning",
-                "inspect",
-                "repair",
-                "verification",
-                "review",
-                "check",
-            )
-        }
+        batches = batches_before_pending_intent(
+            basis, self.history(), own_operation,
+            lambda batch: batch.source.get("phase") == phase
+            and canonical(batch.source.get("basis")) == canonical(basis.identity),
+        )
+        if batches is None:
+            return False
+        counts = _closeout_phase_counts(batches)
         if phase in {"planning", "inspect"} and counts["repair"]:
             return False
         required = {
@@ -646,22 +547,13 @@ class RepositoryDomain:
         )
         if evidence.passed is None:
             raise GoalError("repository verification evidence unknown")
-        report = json.loads(
-            self.blobs.read_bytes(
-                next(r.blob for r in evidence.records if r.role == "report")
-            )
+        _, outputs = evidence.reopen_report_outputs(
+            self.blobs, decode_report=json.loads, invalid=GoalError,
         )
-        outputs = bash_verification_output_refs(report)
         result = json.loads("".join(self.blobs.read_bytes(ref).decode() for ref in outputs))
         validate_check_result(result, batch.source["check"])
-        expected_identity = {
-            "goal_id": batch.goal_id,
-            "revision": batch.revision,
-            "epoch": batch.epoch,
-            "operation_id": batch.operation_id,
-        }
         if (
-            result["identity"] != expected_identity
+            result["identity"] != batch.work_identity
             or result["package_sha256"] != self.task.digest
             or result["inventory"] != plain(batch.source["inventory"])
             or result["current"] is not True
@@ -677,18 +569,9 @@ class RepositoryDomain:
         return self.assess_now(basis, facts)
 
     def _review_identity(self, basis, result):
-        return {
-            "policy_id": self.task.policy_id,
-            "scope_id": basis.header.scope_id,
-            "session_id": basis.header.session_id,
-            "goal_id": basis.goal.id,
-            "revision": basis.goal.revision,
-            "epoch": basis.goal.epoch,
-            "task_sha256": self.task.digest,
-            "inventory": result["inventory"],
-            "verification_operation_id": result["identity"]["operation_id"],
-            "verification_run_id": result["run_id"],
-        }
+        return REPOSITORY_REVIEW.verification_identity(
+            basis, result, policy_id=self.task.policy_id, task_digest=self.task.digest
+        )
 
     def assess_now(self, basis, facts):
         try:
@@ -715,14 +598,7 @@ class RepositoryDomain:
                 return GoalAssessment(
                     basis, "needs_user", reason, proof={"validity": "current"}
                 )
-            matches = [
-                row["result"]
-                for row in evidence
-                if row["phase"] == "verification"
-                and row["revision"] == basis.goal.revision
-                and row["epoch"] == basis.goal.epoch
-                and row["result"]["inventory"] == snapshot
-            ]
+            result = REPOSITORY_REVIEW.current_verification(basis, evidence, snapshot)
             reviews = [
                 row
                 for row in evidence
@@ -733,8 +609,7 @@ class RepositoryDomain:
             ]
             if any(row["result"]["decision"] == "rejected" for row in reviews):
                 return GoalAssessment(basis, "more_evidence", "review_rejected")
-            if matches and matches[-1]["passed"]:
-                result = matches[-1]
+            if result is not None and result["passed"]:
                 identity = self._review_identity(basis, result)
                 approved = [
                     row
@@ -791,30 +666,15 @@ class RepositoryDomain:
             "package_sha256": self.task.digest,
             "inventory": snapshot,
             "check": check,
-            "identity": {
-                "goal_id": basis.goal.id,
-                "revision": basis.goal.revision,
-                "epoch": basis.goal.epoch,
-                "operation_id": op_id,
-            },
+            "identity": basis.work_identity(op_id),
         }
-        command = shlex.join(
-            [
-                self.task.config["python"],
-                "-I",
-                "-S",
-                str(self.task.path.parent / "driver.py"),
-            ]
-        )
-        operation, spec = prepare_coding_verification_command(
+        operation, spec = prepare_coding_python_verification(
             operation_id=op_id,
             session_id=basis.header.session_id,
-            command=command,
-            execution={
-                "stdin": canonical(request),
-                "cwd": str(self.root),
-                "env": [["PYTHONDONTWRITEBYTECODE", "1"]],
-            },
+            python=self.task.config["python"],
+            script=str(self.task.path.parent / "driver.py"),
+            stdin=canonical(request),
+            cwd=str(self.root),
         )
         return WorkCandidate(
             basis,
@@ -845,63 +705,49 @@ class RepositoryDomain:
             check = "all" if action.name == "verify_all" else action.targets[0]
             return self._verification_candidate(basis, snapshot, check, op_id)
         if action.name == "inspect":
-            operation = WorkOperation(
-                op_id, "InspectRepository", basis.header.session_id, "coding", {}
-            )
-            spec = WorkRunSpec(
-                plan_id="inspect:" + op_id, steps=(WorkStepSpec("inspect"),)
-            )
             executor = RepositoryReport(self, snapshot, targets=action.targets)
-        else:
-            repair_turn = _prepare_repository_repair_turn(
-                self.task.path,
-                self.root,
-                lambda: "Implement the admitted action.\n"
-                + canonical(
-                    {
-                        "proposal": proposal.data(),
-                        "material": self.task.material(),
-                        "evidence": evidence,
-                        **(self.allowance.model_budget() if self.allowance is not None else {}),
-                    }
-                ),
+            return prepare_goal_report_work(
+                basis, prepared=self.prepared, operation_id=op_id,
+                operation_kind="InspectRepository", domain="coding", plan_id="inspect:" + op_id,
+                step_id="inspect", binding=WorkExecutionBinding(executor, cancellation=executor),
+                source={**common, "phase": "inspect"},
             )
-            if repair_turn is None:
-                raise GoalError("protected repository Method changed")
-            original = SessionTurnExecutor(
-                session=self.execution_session,
-                profile=CODING_WORK_PROFILE,
-                project_event_facts=project_coding_runtime_event,
-                turns=(repair_turn,),
-            )
-            operation = repair_turn.to_operation(
-                profile=CODING_WORK_PROFILE,
-                session_id=basis.header.session_id,
-                operation_id=op_id,
-            )
-            spec = repair_turn.to_run_spec(profile=CODING_WORK_PROFILE, run_id=None)
-            if self.delegation is not None:
-                from loushang.harness.multiagent import MultiAgentError
+        repair_turn = _prepare_repository_repair_turn(
+            self.task.path,
+            self.root,
+            lambda: "Implement the admitted action.\n"
+            + canonical(
+                {
+                    "proposal": proposal.data(),
+                    "material": self.task.material(),
+                    "evidence": evidence,
+                    **(self.allowance.model_budget() if self.allowance is not None else {}),
+                }
+            ),
+        )
+        if repair_turn is None:
+            raise GoalError("protected repository Method changed")
+        operation, spec, original = _create_coding_turn_executor(
+            self.execution_session, turns=(repair_turn,),
+        ).prepare_submission(
+            session_id=basis.header.session_id, operation_id=op_id,
+            source=self.transcript_source if self.delegation is None else None,
+        )
+        if self.delegation is not None:
+            from loushang.harness.multiagent import MultiAgentError
 
-                from ._goal_delegation import KEY
+            from ._goal_delegation import KEY
 
-                try:
-                    operation, scoped, selection = self.delegation.prepare(
-                        basis, operation, spec, repair_turn
-                    )
-                except MultiAgentError as error:
-                    return PolicyStop("child_session_admission:" + error.code)
-                common[KEY] = selection
-            else:
-                operation, original = self._bind_source(operation, spec, original)
-                scoped = ScopedSessionWork(
-                    original,
-                    session=self.session,
-                    allowance=self.allowance,
-                    policy=self.tool_policy,
-                    phase="repair", execution=self.execution,
+            try:
+                operation, scoped, selection = self.delegation.prepare(
+                    basis, operation, spec, repair_turn
                 )
-            executor = RepositoryReport(self, snapshot, scoped)
+            except MultiAgentError as error:
+                return PolicyStop("child_session_admission:" + error.code)
+            common[KEY] = selection
+        else:
+            scoped = self._scope_session_work(original, phase="repair")
+        executor = RepositoryReport(self, snapshot, scoped)
         self.prepared[op_id] = WorkExecutionBinding(executor, cancellation=executor)
         return WorkCandidate(
             basis,
@@ -920,37 +766,18 @@ class RepositoryPolicy(BatchPlanningPolicy, RepositoryDomain):
 
     def _planning_call_failure(self, batch, run):
         """Read existing Work facts; a failed call is not an invalid model plan."""
-        for entry in self.log.query(operation_id=batch.operation_id):
-            if (
-                entry.run_id != run.run_id
-                or entry.session_id != self.session.session_id
-                or entry.payload.get("kind") != "AgentInvocationCompleted"
-            ):
-                continue
-            for message in entry.payload.get("payload", {}).get("messages", []):
-                if message.get("stopReason") == "error":
-                    info = message.get("errorInfo") or {}
-                    code = info.get("code", "unknown")
-                    return code if isinstance(code, str) else "unknown"
-        return None
+        return first_agent_invocation_failure(
+            self.log.query(operation_id=batch.operation_id),
+            run_id=run.run_id,
+            session_id=self.session.session_id,
+        )
 
     def _observation_runs(self, basis, facts):
         history = self.history()
         if "inspect_intents" in self.limits:
-            batches = tuple(self._goal_batches(basis, history))
-            for phase in (
-                "planning",
-                "inspect",
-                "repair",
-                "verification",
-                "review",
-                "check",
-            ):
-                if (
-                    sum(b.source.get("phase") == phase for b in batches)
-                    > self.limits[f"{phase}_intents"]
-                ):
-                    raise GoalError("repository closeout history exceeds budget")
+            counts = _closeout_phase_counts(tuple(self._goal_batches(basis, history)))
+            if any(count > self.limits[f"{phase}_intents"] for phase, count in counts.items()):
+                raise GoalError("repository closeout history exceeds budget")
 
         from ._goal_delegation_report import observe_delegation
 
@@ -999,43 +826,13 @@ class RepositoryPolicy(BatchPlanningPolicy, RepositoryDomain):
         elif phase == "review":
             if run.status != "completed":
                 raise GoalError("review Work did not complete")
-            result = self._report(batch, run, "repository_review")
+            result, record = self._report_with_record(batch, run, "repository_review")
             value = result["review"]
-            validate_review(value)
-            original = next(
-                (
-                    row["result"]
-                    for row in evidence
-                    if row["phase"] == "verification"
-                    and row["id"] == value["identity"]["verification_operation_id"]
-                ),
-                None,
+            REPOSITORY_REVIEW.require_work_report(
+                basis, batch, value, evidence,
+                policy_id=self.task.policy_id, task_digest=self.task.digest,
             )
-            if original is None:
-                raise GoalError("review verification missing")
-            identity = self._review_identity(basis, original)
-            identity.update(
-                goal_id=batch.goal_id, revision=batch.revision, epoch=batch.epoch
-            )
-            if (
-                value["identity"] != identity
-                or value["command_id"] != batch.command_id
-                or digest(canonical(value).encode())
-                != batch.source.get("review_sha256")
-                or value["review_id"] != batch.source.get("review_id")
-                or value["identity"]["inventory"]
-                != plain(batch.source["inventory"])
-                or (value["decision"] == "approved" and not original["passed"])
-            ):
-                raise GoalError("review identity or content mismatch")
             item["result"] = value
-            record = next(
-                r
-                for r in project_work_evidence(
-                    self.log.query(operation_id=batch.operation_id)
-                )
-                if r.role == "repository_review" and r.run_id == run.run_id
-            )
             item["report_ref"] = {
                 "run_id": record.run_id,
                 "sequence": record.sequence,
@@ -1059,15 +856,9 @@ class RepositoryPolicy(BatchPlanningPolicy, RepositoryDomain):
         if "inspect_intents" in self.limits:
             remaining.update(
                 {
-                    f"{phase}_intents": self.limits[f"{phase}_intents"]
-                    - sum(b.source.get("phase") == phase for b in batches)
-                    for phase in (
-                        "inspect",
-                        "repair",
-                        "verification",
-                        "review",
-                        "check",
-                    )
+                    f"{phase}_intents": self.limits[f"{phase}_intents"] - count
+                    for phase, count in _closeout_phase_counts(batches).items()
+                    if phase != "planning"
                 }
             )
         return remaining
@@ -1119,9 +910,6 @@ class RepositoryReport:
         if self.delegate is not None:
             await self.delegate.execute(operation, context)
         report = {
-            "version": 1,
-            "operation_id": operation.operation_id,
-            "run_id": context.run_id,
             "before": self.before,
             "after": self.policy.task.snapshot(),
         }
@@ -1132,22 +920,10 @@ class RepositoryReport:
                 for name in self.policy.task.config["inspect_files"][target]
             }
             report["files"] = self.policy.task.read_files(sorted(names), report["after"])
-        publish_report(
-            self.policy.blobs,
-            context,
-            report,
-            role="repository_report",
-            session_id=operation.session_id,
-        )
+        publish_report(self.policy.blobs, operation, context, report, role="repository_report")
 
     async def cancel_and_wait(self, operation, context):
-        if self.delegate is None:
-            # A local snapshot/report owns no independent execution resources;
-            # its actual invocation is joined by the Session admission bridge.
-            from loushang.harnesswork.types import WorkCancellationOutcome
-
-            return WorkCancellationOutcome.settled()
-        return await self.delegate.cancel_and_wait(operation, context)
+        return await settle_goal_report_work(self.delegate, operation, context)
 
 
 class _RepositoryGoal(CodingGoal):
@@ -1174,50 +950,43 @@ class _RepositoryGoal(CodingGoal):
             self._repository_busy = False
 
     def review_basis(self, goal_id):
+        identity, verification = self._review_evidence(goal_id)
+        return identity, verification["passed"]
+
+    def _review_evidence(self, goal_id):
         self._open_for_commands()
-        core = self.controller
-        basis = GoalBasis(core.header, core.query(goal_id), core.history.sequence)
-        facts = core.facts()
-        if facts.busy or facts.unresolved:
-            raise GoalError("review execution unresolved")
+        basis, facts = self._read_review_basis(
+            self.controller, goal_id, busy_error="review execution unresolved",
+        )
         snapshot = self._policy._current_inputs(basis)[0]
         evidence, *_ = self._policy._observations(basis, facts)
-        results = [
-            row["result"]
-            for row in evidence
-            if row["phase"] == "verification"
-            and row["revision"] == basis.goal.revision
-            and row["epoch"] == basis.goal.epoch
-            and row["result"]["inventory"] == snapshot
-        ]
-        if not results:
+        result = REPOSITORY_REVIEW.current_verification(basis, evidence, snapshot)
+        if result is None:
             raise GoalError("no current full verification")
-        return self._policy._review_identity(basis, results[-1]), results[-1]["passed"]
+        return self._policy._review_identity(basis, result), result
 
-    async def advance(self, goal_id, **kwargs):
+    @contextmanager
+    def _hold_repository_command(
+        self, pending: Literal["pending_review", "pending_verification"] | None = None
+    ) -> Iterator[None]:
         self._open_for_commands()
         if self._repository_busy:
             raise GoalError("repository Goal busy")
         self._repository_busy = True
         try:
-            command_id = kwargs.get("command_id")
-            if any(
-                b.command_id == command_id and "host_verification" in b.source
-                for b in self.controller.history.batches
-            ):
-                raise GoalError("command belongs to host verification")
-            if any(
-                b.command_id == command_id and b.source.get("phase") == "review"
-                for b in self.controller.history.batches
-            ):
-                raise GoalError("command belongs to review")
-            if command_id not in self.controller.history.commands:
+            yield
+        finally:
+            if pending is not None:
+                setattr(self._policy, pending, None)
+            self._repository_busy = False
+
+    async def advance(self, goal_id, **kwargs):
+        with self._hold_repository_command():
+            if self._new_ordinary_command(kwargs.get("command_id")):
                 view = await self.query(goal_id)
                 if view.reason == "review_required":
                     raise GoalError("review_required: supply a trusted review")
             return await super().advance(goal_id, **kwargs)
-        finally:
-            self._repository_busy = False
 
     async def verify_current(
         self,
@@ -1229,49 +998,27 @@ class _RepositoryGoal(CodingGoal):
         expected_inventory,
     ):
         """Trusted host selection of original full verification; never plans."""
-        self._open_for_commands()
-        if self._repository_busy:
-            raise GoalError("repository Goal busy")
-        self._repository_busy = True
-        try:
-            value = _host_request(
-                goal_id, command_id, revision, epoch, expected_inventory
+        with self._hold_repository_command("pending_verification"):
+            return await self._advance_host_verification(
+                goal_id, command_id=command_id, revision=revision, epoch=epoch,
+                expected_inventory=expected_inventory, stage=self._stage_verification,
             )
-            core = self.controller
-            old = [b for b in core.history.batches if b.command_id == command_id]
-            if old:
-                if len(old) != 1 or _host_intent(old[0], core.history) != value:
-                    raise GoalError("command has no matching host verification intent")
-                return await super().advance(
-                    goal_id, command_id=command_id, revision=revision, epoch=epoch
-                )
-            if command_id in core.history.commands:
-                raise GoalError("command has no matching host verification intent")
-            state = core.query(goal_id)
-            if state.status != "active" or (state.revision, state.epoch) != (
-                revision,
-                epoch,
-            ):
-                raise GoalError("host verification requires current active Goal")
-            facts = core.facts()
-            if facts.busy or facts.unresolved or self._session.pending_message_count:
-                raise GoalError("host verification execution unresolved")
-            basis = GoalBasis(core.header, state, core.history.sequence)
-            if self._policy._current_inputs(basis)[0] != value["expected_inventory"]:
-                raise GoalError("host verification inventory changed")
-            if not self._policy._host_capacity(basis):
-                raise GoalError("host verification requires two Work slots")
-            if not self._policy._closeout_admits(basis, "verification"):
-                raise GoalError("repository closeout verification budget exhausted")
-            if self._policy.assess_now(basis, facts).reason == "review_required":
-                raise GoalError("review_required: supply a trusted review")
-            self._policy.pending_verification = value
-            return await super().advance(
-                goal_id, command_id=command_id, revision=revision, epoch=epoch
-            )
-        finally:
-            self._policy.pending_verification = None
-            self._repository_busy = False
+
+    def _stage_verification(self, basis: GoalBasis, facts: GoalFacts, value: dict[str, object]) -> None:
+        if self._policy._current_inputs(basis)[0] != value["expected_inventory"]:
+            raise GoalError("host verification inventory changed")
+        if not self._policy._host_capacity(basis):
+            raise GoalError("host verification requires two Work slots")
+        if not self._policy._closeout_admits(basis, "verification"):
+            raise GoalError("repository closeout verification budget exhausted")
+        if self._policy.assess_now(basis, facts).reason == "review_required":
+            raise GoalError("review_required: supply a trusted review")
+        self._policy.pending_verification = value
+
+    def _stage_review(self, basis: GoalBasis, value: Mapping[str, object]) -> None:
+        if not self._policy._closeout_admits(basis, "review"):
+            raise GoalError("repository closeout review budget exhausted")
+        self._policy.pending_review = value
 
     async def submit_review(
         self,
@@ -1287,12 +1034,8 @@ class _RepositoryGoal(CodingGoal):
         findings,
     ):
         """Trusted host only; one original Work, no background queue or model call."""
-        self._open_for_commands()
-        if self._repository_busy:
-            raise GoalError("repository Goal busy")
-        self._repository_busy = True
-        try:
-            value = review_value(
+        with self._hold_repository_command("pending_review"):
+            value = REPOSITORY_REVIEW.value(
                 command_id=command_id,
                 review_id=review_id,
                 identity=expected_identity,
@@ -1302,58 +1045,11 @@ class _RepositoryGoal(CodingGoal):
                 coverage=coverage,
                 findings=findings,
             )
-            fingerprint = digest(canonical(value).encode())
-            core = self.controller
-            old = [
-                b
-                for b in core.history.batches
-                if b.command_id == command_id or b.source.get("review_id") == review_id
-            ]
-            if old:
-                if (
-                    len(old) != 1
-                    or old[0].goal_id != goal_id
-                    or old[0].command_id != command_id
-                    or old[0].source.get("review_sha256") != fingerprint
-                ):
-                    raise GoalError(
-                        "review id or command reused with different content"
-                    )
-                return await super().advance(
-                    goal_id,
-                    command_id=command_id,
-                    revision=value["identity"]["revision"],
-                    epoch=value["identity"]["epoch"],
-                )
-            if command_id in core.history.commands:
-                raise GoalError("command has no matching review intent")
-            identity, passed = self.review_basis(goal_id)
-            if value["identity"] != identity or (decision == "approved" and not passed):
-                raise GoalError("review basis changed or verification not passed")
-            for batch in core.history.batches:
-                if (
-                    batch.goal_id == goal_id
-                    and batch.source.get("phase") == "review"
-                    and batch.revision == identity["revision"]
-                    and batch.epoch == identity["epoch"]
-                    and plain(batch.source["inventory"]) == identity["inventory"]
-                ):
-                    raise GoalError(
-                        "same candidate already reviewed; conflicting review"
-                    )
-            basis = GoalBasis(core.header, core.query(goal_id), core.history.sequence)
-            if not self._policy._closeout_admits(basis, "review"):
-                raise GoalError("repository closeout review budget exhausted")
-            self._policy.pending_review = value
-            return await super().advance(
-                goal_id,
-                command_id=command_id,
-                revision=identity["revision"],
-                epoch=identity["epoch"],
+            return await self._advance_trusted_review(
+                goal_id, command_id=command_id, decision=decision,
+                record=REPOSITORY_REVIEW, value=value, read_basis=self.review_basis,
+                stage=self._stage_review,
             )
-        finally:
-            self._policy.pending_review = None
-            self._repository_busy = False
 
 
 async def open_repository_goal(

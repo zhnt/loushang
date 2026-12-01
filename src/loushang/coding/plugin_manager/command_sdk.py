@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.epoch_layout import coding_fenced_product_exists
 from loushang.coding.package.management_binding import (
     build_coding_fenced_product_management_cli_ports as build_coding_fenced_product_management_cli_ports,
@@ -25,18 +25,14 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.harness.plugin_management.application import (
     PluginManagementApplicationPorts,
-    PluginManagementQueryV1,
 )
 from loushang.harness.plugin_management.desired_command import (
-    PluginDesiredActionV1,
     PluginDesiredCommandAuthorityV1,
-    PluginDesiredCommandRequestV1,
-    resume_plugin_desired_operation,
-    submit_plugin_desired_command,
+    _PluginDesiredCommandClient,
 )
 from loushang.harness.workspace.paths import (
     WorkspaceOperationGuard,
-    assert_workspace_directory_identity,
+    _BoundWorkspaceDirectory,
     capture_workspace_directory_identity,
     is_workspace_directory_identity,
     require_workspace_directory,
@@ -52,7 +48,7 @@ class CodingPluginManagementCommandSdkError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingPluginManagementCommandClientV1:
+class CodingPluginManagementCommandClientV1(_PluginDesiredCommandClient, _BoundWorkspaceDirectory):
     workspace: Path
     layout: CodingPluginLifecycleStateLayout
     workspace_identity: tuple[int, int]
@@ -69,66 +65,13 @@ class CodingPluginManagementCommandClientV1:
         }:
             raise ValueError("Coding management owner profile is invalid")
 
-    def snapshot(
-        self, *, correlation_id: str, plugin_ids: tuple[str, ...] = ()
-    ) -> dict[str, object]:
-        ports = self._ports()
-        return ports.queries.snapshot(
-            PluginManagementQueryV1(
-                correlation_id=correlation_id,
-                product_id=CODING_PRODUCT_ID,
-                installation_scope="workspace",
-                scope_id=self.layout.scope_id,
-                plugin_ids=tuple(sorted(set(plugin_ids))),
-            )
-        ).to_dict()
+    _product_id = CODING_PRODUCT_ID
+    _product_label = "Coding"
+    _installation_scope = "workspace"
 
-    def submit_desired(
-        self,
-        *,
-        plugin_id: str,
-        action: PluginDesiredActionV1,
-        expected_inventory_revision: int,
-        operation_id: str,
-        correlation_id: str,
-    ) -> dict[str, object]:
-        ports = self._ports()
-        result = submit_plugin_desired_command(
-            ports,
-            self._authority(),
-            PluginDesiredCommandRequestV1(
-                correlation_id=correlation_id,
-                operation_id=operation_id,
-                plugin_id=plugin_id,
-                action=action,
-                expected_inventory_revision=expected_inventory_revision,
-            ),
-        )
-        return result.to_dict()
-
-    def repair_own_desired_operation(
-        self, operation_id: str, *, correlation_id: str
-    ) -> dict[str, object]:
-        """Settle only a pending command originally issued by this SDK owner."""
-
-        return resume_plugin_desired_operation(
-            self._ports(),
-            self._authority(),
-            operation_id=operation_id,
-            correlation_id=correlation_id,
-        ).to_dict()
-
-    def operation(
-        self, operation_id: str, *, correlation_id: str
-    ) -> dict[str, object] | None:
-        if not isinstance(operation_id, str) or not operation_id.strip():
-            raise ValueError("Coding management operation id is invalid")
-        if not isinstance(correlation_id, str) or not correlation_id.strip():
-            raise ValueError("Coding management correlation id is invalid")
-        result = self._ports().commands.operation(
-            operation_id, correlation_id=correlation_id
-        )
-        return None if result is None else result.to_dict()
+    @property
+    def _scope_id(self) -> str:
+        return self.layout.scope_id
 
     def _ports(self) -> PluginManagementApplicationPorts:
         with WorkspaceOperationGuard(self._assert_workspace_identity):
@@ -137,15 +80,9 @@ class CodingPluginManagementCommandClientV1:
                 self.layout, workspace_guard=self._assert_workspace_identity
             )
 
-    def _assert_workspace_identity(self) -> None:
-        assert_workspace_directory_identity(
-            self.workspace,
-            self.workspace_identity,
-            changed=lambda: CodingPluginManagementCommandSdkError(
-                "Coding management workspace changed",
-                code="coding_management_workspace_changed",
-            ),
-        )
+    @staticmethod
+    def _workspace_change_error() -> CodingPluginManagementCommandSdkError:
+        return CodingPluginManagementCommandSdkError("Coding management workspace changed", code="coding_management_workspace_changed")
 
     def _authority(self) -> PluginDesiredCommandAuthorityV1:
         actor_id, policy_revision = {

@@ -23,7 +23,9 @@ from loushang.apphost._ownership import (
     _ExplicitProductAppHostLifecycle,
     _method_descriptor,
     _require_async_method,
+    _require_product_admission_ports,
     _require_session_catalog_methods,
+    _settlement_completed,
 )
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted.product import (
@@ -143,8 +145,9 @@ class CodingAppHostCompositionRequestV1:
             or any(type(item) is not ProfileRegistrationV1 for item in self.profiles)
         ):
             raise TypeError("Coding AppHost profiles must be a non-empty exact tuple")
-        _require_async_method(self.product_admission_source, "acquire_pin", label="Coding AppHost")
-        _require_async_method(self.candidate_validator, "open_product_candidate", label="Coding AppHost")
+        _require_product_admission_ports(
+            (self.product_admission_source,), self.candidate_validator, label="Coding AppHost",
+        )
         _require_sync_method(self.attempt_factory, "create_attempt")
         _require_session_catalog_methods(self.sessions, label="Coding AppHost")
         _require_async_method(self.rollback_control, "latch_future_attempts", label="Coding AppHost")
@@ -192,13 +195,10 @@ class CodingAppHostSettlementReportV1:
             raise ValueError("Coding AppHost failed phases are invalid")
         if self.mode == "close" and self.rollback_latch is not None:
             raise ValueError("Normal close cannot claim a rollback latch")
-        expected_complete = (
-            self.admission_fenced
-            and (self.mode == "close" or self.rollback_latch is not None)
-            and self.apphost_shutdown is not None
-            and self.apphost_shutdown.completed
-            and self.product_cleanup_complete
-            and not self.failed_phases
+        rollback_settled = self.mode == "close" or self.rollback_latch is not None
+        expected_complete = _settlement_completed(
+            self.apphost_shutdown, blocked=bool(self.failed_phases),
+            ready=self.admission_fenced and self.product_cleanup_complete and rollback_settled,
         )
         if self.completed != expected_complete:
             raise ValueError("Coding AppHost settlement completion is inconsistent")

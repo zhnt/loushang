@@ -15,19 +15,19 @@ from secrets import token_hex
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
+from loushang.apphost.integrations._foreground_launch import (
+    validate_managed_application_launch,
+)
 from loushang.apphost.managed._files import ManagedStorageError
-from loushang.apphost.managed.contracts import ManagedContractError
-from loushang.apphost.managed.invocation import ManagedChildInvocationV1
+from loushang.apphost.managed.invocation import (
+    ManagedChildInvocationV1,
+    _require_managed_product_invocation,
+)
 from loushang.apphost.managed.paths import (
-    _overlaps,
-    _session_storage_roots,
+    _resolve_managed_invocation_paths,
     require_separate_managed_session_storage,
-    resolve_managed_paths,
 )
-from loushang.appservice.continuity import (
-    ApplicationContinuityRecordV1,
-    require_application_id,
-)
+from loushang.appservice.continuity import ApplicationContinuityRecordV1
 from loushang.appservice.continuity_file import JsonFileApplicationContinuityStoreV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.coding.hosted.application import CODING_MANAGED_APPLICATION_PROFILE_ID
@@ -53,22 +53,10 @@ class CodingManagedApplicationLaunchV1:
     store_state_root: Path | None = field(default=None, repr=False, kw_only=True)
 
     def __post_init__(self) -> None:
-        require_application_id(self.application_id)
-        for path in (self.host_root, self.application_root, self.session_root):
-            if not isinstance(path, Path) or not path.is_absolute() or path != path.resolve():
-                raise ValueError("managed application requires canonical paths")
-        if not self.host_root.is_dir() or not self.application_root.parent.is_dir():
-            raise ValueError("managed Host root and application parent must exist")
-        for data in _session_storage_roots(self.session_root):
-            if _overlaps(self.application_root, data):
-                raise ValueError("managed application state must be separate from Session storage")
-        if self.store_state_root is not None:
-            state = self.store_state_root
-            if (not state.is_absolute() or state != state.resolve()
-                    or _overlaps(state, self.session_root.parent)
-                    or _overlaps(state, self.application_root)):
-                raise ValueError("store admission state must be separate from writable application data")
-
+        validate_managed_application_launch(
+            self.application_id, self.host_root, self.application_root, self.session_root,
+            self.store_state_root,
+        )
 
 
 async def import_foreground_continuity(
@@ -140,12 +128,8 @@ def create_coding_managed_launch(
     the canonical shared default catalog must be admitted separately before
     managed CLI activation. No factory or model selection comes from this value.
     """
-    if type(invocation) is not ManagedChildInvocationV1 or invocation.service.product_id != "coding":
-        raise ManagedContractError()
-    paths = resolve_managed_paths(
-        invocation.namespace, invocation.service, invocation.instance, runtime_root=invocation.runtime_root,
-        temporary_override=invocation.temporary_override,
-    )
+    _require_managed_product_invocation(invocation, "coding")
+    paths = _resolve_managed_invocation_paths(invocation)
     launch = CodingLocalLaunchV1(
         CodingHostedLaunchV1(
             Path(invocation.service.host_root), Path(paths.application), application_id,

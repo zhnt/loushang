@@ -17,11 +17,9 @@ from types import TracebackType
 from typing import (
     TYPE_CHECKING,
     BinaryIO,
-    ClassVar,
-    Generic,
     Literal,
     Protocol,
-    TypeVar,
+    Self,
 )
 
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -35,10 +33,8 @@ from loushang.harness.package_product.product_runtime import (
 from loushang.harness.plugin_management.package_product import (
     PackageProductRuntimeReadError,
 )
+from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
-    ExactProductSourceFiles,
-    InstalledProductWheelRecipe,
-    InstalledProductWheelSpec,
     resolve_installed_product_root,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
@@ -114,9 +110,7 @@ class ProductSelectedRevisionPolicy:
     definition_entrypoint: Callable[[], str]
     capability_spec: Callable[[str], CapabilityRevisionSpec]
     capability_location: Callable[[str], tuple[str, tuple[str, ...]]]
-    source_files: Callable[[], ExactProductSourceFiles]
-    wheel_recipe: Callable[[], InstalledProductWheelRecipe]
-    wheel_spec: Callable[[str], InstalledProductWheelSpec]
+    matches_wheel_digest: Callable[[str, str], bool]
     distribution_resolver: Callable[[], InstalledPythonDistributionEvidenceResolver]
     distribution_name: str
     maximum_files: Callable[[], int]
@@ -125,14 +119,6 @@ class ProductSelectedRevisionPolicy:
     external_trust_classes: frozenset[str]
     permits_external_owner: Callable[[str, str], bool]
     external_resource_owners: frozenset[str]
-
-
-def _build_expected_wheel(
-    policy: ProductSelectedRevisionPolicy, plugin_id: str
-) -> bytes:
-    return policy.source_files().build_installed_wheel(
-        policy.wheel_spec(plugin_id), recipe=policy.wheel_recipe()
-    )
 
 
 def _capability_root(policy: ProductSelectedRevisionPolicy, plugin_id: str) -> Path:
@@ -148,8 +134,6 @@ class ProductSelectedRevisionHandle(VerifiedRevisionHandle):
     capture, so neither a legacy root nor a stale Desired selection can
     supply executable bytes.
     """
-
-    _handle_type: ClassVar[Callable[..., ProductSelectedRevisionHandle]]
 
     def __init__(
         self,
@@ -228,9 +212,9 @@ class ProductSelectedRevisionHandle(VerifiedRevisionHandle):
             raise self._invalid_path(key) from exc
         return (sha256(body).hexdigest(), len(body))
 
-    def acquire(self) -> ProductSelectedRevisionHandle:
+    def acquire(self) -> Self:
         self.verify()
-        return self._handle_type(self._runtime, self._selected)
+        return type(self)(self._runtime, self._selected)
 
     def close(self) -> None:
         self._closed = True
@@ -250,7 +234,24 @@ class ProductSelectedRevisionHandle(VerifiedRevisionHandle):
     open_file: Callable[..., BinaryIO] = _snapshot_open_file
 
 
-ProductSelectedRevisionHandle._handle_type = ProductSelectedRevisionHandle
+def select_builtin_and_external_ids(
+    runtime: PackageProductRuntimeBindingV1,
+    *,
+    builtin_ids: tuple[str, ...],
+    external_ids: tuple[str, ...],
+    product_label: str,
+) -> tuple[tuple[str, ...], frozenset[str]]:
+    """Match the declared external selection before capturing any revision."""
+    if not isinstance(external_ids, tuple):
+        raise ValueError(f"{product_label} external data selection changed")
+    external = frozenset(external_ids)
+    if (
+        tuple(sorted(external)) != external_ids
+        or external.intersection(builtin_ids)
+        or external_ids != runtime.selected_external_data_plugin_ids()
+    ):
+        raise ValueError(f"{product_label} external data selection changed")
+    return tuple(sorted((*builtin_ids, *external_ids))), external
 
 
 def open_selected_resolution(
@@ -353,6 +354,43 @@ def open_selected_resolution(
         raise
 
 
+def capture_data_only_base_contributions(
+    selected: PackageProductSelectedPluginManifestV1,
+    *,
+    installation_key: PluginInstallationKeyV1,
+    product_id: str,
+    plugin_id: str,
+    trust_class: str,
+    require_requested_base: Callable[[], None],
+    untrusted: Callable[[], Exception],
+    mismatch: Callable[[], Exception],
+) -> tuple[PluginSourceTrustSnapshotV1, tuple[PluginContributionReservation, ...]]:
+    """Admit one exact data-only base using the Product's selection policy."""
+    manifest = selected.verified_manifest()
+    trust = selected.source_trust_snapshot
+    if not isinstance(trust, PluginSourceTrustSnapshotV1):
+        raise untrusted()
+    require_requested_base()
+    snapshot = selected.snapshot
+    if (
+        manifest.name != plugin_id
+        or snapshot.installation_key != installation_key
+        or snapshot.installation_key.product_id != product_id
+        or snapshot.instance_revision_ref.plugin_id != plugin_id
+        or trust.plugin_id != plugin_id
+        or trust.package_source_identity != snapshot.package_revision.package_source_identity
+        or trust.source_trust_class != trust_class
+        or not trust.trusted
+        or any(
+            item.contribution_execution_model != "data_only"
+            for item in manifest.contribution_index.items
+        )
+    ):
+        raise mismatch()
+    pairs = selected._data_only_declaration_pairs(manifest)
+    return trust, tuple(reservation for reservation, _ in pairs)
+
+
 def _validate_builtin_selection(
     policy: ProductSelectedRevisionPolicy,
     selected: PackageProductSelectedPluginManifestV1,
@@ -360,20 +398,24 @@ def _validate_builtin_selection(
 ) -> None:
     manifest = selected.verified_manifest()
     trust = selected.source_trust_snapshot
-    if plugin_id == policy.base_plugin_id:
-        if (
+
+    def identity_matches(expected_root: Callable[[], str]) -> bool:
+        return not (
             selected.snapshot.installation_key.product_id != policy.product_id
             or manifest.name != plugin_id
             or manifest.version != policy.plugin_version
-            or (not manifest.enabled)
-            or (manifest.root_relative_path.as_posix() != policy.base_root_relative)
-            or (manifest.package_root_relative_path != PurePosixPath("."))
-            or (trust is None)
-            or (trust.source_trust_class != policy.source_trust_class)
-            or (
-                sha256(_build_expected_wheel(policy, policy.base_plugin_id)).hexdigest()
-                != selected.snapshot.root_ref.artifact_digest
-            )
+            or not manifest.enabled
+            or manifest.root_relative_path.as_posix() != expected_root()
+            or manifest.package_root_relative_path != PurePosixPath(".")
+            or trust is None
+            or trust.source_trust_class != policy.source_trust_class
+        )
+
+    if plugin_id == policy.base_plugin_id:
+        if not identity_matches(
+            lambda: policy.base_root_relative
+        ) or not policy.matches_wheel_digest(
+            plugin_id, selected.snapshot.root_ref.artifact_digest
         ):
             raise ValueError(
                 f"{policy.product_label} Product base selection is not first-party"
@@ -387,17 +429,7 @@ def _validate_builtin_selection(
     provider = reservations.get(spec.provider_contribution_id)
     tool = reservations.get(spec.tool_contribution_id)
     if (
-        selected.snapshot.installation_key.product_id != policy.product_id
-        or manifest.name != plugin_id
-        or manifest.version != policy.plugin_version
-        or (not manifest.enabled)
-        or (
-            manifest.root_relative_path.as_posix()
-            != _capability_root(policy, plugin_id).name
-        )
-        or (manifest.package_root_relative_path != PurePosixPath("."))
-        or (trust is None)
-        or (trust.source_trust_class != policy.source_trust_class)
+        not identity_matches(lambda: _capability_root(policy, plugin_id).name)
         or (
             set(reservations)
             != {spec.provider_contribution_id, spec.tool_contribution_id}
@@ -410,9 +442,8 @@ def _validate_builtin_selection(
         or (tool is None)
         or (tool.kind != "tool_pack")
         or (tool.declaration_source.kind != "document")
-        or (
-            sha256(_build_expected_wheel(policy, plugin_id)).hexdigest()
-            != selected.snapshot.root_ref.artifact_digest
+        or not policy.matches_wheel_digest(
+            plugin_id, selected.snapshot.root_ref.artifact_digest
         )
     ):
         raise ValueError(
@@ -491,7 +522,7 @@ def select_external_resource_owners(
     trust_classes: frozenset[str],
     permits_owner: Callable[[str, str], bool],
     base_owner_ids: Iterable[str],
-    base_trust_class: str,
+    base_trust_classes: tuple[str, ...],
 ) -> tuple[set[str], dict[str, tuple[str, ...]]]:
     """Collect the external Resource selections and trust of their shared owners."""
     selected_ids: set[str] = set()
@@ -511,7 +542,7 @@ def select_external_resource_owners(
             trust_by_owner.setdefault(owner, set()).add(trust.source_trust_class)
     for owner in base_owner_ids:
         if owner in trust_by_owner:
-            trust_by_owner[owner].add(base_trust_class)
+            trust_by_owner[owner].update(base_trust_classes)
     return selected_ids, {
         owner: tuple(sorted(classes)) for owner, classes in trust_by_owner.items()
     }
@@ -575,11 +606,8 @@ def validate_preparation_lineage(
         package.revision_handle.verify()
 
 
-_SelectionItemT = TypeVar("_SelectionItemT")
-
-
 @dataclass(slots=True)
-class SelectedProductPreparationScope(Generic[_SelectionItemT]):
+class SelectedProductPreparationScope:
     """Retain the original runtime across second capture and domain preparation.
 
     Successful work transfers the runtime to its nominal result. Any failure
@@ -589,8 +617,7 @@ class SelectedProductPreparationScope(Generic[_SelectionItemT]):
 
     product_runtime: PackageProductRuntimeBindingV1
     open_runtime: Callable[[], PluginRuntimeResolution]
-    selection_items: Callable[[PluginRuntimeResolution], Iterable[_SelectionItemT]]
-    selection_id: Callable[[_SelectionItemT], str]
+    plugin_ids: tuple[str, ...] | None
     maximum_files: Callable[[], int]
     maximum_bytes: Callable[[], int]
     label: str
@@ -603,13 +630,18 @@ class SelectedProductPreparationScope(Generic[_SelectionItemT]):
     ]:
         self._runtime = self.open_runtime()
         try:
+            plugin_ids = (
+                self.plugin_ids
+                if self.plugin_ids is not None
+                else (item.manifest.name for item in self._runtime.packages)
+            )
             selected = tuple(
                 self.product_runtime.capture_selected_plugin_manifest_for(
-                    self.selection_id(item),
+                    plugin_id,
                     max_files=self.maximum_files(),
                     max_total_bytes=self.maximum_bytes(),
                 )
-                for item in self.selection_items(self._runtime)
+                for plugin_id in plugin_ids
             )
             validate_preparation_lineage(self._runtime, selected, label=self.label)
         except BaseException:
