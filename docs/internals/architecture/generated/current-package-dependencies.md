@@ -86,7 +86,6 @@ graph TD
     PKG_HARNESSTUI --> PKG_HARNESS
     PKG_HARNESSTUI --> PKG_TUI
     PKG_HARNESSWORK --> PKG_AGENT
-    PKG_HARNESSWORK --> PKG_AI
     PKG_HARNESSWORK --> PKG_FOUNDATION
     PKG_HARNESSWORK --> PKG_HARNESS
     PKG_HOSTING --> PKG_FOUNDATION
@@ -112,7 +111,7 @@ graph TD
 | `loushang.foundation` | None |
 | `loushang.harness` | `loushang.agent`, `loushang.ai`, `loushang.foundation`, `loushang.hosting` |
 | `loushang.harnesstui` | `loushang.agent`, `loushang.appserver`, `loushang.foundation`, `loushang.harness`, `loushang.tui` |
-| `loushang.harnesswork` | `loushang.agent`, `loushang.ai`, `loushang.foundation`, `loushang.harness` |
+| `loushang.harnesswork` | `loushang.agent`, `loushang.foundation`, `loushang.harness` |
 | `loushang.hosting` | `loushang.foundation` |
 | `loushang.method` | `loushang.harness` |
 | `loushang.ontology` | `loushang.foundation` |
