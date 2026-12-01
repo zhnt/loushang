@@ -1166,6 +1166,8 @@ open/display discovery, candidate claim/close and post-delivery session custody 
 the actual Product catalog/candidate instances. It neither activates the dark
 adapter nor adds a second catalog or registry. Transcript owns original physical
 revision/header observations and Managed StoreAdmission probe/identity custody.
+For workspaces without a Git baseline, Session inspection projects the selected
+Transcript's recorded tool effects using Workspace's existing preview limits.
 The original Factory/Writer, scanner, fingerprint and admission mechanisms remain
 the sole resource owners. Coding keeps real classes/public signatures and pure
 identity/metadata/compatibility/view policy with thin entries. Its existing narrow

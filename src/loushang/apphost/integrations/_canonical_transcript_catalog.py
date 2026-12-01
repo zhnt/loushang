@@ -69,6 +69,7 @@ from loushang.harness.conversation import ConversationHeader
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.package_product.product_runtime import guard_unbound_factory
 from loushang.harness.session._cleanup import get_session_construction_cleanup
+from loushang.harness.session.inspection import inspect_session_changes
 from loushang.harness.transcript import (
     AgentTranscriptLifecycleContext,
     AgentTranscriptLifecycleSession,
@@ -86,10 +87,7 @@ from loushang.harness.transcript.store_admission import (
     TranscriptStoreAdmission,
     _TranscriptStoreCatalogObservations,
 )
-from loushang.harness.workspace.inspection import (
-    inspect_session_changes,
-    inspect_workspace,
-)
+from loushang.harness.workspace.inspection import inspect_workspace
 
 if TYPE_CHECKING:
     from loushang.ai.model import Model, ModelSelection
