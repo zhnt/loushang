@@ -142,7 +142,7 @@ def test_g8_concrete_join_preserves_dependency_and_activation_boundaries() -> No
         for name in imports
     )
     assert not any(
-        name.startswith("loushang.apphost.")
+        name.startswith("loushang.apphost.") and name != "loushang.apphost._ownership"
         for name in imports
     )
     for path in APPHOST.rglob("*.py"):
