@@ -2670,3 +2670,38 @@ error on both revisions. In the Worker and Wheel validator probes, read
 failure and success closed the descriptor on both. Fixed main left the
 descriptor open if the stream factory itself raised before taking ownership.
 Harness closes it on that path through its existing descriptor owner.
+
+### P3 detached Goal inspection and planning evidence
+
+At `53eb24ea0`, the Coding SDK entries `inspect_goal`, `inspect_session_goal`
+and `inspect_repository_goal` all delegate a cold observation to the existing
+HarnessWork JSONL Goal store. The store holds its journal lease from replay
+through projection. A Product rejection returns before the Work log or blob
+store is opened. On admission the store checks the original Work associations
+and constructs the Goal basis, unresolved facts and read-only blob access.
+The repository and calculator both use the HarnessWork planning operation to
+construct their detached policy. For repository inspection it binds the
+independent transcript reader through assessment and trace generation and
+closes it on return or exception. A failed close exposes the original reader
+through Coding's historical error type. Coding supplies admission, the
+policy factory, reader location and the user-visible view.
+[Goal store](../../../../src/loushang/harnesswork/integrations/goal_store.py)
+and [planning](../../../../src/loushang/harnesswork/integrations/planning.py).
+
+Compared with `d68eb389c`, Coding removed 49 lines and added 36 lines of
+product wiring, projection and historical imports. HarnessWork removed two
+lines and added 62. The four production roots grew by 47 to 676,060. The two
+detached policy constructors now share their initialization. The pre-existing
+Work replay and journal cleanup are reused directly. The Coding directory has
+56,935 lines. Adding the previously audited 1,006 external lines gives 57,941,
+down 1,526 from fixed main and 42,941 above the target.
+
+On Linux, 30 fixed-main/candidate observations agreed on returned fields or
+errors, including the order of acquisition, assessment, trace and cleanup
+under injected failures. Both revisions read the same fixed-main Goal and
+Work files. Hashes matched for all 15 fixture files, including the lock files.
+Cases include a malformed Work log behind a rejected policy, an admitted
+malformed Work log, missing Goal or Session, interruption, simultaneous
+assessment and close failures, and a second close on the original reader.
+The probes also compared StopIteration at construction, acquisition, trace
+and cleanup. Native platform evidence and full P1–P4 acceptance remain open.
