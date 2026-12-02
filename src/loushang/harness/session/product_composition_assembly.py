@@ -2534,6 +2534,18 @@ _PreparationCo = TypeVar("_PreparationCo", covariant=True)
 _BuiltinT = TypeVar("_BuiltinT")
 
 
+class _CompileFencedPlan(Protocol):
+    def __call__(
+        self, runtime: PluginRuntimeResolution,
+        selected: tuple[PackageProductSelectedPluginManifestV1, ...], /, *,
+        scope_id: str, base: ProductDataBaseSelection | None,
+        base_resource_admissions: Iterable[OwnerContributionAdmissionRecord],
+    ) -> tuple[
+        ProductPluginPlanSeed, str, dict[str, PackageProductSelectedPluginManifestV1],
+        OwnerContributionAuthority, frozenset[str],
+    ]: ...
+
+
 class _PrepareFencedPlan(Protocol[_RequestContra, _PreparationCo]):
     def __call__(
         self, request: _RequestContra, seed: ProductPluginPlanSeed, /, *,
@@ -2548,17 +2560,9 @@ def prepare_fenced_agent_capabilities(
     base_compilation: _FencedBaseT | None,
     external_ids: tuple[str, ...],
     *,
-    product_id: str,
-    product_label: str,
     session_id: str,
-    policy_revision: str,
-    configured_ids: Collection[str],
-    configure: Callable[[str], Mapping[str, object]],
-    authority_ceiling: tuple[str, ...],
-    tool_authority: Callable[[frozenset[str]], OwnerContributionAuthority],
     base_id: str,
-    resource_policy: ProductDataResourcePolicy,
-    missing_trust: str,
+    compile_plan: _CompileFencedPlan,
     approval_request: Callable[[frozenset[str], str, str], _ApprovalRequestT],
     prepare_plan: _PrepareFencedPlan[_ApprovalRequestT, _PreparationT],
     resource_bodies: Callable[
@@ -2566,22 +2570,19 @@ def prepare_fenced_agent_capabilities(
          tuple[PackageProductSelectedPluginManifestV1, ...]], tuple[object, ...]
     ],
     combine: Callable[[_FencedBaseT, _PreparationT], _BuiltinT],
-) -> tuple[_PreparationT, _BuiltinT | None]:
+) -> tuple[_FencedBaseT | None, _PreparationT, _BuiltinT | None]:
     """Keep selected revisions in custody until the complete preparation can be delivered."""
-    from loushang.harness.package_product._selected_plugin_revisions import selected_runtime_recheck
+    from loushang.harness.package_product._selected_plugin_revisions import (
+        selected_runtime_recheck,
+    )
 
     with capture as (runtime, selected):
-        seed, trust_revision, by_id, authority, plugin_ids = ProductPluginPlanSeed.compile_selected_capability_plan(
-            runtime, selected, product_id=product_id, product_label=product_label,
-            scope_id=f"session:{session_id.strip()}", policy_revision=policy_revision,
-            configured_plugin_ids=configured_ids, configure_capability=configure,
-            allowed_authority_ceiling=authority_ceiling, make_tool_authority=tool_authority,
-            base_plugin_id=base_id,
+        seed, trust_revision, by_id, authority, plugin_ids = compile_plan(
+            runtime, selected, scope_id=f"session:{session_id.strip()}",
             base=base_compilation._data_base_selection() if base_compilation is not None else None,
             base_resource_admissions=(
                 base_compilation.product_composition.resource_admissions if base_compilation is not None else ()
             ),
-            resource_policy=resource_policy, missing_trust=missing_trust,
         )
         request = approval_request(plugin_ids, seed.plan.context.policy_revision, trust_revision)
         base = by_id[base_id] if base_compilation is not None else None
@@ -2592,7 +2593,7 @@ def prepare_fenced_agent_capabilities(
         )
         prepared.selection_recheck = selected_runtime_recheck(runtime)
         if base_compilation is None:
-            return prepared, None
+            return None, prepared, None
         assert base is not None
         product = prepared.product
         combined_base = replace(
@@ -2604,7 +2605,7 @@ def prepare_fenced_agent_capabilities(
             selected_capability_manifests=tuple(by_id[plugin_id] for plugin_id in sorted(plugin_ids)),
             selected_external_data_manifests=external,
         )
-        return prepared, combine(combined_base, prepared)
+        return combined_base, prepared, combine(combined_base, prepared)
 
 
 def prepare_selected_agent_capabilities(

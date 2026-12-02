@@ -59,6 +59,7 @@ from loushang.harness.resources.packages._private_directory import (
 )
 from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
 from loushang.harness.session.product_composition_assembly import (
+    ProductPluginPlanSeed,
     prepare_fenced_agent_capabilities,
 )
 
@@ -152,7 +153,7 @@ def prepare_coding_builtin_product_composition(
 
     if not isinstance(base_compilation, CodingBaseProductCompilation):
         raise TypeError("Coding Product base compilation is invalid")
-    _, builtin = _prepare_fenced_capabilities(
+    _, _, builtin = _prepare_fenced_capabilities(
         product_runtime, base_compilation, state_root, configurations, external_data_plugin_ids,
         session_id=session_id, clock=clock, resume_parents=resume_parents,
     )
@@ -177,7 +178,7 @@ def prepare_coding_product_capability_plugin_composition(
     requires the normal host-Provider binding and Session graph publication.
     """
 
-    preparation, _ = _prepare_fenced_capabilities(
+    _, preparation, _ = _prepare_fenced_capabilities(
         product_runtime, None, state_root, configurations, (),
         session_id=session_id, clock=clock, resume_parents=resume_parents,
         product_policy_revision=product_policy_revision,
@@ -197,6 +198,7 @@ def _prepare_fenced_capabilities(
     resume_parents: CodingResumePluginParents | None,
     product_policy_revision: str = _PRODUCT_POLICY_REVISION,
 ) -> tuple[
+    CodingBaseProductCompilation | None,
     CodingCapabilityPluginCompositionPreparation,
     CodingBuiltinProductCompositionPreparation | None,
 ]:
@@ -246,17 +248,25 @@ def _prepare_fenced_capabilities(
     )
     return prepare_fenced_agent_capabilities(
         capture, base_compilation, external_data_plugin_ids,
-        product_id="coding", product_label="Coding", session_id=session_id,
-        policy_revision=product_policy_revision, configured_ids=configurations,
-        configure=lambda plugin_id: configurations[plugin_id].to_dict(),
-        authority_ceiling=("filesystem", "process"), tool_authority=_tool_owner_authority,
-        base_id="coding.base", resource_policy=_EXTERNAL_DATA_RESOURCES,
-        missing_trust=_MISSING_SOURCE_TRUST,
+        base_id="coding.base",
+        session_id=session_id,
+        compile_plan=partial(
+            ProductPluginPlanSeed.compile_selected_capability_plan,
+            product_id="coding", product_label="Coding", policy_revision=product_policy_revision,
+            configured_plugin_ids=configurations,
+            configure_capability=lambda plugin_id: configurations[plugin_id].to_dict(),
+            allowed_authority_ceiling=("filesystem", "process"),
+            make_tool_authority=_tool_owner_authority, base_plugin_id="coding.base",
+            resource_policy=_EXTERNAL_DATA_RESOURCES, missing_trust=_MISSING_SOURCE_TRUST,
+        ),
         approval_request=lambda ids, revision, trust: create_coding_capability_plugin_composition_request(
             clock=clock, plugin_ids=ids, product_policy_revision=revision,
             source_trust_policy_revision=trust,
         ),
-        prepare_plan=partial(_prepare_capability_plugin_plan, state_root=root, clock=clock, resume_parents=resume_parents),
+        prepare_plan=partial(
+            _prepare_capability_plugin_plan,
+            state_root=root, clock=clock, resume_parents=resume_parents,
+        ),
         resource_bodies=lambda base, composition, external: _resource_bodies(
             base, composition, external_selected=external,
         ),
