@@ -55,6 +55,7 @@ from loushang.coding.session.continuity import (
     supports_coding_continuity_secure_staging as supports_coding_continuity_secure_staging,
 )
 from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
+from loushang.harness.approval._plugin_issuance import PluginApprovalWindow
 from loushang.harness.approval.plugin_activation import (
     OwnerComponentActivationApprovalSubject,
 )
@@ -335,14 +336,10 @@ class _ContinuityDefinitionApprovalOwner:
         subject: PluginExecutionApprovalSubject,
     ) -> PluginApprovalDecisionRecordV1:
         _validate_definition_subject(subject, self.plan)
-        now = _read_clock(self.clock)
-        return journal.issue_current_execution_approval(
-            subject,
-            authorization=_approval_authorization(),
-            revocation_epoch=_CONTINUITY_REVOCATION_EPOCH,
-            issued_at_unix_ms=now,
-            expires_at_unix_ms=now + _APPROVAL_TTL_MS,
+        window = PluginApprovalWindow(
+            _read_clock(self.clock), _APPROVAL_TTL_MS, _approval_authorization
         )
+        return window.issue_definition(journal, subject, revocation_epoch=_CONTINUITY_REVOCATION_EPOCH)
 
 
 def _finalize_selection(
