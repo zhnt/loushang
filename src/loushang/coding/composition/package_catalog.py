@@ -161,27 +161,17 @@ class InitialCatalogHandoff(
         refresh: bool = False,
     ) -> ProductCompositionCompilation | None:
         """Reuse Catalog compilation while keeping refresh free of new Capability owners."""
-        base = self.base_assembly
-        base_seed = None
-        if base is not None:
-            base_seed = prepare_coding_base_resource_plan_seed(base) if refresh else base.plan_seed
-        composition, base_preparation = self.compile_legacy_catalog_selection(
-            base_seed,
-            evaluated_at=evaluated_at,
-            refresh=refresh,
+        return self._compile_legacy_workspace_catalog(
+            self.base_assembly, evaluated_at=evaluated_at, refresh=refresh,
             include_package_resources=self.source_policy.include_package_resources,
+            supplied=self.supplied, prepare_capabilities=prepare_capabilities,
+            refresh_seed=prepare_coding_base_resource_plan_seed,
             merge_configured=lambda seed: prepare_coding_package_plugin_plan_seed(
                 receipt, product_scope_id=self.session_id, evaluated_at=evaluated_at,
                 plan_seed=seed, include_configured_resource_plugins=self.include_configured,
             ),
-            supplied=self.supplied,
-            prepare_capabilities=prepare_capabilities,
-            prepare_base=partial(_bind_base_catalog_plan, base, evaluated_at=evaluated_at)
-            if base is not None else None,
+            prepare_base=partial(_bind_base_catalog_plan, evaluated_at=evaluated_at),
         )
-        if not refresh and base_preparation is not None:
-            self.legacy_preparation = base_preparation
-        return composition
 
 
 def _bind_base_catalog_plan(

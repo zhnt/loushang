@@ -1573,6 +1573,14 @@ class _CatalogDataCompilation(_InstalledResourceCompilation, Protocol):
     def selected_manifests(self) -> tuple[PackageProductSelectedPluginManifestV1, ...]: ...
 
 
+class _CatalogSeedSource(Protocol):
+    @property
+    def plan_seed(self) -> ProductPluginPlanSeed: ...
+
+
+_CatalogSeedSourceT = TypeVar("_CatalogSeedSourceT", bound=_CatalogSeedSource)
+
+
 class _LegacyCatalogBase(Protocol):
     @property
     def product_composition(self) -> ProductCompositionCompilation: ...
@@ -1651,6 +1659,7 @@ class SessionStartupCustody(
     catalog_selection: ProductCatalogSelection = field(
         default_factory=ProductCatalogSelection, init=False, repr=False
     )
+    legacy_preparation: _LegacyCatalogBase | None = field(default=None, init=False)
     base: _CatalogBaseT | None = field(default=None, init=False)
     external: _CatalogDataT | None = field(default=None, init=False)
     builtin_preparation: _BuiltinPreparationT | None = field(default=None, init=False)
@@ -1760,6 +1769,33 @@ class SessionStartupCustody(
         )
         self.base, self.external, self.builtin_preparation = base, external, builtin
         return bundle
+
+    def _compile_legacy_workspace_catalog(
+        self,
+        base: _CatalogSeedSourceT | None,
+        *,
+        evaluated_at: int,
+        refresh: bool,
+        include_package_resources: bool,
+        supplied: ProductCompositionAssemblyRequest | None,
+        refresh_seed: Callable[[_CatalogSeedSourceT], ProductPluginPlanSeed | None],
+        merge_configured: Callable[[ProductPluginPlanSeed | None], ProductPluginPlanSeed | None],
+        prepare_capabilities: Callable[[ProductPluginPlanSeed | None], _CatalogPreparationT | None] | None,
+        prepare_base: Callable[[_CatalogSeedSourceT, ProductPluginPlanSeed], _LegacyCatalogBaseT],
+    ) -> ProductCompositionCompilation | None:
+        """Compile the current Catalog and retain only the original workspace preparation."""
+        seed = None
+        if base is not None:
+            seed = refresh_seed(base) if refresh else base.plan_seed
+        composition, prepared_base = self.compile_legacy_catalog_selection(
+            seed, evaluated_at=evaluated_at, refresh=refresh,
+            include_package_resources=include_package_resources, merge_configured=merge_configured,
+            supplied=supplied, prepare_capabilities=prepare_capabilities,
+            prepare_base=partial(prepare_base, base) if base is not None else None,
+        )
+        if not refresh and prepared_base is not None:
+            self.legacy_preparation = prepared_base
+        return composition
 
     def compile_legacy_catalog_selection(
         self,
