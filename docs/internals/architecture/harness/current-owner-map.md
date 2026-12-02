@@ -2711,3 +2711,49 @@ the final production commit. Each run passed eight cases and skipped the
 host-runtime-only calculator scenario under the existing selector. The
 repository review case reopened its completed Goal. The final XML verifier
 confirmed nine collected cases and zero failures or errors.
+
+### P2 published base revision and lease ownership
+
+On the managed startup route, Coding bootstrap's primary preparation calls
+`prepare_managed_coding_base_plugin_assembly`. Harness Plugin Management
+already resolves the installed revision and pins its lease. The production
+change at `7f66567cf` hands both to Harness Session's prepared base
+composition. That owner uses the existing Product base compiler to select
+the exact package and binding. It holds the revision, lease and cleanup
+state, projects inputs for the Session mount, and runs the existing prepared
+composition retirement sequence. A lease failure leaves the state root
+available until the same owner retries. The standalone base preparation
+uses the same owner. Its publishing authority closes the original revision
+handles if adoption fails. Coding retains the contribution policy, trust
+inputs, revision format and historical concrete record.
+[Session base owner](../../../../src/loushang/harness/session/product_composition_assembly.py)
+and [publication handoff](../../../../src/loushang/harness/resources/plugins/authority.py).
+
+The Coding implementation that paired the plan with its runtime and leases,
+the standalone adoption rollback, the mount input projection and the base
+lease release exited. Both routes already shared the former Coding assembly
+function. The transfer counts that execution body once. Against `1cbaf0fbe`
+Coding removed 72 physical lines and added 30 for the Product record,
+compatibility and wiring. Harness Session grew by 95 and the Plugin authority
+by 14. The four production roots grew by 67 to 676,127. Coding composition
+now has 6,096 lines, the Coding directory has 56,893, and the previously
+audited external attribution adds 1,006. The subtotal of 57,899 is 1,568
+below fixed main and 42,899 above target.
+
+On Linux the same 13 non-live cases passed on fixed main and the final
+production revision, with zero skips. They cover ordinary Session startup,
+rejection, interrupted installation, release after partial startup and
+exclusive resume retry. A fixed-main installation on disk was reopened by
+the candidate and then by fixed main with source access forbidden during
+both replays. The selected plan, revision root, original binding, change
+diagnostics and desired transition count agreed.
+
+A separate 45-observation comparison matched all 32 Linux/Windows-profile
+contribution combinations, publication and close failures, interrupted
+adoption, repeated retirement, signatures, slots, fields and serialized
+record bytes. Six failure-order comparisons caught an earlier migration
+difference and now agree with fixed main. Source trust and revision
+admission precede the first composition fingerprint, followed by Tool
+discovery, the contribution-specific revision and the final fingerprint.
+The Windows profile ran on Linux. Native Windows/macOS and full P1–P4
+acceptance remain open.
