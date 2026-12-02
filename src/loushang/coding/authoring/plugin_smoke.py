@@ -25,7 +25,6 @@ from loushang.coding.ui.plugin_theme import (
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_authoring._offline_smoke import (
-    hold_authoring_wheel,
     prove_authoring_session_resource_use,
     run_authoring_wheel_smoke_cli,
     smoke_data_plugin_use,
@@ -85,32 +84,25 @@ def smoke_coding_worker_candidate_wheel(
     if _ID.fullmatch(plugin_id) is None:
         return _failure(report, "artifact", "invalid_profile_identity")
     windows = native_platform == "windows-amd64"
-    with hold_authoring_wheel(
-        wheel_path, report, native_worker=True,
+    return smoke_worker_candidate_selection(
+        report,
+        wheel_path=wheel_path,
         bind_product=partial(_bind_authoring_product, windows_candidate=windows),
-    ) as prepared:
-        if prepared is None:
-            return report
-        root, workspace, captured, _ = prepared
-        return smoke_worker_candidate_selection(
-            report,
-            root=root,
-            command_prefix=(
-                sys.executable,
-                "-m",
-                "loushang.coding.cli.package_worker_windows_candidate"
-                if windows
-                else "loushang.coding.cli.package_worker_native",
-                "--workspace",
-                str(workspace),
-                *(("--windows-candidate",) if windows else ()),
-            ),
-            wheel=captured,
-            plugin_id=plugin_id,
-            contribution_id=contribution_id,
-            owner_id=owner_id,
-            native_platform=native_platform,
-        )
+        build_command_prefix=lambda workspace: (
+            sys.executable,
+            "-m",
+            "loushang.coding.cli.package_worker_windows_candidate"
+            if windows
+            else "loushang.coding.cli.package_worker_native",
+            "--workspace",
+            str(workspace),
+            *(("--windows-candidate",) if windows else ()),
+        ),
+        plugin_id=plugin_id,
+        contribution_id=contribution_id,
+        owner_id=owner_id,
+        native_platform=native_platform,
+    )
 
 
 def smoke_coding_data_wheel(
@@ -141,40 +133,32 @@ def smoke_coding_data_wheel(
         return _failure(report, "artifact", "invalid_profile_identity")
     if _NAME.fullmatch(resource_name) is None:
         return _failure(report, "artifact", "invalid_resource_name")
-    with hold_authoring_wheel(
-        wheel_path, report, native_worker=False, bind_product=_bind_authoring_product,
-    ) as prepared:
-        if prepared is None:
-            return report
-        root, workspace, captured, settings = prepared
-        return smoke_data_plugin_use(
-            report,
-            root=root,
-            workspace=workspace,
-            wheel=captured,
-            plugin_id=plugin_id,
-            kind=kind,
-            resource_name=resource_name,
-            invocation_arguments=_SMOKE_ARGUMENTS,
-            run_cli=run_cli,
-            cli_label="Coding CLI",
-            prove_resource_use=partial(
-                _prove_new_session_use, workspace=workspace, settings=settings,
-                session_root=root / "sessions", kind=kind, resource_name=resource_name,
-            ),
-            after_enable=(
-                partial(settings.set_theme, f"plugin:{resource_name}", scope="project")
-                if kind == "theme" else None
-            ),
-        )
+    return smoke_data_plugin_use(
+        report,
+        wheel_path=wheel_path,
+        bind_product=_bind_authoring_product,
+        plugin_id=plugin_id,
+        kind=kind,
+        resource_name=resource_name,
+        invocation_arguments=_SMOKE_ARGUMENTS,
+        run_cli=run_cli,
+        cli_label="Coding CLI",
+        prove_resource_use=partial(
+            _prove_new_session_use, kind=kind, resource_name=resource_name,
+        ),
+        after_enable=(
+            (lambda settings: settings.set_theme(f"plugin:{resource_name}", scope="project"))
+            if kind == "theme" else None
+        ),
+    )
 
 
 async def _prove_new_session_use(
     expected_body: str,
-    *,
     workspace: Path,
-    settings: SettingsManager,
     session_root: Path,
+    settings: SettingsManager,
+    *,
     kind: CodingDataSmokeKind,
     resource_name: str,
 ) -> None:

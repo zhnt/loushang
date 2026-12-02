@@ -408,6 +408,15 @@ Continuity's binding lifetime owns base composition reuse, reservation conflicts
 and retention on the same runtime. Coding supplies the provider profile,
 the composition type and the runtime binding attribute.
 
+Installed Continuity startup rereads the configured selection immediately after
+the compatibility writer reconciles while holding the existing startup
+registration. Coding supplies the settings reader and Product compatibility policy.
+
+Plugin Authoring owns the offline Wheel smoke command, the disposable workspace
+from Wheel capture through verification, and the selected Skill or Prompt
+proof against the original prepared model input. Coding supplies its Product
+bootstrap, native Worker commands and Theme presentation proof.
+
 Package Product owns the complete Windows backend candidate/material review,
 installed Wheel custody/recheck and approval-current resource sequence. It uses
 original Hosting verification, Resource Wheel/ReceiptIO and the actual approval
