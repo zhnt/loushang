@@ -12,6 +12,12 @@ from types import SimpleNamespace
 from typing import Literal, cast
 from uuid import uuid4
 
+from loushang.foundation.platform_paths import (
+    resolve_platform_home as resolve_platform_home,
+)
+from loushang.harness.transcript.source_reader import (
+    TranscriptSourceReader as TranscriptSourceReader,
+)
 from loushang.harnesswork.goal import (
     GoalAssessment,
     GoalBasis,

@@ -34,6 +34,18 @@ from loushang.harness.session._resume_continuation import (
     require_activation_owner_reference,
     require_current_activation_plan_inputs,
 )
+from loushang.harness.session._resume_continuation import (
+    checked_activation_plan_owner_refs as checked_activation_plan_owner_refs,
+)
+from loushang.harness.session._resume_continuation import (
+    project_activation_plan_identity as project_activation_plan_identity,
+)
+from loushang.harness.session._resume_continuation import (
+    require_activation_plan_workspace_root as require_activation_plan_workspace_root,
+)
+from loushang.harness.session._resume_continuation import (
+    resume_plan_matches_history as resume_plan_matches_history,
+)
 
 _GENERATION = re.compile(r"[A-Za-z0-9._:-]{1,128}\Z")
 

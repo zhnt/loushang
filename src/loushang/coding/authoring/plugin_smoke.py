@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import argparse as argparse
+import json as json
 import os
 import re
 import sys
@@ -25,13 +27,22 @@ from loushang.coding.ui.plugin_theme import (
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_authoring._offline_smoke import (
+    hold_authoring_wheel as hold_authoring_wheel,
+)
+from loushang.harness.plugin_authoring._offline_smoke import (
     prove_authoring_session_resource_use,
     run_authoring_wheel_smoke_cli,
     smoke_data_plugin_use,
     smoke_worker_candidate_selection,
 )
 from loushang.harness.plugin_authoring._offline_smoke import (
+    prove_prepared_authoring_resource_use as prove_prepared_authoring_resource_use,
+)
+from loushang.harness.plugin_authoring._offline_smoke import (
     record_product_smoke_failure as _failure,
+)
+from loushang.harness.plugin_authoring._offline_smoke import (
+    require_authoring_resource_selection as require_authoring_resource_selection,
 )
 from loushang.harness.session._cleanup import hold_authoring_session
 

@@ -14,6 +14,12 @@ from loushang.coding.composition.capability_specs import CODING_CAPABILITY_PLUGI
 from loushang.harness.approval._plugin_resume_parents import (
     require_absent_plugin_resume_effects,
 )
+from loushang.harness.approval._plugin_resume_parents import (
+    require_receipt_without_plugin_effects as require_receipt_without_plugin_effects,
+)
+from loushang.harness.resume_effects import (
+    require_exact_native_resume_effect_owners as require_exact_native_resume_effect_owners,
+)
 from loushang.harness.session.bootstrap_utils import NoToolsMode, normalize_no_tools
 
 from .activation_attempt import CodingResumeRecoveryRequired
