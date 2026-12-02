@@ -4527,7 +4527,7 @@ def test_plc6e_catalog_session_has_no_peer_exact_tool_or_command_publisher() -> 
             ):
                 standard_command_catalog_calls.append(path)
     coding_sdk = Path("src/loushang/coding/__init__.py").read_text(encoding="utf-8")
-    coding_bootstrap = Path('src/loushang/coding/composition/bootstrap.py').read_text(
+    catalog_bootstrap = Path("src/loushang/harness/session/bootstrap_construction.py").read_text(
         encoding="utf-8"
     )
     tool_pack = Path('src/loushang/coding/resources/tool_pack.py').read_text(encoding="utf-8")
@@ -4547,12 +4547,15 @@ def test_plc6e_catalog_session_has_no_peer_exact_tool_or_command_publisher() -> 
     assert '"AgentSession",' not in coding_sdk
     assert '"register_coding_builtin_tools",' not in coding_sdk
     assert '"register_coding_builtin_tools",' not in tool_pack
-    assert "peer_exact_tool_publisher" in coding_bootstrap
+    assert "peer_exact_tool_publisher" in catalog_bootstrap
     assert set(command_stage_calls) == {command_owner}
     assert set(standard_command_catalog_calls) == {command_owner}
     owner_binding = Path(
         "src/loushang/coding/composition/owner_binding.py"
     ).read_text(encoding="utf-8")
     assert "build_coding_base_plugin_owners(" in owner_binding
-    assert "SessionCommandGenerationRegistry()" in owner_binding
+    session_bindings = Path("src/loushang/harness/session/tool_owner_binding.py").read_text(
+        encoding="utf-8"
+    )
+    assert "SessionCommandGenerationRegistry()" in session_bindings
     assert "command_generations=self._command_generation_registry" in agent_product
