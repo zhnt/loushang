@@ -108,7 +108,7 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionAssembly,
-    ProductPluginCompositionPreparation,
+    ProductPluginCompositionPreparation as ProductPluginCompositionPreparation,
     ProductPluginPlanSeed,
     _PreparedCapabilityComposition,
     prepare_selected_agent_capabilities,
@@ -409,43 +409,10 @@ class CodingCapabilityPluginCompositionAssembly(_PublishedCapabilityComposition)
 
     _cleanup_label = "Coding Capability"
 
-    runtime: PluginRuntimeResolution = field(repr=False)
-    selection: PluginSelection
-    plugin_assembly: ProductPluginCompositionAssembly
-    component_host: CapabilityComponentHost = field(repr=False)
-    session_inputs: SessionCapabilityCompositionInputs
     tool_owners: Mapping[str, CodingCapabilityToolOwner] = field(repr=False)
-    provider_owner_authorities: Mapping[str, CapabilityProviderOwnerAuthority] = field(
-        repr=False
-    )
-    tool_owner_authority: OwnerContributionAuthority = field(repr=False)
-    scope_id: str
-    state_root: Path
     management_leases: Mapping[str, CodingPluginSessionLease] = field(
-        default_factory=dict,
-        repr=False,
+        default_factory=dict, repr=False
     )
-    management_state_cleanup: Callable[[], None] | None = field(
-        default=None,
-        repr=False,
-        compare=False,
-    )
-    state_cleanup: Callable[[], None] | None = field(
-        default=None,
-        repr=False,
-        compare=False,
-    )
-    private_state_cleanup: Callable[[], None] | None = field(
-        default=None,
-        repr=False,
-        compare=False,
-    )
-    _runtime_closed: bool = field(default=False, init=False, repr=False)
-    _management_released: bool = field(default=False, init=False, repr=False)
-    _state_cleaned: bool = field(default=False, init=False, repr=False)
-    _private_state_cleaned: bool = field(default=False, init=False, repr=False)
-    _runtime_retired: bool = field(default=False, init=False, repr=False)
-    _closed: bool = field(default=False, init=False, repr=False)
 
     def tool_owner_for(self, plugin_id: str) -> CodingCapabilityToolOwner | None:
         """Return a selected Tool owner without encoding Provider identities."""
@@ -470,50 +437,10 @@ class CodingCapabilityPluginCompositionPreparation(
     _cleanup_label = "Coding Capability"
 
     request: CodingCapabilityPluginCompositionRequest = field(repr=False)
-    runtime: PluginRuntimeResolution = field(repr=False)
-    selection: PluginSelection
-    product: ProductPluginCompositionPreparation
-    provider_owner_authorities: Mapping[str, CapabilityProviderOwnerAuthority] = field(
-        repr=False
-    )
-    tool_owner_authority: OwnerContributionAuthority = field(repr=False)
-    scope_id: str
-    state_root: Path
     management_leases: Mapping[str, CodingPluginSessionLease] = field(
-        default_factory=dict,
-        repr=False,
-    )
-    management_state_cleanup: Callable[[], None] | None = field(
-        default=None,
-        repr=False,
-        compare=False,
-    )
-    state_cleanup: Callable[[], None] | None = field(
-        default=None,
-        repr=False,
-        compare=False,
-    )
-    private_state_cleanup: Callable[[], None] | None = field(
-        default=None,
-        repr=False,
-        compare=False,
-    )
-    selection_recheck: Callable[[], None] | None = field(
-        default=None,
-        repr=False,
-        compare=False,
+        default_factory=dict, repr=False
     )
     resume_parents: CodingResumePluginParents | None = field(default=None, repr=False)
-    _runtime_closed: bool = field(default=False, init=False, repr=False)
-    _management_released: bool = field(default=False, init=False, repr=False)
-    _state_cleaned: bool = field(default=False, init=False, repr=False)
-    _private_state_cleaned: bool = field(default=False, init=False, repr=False)
-    _closed: bool = field(default=False, init=False, repr=False)
-    _transferred: bool = field(default=False, init=False, repr=False)
-
-    @property
-    def product_composition(self):
-        return self.product.product_composition
 
     def _assemble_workspace(
         self,
@@ -534,40 +461,16 @@ class CodingCapabilityPluginCompositionPreparation(
             clock=clock,
             resume_parents=self.resume_parents,
         )
-        tool_owners = plugin_assembly.bind_tool_pack_owners(
-            self.selection,
-            (
-                (
-                    spec.plugin_id,
-                    spec.tool_contribution_id,
-                    spec.capability.capability_id,
-                    spec.tool_owner_factory,
-                )
+        return self._publish_workspace(
+            CodingCapabilityPluginCompositionAssembly,
+            plugin_assembly, component_host, session_inputs,
+            tool_specs=(
+                (spec.plugin_id, spec.tool_contribution_id, spec.capability.capability_id,
+                 spec.tool_owner_factory)
                 for spec in CODING_CAPABILITY_PLUGIN_SPECS
             ),
-            authority=self.tool_owner_authority,
-            owner_id=_TOOL_OWNER_ID,
-            product_id=CODING_PRODUCT_ID,
-            scope_id=self.scope_id,
-            tool_modes=tool_modes,
-            clock=clock,
-            label="Coding Tool owner",
-        )
-        return CodingCapabilityPluginCompositionAssembly(
-            runtime=self.runtime,
-            selection=self.selection,
-            plugin_assembly=plugin_assembly,
-            component_host=component_host,
-            session_inputs=session_inputs,
-            tool_owners=tool_owners,
-            provider_owner_authorities=self.provider_owner_authorities,
-            tool_owner_authority=self.tool_owner_authority,
-            scope_id=self.scope_id,
-            state_root=self.state_root,
-            management_leases=self.management_leases,
-            management_state_cleanup=self.management_state_cleanup,
-            state_cleanup=self.state_cleanup,
-            private_state_cleanup=self.private_state_cleanup,
+            tool_owner_id=_TOOL_OWNER_ID, product_id=CODING_PRODUCT_ID,
+            tool_label="Coding Tool owner", tool_modes=tool_modes, clock=clock,
         )
 
 

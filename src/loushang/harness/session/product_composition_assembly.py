@@ -148,6 +148,7 @@ if TYPE_CHECKING:
     from loushang.harness.session.plugin_lifecycle._session_lease import (
         _PluginSessionLease,
     )
+    from loushang.harness.session.tool_owner_binding import _ReservedToolPackOwner
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.worker._ordinary_prepare import _PendingLaunch
     from loushang.harness.worker.product_activation import (
@@ -2040,15 +2041,42 @@ _WorkspaceBindingResultT = TypeVar("_WorkspaceBindingResultT")
 _CapabilityAssemblyT = TypeVar("_CapabilityAssemblyT", bound=_PublishedCapabilityComposition)
 
 
+@dataclass(init=False)
 class _PreparedCapabilityComposition(
     _PreparedCompositionCleanup, Generic[_CapabilityAssemblyT]
 ):
     """Bind a prepared Capability closure and transfer its cleanup authority."""
 
     __slots__ = ()
+    request: object = field(repr=False)
+    runtime: PluginRuntimeResolution = field(repr=False)
+    selection: PluginSelection
     product: ProductPluginCompositionPreparation
-    provider_owner_authorities: Mapping[str, CapabilityProviderOwnerAuthority]
-    selection_recheck: Callable[[], None] | None
+    provider_owner_authorities: Mapping[str, CapabilityProviderOwnerAuthority] = field(
+        repr=False
+    )
+    tool_owner_authority: OwnerContributionAuthority = field(repr=False)
+    scope_id: str
+    state_root: Path
+    management_leases: Mapping[str, _PluginSessionLease] = field(
+        default_factory=dict,
+        repr=False,
+    )
+    management_state_cleanup: Callable[[], None] | None = field(default=None, repr=False, compare=False)
+    state_cleanup: Callable[[], None] | None = field(default=None, repr=False, compare=False)
+    private_state_cleanup: Callable[[], None] | None = field(default=None, repr=False, compare=False)
+    selection_recheck: Callable[[], None] | None = field(default=None, repr=False, compare=False)
+    resume_parents: _PluginResumeParentMethods | None = field(default=None, repr=False)
+    _runtime_closed: bool = field(default=False, init=False, repr=False)
+    _management_released: bool = field(default=False, init=False, repr=False)
+    _state_cleaned: bool = field(default=False, init=False, repr=False)
+    _private_state_cleaned: bool = field(default=False, init=False, repr=False)
+    _closed: bool = field(default=False, init=False, repr=False)
+    _transferred: bool = field(default=False, init=False, repr=False)
+
+    @property
+    def product_composition(self) -> ProductCompositionCompilation:
+        return self.product.product_composition
 
     def bind_workspace(
         self,
@@ -2075,6 +2103,36 @@ class _PreparedCapabilityComposition(
         clock: Callable[[], int],
     ) -> _CapabilityAssemblyT:
         raise NotImplementedError
+
+    def _publish_workspace(
+        self,
+        assembly_type: type[_CapabilityAssemblyT],
+        plugin_assembly: ProductPluginCompositionAssembly,
+        component_host: CapabilityComponentHost,
+        session_inputs: SessionCapabilityCompositionInputs,
+        *,
+        tool_specs: Iterable[tuple[str, str, str, Callable[..., _ReservedToolPackOwner]]],
+        tool_owner_id: str,
+        product_id: str,
+        tool_label: str,
+        tool_modes: Mapping[str, CapabilityMountMode],
+        clock: Callable[[], int],
+    ) -> _CapabilityAssemblyT:
+        """Bind the Tool owners and deliver the preparation's original cleanup obligations."""
+        tool_owners = plugin_assembly.bind_tool_pack_owners(
+            self.selection, tool_specs, authority=self.tool_owner_authority,
+            owner_id=tool_owner_id, product_id=product_id, scope_id=self.scope_id,
+            clock=clock, tool_modes=tool_modes, label=tool_label,
+        )
+        return assembly_type(
+            runtime=self.runtime, selection=self.selection, plugin_assembly=plugin_assembly,
+            component_host=component_host, session_inputs=session_inputs, tool_owners=tool_owners,
+            provider_owner_authorities=self.provider_owner_authorities,
+            tool_owner_authority=self.tool_owner_authority, scope_id=self.scope_id,
+            state_root=self.state_root, management_leases=self.management_leases,
+            management_state_cleanup=self.management_state_cleanup, state_cleanup=self.state_cleanup,
+            private_state_cleanup=self.private_state_cleanup,
+        )
 
     def _bind_workspace_provider(
         self,
@@ -2120,8 +2178,7 @@ class _PreparedCapabilityComposition(
                 error, ((f"{self._cleanup_label} Plugin preparation cleanup", self.close),)
             )
             raise
-        # The concrete preparation owns this slot.
-        setattr(self, "_transferred", True)
+        self._transferred = True
         return result
 
 

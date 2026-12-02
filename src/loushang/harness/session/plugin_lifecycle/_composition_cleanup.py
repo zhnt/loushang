@@ -13,6 +13,9 @@ from loushang.harness.session._cleanup import run_cleanup_steps
 from ._publication import OwnerReceiptGroups, _OwnerLeaseSet
 
 if TYPE_CHECKING:
+    from loushang.harness.capabilities.contribution_admission import OwnerContributionAuthority
+    from loushang.harness.capabilities.provider_admission import CapabilityProviderOwnerAuthority
+    from loushang.harness.session.product_composition_assembly import ProductPluginCompositionAssembly
     from loushang.harness.capabilities.component_host import CapabilityComponentHost
     from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
     from loushang.harness.resources.plugins.selection import PluginSelection
@@ -381,15 +384,36 @@ class _PublishedCompositionCleanup(_CompositionCleanup):
 _GraphResultT = TypeVar("_GraphResultT")
 
 
+@dataclass(init=False)
 class _PublishedCapabilityComposition(_PublishedCompositionCleanup):
     """Drive the same management leases for initial and on-demand publication."""
 
     __slots__ = ()
+    runtime: PluginRuntimeResolution = field(repr=False)
     selection: PluginSelection
-    management_leases: Mapping[str, _PluginSessionLease]
-    component_host: CapabilityComponentHost
+    plugin_assembly: ProductPluginCompositionAssembly
+    component_host: CapabilityComponentHost = field(repr=False)
     session_inputs: SessionCapabilityCompositionInputs
-    tool_owners: Mapping[str, _ReservedToolPackOwner]
+    tool_owners: Mapping[str, _ReservedToolPackOwner] = field(repr=False)
+    provider_owner_authorities: Mapping[str, CapabilityProviderOwnerAuthority] = field(
+        repr=False
+    )
+    tool_owner_authority: OwnerContributionAuthority = field(repr=False)
+    scope_id: str
+    state_root: Path
+    management_leases: Mapping[str, _PluginSessionLease] = field(
+        default_factory=dict,
+        repr=False,
+    )
+    management_state_cleanup: Callable[[], None] | None = field(default=None, repr=False, compare=False)
+    state_cleanup: Callable[[], None] | None = field(default=None, repr=False, compare=False)
+    private_state_cleanup: Callable[[], None] | None = field(default=None, repr=False, compare=False)
+    _runtime_closed: bool = field(default=False, init=False, repr=False)
+    _management_released: bool = field(default=False, init=False, repr=False)
+    _state_cleaned: bool = field(default=False, init=False, repr=False)
+    _private_state_cleaned: bool = field(default=False, init=False, repr=False)
+    _runtime_retired: bool = field(default=False, init=False, repr=False)
+    _closed: bool = field(default=False, init=False, repr=False)
 
     async def prepare_graph_with_evidence(
         self,
