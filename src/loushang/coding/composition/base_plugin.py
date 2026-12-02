@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Set
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
@@ -24,7 +24,6 @@ from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation,
 )
 from loushang.harness.capabilities.contribution_admission import (
-    OwnerContributionAuthority,
     OwnerContributionKind,
 )
 from loushang.harness.capabilities.provider_binding import (
@@ -44,14 +43,9 @@ from loushang.harness.resources.plugins.authority import (
     PluginResolutionAuthority,
     PluginRuntimeResolution,
 )
-from loushang.harness.resources.plugins.declarations import (
-    PluginContributionReservation,
-)
 from loushang.harness.resources.plugins.selection import (
     PluginInstanceRevisionRef,
     PluginSelectionPlanV2,
-    PluginSourceTrustSnapshotV1,
-    build_product_data_selection_plan,
 )
 from loushang.harness.resources.plugins.types import (
     PluginSource,
@@ -65,6 +59,7 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PreparedCompositionCleanup,
 )
 from loushang.harness.session.product_composition_assembly import (
+    ProductBasePluginPolicy,
     ProductContributionOwnerBinding,
     ProductPluginCompositionAssembly,
     ProductPluginCompositionAssemblyRequest,
@@ -94,6 +89,19 @@ _OWNER_SPECS: tuple[tuple[str, OwnerContributionKind, str], ...] = (
 )
 
 
+_BASE_PLUGIN = ProductBasePluginPolicy(
+    product_id=CODING_PRODUCT_ID,
+    plugin_id=_PLUGIN_ID,
+    trust_class=_SOURCE_TRUST_CLASS,
+    trust_revision=_SOURCE_TRUST_POLICY_REVISION,
+    owner_specs=_OWNER_SPECS,
+    owner_revision=lambda owner: f"coding-base-{owner}-owner-v1",
+    admission_ttl_seconds=_ADMISSION_TTL_SECONDS,
+    tool_owner_id="tools.workspace",
+)
+_owner_bindings = _BASE_PLUGIN.bind_owners
+
+
 class _BaseContributions(NamedTuple):
     """The Coding Base contributions selected for one Session."""
 
@@ -114,6 +122,11 @@ class _BaseContributions(NamedTuple):
             )
             if include
         )
+
+    def tool_names(self, environment: HostEnvironment) -> tuple[str, ...] | None:
+        if not self.tools:
+            return None
+        return tuple(sorted(coding_workspace_tool_profile(environment).builtin_tool_names))
 
     def policy_revision(self, base: str) -> str:
         if all(self):
@@ -556,64 +569,19 @@ def prepare_coding_base_product_plan(
         skills=include_skill_contribution,
         commands=include_command_contribution,
     )
-    return _build_selection_plan_from_evidence(
-        contributions=contributions,
-        source_trust_snapshot=source_trust_snapshot,
-        instance_revision_ref=selected.snapshot.instance_revision_ref,
-        policy_revision_base=(
-            f"coding-base-plc9b-v1:{composition_set.set_id}:"
-            f"{composition_set.fingerprint}:"
-            f"{selected.snapshot.committed_record.committed_set.set_id}"
+    policy_revision = (
+        f"coding-base-plc9b-v1:{composition_set.set_id}:{composition_set.fingerprint}:"
+        f"{selected.snapshot.committed_record.committed_set.set_id}"
+    )
+    return _BASE_PLUGIN.compile_plan(
+        contributions, source_trust_snapshot, selected.snapshot.instance_revision_ref,
+        scope_id=scope_id, selected_owners=selection.owner_contributions(host_environment.os_family),
+        select_tools=lambda: selection.tool_names(host_environment),
+        policy_revision=lambda: selection.policy_revision(policy_revision),
+        incomplete=lambda: CodingBasePluginAssemblyError(
+            "Selected Coding base Product contributions are incomplete",
+            code="coding_base_product_selection_mismatch",
         ),
-        scope_id=scope_id,
-        selected_owners=selection.owner_contributions(host_environment.os_family),
-        host_environment=host_environment,
-        selected=selection,
-        require_complete=True,
-    )
-
-
-def _build_selection_plan_from_evidence(
-    *,
-    contributions: tuple[PluginContributionReservation, ...],
-    source_trust_snapshot: PluginSourceTrustSnapshotV1,
-    instance_revision_ref: PluginInstanceRevisionRef,
-    policy_revision_base: str,
-    scope_id: str,
-    selected_owners: tuple[tuple[str, tuple[str, ...]], ...],
-    host_environment: HostEnvironment,
-    selected: _BaseContributions,
-    require_complete: bool = False,
-) -> tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]:
-    owners = dict(selected_owners)
-    selected_ids = {(_PLUGIN_ID, item) for ids in owners.values() for item in ids}
-    selected_tool_names = (
-        tuple(
-            sorted(coding_workspace_tool_profile(host_environment).builtin_tool_names)
-        )
-        if selected.tools
-        else ()
-    )
-    plan = build_product_data_selection_plan(
-        ((_PLUGIN_ID, item) for item in contributions),
-        product_id=CODING_PRODUCT_ID,
-        scope_id=scope_id,
-        policy_revision=selected.policy_revision(policy_revision_base),
-        plugin_ids=(_PLUGIN_ID,),
-        instance_refs=(instance_revision_ref,),
-        source_trust=(source_trust_snapshot,),
-        selected_ids=selected_ids,
-        incomplete=(
-            lambda: CodingBasePluginAssemblyError(
-                "Selected Coding base Product contributions are incomplete",
-                code="coding_base_product_selection_mismatch",
-            )
-        ) if require_complete else None,
-    )
-    return (
-        plan,
-        owners["tools.workspace"][0] if selected.tools else None,
-        selected_tool_names,
     )
 
 
@@ -628,37 +596,20 @@ def _assemble_base_runtime(
     management_lease: CodingPluginSessionLease | None,
     state_cleanup: Callable[[], None] | None,
 ) -> CodingBasePluginAssembly:
-    [package] = runtime.packages
-    [binding] = runtime.bindings
     scope_id = f"session:{session_id}"
-    selected_owners = selected.owner_contributions(host_environment.os_family)
-    plan, tool_contribution_id, tool_names = _build_selection_plan_from_evidence(
-        contributions=package.contribution_index.items,
-        source_trust_snapshot=PluginSourceTrustSnapshotV1.trusted_binding(
-            _PLUGIN_ID, binding,
-            trust_class=_SOURCE_TRUST_CLASS,
-            policy_revision=_SOURCE_TRUST_POLICY_REVISION,
+    seed, tool_contribution_id, tool_names = _BASE_PLUGIN.compile_published(
+        runtime, scope_id=scope_id, revision=instance_revision_ref,
+        select_owners=lambda: selected.owner_contributions(host_environment.os_family),
+        select_tools=lambda: selected.tool_names(host_environment),
+        policy_revision=lambda: selected.policy_revision(
+            f"coding-base-plc6-v1:{composition_set.set_id}:{composition_set.fingerprint}"
         ),
-        instance_revision_ref=(
-            instance_revision_ref or PluginInstanceRevisionRef.initial_for_scope(_PLUGIN_ID, scope_id)
-        ),
-        policy_revision_base=(
-            f"coding-base-plc6-v1:{composition_set.set_id}:"
-            f"{composition_set.fingerprint}"
-        ),
-        scope_id=scope_id,
-        selected_owners=selected_owners,
-        host_environment=host_environment,
-        selected=selected,
     )
     return CodingBasePluginAssembly(
         runtime=runtime,
-        package=package,
-        binding=binding,
-        plan_seed=ProductPluginPlanSeed.from_package_bindings(
-            plan, ((package, binding),),
-            owner_bindings=_owner_bindings({owner_id for owner_id, _ in selected_owners}),
-        ),
+        package=seed.packages[0],
+        binding=seed.bindings[0],
+        plan_seed=seed,
         scope_id=scope_id,
         composition_set_fingerprint=composition_set.fingerprint,
         host_environment=host_environment,
@@ -687,26 +638,6 @@ def _validate_base_request(composition_set: CodingCompositionSetPlan) -> None:
             "The Coding base request does not match the reserved Product policy",
             code="coding_base_request_mismatch",
         )
-
-
-def _owner_bindings(
-    owner_ids: Set[str],
-) -> tuple[ProductContributionOwnerBinding, ...]:
-    return tuple(
-        ProductContributionOwnerBinding(
-            authority=OwnerContributionAuthority.for_direct_session(
-                owner_id=owner_id,
-                contribution_kind=contribution_kind,
-                product_id=CODING_PRODUCT_ID,
-                policy_revision=f"coding-base-{owner_id}-owner-v1",
-                trust_classes=(_SOURCE_TRUST_CLASS,),
-                collection_ids=(collection_id,),
-            ),
-            admission_ttl_seconds=_ADMISSION_TTL_SECONDS,
-        )
-        for owner_id, contribution_kind, collection_id in _OWNER_SPECS
-        if owner_id in owner_ids
-    )
 
 
 def _normalized(value: str, *, name: str) -> str:

@@ -1453,6 +1453,84 @@ class ProductPluginPlanSeed:
 
 
 @dataclass(frozen=True, slots=True)
+class ProductBasePluginPolicy:
+    """Bind a single data Plugin's selected contributions to their Session owners."""
+
+    product_id: str
+    plugin_id: str
+    trust_class: str
+    trust_revision: str
+    owner_specs: tuple[tuple[str, OwnerContributionKind, str], ...]
+    owner_revision: Callable[[str], str]
+    admission_ttl_seconds: int
+    tool_owner_id: str
+
+    def bind_owners(self, owner_ids: Collection[str]) -> tuple[ProductContributionOwnerBinding, ...]:
+        return tuple(
+            ProductContributionOwnerBinding(
+                authority=OwnerContributionAuthority.for_direct_session(
+                    owner_id=owner, contribution_kind=kind, product_id=self.product_id,
+                    policy_revision=self.owner_revision(owner), trust_classes=(self.trust_class,),
+                    collection_ids=(collection,),
+                ),
+                admission_ttl_seconds=self.admission_ttl_seconds,
+            )
+            for owner, kind, collection in self.owner_specs if owner in owner_ids
+        )
+
+    def compile_plan(
+        self,
+        contributions: tuple[PluginContributionReservation, ...],
+        trust: PluginSourceTrustSnapshotV1,
+        revision: PluginInstanceRevisionRef,
+        *,
+        scope_id: str,
+        selected_owners: tuple[tuple[str, tuple[str, ...]], ...],
+        select_tools: Callable[[], tuple[str, ...] | None],
+        policy_revision: Callable[[], str],
+        incomplete: Callable[[], Exception] | None = None,
+    ) -> tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]:
+        owners = dict(selected_owners)
+        selected_ids = {(self.plugin_id, item) for ids in owners.values() for item in ids}
+        tools = select_tools()
+        plan = build_product_data_selection_plan(
+            ((self.plugin_id, item) for item in contributions),
+            product_id=self.product_id, scope_id=scope_id, policy_revision=policy_revision(),
+            plugin_ids=(self.plugin_id,), instance_refs=(revision,), source_trust=(trust,),
+            selected_ids=selected_ids, incomplete=incomplete,
+        )
+        return plan, owners[self.tool_owner_id][0] if tools is not None else None, tools or ()
+
+    def compile_published(
+        self,
+        runtime: PluginRuntimeResolution,
+        *,
+        scope_id: str,
+        revision: PluginInstanceRevisionRef | None,
+        select_owners: Callable[[], tuple[tuple[str, tuple[str, ...]], ...]],
+        select_tools: Callable[[], tuple[str, ...] | None],
+        policy_revision: Callable[[], str],
+    ) -> tuple[ProductPluginPlanSeed, str | None, tuple[str, ...]]:
+        """Use the exact published pair and managed revision, or the scope's initial one."""
+        [package] = runtime.packages
+        [binding] = runtime.bindings
+        owners = select_owners()
+        plan, tool_id, tools = self.compile_plan(
+            package.contribution_index.items,
+            PluginSourceTrustSnapshotV1.trusted_binding(
+                self.plugin_id, binding, trust_class=self.trust_class, policy_revision=self.trust_revision,
+            ),
+            revision or PluginInstanceRevisionRef.initial_for_scope(self.plugin_id, scope_id),
+            scope_id=scope_id, selected_owners=owners,
+            select_tools=select_tools, policy_revision=policy_revision,
+        )
+        seed = ProductPluginPlanSeed.from_package_bindings(
+            plan, ((package, binding),), owner_bindings=self.bind_owners({owner for owner, _ in owners}),
+        )
+        return seed, tool_id, tools
+
+
+@dataclass(frozen=True, slots=True)
 class ProductPluginSelectionSeed:
     """One finalized selection plus its exact package and owner evidence."""
 
