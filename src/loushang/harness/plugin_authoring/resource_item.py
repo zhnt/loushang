@@ -103,6 +103,31 @@ class ResourceItemDeclarationPayload:
     def relative_path(self) -> PurePosixPath:
         return PurePosixPath(self.locator)
 
+    def require_data_wheel_body(
+        self, root: str, members: set[str], *, reject: Callable[[], NoReturn],
+    ) -> str:
+        """Match the declared Resource to the wheel's sole content member."""
+        kind = self.resource_kind
+        if self.owner_namespace != f"resources.{kind}" or self.schema_id != f"loushang.resource.{kind}":
+            reject()
+        if kind == "skill":
+            path = f"{root}/{self.locator}/SKILL.md"
+            valid = self.locator_kind == "directory" and self.media_type == "text/markdown"
+        elif kind in {"prompt", "theme"}:
+            suffix = ".md" if kind == "prompt" else ".json"
+            media_type = "text/markdown" if kind == "prompt" else "application/json"
+            path = f"{root}/{self.locator}"
+            valid = (
+                self.locator_kind == "file" and self.media_type == media_type
+                and self.locator.startswith(f"{kind}s/") and len(self.locator.split("/")) == 2
+                and self.locator.endswith(suffix)
+            )
+        else:
+            reject()
+        if not valid or members != {path}:
+            reject()
+        return path
+
     @property
     def fingerprint(self) -> str:
         return _document_digest(self.to_dict())

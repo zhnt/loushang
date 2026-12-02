@@ -160,33 +160,13 @@ def _check_data_profile(
     declaration = document.declarations[0]
     payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
     kind = payload.resource_kind
-    if kind == "skill":
-        expected_body = f"{root}/{payload.locator}/SKILL.md"
-        valid_shape = (
-            payload.locator_kind == "directory"
-            and payload.schema_id == "loushang.resource.skill"
-            and payload.media_type == "text/markdown"
-            and payload.locator.startswith("skills/")
-            and len(payload.locator.split("/")) == 2
-        )
-    elif kind == "prompt":
-        expected_body = f"{root}/{payload.locator}"
-        valid_shape = (
-            payload.locator_kind == "file"
-            and payload.schema_id == "loushang.resource.prompt"
-            and payload.media_type == "text/markdown"
-            and payload.locator.startswith("prompts/")
-            and len(payload.locator.split("/")) == 2
-            and payload.locator.endswith(".md")
-        )
-    else:
-        raise _ProfileRefusal("coding_data_wheel_profile_unsupported")
-    if (
-        not valid_shape
-        or payload.owner_namespace != f"resources.{kind}"
-        or set(files) - fixed - metadata != {expected_body}
+    if kind not in {"skill", "prompt"}:
+        reject()
+    if kind == "skill" and (
+        not payload.locator.startswith("skills/") or len(payload.locator.split("/")) != 2
     ):
-        raise _ProfileRefusal("coding_data_wheel_profile_unsupported")
+        reject()
+    expected_body = payload.require_data_wheel_body(root, files.keys() - fixed - metadata, reject=reject)
     files[expected_body].decode("utf-8")
     return kind, reservation.contribution_id
 

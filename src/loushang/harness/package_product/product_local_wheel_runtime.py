@@ -464,41 +464,9 @@ def _admit_external_data_only_candidate(
             binding.source_trust_class or ""
         ):
             reject()
-        if payload.owner_namespace != f"resources.{payload.resource_kind}":
-            reject()
-        if payload.resource_kind == "skill":
-            expected_body = f"{root}/{payload.locator}/SKILL.md"
-            admissible = (
-                payload.locator_kind == "directory"
-                and payload.schema_id == "loushang.resource.skill"
-                and payload.media_type == "text/markdown"
-            )
-        elif payload.resource_kind == "prompt":
-            expected_body = f"{root}/{payload.locator}"
-            admissible = (
-                payload.locator_kind == "file"
-                and payload.schema_id == "loushang.resource.prompt"
-                and payload.media_type == "text/markdown"
-                and payload.locator.startswith("prompts/")
-                and len(payload.locator.split("/")) == 2
-                and payload.locator.endswith(".md")
-            )
-        elif payload.resource_kind == "theme":
-            expected_body = f"{root}/{payload.locator}"
-            admissible = (
-                payload.locator_kind == "file"
-                and payload.schema_id == "loushang.resource.theme"
-                and payload.media_type == "application/json"
-                and payload.locator.startswith("themes/")
-                and len(payload.locator.split("/")) == 2
-                and payload.locator.endswith(".json")
-            )
-        else:
-            reject()
-        if not admissible or set(files) - fixed_paths - metadata_paths != {
-            expected_body
-        }:
-            reject()
+        expected_body = payload.require_data_wheel_body(
+            root, files.keys() - fixed_paths - metadata_paths, reject=reject,
+        )
         if payload.resource_kind == "theme":
             parse_theme_document_v1(files[expected_body])
     except (
