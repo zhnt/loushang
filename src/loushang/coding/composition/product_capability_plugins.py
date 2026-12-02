@@ -53,6 +53,9 @@ from loushang.harness.config.agent import CapabilityMountMode
 from loushang.harness.package_product._selected_plugin_revisions import (
     SelectedProductPreparationScope as SelectedProductPreparationScope,
 )
+from loushang.harness.package_product._selected_plugin_revisions import (
+    selected_runtime_recheck as selected_runtime_recheck,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
