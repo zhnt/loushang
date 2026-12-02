@@ -249,28 +249,9 @@ def extend_coding_base_product_data_resources(
 ) -> CodingBaseProductCompilation:
     """Compile gated external data Resources under one exact owner set."""
 
-    if not external:
-        return base
-    if base.plan.selected_plugin_ids != (CODING_BASE_PLUGIN_ID,):
-        raise ValueError("External data extension requires the base-only plan")
-    if tuple(sorted(item.manifest.name for item in external)) != tuple(
-        item.manifest.name for item in external
-    ):
-        raise ValueError("External data selections must be sorted and unique")
-    plan, composition, owners = _EXTERNAL_DATA_RESOURCES.compile(
-        external,
-        base._data_base_selection,
-        evaluated_at=evaluated_at,
-    )
-    return replace(
-        base,
-        plan=plan,
-        product_composition=composition,
-        owner_bindings=owners,
-        resource_bodies=_resource_bodies(
-            base.selected_manifest, composition, external_selected=external
-        ),
-        selected_external_data_manifests=external,
+    return _EXTERNAL_DATA_RESOURCES.extend_base(
+        base, external, base_id=CODING_BASE_PLUGIN_ID,
+        evaluated_at=evaluated_at, capture_bodies=_resource_bodies,
     )
 
 

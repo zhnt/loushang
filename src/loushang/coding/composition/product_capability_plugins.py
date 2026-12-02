@@ -267,9 +267,7 @@ def _prepare_fenced_capabilities(
             _prepare_capability_plugin_plan,
             state_root=root, clock=clock, resume_parents=resume_parents,
         ),
-        resource_bodies=lambda base, composition, external: _resource_bodies(
-            base, composition, external_selected=external,
-        ),
+        resource_bodies=_resource_bodies,
         combine=CodingBuiltinProductCompositionPreparation,
     )
 

@@ -74,7 +74,7 @@ def compile_coding_external_data_product_selection(
         raise ValueError("Coding Product Session id is invalid")
     if type(evaluated_at) is not int or evaluated_at < 0:
         raise ValueError("Coding Product evaluation time is invalid")
-    _, composition, _ = _EXTERNAL_DATA_RESOURCES.compile(
+    return _EXTERNAL_DATA_RESOURCES.compile_standalone(
         selected,
         lambda: StandaloneProductDataSelection(
             product_id=CODING_PRODUCT_ID,
@@ -83,13 +83,9 @@ def compile_coding_external_data_product_selection(
                 f"coding-external-data-v1:{composition_set.set_id}:{composition_set.fingerprint}"
             ),
         ),
-        standalone=True,
         evaluated_at=evaluated_at,
-    )
-    return CodingExternalDataProductCompilation(
-        product_composition=composition,
-        selected_manifests=selected,
-        resource_bodies=_resource_bodies(None, composition, external_selected=selected),
+        capture_bodies=_resource_bodies,
+        make_result=CodingExternalDataProductCompilation,
     )
 
 

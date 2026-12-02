@@ -141,6 +141,9 @@ if TYPE_CHECKING:
         PackageProductPluginDesiredSelectionV1,
         PackageProductRuntimeBindingV1,
     )
+    from loushang.harness.resource_catalog.product_snapshot_source import (
+        CapturedProductResourceBody,
+    )
     from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
     from loushang.harness.resources.plugins.distribution_evidence import (
         InstalledPythonDistributionEvidenceResolver,
@@ -2518,8 +2521,26 @@ def _bind_authority(
     )
 
 
+_BodyCo = TypeVar("_BodyCo", bound="CapturedProductResourceBody", covariant=True)
+_BodyT = TypeVar("_BodyT", bound="CapturedProductResourceBody")
+_DataCompilationT = TypeVar("_DataCompilationT")
+
+
+class _CaptureResourceBodies(Protocol[_BodyCo]):
+    def __call__(
+        self, selected: PackageProductSelectedPluginManifestV1 | None,
+        compilation: ProductCompositionCompilation, /, *,
+        external_selected: tuple[PackageProductSelectedPluginManifestV1, ...],
+    ) -> tuple[_BodyCo, ...]: ...
+
+
 class _FencedBaseCompilation(Protocol):
     __dataclass_fields__: ClassVar[dict[str, Field[Any]]]
+
+    @property
+    def plan(self) -> PluginSelectionPlanV2: ...
+    @property
+    def selected_manifest(self) -> PackageProductSelectedPluginManifestV1: ...
 
     @property
     def product_composition(self) -> ProductCompositionCompilation: ...
@@ -2565,10 +2586,7 @@ def prepare_fenced_agent_capabilities(
     compile_plan: _CompileFencedPlan,
     approval_request: Callable[[frozenset[str], str, str], _ApprovalRequestT],
     prepare_plan: _PrepareFencedPlan[_ApprovalRequestT, _PreparationT],
-    resource_bodies: Callable[
-        [PackageProductSelectedPluginManifestV1, ProductCompositionCompilation,
-         tuple[PackageProductSelectedPluginManifestV1, ...]], tuple[object, ...]
-    ],
+    resource_bodies: _CaptureResourceBodies[CapturedProductResourceBody],
     combine: Callable[[_FencedBaseT, _PreparationT], _BuiltinT],
 ) -> tuple[_FencedBaseT | None, _PreparationT, _BuiltinT | None]:
     """Keep selected revisions in custody until the complete preparation can be delivered."""
@@ -2596,14 +2614,12 @@ def prepare_fenced_agent_capabilities(
             return None, prepared, None
         assert base is not None
         product = prepared.product
-        combined_base = replace(
-            base_compilation,
-            plan=prepared.selection.plan,
-            product_composition=product.product_composition,
-            owner_bindings=product.request.contribution_request.owner_bindings,
-            resource_bodies=resource_bodies(base, product.product_composition, external),
-            selected_capability_manifests=tuple(by_id[plugin_id] for plugin_id in sorted(plugin_ids)),
-            selected_external_data_manifests=external,
+        combined_base = _complete_product_base_compilation(
+            base_compilation, base, external, plan=prepared.selection.plan,
+            compilation=product.product_composition,
+            owners=product.request.contribution_request.owner_bindings,
+            capture_bodies=resource_bodies,
+            read_capabilities=lambda: tuple(by_id[plugin_id] for plugin_id in sorted(plugin_ids)),
         )
         return combined_base, prepared, combine(combined_base, prepared)
 
@@ -3113,6 +3129,26 @@ class StandaloneProductDataSelection:
     policy_revision_prefix: str
 
 
+def _complete_product_base_compilation(
+    base: _FencedBaseT,
+    selected: PackageProductSelectedPluginManifestV1,
+    external: tuple[PackageProductSelectedPluginManifestV1, ...],
+    *,
+    plan: PluginSelectionPlanV2,
+    compilation: ProductCompositionCompilation,
+    owners: tuple[ProductContributionOwnerBinding, ...],
+    capture_bodies: _CaptureResourceBodies[CapturedProductResourceBody],
+    read_capabilities: Callable[[], tuple[PackageProductSelectedPluginManifestV1, ...]] | None = None,
+) -> _FencedBaseT:
+    """Capture admitted bytes before delivering the new immutable base selection."""
+    bodies = capture_bodies(selected, compilation, external_selected=external)
+    changes = {"selected_capability_manifests": read_capabilities()} if read_capabilities is not None else {}
+    return replace(
+        base, plan=plan, product_composition=compilation, owner_bindings=owners,
+        resource_bodies=bodies, selected_external_data_manifests=external, **changes,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class ProductDataResourcePolicy:
     """Compile captured external Resources using their Product's trust policy."""
@@ -3137,6 +3173,36 @@ class ProductDataResourcePolicy:
             else binding
             for binding in bindings
         )
+
+    def extend_base(
+        self, base: _FencedBaseT, external: tuple[PackageProductSelectedPluginManifestV1, ...],
+        *, base_id: str, evaluated_at: int,
+        capture_bodies: _CaptureResourceBodies[CapturedProductResourceBody],
+    ) -> _FencedBaseT:
+        if not external:
+            return base
+        if base.plan.selected_plugin_ids != (base_id,):
+            raise ValueError("External data extension requires the base-only plan")
+        if tuple(sorted(item.manifest.name for item in external)) != tuple(item.manifest.name for item in external):
+            raise ValueError("External data selections must be sorted and unique")
+        plan, compilation, owners = self.compile(external, base._data_base_selection, evaluated_at=evaluated_at)
+        return _complete_product_base_compilation(
+            base, base.selected_manifest, external, plan=plan, compilation=compilation,
+            owners=owners, capture_bodies=capture_bodies,
+        )
+
+    def compile_standalone(
+        self, selected: tuple[PackageProductSelectedPluginManifestV1, ...],
+        read_context: Callable[[], StandaloneProductDataSelection],
+        *, evaluated_at: int, capture_bodies: _CaptureResourceBodies[_BodyT],
+        make_result: Callable[
+            [ProductCompositionCompilation, tuple[PackageProductSelectedPluginManifestV1, ...], tuple[_BodyT, ...]],
+            _DataCompilationT,
+        ],
+    ) -> _DataCompilationT:
+        _, compilation, _ = self.compile(selected, read_context, standalone=True, evaluated_at=evaluated_at)
+        bodies = capture_bodies(None, compilation, external_selected=selected)
+        return make_result(compilation, selected, bodies)
 
     def compile(
         self,
