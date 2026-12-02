@@ -442,6 +442,18 @@ _PROMPT_PATH = re.compile("[A-Za-z0-9._-]+/prompts/[A-Za-z0-9._-]+\\.md\\Z")
 _THEME_PATH = re.compile("[A-Za-z0-9._-]+/themes/[A-Za-z0-9._-]+\\.json\\Z")
 
 
+def _is_data_wheel_resource_reservation(reservation: PluginContributionReservation) -> bool:
+    return (
+        reservation.kind == "resource_item"
+        and reservation.contribution_execution_model == "data_only"
+        and reservation.declaration_source.kind == "document"
+        and reservation.declaration_source.relative_path.as_posix() == "declarations/resources.json"
+        and not reservation.requested_authorities
+        and not reservation.configuration
+        and reservation.worker_configuration is None
+    )
+
+
 def read_data_wheel_resource_declaration(
     files: dict[str, bytes], *, root: str, plugin_id: str, version: str,
     reject: Callable[[], NoReturn],
@@ -460,15 +472,7 @@ def read_data_wheel_resource_declaration(
     ):
         reject()
     reservation = manifest.contribution_index.items[0]
-    if (
-        reservation.kind != "resource_item"
-        or reservation.contribution_execution_model != "data_only"
-        or reservation.declaration_source.kind != "document"
-        or reservation.declaration_source.relative_path.as_posix() != "declarations/resources.json"
-        or reservation.requested_authorities
-        or reservation.configuration
-        or reservation.worker_configuration is not None
-    ):
+    if not _is_data_wheel_resource_reservation(reservation):
         reject()
     document = PluginDeclarationDocumentCodec.decode_bytes(
         files[f"{root}/declarations/resources.json"]
@@ -544,19 +548,7 @@ def _inspect_legacy_local_data_wheel(
     ):
         raise ValueError("Legacy Skill manifest is unsupported")
     reservation = manifest.contribution_index.items[0]
-    if (
-        reservation.kind != "resource_item"
-        or reservation.owner != f"resources.{resource_kind}"
-        or reservation.contribution_execution_model != "data_only"
-        or (reservation.declaration_source.kind != "document")
-        or (
-            reservation.declaration_source.relative_path.as_posix()
-            != "declarations/resources.json"
-        )
-        or reservation.requested_authorities
-        or reservation.configuration
-        or (reservation.worker_configuration is not None)
-    ):
+    if reservation.owner != f"resources.{resource_kind}" or not _is_data_wheel_resource_reservation(reservation):
         raise ValueError("Legacy Skill contribution is unsupported")
     document = PluginDeclarationDocumentCodec.decode_bytes(
         files[f"{root}/declarations/resources.json"]
@@ -566,18 +558,7 @@ def _inspect_legacy_local_data_wheel(
     declaration = document.declarations[0]
     payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
     if (
-        declaration.plugin_id != wheel.plugin_id
-        or declaration.contribution_id != reservation.contribution_id
-        or declaration.kind != reservation.kind
-        or (declaration.owner != reservation.owner)
-        or (declaration.reservation_fingerprint != reservation.fingerprint)
-        or (
-            declaration.source_descriptor_fingerprint
-            != reservation.source_descriptor_fingerprint
-        )
-        or (declaration.source_kind != "document")
-        or (declaration.contribution_execution_model not in (None, "data_only"))
-        or (declaration.worker_configuration is not None)
+        not document.matches_reservations(wheel.plugin_id, (reservation,))
         or (payload.resource_kind != resource_kind)
         or (
             payload.locator_kind
