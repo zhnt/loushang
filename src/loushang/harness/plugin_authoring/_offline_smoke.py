@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import os
@@ -29,6 +30,63 @@ if TYPE_CHECKING:
     from loushang.harness.transcript.product_session import ProductTranscriptSession
 
 
+_DataResourceKind = Literal["skill", "prompt", "theme"]
+
+
+class _DataWheelSmoke(Protocol):
+    def __call__(
+        self, wheel_path: str, /, *, kind: _DataResourceKind, plugin_id: str,
+        resource_name: str,
+    ) -> dict[str, object]: ...
+
+
+class _WorkerWheelSmoke(Protocol):
+    def __call__(
+        self, wheel_path: str, /, *, plugin_id: str, contribution_id: str, owner_id: str,
+    ) -> dict[str, object]: ...
+
+
+def run_authoring_wheel_smoke_cli(
+    argv: Sequence[str] | None,
+    *,
+    program: str,
+    description: str,
+    smoke_data: _DataWheelSmoke,
+    smoke_worker: _WorkerWheelSmoke,
+) -> int:
+    """Run the selected offline Wheel proof and emit its report."""
+    parser = argparse.ArgumentParser(prog=program, description=description)
+    parser.add_argument("wheel_file")
+    parser.add_argument(
+        "--kind", choices=("skill", "prompt", "theme", "worker"), required=True
+    )
+    parser.add_argument("--plugin-id", required=True)
+    parser.add_argument("--resource-name")
+    parser.add_argument("--contribution-id")
+    parser.add_argument("--owner-id")
+    args = parser.parse_args(argv)
+    if args.kind == "worker":
+        if args.resource_name is not None:
+            parser.error("--resource-name is for data Resources only")
+        if args.contribution_id is None or args.owner_id is None:
+            parser.error("Worker smoke requires --contribution-id and --owner-id")
+        report = smoke_worker(
+            args.wheel_file, plugin_id=args.plugin_id,
+            contribution_id=args.contribution_id, owner_id=args.owner_id,
+        )
+    else:
+        if args.resource_name is None:
+            parser.error("Data Resource smoke requires --resource-name")
+        if args.contribution_id is not None or args.owner_id is not None:
+            parser.error("--contribution-id and --owner-id are for Worker only")
+        report = smoke_data(
+            args.wheel_file, kind=args.kind, plugin_id=args.plugin_id,
+            resource_name=args.resource_name,
+        )
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+    return 0 if report["status"] == "passed" else 1
+
+
 class _AuthoringSmokeContext(Protocol):
     @property
     def messages(self) -> Sequence[object]: ...
@@ -42,6 +100,13 @@ class _AuthoringSmokeSessionPort(Protocol):
     async def prompt(self, user_input: str, /) -> None: ...
 
     def get_session_context(self) -> _AuthoringSmokeContext: ...
+
+
+class _AuthoringResourceSessionPort(Protocol):
+    @property
+    def resource_bundle(self) -> ResourceBundle | None: ...
+
+    async def prompt(self, user_input: str, /) -> None: ...
 
 
 class _SelectionRefusal(RuntimeError):
@@ -451,6 +516,38 @@ def prove_prepared_authoring_resource_use(
             raise RuntimeError("selected Resource body is absent from prepared user message")
         if any(invocation in text for text in user_text):
             raise RuntimeError("raw slash invocation remained in prepared user message")
+
+
+async def prove_authoring_session_resource_use(
+    session: _AuthoringResourceSessionPort,
+    transcript: ProductTranscriptSession,
+    *,
+    kind: _DataResourceKind,
+    resource_name: str,
+    invocation_arguments: str,
+    expected_body: str,
+    prove_theme: Callable[[ResourceBundle], None],
+) -> None:
+    """Check the selected Resource and its actual offline consumer."""
+    bundle = require_authoring_resource_selection(
+        session.resource_bundle, kind=kind, name=resource_name
+    )
+    if kind == "theme":
+        try:
+            prove_theme(bundle)
+        except Exception as exc:
+            raise _UseRefusal(str(exc)) from exc
+        return
+
+    command = f"/skill:{resource_name}" if kind == "skill" else f"/{resource_name}"
+    invocation = f"{command} {invocation_arguments}"
+    try:
+        await session.prompt(invocation)
+        prove_prepared_authoring_resource_use(
+            transcript, invocation=invocation, expected_body=expected_body,
+        )
+    except Exception as exc:
+        raise _UseRefusal(str(exc)) from exc
 
 
 def _user_message_text(logical_input: object) -> Iterator[str]:

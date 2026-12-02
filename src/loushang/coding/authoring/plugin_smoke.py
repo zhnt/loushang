@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
-import json
 import os
 import re
 import sys
@@ -12,7 +10,7 @@ from functools import partial
 from pathlib import Path
 from secrets import token_hex
 from types import SimpleNamespace
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from loushang.ai.provider._offline_adapter import OfflineModelAdapter
 from loushang.coding.cli.application import run_cli
@@ -27,10 +25,9 @@ from loushang.coding.ui.plugin_theme import (
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_authoring._offline_smoke import (
-    _UseRefusal,
     hold_authoring_wheel,
-    prove_prepared_authoring_resource_use,
-    require_authoring_resource_selection,
+    prove_authoring_session_resource_use,
+    run_authoring_wheel_smoke_cli,
     smoke_data_plugin_use,
     smoke_worker_candidate_selection,
 )
@@ -38,6 +35,9 @@ from loushang.harness.plugin_authoring._offline_smoke import (
     record_product_smoke_failure as _failure,
 )
 from loushang.harness.session._cleanup import hold_authoring_session
+
+if TYPE_CHECKING:
+    from loushang.harness.resources.types import ResourceBundle
 
 CodingDataSmokeKind = Literal["skill", "prompt", "theme"]
 
@@ -47,43 +47,13 @@ _SMOKE_ARGUMENTS = "Verify the author package."
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        prog="loushang-coding-plugin-smoke",
+    return run_authoring_wheel_smoke_cli(
+        argv,
+        program="loushang-coding-plugin-smoke",
         description="Check a Wheel in a disposable offline Coding Product.",
+        smoke_data=smoke_coding_data_wheel,
+        smoke_worker=smoke_coding_worker_candidate_wheel,
     )
-    parser.add_argument("wheel_file")
-    parser.add_argument(
-        "--kind", choices=("skill", "prompt", "theme", "worker"), required=True
-    )
-    parser.add_argument("--plugin-id", required=True)
-    parser.add_argument("--resource-name")
-    parser.add_argument("--contribution-id")
-    parser.add_argument("--owner-id")
-    args = parser.parse_args(argv)
-    if args.kind == "worker":
-        if args.resource_name is not None:
-            parser.error("--resource-name is for data Resources only")
-        if args.contribution_id is None or args.owner_id is None:
-            parser.error("Worker smoke requires --contribution-id and --owner-id")
-        report = smoke_coding_worker_candidate_wheel(
-            args.wheel_file,
-            plugin_id=args.plugin_id,
-            contribution_id=args.contribution_id,
-            owner_id=args.owner_id,
-        )
-    else:
-        if args.resource_name is None:
-            parser.error("Data Resource smoke requires --resource-name")
-        if args.contribution_id is not None or args.owner_id is not None:
-            parser.error("--contribution-id and --owner-id are for Worker only")
-        report = smoke_coding_data_wheel(
-            args.wheel_file,
-            kind=args.kind,
-            plugin_id=args.plugin_id,
-            resource_name=args.resource_name,
-        )
-    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
-    return 0 if report["status"] == "passed" else 1
 
 
 def smoke_coding_worker_candidate_wheel(
@@ -229,38 +199,32 @@ async def _prove_new_session_use(
         workspace=workspace,
         session_dir=session_root,
     ) as (manager, session):
-        bundle = require_authoring_resource_selection(
-            session.resource_bundle, kind=kind, name=resource_name
-        )
-        if kind == "theme":
-            try:
-                expected_tokens = parse_coding_plugin_theme_document(expected_body)
-                app = SimpleNamespace(transcript_theme=None, welcome_theme=None)
-                current = SimpleNamespace(
-                    settings_manager=settings, resource_bundle=bundle
-                )
-                apply_coding_plugin_theme_to_screen(app, current)
-                for token, style in expected_tokens.items():
-                    resolver = (
-                        app.welcome_theme
-                        if token.startswith("welcome.")
-                        else app.transcript_theme
-                    )
-                    applied = resolver.resolve(token)
-                    if any(applied.get(key) != value for key, value in style.items()):
-                        raise RuntimeError(f"Screen did not apply Theme token {token}")
-            except Exception as exc:
-                raise _UseRefusal(str(exc)) from exc
-            return
-        command = f"/skill:{resource_name}" if kind == "skill" else f"/{resource_name}"
-        invocation = f"{command} {_SMOKE_ARGUMENTS}"
-        try:
-            await session.prompt(invocation)
-            prove_prepared_authoring_resource_use(
-                manager, invocation=invocation, expected_body=expected_body,
+        def prove_theme(bundle: ResourceBundle) -> None:
+            expected_tokens = parse_coding_plugin_theme_document(expected_body)
+            app = SimpleNamespace(transcript_theme=None, welcome_theme=None)
+            current = SimpleNamespace(
+                settings_manager=settings, resource_bundle=bundle,
             )
-        except Exception as exc:
-            raise _UseRefusal(str(exc)) from exc
+            apply_coding_plugin_theme_to_screen(app, current)
+            for token, style in expected_tokens.items():
+                resolver = (
+                    app.welcome_theme
+                    if token.startswith("welcome.")
+                    else app.transcript_theme
+                )
+                applied = resolver.resolve(token)
+                if any(applied.get(key) != value for key, value in style.items()):
+                    raise RuntimeError(f"Screen did not apply Theme token {token}")
+
+        await prove_authoring_session_resource_use(
+            session,
+            manager,
+            kind=kind,
+            resource_name=resource_name,
+            invocation_arguments=_SMOKE_ARGUMENTS,
+            expected_body=expected_body,
+            prove_theme=prove_theme,
+        )
 
 
 __all__ = ["main", "smoke_coding_data_wheel", "smoke_coding_worker_candidate_wheel"]
