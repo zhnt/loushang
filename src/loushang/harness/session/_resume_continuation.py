@@ -49,6 +49,9 @@ from loushang.harness.package_product._application_runtime import (
     invoke_current_admission,
     is_explicit_worker_plugin_id,
 )
+from loushang.harness.package_product._selected_plugin_revisions import (
+    translate_selection_failure,
+)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
     guard_unbound_factory,
@@ -95,6 +98,10 @@ from .composition_evidence import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.package_product._selected_plugin_revisions import (
+        ProductSessionSelection,
+        SelectionFailure,
+    )
     from loushang.harness.resources.loader import ResourceLoader
 
 
@@ -904,6 +911,15 @@ class _ResumeTranscript(Protocol[IntentCo]):
     def _publish_resume_runtime(self, attempt_id: str, record_id: str) -> None: ...
 
 
+class _SelectionWitness(Protocol):
+    def assert_current(self) -> None: ...
+
+
+class _DeferredSelectionSlot(Protocol):
+    @property
+    def active(self) -> _SelectionWitness | None: ...
+
+
 class _PublishedResumeInput(Protocol):
     @property
     def session(self) -> _ResumeContinuationSession[Any]: ...
@@ -924,6 +940,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
     _resume_recovery_error: ClassVar[type[RuntimeError]]
     _resume_candidate_fingerprint_domain: ClassVar[str]
     _session_startup_evidence: ClassVar[CompositionStartupEvidence]
+    _product_session_selection: ProductSessionSelection
 
     @property
     def execution_available(self) -> bool:
@@ -964,6 +981,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
     def _init_resume_runtime_state(self, transcript: ProductTranscriptSession) -> None:
         # Called at the Product's original construction point, before graph IO.
+        self._desired_preflight_completed = False
         self._worker_turn_tool_lease = None
         self._composition_startup_lock = asyncio.Lock()
         self._resume_runtime_preparation_lock = asyncio.Lock()
@@ -990,6 +1008,24 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
     def _require_current_runtime_selection(self) -> None:
         raise NotImplementedError
+
+    def _check_runtime_selection(
+        self,
+        workspace: _SelectionWitness | None,
+        read_slot: Callable[[], _DeferredSelectionSlot | None],
+        failure: SelectionFailure,
+    ) -> None:
+        if workspace is not None:
+            workspace.assert_current()
+        self._product_session_selection.require_current(
+            failure, check_desired=not self._desired_preflight_completed,
+        )
+        # Resolve the active generation after the package owners have been checked.
+        slot = read_slot()
+        active = slot.active if slot is not None else None
+        if active is not None:
+            with translate_selection_failure(failure, "deferred"):
+                active.assert_current()
 
     def _claim_runtime_owners(self) -> None:
         raise NotImplementedError
@@ -1035,7 +1071,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         raise NotImplementedError
 
     def _mark_runtime_preflight_complete(self) -> None:
-        raise NotImplementedError
+        self._desired_preflight_completed = True
 
     def _build_resume_composition_receipt(
         self, *, prepared_catalog_snapshot: object | None = None,

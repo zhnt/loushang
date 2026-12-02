@@ -105,7 +105,6 @@ from loushang.harness.multiagent import DelegatedExecutionProfile
 from loushang.harness.package_product._selected_plugin_revisions import (
     SelectionError,
     SelectionPhase,
-    translate_selection_failure,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
@@ -457,7 +456,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         self._coding_product_worker_ordinary_binding = (
             coding_product_worker_ordinary_binding
         )
-        self._coding_product_desired_preflight_completed = False
         self.coding_product_workspace_witness = coding_product_workspace_witness
         product_base = (
             coding_base_product_session_assembly.compilation
@@ -724,19 +722,11 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         super()._prepare_resource_refresh()
 
     def _require_current_runtime_selection(self) -> None:
-        failure = self._current_selection_failure
-        witness = self.coding_product_workspace_witness
-        if witness is not None:
-            witness.assert_current()
-        self._product_session_selection.require_current(
-            failure,
-            check_desired=not self._coding_product_desired_preflight_completed,
+        self._check_runtime_selection(
+            self.coding_product_workspace_witness,
+            lambda: self._deferred_lsp_slot,
+            self._current_selection_failure,
         )
-        slot = self._deferred_lsp_slot
-        active = slot.active if slot is not None else None
-        if active is not None:
-            with translate_selection_failure(failure, "deferred"):
-                active.assert_current()
 
     def _current_selection_failure(
         self,
@@ -836,9 +826,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         return self._build_current_coding_composition_receipt(
             prepared_catalog_snapshot=prepared_catalog_snapshot
         )
-
-    def _mark_runtime_preflight_complete(self) -> None:
-        self._coding_product_desired_preflight_completed = True
 
     def _require_resume_worker_effect_settlement(
         self, attempt: CodingActivationAttemptV1
