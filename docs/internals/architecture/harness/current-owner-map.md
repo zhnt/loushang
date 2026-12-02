@@ -2515,3 +2515,33 @@ for a populated action, proposal and outcome. Ruff passed. Fresh-cache mypy with
 silent dependency diagnostics passed for the five changed production files.
 A dependency-following mypy invocation on the two Resume files reported 248
 diagnostics in 15 files. Native Windows and full P1–P4 acceptance remain open.
+
+### P2 first-party Plugin approval issuance
+
+At production revision `56a56e852`, the Coding Capability and configured
+Continuity Definition issuers validate the subject and supply the original
+Product clock, authorization, expiry and epoch to Harness Approval.
+Both call the existing execution journal through the same issuance operation.
+For activation, Capability requests a fresh decision. Continuity first checks
+the current snapshot for a live, available approval of the same subject. On
+a miss it issues against that snapshot's revision. The journal continues to
+own locking, conflict detection, cleanup and the durable record format.
+[Harness Approval implementation](../../../../src/loushang/harness/approval/_plugin_issuance.py)
+
+The two Coding Definition write bodies, the Capability activation write body
+and the Continuity activation search and write body exited their callers.
+The Capability and Continuity admission rules remain in Coding. The diff
+removed 117 Coding lines and added 81, including relocated validation and
+adapter calls. Harness Approval added 77 lines and Harness Continuity declined
+by 18. No new public compatibility entry was needed. Coding fell by 36 to
+58,072 attributed lines (56,975 inside and 1,097 outside). The four production
+roots grew by 23 to 675,974. Fixed main is `5d88cb405`.
+
+On Linux the same four non-live suites passed before and after (93 passed, 3
+skipped on each run). The four production issuer paths matched fixed main in
+80 deterministic observations of calls, results and exceptions. Three further
+checks with actual journals covered fresh issuance versus reuse after reopen,
+expiry and consumption, and a competing write between observation and append
+followed by retry. The competing decision remained durable. Changed-file Ruff
+and focused mypy passed. Native platform runs and full P1–P4 acceptance remain
+outstanding.
