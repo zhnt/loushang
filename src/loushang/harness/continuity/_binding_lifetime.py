@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import ExitStack, suppress
 from dataclasses import dataclass
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import ClassVar, Literal, NoReturn, Self, TypeVar
+from typing import ClassVar, Literal, NoReturn, Protocol, Self, TypeVar
 
 from loushang.harness.capabilities.owner_component_host import (
     CapabilityOwnerComponentHost,
@@ -46,6 +47,13 @@ _STABLE_BOOTSTRAP_CODE = re.compile(r"^[a-z][a-z0-9_]{0,95}$")
 _ConfiguredCompositionT = TypeVar(
     "_ConfiguredCompositionT", bound="_ContinuityCompositionLifetime"
 )
+_StartupLayoutT = TypeVar("_StartupLayoutT")
+_ConfiguredSelection = tuple[tuple[str, ...], frozenset[str]]
+_RecordContinuityReady = Callable[[int, int, int], None]
+
+
+class _EnablementCompatibilityWriter(Protocol):
+    def reconcile(self) -> None: ...
 
 
 def configured_continuity_request_fingerprint(
@@ -158,6 +166,91 @@ class _ContinuityBootstrapStatus:
                 plugin_count=status.plugin_count,
                 provider_count=status.provider_count,
                 recovered_deletion_count=status.recovered_deletion_count,
+            )
+
+    @classmethod
+    async def _bind_configured_startup(
+        cls,
+        runtime: object,
+        diagnostics: DiagnosticsService | None,
+        *,
+        initial_selection: _ConfiguredSelection,
+        has_settings: bool,
+        cwd: str | Path,
+        all_sessions: bool,
+        prepare_scope: Callable[
+            [ExitStack, bool],
+            tuple[
+                _StartupLayoutT,
+                _ConfiguredCompositionT | None,
+                _EnablementCompatibilityWriter | None,
+            ],
+        ],
+        read_selection: Callable[[], _ConfiguredSelection],
+        fingerprint: Callable[[_ConfiguredSelection], str],
+        bind_base: Callable[[], _ConfiguredCompositionT],
+        bind_installed: Callable[
+            [
+                _StartupLayoutT,
+                _ConfiguredSelection,
+                str,
+                _EnablementCompatibilityWriter | None,
+                Callable[[], _ConfiguredCompositionT],
+                _RecordContinuityReady,
+                Callable[[], ExitStack],
+            ],
+            Awaitable[_ConfiguredCompositionT],
+        ],
+        conflict: Callable[[], Exception],
+        conflict_code: str,
+        public_error: type[Exception],
+        make_error: Callable[[str], Exception],
+    ) -> _ConfiguredCompositionT:
+        """Keep startup custody through the exact base or installed binding route."""
+        selection = initial_selection
+        configured_count = len(selection[0])
+        startup_lease = ExitStack()
+        installing = False
+        try:
+            layout, existing, compatibility = prepare_scope(
+                startup_lease, bool(selection[0]) or has_settings,
+            )
+            if compatibility is not None:
+                selection = read_selection()
+                configured_count = len(selection[0])
+            request_fingerprint = fingerprint(selection)
+            record_ready = partial(
+                cls._record_ready_status,
+                runtime, diagnostics, configured_source_count=configured_count,
+            )
+            finish_binding = partial(
+                cls._finish_configured_startup,
+                runtime, diagnostics,
+                lease=startup_lease,
+                bind_base=bind_base,
+                existing=existing,
+                request_fingerprint=request_fingerprint,
+                has_sources=bool(selection[0]),
+                cwd=cwd,
+                all_sessions=all_sessions,
+                conflict=conflict,
+                record_ready=record_ready,
+            )
+            if existing is not None or not selection[0]:
+                return finish_binding()
+            installing = True
+            return await bind_installed(
+                layout, selection, request_fingerprint, compatibility,
+                finish_binding, record_ready, startup_lease.pop_all,
+            )
+        except BaseException as error:
+            cls._raise_bootstrap_failure(
+                runtime, diagnostics, error,
+                configured_source_count=configured_count,
+                public_error=public_error,
+                make_error=make_error,
+                startup_lease=startup_lease,
+                preserve_ready_code=None if installing else conflict_code,
             )
 
     @classmethod
