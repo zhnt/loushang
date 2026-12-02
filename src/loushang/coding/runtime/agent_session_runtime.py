@@ -5,7 +5,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, TypeVar, cast
 
 from loushang.coding.package.product_runtime import (
     CodingFencedProductApplicationSelection,
@@ -243,32 +243,14 @@ class AgentSessionRuntime(
         This entry neither dispatches a model nor resubmits the committed input.
         """
 
-        from loushang.coding.resume.activation_attempt import (
-            CodingResumeRecoveryRequired,
-        )
         from loushang.coding.resume.continuation import (
             prepare_coding_resume_continuation,
         )
 
-        current_view = self._prepare_resume_history_view(session_file, plan)
-        factory = self._owned_transcript_factory
-        selection = self._product_owner_selection
-        if factory is None or selection is None:
-            raise RuntimeError('Coding Resume requires original application Transcript and Product owners')
-        self.lifecycle.require_retained_preparation_idle(
-            error_prefix='coding_resume'
-        )
-        admit_current = self._bind_embedded_resume_admission(
-            selection,
-            plan=plan,
-            require_current_admission=require_current_admission,
-            recovery_required=CodingResumeRecoveryRequired,
-        )
-
-        async def prepare(
-            admit: Callable[[CodingActivationAttemptV1], None],
-        ) -> tuple[AgentSession, CodingResumePreparedContinuation]:
-            continuation = await prepare_coding_resume_continuation(
+        return await self._prepare_application_resume(
+            session_file, plan=plan, require_current_admission=require_current_admission,
+            transition_type=SessionLifecycleTransition,
+            prepare=lambda factory, selection, admit: prepare_coding_resume_continuation(
                 manager_type=_bind_owned_session_manager(factory),
                 session_file=session_file,
                 plan=plan,
@@ -287,18 +269,11 @@ class AgentSessionRuntime(
                 approval_resolver=approval_resolver,
                 tool_policy_evaluator=tool_policy_evaluator,
                 observe_input_identity=observe_input_identity,
-                product_owner_selection=selection,
+                product_owner_selection=cast(CodingFencedProductApplicationSelection, selection),
                 worker_candidates=worker_candidates,
                 worker_candidate_plugin_id=worker_candidate_plugin_id,
-            )
-            return continuation.session, continuation
-
-        return await self._prepare_retained_resume(
-            session_file,
-            transition_type=SessionLifecycleTransition,
-            current_view=current_view,
-            admit_current=admit_current,
-            prepare=prepare,
+            ),
+            session_of=lambda continuation: continuation.session,
             cleanup_error=CodingResumeContinuationCleanupFailure,
             deliver=lambda operation, continuation: CodingRuntimePreparedResume(
                 self, operation, continuation

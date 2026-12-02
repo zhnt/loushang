@@ -100,7 +100,6 @@ _PlanningCompositionT = TypeVar("_PlanningCompositionT")
 _PlanningInputT = TypeVar("_PlanningInputT")
 _PlanningInputCo = TypeVar("_PlanningInputCo", covariant=True)
 _PlanningResultT = TypeVar("_PlanningResultT")
-_ResumeAttemptT = TypeVar("_ResumeAttemptT")
 _EmbeddedAttemptT = TypeVar("_EmbeddedAttemptT", bound="_ResumeIntentRead")
 _ContinuationT = TypeVar("_ContinuationT")
 
@@ -1049,17 +1048,22 @@ class AgentProductSessionRuntime(
         current_view()
         return current_view
 
-    async def _prepare_retained_resume(
+    async def _prepare_application_resume(
         self,
         session_ref: str | Path,
         *,
         transition_type: Callable[..., SessionLifecycleTransition],
-        current_view: Callable[[], None],
-        admit_current: Callable[[_ResumeAttemptT], None],
+        plan: _ActivationSourcePlan,
+        require_current_admission: Callable[[_EmbeddedAttemptT], None],
         prepare: Callable[
-            [Callable[[_ResumeAttemptT], None]],
-            Awaitable[tuple[SessionT, _ContinuationT]],
+            [
+                AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding],
+                _SessionRuntimeSelectionOwner,
+                Callable[[_EmbeddedAttemptT], None],
+            ],
+            Awaitable[_ContinuationT],
         ],
+        session_of: Callable[[_ContinuationT], SessionT],
         cleanup_error: type[ResumeContinuationCleanupFailure],
         deliver: Callable[
             [PreparedSessionLifecycleOperation[SessionT, str], _ContinuationT],
@@ -1067,12 +1071,24 @@ class AgentProductSessionRuntime(
         ],
     ) -> _RetainedResultT:
         """Retain the exact resumed Session until the original slot delivers it."""
+        current_view = self._prepare_resume_history_view(session_ref, plan)
+        factory = self._owned_transcript_factory
+        selection = self._product_owner_selection
+        if factory is None or selection is None:
+            raise RuntimeError(
+                f"{self._resume_view_label} requires original application Transcript and Product owners"
+            )
         prefix = self._resume_shutdown_error_prefix
+        self.lifecycle.require_retained_preparation_idle(error_prefix=prefix)
+        admit_current = self._bind_embedded_resume_admission(
+            selection, plan=plan, require_current_admission=require_current_admission,
+            recovery_required=self._resume_delivery_error,
+        )
         previous = self.current_session
         operation: PreparedSessionLifecycleOperation[SessionT, str] | None = None
         prepared_value: tuple[SessionT, _ContinuationT] | None = None
 
-        def admit(attempt: _ResumeAttemptT) -> None:
+        def admit(attempt: _EmbeddedAttemptT) -> None:
             if self._resume_history_closed:
                 raise RuntimeError(f"{prefix}_root_closed")
             if operation is None or not operation.consumed:
@@ -1090,7 +1106,8 @@ class AgentProductSessionRuntime(
             nonlocal prepared_value
             if current is not previous:
                 raise RuntimeError(f"{prefix}_active_session_changed")
-            prepared_value = await prepare(admit)
+            continuation = await prepare(factory, selection, admit)
+            prepared_value = session_of(continuation), continuation
             session = cast("_ResumeCleanupSession", prepared_value[0])
             async with cleanup_error.guard_candidate_handoff(session):
                 session.set_extension_runtime_host(self)
