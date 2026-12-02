@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections import OrderedDict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,6 +10,10 @@ from typing import Protocol
 
 from loushang.coding.lsp.model import CodeDiagnostic, LspProtocolError
 from loushang.coding.lsp.positions import parse_lsp_range, to_public_range
+from loushang.harness.diagnostics.publications import (
+    DiagnosticPublication,
+    VersionedDiagnosticInbox,
+)
 
 DEFAULT_MAX_DIAGNOSTIC_DOCUMENTS = 128
 DEFAULT_MAX_DIAGNOSTICS_PER_DOCUMENT = 100
@@ -73,7 +76,7 @@ class DiagnosticInboxSnapshot:
 
 
 @dataclass(frozen=True, slots=True)
-class _DiagnosticPublication:
+class _DiagnosticPublication(DiagnosticPublication[CodeDiagnostic]):
     runtime_id: int
     uri: str
     document_version: int
@@ -81,7 +84,9 @@ class _DiagnosticPublication:
     characters: int
 
 
-class DiagnosticInbox:
+class DiagnosticInbox(
+    VersionedDiagnosticInbox[DiagnosticDocumentState, CodeDiagnostic]
+):
     """Retain only current, bounded diagnostic replacement sets."""
 
     def __init__(
@@ -111,27 +116,15 @@ class DiagnosticInbox:
             if not isinstance(value, int) or isinstance(value, bool) or value < 1:
                 raise ValueError(f"{name} must be a positive integer")
         self._workspace_root = workspace_root.resolve()
-        self._document_lookup = document_lookup
-        self._max_documents = max_documents
-        self._max_diagnostics_per_document = max_diagnostics_per_document
-        self._max_total_diagnostics = max_total_diagnostics
-        self._max_total_characters = max_total_characters
-        self._max_raw_diagnostics_per_publication = max_raw_diagnostics_per_publication
-        self._clock = clock
-        self._entries: OrderedDict[
-            tuple[int, str],
-            _DiagnosticPublication,
-        ] = OrderedDict()
-        self._diagnostic_count = 0
-        self._total_characters = 0
-        self._publication_count = 0
-        self._malformed_publication_count = 0
-        self._unknown_document_publication_count = 0
-        self._stale_publication_count = 0
-        self._future_publication_count = 0
-        self._omitted_diagnostic_count = 0
-        self._truncated_value_count = 0
-        self._evicted_document_count = 0
+        super().__init__(
+            document_lookup=document_lookup,
+            max_documents=max_documents,
+            max_diagnostics_per_document=max_diagnostics_per_document,
+            max_total_diagnostics=max_total_diagnostics,
+            max_total_characters=max_total_characters,
+            max_raw_diagnostics_per_publication=max_raw_diagnostics_per_publication,
+            clock=clock,
+        )
 
     def replace_publication(
         self,
@@ -167,94 +160,33 @@ class DiagnosticInbox:
         if document is None or document.uri != uri:
             self._unknown_document_publication_count += 1
             return False
-        key = (runtime_id, uri)
-        previous = self._entries.get(key)
-        if previous is not None and previous.document_version != document.version:
-            self._remove(key)
-        if isinstance(version, int):
-            if version < document.version:
-                self._stale_publication_count += 1
-                return False
-            if version > document.version:
-                self._future_publication_count += 1
-                return False
-
-        raw_items = diagnostics[: self._max_raw_diagnostics_per_publication]
-        self._omitted_diagnostic_count += max(len(diagnostics) - len(raw_items), 0)
-        received_at = self._clock()
-        normalized: dict[tuple[object, ...], CodeDiagnostic] = {}
-        for item in raw_items:
-            diagnostic, truncated_values = self._normalize_diagnostic(
+        return self._replace_current_set(
+            runtime_id,
+            uri,
+            version,
+            diagnostics,
+            document,
+            normalize=lambda item, received_at: self._normalize_diagnostic(
                 item,
                 server_id=server_id,
                 document=document,
                 version=version,
                 received_at=received_at,
-            )
-            self._truncated_value_count += truncated_values
-            if diagnostic is None:
-                self._omitted_diagnostic_count += 1
-                continue
-            normalized.setdefault(_diagnostic_key(diagnostic), diagnostic)
-
-        candidates = sorted(normalized.values(), key=_diagnostic_sort_key)
-        retained: list[CodeDiagnostic] = []
-        path = _workspace_relative_path(document.path, self._workspace_root)
-        characters = len(uri) + (len(path) if path is not None else 0)
-        item_limit = min(
-            self._max_diagnostics_per_document,
-            self._max_total_diagnostics,
+            ),
+            identity=_diagnostic_key,
+            order=_diagnostic_sort_key,
+            document_characters=lambda: (
+                len(uri)
+                + len(
+                    _workspace_relative_path(document.path, self._workspace_root) or ""
+                )
+            ),
+            item_characters=_diagnostic_characters,
+            make_publication=_DiagnosticPublication,
         )
-        for diagnostic in candidates:
-            item_characters = _diagnostic_characters(diagnostic)
-            if (
-                len(retained) >= item_limit
-                or characters + item_characters > self._max_total_characters
-            ):
-                self._omitted_diagnostic_count += 1
-                continue
-            retained.append(diagnostic)
-            characters += item_characters
-
-        self._remove(key)
-        if retained:
-            publication = _DiagnosticPublication(
-                runtime_id=runtime_id,
-                uri=uri,
-                document_version=document.version,
-                diagnostics=tuple(retained),
-                characters=characters,
-            )
-            self._entries[key] = publication
-            self._diagnostic_count += len(publication.diagnostics)
-            self._total_characters += publication.characters
-            self._enforce_total_limits()
-        return True
 
     def current(self, *, runtime_id: int | None = None) -> tuple[CodeDiagnostic, ...]:
-        self._prune_obsolete(runtime_id)
-        return tuple(
-            diagnostic
-            for publication in self._entries.values()
-            if runtime_id is None or publication.runtime_id == runtime_id
-            for diagnostic in publication.diagnostics
-        )
-
-    def counts(self, runtime_id: int) -> tuple[int, int]:
-        self._prune_obsolete(runtime_id)
-        publications = tuple(
-            publication
-            for publication in self._entries.values()
-            if publication.runtime_id == runtime_id
-        )
-        return len(publications), sum(
-            len(publication.diagnostics) for publication in publications
-        )
-
-    def release_runtime(self, runtime_id: int) -> None:
-        for key in tuple(self._entries):
-            if key[0] == runtime_id:
-                self._remove(key)
+        return super().current(runtime_id=runtime_id)
 
     def snapshot(self) -> DiagnosticInboxSnapshot:
         self._prune_obsolete()
@@ -360,33 +292,6 @@ class DiagnosticInbox:
                 )
             ),
         )
-
-    def _enforce_total_limits(self) -> None:
-        while (
-            len(self._entries) > self._max_documents
-            or self._diagnostic_count > self._max_total_diagnostics
-            or self._total_characters > self._max_total_characters
-        ):
-            _key, publication = self._entries.popitem(last=False)
-            self._diagnostic_count -= len(publication.diagnostics)
-            self._total_characters -= publication.characters
-            self._omitted_diagnostic_count += len(publication.diagnostics)
-            self._evicted_document_count += 1
-
-    def _remove(self, key: tuple[int, str]) -> None:
-        publication = self._entries.pop(key, None)
-        if publication is None:
-            return
-        self._diagnostic_count -= len(publication.diagnostics)
-        self._total_characters -= publication.characters
-
-    def _prune_obsolete(self, runtime_id: int | None = None) -> None:
-        for key, publication in tuple(self._entries.items()):
-            if runtime_id is not None and publication.runtime_id != runtime_id:
-                continue
-            document = self._document_lookup(publication.runtime_id, publication.uri)
-            if document is None or document.version != publication.document_version:
-                self._remove(key)
 
 
 def _workspace_relative_path(path: Path, workspace_root: Path) -> str | None:
