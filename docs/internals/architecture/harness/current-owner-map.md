@@ -14,6 +14,12 @@ retains product/trust/error policy, owner boundary decisions and its three typed
 public entries. No generic startup engine, registry or authorization is added;
 see [A36](key-designs/startup-session-assembly-convergence.md#14-a36catalog-package-plan-与-selection-的完整接缝).
 
+Session startup configures Skill discovery on the existing Resource Loader.
+For an attached workspace it selects the deepest current Host root that
+contains the Session cwd, suppresses project discovery inside a private root,
+and rejects a cwd outside both root sets. Coding binds the existing hosted
+workspace and cwd accessor.
+
 Resources' existing Windows epoch cutover owner also holds temporary private roots,
 including the optional projection file, exact identities and nested cleanup.
 Coding retains its prefix/filename/diagnostic policy and public context entry.
