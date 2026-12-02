@@ -12,7 +12,8 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED
 
 from loushang.harness.resources.packages._wheel_archive import (
-    pack_wheel_archive,
+    distribution_wheel_headers,
+    pack_distribution_wheel,
     write_new_wheel,
 )
 from loushang.harness.resources.plugins.declarations import (
@@ -136,7 +137,6 @@ def build_coding_local_worker_candidate_wheel(
         contribution_execution_model="local_worker",
         worker_configuration=configuration,
     )
-    dist_info = f"{plugin_id}-{version}.dist-info"
     files = {
         f"{plugin_id}/plugin.json": json.dumps(
             {
@@ -161,25 +161,16 @@ def build_coding_local_worker_candidate_wheel(
             )
         ),
         f"{plugin_id}/{configuration.entrypoint}": executable,
-        f"{dist_info}/METADATA": (
-            f"Metadata-Version: 2.1\nName: {plugin_id}\nVersion: {version}\n"
-            + "".join(f"Requires-Dist: {pin}\n" for pin in pins)
-            + "\n"
-        ).encode("ascii"),
-        f"{dist_info}/WHEEL": (
-            "Wheel-Version: 1.0\nGenerator: loushang-worker-candidate\n"
-            f"Root-Is-Purelib: false\nTag: {wheel_tag}\n\n"
-        ).encode("ascii"),
     }
-    wheel = pack_wheel_archive(
-        files,
-        dist_info=dist_info,
+    return pack_distribution_wheel(
+        files, distribution=plugin_id, version=version, requires_dist=pins,
+        wheel_metadata=distribution_wheel_headers(
+            "loushang-worker-candidate", purelib=False, tag=wheel_tag,
+        ),
         compression=ZIP_DEFLATED,
         tree_limit=(_MAX_TREE_BYTES, "Coding Worker extracted tree exceeds Product limit"),
+        artifact_limit=(_MAX_WHEEL_BYTES, "Coding Worker Wheel exceeds current Product Source limit"),
     )
-    if len(wheel) > _MAX_WHEEL_BYTES:
-        raise ValueError("Coding Worker Wheel exceeds current Product Source limit")
-    return wheel
 
 
 def write_coding_local_worker_candidate_wheel(

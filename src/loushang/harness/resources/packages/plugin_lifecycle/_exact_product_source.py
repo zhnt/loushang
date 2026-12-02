@@ -17,7 +17,10 @@ from typing import TYPE_CHECKING, ClassVar, NamedTuple, Protocol
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal._io_loops import write_all
-from loushang.harness.resources.packages._wheel_archive import pack_wheel_archive
+from loushang.harness.resources.packages._wheel_archive import (
+    distribution_wheel_headers,
+    pack_distribution_wheel,
+)
 
 from ._controlled_source_io import open_private_source_directory
 from .windows_epoch_cutover import _PinnedWindowsAuthority
@@ -544,10 +547,7 @@ def _installed_member_is_reparse(metadata: os.stat_result) -> bool:
 
 
 def product_wheel_metadata(generator: str) -> bytes:
-    return (
-        f"Wheel-Version: 1.0\nGenerator: {generator}\n"
-        "Root-Is-Purelib: true\nTag: py3-none-any\n\n"
-    ).encode("utf-8")
+    return distribution_wheel_headers(generator)
 
 
 def _pack_product_wheel_members(
@@ -561,11 +561,6 @@ def _pack_product_wheel_members(
     executable_source: tuple[str, Path] | None = None,
 ) -> bytes:
     """Write deterministic Wheel metadata, RECORD and ZIP members."""
-    files[f"{dist_info}/METADATA"] = (
-        f"Metadata-Version: {metadata_version}\nName: {distribution}\nVersion: {version}\n\n"
-    ).encode("utf-8")
-    files[f"{dist_info}/WHEEL"] = wheel_metadata
-
     def is_executable(name: str) -> bool:
         assert executable_source is not None
         prefix, root = executable_source
@@ -573,7 +568,9 @@ def _pack_product_wheel_members(
             (root / name.removeprefix(f"{prefix}/")).lstat().st_mode & 0o111
         )
 
-    return pack_wheel_archive(
-        files, dist_info=dist_info,
+    return pack_distribution_wheel(
+        files, dist_info=dist_info, distribution=distribution, version=version,
+        metadata_version=metadata_version, metadata_encoding="utf-8",
+        wheel_metadata=wheel_metadata,
         is_executable=is_executable if executable_source is not None else None,
     )

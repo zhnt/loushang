@@ -10,7 +10,8 @@ import re
 from pathlib import Path
 
 from loushang.harness.resources.packages._wheel_archive import (
-    pack_wheel_archive,
+    distribution_wheel_headers,
+    pack_distribution_wheel,
     write_new_wheel,
 )
 from loushang.harness.resources.theme_document import parse_theme_document_v1
@@ -85,26 +86,13 @@ def _build_resource_wheel(
     )
     files = {f"{plugin_id}/{item.path}": item.content for item in compiled.artifacts}
     files[f"{plugin_id}/{body_path}"] = body
-    dist_info = f"{plugin_id}-{version}.dist-info"
-    files[f"{dist_info}/METADATA"] = (
-        f"Metadata-Version: 2.1\nName: {plugin_id}\nVersion: {version}\n\n"
-    ).encode("ascii")
-    files[f"{dist_info}/WHEEL"] = (
-        b"Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n\n"
+    label = f"Coding data {resource_spec.resource_kind.title()}"
+    return pack_distribution_wheel(
+        files, distribution=plugin_id, version=version,
+        wheel_metadata=distribution_wheel_headers(),
+        tree_limit=(_MAX_TREE_BYTES, f"{label} extracted tree exceeds 1 MiB"),
+        artifact_limit=(_MAX_WHEEL_BYTES, f"{label} wheel exceeds 2 MiB"),
     )
-    wheel = pack_wheel_archive(
-        files,
-        dist_info=dist_info,
-        tree_limit=(
-            _MAX_TREE_BYTES,
-            f"Coding data {resource_spec.resource_kind.title()} extracted tree exceeds 1 MiB",
-        ),
-    )
-    if len(wheel) > _MAX_WHEEL_BYTES:
-        raise ValueError(
-            f"Coding data {resource_spec.resource_kind.title()} wheel exceeds 2 MiB"
-        )
-    return wheel
 
 
 def build_coding_data_prompt_wheel(

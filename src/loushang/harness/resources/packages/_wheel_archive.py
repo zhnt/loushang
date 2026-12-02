@@ -12,6 +12,49 @@ from hashlib import sha256
 from pathlib import Path
 
 
+def distribution_wheel_headers(
+    generator: str | None = None, *, purelib: bool = True, tag: str = "py3-none-any"
+) -> bytes:
+    generator_line = "" if generator is None else f"Generator: {generator}\n"
+    return (
+        f"Wheel-Version: 1.0\n{generator_line}"
+        f"Root-Is-Purelib: {str(purelib).lower()}\nTag: {tag}\n\n"
+    ).encode("utf-8")
+
+
+def pack_distribution_wheel(
+    files: dict[str, bytes],
+    *,
+    distribution: str,
+    version: str,
+    wheel_metadata: bytes,
+    dist_info: str | None = None,
+    metadata_version: str = "2.1",
+    metadata_encoding: str = "ascii",
+    requires_dist: tuple[str, ...] = (),
+    compression: int = zipfile.ZIP_STORED,
+    tree_limit: tuple[int, str] | None = None,
+    artifact_limit: tuple[int, str] | None = None,
+    is_executable: Callable[[str], bool] | None = None,
+) -> bytes:
+    """Assemble a distribution's metadata and apply both budgets to the final members."""
+    if dist_info is None:
+        dist_info = f"{distribution}-{version}.dist-info"
+    dependencies = "".join(f"Requires-Dist: {pin}\n" for pin in requires_dist)
+    files[f"{dist_info}/METADATA"] = (
+        f"Metadata-Version: {metadata_version}\nName: {distribution}\n"
+        f"Version: {version}\n{dependencies}\n"
+    ).encode(metadata_encoding)
+    files[f"{dist_info}/WHEEL"] = wheel_metadata
+    wheel = pack_wheel_archive(
+        files, dist_info=dist_info, compression=compression,
+        tree_limit=tree_limit, is_executable=is_executable,
+    )
+    if artifact_limit is not None and len(wheel) > artifact_limit[0]:
+        raise ValueError(artifact_limit[1])
+    return wheel
+
+
 def pack_wheel_archive(
     files: dict[str, bytes],
     *,
