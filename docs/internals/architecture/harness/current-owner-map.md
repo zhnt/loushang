@@ -1426,3 +1426,68 @@ modules are 795 (−64), Harness is 420,528 (+852) and the four production roots
 total 675,471 (+263). The directory and four external modules give a measured
 subtotal of 58,502. The full responsibility inventory and P1–P4 acceptance
 remain open.
+
+## Session registration from selected packs
+
+Before `0578bb532`, Coding's `prepare_owner_bindings` prepared workspace
+options, built base owners, assembled the command and tool bindings and
+handed them to Session. At `fb97e849f`, `AgentSession` supplies the selected
+Product base or legacy plugin assembly and the LSP and Arch slot types.
+Harness Session's `prepare_catalog_owner_bindings` builds the options when
+a base is present and calls the selected builder under the original clock
+requirement. It uses `prepare_session_owner_bindings` for the registry and
+generation order. The prepared binding attaches LSP and Arch slots followed
+by the base slot, looking up the controller only when a slot needs it.
+Stage, rollback, activation and retirement still use the existing generation
+and registration authorities.
+
+Six existing Linux cases passed before and after the change, including base
+and LSP generations, Tool and Command staging failures and commit rollback.
+An independent comparison of the original Coding function with the current
+entry checked 224 combinations of route, enabled packs and catalog, plus 56
+injections of exceptions and cancellation. The traces matched for generation
+order, registry presence, controller lookups, slot attachment and the point
+where a failure stopped subsequent work. The existing sole-publisher
+architecture test failed before this batch because it still sought the peer
+publisher rejection in Coding bootstrap. Its checks for that rejection and
+registry construction now read the two existing Harness implementations. It
+passed, as did the production Arch/LSP same-graph test.
+
+Compared with `fb9f22aef`, Coding lost 31 lines (25 inserted and 56 removed),
+Harness gained 60 and total production grew by 29. The Coding insertions include
+the nominal base builder and slot selection. The Harness additions include
+the typed input contracts. This transfers the assembly operation and
+controller handoff without claiming the existing registration engine as a
+new deletion.
+
+## Resource declaration and Wheel body agreement
+
+At `7dbd45ba8`, the offline author check, Package Product install and legacy
+source inspection use `ResourceItemDeclarationPayload.require_data_wheel_body`
+to match the schema, owner namespace, locator, media type and sole content
+member. Each previously checked the same facts in its own branch. Authoring
+still selects Skill and Prompt and decodes the body as UTF-8. Product
+installation keeps its verified file reads, trust restrictions and Theme
+parser. The historical reader checks exact archive layout, modes, schema
+version and source-specific content before reporting the canonical name.
+
+Nine author and installation cases passed on Linux before and after routing
+them to the shared check. Four historical cases exercised Skill, Prompt,
+Theme, and reopening an accepted Prompt after removal of the original source.
+The original Resource Item architecture test passed. The current and
+historical paths also matched 55 observations apiece,
+including the stricter author Skill locator, binary Skill handling, legacy
+trust class, incorrect schema, substituted content member and rejection
+diagnostics.
+
+Compared with `29f91cdd3`, the external Coding author validator lost 20 lines
+(6 inserted, 26 removed). Across the two Harness files, production fell by 20
+lines. The four production roots fell by 40. The original callers still own
+their resource admission policy and failure translation.
+
+The two operations together reduced Coding-attributed code by 51 and the four
+production roots by 11. Relative to fixed main `5d88cb405`, the Coding
+directory has 57,676 lines (−556), the four external Coding author modules
+have 775 (−84), Harness has 420,568 (+892) and the four production roots
+have 675,460 (+252). The measured Coding subtotal is 58,451. The full
+responsibility inventory, native Windows/macOS and P1–P4 remain open.
