@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from dataclasses import replace as replace
-from functools import partial
 from hashlib import sha256 as sha256
 from typing import TYPE_CHECKING, Literal
 
@@ -298,13 +297,19 @@ def _resource_bodies(
     )
 
 
-_candidate = partial(
-    prepare_product_selected_contribution_candidate,
-    product_label="Coding base",
-    selection_error_code="coding_base_product_selection_mismatch",
-    missing_resource_error_code="coding_base_product_resource_missing",
-    make_error=lambda message, code: CodingBasePluginAssemblyError(message, code=code),
-)
+def _candidate(
+    selected: PackageProductSelectedPluginManifestV1,
+    plan: PluginSelectionPlanV2,
+    reservation: PluginContributionReservation,
+    declaration: PluginDeclaration,
+) -> OwnerContributionCandidateEnvelope:
+    return prepare_product_selected_contribution_candidate(
+        selected, plan, reservation, declaration, product_label="Coding base",
+        selection_error_code="coding_base_product_selection_mismatch",
+        missing_resource_error_code="coding_base_product_resource_missing",
+        make_error=lambda message, code: CodingBasePluginAssemblyError(message, code=code),
+    )
+
 
 _EXTERNAL_DATA_RESOURCES = ProductDataResourcePolicy(
     trust_classes=EXTERNAL_DATA_TRUST_CLASSES_ORDERED,
