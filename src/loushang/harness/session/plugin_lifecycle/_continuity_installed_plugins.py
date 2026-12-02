@@ -106,8 +106,10 @@ def prepare_legacy_continuity_startup(
     hold: Callable[[], bool],
     release: Callable[[], None],
     bind_compatibility: Callable[[], _EnablementCompatibilityWriter | None],
-) -> _EnablementCompatibilityWriter | None:
-    """Retain a new registration until the existing publication or writer owns it."""
+    selection: tuple[tuple[str, ...], frozenset[str]],
+    read_selection: Callable[[], tuple[tuple[str, ...], frozenset[str]]],
+) -> tuple[_EnablementCompatibilityWriter | None, tuple[tuple[str, ...], frozenset[str]]]:
+    """Retain startup registration and return selection after any compatibility write."""
     from loushang.harness.package_product._legacy_runtime import (
         claim_legacy_process_startup,
     )
@@ -125,7 +127,8 @@ def prepare_legacy_continuity_startup(
     if writer is not None:
         lease.pop_all()
         writer.reconcile()
-    return writer
+        selection = read_selection()
+    return writer, selection
 
 
 @dataclass(slots=True)

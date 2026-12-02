@@ -297,7 +297,7 @@ async def bind_coding_configured_continuity(
         )
         compatibility = None
         if not product_route:
-            compatibility = prepare_legacy_continuity_startup(
+            compatibility, (sources, disabled_plugins) = prepare_legacy_continuity_startup(
                 startup_lease,
                 existing=existing,
                 registration_required=bool(sources) or settings_manager is not None,
@@ -306,11 +306,8 @@ async def bind_coding_configured_continuity(
                 bind_compatibility=partial(
                     bind_coding_plugin_enablement_compatibility, common_layout, settings_manager,
                 ),
-            )
-        if compatibility is not None:
-            sources, disabled_plugins = _configured_sources(
-                settings_manager,
-                cwd=cwd,
+                selection=(sources, disabled_plugins),
+                read_selection=lambda: _configured_sources(settings_manager, cwd=cwd),
             )
             configured_count = len(sources)
         request_fingerprint = _bootstrap_request_fingerprint(
