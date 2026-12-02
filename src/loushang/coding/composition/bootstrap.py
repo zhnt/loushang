@@ -1073,7 +1073,9 @@ def _create_agent_session(
         product_base_runtime = catalog_selection.runtime
 
         def prepare_resource_catalog_refresh(catalog_generation: int):
-            configure_session_skill_discovery()
+            configure_session_skill_discovery(
+                services, session_manager.get_cwd, session_manager._hosted_workspace,
+            )
             return initial_catalog.prepare_catalog_refresh(
                 catalog_generation,
                 loader=services.resource_loader,
