@@ -1178,7 +1178,8 @@ def _create_agent_session(
                     initial_resource_catalog_bootstrap=(initial_resource_catalog_bootstrap),
                     resource_catalog_refresh_bootstrap_factory=partial(
                         initial_catalog.prepare_resource_catalog_refresh,
-                        services=services, workspace=session_manager,
+                        services=services, get_cwd=lambda: session_manager.get_cwd(),
+                        get_hosted_workspace=lambda: session_manager._hosted_workspace,
                         has_legacy_base=lambda: initial_catalog.base_assembly is not None,
                         legacy_compiler=lambda: partial(initial_catalog.compile_legacy_composition, refresh=True),
                     ),
