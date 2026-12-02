@@ -12,7 +12,7 @@ from loushang.coding.composition.capabilities import (
 )
 from loushang.coding.composition.capability_specs import CODING_CAPABILITY_PLUGIN_IDS
 from loushang.harness.approval._plugin_resume_parents import (
-    require_receipt_without_plugin_effects,
+    require_absent_plugin_resume_effects,
 )
 from loushang.harness.session.bootstrap_utils import NoToolsMode, normalize_no_tools
 
@@ -59,7 +59,7 @@ def _require_no_capability_plugin_effects(
     expected_set_id: str,
     allowed_owner_ids: frozenset[str] = frozenset(),
 ) -> None:
-    require_receipt_without_plugin_effects(
+    require_absent_plugin_resume_effects(
         attempt, receipt, allowed_owner_ids=allowed_owner_ids,
         unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
         expected_set_id=expected_set_id,

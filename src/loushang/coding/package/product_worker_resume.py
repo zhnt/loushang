@@ -15,7 +15,6 @@ from loushang.coding.resume.activation_attempt_v2 import (
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
 from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.product_activation import (
-    WORKER_RESUME_EFFECT_OWNER_ID,
     ProductWorkerActivationCoordinator,
     ProductWorkerActivationReceiptV1,
     _WorkerResumeSettlementMethods,
@@ -35,16 +34,8 @@ def prepare_coding_worker_resume_effect_owner(
 ) -> CodingResumeEffectOwnerV1:
     """Freeze the original C5 lookup obligation without opening its journal."""
 
-    return CodingResumeEffectOwnerV1(
-        owner_id=WORKER_RESUME_EFFECT_OWNER_ID,
-        scope_digest=ProductWorkerActivationCoordinator.resume_parent_scope_digest(
-            product_id=product_id,
-            product_scope_id=product_scope_id,
-        ),
-        contract_digest=(
-            ProductWorkerActivationCoordinator.resume_parent_contract_digest_value()
-        ),
-        phases=("reservation", "start"),
+    return ProductWorkerActivationCoordinator.resume_effect_owner(
+        product_id=product_id, product_scope_id=product_scope_id, owner_type=CodingResumeEffectOwnerV1,
     )
 
 

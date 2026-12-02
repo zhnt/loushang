@@ -17,7 +17,9 @@ from loushang.harness.approval.plugin_execution import (
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
 from loushang.harness.resume_effects import (
     PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID,
+    PLUGIN_ACTIVATION_RESUME_PHASES,
     PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID,
+    PLUGIN_EXECUTION_RESUME_PHASES,
     PLUGIN_RESUME_EFFECT_OWNER_IDS,
     ResumeEffectParentContextV1,
     _ResumeEffectOwnerFields,
@@ -92,13 +94,13 @@ def plugin_resume_effect_owners(
             PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID,
             definition.resume_parent_scope_digest(product_id=product_id),
             definition.resume_parent_contract_digest,
-            ("declaration",),
+            PLUGIN_EXECUTION_RESUME_PHASES,
         ),
         owner_type(
             PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID,
             activation.resume_parent_scope_digest(product_id=product_id),
             activation.resume_parent_contract_digest,
-            ("activation",),
+            PLUGIN_ACTIVATION_RESUME_PHASES,
         ),
     )
     return tuple(sorted(owners, key=lambda owner: owner.identity))
@@ -114,7 +116,7 @@ class _PluginResumeIntent(Protocol[_OwnerT]):
     def parent_context(self, owner: _OwnerT) -> ResumeEffectParentContextV1: ...
 
 
-def require_receipt_without_plugin_effects(
+def require_absent_plugin_resume_effects(
     attempt: _PluginResumeIntent[_OwnerT], receipt: Mapping[str, object],
     *,
     expected_set_id: str,
@@ -127,6 +129,19 @@ def require_receipt_without_plugin_effects(
         attempt.effect_owners, effect_classes=attempt.effect_classes,
         expected_owner_ids=allowed_owner_ids, unsupported=unsupported,
     )
+    require_receipt_without_plugin_effects(
+        receipt, expected_set_id=expected_set_id, capability_plugin_ids=capability_plugin_ids,
+        unsettled=unsettled,
+    )
+
+
+def require_receipt_without_plugin_effects(
+    receipt: Mapping[str, object],
+    *,
+    expected_set_id: str,
+    capability_plugin_ids: frozenset[str],
+    unsettled: Callable[[], Exception],
+) -> None:
     revisions = receipt.get("selectedRevisions")
     if receipt.get("setId") != expected_set_id or not isinstance(revisions, list):
         raise unsettled()

@@ -26,6 +26,7 @@ from loushang.harness.resume_effects import (
     WORKER_RESUME_EFFECT_OWNER_ID as WORKER_RESUME_EFFECT_OWNER_ID,
 )
 from loushang.harness.resume_effects import (
+    WORKER_RESUME_PHASES,
     ResumeEffectParentContextV1,
     _NativeOwnerT,
     resume_effect_membership_digest,
@@ -1829,6 +1830,19 @@ class ProductWorkerActivationCoordinator:
         _require_identifier(product_id, name="Product id")
         _require_opaque(product_scope_id, name="Product scope id")
         return _resume_scope_digest(product_id, product_scope_id)
+
+    @classmethod
+    def resume_effect_owner(
+        cls, *, product_id: str, product_scope_id: str,
+        owner_type: Callable[[str, str, str, tuple[str, ...]], _NativeOwnerT],
+    ) -> _NativeOwnerT:
+        """Freeze the C5 obligation without opening its journal."""
+        return owner_type(
+            WORKER_RESUME_EFFECT_OWNER_ID,
+            cls.resume_parent_scope_digest(product_id=product_id, product_scope_id=product_scope_id),
+            cls.resume_parent_contract_digest_value(),
+            WORKER_RESUME_PHASES,
+        )
 
     @property
     def resume_parent_contract_digest(self) -> str:

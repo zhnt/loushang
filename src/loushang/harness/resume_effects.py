@@ -20,6 +20,9 @@ RESUME_EFFECT_PARENT_CONTEXT_MAX_BYTES = 2048
 PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID = "harness.plugin-execution"
 PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID = "harness.plugin-activation"
 WORKER_RESUME_EFFECT_OWNER_ID = "harness.worker-activation"
+PLUGIN_EXECUTION_RESUME_PHASES = ("declaration",)
+PLUGIN_ACTIVATION_RESUME_PHASES = ("activation",)
+WORKER_RESUME_PHASES = ("reservation", "start")
 PLUGIN_RESUME_EFFECT_OWNER_IDS = frozenset(
     {PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID, PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID}
 )
@@ -293,14 +296,14 @@ def select_native_resume_parents(
         raise unsupported()
     worker_parent = None
     if worker is not None:
-        if worker.phases != ("reservation", "start"):
+        if worker.phases != WORKER_RESUME_PHASES:
             raise unsupported()
         worker_parent = parent(worker)
     if not selected_plugins:
         return None, worker_parent
     definition = owners[PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID]
     activation = owners[PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID]
-    if definition.phases != ("declaration",) or activation.phases != ("activation",):
+    if definition.phases != PLUGIN_EXECUTION_RESUME_PHASES or activation.phases != PLUGIN_ACTIVATION_RESUME_PHASES:
         raise unsupported()
     return bind_native_plugin_resume_parents(owners, parent), worker_parent
 
