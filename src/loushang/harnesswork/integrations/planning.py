@@ -1,12 +1,11 @@
 """Prepare Session planning batches and hand off their original reply evidence."""
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Callable, Mapping
 from hashlib import sha256
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 from uuid import uuid4
 
 from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
@@ -87,14 +86,16 @@ def read_planning_transcript(
     return None
 
 
-@contextmanager
-def cold_planning_policy(
-    factory, *, session, workspace, history, blobs, event_log,
+_ObservationT = TypeVar("_ObservationT")
+
+
+def observe_cold_planning_policy(
+    factory, project: Callable[[Any], _ObservationT], *, session, workspace, history, blobs, event_log,
     source: tuple[
         Callable[[Path, str], TranscriptSourceReader],
         Callable[[TranscriptSourceReader, BaseException], BaseException],
     ] | None = None,
-) -> Iterator[Any]:
+) -> _ObservationT:
     """Bind a detached policy to its original records for one observation."""
     manager, session_id = session.session_manager, session.session_id
     policy = factory(
@@ -102,13 +103,12 @@ def cold_planning_policy(
         prepared={}, allowance=None, tool_policy=None, history=lambda: history,
     )
     if source is None or manager is None:
-        yield policy
-        return
+        return project(policy)
     open_reader, cleanup_error = source
     reader = open_reader(manager.session_file, session_id)
     policy.source_reader = reader
     try:
-        yield policy
+        return project(policy)
     finally:
         try:
             reader.close()

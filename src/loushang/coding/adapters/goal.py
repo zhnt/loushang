@@ -637,19 +637,18 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
             return view
         try:
             from loushang.harnesswork.integrations.planning import (
-                cold_planning_policy,
+                observe_cold_planning_policy,
                 read_planning_transcript,
             )
 
             from ._goal_planning import ModelPlanningPolicy
 
             manager = read_planning_transcript(history, directory, session_id, blobs)
-            with cold_planning_policy(
-                ModelPlanningPolicy, workspace=workspace.resolve(),
+            trace = observe_cold_planning_policy(
+                ModelPlanningPolicy, lambda reader: reader.trace(basis, facts), workspace=workspace.resolve(),
                 session=SimpleNamespace(session_id=session_id, session_manager=manager),
                 history=history, blobs=blobs, event_log=log,
-            ) as reader:
-                trace = reader.trace(basis, facts)
+            )
         except (ValueError, OSError, KeyError) as error:
             trace = {"status": "unknown", "reason": str(error)}
         return replace(view, planning=trace)
