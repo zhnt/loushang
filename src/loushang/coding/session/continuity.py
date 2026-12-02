@@ -27,13 +27,15 @@ from loushang.harness.continuity import (
     CallbackPreparedActivationLease,
     ContinuityActivationPayload,
     ContinuityDeletionRecoveryAuthority,
-    ContinuityHub as ContinuityHub,
     ContinuityProviderDescriptor,
     ContinuityProviderSourceDescriptor,
     ContinuityTarget,
     ExperienceComposition,
     ExperienceDescriptor,
     build_continuity_hub,
+)
+from loushang.harness.continuity import (
+    ContinuityHub as ContinuityHub,
 )
 from loushang.harness.continuity._binding_lifetime import (
     _ContinuityBindingReservationLifetime,
@@ -51,11 +53,22 @@ from loushang.harness.continuity._payload_staging import (
 from loushang.harness.continuity.composition import _bind_base_continuity_profile
 from loushang.harness.continuity.plugin_runtime import (
     ContinuityPluginGeneration as ContinuityPluginGeneration,
+)
+from loushang.harness.continuity.plugin_runtime import (
     ContinuityPluginGenerationAuthority as ContinuityPluginGenerationAuthority,
+)
+from loushang.harness.continuity.plugin_runtime import (
     ContinuityPluginInstanceFamilyAuthority,
-    ContinuityPluginPendingCleanup as ContinuityPluginPendingCleanup,
-    ContinuityPluginPublication as ContinuityPluginPublication,
     ResolvedContinuityPluginSelection,
+)
+from loushang.harness.continuity.plugin_runtime import (
+    ContinuityPluginLifecycleError as ContinuityPluginLifecycleError,
+)
+from loushang.harness.continuity.plugin_runtime import (
+    ContinuityPluginPendingCleanup as ContinuityPluginPendingCleanup,
+)
+from loushang.harness.continuity.plugin_runtime import (
+    ContinuityPluginPublication as ContinuityPluginPublication,
 )
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.runtime import (
