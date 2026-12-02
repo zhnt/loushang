@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -21,7 +22,7 @@ from loushang.coding.plugin_manager.lifecycle import (
 from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.coding.resources.tool_pack import coding_workspace_tool_profile
 from loushang.harness.capabilities.consumer_requirements import (
-    ProductCompositionCompilation,
+    ProductCompositionCompilation as ProductCompositionCompilation,
 )
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionKind,
@@ -60,14 +61,18 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductBasePluginPolicy,
-    ProductContributionOwnerBinding,
     ProductPluginCompositionAssembly,
     ProductPluginCompositionAssemblyRequest,
     ProductPluginCompositionPreparation,
     ProductPluginPlanSeed,
     ProductPluginSelectionSeed,
-    prepare_compiled_registration_packs,
     prepare_product_plugin_composition,
+)
+from loushang.harness.session.product_composition_assembly import (
+    ProductContributionOwnerBinding as ProductContributionOwnerBinding,
+)
+from loushang.harness.session.product_composition_assembly import (
+    prepare_compiled_registration_packs as prepare_compiled_registration_packs,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
 
@@ -469,55 +474,12 @@ def build_coding_base_plugin_owners(
     )
 
 
-def _build_coding_base_owners_from_admissions(
-    *,
-    plan: PluginSelectionPlanV2,
-    product_composition: ProductCompositionCompilation,
-    owner_bindings: tuple[ProductContributionOwnerBinding, ...],
-    scope_id: str,
-    tool_contribution_id: str | None,
-    clock: Callable[[], int],
-    tool_options: ToolsOptions,
-) -> CodingBasePluginOwners:
-    """Bind owner adapters to one exact Product compilation and its authorities."""
-
-    tool_admission, command_admission, gate = prepare_compiled_registration_packs(
-        plan,
-        product_composition,
-        owner_bindings=owner_bindings,
-        scope_id=scope_id,
-        clock=clock,
-        tool_options=tool_options,
-        plugin_id=_PLUGIN_ID,
-        tool_key=(
-            ("tools.workspace", "tool_pack", tool_contribution_id)
-            if tool_contribution_id is not None
-            else None
-        ),
-        command_key=("commands.session", "command_pack", "coding.standard"),
-        label="Coding base",
-    )
-    return CodingBasePluginOwners(
-        tool=(
-            CodingBaseToolOwner(
-                admission=tool_admission,
-                authority_gate=gate,
-                options=tool_options,
-                scope_id=scope_id,
-            )
-            if tool_admission is not None
-            else None
-        ),
-        command=(
-            CodingBaseCommandOwner(
-                admission=command_admission,
-                authority_gate=gate,
-                scope_id=scope_id,
-            )
-            if command_admission is not None
-            else None
-        ),
-    )
+_build_coding_base_owners_from_admissions = partial(
+    _BASE_PLUGIN.bind_registration_packs,
+    command_key=("commands.session", "command_pack", "coding.standard"),
+    label="Coding base", tool_factory=CodingBaseToolOwner, command_factory=CodingBaseCommandOwner,
+    make_owners=CodingBasePluginOwners,
+)
 
 
 def prepare_coding_base_product_plan(

@@ -182,6 +182,8 @@ ProductCapabilityProviderSelector = Callable[
     tuple[ProductCapabilityProviderChoice, ...],
 ]
 _ToolPackOwnerT = TypeVar("_ToolPackOwnerT")
+_CommandPackOwnerT = TypeVar("_CommandPackOwnerT")
+_RegistrationOwnersT = TypeVar("_RegistrationOwnersT")
 
 
 _AGENT_HOST_DEFINITIONS = (
@@ -1478,6 +1480,28 @@ class ProductBasePluginPolicy:
                 admission_ttl_seconds=self.admission_ttl_seconds,
             )
             for owner, kind, collection in self.owner_specs if owner in owner_ids
+        )
+
+    def bind_registration_packs(
+        self, *, plan: PluginSelectionPlanV2, product_composition: ProductCompositionCompilation,
+        owner_bindings: tuple[ProductContributionOwnerBinding, ...], scope_id: str,
+        tool_contribution_id: str | None, clock: Callable[[], int], tool_options: ToolsOptions,
+        command_key: tuple[str, OwnerContributionKind, str], label: str,
+        tool_factory: Callable[..., _ToolPackOwnerT], command_factory: Callable[..., _CommandPackOwnerT],
+        make_owners: Callable[[_ToolPackOwnerT | None, _CommandPackOwnerT | None], _RegistrationOwnersT],
+    ) -> _RegistrationOwnersT:
+        """Build both registration owners against the same verified admission gate."""
+        tool, command, gate = prepare_compiled_registration_packs(
+            plan, product_composition, owner_bindings=owner_bindings, scope_id=scope_id,
+            clock=clock, tool_options=tool_options, plugin_id=self.plugin_id, label=label,
+            tool_key=(self.tool_owner_id, "tool_pack", tool_contribution_id) if tool_contribution_id is not None else None,
+            command_key=command_key,
+        )
+        return make_owners(
+            tool_factory(admission=tool, authority_gate=gate, options=tool_options, scope_id=scope_id)
+            if tool is not None else None,
+            command_factory(admission=command, authority_gate=gate, scope_id=scope_id)
+            if command is not None else None,
         )
 
     def compile_plan(
