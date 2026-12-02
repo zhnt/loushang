@@ -78,10 +78,6 @@ from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.plugin_management.configured_sources import (
     read_configured_plugin_selection,
 )
-from loushang.harness.resources.packages._private_directory import (
-    prepare_private_directory,
-    prepare_private_directory_tree,
-)
 from loushang.harness.resources.packages.materializer import (
     PackageMaterializer,
 )
@@ -98,6 +94,7 @@ from loushang.harness.resources.plugins import (
 from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
     ConfiguredContinuitySelection,
     InstalledContinuityLifecycle,
+    InstalledContinuityStateLayout,
     LegacyContinuityRegistration,
     OpenedContinuityBinding,
     bind_configured_continuity,
@@ -155,25 +152,12 @@ class CodingContinuityBootstrapStatus(_ContinuityBootstrapStatus):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingContinuityStateLayout:
+class CodingContinuityStateLayout(InstalledContinuityStateLayout):
     """Canonical durable Product paths for one workspace continuity scope."""
 
-    root: Path
-    private_state_base: Path
-    package_root: Path
-    private_data_base: Path
-    scope_id: str
-    runtime_root: Path
-    temporary_base: Path
-    temporary_root: Path
-    desired_state: Path
-    management_operations: Path
-    retirement_intents: Path
-    retirement_sets: Path
-    instance_runtime: Path
-    package_lifecycle: Path
-    definition_decisions: Path
-    activation_decisions: Path
+    _public_error = CodingContinuityBootstrapError
+    _state_error = _STATE_PERMISSIONS_FAILED
+    _temporary_error = "coding_continuity_temporary_permissions_failed"
 
 
 def _continuity_lifecycle_error(
@@ -196,26 +180,7 @@ def resolve_coding_continuity_state_layout(
         cwd,
         platform_paths=paths,
     )
-    digest = lifecycle.scope_id.removeprefix("workspace:")
-    state_root = lifecycle.root
-    return CodingContinuityStateLayout(
-        root=state_root,
-        private_state_base=lifecycle.private_state_base,
-        package_root=lifecycle.package_root,
-        private_data_base=lifecycle.private_data_base,
-        scope_id=lifecycle.scope_id,
-        runtime_root=paths.runtime,
-        temporary_base=paths.temporary,
-        temporary_root=paths.temporary / "continuity-import" / digest,
-        desired_state=lifecycle.desired_state,
-        management_operations=lifecycle.management_operations,
-        retirement_intents=lifecycle.retirement_intents,
-        retirement_sets=lifecycle.retirement_sets,
-        instance_runtime=lifecycle.instance_runtime,
-        package_lifecycle=lifecycle.package_lifecycle,
-        definition_decisions=state_root / "definition-decisions.jsonl",
-        activation_decisions=state_root / "activation-decisions.jsonl",
-    )
+    return CodingContinuityStateLayout.from_lifecycle(lifecycle, paths)
 
 
 def get_coding_continuity_bootstrap_status(
@@ -296,8 +261,7 @@ async def bind_coding_configured_continuity(
         resolved_materializer = (
             materializer or _coding_continuity_materializer(layout)
         )
-        _prepare_private_state_layout(layout)
-        _prepare_private_runtime_roots(layout)
+        layout.prepare_installation_roots()
 
         async def bind_selected(lifecycle: InstalledContinuityLifecycle) -> CodingContinuityComposition:
             return await bind_installed_continuity(
@@ -462,19 +426,7 @@ def _build_lifecycle(layout: CodingContinuityStateLayout) -> InstalledContinuity
 def _common_lifecycle_layout(
     layout: CodingContinuityStateLayout,
 ) -> CodingPluginLifecycleStateLayout:
-    return CodingPluginLifecycleStateLayout(
-        root=layout.root,
-        private_state_base=layout.private_state_base,
-        package_root=layout.package_root,
-        private_data_base=layout.private_data_base,
-        scope_id=layout.scope_id,
-        desired_state=layout.desired_state,
-        management_operations=layout.management_operations,
-        retirement_intents=layout.retirement_intents,
-        retirement_sets=layout.retirement_sets,
-        instance_runtime=layout.instance_runtime,
-        package_lifecycle=layout.package_lifecycle,
-    )
+    return layout.plugin_layout(CodingPluginLifecycleStateLayout)
 
 
 def _validate_definition_subject(
@@ -538,37 +490,7 @@ def _configured_source_trust(
     )
 
 
-def _prepare_private_directory(root: Path, *, code: str) -> None:
-    try:
-        prepare_private_directory(root)
-    except OSError:
-        raise CodingContinuityBootstrapError(code=code) from None
-
-
-def _prepare_private_state_layout(layout: CodingContinuityStateLayout) -> None:
-    prepare_private_directory_tree(
-        layout.root,
-        private_base=layout.private_state_base,
-        outside_base_error=lambda: CodingContinuityBootstrapError(
-            code=_STATE_PERMISSIONS_FAILED, retryable=False
-        ),
-        private_error=lambda: CodingContinuityBootstrapError(
-            code=_STATE_PERMISSIONS_FAILED
-        ),
-    )
-
-
-def _prepare_private_runtime_roots(layout: CodingContinuityStateLayout) -> None:
-    for root in (
-        layout.runtime_root,
-        layout.temporary_base,
-        layout.temporary_root.parent,
-        layout.temporary_root,
-    ):
-        _prepare_private_directory(
-            root,
-            code="coding_continuity_temporary_permissions_failed",
-        )
+_prepare_private_state_layout = CodingContinuityStateLayout.prepare_private_state
 
 
 def _approval_authorization() -> PluginApprovalAuthorizationV1:
