@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Literal, NoReturn, Protocol, TypeVar
+from typing import TYPE_CHECKING, Literal, NoReturn, Protocol, Self, TypeVar
 
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAdmissionRecord,
@@ -205,6 +205,52 @@ class _CapturedProductResourceBody(Protocol):
 
     @property
     def body(self) -> bytes: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CapturedProductResourceBody:
+    """Immutable content bound to one selected Store admission."""
+
+    admission_fingerprint: str
+    contribution_id: str
+    logical_path: str
+    content_digest: str
+    body: bytes = field(repr=False)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.body, bytes):
+            raise TypeError("Product Resource body must be immutable bytes")
+        if sha256(self.body).hexdigest() != self.content_digest:
+            raise ValueError("Product Resource body changed captured bytes")
+
+    @classmethod
+    def capture(
+        cls,
+        selected: PackageProductSelectedPluginManifestV1 | None,
+        compilation: ProductCompositionCompilation,
+        *,
+        external_selected: tuple[PackageProductSelectedPluginManifestV1, ...] = (),
+        reject: Callable[[Literal["store_provenance", "unsupported_directory", "missing_body"]], Exception],
+    ) -> tuple[Self, ...]:
+        """Capture admitted bytes from the base and external selections in order."""
+        manifests = ((selected,) if selected is not None else ()) + external_selected
+        return tuple(capture_selected_resource_bodies(
+            compilation.resource_admissions, manifests, reject=reject, record_type=cls,
+        ))
+
+
+def read_captured_resource_body(
+    bodies: Iterable[_CapturedProductResourceBody], admission_fingerprint: str,
+    *, max_bytes: int, maximum_bytes: int, unavailable: Callable[[], Exception],
+) -> bytes:
+    if type(max_bytes) is not int or not 0 <= max_bytes <= maximum_bytes:
+        raise ValueError("Product Resource read budget is invalid")
+    for item in bodies:
+        if item.admission_fingerprint == admission_fingerprint:
+            if len(item.body) > max_bytes:
+                break
+            return item.body
+    raise unavailable()
 
 
 def validate_product_resource_compilation(

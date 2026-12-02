@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from dataclasses import replace as replace
-from hashlib import sha256
+from functools import partial
 from typing import TYPE_CHECKING, Literal
 
 from loushang.coding.composition.base_plugin import (
@@ -42,9 +42,10 @@ from loushang.harness.capabilities.provider_binding import (
 from loushang.harness.environment import HostEnvironment
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resource_catalog.product_snapshot_source import (
+    CapturedProductResourceBody,
     ProductSelectedResourceInput,
-    capture_selected_resource_bodies,
     project_selected_resource_inputs,
+    read_captured_resource_body,
     validate_product_resource_compilation,
 )
 from loushang.harness.resources.plugins.declarations import (
@@ -81,18 +82,8 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, slots=True)
-class CodingBaseProductResourceBody:
-    admission_fingerprint: str
-    contribution_id: str
-    logical_path: str
-    content_digest: str
-    body: bytes = field(repr=False)
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.body, bytes):
-            raise TypeError("Product Resource body must be immutable bytes")
-        if sha256(self.body).hexdigest() != self.content_digest:
-            raise ValueError("Product Resource body changed captured bytes")
+class CodingBaseProductResourceBody(CapturedProductResourceBody):
+    """Coding's public record for a captured Product Resource."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,16 +125,13 @@ class CodingBaseProductCompilation:
     ) -> bytes:
         """Read only one admitted body from the immutable Product root capture."""
 
-        if type(max_bytes) is not int or not 0 <= max_bytes <= 16 * 1024 * 1024:
-            raise ValueError("Product Resource read budget is invalid")
-        for item in self.resource_bodies:
-            if item.admission_fingerprint == admission_fingerprint:
-                if len(item.body) > max_bytes:
-                    break
-                return item.body
-        raise CodingBasePluginAssemblyError(
-            "Product Resource body is unavailable under this owner admission",
-            code="coding_base_product_resource_unavailable",
+        return read_captured_resource_body(
+            self.resource_bodies, admission_fingerprint,
+            max_bytes=max_bytes, maximum_bytes=16 * 1024 * 1024,
+            unavailable=lambda: CodingBasePluginAssemblyError(
+                "Product Resource body is unavailable under this owner admission",
+                code="coding_base_product_resource_unavailable",
+            ),
         )
 
     def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
@@ -292,22 +280,6 @@ def _make_external_resource_owners(
     return _owner_bindings(missing & EXTERNAL_DATA_RESOURCE_OWNERS)
 
 
-def _resource_bodies(
-    selected: PackageProductSelectedPluginManifestV1 | None,
-    compilation: ProductCompositionCompilation,
-    *,
-    external_selected: tuple[PackageProductSelectedPluginManifestV1, ...] = (),
-) -> tuple[CodingBaseProductResourceBody, ...]:
-    return tuple(
-        capture_selected_resource_bodies(
-            compilation.resource_admissions,
-            ((selected,) if selected is not None else ()) + external_selected,
-            reject=_resource_capture_error,
-            record_type=CodingBaseProductResourceBody,
-        )
-    )
-
-
 def _resource_capture_error(
     reason: Literal["store_provenance", "unsupported_directory", "missing_body"],
 ) -> CodingBasePluginAssemblyError:
@@ -322,6 +294,9 @@ def _resource_capture_error(
         else "Product Resource body is missing from the selected Store capture",
         code="coding_base_product_resource_unavailable",
     )
+
+
+_resource_bodies = partial(CodingBaseProductResourceBody.capture, reject=_resource_capture_error)
 
 
 def _candidate(
