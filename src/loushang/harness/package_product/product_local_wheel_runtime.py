@@ -56,6 +56,7 @@ from loushang.harness.package_product.product_worker_wheel_admission import (
 )
 from loushang.harness.plugin_authoring.resource_item import (
     ResourceItemDeclarationPayload,
+    read_data_wheel_resource_declaration,
 )
 from loushang.harness.plugin_management.assembly import (
     PluginDesiredStateBindings,
@@ -321,9 +322,7 @@ class PackageProductSelectedPluginManifestV1:
                 raise ValueError("Selected Plugin declaration changed root bytes")
             if PluginDeclarationDocumentCodec.decode_bytes(body) != document:
                 raise ValueError("Selected Plugin declaration changed captured bytes")
-            if not _declarations_match_reservations(
-                parsed.name, reservations_by_path[path], document
-            ):
+            if not document.matches_reservations(parsed.name, reservations_by_path[path]):
                 raise ValueError("Selected Plugin declaration changed reservation")
         return parsed
 
@@ -355,32 +354,6 @@ class PackageProductSelectedPluginManifestV1:
             )
             pairs.append((reservation, declaration))
         return tuple(pairs)
-
-
-def _declarations_match_reservations(
-    plugin_id: str,
-    reservations: list[PluginContributionReservation],
-    document: PluginDeclarationDocument,
-) -> bool:
-    expected = {item.contribution_id: item for item in reservations}
-    actual = {item.contribution_id: item for item in document.declarations}
-    return set(expected) == set(actual) and all(
-        declaration.plugin_id == plugin_id
-        and declaration.kind == reservation.kind
-        and declaration.owner == reservation.owner
-        and declaration.reservation_fingerprint == reservation.fingerprint
-        and declaration.source_descriptor_fingerprint
-        == reservation.source_descriptor_fingerprint
-        and declaration.source_kind == "document"
-        and (
-            declaration.contribution_execution_model is None
-            or declaration.contribution_execution_model
-            == reservation.contribution_execution_model
-        )
-        and declaration.worker_configuration == reservation.worker_configuration
-        for contribution_id, reservation in expected.items()
-        for declaration in (actual[contribution_id],)
-    )
 
 
 def _admit_external_data_only_candidate(
@@ -479,33 +452,11 @@ def _admit_external_data_only_candidate(
     if not fixed_paths | metadata_paths <= files.keys():
         reject()
     try:
-        manifest = PluginManifestParser().parse_file_set(
-            files, manifest_logical_path=f"{root}/plugin.json"
+        reservation, document = read_data_wheel_resource_declaration(
+            files, root=root, plugin_id=binding.plugin_id, version=tree.version,
+            reject=reject,
         )
-        if (
-            manifest.name != binding.plugin_id
-            or manifest.version != tree.version
-            or len(manifest.contribution_index.items) != 1
-        ):
-            reject()
-        reservation = manifest.contribution_index.items[0]
-        if (
-            reservation.kind != "resource_item"
-            or reservation.contribution_execution_model != "data_only"
-            or reservation.declaration_source.kind != "document"
-            or reservation.declaration_source.relative_path.as_posix()
-            != "declarations/resources.json"
-            or reservation.requested_authorities
-            or reservation.configuration
-            or reservation.worker_configuration is not None
-        ):
-            reject()
-        document = PluginDeclarationDocumentCodec.decode_bytes(
-            files[f"{root}/declarations/resources.json"]
-        )
-        if not _declarations_match_reservations(
-            binding.plugin_id, [reservation], document
-        ):
+        if not document.matches_reservations(binding.plugin_id, (reservation,)):
             reject()
         declaration = document.declarations[0]
         payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
@@ -777,9 +728,7 @@ class _LocalWheelSelectedManifestReader:
                     "Selected Plugin declaration document is invalid",
                     code="package_product_declaration_invalid",
                 ) from exc
-            if not _declarations_match_reservations(
-                manifest.name, reservations, document
-            ):
+            if not document.matches_reservations(manifest.name, reservations):
                 raise PackageProductRuntimeReadError(
                     "Selected Plugin declaration changed its manifest reservation",
                     code="package_product_declaration_mismatch",

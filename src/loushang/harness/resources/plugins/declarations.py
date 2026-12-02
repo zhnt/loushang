@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import PurePosixPath
@@ -924,6 +924,30 @@ class PluginDeclarationDocument:
             raise ValueError(
                 "Plugin declaration document v2 requires a local Worker declaration"
             )
+
+    def matches_reservations(
+        self, plugin_id: str, reservations: Iterable[PluginContributionReservation],
+    ) -> bool:
+        """Check the stored declaration identities against their manifest reservations."""
+        expected = {item.contribution_id: item for item in reservations}
+        actual = {item.contribution_id: item for item in self.declarations}
+        return set(expected) == set(actual) and all(
+            declaration.plugin_id == plugin_id
+            and declaration.kind == reservation.kind
+            and declaration.owner == reservation.owner
+            and declaration.reservation_fingerprint == reservation.fingerprint
+            and declaration.source_descriptor_fingerprint
+            == reservation.source_descriptor_fingerprint
+            and declaration.source_kind == "document"
+            and (
+                declaration.contribution_execution_model is None
+                or declaration.contribution_execution_model
+                == reservation.contribution_execution_model
+            )
+            and declaration.worker_configuration == reservation.worker_configuration
+            for contribution_id, reservation in expected.items()
+            for declaration in (actual[contribution_id],)
+        )
 
     @property
     def bytes_digest(self) -> str:

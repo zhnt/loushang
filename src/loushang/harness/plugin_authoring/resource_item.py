@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
@@ -18,7 +19,9 @@ from loushang.harness.resources.packages.product_legacy_source_wheel import (
     _LegacyLocalWheelFields,
 )
 from loushang.harness.resources.plugins.declarations import (
+    PluginContributionReservation,
     PluginDeclaration,
+    PluginDeclarationDocument,
     PluginDeclarationCodecError,
     _document_digest,
     _require_identifier,
@@ -437,6 +440,40 @@ __all__ = [
 _SKILL_PATH = re.compile("[A-Za-z0-9._-]+/skills/[A-Za-z0-9._-]+/SKILL\\.md\\Z")
 _PROMPT_PATH = re.compile("[A-Za-z0-9._-]+/prompts/[A-Za-z0-9._-]+\\.md\\Z")
 _THEME_PATH = re.compile("[A-Za-z0-9._-]+/themes/[A-Za-z0-9._-]+\\.json\\Z")
+
+
+def read_data_wheel_resource_declaration(
+    files: dict[str, bytes], *, root: str, plugin_id: str, version: str,
+    reject: Callable[[], NoReturn],
+) -> tuple[PluginContributionReservation, PluginDeclarationDocument]:
+    """Read the sole inert resource reservation and its declaration from captured bytes."""
+    from loushang.harness.resources.plugins.declarations import PluginDeclarationDocumentCodec
+    from loushang.harness.resources.plugins.manifest import PluginManifestParser
+
+    manifest = PluginManifestParser().parse_file_set(
+        files, manifest_logical_path=f"{root}/plugin.json"
+    )
+    if (
+        manifest.name != plugin_id
+        or manifest.version != version
+        or len(manifest.contribution_index.items) != 1
+    ):
+        reject()
+    reservation = manifest.contribution_index.items[0]
+    if (
+        reservation.kind != "resource_item"
+        or reservation.contribution_execution_model != "data_only"
+        or reservation.declaration_source.kind != "document"
+        or reservation.declaration_source.relative_path.as_posix() != "declarations/resources.json"
+        or reservation.requested_authorities
+        or reservation.configuration
+        or reservation.worker_configuration is not None
+    ):
+        reject()
+    document = PluginDeclarationDocumentCodec.decode_bytes(
+        files[f"{root}/declarations/resources.json"]
+    )
+    return reservation, document
 
 
 def _inspect_legacy_local_data_wheel(

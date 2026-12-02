@@ -9,19 +9,17 @@ import stat
 import zipfile
 from hashlib import sha256
 from pathlib import Path
+from typing import NoReturn
 
 from loushang.harness.plugin_authoring.resource_item import (
     ResourceItemDeclarationPayload,
+    read_data_wheel_resource_declaration,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.wheel import (
     PackageInspectionBudgetV1,
     PackageWheelVerificationError,
     inspect_package_wheel_bytes,
 )
-from loushang.harness.resources.plugins.declarations import (
-    PluginDeclarationDocumentCodec,
-)
-from loushang.harness.resources.plugins.manifest import PluginManifestParser
 
 _WHEEL_NAME = re.compile(
     r"(?P<plugin>[a-z][a-z0-9]*)-(?P<version>[0-9]+(?:\.[0-9]+){0,2})-py3-none-any\.whl\Z"
@@ -148,46 +146,15 @@ def _check_data_profile(
     }
     if not fixed | metadata <= files.keys() or len(files) != 6:
         raise _ProfileRefusal("coding_data_wheel_profile_unsupported")
-    manifest = PluginManifestParser().parse_file_set(
-        files, manifest_logical_path=f"{root}/plugin.json"
+    def reject() -> NoReturn:
+        raise _ProfileRefusal("coding_data_wheel_profile_unsupported")
+
+    reservation, document = read_data_wheel_resource_declaration(
+        files, root=root, plugin_id=plugin_id, version=version, reject=reject,
     )
-    if manifest.name != plugin_id or manifest.version != version:
-        raise _ProfileRefusal("coding_data_wheel_profile_unsupported")
-    reservations = manifest.contribution_index.items
-    if len(reservations) != 1:
-        raise _ProfileRefusal("coding_data_wheel_profile_unsupported")
-    reservation = reservations[0]
-    if (
-        reservation.kind != "resource_item"
-        or reservation.contribution_execution_model != "data_only"
-        or reservation.declaration_source.kind != "document"
-        or reservation.declaration_source.relative_path.as_posix()
-        != "declarations/resources.json"
-        or reservation.requested_authorities
-        or reservation.configuration
-        or reservation.worker_configuration is not None
-    ):
-        raise _ProfileRefusal("coding_data_wheel_profile_unsupported")
-    document = PluginDeclarationDocumentCodec.decode_bytes(
-        files[f"{root}/declarations/resources.json"]
-    )
-    if len(document.declarations) != 1:
-        raise _ProfileRefusal("coding_data_wheel_profile_unsupported")
+    if len(document.declarations) != 1 or not document.matches_reservations(plugin_id, (reservation,)):
+        reject()
     declaration = document.declarations[0]
-    if (
-        declaration.plugin_id != plugin_id
-        or declaration.contribution_id != reservation.contribution_id
-        or declaration.kind != reservation.kind
-        or declaration.owner != reservation.owner
-        or declaration.reservation_fingerprint != reservation.fingerprint
-        or declaration.source_descriptor_fingerprint
-        != reservation.source_descriptor_fingerprint
-        or declaration.source_kind != "document"
-        or declaration.contribution_execution_model
-        not in (None, reservation.contribution_execution_model)
-        or declaration.worker_configuration != reservation.worker_configuration
-    ):
-        raise _ProfileRefusal("coding_data_wheel_profile_unsupported")
     payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
     kind = payload.resource_kind
     if kind == "skill":
