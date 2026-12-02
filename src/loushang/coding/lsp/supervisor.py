@@ -19,11 +19,7 @@ from loushang.coding.lsp.ports import (
     ProcessHandle,
     ProcessLaunchRequest,
 )
-from loushang.coding.lsp.status import (
-    LspServerRuntimeState,
-    LspServerRuntimeStatus,
-    LspSessionStatus,
-)
+from loushang.coding.lsp.status import LspServerRuntimeStatus, LspSessionStatus
 from loushang.harness.workspace.process.supervision import ProcessClientSupervisor
 
 _MAX_RUNTIME_STATUS_RECORDS = 128
@@ -49,6 +45,7 @@ class LspServerSupervisor(
     _disposed_message = "LSP supervisor is disposed"
     _startup_disposed_message = "LSP supervisor was disposed during startup"
     _dispose_task_name = "coding-lsp-dispose"
+    _status_history_limit = _MAX_RUNTIME_STATUS_RECORDS
 
     def __init__(
         self,
@@ -64,11 +61,8 @@ class LspServerSupervisor(
         self._launcher = launcher
         self._baseline_environment = dict(baseline_environment)
         super().__init__()
-        self._request_counts: dict[LspServerKey, int] = {}
-        self._timeout_counts: dict[LspServerKey, int] = {}
         self._accepted_diagnostic_counts: dict[LspServerKey, int] = {}
         self._diagnostic_counts: dict[LspServerKey, int] = {}
-        self._last_request_durations: dict[LspServerKey, float] = {}
         self._open_document_count = open_document_count or (lambda _runtime_id: 0)
         self._release_runtime_documents = release_runtime_documents or (
             lambda _runtime_id: None
@@ -173,34 +167,19 @@ class LspServerSupervisor(
     def status(self) -> LspSessionStatus:
         """Return one read-only snapshot without starting or stopping a Server."""
 
-        keys = set(self._states) | set(self._starts) | set(self._runtimes)
         servers: list[LspServerRuntimeStatus] = []
         for key in sorted(
-            keys,
+            self._known_process_keys(),
             key=lambda item: (item.definition_id, str(item.workspace_root)),
         ):
-            runtime = self._runtimes.get(key)
-            if key in self._starts:
-                state: LspServerRuntimeState = "starting"
-            elif runtime is not None and runtime.client.is_closed:
-                state = "failed"
-            elif runtime is not None:
-                state = "ready"
-            else:
-                state = self._states.get(key, "stopped")
+            runtime, state, replacements, last_error = self._observe_process(key)
             client = runtime.client if runtime is not None else None
-            request_count = self._request_counts.get(key, 0)
-            timeout_count = self._timeout_counts.get(key, 0)
+            request_count, timeout_count, last_duration = self._request_totals(key, client)
             accepted_diagnostic_count = self._accepted_diagnostic_counts.get(key, 0)
             diagnostic_count = self._diagnostic_counts.get(key, 0)
-            last_duration = self._last_request_durations.get(key)
             if client is not None:
-                request_count += client.request_count
-                timeout_count += client.timeout_count
                 accepted_diagnostic_count += client.accepted_diagnostic_publications
                 diagnostic_count += client.discarded_diagnostic_publications
-                if client.last_request_duration_ms is not None:
-                    last_duration = client.last_request_duration_ms
             diagnostic_document_count = 0
             current_diagnostic_count = 0
             if (
@@ -212,7 +191,6 @@ class LspServerSupervisor(
                     diagnostic_document_count,
                     current_diagnostic_count,
                 ) = self._diagnostics.counts(runtime.runtime_id)
-            last_error = self._last_errors.get(key)
             if state == "failed" and last_error is None:
                 last_error = (
                     "connection_closed"
@@ -234,7 +212,7 @@ class LspServerSupervisor(
                     ),
                     request_count=request_count,
                     timeout_count=timeout_count,
-                    replacement_count=max(self._start_counts.get(key, 0) - 1, 0),
+                    replacement_count=replacements,
                     accepted_diagnostic_publications=accepted_diagnostic_count,
                     discarded_diagnostic_publications=diagnostic_count,
                     diagnostic_document_count=diagnostic_document_count,
@@ -274,12 +252,7 @@ class LspServerSupervisor(
             self._diagnostics.release_runtime(runtime_id)
 
     def _accumulate_client(self, key: LspServerKey, client: LspClient) -> None:
-        self._request_counts[key] = (
-            self._request_counts.get(key, 0) + client.request_count
-        )
-        self._timeout_counts[key] = (
-            self._timeout_counts.get(key, 0) + client.timeout_count
-        )
+        self._retain_client_requests(key, client)
         self._diagnostic_counts[key] = (
             self._diagnostic_counts.get(key, 0)
             + client.discarded_diagnostic_publications
@@ -288,38 +261,11 @@ class LspServerSupervisor(
             self._accepted_diagnostic_counts.get(key, 0)
             + client.accepted_diagnostic_publications
         )
-        if client.last_request_duration_ms is not None:
-            self._last_request_durations[key] = client.last_request_duration_ms
 
-    def _remember_state(
-        self,
-        key: LspServerKey,
-        state: LspServerRuntimeState,
-    ) -> None:
-        self._states.pop(key, None)
-        self._states[key] = state
-        while len(self._states) > _MAX_RUNTIME_STATUS_RECORDS:
-            candidate = next(
-                (
-                    item
-                    for item in self._states
-                    if item != key
-                    and item not in self._starts
-                    and item not in self._stops
-                    and item not in self._runtimes
-                ),
-                None,
-            )
-            if candidate is None:
-                break
-            self._states.pop(candidate, None)
-            self._last_errors.pop(candidate, None)
-            self._start_counts.pop(candidate, None)
-            self._request_counts.pop(candidate, None)
-            self._timeout_counts.pop(candidate, None)
-            self._accepted_diagnostic_counts.pop(candidate, None)
-            self._diagnostic_counts.pop(candidate, None)
-            self._last_request_durations.pop(candidate, None)
+    def _forget_process_status(self, key: LspServerKey) -> None:
+        super()._forget_process_status(key)
+        self._accepted_diagnostic_counts.pop(key, None)
+        self._diagnostic_counts.pop(key, None)
 
 
 __all__ = ["LspRuntimeHandle", "LspServerSupervisor"]

@@ -10,9 +10,12 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Hashable
 from contextlib import suppress
-from typing import ClassVar, Generic, Literal, Protocol, TypeVar
+from typing import TYPE_CHECKING, ClassVar, Generic, Literal, NamedTuple, Protocol, TypeVar
 
 from .types import AuthorizedProcessLauncher, ProcessHandle, ProcessLaunchRequest
+
+if TYPE_CHECKING:
+    from .json_rpc import ContentLengthJsonRpcProcessTransport
 
 
 class _ProcessClient(Protocol):
@@ -34,11 +37,19 @@ ClientT = TypeVar("ClientT", bound=_ProcessClient)
 ProcessClientState = Literal["starting", "ready", "stopped", "failed"]
 
 
+class _ObservedProcess(NamedTuple, Generic[RuntimeT]):
+    runtime: RuntimeT | None
+    state: ProcessClientState
+    replacement_count: int
+    last_error: str | None
+
+
 class ProcessClientSupervisor(Generic[KeyT, RuntimeT, InputsT, ClientT]):
     _launcher: AuthorizedProcessLauncher
     _disposed_message: ClassVar[str]
     _startup_disposed_message: ClassVar[str]
     _dispose_task_name: ClassVar[str]
+    _status_history_limit: ClassVar[int]
 
     def __init__(self) -> None:
         self._runtimes: dict[KeyT, RuntimeT] = {}
@@ -51,6 +62,9 @@ class ProcessClientSupervisor(Generic[KeyT, RuntimeT, InputsT, ClientT]):
         self._states: dict[KeyT, ProcessClientState] = {}
         self._last_errors: dict[KeyT, str] = {}
         self._start_counts: dict[KeyT, int] = {}
+        self._request_counts: dict[KeyT, int] = {}
+        self._timeout_counts: dict[KeyT, int] = {}
+        self._last_request_durations: dict[KeyT, float] = {}
 
     def _supervision_error(self, message: str) -> Exception:
         raise NotImplementedError
@@ -83,7 +97,62 @@ class ProcessClientSupervisor(Generic[KeyT, RuntimeT, InputsT, ClientT]):
         raise NotImplementedError
 
     def _remember_state(self, key: KeyT, state: ProcessClientState) -> None:
-        raise NotImplementedError
+        self._states.pop(key, None)
+        self._states[key] = state
+        while len(self._states) > self._status_history_limit:
+            for candidate in self._states:
+                if (
+                    candidate != key and candidate not in self._starts
+                    and candidate not in self._stops and candidate not in self._runtimes
+                ):
+                    self._forget_process_status(candidate)
+                    break
+            else:
+                break
+
+    def _forget_process_status(self, key: KeyT) -> None:
+        self._states.pop(key, None)
+        self._last_errors.pop(key, None)
+        self._start_counts.pop(key, None)
+        self._request_counts.pop(key, None)
+        self._timeout_counts.pop(key, None)
+        self._last_request_durations.pop(key, None)
+
+    def _known_process_keys(self) -> set[KeyT]:
+        return set(self._states) | set(self._starts) | set(self._runtimes)
+
+    def _observe_process(self, key: KeyT) -> _ObservedProcess[RuntimeT]:
+        runtime = self._runtimes.get(key)
+        if key in self._starts:
+            state: ProcessClientState = "starting"
+        elif runtime is None:
+            state = self._states.get(key, "stopped")
+        else:
+            state = "failed" if runtime.client.is_closed else "ready"
+        return _ObservedProcess(
+            runtime, state, max(self._start_counts.get(key, 0) - 1, 0),
+            self._last_errors.get(key),
+        )
+
+    def _request_totals(
+        self, key: KeyT, client: ContentLengthJsonRpcProcessTransport | None
+    ) -> tuple[int, int, float | None]:
+        requests = self._request_counts.get(key, 0)
+        timeouts = self._timeout_counts.get(key, 0)
+        duration = self._last_request_durations.get(key)
+        if client is not None:
+            requests += client.request_count
+            timeouts += client.timeout_count
+            if client.last_request_duration_ms is not None:
+                duration = client.last_request_duration_ms
+        return requests, timeouts, duration
+
+    def _retain_client_requests(self, key: KeyT, client: ContentLengthJsonRpcProcessTransport) -> None:
+        requests, timeouts, duration = self._request_totals(key, client)
+        self._request_counts[key] = requests
+        self._timeout_counts[key] = timeouts
+        if duration is not None:
+            self._last_request_durations[key] = duration
 
     def _stop_task_name(self, key: KeyT) -> str:
         raise NotImplementedError
@@ -180,7 +249,7 @@ class ProcessClientSupervisor(Generic[KeyT, RuntimeT, InputsT, ClientT]):
             starts = tuple(self._starts.values())
             stops = tuple(self._stops.values())
             runtimes = tuple(self._runtimes.values())
-            for key in set(self._states) | set(self._starts) | set(self._runtimes):
+            for key in self._known_process_keys():
                 self._remember_state(key, "stopped")
                 self._last_errors.pop(key, None)
             self._starts.clear()
