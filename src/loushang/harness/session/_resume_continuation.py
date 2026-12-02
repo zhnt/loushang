@@ -57,6 +57,7 @@ from loushang.harness.resources._catalog_records import fingerprint_catalog_valu
 from loushang.harness.resume_effects import (
     WORKER_RESUME_EFFECT_OWNER_ID,
     ResumeEffectParentContextV1,
+    _ResumeEffectOwnerFields,
     is_resume_digest,
     is_resume_identifier,
     native_resume_effect_owner_ids,
@@ -594,6 +595,38 @@ class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanI
             )
             inputs += (self.input_type("resources.catalog", fingerprint),)
         return self.build(history, current, workspace_root=workspace_root, owner_inputs=inputs)
+
+
+_InputOwnerT = TypeVar("_InputOwnerT", bound=_ResumeEffectOwnerFields)
+_InputAttemptT = TypeVar("_InputAttemptT", bound=_ResumeIntentRead)
+
+
+def bind_resume_input_effects(
+    plan: _ResumePlanRead, plugin_owners: tuple[_InputOwnerT, ...], *,
+    worker_owner: _InputOwnerT | None, attempt_id: str, request_id: str,
+    epoch_fingerprint: str, subject_digest: str, make_attempt: Callable[..., _InputAttemptT],
+    require_attempt: Callable[[IntentT], _InputAttemptT],
+    without_plugins: Callable[[_InputAttemptT, Mapping[str, object], frozenset[str]], None],
+    with_plugins: Callable[[_InputAttemptT, Mapping[str, object], frozenset[str]], None],
+) -> tuple[_InputAttemptT, Callable[[IntentT, Mapping[str, object]], None]]:
+    """Bind one intent and the original owners needed to recheck its receipt."""
+    owners = plugin_owners + (() if worker_owner is None else (worker_owner,))
+    external = native_resume_effect_owner_ids(plugins=False, worker=worker_owner is not None)
+    attempt = make_attempt(
+        attempt_id=attempt_id, request_id=request_id, session_id=plan.session_id,
+        original_leaf_id=plan.selected_leaf_id, ancestry_digest=plan.ancestry_digest,
+        plan_fingerprint=plan.plan_id, epoch_fingerprint=epoch_fingerprint,
+        subject_digest=subject_digest, effect_owners=tuple(sorted(owners, key=lambda item: item.identity)),
+    )
+
+    def settle(observed: IntentT, receipt: Mapping[str, object]) -> None:
+        current = require_attempt(observed)
+        if plugin_owners:
+            with_plugins(current, receipt, external)
+        else:
+            without_plugins(current, receipt, external)
+
+    return attempt, settle
 
 
 @dataclass(frozen=True, slots=True)

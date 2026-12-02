@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from loushang.coding.composition.product_capability_plugins import (
     coding_session_plugin_state_relative_path,
@@ -17,7 +17,7 @@ from loushang.coding.resume.plugin_effects import (
     require_no_capability_plugin_effects,
     resume_capability_plugins_required,
 )
-from loushang.harness.resume_effects import native_resume_effect_owner_ids
+from loushang.harness.session._resume_continuation import bind_resume_input_effects
 
 if TYPE_CHECKING:
     from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
@@ -61,35 +61,10 @@ class FirstInputEffects:
         CodingActivationAttemptV2,
         Callable[[CodingActivationAttemptV1, Mapping[str, object]], None],
     ]:
-        owners = self.plugin_owners + (() if worker_owner is None else (worker_owner,))
-        allowed_external_owner_ids = native_resume_effect_owner_ids(
-            plugins=False, worker=worker_owner is not None
-        )
-        plan = self.plan
-        attempt = CodingActivationAttemptV2(
-            attempt_id=attempt_id,
-            request_id=request_id,
-            session_id=plan.session_id,
-            original_leaf_id=plan.selected_leaf_id,
-            ancestry_digest=cast(str, plan.ancestry_digest),
-            plan_fingerprint=plan.plan_id,
-            epoch_fingerprint=epoch_fingerprint,
-            subject_digest=subject_digest,
-            effect_owners=tuple(sorted(owners, key=lambda owner: owner.identity)),
-        )
-
-        def settle(
-            observed: CodingActivationAttemptV1, receipt: Mapping[str, object]
+        def settle_plugins(
+            observed_attempt: CodingActivationAttemptV2, receipt: Mapping[str, object],
+            external: frozenset[str],
         ) -> None:
-            observed_attempt = require_first_input_attempt(observed)
-            if not self.plugin_owners:
-                require_no_capability_plugin_effects(
-                    observed_attempt,
-                    receipt,
-                    expected_set_id=self.plan.composition_comparison.candidate_set_id,
-                    allowed_owner_ids=allowed_external_owner_ids,
-                )
-                return
             from loushang.coding.composition.capability_plugins import (
                 require_coding_resume_plugin_effect_settlement,
             )
@@ -99,10 +74,19 @@ class FirstInputEffects:
                 receipt,
                 state_root=prepare_coding_product_approval_state_root(self.plugin_state_root),
                 clock=clock,
-                allowed_external_owner_ids=allowed_external_owner_ids,
+                allowed_external_owner_ids=external,
             )
 
-        return attempt, settle
+        return bind_resume_input_effects(
+            self.plan, self.plugin_owners, worker_owner=worker_owner,
+            attempt_id=attempt_id, request_id=request_id, epoch_fingerprint=epoch_fingerprint,
+            subject_digest=subject_digest, make_attempt=CodingActivationAttemptV2,
+            require_attempt=require_first_input_attempt, with_plugins=settle_plugins,
+            without_plugins=lambda intent, receipt, external: require_no_capability_plugin_effects(
+                intent, receipt, expected_set_id=self.plan.composition_comparison.candidate_set_id,
+                allowed_owner_ids=external,
+            ),
+        )
 
 
 def prepare_first_input_effects(
