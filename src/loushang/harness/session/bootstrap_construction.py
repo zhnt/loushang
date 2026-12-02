@@ -1232,6 +1232,13 @@ class _AttachedWorkspaceExecutionRoots(Protocol):
     def current_roots(self) -> Callable[[], tuple[Path, ...]]: ...
 
 
+class _SessionDiscoveryWorkspace(Protocol):
+    def get_cwd(self) -> str: ...
+
+    @property
+    def _hosted_workspace(self) -> _AttachedWorkspaceExecutionRoots | None: ...
+
+
 def _apply_service_skill_discovery_depth(services: BootstrapServices) -> ResourceLoader:
     loader: ResourceLoader = services.resource_loader
     loader.configure_skill_discovery(services.settings_manager.get_skill_discovery_max_depth())
@@ -1906,6 +1913,24 @@ class SessionStartupCustody(
             snapshot=base if base is not None else external,
             empty_snapshot=disabled_composition is not None,
             source_policy=policy,
+        )
+
+    def prepare_resource_catalog_refresh(
+        self,
+        catalog_generation: int,
+        *,
+        services: BootstrapServices,
+        workspace: _SessionDiscoveryWorkspace,
+        has_legacy_base: Callable[[], bool],
+        legacy_compiler: Callable[
+            [], Callable[[ResourceCatalogInputReceipt, int], ProductCompositionCompilation | None]
+        ],
+    ) -> InitialSessionResourceCatalogBootstrap:
+        """Refresh from the current workspace authority before reading the pinned Catalog."""
+        configure_session_skill_discovery(services, workspace.get_cwd, workspace._hosted_workspace)
+        return self.prepare_catalog_refresh(
+            catalog_generation, loader=services.resource_loader, get_cwd=workspace.get_cwd,
+            legacy_base_present=has_legacy_base(), compile_legacy=legacy_compiler(),
         )
 
     def prepare_catalog_refresh(

@@ -1029,20 +1029,6 @@ def _create_agent_session(
         product_base_compilation = initial_catalog.base
         product_base_runtime = catalog_selection.runtime
 
-        def prepare_resource_catalog_refresh(catalog_generation: int):
-            configure_session_skill_discovery(
-                services, session_manager.get_cwd, session_manager._hosted_workspace,
-            )
-            return initial_catalog.prepare_catalog_refresh(
-                catalog_generation,
-                loader=services.resource_loader,
-                get_cwd=session_manager.get_cwd,
-                legacy_base_present=initial_catalog.base_assembly is not None,
-                compile_legacy=partial(
-                    initial_catalog.compile_legacy_composition, refresh=True
-                ),
-            )
-
         bind_workspace = partial(
             bind_workspace_execution,
             services,
@@ -1190,8 +1176,11 @@ def _create_agent_session(
                     coding_worker_turn_tool=worker_turn_tool,
                     coding_composition_plan=resolved_composition_set,
                     initial_resource_catalog_bootstrap=(initial_resource_catalog_bootstrap),
-                    resource_catalog_refresh_bootstrap_factory=(
-                        prepare_resource_catalog_refresh
+                    resource_catalog_refresh_bootstrap_factory=partial(
+                        initial_catalog.prepare_resource_catalog_refresh,
+                        services=services, workspace=session_manager,
+                        has_legacy_base=lambda: initial_catalog.base_assembly is not None,
+                        legacy_compiler=lambda: partial(initial_catalog.compile_legacy_composition, refresh=True),
                     ),
                     resource_catalog_refresh_lock=(services.resource_catalog_refresh_lock),
                 )
