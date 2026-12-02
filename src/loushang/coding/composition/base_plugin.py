@@ -280,11 +280,9 @@ def prepare_coding_base_plugin_assembly(
     resolved_environment = host_environment or LocalHostEnvironmentProbe().detect()
     _validate_base_request(composition_set)
 
-    runtime = PluginResolutionAuthority().publish_sources(
-        (PluginSource(path=coding_base_plugin_root()),), binding_store=package_materializer
-    )
-    try:
-        return _assemble_base_runtime(
+    return PluginResolutionAuthority().prepare_from_sources(
+        (PluginSource(path=coding_base_plugin_root()),), binding_store=package_materializer,
+        adopt=lambda runtime: _assemble_base_runtime(
             runtime=runtime,
             composition_set=composition_set,
             session_id=normalized_session_id,
@@ -298,10 +296,8 @@ def prepare_coding_base_plugin_assembly(
             instance_revision_ref=None,
             management_lease=None,
             state_cleanup=None,
-        )
-    except BaseException:
-        runtime.close()
-        raise
+        ),
+    )
 
 
 _MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(
