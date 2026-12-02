@@ -61,6 +61,7 @@ from loushang.harnesswork.run_projection import project_work_runs
 from loushang.harnesswork.types import WorkRun
 
 _GOAL_JOURNAL_NAME = re.compile(r"[0-9a-f]{64}\.goal(?:\.work)?\.jsonl")
+_MISSING_GOAL_JOURNAL = "unknown Goal: Session has no Goal journal"
 
 
 def is_goal_journal_filename(name: str) -> bool:
@@ -105,7 +106,7 @@ class JsonlGoalRecordStore:
             try:
                 self.path.lstat()
             except FileNotFoundError:
-                raise GoalError("unknown Goal: Session has no Goal journal") from None
+                raise GoalError(_MISSING_GOAL_JOURNAL) from None
         self._lease.acquire()
         self._io = borrow_root_io(
             self._lease,
@@ -252,18 +253,30 @@ def _read_goal_work_log(
 
 
 @contextmanager
-def _open_cold_goal_records(
+def _read_cold_goal_history(
     store: _GoalSourceStoreT,
     *,
+    missing_ok: bool = False,
+    supported_headers: Callable[[], Sequence[GoalHeader]] | None = None,
     cleanup_error_factory: Callable[
         [_GoalSourceStoreT, BaseException | None, BaseException], BaseException
     ] | None = None,
-) -> Iterator[tuple[GoalHeader, tuple[GoalRecord, ...]]]:
-    """Retain the read scope until the consumer has projected its view."""
+) -> Iterator[GoalHistory | None]:
+    """Replay the admitted journal and hold it through the caller's projection."""
     read_error: BaseException | None = None
     try:
-        store.open()
-        yield store.load()
+        try:
+            store.open()
+        except GoalError as error:
+            if not missing_ok or str(error) != _MISSING_GOAL_JOURNAL:
+                raise
+        else:
+            header, records = store.load()
+            if supported_headers is not None and header not in supported_headers():
+                raise GoalError("unsupported Goal source policy")
+            yield replay(header, records)
+            return
+        yield None
     except BaseException as error:
         read_error = error
         raise
@@ -402,12 +415,10 @@ async def _read_cold_goal_work_sources(
     ],
 ) -> tuple[_GoalSourceViewT, ...]:
     """Read historical sources and settle this store, borrowing the reader."""
-    with _open_cold_goal_records(
-        store, cleanup_error_factory=cleanup_error_factory
-    ) as (header, records):
-        if header not in supported_headers():
-            raise GoalError("unsupported Goal source policy")
-        history = replay(header, records)
+    with _read_cold_goal_history(
+        store, supported_headers=supported_headers, cleanup_error_factory=cleanup_error_factory
+    ) as history:
+        assert history is not None
         history.goal(goal_id)
         _, entries, runs, _ = _read_goal_work_log(work_log_path(), history, session_id)
         by_operation = {run.operation_id: run for run in runs}

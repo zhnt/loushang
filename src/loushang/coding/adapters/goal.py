@@ -43,9 +43,9 @@ from loushang.harness.artifacts import SessionBlobStore, resolve_session_blob_da
 from loushang.harness.policy import PolicyEvaluatorChain
 from loushang.harnesswork.goal import GoalError, GoalHeader, GoalState
 from loushang.harnesswork.goal.contracts import GoalBasis, GoalFacts
-from loushang.harnesswork.goal.records import plain, replay
+from loushang.harnesswork.goal.records import plain
 from loushang.harnesswork.integrations.goal_store import (
-    _open_cold_goal_records,
+    _read_cold_goal_history,
     _read_goal_work_log,
     goal_work_log_path,
 )
@@ -579,8 +579,9 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
     )
     directory = data_root.resolve() / "sessions" if session_directory is None else session_directory
     store = GoalJournal(directory, header, read_only=True)
-    with _open_cold_goal_records(store) as (actual, records):
-        history = replay(actual, records)
+    with _read_cold_goal_history(store) as history:
+        assert history is not None
+        actual = history.header
         state = history.goal(goal_id)
         from ._goal_proposal import LIMITS
         from ._goal_proposal import POLICY_ID as PLANNING_POLICY_ID

@@ -569,7 +569,7 @@ class InteractiveGoal(CodingGoal):
 def read_task_history(session, *, missing_ok: bool = False):
     """Read the original store without obtaining a new execution owner."""
     from loushang.harnesswork.goal import GoalHeader
-    from loushang.harnesswork.goal.records import replay
+    from loushang.harnesswork.integrations.goal_store import _read_cold_goal_history
 
     from ._goal_store import GoalJournal
 
@@ -577,14 +577,5 @@ def read_task_history(session, *, missing_ok: bool = False):
     store = GoalJournal(
         Path(session.session_manager.get_session_dir()), header, read_only=True
     )
-    try:
-        try:
-            store.open()
-        except GoalError as error:
-            if missing_ok and str(error) == "unknown Goal: Session has no Goal journal":
-                return None
-            raise
-        actual, records = store.load()
-        return replay(actual, records)
-    finally:
-        store.close()
+    with _read_cold_goal_history(store, missing_ok=missing_ok) as history:
+        return history
