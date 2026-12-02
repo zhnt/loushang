@@ -1165,6 +1165,35 @@ class _AttachedWorkspaceExecutionRoots(Protocol):
     def current_roots(self) -> Callable[[], tuple[Path, ...]]: ...
 
 
+def configure_session_skill_discovery(
+    services: BootstrapServices,
+    get_cwd: Callable[[], str],
+    hosted_workspace: _AttachedWorkspaceExecutionRoots | None,
+) -> None:
+    """Apply Skill discovery settings within the current Host workspace roots."""
+    loader = services.resource_loader
+    loader.configure_skill_discovery(services.settings_manager.get_skill_discovery_max_depth())
+    if hosted_workspace is None:
+        loader.set_skill_workspace_boundary(None)
+        return
+
+    cwd = Path(get_cwd()).resolve()
+    denied = tuple(root.resolve() for root in hosted_workspace.private_roots)
+    allowed = [
+        root.resolve()
+        for root in hosted_workspace.current_roots()
+        if cwd.is_relative_to(root.resolve())
+    ]
+    private = any(cwd.is_relative_to(root) for root in denied)
+    if not allowed and not private:
+        raise ValueError("Skill cwd is outside the Host-authorized workspace roots")
+    loader.set_skill_workspace_boundary(
+        max(allowed, key=lambda root: len(root.parts)) if allowed and not private else None,
+        project_enabled=bool(allowed) and not private,
+        denied_roots=denied,
+    )
+
+
 def require_delegated_startup_authority(
     profile: DelegatedExecutionProfile | None,
     allowed_tool_names: Sequence[str] | ToolSelection | None,

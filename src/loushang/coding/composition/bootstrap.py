@@ -233,6 +233,7 @@ from loushang.harness.session._resume_continuation import (
 from loushang.harness.session.bootstrap_construction import (
     AgentProductSessionCompletion,
     bind_workspace_execution,
+    configure_session_skill_discovery,
     prepare_services_catalog_preview,
     prepare_startup_tool_registry,
     read_startup_legacy_disabled_plugins,
@@ -540,33 +541,9 @@ def _create_agent_session(
     session_no_tools_mode = normalize_no_tools(no_tools)
     services = services or create_services()
 
-    def configure_session_skill_discovery() -> None:
-        services.resource_loader.configure_skill_discovery(
-            services.settings_manager.get_skill_discovery_max_depth()
-        )
-        hosted = session_manager._hosted_workspace
-        if hosted is None:
-            services.resource_loader.set_skill_workspace_boundary(None)
-            return
-        cwd_path = Path(session_manager.get_cwd()).resolve()
-        denied = tuple(root.resolve() for root in hosted.private_roots)
-        allowed = [
-            root.resolve()
-            for root in hosted.current_roots()
-            if cwd_path.is_relative_to(root.resolve())
-        ]
-        private = any(cwd_path.is_relative_to(root) for root in denied)
-        if not allowed and not private:
-            raise ValueError("Skill cwd is outside the Host-authorized workspace roots")
-        services.resource_loader.set_skill_workspace_boundary(
-            max(allowed, key=lambda root: len(root.parts))
-            if allowed and not private
-            else None,
-            project_enabled=bool(allowed) and not private,
-            denied_roots=denied,
-        )
-
-    configure_session_skill_discovery()
+    configure_session_skill_discovery(
+        services, session_manager.get_cwd, session_manager._hosted_workspace,
+    )
     resolved_composition_set, resolved_services = _COMPOSITION_STARTUP.prepare_startup_choice(
         session_manager, _canonical_coding_composition_set(composition_set),
         explicit=composition_set_explicit,
