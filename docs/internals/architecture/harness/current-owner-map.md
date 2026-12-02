@@ -2359,3 +2359,33 @@ original reader and excluded a competing writer until the same owner retried.
 The 15-test final run repeated the comparison, expired admission, frozen public
 API and record checks, writer-last retry and failed ordinary attachment.
 These runs overlap. Full P1–P4 acceptance and native Windows evidence remain open.
+
+### P2 legacy Catalog compilation and original workspace handoff
+
+At production commit `5b323af86`, both the initial Session projection and its
+refresh factory enter `InitialCatalogHandoff.compile_legacy_composition`.
+Previously Coding chose the pinned or refreshed base seed, invoked the Harness
+selection compiler, and retained the returned base preparation for workspace
+binding. Now `SessionStartupCustody._compile_legacy_workspace_catalog` owns
+that sequence and reuses `compile_legacy_catalog_selection`. Initial success
+retains the prepared base after its composition is readable. Refresh returns
+its projection and leaves the original preparation available to
+`hold_catalog_workspace`. Coding supplies the configured-resource policy,
+the base compiler, and the concrete type consumed by its Session.
+
+Compared with `53a9bc8be`, Coding removed 15 lines and added 5 lines of
+adapter wiring. Harness Session added 36 lines. The four production roots
+grew by 26 lines. This transferred one execution body and retired no second
+compiler. Measured Coding is 56,983 directory lines plus 1,097 previously
+identified outside, totaling 58,080, or 43,080 above the target. Compared
+with the fixed main baseline `5d88cb405`, measured Coding is down 1,387
+and the four production roots are up 530.
+
+The same 43 non-live Catalog tests passed before and after on Linux, including
+initial publication, refresh cancellation, rejected preflight, restoration
+after failed publication and exactly-once compilation. A separate 240-case
+comparison at the Coding entry exercised startup and refresh with absent,
+successful or broken base preparation, supplied compositions, empty selections,
+capability errors and prior retained owners. Returned projections, errors,
+call order and retained owners matched byte-for-byte. Both changed modules
+passed Ruff and focused mypy. Native Windows and full P1–P4 acceptance remain open.
