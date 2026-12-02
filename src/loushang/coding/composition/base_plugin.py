@@ -65,8 +65,12 @@ from loushang.harness.resources.plugins.selection import (
 )
 from loushang.harness.resources.plugins.types import (
     PluginSource,
-    PluginSourceBinding,
-    PublishedPluginPackage,
+)
+from loushang.harness.resources.plugins.types import (
+    PluginSourceBinding as PluginSourceBinding,
+)
+from loushang.harness.resources.plugins.types import (
+    PublishedPluginPackage as PublishedPluginPackage,
 )
 from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityCompositionInputs,
@@ -171,32 +175,16 @@ class CodingBasePluginAssemblyError(RuntimeError):
 class CodingBasePluginAssembly(_PreparedBasePluginComposition[CodingPluginManagementChange]):
     """Inert base package plan retained until whole-Product finalization."""
 
-    runtime: PluginRuntimeResolution = field(repr=False)
-    package: PublishedPluginPackage
-    binding: PluginSourceBinding
-    plan_seed: ProductPluginPlanSeed
-    scope_id: str
-    composition_set_fingerprint: str
-    host_environment: HostEnvironment
-    tool_contribution_id: str | None
-    tool_names: tuple[str, ...]
-    management_lease: CodingPluginSessionLease | None = field(
-        default=None,
-        repr=False,
-    )
-    state_cleanup: Callable[[], None] | None = field(
-        default=None,
-        repr=False,
-    )
-    _runtime_closed: bool = field(default=False, init=False, repr=False)
-    _management_released: bool = field(default=False, init=False, repr=False)
-    _state_cleaned: bool = field(default=False, init=False, repr=False)
-    _closed: bool = field(default=False, init=False, repr=False)
-
+    management_lease: CodingPluginSessionLease | None = field(default=None, repr=False)
     _cleanup_label = "Coding base"
 
     def evaluate_management_change(self) -> CodingPluginManagementChange | None:
         return super(CodingBasePluginAssembly, self).evaluate_management_change()
+
+
+CodingBasePluginAssembly.__annotations__ = {
+    **_PreparedBasePluginComposition.__annotations__, **CodingBasePluginAssembly.__annotations__,
+}
 
 
 @dataclass(frozen=True, slots=True)

@@ -67,6 +67,7 @@ from loushang.harness.capabilities.provider_selection import (
     ResolvedCapabilityProviderSet,
 )
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
+from loushang.harness.environment import HostEnvironment
 from loushang.harness.plugin_authoring.consumer_pack import (
     CommandPackDeclarationPayload,
     ToolPackDeclarationPayload,
@@ -85,6 +86,7 @@ from loushang.harness.resources._catalog_input_receipt import (
     ResourceCatalogInputReceipt,
 )
 from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
+from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
 from loushang.harness.resources.plugins.contribution_types import (
     PLUGIN_OWNER_CONTRIBUTION_KINDS,
 )
@@ -139,7 +141,6 @@ if TYPE_CHECKING:
     )
     from loushang.harness.approval.plugin_execution import PluginApprovalAuthorizationV1
     from loushang.harness.config.agent import CapabilityMountMode
-    from loushang.harness.environment import HostEnvironment
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductBaseSelectionEvidence,
         ProductSessionSelection,
@@ -158,7 +159,6 @@ if TYPE_CHECKING:
     from loushang.harness.resource_catalog.product_snapshot_source import (
         CapturedProductResourceBody,
     )
-    from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
     from loushang.harness.resources.plugins.distribution_evidence import (
         InstalledPythonDistributionEvidenceResolver,
     )
@@ -1472,13 +1472,34 @@ class _BasePluginContributions(Protocol):
     def policy_revision(self, base: str) -> str: ...
 
 
+@dataclass
 class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseChangeT]):
     """Single-revision base held from selection through startup retirement."""
 
+    # Concrete slotted Product records allocate these fields on their original type.
     __slots__ = ()
+    runtime: PluginRuntimeResolution = field(repr=False)
     package: PublishedPluginPackage
     binding: PluginSourceBinding
-    management_lease: _BaseSessionLease[_BaseChangeT] | None
+    plan_seed: ProductPluginPlanSeed
+    scope_id: str
+    composition_set_fingerprint: str
+    host_environment: HostEnvironment
+    tool_contribution_id: str | None
+    tool_names: tuple[str, ...]
+    management_lease: _BaseSessionLease[_BaseChangeT] | None = field(
+        default=None,
+        repr=False,
+    )
+    state_cleanup: Callable[[], None] | None = field(
+        default=None,
+        repr=False,
+    )
+    _runtime_closed: bool = field(default=False, init=False, repr=False)
+    _management_released: bool = field(default=False, init=False, repr=False)
+    _state_cleaned: bool = field(default=False, init=False, repr=False)
+    _closed: bool = field(default=False, init=False, repr=False)
+
     _transferred = False
     _private_state_cleaned = True
 
@@ -1500,8 +1521,7 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             select_tools=lambda: selected.tool_names(host_environment),
             policy_revision=revision_base, specialize_revision=selected.policy_revision,
         )
-        construct: Callable[..., Self] = cls
-        return construct(
+        return cls(
             runtime=runtime, package=seed.packages[0], binding=seed.bindings[0],
             plan_seed=seed, scope_id=scope_id, composition_set_fingerprint=fingerprint(),
             host_environment=host_environment, tool_contribution_id=tool_id, tool_names=tools,
