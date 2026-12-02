@@ -18,6 +18,7 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import (
+    TYPE_CHECKING,
     Any,
     ClassVar,
     Generic,
@@ -91,6 +92,10 @@ from .composition_evidence import (
     _CompositionChoice,
     composition_receipt_matches,
 )
+
+if TYPE_CHECKING:
+    from loushang.harness.resources.loader import ResourceLoader
+
 
 IntentT = TypeVar("IntentT", bound=_ResumeIntentRead)
 IntentCo = TypeVar("IntentCo", bound=_ResumeIntentRead, covariant=True)
@@ -455,6 +460,116 @@ def project_activation_plan_identity(
     )
 
 
+class _DisplayedPlanHistory(_ActivationPlanHistory, _DisplayedResumeHistory, Protocol):
+    pass
+
+
+class _PlanCompositionComparison(_ResumeCompositionFacts, Protocol):
+    @property
+    def origin(self) -> _ResumeCompositionOrigin | None: ...
+    @property
+    def status(self) -> str: ...
+    @property
+    def candidate_set_id(self) -> str: ...
+    @property
+    def candidate_fingerprint(self) -> str: ...
+    @property
+    def reason_codes(self) -> tuple[str, ...]: ...
+
+
+class _PlanInputRef(_ActivationOwnerRef, Protocol):
+    def __init__(self, owner_id: str, fingerprint: str) -> None: ...
+
+
+_PlanHistoryT = TypeVar("_PlanHistoryT", bound=_DisplayedPlanHistory)
+_PlanInputT = TypeVar("_PlanInputT", bound=_PlanInputRef)
+_ActivationPlanT = TypeVar("_ActivationPlanT")
+_ResumeCompositionT = TypeVar("_ResumeCompositionT")
+
+
+@dataclass(frozen=True, slots=True)
+class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanInputT, _ActivationPlanT]):
+    """Observe original owners and assemble the same envelope for preview and Writer validation."""
+
+    compare: Callable[[_PlanHistoryT, _ResumeCompositionT], _PlanCompositionComparison]
+    project_path: _ResumeProjector[_ResumeIntentRead]
+    construct: Callable[..., _ActivationPlanT]
+    input_type: type[_PlanInputT]
+    selection_type: type[_ActivationSelectionRef]
+    policy_owner: str
+    subject_owner: str
+    digest_domain: bytes
+    label: str
+    max_bytes: int
+    max_refs: int
+
+    def domain_inputs(self, *, policy_digest: str, subject_digest: str) -> tuple[_PlanInputT, ...]:
+        return (
+            self.input_type(self.policy_owner, policy_digest),
+            self.input_type(self.subject_owner, subject_digest),
+        )
+
+    def _bounded_refs(self, refs: Sequence[_RefT], ref_type: type[_RefT], name: str) -> tuple[_RefT, ...]:
+        label = f"activation Plan owner {name}"
+        return checked_activation_plan_owner_refs(
+            refs, ref_type, type_error=f"{label} are invalid",
+            order_error=f"{label} must be sorted and unique",
+            budget=(self.max_refs, f"{label} exceed their budget"),
+        )
+
+    def build(
+        self, history: _PlanHistoryT, current: _ResumeCompositionT, *, workspace_root: Path,
+        owner_inputs: Sequence[_PlanInputT] = (), owner_selections: Sequence[_ActivationSelectionRef] = (),
+    ) -> _ActivationPlanT:
+        require_activation_plan_workspace_root(workspace_root)
+        inputs = self._bounded_refs(owner_inputs, self.input_type, "inputs")
+        selections = self._bounded_refs(owner_selections, self.selection_type, "selections")
+        comparison = self.compare(history, current)
+        identity = project_activation_plan_identity(
+            history, session_id=history.header_preview.header.conversation_id, workspace_root=workspace_root,
+            comparison={
+                "originSetId": comparison.origin.set_id if comparison.origin else None,
+                "originFingerprint": comparison.origin.plan_fingerprint if comparison.origin else None,
+                "candidateSetId": comparison.candidate_set_id,
+                "candidateFingerprint": comparison.candidate_fingerprint,
+                "status": comparison.status,
+                "differenceCodes": list(comparison.difference_codes),
+                "reasonCodes": list(comparison.reason_codes),
+            },
+            inputs=inputs, selections=selections, project_path=self.project_path,
+            digest_domain=self.digest_domain, label=self.label, max_bytes=self.max_bytes,
+        )
+        return self.construct(
+            **identity, composition_comparison=comparison, owner_inputs=inputs, owner_selections=selections,
+        )
+
+    def plan(
+        self, history: _PlanHistoryT, current: _ResumeCompositionT, *, workspace_root: Path,
+        resource_loader: ResourceLoader, work_probe: Callable[[], None] | None,
+    ) -> _ActivationPlanT:
+        require_activation_plan_workspace_root(workspace_root)
+        inputs: tuple[_PlanInputT, ...] = ()
+        if self.compare(history, current).status != "unavailable":
+            receipt = resource_loader.preview_catalog_input_receipt(workspace_root, work_probe=work_probe)
+            inputs = (self.input_type("resources.catalog", receipt.input_fingerprint),)
+        return self.build(history, current, workspace_root=workspace_root, owner_inputs=inputs)
+
+    async def plan_async(
+        self, history: _PlanHistoryT, current: _ResumeCompositionT, *, workspace_root: Path,
+        resource_loader: ResourceLoader, subject_digest: str, policy_digest: str,
+        max_work_units: int, time_budget_seconds: float, priority: Literal["foreground", "background"],
+    ) -> _ActivationPlanT:
+        require_activation_plan_workspace_root(workspace_root)
+        inputs = self.domain_inputs(policy_digest=policy_digest, subject_digest=subject_digest)
+        if self.compare(history, current).status != "unavailable":
+            fingerprint = await resource_loader.preview_catalog_input_fingerprint(
+                workspace_root, subject_digest=subject_digest, policy_digest=policy_digest,
+                max_work_units=max_work_units, time_budget_seconds=time_budget_seconds, priority=priority,
+            )
+            inputs += (self.input_type("resources.catalog", fingerprint),)
+        return self.build(history, current, workspace_root=workspace_root, owner_inputs=inputs)
+
+
 @dataclass(frozen=True, slots=True)
 class ResumePermissionRequestBuilder:
     """Build the exact Approval request from a Product-admitted Resume subject."""
@@ -562,7 +677,6 @@ class _ResumeTranscriptLifecycle(Protocol):
     def sync_operation_scope(self) -> AbstractContextManager[None]: ...
 
 
-_ResumeCompositionT = TypeVar("_ResumeCompositionT")
 _ResumeCompositionContra = TypeVar("_ResumeCompositionContra", contravariant=True)
 
 

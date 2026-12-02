@@ -30,10 +30,8 @@ from loushang.coding.resume.composition_comparison import (
 from loushang.coding.resume.history import CodingResumeHistoryPreview
 from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.session._resume_continuation import (
-    checked_activation_plan_owner_refs,
-    project_activation_plan_identity,
+    ResumeActivationPlanner,
     require_activation_owner_reference,
-    require_activation_plan_workspace_root,
     require_current_activation_plan_inputs,
     resume_plan_matches_history,
 )
@@ -83,15 +81,6 @@ class ActivationOwnerInputRefV1:
         require_activation_owner_reference(self, input_only=True)
 
 
-def _resume_domain_input_refs(
-    *, policy_digest: str, subject_digest: str
-) -> tuple[ActivationOwnerInputRefV1, ...]:
-    return (
-        ActivationOwnerInputRefV1(_POLICY_INPUT_OWNER, policy_digest),
-        ActivationOwnerInputRefV1(_SUBJECT_INPUT_OWNER, subject_digest),
-    )
-
-
 @dataclass(frozen=True, slots=True)
 class SessionActivationPlanV1:
     """Immutable Plan evidence awaiting live owner validation and admission."""
@@ -110,6 +99,24 @@ class SessionActivationPlanV1:
     schema_version: int = 1
 
 
+_activation_planner: ResumeActivationPlanner[
+    CodingResumeHistoryPreview, CodingCompositionSetPlan, ActivationOwnerInputRefV1, SessionActivationPlanV1
+] = ResumeActivationPlanner(
+    compare=compare_coding_resume_composition, project_path=project_coding_activation_attempt_path_v2,
+    construct=SessionActivationPlanV1, input_type=ActivationOwnerInputRefV1,
+    selection_type=ActivationOwnerSelectionRefV1,
+    policy_owner=_POLICY_INPUT_OWNER, subject_owner=_SUBJECT_INPUT_OWNER,
+    digest_domain=_PLAN_DIGEST_DOMAIN, label=_PLAN_LABEL,
+    max_bytes=_ACTIVATION_PLAN_MAX_BYTES, max_refs=_ACTIVATION_PLAN_MAX_REFS,
+)
+
+
+def _resume_domain_input_refs(
+    *, policy_digest: str, subject_digest: str
+) -> tuple[ActivationOwnerInputRefV1, ...]:
+    return _activation_planner.domain_inputs(policy_digest=policy_digest, subject_digest=subject_digest)
+
+
 def build_session_activation_plan(
     history: CodingResumeHistoryPreview,
     current_composition: CodingCompositionSetPlan,
@@ -120,51 +127,9 @@ def build_session_activation_plan(
 ) -> SessionActivationPlanV1:
     """Aggregate historical facts and existing owner choices without effects."""
 
-    require_activation_plan_workspace_root(workspace_root)
-    inputs = checked_activation_plan_owner_refs(
-        owner_inputs,
-        ActivationOwnerInputRefV1,
-        type_error="activation Plan owner inputs are invalid",
-        order_error="activation Plan owner inputs must be sorted and unique",
-        budget=(_ACTIVATION_PLAN_MAX_REFS, "activation Plan owner inputs exceed their budget"),
-    )
-    selections = checked_activation_plan_owner_refs(
-        owner_selections,
-        ActivationOwnerSelectionRefV1,
-        type_error="activation Plan owner selections are invalid",
-        order_error="activation Plan owner selections must be sorted and unique",
-        budget=(_ACTIVATION_PLAN_MAX_REFS, "activation Plan owner selections exceed their budget"),
-    )
-    comparison = compare_coding_resume_composition(
-        history, current_composition
-    )
-    identity = project_activation_plan_identity(
-        history,
-        session_id=history.header_preview.header.conversation_id,
-        workspace_root=workspace_root,
-        comparison={
-            "originSetId": comparison.origin.set_id if comparison.origin else None,
-            "originFingerprint": (
-                comparison.origin.plan_fingerprint if comparison.origin else None
-            ),
-            "candidateSetId": comparison.candidate_set_id,
-            "candidateFingerprint": comparison.candidate_fingerprint,
-            "status": comparison.status,
-            "differenceCodes": list(comparison.difference_codes),
-            "reasonCodes": list(comparison.reason_codes),
-        },
-        inputs=inputs,
-        selections=selections,
-        project_path=project_coding_activation_attempt_path_v2,
-        digest_domain=_PLAN_DIGEST_DOMAIN,
-        label=_PLAN_LABEL,
-        max_bytes=_ACTIVATION_PLAN_MAX_BYTES,
-    )
-    return SessionActivationPlanV1(
-        **identity,
-        composition_comparison=comparison,
-        owner_inputs=inputs,
-        owner_selections=selections,
+    return _activation_planner.build(
+        history, current_composition, workspace_root=workspace_root,
+        owner_inputs=owner_inputs, owner_selections=owner_selections,
     )
 
 
@@ -183,25 +148,9 @@ def plan_coding_resume(
     handle, Resource receipt, selected Runtime, or execution authority.
     """
 
-    require_activation_plan_workspace_root(workspace_root)
-    inputs: tuple[ActivationOwnerInputRefV1, ...] = ()
-    if (
-        compare_coding_resume_composition(history, current_composition).status
-        != "unavailable"
-    ):
-        receipt = resource_loader.preview_catalog_input_receipt(
-            workspace_root, work_probe=work_probe
-        )
-        inputs = (
-            ActivationOwnerInputRefV1(
-                owner_id="resources.catalog", fingerprint=receipt.input_fingerprint
-            ),
-        )
-    return build_session_activation_plan(
-        history,
-        current_composition,
-        workspace_root=workspace_root,
-        owner_inputs=inputs,
+    return _activation_planner.plan(
+        history, current_composition, workspace_root=workspace_root,
+        resource_loader=resource_loader, work_probe=work_probe,
     )
 
 
@@ -225,28 +174,10 @@ async def plan_coding_resume_async(
     settlement; no Runtime, Writer, or selected Package escapes this entry.
     """
 
-    require_activation_plan_workspace_root(workspace_root)
-    inputs = _resume_domain_input_refs(
-        policy_digest=policy_digest, subject_digest=subject_digest
-    )
-    if (
-        compare_coding_resume_composition(history, current_composition).status
-        != "unavailable"
-    ):
-        fingerprint = await resource_loader.preview_catalog_input_fingerprint(
-            workspace_root,
-            subject_digest=subject_digest,
-            policy_digest=policy_digest,
-            max_work_units=max_work_units,
-            time_budget_seconds=time_budget_seconds,
-            priority=priority,
-        )
-        inputs += (ActivationOwnerInputRefV1("resources.catalog", fingerprint),)
-    return build_session_activation_plan(
-        history,
-        current_composition,
-        workspace_root=workspace_root,
-        owner_inputs=inputs,
+    return await _activation_planner.plan_async(
+        history, current_composition, workspace_root=workspace_root, resource_loader=resource_loader,
+        subject_digest=subject_digest, policy_digest=policy_digest, max_work_units=max_work_units,
+        time_budget_seconds=time_budget_seconds, priority=priority,
     )
 
 
