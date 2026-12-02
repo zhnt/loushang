@@ -102,7 +102,7 @@ def project_coding_activation_attempt_path(
         encode=_encoded,
         attempt_prefix="coding.activation-attempt/",
         attempt_readers={
-            CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE: validate_coding_activation_attempt_record,
+            CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE: _V1_ATTEMPT_RECORDS.validate,
         },
         read_binding=_read_legacy_attempt_binding,
         path_error="activation attempt projection requires a complete path",
@@ -123,17 +123,18 @@ _read_legacy_attempt_binding = partial(
 )
 
 
+_V1_ATTEMPT_RECORDS = _records._ResumeAttemptRecords(
+    intent_type=CodingActivationAttemptV1, extension_type=CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE,
+    type_error="activation attempt record requires a Coding attempt",
+)
+
+
 def prepare_coding_activation_attempt_record(
     attempt: CodingActivationAttemptV1, *, created_at: datetime,
 ) -> AgentTranscriptRecord:
     """Build a fixed-ID intent after admission; committing belongs to Transcript."""
 
-    if not isinstance(attempt, CodingActivationAttemptV1):
-        raise TypeError("activation attempt record requires a Coding attempt")
-    return _records.make_resume_attempt_record(
-        CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE, attempt, created_at=created_at,
-        validate=validate_coding_activation_attempt_record,
-    )
+    return _V1_ATTEMPT_RECORDS.prepare(attempt, created_at=created_at)
 
 
 def validate_coding_activation_attempt_record(
@@ -141,10 +142,7 @@ def validate_coding_activation_attempt_record(
 ) -> CodingActivationAttemptV1:
     """Decode an exact v1 selected-path fact; reject unknown or malformed intent."""
 
-    return _records.decode_resume_attempt_record(
-        record, extension_type=CODING_ACTIVATION_ATTEMPT_EXTENSION_TYPE,
-        construct=CodingActivationAttemptV1,
-    )
+    return _V1_ATTEMPT_RECORDS.validate(record)
 
 
 _encoded = partial(_records.canonical_binding_bytes, name="activation attempt")

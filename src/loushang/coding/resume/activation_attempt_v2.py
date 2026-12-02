@@ -92,24 +92,22 @@ class CodingActivationAttemptV2(CodingActivationAttemptV1):
         )
 
 
+_V2_ATTEMPT_RECORDS = _records._ResumeAttemptRecords(
+    intent_type=CodingActivationAttemptV2, extension_type=CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE,
+    type_error="Coding Resume v2 record requires an exact v2 intent",
+    decode_owner=CodingResumeEffectOwnerV1.from_data, label="Coding Resume",
+)
+
+
 def prepare_coding_activation_attempt_v2_record(
     attempt: CodingActivationAttemptV2,
     *,
     created_at: datetime,
 ) -> AgentTranscriptRecord:
-    if type(attempt) is not CodingActivationAttemptV2:
-        raise TypeError("Coding Resume v2 record requires an exact v2 intent")
-    return _records.make_resume_attempt_record(
-        CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE, attempt, created_at=created_at,
-    )
+    return _V2_ATTEMPT_RECORDS.prepare(attempt, created_at=created_at)
 
 
 def validate_coding_activation_attempt_v2_record(
     record: AgentTranscriptRecord,
 ) -> CodingActivationAttemptV2:
-    return _records.decode_resume_attempt_record(
-        record, extension_type=CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE,
-        construct=CodingActivationAttemptV2,
-        decode_owner=CodingResumeEffectOwnerV1.from_data,
-        label="Coding Resume",
-    )
+    return _V2_ATTEMPT_RECORDS.validate(record)
