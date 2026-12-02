@@ -21,7 +21,11 @@ from loushang.coding.adapters._goal_calculator import (
     CalculatorPolicy,
     initial_metadata,
 )
-from loushang.coding.adapters._goal_store import GoalJournal, goal_journal_path
+from loushang.coding.adapters._goal_store import (
+    GoalJournal,
+    goal_journal_path,
+    open_goal_transcript_reader,
+)
 from loushang.coding.adapters._goal_work_sources import (
     GoalWorkSourceCleanupError as GoalWorkSourceCleanupError,
 )
@@ -35,10 +39,8 @@ from loushang.coding.adapters._verification_work import (
     _OPERATION,
     CodingVerificationExecutor,
 )
-from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.artifacts import SessionBlobStore, resolve_session_blob_data_root
 from loushang.harness.policy import PolicyEvaluatorChain
-from loushang.harness.transcript.source_reader import TranscriptSourceReader
 from loushang.harnesswork.goal import GoalError, GoalHeader, GoalState
 from loushang.harnesswork.goal.contracts import GoalBasis, GoalFacts
 from loushang.harnesswork.goal.records import plain, replay
@@ -49,7 +51,6 @@ from loushang.harnesswork.integrations.goal_store import (
 )
 from loushang.harnesswork.integrations.session import SessionWorkRuntime
 from loushang.harnesswork.integrations.session_goal import _SessionGoalLifetime
-from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
 from loushang.harnesswork.integrations.verification import ScopedVerificationWork
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.harnesswork.types import WorkRecordingPolicy
@@ -383,22 +384,11 @@ class CodingGoal(_SessionGoalLifetime):
         transcript_source = None
         delegated = getattr(profile, "execution_policy", None) is not None
         if transcript_retained_until is not None or delegated:
-            session_file = self._session.session_manager.get_session_file()
-            if session_file is None:
-                raise GoalError(
-                    "Goal Transcript source requires a persistent Session"
-                )
-            self._source_reader = TranscriptSourceReader(
-                session_file=Path(session_file),
-                conversation_id=self.session_id,
-                store_state_root=resolve_platform_home() / "state/session-stores",
+            transcript_source = await self._open_goal_transcript(
+                self._session.session_manager.get_session_file(),
+                open_reader=open_goal_transcript_reader, binding_namespace="coding-goal",
+                retained_until=transcript_retained_until,
             )
-            if transcript_retained_until is not None:
-                transcript_source = await WorkTranscriptSource.bind(
-                    self._source_reader,
-                    binding_id=f"coding-goal:{self.session_id}",
-                    retained_until=transcript_retained_until,
-                )
         blobs = SessionBlobStore(self.data_root, self.session_id)
         if delegated:
             from ._goal_delegation import DelegatedSessions

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from loushang.foundation.platform_paths import resolve_platform_home
+from loushang.harness.transcript.source_reader import TranscriptSourceReader
 from loushang.harnesswork.goal import GoalHeader
 from loushang.harnesswork.integrations.goal_store import JsonlGoalRecordStore
 from loushang.harnesswork.integrations.goal_store import (
@@ -14,6 +16,13 @@ from loushang.harnesswork.integrations.goal_store import (
 )
 
 _GOAL_STORE_OWNER_ID = "coding-goal"
+
+
+def open_goal_transcript_reader(session_file: Path, session_id: str) -> TranscriptSourceReader:
+    return TranscriptSourceReader(
+        session_file=session_file, conversation_id=session_id,
+        store_state_root=resolve_platform_home() / "state/session-stores",
+    )
 
 
 class GoalJournal(JsonlGoalRecordStore):

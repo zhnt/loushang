@@ -12,8 +12,6 @@ from types import SimpleNamespace
 from typing import Literal, cast
 from uuid import uuid4
 
-from loushang.foundation.platform_paths import resolve_platform_home
-from loushang.harness.transcript.source_reader import TranscriptSourceReader
 from loushang.harnesswork.goal import (
     GoalAssessment,
     GoalBasis,
@@ -65,6 +63,7 @@ from ._goal_proposal import LIMITS as DEFAULT_LIMITS
 from ._goal_proposal import Action, ProposalRejected, _strings, parse_proposal
 from ._goal_repository_review import REPOSITORY_REVIEW, review_candidate
 from ._goal_repository_task import RepositoryTask, digest
+from ._goal_store import open_goal_transcript_reader
 from ._verification_work import (
     inspect_verification,
     prepare_coding_python_verification,
@@ -331,11 +330,7 @@ class RepositoryProfile:
         )
         reader = None
         if manager is not None:
-            reader = TranscriptSourceReader(
-                session_file=manager.session_file,
-                conversation_id=session_id,
-                store_state_root=resolve_platform_home() / "state/session-stores",
-            )
+            reader = open_goal_transcript_reader(manager.session_file, session_id)
             policy.source_reader = reader
         try:
             assessment = policy.assess_now(basis, facts)

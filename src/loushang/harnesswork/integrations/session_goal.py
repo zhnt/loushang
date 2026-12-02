@@ -11,6 +11,7 @@ import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar, cast
 
@@ -66,6 +67,7 @@ if TYPE_CHECKING:
     from loushang.harnesswork.integrations.delegation import SessionGoalDelegation
     from loushang.harnesswork.integrations.evidence import WorkEvidenceCodec
     from loushang.harnesswork.integrations.goal_store import JsonlGoalRecordStore
+    from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
     from loushang.harnesswork.runtime import WorkRuntime
 
 
@@ -573,6 +575,22 @@ class _SessionGoalLifetime:
         if self._ordinary_session and store.load()[1]:
             raise GoalError("current Session already has Goal history; retain its original execution owner")
         return header, log
+
+    async def _open_goal_transcript(
+        self, session_file: Path | None, *, open_reader: Callable[[Path, str], TranscriptSourceReader],
+        binding_namespace: str, retained_until: datetime | None,
+    ) -> WorkTranscriptSource | None:
+        if session_file is None:
+            raise GoalError("Goal Transcript source requires a persistent Session")
+        self._source_reader = open_reader(Path(session_file), self.session_id)
+        if retained_until is None:
+            return None
+        from .transcript import WorkTranscriptSource
+
+        return await WorkTranscriptSource.bind(
+            self._source_reader, binding_id=f"{binding_namespace}:{self.session_id}",
+            retained_until=retained_until,
+        )
 
     def _bind_goal_controller(
         self, header: GoalHeader, *, next_work: NextWorkPolicy,
