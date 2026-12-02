@@ -1633,9 +1633,18 @@ class _CombinedWorkspaceAssembly(Protocol[_WorkspaceAssemblyCo, _ProductBaseAsse
     def base_session(self) -> _ProductBaseAssemblyCo: ...
 
 
+class _CatalogPreparationRoot(PreparationRootCustody[_CatalogPreparationT]):
+    # Keep the original Product record's field order while owning its storage here.
+    __slots__ = ("legacy_preparation",)
+    legacy_preparation: _LegacyCatalogBase | None
+
+    def __post_init__(self) -> None:
+        self.legacy_preparation = None
+
+
 @dataclass(slots=True, kw_only=True)
 class SessionStartupCustody(
-    PreparationRootCustody[_CatalogPreparationT],
+    _CatalogPreparationRoot[_CatalogPreparationT],
     Generic[
         _CatalogPreparationT, _CatalogPolicyT, _CatalogBaseT, _CatalogDataT, _BuiltinPreparationT
     ],
@@ -1659,7 +1668,6 @@ class SessionStartupCustody(
     catalog_selection: ProductCatalogSelection = field(
         default_factory=ProductCatalogSelection, init=False, repr=False
     )
-    legacy_preparation: _LegacyCatalogBase | None = field(default=None, init=False)
     base: _CatalogBaseT | None = field(default=None, init=False)
     external: _CatalogDataT | None = field(default=None, init=False)
     builtin_preparation: _BuiltinPreparationT | None = field(default=None, init=False)
