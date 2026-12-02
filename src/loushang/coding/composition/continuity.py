@@ -155,6 +155,7 @@ class CodingContinuityBootstrapStatus(_ContinuityBootstrapStatus):
 class CodingContinuityStateLayout(InstalledContinuityStateLayout):
     """Canonical durable Product paths for one workspace continuity scope."""
 
+    __annotations__ = InstalledContinuityStateLayout.__annotations__.copy()
     _public_error = CodingContinuityBootstrapError
     _state_error = _STATE_PERMISSIONS_FAILED
     _temporary_error = "coding_continuity_temporary_permissions_failed"
