@@ -420,6 +420,10 @@ class CodingCapabilityPluginCompositionPreparation(
     resume_parents: CodingResumePluginParents | None = field(default=None, repr=False)
 
     @property
+    def product_composition(self):
+        return super(CodingCapabilityPluginCompositionPreparation, self).product_composition
+
+    @property
     def _workspace_policy(self) -> CapabilityWorkspacePolicy[CodingCapabilityPluginCompositionAssembly]:
         return _CAPABILITY_WORKSPACE
 
