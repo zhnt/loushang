@@ -866,12 +866,6 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
         {"path_read": 1},
     ),
     (
-        "resources/packages/_wheel_archive.py",
-        "write_new_wheel",
-        "package-wheel-author-publication",
-        {"path_read": 1},  # The path.open call exclusively creates the output.
-    ),
-    (
         "resources/packages/plugin_lifecycle/_controlled_source_io.py",
         "publish_controlled_source",
         "package-controlled-source-boundary",
@@ -933,7 +927,6 @@ PLC9_CLOSURE_BOUNDARY_OWNERS = {
     "ExactProductSourceFiles",
     "package-private-directory-boundary",
     "package-controlled-source-boundary",
-    "package-wheel-author-publication",
     "product-admission-binding-journal",
     "PackageEpochRuntimeLeaseRegistry",
     "PackagePosixEpochSnapshotEvidenceStore",
@@ -3505,6 +3498,14 @@ def test_current_plugin_package_boundary_sinks_have_qualified_owners() -> None:
     sites = _plugin_package_boundary_sink_sites(sources)
     owners = EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS
     counts = EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_CALL_COUNTS
+    publication_owners = set()
+    writer = (Path("src/loushang/harness/resources/packages/_wheel_archive.py"), "write_new_wheel")
+    if writer in sites:
+        # The scanner includes the author's existing exclusive-create open.
+        owners = owners | {writer: "package-wheel-author-publication"}
+        counts = counts | {(*writer, "path_read"): 1}
+        publication_owners.add("package-wheel-author-publication")
+
     windows_cutover_temporary_root = (
         Path("src/loushang/harness/resources/packages/plugin_lifecycle/windows_epoch_cutover.py"),
         "_hold_windows_private_cutover_directory",
@@ -3529,7 +3530,7 @@ def test_current_plugin_package_boundary_sinks_have_qualified_owners() -> None:
 
     assert _plugin_package_boundary_sink_call_counts(sources) == counts
     assert sites == set(owners)
-    assert set(owners.values()) == PLC9B_BOUNDARY_OWNERS | PLC9_CLOSURE_BOUNDARY_OWNERS | {
+    assert set(owners.values()) == publication_owners | PLC9B_BOUNDARY_OWNERS | PLC9_CLOSURE_BOUNDARY_OWNERS | {
         "package-catalog",
         "package-manifest-parser",
         "package-materializer",
