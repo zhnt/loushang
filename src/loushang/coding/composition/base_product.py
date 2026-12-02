@@ -287,7 +287,15 @@ def _resource_capture_error(
     )
 
 
-_resource_bodies = partial(CodingBaseProductResourceBody.capture, reject=_resource_capture_error)
+def _resource_bodies(
+    selected: PackageProductSelectedPluginManifestV1 | None,
+    compilation: ProductCompositionCompilation,
+    *,
+    external_selected: tuple[PackageProductSelectedPluginManifestV1, ...] = (),
+) -> tuple[CodingBaseProductResourceBody, ...]:
+    return CodingBaseProductResourceBody.capture(
+        selected, compilation, external_selected=external_selected, reject=_resource_capture_error,
+    )
 
 
 _candidate = partial(

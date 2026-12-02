@@ -498,7 +498,8 @@ def _configured_source_trust(
     )
 
 
-_prepare_private_state_layout = CodingContinuityStateLayout.prepare_private_state
+def _prepare_private_state_layout(layout: CodingContinuityStateLayout) -> None:
+    layout.prepare_private_state()
 
 
 def _approval_authorization() -> PluginApprovalAuthorizationV1:

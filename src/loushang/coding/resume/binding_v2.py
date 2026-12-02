@@ -103,4 +103,11 @@ def validate_coding_resume_v2_user_record(
 
 
 _require_v2_user_payload = _records.require_versioned_resume_user_payload
-_require_decoded_v2_binding = _V2_INPUT_RECORDS.require_decoded
+def _require_decoded_v2_binding(
+    record: AgentTranscriptRecord,
+    binding: CodingRuntimeBindingV2,
+    *,
+    payload: UserMessage,
+    intent: CodingActivationAttemptV2,
+) -> None:
+    _V2_INPUT_RECORDS.require_decoded(record, binding, payload=payload, intent=intent)
