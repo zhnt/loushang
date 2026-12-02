@@ -587,30 +587,17 @@ def _inspect_legacy_local_data_wheel(
         raise ValueError("Legacy data declaration is unsupported")
     declaration = document.declarations[0]
     payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
+
+    def reject_payload() -> NoReturn:
+        raise ValueError("Legacy data Resource payload is unsupported")
+
     if (
         not document.matches_reservations(wheel.plugin_id, (reservation,))
-        or (payload.resource_kind != resource_kind)
-        or (
-            payload.locator_kind
-            != ("directory" if resource_kind == "skill" else "file")
-        )
-        or (payload.schema_id != f"loushang.resource.{resource_kind}")
-        or (payload.schema_version != 1)
-        or (payload.owner_namespace != f"resources.{resource_kind}")
-        or (
-            payload.media_type
-            != ("application/json" if resource_kind == "theme" else "text/markdown")
-        )
-        or (
-            payload.locator
-            != (
-                body_path.removeprefix(f"{root}/").removesuffix("/SKILL.md")
-                if resource_kind == "skill"
-                else body_path.removeprefix(f"{root}/")
-            )
-        )
+        or payload.resource_kind != resource_kind
+        or payload.schema_version != 1
     ):
-        raise ValueError("Legacy data Resource payload is unsupported")
+        reject_payload()
+    payload.require_data_wheel_body(root, {body_path}, reject=reject_payload)
     logical_path = Path(body_path.removeprefix(f"{root}/"))
     content = files[body_path].decode("utf-8").strip()
     if not content:
