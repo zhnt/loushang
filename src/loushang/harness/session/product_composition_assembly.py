@@ -137,6 +137,7 @@ if TYPE_CHECKING:
     )
     from loushang.harness.approval.plugin_execution import PluginApprovalAuthorizationV1
     from loushang.harness.config.agent import CapabilityMountMode
+    from loushang.harness.environment import HostEnvironment
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductBaseSelectionEvidence,
         ProductSessionSelection,
@@ -1472,6 +1473,31 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
     management_lease: _BaseSessionLease[_BaseChangeT] | None
     _transferred = False
     _private_state_cleaned = True
+
+    @classmethod
+    def from_published(
+        cls, runtime: PluginRuntimeResolution, *, policy: ProductBasePluginPolicy,
+        session_id: str, host_environment: HostEnvironment,
+        revision: PluginInstanceRevisionRef | None,
+        select_owners: Callable[[], tuple[tuple[str, tuple[str, ...]], ...]],
+        select_tools: Callable[[], tuple[str, ...] | None],
+        policy_revision: Callable[[], str], fingerprint: Callable[[], str],
+        management_lease: _BaseSessionLease[_BaseChangeT] | None,
+        state_cleanup: Callable[[], None] | None,
+    ) -> Self:
+        """Pin the exact compiled package, binding and cleanup owners together."""
+        scope_id = f"session:{session_id}"
+        seed, tool_id, tools = policy.compile_published(
+            runtime, scope_id=scope_id, revision=revision,
+            select_owners=select_owners, select_tools=select_tools, policy_revision=policy_revision,
+        )
+        construct: Callable[..., Self] = cls
+        return construct(
+            runtime=runtime, package=seed.packages[0], binding=seed.bindings[0],
+            plan_seed=seed, scope_id=scope_id, composition_set_fingerprint=fingerprint(),
+            host_environment=host_environment, tool_contribution_id=tool_id, tool_names=tools,
+            management_lease=management_lease, state_cleanup=state_cleanup,
+        )
 
     def selected_package_inputs(self) -> tuple[SelectedPluginPackageInput, ...]:
         return (SelectedPluginPackageInput(self.package, self.binding),)

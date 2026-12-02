@@ -195,6 +195,9 @@ class CodingBasePluginAssembly(_PreparedBasePluginComposition[CodingPluginManage
 
     _cleanup_label = "Coding base"
 
+    def evaluate_management_change(self) -> CodingPluginManagementChange | None:
+        return super(CodingBasePluginAssembly, self).evaluate_management_change()
+
 
 @dataclass(frozen=True, slots=True)
 class CodingBasePluginSessionPreparation:
@@ -556,27 +559,16 @@ def _assemble_base_runtime(
     management_lease: CodingPluginSessionLease | None,
     state_cleanup: Callable[[], None] | None,
 ) -> CodingBasePluginAssembly:
-    scope_id = f"session:{session_id}"
-    seed, tool_contribution_id, tool_names = _BASE_PLUGIN.compile_published(
-        runtime, scope_id=scope_id, revision=instance_revision_ref,
+    return CodingBasePluginAssembly.from_published(
+        runtime, policy=_BASE_PLUGIN, session_id=session_id,
+        host_environment=host_environment, revision=instance_revision_ref,
         select_owners=lambda: selected.owner_contributions(host_environment.os_family),
         select_tools=lambda: selected.tool_names(host_environment),
         policy_revision=lambda: selected.policy_revision(
             f"coding-base-plc6-v1:{composition_set.set_id}:{composition_set.fingerprint}"
         ),
-    )
-    return CodingBasePluginAssembly(
-        runtime=runtime,
-        package=seed.packages[0],
-        binding=seed.bindings[0],
-        plan_seed=seed,
-        scope_id=scope_id,
-        composition_set_fingerprint=composition_set.fingerprint,
-        host_environment=host_environment,
-        tool_contribution_id=tool_contribution_id,
-        tool_names=tool_names,
-        management_lease=management_lease,
-        state_cleanup=state_cleanup,
+        fingerprint=lambda: composition_set.fingerprint,
+        management_lease=management_lease, state_cleanup=state_cleanup,
     )
 
 
