@@ -1232,3 +1232,30 @@ management, composition and private state directories. The observed release
 sequence, cleanup note, public constructor signature and dataclass field order
 match commit `8235dfe6b`. The change in `1696dc4b9` removes 22 net lines from
 Coding, adds 17 to Harness and removes five from production overall.
+
+## Selected resource bodies and data Wheel declarations
+
+Fenced Session startup compiles selected resource bodies for the base package,
+base plus external packages, external packages alone and base plus Capability
+plugins. In `78ff9d14c`, Resource Catalog takes the bytes captured from the
+selected Store snapshot, constructs the immutable record, checks its digest and
+owns bounded lookup by admission fingerprint. Coding supplies its concrete
+record class, byte limit and rejection policy. Its previous record-building
+loop and lookup body have exited. Four Session cases passed before and after,
+covering fenced catalog admission, disabled base, conflicting Skills and
+persisted Prompt input. A separate record comparison matched the constructor,
+pickle bytes, digest rejection and bounded lookup outcomes.
+
+The author CLI and Package Product installation now read the inert data-only
+resource declaration through `read_data_wheel_resource_declaration` in Plugin
+Authoring. The typed declaration document owns reservation-field matching for
+the install, author and historical inspection paths. Coding still selects
+supported authoring kinds. Historical inspection retains its own decode errors.
+The public author-to-target journey, install admission and legacy inspection
+exercised eight cases before and after. All passed. Eleven author-validator
+comparisons also matched the pre-change behavior.
+
+From `96e2bef5b` to `f49896a8f`, Coding's directory lost 25 lines, Harness
+gained 42 and the Coding authoring implementation in `loushang.plugin` lost
+30. Production across all measured roots fell by 13 lines. These figures include
+the concrete Coding record and lookup adapters. Validation ran on Linux.
