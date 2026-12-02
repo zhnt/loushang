@@ -13,6 +13,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from typing import (
     TYPE_CHECKING,
+    Any,
     Generic,
     Literal,
     NoReturn,
@@ -67,6 +68,7 @@ class _LifecycleStatus(Protocol):
 
 
 _StatusT = TypeVar("_StatusT", bound=_LifecycleStatus)
+_AttemptT = TypeVar("_AttemptT", bound="_ProductWorkerAttemptLifecycle[Any]")
 _CandidateKeyT = TypeVar("_CandidateKeyT")
 _ActivationBindingT = TypeVar("_ActivationBindingT")
 
@@ -343,6 +345,8 @@ def _classify_worker_attempt_route(
 
 def _bind_selected_worker_components(
     *,
+    attempt_type: type[_AttemptT],
+    selected_code: str,
     policy: ProductWorkerActivationPolicyV1,
     posix_profile_id: str,
     windows_profile_id: str,
@@ -375,13 +379,8 @@ def _bind_selected_worker_components(
     recovery: _WorkerRecoveryPort | None,
     host_identity: str | None,
     boot_identity: str | None,
-) -> tuple[
-    ManagedWorkerLaunchRequestV1,
-    ProductWorkerNativeProfilePort,
-    ProductWorkerActivationCoordinator,
-    WorkerSessionOwnerRouter,
-]:
-    """Validate and bind the native profile, activation authority and exact route."""
+) -> _AttemptT:
+    """Bind the authorized route directly to the lifecycle that will operate it."""
 
     def binding_failure(message: str, reason: str) -> RuntimeError:
         return failure(message, error_code_prefix + reason)
@@ -597,7 +596,32 @@ def _bind_selected_worker_components(
         ),
         activation=WorkerHostingActivationV1(owner="hosting"),
     )
-    return request, native_profile, coordinator, session_port
+    return attempt_type(
+        policy=policy,
+        receipt=receipt,
+        coordinator=coordinator,
+        supervisor=supervisor,
+        request=request,
+        session_port=session_port,
+        native_profile=native_profile,
+        capability_binding=capability_binding,
+        capability_authority_reader=capability_authority_reader,
+        domain=domain,
+        cleanup=cleanup,
+        recovery=recovery,
+        host_identity=host_identity,
+        boot_identity=boot_identity,
+        status=_project_worker_attempt_status(
+            attempt_type._status_type,
+            code=selected_code,
+            readiness="selected",
+            policy=policy,
+            receipt=receipt,
+            request=request,
+            requested_owner="hosting",
+        ),
+        start_gate=start_gate,
+    )
 
 
 class _ActivationAdmissionLease(Protocol):
@@ -650,6 +674,29 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
         self._adapter: CapabilityQueryWorkerAdapter | None = None
         self._operation_lock = asyncio.Lock()
         self._closed = False
+
+    @classmethod
+    def for_current_owner(
+        cls, *, policy: ProductWorkerActivationPolicyV1 | None, status: _StatusT,
+    ) -> Self:
+        """Represent the current route without retaining any hosted authority."""
+        return cls(
+            policy=policy,
+            receipt=None,
+            coordinator=None,
+            supervisor=None,
+            request=None,
+            session_port=None,
+            native_profile=None,
+            capability_binding=None,
+            capability_authority_reader=None,
+            domain=None,
+            cleanup=None,
+            recovery=None,
+            host_identity=None,
+            boot_identity=None,
+            status=status,
+        )
 
     @property
     def status(self) -> _StatusT:

@@ -34,7 +34,6 @@ from loushang.harness.worker._product_attempt_lifecycle import (
     _bind_selected_worker_components,
     _classify_worker_attempt_route,
     _ProductWorkerAttemptLifecycle,
-    _project_worker_attempt_status,
     _WorkerCleanupPort,
     _WorkerDomainPort,
     _WorkerReadiness,
@@ -264,7 +263,9 @@ def bind_coding_product_worker_canary(
         CodingWorkerStartGateError,
     )
 
-    worker_request, native_profile, coordinator, session_port = _bind_selected_worker_components(
+    return _bind_selected_worker_components(
+        attempt_type=CodingProductWorkerCanary,
+        selected_code="coding_worker_selected",
         policy=policy,
         posix_profile_id=CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
         windows_profile_id=CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
@@ -298,32 +299,6 @@ def bind_coding_product_worker_canary(
         host_identity=host_identity,
         boot_identity=boot_identity,
     )
-    return CodingProductWorkerCanary(
-        policy=policy,
-        receipt=receipt,
-        coordinator=coordinator,
-        supervisor=supervisor,
-        request=worker_request,
-        session_port=session_port,
-        native_profile=native_profile,
-        capability_binding=capability_binding,
-        capability_authority_reader=capability_authority_reader,
-        domain=domain,
-        cleanup=cleanup,
-        recovery=recovery,
-        host_identity=host_identity,
-        boot_identity=boot_identity,
-        status=_project_worker_attempt_status(
-            CodingProductWorkerCanaryStatusV1,
-            code="coding_worker_selected",
-            readiness="selected",
-            policy=policy,
-            receipt=receipt,
-            request=worker_request,
-            requested_owner="hosting",
-        ),
-        start_gate=start_gate,
-    )
 
 
 def _current_canary(
@@ -338,21 +313,8 @@ def _current_canary(
     )
     if readiness != "current":
         requested_owner = "hosting"
-    return CodingProductWorkerCanary(
+    return CodingProductWorkerCanary.for_current_owner(
         policy=policy,
-        receipt=None,
-        coordinator=None,
-        supervisor=None,
-        request=None,
-        session_port=None,
-        native_profile=None,
-        capability_binding=None,
-        capability_authority_reader=None,
-        domain=None,
-        cleanup=None,
-        recovery=None,
-        host_identity=None,
-        boot_identity=None,
         status=CodingProductWorkerCanaryStatusV1(
             code=code,
             readiness=readiness,
