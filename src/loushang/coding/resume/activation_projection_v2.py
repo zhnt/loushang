@@ -41,13 +41,16 @@ from loushang.coding.resume.binding import (
     _ANCESTRY_DOMAIN as _ANCESTRY_DOMAIN,
 )
 from loushang.coding.resume.binding import (
-    CODING_RUNTIME_BINDING_METADATA_KEY as CODING_RUNTIME_BINDING_METADATA_KEY,
-)
-from loushang.coding.resume.binding import (
+    _V1_INPUT_RECORDS,
     CodingRuntimeBindingV1,
     coding_user_payload_digest,
     inspect_coding_runtime_binding,
-    prepare_coding_resume_user_record,
+)
+from loushang.coding.resume.binding import (
+    CODING_RUNTIME_BINDING_METADATA_KEY as CODING_RUNTIME_BINDING_METADATA_KEY,
+)
+from loushang.coding.resume.binding import (
+    prepare_coding_resume_user_record as prepare_coding_resume_user_record,
 )
 from loushang.coding.resume.binding import (
     validate_coding_runtime_binding_record as validate_coding_runtime_binding_record,
@@ -112,7 +115,7 @@ _RESUME_RECORDS = _ResumeRecordCodec(
     prepare_versioned_attempt=prepare_coding_activation_attempt_v2_record,
     inspect_legacy_binding=inspect_coding_runtime_binding,
     decode_versioned_binding=decode_coding_runtime_binding_v2,
-    prepare_legacy_input=prepare_coding_resume_user_record,
+    prepare_legacy_input=_V1_INPUT_RECORDS.prepare,
     prepare_versioned_input=_V2_INPUT_RECORDS.prepare,
     payload_digest=coding_user_payload_digest,
     verify_versioned_binding=_V2_INPUT_RECORDS.require_decoded,

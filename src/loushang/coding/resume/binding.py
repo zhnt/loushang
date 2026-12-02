@@ -9,7 +9,6 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from functools import partial
 from typing import Literal
 
 from loushang.ai.types import UserMessage
@@ -148,6 +147,12 @@ def coding_user_payload_digest(message: UserMessage) -> str:
     )
 
 
+_V1_INPUT_RECORDS = _records._LegacyResumeInputRecords(
+    binding_type=CodingRuntimeBindingV1, inspect_binding=inspect_coding_runtime_binding,
+    digest=coding_user_payload_digest, binding_type_error="RuntimeBinding record requires a Coding binding",
+)
+
+
 def prepare_coding_resume_user_record(
     binding: CodingRuntimeBindingV1,
     message: UserMessage,
@@ -158,21 +163,9 @@ def prepare_coding_resume_user_record(
 ) -> AgentTranscriptRecord:
     """Freeze Binding and Resource evidence before one ordinary message commit."""
 
-    if not isinstance(binding, CodingRuntimeBindingV1):
-        raise TypeError("RuntimeBinding record requires a Coding binding")
-    return _records.make_resume_user_record(
-        message,
-        binding,
-        parent_id=commit_parent_id,
-        created_at=created_at,
-        resource_metadata=resource_metadata,
-        evidence_name="Resume resource evidence metadata",
-        metadata_conflict="Resume metadata key conflict",
-        digest=coding_user_payload_digest,
-        payload_error="RuntimeBinding payload digest does not match the message",
-        validate=lambda record: validate_coding_runtime_binding_record(
-            record, expected_session_id=binding.session_id
-        ),
+    return _V1_INPUT_RECORDS.prepare(
+        binding, message, commit_parent_id=commit_parent_id,
+        created_at=created_at, resource_metadata=resource_metadata,
     )
 
 
@@ -181,21 +174,7 @@ def validate_coding_runtime_binding_record(
 ) -> CodingRuntimeBindingV1:
     """Check the historical fact in one stored message, not live authority."""
 
-    payload = _require_v1_user_payload(record)
-    observation = inspect_coding_runtime_binding(record.metadata)
-    binding = observation.binding
-    if observation.status != "known" or binding is None:
-        raise ValueError("RuntimeBinding metadata is absent or unsupported")
-    _require_decoded_v1_binding(
-        record, binding, payload=payload, expected_session_id=expected_session_id,
-    )
-    return binding
-
-
-_require_v1_user_payload = _records.require_legacy_resume_user_payload
-_require_decoded_v1_binding = partial(
-    _records.require_resume_binding, digest=coding_user_payload_digest
-)
+    return _V1_INPUT_RECORDS.validate(record, expected_session_id=expected_session_id)
 
 
 _canonical_bytes = _records.canonical_binding_bytes

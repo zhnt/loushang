@@ -514,6 +514,42 @@ def require_resume_binding(
         raise ValueError(payload_error)
 
 
+@dataclass(frozen=True, slots=True)
+class _LegacyResumeInputRecords(Generic[_LegacyBindingT]):
+    """Write and strictly re-read a first input with historical V1 metadata."""
+
+    binding_type: type[_LegacyBindingT]
+    inspect_binding: Callable[[Mapping[str, object]], _LegacyBindingObservation[_LegacyBindingT]]
+    digest: Callable[[UserMessage], str]
+    binding_type_error: str
+
+    def validate(self, record: AgentTranscriptRecord, *, expected_session_id: str) -> _LegacyBindingT:
+        payload = require_legacy_resume_user_payload(record)
+        observation = self.inspect_binding(record.metadata)
+        binding = observation.binding
+        if observation.status != "known" or binding is None:
+            raise ValueError("RuntimeBinding metadata is absent or unsupported")
+        require_resume_binding(
+            record, binding, payload=payload, expected_session_id=expected_session_id, digest=self.digest,
+        )
+        return binding
+
+    def prepare(
+        self, binding: _LegacyBindingT, message: UserMessage, *, commit_parent_id: str | None,
+        created_at: datetime, resource_metadata: Mapping[str, JSONValue] | None = None,
+    ) -> AgentTranscriptRecord:
+        if not isinstance(binding, self.binding_type):
+            raise TypeError(self.binding_type_error)
+        return make_resume_user_record(
+            message, binding, parent_id=commit_parent_id, created_at=created_at,
+            resource_metadata=resource_metadata, digest=self.digest,
+            evidence_name="Resume resource evidence metadata",
+            metadata_conflict="Resume metadata key conflict",
+            payload_error="RuntimeBinding payload digest does not match the message",
+            validate=lambda record: self.validate(record, expected_session_id=binding.session_id),
+        )
+
+
 _VersionedBindingT = TypeVar("_VersionedBindingT", bound=_VersionedResumeBinding)
 
 

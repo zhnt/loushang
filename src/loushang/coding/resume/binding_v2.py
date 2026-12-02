@@ -19,6 +19,9 @@ from loushang.coding.resume.binding import (
     _require_v1_budget,
     coding_user_payload_digest,
 )
+from loushang.coding.resume.binding import (
+    freeze_coding_user_input as freeze_coding_user_input,
+)
 from loushang.foundation.json import JSONValue
 from loushang.harness.resume_effects import is_resume_digest
 from loushang.harness.transcript import _resume_records as _records
