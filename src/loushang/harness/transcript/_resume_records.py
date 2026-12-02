@@ -719,12 +719,14 @@ class _ResumeAttemptRecords(Generic[_StoredIntentCo]):
 
     def prepare(self, attempt: object, *, created_at: datetime) -> AgentTranscriptRecord:
         legacy = self.decode_owner is None
-        if not isinstance(attempt, self.intent_type) or (not legacy and type(attempt) is not self.intent_type):
+        admitted = isinstance(attempt, self.intent_type) if legacy else type(attempt) is self.intent_type
+        if not admitted:
             raise TypeError(self.type_error)
-        data = cast(_ResumeAttemptDocument, attempt).to_data()
+        document = cast(_ResumeAttemptDocument, attempt)
+        data = document.to_data()
         record = make_resume_record(
             EXTENSION_DATA_KIND, ExtensionData(self.extension_type, data),
-            record_id=attempt.attempt_id, parent_id=attempt.original_leaf_id, created_at=created_at,
+            record_id=document.attempt_id, parent_id=document.original_leaf_id, created_at=created_at,
         )
         if legacy:
             self.validate(record)
