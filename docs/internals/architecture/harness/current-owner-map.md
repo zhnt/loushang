@@ -1212,3 +1212,23 @@ failure boundaries and exposes the typed cleanup lookup. This adds no global
 registry, persisted owner or general before-release hook framework. Earlier
 constructor and scoped-model failure are separate obligations; see
 [A98](key-designs/startup-session-assembly-convergence.md#22-a98完成构造后的session交付失败责任).
+
+## Partial acquisition during managed Capability Plugin startup
+
+Coding's `prepare_coding_capability_plugin_composition` enters the Session
+custodian's `prepare_managed_group`. If managed resolution fails after acquiring
+part of the requested group, Plugin Management reports the acquired runtime and
+leases. Session now constructs the retry custodian and attaches it to the original
+exception through `_PreparationFailureCleanup.retain_acquired`. Its dataclass
+holds the released lease IDs and completion flags beside the cleanup operations.
+Coding supplies the public custodian type, its typed runtime and lease fields,
+and the product-specific exception attribute.
+
+Before this change, a Coding callback constructed and attached the custodian
+and the Coding subclass declared the retry state. On cancellation after two
+leases are acquired, a failed lease release keeps the same custodian reachable
+through the exception chain. Retry releases the outstanding lease before the
+management, composition and private state directories. The observed release
+sequence, cleanup note, public constructor signature and dataclass field order
+match commit `8235dfe6b`. The change in `1696dc4b9` removes 22 net lines from
+Coding, adds 17 to Harness and removes five from production overall.
