@@ -390,23 +390,6 @@ def create_coding_capability_plugin_composition_request(
     )
 
 
-def _bind_default_approval_request_to_plan(
-    request: CodingCapabilityPluginCompositionRequest,
-    seed: ProductPluginPlanSeed,
-) -> CodingCapabilityPluginCompositionRequest:
-    """Narrow the built-in issuer to the exact managed instances in the plan."""
-
-    binder = getattr(request.approval_owner, "bind_selected_instances", None)
-    if not callable(binder):
-        return request
-    return CodingCapabilityPluginCompositionRequest(
-        approval_owner=binder(
-            selected_plugin_ids=frozenset(seed.plan.selected_plugin_ids),
-            instance_revision_refs=seed.plan.context.instance_revisions_by_plugin(),
-        )
-    )
-
-
 @dataclass(slots=True)
 class CodingCapabilityPluginCompositionAssembly(_PublishedCapabilityComposition):
     """Approved Product closure awaiting bootstrap and Graph ownership transfer."""
@@ -642,22 +625,6 @@ def prepare_coding_capability_plugin_composition(
     )
 
 
-def _approve_capability_selection(
-    request: CodingCapabilityPluginCompositionRequest,
-    seed: ProductPluginPlanSeed,
-    state_root: Path,
-    clock: Callable[[], int],
-    resume_parents: CodingResumePluginParents | None,
-) -> tuple[CodingCapabilityPluginCompositionRequest, str, PluginSelection]:
-    request = _bind_default_approval_request_to_plan(request, seed)
-    scope_id = seed.plan.context.scope_id
-    selection = _finalize_selection(
-        seed, request=request, scope_id=scope_id, state_root=state_root,
-        clock=clock, resume_parents=resume_parents,
-    )
-    return request, scope_id, selection
-
-
 def _finalize_selection(
     seed: ProductPluginPlanSeed,
     *,
@@ -872,7 +839,8 @@ def _read_clock(clock: Callable[[], int]) -> int:
 
 _prepare_capability_plugin_plan = partial(
     _CAPABILITY_WORKSPACE.prepare_plan,
-    approve_selection=_approve_capability_selection,
+    make_request=CodingCapabilityPluginCompositionRequest,
+    finalize_selection=_finalize_selection,
     catalog_policy=_CATALOG_OWNER_POLICY,
     reject_catalog=CodingResourceCatalogAdmissionError,
     provider_authorities=_provider_owner_authorities,

@@ -2186,6 +2186,20 @@ class _WorkspaceApprovalRequest(Protocol):
     def approval_owner(self) -> CapabilityActivationApprovalIssuer: ...
 
 
+_WorkspaceRequestT = TypeVar("_WorkspaceRequestT", bound=_WorkspaceApprovalRequest)
+_RequestContra = TypeVar("_RequestContra", contravariant=True)
+_ParentsContra = TypeVar("_ParentsContra", contravariant=True)
+_PlanParentsT = TypeVar("_PlanParentsT", bound="_PluginResumeParentMethods")
+
+
+class _FinalizeWorkspaceSelection(Protocol[_RequestContra, _ParentsContra]):
+    def __call__(
+        self, seed: ProductPluginPlanSeed, /, *, request: _RequestContra,
+        scope_id: str, state_root: Path, clock: Callable[[], int],
+        resume_parents: _ParentsContra | None,
+    ) -> PluginSelection: ...
+
+
 @dataclass(frozen=True, slots=True)
 class CapabilityWorkspacePolicy(Generic[_CapabilityAssemblyT]):
     """Product inputs to activation and Tool binding for one prepared workspace."""
@@ -2205,7 +2219,7 @@ class CapabilityWorkspacePolicy(Generic[_CapabilityAssemblyT]):
 
     def prepare_plan(
         self,
-        request: _ApprovalRequestT,
+        request: _WorkspaceRequestT,
         seed: ProductPluginPlanSeed,
         *,
         runtime: PluginRuntimeResolution,
@@ -2215,10 +2229,8 @@ class CapabilityWorkspacePolicy(Generic[_CapabilityAssemblyT]):
         clock: Callable[[], int],
         resume_parents: _PlanParentsT | None = None,
         fenced_owner_manifests: tuple[PackageProductSelectedPluginManifestV1, ...] | None = None,
-        approve_selection: Callable[
-            [_ApprovalRequestT, ProductPluginPlanSeed, Path, Callable[[], int], _PlanParentsT | None],
-            tuple[_ApprovalRequestT, str, PluginSelection],
-        ],
+        make_request: Callable[..., _WorkspaceRequestT],
+        finalize_selection: _FinalizeWorkspaceSelection[_WorkspaceRequestT, _PlanParentsT],
         catalog_policy: CatalogContributionOwnerPolicy,
         reject_catalog: Callable[[Sequence[str]], Exception],
         provider_authorities: Callable[[frozenset[str]], Mapping[str, CapabilityProviderOwnerAuthority]],
@@ -2227,7 +2239,17 @@ class CapabilityWorkspacePolicy(Generic[_CapabilityAssemblyT]):
         preparation: Callable[..., _PreparationT],
     ) -> _PreparationT:
         """Deliver a prepared workspace from the approved plan and its exact owners."""
-        request, scope_id, selection = approve_selection(request, seed, state_root, clock, resume_parents)
+        bind_instances = getattr(request.approval_owner, "bind_selected_instances", None)
+        if callable(bind_instances):
+            request = make_request(approval_owner=bind_instances(
+                selected_plugin_ids=frozenset(seed.plan.selected_plugin_ids),
+                instance_revision_refs=seed.plan.context.instance_revisions_by_plugin(),
+            ))
+        scope_id = seed.plan.context.scope_id
+        selection = finalize_selection(
+            seed, request=request, scope_id=scope_id, state_root=state_root,
+            clock=clock, resume_parents=resume_parents,
+        )
         product, authorities = prepare_selected_agent_capabilities(
             seed, selection, catalog_policy=catalog_policy, reject_catalog=reject_catalog,
             product_label=self.product_label, provider_authorities=lambda: provider_authorities(plugin_ids),
@@ -2775,8 +2797,6 @@ class _FencedBaseCompilation(Protocol):
 _FencedBaseT = TypeVar("_FencedBaseT", bound=_FencedBaseCompilation)
 _PreparationT = TypeVar("_PreparationT", bound=_PreparedCapabilityComposition[Any])
 _ApprovalRequestT = TypeVar("_ApprovalRequestT")
-_PlanParentsT = TypeVar("_PlanParentsT", bound="_PluginResumeParentMethods")
-_RequestContra = TypeVar("_RequestContra", contravariant=True)
 _PreparationCo = TypeVar("_PreparationCo", covariant=True)
 _BuiltinT = TypeVar("_BuiltinT")
 
