@@ -55,7 +55,7 @@ def error_value(error, seen=None):
 READS = (
     "_deferred_lsp_slot",
     "_deferred_lsp_management_cleanup",
-    "_coding_worker_turn_tool_lease",
+    "_worker_turn_tool_lease",
     "_coding_base_plugin_assembly",
     "_coding_base_owner_publication",
     "_coding_capability_plugin_assembly",
@@ -469,7 +469,7 @@ async def observe(case, monkeypatch):
         flags["management_cleaned"] = True
 
     session._deferred_lsp_management_cleanup = management
-    session._coding_worker_turn_tool_lease = (
+    session._worker_turn_tool_lease = (
         Worker() if config.get("worker", True) else None
     )
     session._coding_base_plugin_assembly = base if config.get("base", True) else None
@@ -622,4 +622,8 @@ async def observe(case, monkeypatch):
 @pytest.mark.parametrize("case", CASES)
 def test_profile_retirement(case, monkeypatch):
     observed = json.loads(json.dumps(asyncio.run(observe(case, monkeypatch))))
-    assert observed == json.loads(gzip.decompress(EXPECTED.read_bytes()))[case]
+    # The frozen traces name the original Product field for this same lease.
+    expected = gzip.decompress(EXPECTED.read_bytes()).replace(
+        b"_coding_worker_turn_tool_lease", b"_worker_turn_tool_lease"
+    )
+    assert observed == json.loads(expected)[case]
