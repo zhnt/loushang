@@ -1874,3 +1874,45 @@ six, including `agent_product.py` and `plugin_lifecycle/_composition_cleanup.py`
 The inventory's AST reader found identical membership before and after this
 batch in all three changed production files. Native Windows/macOS evidence,
 the full P1–P4 routes and the final ownership audit remain open.
+
+### Store-selected capability preparation
+
+At `96e5dbb63`, the capability-only and combined base/Capability Coding
+entries supplied a capture scope, a dictionary of compiler inputs and a
+callback into the workspace plan preparer. At `7869c65c2`, both enter
+`CapabilityWorkspacePlanPolicy.prepare_store`. Session opens the existing
+Package Product capture scope and keeps it through plan approval, compilation,
+resource-body capture and final result construction. The same scope closes the
+opened runtime on failure. A successful preparation receives its revision
+recheck before handoff. Coding retains configuration admission, Store budgets,
+policy revisions, resource owners, approval request and nominal result types.
+The intermediate fenced-plan function, its input dictionary, its separate
+preparation protocol and the Coding runtime-opening closure have been removed.
+The fixed-main import of `selected_runtime_recheck` again resolves to Package
+Product's original function.
+
+| Physical source lines | Fixed main 5d88cb405 | Batch base 96e5dbb63 | Candidate 7869c65c2 |
+| --- | ---: | ---: | ---: |
+| Coding composition | 6,879 | 6,166 | 6,148 |
+| Coding directory | 58,232 | 57,290 | 57,272 |
+| Previously identified Coding outside the directory | 1,235 | 1,097 | 1,097 |
+| Measured Coding responsibility subtotal | 59,467 | 58,387 | 58,369 |
+| Harness | 419,676 | 421,055 | 421,052 |
+| Four production roots | 675,208 | 675,507 | 675,486 |
+
+Coding removed 39 lines and added 21, including the three-line compatibility
+import restoration. Harness removed 75 lines and added 72. Production fell by
+21 lines in this batch and is 278 lines above fixed main. No test or gate
+changed.
+
+Both public preparation entries produced the same 42 frozen-source and
+candidate traces. These cover failure or cancellation at revision capture,
+lineage validation, compilation, approval and preparation, plus resource-body
+and combined-result construction errors. The comparisons checked close-error
+precedence and revision rechecks after handoff. Thirteen exported callables
+and their dataclass layouts matched the batch base. Four installed Linux
+cases passed before the switch and again afterwards, including eager failure
+rollback, capability-only startup and deferred LSP reopen. With the existing
+resume-parent tests the candidate run passed 13 cases. Focused Ruff, mypy and
+the restored import identity check passed. These results cover the Store part
+of P2. Native Windows/macOS, full P1–P4 and the final attribution audit are open.
