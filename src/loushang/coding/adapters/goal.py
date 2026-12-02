@@ -45,12 +45,10 @@ from loushang.harnesswork.goal.records import plain, replay
 from loushang.harnesswork.integrations.goal_store import (
     _open_cold_goal_records,
     _read_goal_work_log,
+    goal_work_log_path,
 )
 from loushang.harnesswork.integrations.session import SessionWorkRuntime
-from loushang.harnesswork.integrations.session_goal import (
-    SessionGoalPrompt,
-    _SessionGoalLifetime,
-)
+from loushang.harnesswork.integrations.session_goal import _SessionGoalLifetime
 from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
 from loushang.harnesswork.integrations.verification import ScopedVerificationWork
 from loushang.harnesswork.ports import WorkExecutionBinding
@@ -160,7 +158,6 @@ class CodingGoal(_SessionGoalLifetime):
         self._profile = None
         self._allowance: PlanningCallAllowance | None = None
         self._session_work: SessionWorkRuntime | None = None
-        self._execution_session = None
 
     @classmethod
     async def open(
@@ -375,22 +372,13 @@ class CodingGoal(_SessionGoalLifetime):
     ):
         profile, model_planning = self._profile, self._model_planning
         self._planning_tool_policy = planning_tool_policy
-        work_path = goal_journal_path(self._journal_directory, self.session_id).with_suffix(".work.jsonl")
-        log = self._prepare_goal_work(
-            work_path, profile=CODING_WORK_PROFILE, ordinary_session=self._ordinary_session,
-            create=lambda log, timeout: create_coding_work_runtime(
+        header, log = self._open_goal_work_history(
+            policy_id, create=create, profile=CODING_WORK_PROFILE, new_store=GoalJournal,
+            before_prompt=self._before_goal_prompt, stop=self._stop_goal_session,
+            new_work=lambda log, timeout: create_coding_work_runtime(
                 session=self._session, event_log=log, recording_policy=WorkRecordingPolicy(),
                 cancellation_timeout=timeout,
             ),
-        )
-        self._execution_session = SessionGoalPrompt(
-            self._session, self._current_execution, before_prompt=self._before_goal_prompt,
-            stop=self._stop_goal_session,
-        )
-        header = GoalHeader(self.session_id, self.session_id, policy_id)
-        self._open_goal_store(
-            GoalJournal(self._journal_directory, header), create=create,
-            require_empty=self._ordinary_session,
         )
         transcript_source = None
         delegated = getattr(profile, "execution_policy", None) is not None
@@ -617,7 +605,7 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
             or state.limit != LIMITS["work_intents"]
         ):
             return CodingGoalView(state, "not_checked", "unsupported_planning_limits")
-        work_path = goal_journal_path(directory, session_id).with_suffix(".work.jsonl")
+        work_path = goal_work_log_path(goal_journal_path(directory, session_id))
         log, _, runs, unresolved = _read_goal_work_log(work_path, history, session_id)
         blobs = SessionBlobStore(data_root.resolve(), session_id, read_only=True)
         basis = GoalBasis(actual, state, history.sequence)

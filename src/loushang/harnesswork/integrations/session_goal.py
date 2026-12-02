@@ -455,6 +455,9 @@ class _SessionGoalLifetime:
     _work: WorkRuntime
     _session_work: SessionWorkRuntime | None
     _policy: GoalAcceptancePolicy
+    _journal_directory: Path
+    _ordinary_session: bool
+    session_id: str
 
     def __init__(self) -> None:
         self._store: JsonlGoalRecordStore | None = None
@@ -465,6 +468,7 @@ class _SessionGoalLifetime:
         self._callbacks_quiet = self._work_settled = False
         self._session_retired = self._core_retired = self._writer_closed = False
         self._prepared: dict[str, WorkExecutionBinding] = {}
+        self._execution_session: SessionGoalPrompt | None = None
         self._source_reader: TranscriptSourceReader | None = None
         self._source_retired = False
         self._delegation: SessionGoalDelegation | None = None
@@ -530,14 +534,21 @@ class _SessionGoalLifetime:
 
         return await self._scope.invoke(bind)
 
-    def _prepare_goal_work(
-        self, path: Path, *, profile: SessionWorkProfile, ordinary_session: bool,
-        create: Callable[[JsonlEventLogBackend, float | None], SessionWorkRuntime],
-    ) -> JsonlEventLogBackend:
+    def _open_goal_work_history(
+        self, policy_id: str, *, create: bool, profile: SessionWorkProfile,
+        new_work: Callable[[JsonlEventLogBackend, float | None], SessionWorkRuntime],
+        new_store: Callable[[Path, GoalHeader], JsonlGoalRecordStore],
+        before_prompt: Callable[[ExecutionReservation], Callable[[], None] | None],
+        stop: Callable[[], None],
+    ) -> tuple[GoalHeader, JsonlEventLogBackend]:
+        """Bind the original Work log before admitting the matching Goal writer."""
+        from .goal_store import goal_journal_path, goal_work_log_path
+
+        path = goal_work_log_path(goal_journal_path(self._journal_directory, self.session_id))
         existing = self._session.work_execution_backend
         if existing is None:
             log = JsonlEventLogBackend(path)
-            self._session_work = create(log, 30.0 if ordinary_session else None)
+            self._session_work = new_work(log, 30.0 if self._ordinary_session else None)
         else:
             if (
                 not isinstance(existing, SessionWorkRuntime)
@@ -548,19 +559,20 @@ class _SessionGoalLifetime:
                 or existing.event_log.storage_path.resolve() != path.resolve()
             ):
                 raise GoalError("existing Session Work backend is incompatible with this Goal history")
-            existing.require_goal_compatibility(require_unbounded_cancellation=not ordinary_session)
+            existing.require_goal_compatibility(require_unbounded_cancellation=not self._ordinary_session)
             self._session_work, log = existing, existing.event_log
         self._work = self._session_work.work_runtime
-        return log
-
-    def _open_goal_store(
-        self, store: JsonlGoalRecordStore, *, create: bool, require_empty: bool,
-    ) -> None:
+        self._execution_session = SessionGoalPrompt(
+            self._session, self._current_execution, before_prompt=before_prompt, stop=stop,
+        )
+        header = GoalHeader(self.session_id, self.session_id, policy_id)
+        store = new_store(self._journal_directory, header)
         # Retain it first so failed admission still closes the original Writer.
         self._store = store
         store.open(create=create)
-        if require_empty and store.load()[1]:
+        if self._ordinary_session and store.load()[1]:
             raise GoalError("current Session already has Goal history; retain its original execution owner")
+        return header, log
 
     def _bind_goal_controller(
         self, header: GoalHeader, *, next_work: NextWorkPolicy,

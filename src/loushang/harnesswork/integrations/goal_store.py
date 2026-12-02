@@ -71,6 +71,10 @@ def goal_journal_path(session_dir: Path, session_id: str) -> Path:
     return session_dir / f"{sha256(session_id.encode()).hexdigest()}.goal.jsonl"
 
 
+def goal_work_log_path(journal_path: Path) -> Path:
+    return journal_path.with_suffix(".work.jsonl")
+
+
 class _GoalWriter(DirectoryWriterLease):
     # Physical exclusion never varies by Product identity or Goal id.
     _lock_directory = GOAL_LOCK_DIRECTORY
@@ -368,7 +372,7 @@ def observe_detached_goal_work(
     if len(history.goals) != 1:
         return "ambiguous_goal"
 
-    work_path = path.with_suffix(".work.jsonl")
+    work_path = goal_work_log_path(path)
     try:
         work_stamp = _recovery_fingerprint(work_path)
         entries = () if work_stamp is None else decode_detached_work_events(

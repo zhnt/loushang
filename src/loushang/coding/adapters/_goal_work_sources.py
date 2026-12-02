@@ -13,6 +13,7 @@ from loushang.harnesswork.integrations.goal_store import (
 )
 from loushang.harnesswork.integrations.goal_store import (
     _read_cold_goal_work_sources,
+    goal_work_log_path,
 )
 from loushang.harnesswork.integrations.transcript import (
     WorkTranscriptResolution,
@@ -83,9 +84,7 @@ async def read_goal_work_sources(
         goal_id=goal_id,
         reader=reader,
         supported_headers=lambda: _supported_source_headers(session_id),
-        work_log_path=lambda: goal_journal_path(root, session_id).with_suffix(
-            ".work.jsonl"
-        ),
+        work_log_path=lambda: goal_work_log_path(goal_journal_path(root, session_id)),
         selection_decoder=_source_selection_decoder,
         binding_namespace="coding-goal",
         view_factory=lambda *args: GoalWorkSourceView(*args),
