@@ -60,81 +60,38 @@ def main(argv: Sequence[str] | None = None) -> int:
         init_parser.add_argument("--plugin-id", help="defaults to destination name")
         init_parser.add_argument("--resource-name", help="defaults to Plugin ID")
         init_parser.add_argument("--version", default="1")
-    build_parser = commands.add_parser(
-        "build-coding-skill",
-        help="build one Coding data Skill wheel",
-        description="Build one data Skill wheel; Product install and Session use are separate checks.",
-    )
-    build_parser.add_argument(
-        "skill_file", help="Markdown SKILL.md; name defaults to its parent directory"
-    )
-    build_parser.add_argument(
-        "--plugin-id",
-        required=True,
-        help="lowercase letters and digits, starting with a letter",
-    )
-    build_parser.add_argument(
-        "--version", required=True, help="numeric version: 1, 1.2, or 1.2.3"
-    )
-    build_parser.add_argument(
-        "--skill-name", help="kebab-case Resource name; defaults to parent directory"
-    )
-    build_parser.add_argument(
-        "--contribution-id", help="defaults to <skill-name>-skill"
-    )
-    build_parser.add_argument(
-        "--output-dir", default="dist", help="wheel directory (default: dist)"
-    )
-    prompt_parser = commands.add_parser(
-        "build-coding-prompt",
-        help="build one Coding data Prompt wheel",
-        description="Build one data Prompt wheel; Product install and Session use are separate checks.",
-    )
-    prompt_parser.add_argument(
-        "prompt_file", help="Markdown .md file; name defaults to filename stem"
-    )
-    prompt_parser.add_argument(
-        "--plugin-id",
-        required=True,
-        help="lowercase letters and digits, starting with a letter",
-    )
-    prompt_parser.add_argument(
-        "--version", required=True, help="numeric version: 1, 1.2, or 1.2.3"
-    )
-    prompt_parser.add_argument(
-        "--prompt-name", help="kebab-case Resource name; defaults to filename stem"
-    )
-    prompt_parser.add_argument(
-        "--contribution-id", help="defaults to <prompt-name>-prompt"
-    )
-    prompt_parser.add_argument(
-        "--output-dir", default="dist", help="wheel directory (default: dist)"
-    )
-    theme_parser = commands.add_parser(
-        "build-coding-theme",
-        help="build one Coding Screen Theme candidate wheel; Product rollout remains gated",
-        description="Build one Coding Screen Theme candidate wheel; Product rollout remains gated.",
-    )
-    theme_parser.add_argument(
-        "theme_file", help="bounded Theme JSON file; name defaults to filename stem"
-    )
-    theme_parser.add_argument(
-        "--plugin-id",
-        required=True,
-        help="lowercase letters and digits, starting with a letter",
-    )
-    theme_parser.add_argument(
-        "--version", required=True, help="numeric version: 1, 1.2, or 1.2.3"
-    )
-    theme_parser.add_argument(
-        "--theme-name", help="kebab-case Resource name; defaults to filename stem"
-    )
-    theme_parser.add_argument(
-        "--contribution-id", help="defaults to <theme-name>-theme"
-    )
-    theme_parser.add_argument(
-        "--output-dir", default="dist", help="wheel directory (default: dist)"
-    )
+    for kind, source_help, default_name, command_help, description in (
+        (
+            "skill", "Markdown SKILL.md; name defaults to its parent directory", "parent directory",
+            "build one Coding data Skill wheel",
+            "Build one data Skill wheel; Product install and Session use are separate checks.",
+        ),
+        (
+            "prompt", "Markdown .md file; name defaults to filename stem", "filename stem",
+            "build one Coding data Prompt wheel",
+            "Build one data Prompt wheel; Product install and Session use are separate checks.",
+        ),
+        (
+            "theme", "bounded Theme JSON file; name defaults to filename stem", "filename stem",
+            "build one Coding Screen Theme candidate wheel; Product rollout remains gated",
+            "Build one Coding Screen Theme candidate wheel; Product rollout remains gated.",
+        ),
+    ):
+        build_parser = commands.add_parser(
+            f"build-coding-{kind}", help=command_help, description=description
+        )
+        build_parser.add_argument(f"{kind}_file", help=source_help)
+        build_parser.add_argument(
+            "--plugin-id", required=True, help="lowercase letters and digits, starting with a letter"
+        )
+        build_parser.add_argument(
+            "--version", required=True, help="numeric version: 1, 1.2, or 1.2.3"
+        )
+        build_parser.add_argument(
+            f"--{kind}-name", help=f"kebab-case Resource name; defaults to {default_name}"
+        )
+        build_parser.add_argument("--contribution-id", help=f"defaults to <{kind}-name>-{kind}")
+        build_parser.add_argument("--output-dir", default="dist", help="wheel directory (default: dist)")
     worker_parser = commands.add_parser(
         "build-coding-worker-candidate",
         help="package a default-dark native Worker candidate without activating it",
