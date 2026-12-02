@@ -8,12 +8,14 @@ owns concrete Goal dependency progress and unpublished-close retry.
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar, cast
+from uuid import uuid4
 
 from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
 from loushang.harness.session.execution_admission import (
@@ -63,7 +65,7 @@ from loushang.harnesswork.types import (
 if TYPE_CHECKING:
     from loushang.harness.session.runtime import SessionRuntime
     from loushang.harness.transcript.source_reader import TranscriptSourceReader
-    from loushang.harnesswork.goal.tasks import TrustedReviewRecord
+    from loushang.harnesswork.goal.tasks import TaskPolicy, TrustedReviewRecord
     from loushang.harnesswork.integrations.delegation import SessionGoalDelegation
     from loushang.harnesswork.integrations.evidence import WorkEvidenceCodec
     from loushang.harnesswork.integrations.goal_store import JsonlGoalRecordStore
@@ -701,6 +703,47 @@ class _SessionGoalLifetime:
         return await _SessionGoalLifetime.advance(
             self, goal_id, command_id=command_id, revision=revision, epoch=epoch,
         )
+
+    async def _advance_task_review(
+        self, goal_id: str, identity: str, *, approved: bool, reason: str,
+        read_basis: Callable[[str], Awaitable[str]],
+    ):
+        """Revalidate the human decision across resume and settle its staged Work."""
+        if (
+            type(approved) is not bool
+            or not isinstance(reason, str)
+            or not reason.strip()
+        ):
+            raise GoalError("review requires a boolean decision and concrete reason")
+        if await read_basis(goal_id) != identity:
+            raise GoalError("review candidate changed; review again")
+        state = self.controller.query(goal_id)
+        if state.status == "paused":
+            self.controller.control(
+                goal_id,
+                "resume",
+                command_id=f"review-resume-{uuid4().hex}",
+                revision=state.revision,
+                epoch=state.epoch,
+                reason="user_review",
+            )
+        # Resume may change the epoch. All other reviewed facts must still match.
+        state = self.controller.query(goal_id)
+        current = await read_basis(goal_id)
+        original, latest = json.loads(identity), json.loads(current)
+        original["epoch"] = latest["epoch"]
+        if original != latest:
+            raise GoalError("review candidate changed; review again")
+        cast("TaskPolicy", self._policy).pending_review = (current, approved, reason)
+        try:
+            return await self.advance(
+                goal_id,
+                command_id=f"review-{uuid4().hex}",
+                revision=state.revision,
+                epoch=state.epoch,
+            )
+        finally:
+            cast("TaskPolicy", self._policy).pending_review = None
 
     async def _advance_trusted_review(
         self, goal_id: str, *, command_id: str, decision: object,

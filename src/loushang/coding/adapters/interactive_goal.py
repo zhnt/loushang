@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-import json
+import json as json
 from collections.abc import Callable
 from dataclasses import replace
 from functools import partial
@@ -299,12 +299,8 @@ class _Domain:
                 {"phase": "verification", "check": check, "inventory": snapshot},
             )
         if name == "inspect":
-            executor = _ReportWork(self, value={"files": list(snapshot)})
-            return prepare_goal_report_work(
-                basis, prepared=self.prepared, operation_id=opid,
-                operation_kind="InspectGoalTask", domain="coding", plan_id=f"task:{opid}",
-                step_id="inspect", binding=WorkExecutionBinding(executor, executor),
-                source={"phase": "inspect", "inventory": snapshot},
+            return self._bind_report(
+                basis, opid, "inspect", "InspectGoalTask", snapshot, {"files": list(snapshot)}
             )
         request = (
             "Implement this development goal using the existing file tools. "
@@ -356,52 +352,19 @@ class _Domain:
             basis, operation, spec, {"phase": "repair", "inventory": snapshot}
         )
 
-    def review_dependencies(self, basis, snapshot):
-        evidence = [
-            e
-            for e in self._observations(basis, self._facts())[0]
-            if e["revision"] == basis.goal.revision
-        ]
-        checks = []
-        for i in range(len(self.contract(basis)["checks"])):
-            found = [
-                e
-                for e in evidence
-                if e["phase"] == "verification"
-                and e["result"]["check"] == f"check-{i + 1}"
-                and e["result"]["inventory"] == snapshot
-            ]
-            if (
-                not found
-                or found[-1]["result"]["passed"] is not True
-                or found[-1]["status"] != "completed"
-            ):
-                raise GoalError(
-                    "required check missing or not passed for current files"
-                )
-            checks.append(found[-1]["id"])
-        return checks
-
     def review_candidate(self, basis, snapshot):
-        expected, approved, reason = self.pending_review
-        if self.action_identity(basis, snapshot) != expected:
-            raise GoalError("review candidate changed")
-        checks = self.review_dependencies(basis, snapshot) if approved else []
-        opid = f"goal-op-{uuid4().hex}"
-        executor = _ReportWork(
-            self,
-            value={
-                "approved": approved,
-                "reason": reason,
-                "inventory": snapshot,
-                "checks": checks,
-            },
+        value = self.review_report(basis, snapshot)
+        return self._bind_report(
+            basis, f"goal-op-{uuid4().hex}", "review", "ReviewGoalTask", snapshot, value
         )
+
+    def _bind_report(self, basis, opid, phase, kind, snapshot, value):
+        executor = _ReportWork(self, value=value)
         return prepare_goal_report_work(
             basis, prepared=self.prepared, operation_id=opid,
-            operation_kind="ReviewGoalTask", domain="coding", plan_id=f"task:{opid}",
-            step_id="review", binding=WorkExecutionBinding(executor, cancellation=executor),
-            source={"phase": "review", "inventory": snapshot},
+            operation_kind=kind, domain="coding", plan_id=f"task:{opid}",
+            step_id=phase, binding=WorkExecutionBinding(executor, cancellation=executor),
+            source={"phase": phase, "inventory": snapshot},
         )
 
 
@@ -529,41 +492,10 @@ class InteractiveGoal(CodingGoal):
         )
 
     async def review(self, goal_id, identity, *, approved, reason):
-        if (
-            type(approved) is not bool
-            or not isinstance(reason, str)
-            or not reason.strip()
-        ):
-            raise GoalError("review requires a boolean decision and concrete reason")
-        if await self.review_basis(goal_id) != identity:
-            raise GoalError("review candidate changed; review again")
-        state = self.controller.query(goal_id)
-        if state.status == "paused":
-            self.controller.control(
-                goal_id,
-                "resume",
-                command_id=f"review-resume-{uuid4().hex}",
-                revision=state.revision,
-                epoch=state.epoch,
-                reason="user_review",
-            )
-        # Resume changes epoch; compare the old identity before crossing it.
-        state = self.controller.query(goal_id)
-        current = await self.review_basis(goal_id)
-        original, latest = json.loads(identity), json.loads(current)
-        original["epoch"] = latest["epoch"]
-        if original != latest:
-            raise GoalError("review candidate changed; review again")
-        self._policy.pending_review = (current, approved, reason)
-        try:
-            return await self.advance(
-                goal_id,
-                command_id=f"review-{uuid4().hex}",
-                revision=state.revision,
-                epoch=state.epoch,
-            )
-        finally:
-            self._policy.pending_review = None
+        return await self._advance_task_review(
+            goal_id, identity, approved=approved, reason=reason,
+            read_basis=lambda key: self.review_basis(key),
+        )
 
 
 def read_task_history(session, *, missing_ok: bool = False):

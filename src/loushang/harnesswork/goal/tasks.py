@@ -420,6 +420,7 @@ def is_host_verification_replay(history, command_id, request):
 class TaskPolicy(BatchPlanningPolicy):
     """Domain mixin after BatchPlanningPolicy; no second proposal-selection loop."""
 
+    pending_review: tuple[str, bool, str] | None
     limits = TASK_LIMITS
     _observations = BatchPlanningPolicy._project_observations
 
@@ -452,6 +453,39 @@ class TaskPolicy(BatchPlanningPolicy):
         ):
             return PolicyStop("closeout_capacity_reserved")
         return await super().prepare(basis, facts)
+
+    def review_dependencies(self, basis, snapshot):
+        evidence = [
+            e
+            for e in self._observations(basis, self._facts())[0]
+            if e["revision"] == basis.goal.revision
+        ]
+        checks = []
+        for i in range(len(self.contract(basis)["checks"])):
+            found = [
+                e
+                for e in evidence
+                if e["phase"] == "verification"
+                and e["result"]["check"] == f"check-{i + 1}"
+                and e["result"]["inventory"] == snapshot
+            ]
+            if (
+                not found
+                or found[-1]["result"]["passed"] is not True
+                or found[-1]["status"] != "completed"
+            ):
+                raise GoalError(
+                    "required check missing or not passed for current files"
+                )
+            checks.append(found[-1]["id"])
+        return checks
+
+    def review_report(self, basis, snapshot):
+        expected, approved, reason = self.pending_review
+        if self.action_identity(basis, snapshot) != expected:
+            raise GoalError("review candidate changed")
+        checks = self.review_dependencies(basis, snapshot) if approved else []
+        return {"approved": approved, "reason": reason, "inventory": snapshot, "checks": checks}
 
     def confirm_resume(self, basis, facts):
         return not facts.busy and not facts.unresolved
