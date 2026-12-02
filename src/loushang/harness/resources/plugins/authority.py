@@ -18,7 +18,6 @@ from loushang.harness.resources.plugins.types import (
     VerifiedPluginRevision,
 )
 
-
 _OwnerT = TypeVar("_OwnerT")
 
 
