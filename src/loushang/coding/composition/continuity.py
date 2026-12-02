@@ -99,6 +99,7 @@ from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins imp
     ConfiguredContinuitySelection,
     InstalledContinuityLifecycle,
     LegacyContinuityRegistration,
+    OpenedContinuityBinding,
     bind_configured_continuity,
     bind_installed_continuity,
     resolve_installed_continuity_definitions,
@@ -287,7 +288,8 @@ async def bind_coding_configured_continuity(
 
     def open_installation(
         layout: CodingContinuityStateLayout,
-    ) -> tuple[InstalledContinuityLifecycle, PackageMaterializer, str]:
+        selected: ConfiguredContinuitySelection[CodingContinuityComposition],
+    ) -> OpenedContinuityBinding[CodingContinuityComposition]:
         resolved_runtime_id = runtime_id or _new_runtime_id()
         if materializer is not None:
             _require_continuity_package_authority(layout, materializer)
@@ -296,47 +298,42 @@ async def bind_coding_configured_continuity(
         )
         _prepare_private_state_layout(layout)
         _prepare_private_runtime_roots(layout)
-        return _build_lifecycle(layout), resolved_materializer, resolved_runtime_id
 
-    async def bind_selected(
-        layout: CodingContinuityStateLayout,
-        lifecycle: InstalledContinuityLifecycle,
-        selected_materializer: PackageMaterializer,
-        selected_runtime_id: str,
-        selected: ConfiguredContinuitySelection[CodingContinuityComposition],
-    ) -> CodingContinuityComposition:
-        return await bind_installed_continuity(
-            selected, lifecycle,
-            materializer=selected_materializer,
-            product_id=CODING_EXPERIENCE_ID,
-            scope_id=layout.scope_id,
-            activation_id_prefix=_CONTINUITY_ACTIVATION_ID_PREFIX,
-            direct_host_reference=f"coding-continuity-host:{layout.scope_id}",
-            lifecycle_error=_continuity_lifecycle_error,
-            supports_secure_staging=supports_coding_continuity_secure_staging,
-            cleanup_note=_REVISION_CLEANUP_NOTE,
-            finalize_selection=partial(_finalize_selection, layout=layout, clock=clock),
-            prepare_activation=partial(
-                prepare_continuity_activation,
-                owner_policy_revision=_OWNER_POLICY_REVISION,
-                revocation_epoch=_CONTINUITY_REVOCATION_EPOCH,
-                decision_path=layout.activation_decisions,
-                approval_ttl_ms=_APPROVAL_TTL_MS,
-                clock=clock,
-                read_clock=partial(_read_clock, clock),
-                validate_subject=partial(_validate_activation_subject, layout=layout),
-                authorization=_approval_authorization,
-            ),
-            bind_generation=partial(
-                bind_coding_plugin_continuity,
-                runtime,
-                runtime_id=selected_runtime_id,
-                cwd=cwd,
-                all_sessions=all_sessions,
-                temporary_root=layout.temporary_root,
-                fallback_cwd=cwd,
-            ),
-        )
+        async def bind_selected(lifecycle: InstalledContinuityLifecycle) -> CodingContinuityComposition:
+            return await bind_installed_continuity(
+                selected, lifecycle,
+                materializer=resolved_materializer,
+                product_id=CODING_EXPERIENCE_ID,
+                scope_id=layout.scope_id,
+                activation_id_prefix=_CONTINUITY_ACTIVATION_ID_PREFIX,
+                direct_host_reference=f"coding-continuity-host:{layout.scope_id}",
+                lifecycle_error=_continuity_lifecycle_error,
+                supports_secure_staging=supports_coding_continuity_secure_staging,
+                cleanup_note=_REVISION_CLEANUP_NOTE,
+                finalize_selection=partial(_finalize_selection, layout=layout, clock=clock),
+                prepare_activation=partial(
+                    prepare_continuity_activation,
+                    owner_policy_revision=_OWNER_POLICY_REVISION,
+                    revocation_epoch=_CONTINUITY_REVOCATION_EPOCH,
+                    decision_path=layout.activation_decisions,
+                    approval_ttl_ms=_APPROVAL_TTL_MS,
+                    clock=clock,
+                    read_clock=partial(_read_clock, clock),
+                    validate_subject=partial(_validate_activation_subject, layout=layout),
+                    authorization=_approval_authorization,
+                ),
+                bind_generation=partial(
+                    bind_coding_plugin_continuity,
+                    runtime,
+                    runtime_id=resolved_runtime_id,
+                    cwd=cwd,
+                    all_sessions=all_sessions,
+                    temporary_root=layout.temporary_root,
+                    fallback_cwd=cwd,
+                ),
+            )
+
+        return _build_lifecycle(layout), bind_selected
 
     return await bind_configured_continuity(
         runtime, diagnostics_service, status=CodingContinuityBootstrapStatus, cwd=cwd,
@@ -348,7 +345,6 @@ async def bind_coding_configured_continuity(
         ),
         bind_base=lambda: bind_coding_continuity(runtime, cwd=cwd, all_sessions=all_sessions),
         open_installation=open_installation,
-        bind_installation=bind_selected,
     )
 
 

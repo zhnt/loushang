@@ -154,6 +154,12 @@ class ConfiguredContinuitySelection(Generic[_CompositionT]):
     record_ready: Callable[[int, int, int], None]
 
 
+# The returned binder receives the same lifecycle after startup releases its claim.
+OpenedContinuityBinding = tuple[
+    "InstalledContinuityLifecycle", Callable[["InstalledContinuityLifecycle"], Awaitable[_CompositionT]]
+]
+
+
 async def bind_configured_continuity(
     runtime: object,
     diagnostics: DiagnosticsService | None,
@@ -167,10 +173,8 @@ async def bind_configured_continuity(
     has_settings: bool,
     fingerprint: Callable[[tuple[str, ...], frozenset[str]], str],
     bind_base: Callable[[], _CompositionT],
-    open_installation: Callable[[_LayoutT], tuple[InstalledContinuityLifecycle, PackageMaterializer, str]],
-    bind_installation: Callable[
-        [_LayoutT, InstalledContinuityLifecycle, PackageMaterializer, str, ConfiguredContinuitySelection[_CompositionT]],
-        Awaitable[_CompositionT],
+    open_installation: Callable[
+        [_LayoutT, ConfiguredContinuitySelection[_CompositionT]], OpenedContinuityBinding[_CompositionT]
     ],
 ) -> _CompositionT:
     """Carry one startup registration from selection to its original recovery owner."""
@@ -209,9 +213,9 @@ async def bind_configured_continuity(
         )
         # Opening is synchronous. Recovery takes over only after the lifecycle
         # opens, before the first operation on that lifecycle can run.
-        lifecycle, materializer, runtime_id = open_installation(layout)
+        lifecycle, bind = open_installation(layout, selected)
         lease.pop_all()
-        return await bind_installation(layout, lifecycle, materializer, runtime_id, selected)
+        return await bind(lifecycle)
     except BaseException as error:
         status._raise_bootstrap_failure(
             runtime, diagnostics, error, configured_source_count=source_count,
