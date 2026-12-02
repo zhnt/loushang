@@ -7,7 +7,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Protocol
+from typing import TYPE_CHECKING, Protocol
+from typing import ClassVar as ClassVar
 
 from loushang.coding.resume.history import CodingResumeRecentPage
 from loushang.coding.resume.history import (
@@ -26,7 +27,7 @@ from loushang.harness.continuity import (
     CallbackPreparedActivationLease,
     ContinuityActivationPayload,
     ContinuityDeletionRecoveryAuthority,
-    ContinuityHub,
+    ContinuityHub as ContinuityHub,
     ContinuityProviderDescriptor,
     ContinuityProviderSourceDescriptor,
     ContinuityTarget,
@@ -49,11 +50,11 @@ from loushang.harness.continuity._payload_staging import (
 )
 from loushang.harness.continuity.composition import _bind_base_continuity_profile
 from loushang.harness.continuity.plugin_runtime import (
-    ContinuityPluginGeneration,
-    ContinuityPluginGenerationAuthority,
+    ContinuityPluginGeneration as ContinuityPluginGeneration,
+    ContinuityPluginGenerationAuthority as ContinuityPluginGenerationAuthority,
     ContinuityPluginInstanceFamilyAuthority,
-    ContinuityPluginPendingCleanup,
-    ContinuityPluginPublication,
+    ContinuityPluginPendingCleanup as ContinuityPluginPendingCleanup,
+    ContinuityPluginPublication as ContinuityPluginPublication,
     ResolvedContinuityPluginSelection,
 )
 from loushang.harness.journal._owned_io import settled_io
@@ -240,18 +241,9 @@ class CodingContinuityProvider(_IndexedSessionContinuity):
 
 @dataclass
 class CodingContinuityComposition(_ContinuityCompositionLifetime):
-    binding: RuntimeProfileBinding
-    binder: RuntimeProfileBinder
-    hub: ContinuityHub
-    plugin_publication: ContinuityPluginPublication | None = None
-    owned_cleanup: Callable[[], None] | None = None
-    runtime_owned: bool = False
-    binding_cwd: str | None = None
-    all_sessions: bool = False
-    configured_request_fingerprint: str | None = None
-    _core_shutdown: bool = False
-    _owned_cleanup_complete: bool = False
-    _shutdown: bool = False
+    """Coding's concrete Continuity binding and shutdown state."""
+
+    __annotations__ = _ContinuityCompositionLifetime.__annotations__.copy()
 
 
 async def resolve_coding_continuity_history_source(
@@ -280,12 +272,8 @@ async def resolve_coding_continuity_history_source(
 
 @dataclass
 class _CodingContinuityBindingReservation(_ContinuityBindingReservationLifetime):
-    _base_cleanup_code: ClassVar[str] = "coding_continuity_base_cleanup_retryable"
-    binder: RuntimeProfileBinder | None = None
-    binding: RuntimeProfileBinding | None = None
-    generation: ContinuityPluginGeneration | None = None
-    construction_cleanup: ContinuityPluginPendingCleanup | None = None
-    generation_authority: ContinuityPluginGenerationAuthority | None = None
+    __annotations__ = _ContinuityBindingReservationLifetime.__annotations__.copy()
+    _base_cleanup_code = "coding_continuity_base_cleanup_retryable"
 
 
 def bind_coding_continuity(
@@ -360,18 +348,12 @@ async def bind_coding_plugin_continuity(
     layer_values = tuple(layers)
     if any(layer.source == "extension" for layer in layer_values):
         raise ValueError("Coding continuity does not admit direct extension layers")
-    generation_authority = ContinuityPluginGenerationAuthority(
-        product_id=CODING_EXPERIENCE_ID,
-        runtime_id=runtime_id,
-    )
-    reservation = _CodingContinuityBindingReservation(
-        generation_authority=generation_authority,
-    )
     return await bind_continuity_plugin_generation(
         runtime,
-        reservation,
+        reservation_type=_CodingContinuityBindingReservation,
         binding_attribute=_RUNTIME_BINDING_ATTRIBUTE,
-        generation_authority=generation_authority,
+        product_id=CODING_EXPERIENCE_ID,
+        runtime_id=runtime_id,
         resolved_plugins=resolved_plugins,
         component_host=component_host,
         activation_decision_ids=activation_decision_ids,

@@ -262,19 +262,20 @@ class _ContinuityBootstrapStatus:
                 )
 
 
+@dataclass(init=False, repr=False, eq=False)
 class _ContinuityCompositionLifetime:
     binding: RuntimeProfileBinding
     binder: RuntimeProfileBinder
     hub: ContinuityHub
-    plugin_publication: ContinuityPluginPublication | None
-    owned_cleanup: Callable[[], None] | None
-    runtime_owned: bool
-    binding_cwd: str | None
-    all_sessions: bool
-    configured_request_fingerprint: str | None
-    _core_shutdown: bool
-    _owned_cleanup_complete: bool
-    _shutdown: bool
+    plugin_publication: ContinuityPluginPublication | None = None
+    owned_cleanup: Callable[[], None] | None = None
+    runtime_owned: bool = False
+    binding_cwd: str | None = None
+    all_sessions: bool = False
+    configured_request_fingerprint: str | None = None
+    _core_shutdown: bool = False
+    _owned_cleanup_complete: bool = False
+    _shutdown: bool = False
 
     def admit_configured_reentry(
         self,
@@ -330,12 +331,14 @@ class _ContinuityCompositionLifetime:
         self._shutdown = True
 
 
+@dataclass
 class _ContinuityBindingReservationLifetime:
-    binder: RuntimeProfileBinder | None
-    binding: RuntimeProfileBinding | None
-    generation: ContinuityPluginGeneration | None
-    construction_cleanup: ContinuityPluginPendingCleanup | None
     _base_cleanup_code: ClassVar[str]
+    binder: RuntimeProfileBinder | None = None
+    binding: RuntimeProfileBinding | None = None
+    generation: ContinuityPluginGeneration | None = None
+    construction_cleanup: ContinuityPluginPendingCleanup | None = None
+    generation_authority: ContinuityPluginGenerationAuthority | None = None
 
     async def retry_cleanup(self) -> tuple[str, ...]:
         codes: list[str] = []
@@ -399,10 +402,11 @@ def bind_base_continuity(
 
 async def bind_continuity_plugin_generation(
     runtime: object,
-    reservation: _ContinuityBindingReservationLifetime,
     *,
+    reservation_type: type[_ContinuityBindingReservationLifetime],
     binding_attribute: str,
-    generation_authority: ContinuityPluginGenerationAuthority,
+    product_id: str,
+    runtime_id: str,
     resolved_plugins: ResolvedContinuityPluginSelection,
     component_host: CapabilityOwnerComponentHost,
     activation_decision_ids: Mapping[str, str],
@@ -420,6 +424,8 @@ async def bind_continuity_plugin_generation(
     cleanup_error_code: str,
 ) -> _CompositionT:
     """Hold the original reservation from construction through publication."""
+    generation_authority = ContinuityPluginGenerationAuthority(product_id=product_id, runtime_id=runtime_id)
+    reservation = reservation_type(generation_authority=generation_authority)
     try:
         setattr(runtime, binding_attribute, reservation)
     except (AttributeError, TypeError) as exc:
