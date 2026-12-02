@@ -144,3 +144,17 @@ Coding 内部组件化后，本表链接已定位到 `coding/package/` 的新实
 3. 剩余只读入口和惰性配置：Windows intent 的 guard 已归原 owner；path、历史保留的25项惰性绑定等继续核对真实故障口、限额与构造时点；拒绝以提取薄转发替代完整机制主线。
 
 这些是待评估的责任接缝，不是可迁移行数预算。2,267行目标缺口尚未解决；如后续证明兼容边界阻碍规模要求，须另给具体证据与替代方案，不能用本清单擅自降低验收标准。C01 启动/插件装配保持 C07 后的优先项，LSP 领域职责后置，不在本清单中切换 Goal。
+
+## 本轮 main 基线与剩余执行体（2026-12-02）
+
+以本轮固定的 main `5d88cb405` 为基线，按上表 112 个旧模块逐一定位，至 `ae30ac59c`，108 个 Coding 实体文件从 7,482 行降到 7,473 行。9 行净减量全部来自 `product_worker_resume.py`。另四个旧模块已由 [模块别名表](../../../../src/loushang/coding/_compat/root_names.py) 将历史根路径和组件路径指向同一 Harness 模块，分别是 history segments、V2 names、Windows base files 和 Windows provisioning journal。别名表自身的行仍计入 Coding。上表原源码切点、相邻适配成本和原生平台验收各自沿用原口径。
+
+对这 108 个实体的函数体做 AST 初筛，去掉首条文档字符串后，选取有多个顶层语句，或单条顶层 if、try、for、while、with、async with 的函数。38 个文件命中 57 个函数，函数完整定义合计 629 物理行（含签名和文档）。单表达式可以调用真实执行体，以下按实际调用确定职责。
+
+| 旧链入口 | 当前执行位置 | 产品仍持有的部分 |
+| --- | --- | --- |
+| [操作员 Worker 查询](../../../../src/loushang/coding/package/product_worker_operator_query.py) | [Session 单次查询](../../../../src/loushang/harness/session/_worker_operator_query.py) 在同一调用中签发收据、启动、查询、核对 witness，并在退出路径释放 Session、Supervisor、gate、profile、host 和 Product runtime | POSIX 准入、symbol 契约、错误码、时限和选用的 facet |
+| [历史保留审阅](../../../../src/loushang/coding/package/product_worker_history_retention.py) | 入口将已绑定的 history owners 交给 PackageProduct 的历史审阅；45 行的 `_history_proof_bindings` 组装实际 journal、snapshot、checkpoint、native custody 和结果类型 | 固定产品身份、错误类型、审阅记录及原入口 |
+| [已登记 orphan 恢复](../../../../src/loushang/coding/package/product_worker_registered_recovery.py) 和 [Windows 崩溃恢复](../../../../src/loushang/coding/package/product_worker_windows_crash_recovery.py) | POSIX 复用 RecoveryBindings；Windows 将同一 attempt 转交 WindowsProductWorkerCrashRecovery，沿现有 cleanup、lease、native 和 stage owners 恢复 | 34 行和 25 行的绑定函数保留产品类型、域与入口诊断 |
+
+本轮在 Linux 运行原有 canary、Supervisor 分段、V2 历史读取与退休、普通 Worker CLI 和 P4 turn 定向回归，49 passed、29 skipped。实际执行了跨进程修复空 pre-marker stage。28 个 Windows AMD64 canary 用例和 1 个需要 host runtime 的原生操作员查询被跳过，原生证据仍待单列取得。上述链路已接管的代码不重复计入本轮迁移；后续优先核对普通与恢复 Session 的生产装配。
