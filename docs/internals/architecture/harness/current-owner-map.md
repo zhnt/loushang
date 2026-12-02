@@ -2430,6 +2430,13 @@ imports, reflected contracts and these pickle cases on Linux. Native Windows,
 all durable data formats, the remaining Coding directories and full P1–P4
 acceptance still require their own evidence.
 
+Seven existing Worker Resume cases passed on both fixed main and the migration
+revision. They exercised idempotent enrollment, lost enrollment and seal
+acknowledgements, refusal before a foreign-scope write, exact C5 outcomes and
+rejection of unsealed membership. The final SDK and CLI loading-boundary route
+passed all 46 cases. Ruff passed on the changed modules and focused mypy passed
+on the four files that implement the registration, handoff and accessor changes.
+
 | Production measure | Before this repair | After | Change |
 | --- | ---: | ---: | ---: |
 | Coding directory | 56,983 | 57,093 | +110 |
