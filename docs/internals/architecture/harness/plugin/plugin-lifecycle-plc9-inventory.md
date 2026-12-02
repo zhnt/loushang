@@ -990,7 +990,7 @@ src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::resolve_installed_continuity_sources::reopen_plugin_package = 1
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::_inspect_continuity_source::PackageMaterializer = 1
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::publish_continuity_runtime::PackageMaterializer = 1
-src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::bind_installed_continuity::PackageMaterializer = 1
+src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::InstalledContinuityInputs::PackageMaterializer = 1
 src/loushang/coding/composition/continuity.py::bind_coding_configured_continuity::PackageMaterializer = 1
 src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py::<module>::PackageMaterializer = 1
 src/loushang/coding/composition/managed_plugin_preparation.py::<module>::CodingPackageMaterializer = 2

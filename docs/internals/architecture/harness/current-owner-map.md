@@ -1289,3 +1289,40 @@ Coding lost 95 lines and Harness gained 89 across the two code commits.
 Production fell by six lines. These counts include the Coding subclasses
 and their product-specific field types. The 95 lines include declarations
 for moved state as well as the handoff that left Coding.
+
+## Configured Continuity startup and installed recovery
+
+The CLI resume picker and native screen both call
+`bind_coding_configured_continuity`. At `35bc7011d` this entry controlled
+the initial selection, startup lease, installation handoff and failure status.
+At `ffa1566db`, Session Plugin Lifecycle's `bind_configured_continuity`
+runs those steps and calls its existing `bind_installed_continuity` directly.
+A compatibility writer takes custody before reconciling and re-reading settings.
+Without a writer, a failed lifecycle open rolls back the registration. After
+the installation handoff, the installed lifecycle retains recovery responsibility.
+Coding supplies admission rules, materialization and approval inputs, the
+concrete generation binding and public error codes.
+
+The Coding startup coordination body, private directory preparation loop and
+both path projections left the product. The shared layout reuses the supplied
+durable paths and original order of permission checks. The concrete Coding
+layout record, status, exception, retry entry and private preparation alias
+remain for callers. The existing fence assertion now follows the lifecycle
+layout resolver to its production preparation module.
+
+On Linux the 30 bootstrap tests passed before and after. The final focused run
+passed all 34 cases, including two CLI resume cases, the fence assertion and a
+cross-revision comparison. The comparison injected failure and cancellation at
+selection read, writer reconciliation, lifecycle open and first recovery. It
+compared the public failure, status, release sequence, binding signature and
+the concrete layout's construction, field metadata, pickle and path projection.
+The native screen call site was inspected. Native Windows and macOS execution
+remains outstanding.
+
+The repository's physical source counter measured Coding 57,917 → 57,785
+(−132), Harness 420,118 → 420,325 (+207) and the four production roots
+675,305 → 675,380 (+75). The Coding diff adds 83 lines and removes 215,
+including adapters, factories and the three retained public types. The directory
+delta includes transferred declarations and execution. The duplicate runtime
+attribute lookup and approval filename literals were eliminated. There is
+one durable layout and the installed lifecycle uses the existing journals.
