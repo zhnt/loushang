@@ -1361,3 +1361,68 @@ lookup. Duplicate field declarations were removed from the product. Relative
 to the fixed main `5d88cb405`, the branch measures 57,780 Coding directory
 lines (−452), 420,331 Harness lines (+655) and 675,381 production lines
 (+173). Native Windows/macOS and full P1–P4 verification remain outstanding.
+
+## Fenced Capability preparation and external Resource delivery
+
+At `836160c60`, Coding held the selected runtime while it compiled a plan,
+requested Definition approval, prepared Providers, attached revision rechecks
+and assembled the result. At `21e72ef2c`, the catalog bootstrap and the builtin
+and Capability-only entries call Session's `prepare_fenced_agent_capabilities`.
+The catalog takes the base, preparation and combined result from one capture.
+Deferred LSP takes the Capability-only result. Session uses the existing
+Package Product revision scope, plan compiler and recheck. Coding supplies the
+selected plugin identities, configuration, authority policy, byte budgets and
+concrete result types. The scope retains responsibility for closing the
+runtime through the final result constructor, including failures after approval.
+
+The old Coding capture and handoff body, standalone data compilation body and
+base extension body exited. Session's `ProductDataResourcePolicy` delivers the
+standalone and extended data results. The extended base and combined Capability
+paths now share resource-body capture and reconstruction of the base record.
+Empty extension still returns the same object.
+
+On Linux, nine existing Session cases passed on each revision. The exercised
+paths include shared Arch/LSP leases, failure before session handoff, disabled
+and removed base, resumed Arch, standalone external Skill and conflicting
+Resources. Forty-two controlled handoff traces and twenty data-resource traces
+matched across the two revisions, including exceptions and cancellation,
+cleanup order and changes to the revisions seen by a later recheck. The
+existing composition entrypoint inventory passed. The checked public function
+signatures and annotated record fields in the three Coding modules matched.
+
+Coding lost 73 lines (35 inserted, 108 removed), Harness gained 171 and the four
+production roots gained 98. The 35 inserted Coding lines include the nominal
+result wiring and policy inputs. Harness growth includes the typed plan inputs,
+return contracts and complete handoff. Only the shared base reconstruction
+and resource capture are counted as consolidation of duplicate operations.
+
+## Deterministic Wheel encoding for authoring, builtin and legacy sources
+
+At `101fbb21a`, the public Skill, Prompt, Theme and local Worker author
+recipes use the existing Package Wheel encoding algorithm extracted into
+`resources/packages/_wheel_archive.py`. Installed builtin wheels and legacy
+source recapture use the same function. Two product-side implementations of
+RECORD generation and ZIP encoding exited. The author supplies its metadata,
+compression and size limits. The archive counts RECORD in the tree limit
+before writing any ZIP member. Legacy source recapture still reads executable
+mode at the original member's turn. Author-side file publication keeps its
+exclusive-create behavior.
+
+Nine artifact comparisons matched the pre-change SHA-256, member order,
+compression and mode, covering three data profiles, pinned and unpinned Worker,
+builtin base and both builtin Capabilities, and legacy executable permissions.
+Ten forced quota failures matched in exception type and text. Eight focused
+author SDK cases passed before the change and eleven cases passed after,
+including the Linux and Windows-format offline Worker recipes and the existing
+author SDK authority firewall. These ran on Linux. The Windows-format case
+does not exercise native Windows IO. The public build/write signatures match.
+
+Relative to `21e72ef2c`, the two Coding-owned author modules in
+`loushang.plugin` lost 34 lines (17 inserted, 51 removed). Harness gained 26
+and all four production roots lost 8. The 17 product insertions bind the two
+recipes to the encoder. Relative to fixed main `5d88cb405`, the Coding
+directory is 57,707 (−525), the four external Coding author recipe/validation
+modules are 795 (−64), Harness is 420,528 (+852) and the four production roots
+total 675,471 (+263). The directory and four external modules give a measured
+subtotal of 58,502. The full responsibility inventory and P1–P4 acceptance
+remain open.
