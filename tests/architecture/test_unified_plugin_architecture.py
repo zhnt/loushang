@@ -3501,10 +3501,19 @@ def test_current_plugin_package_boundary_sinks_have_qualified_owners() -> None:
     publication_owners = set()
     writer = (Path("src/loushang/harness/resources/packages/_wheel_archive.py"), "write_new_wheel")
     if writer in sites:
-        # The scanner includes the author's existing exclusive-create open.
-        owners = owners | {writer: "package-wheel-author-publication"}
-        counts = counts | {(*writer, "path_read"): 1}
-        publication_owners.add("package-wheel-author-publication")
+        # An exclusive-create open is output publication. A read in its place
+        # still falls under the original package read restrictions.
+        functions = dict(_qualified_functions(sources[writer[0]], filename=writer[0]))
+        has_exclusive_create = any(
+            isinstance(call, ast.Call)
+            and isinstance(call.func, ast.Attribute) and call.func.attr == "open"
+            and call.args and isinstance(call.args[0], ast.Constant) and call.args[0].value == "xb"
+            for call in _code_unit_nodes(functions[writer[1]].body)
+        )
+        if has_exclusive_create:
+            owners = owners | {writer: "package-wheel-author-publication"}
+            counts = counts | {(*writer, "path_read"): 1}
+            publication_owners.add("package-wheel-author-publication")
 
     windows_cutover_temporary_root = (
         Path("src/loushang/harness/resources/packages/plugin_lifecycle/windows_epoch_cutover.py"),
