@@ -2047,6 +2047,7 @@ class _PreparedCapabilityComposition(
 ):
     """Bind a prepared Capability closure and transfer its cleanup authority."""
 
+    # The concrete dataclass allocates these slots in its historical field order.
     __slots__ = ()
     request: object = field(repr=False)
     runtime: PluginRuntimeResolution = field(repr=False)
@@ -2178,7 +2179,7 @@ class _PreparedCapabilityComposition(
                 error, ((f"{self._cleanup_label} Plugin preparation cleanup", self.close),)
             )
             raise
-        self._transferred = True
+        setattr(self, "_transferred", True)
         return result
 
 

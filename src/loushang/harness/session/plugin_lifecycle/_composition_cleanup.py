@@ -13,14 +13,20 @@ from loushang.harness.session._cleanup import run_cleanup_steps
 from ._publication import OwnerReceiptGroups, _OwnerLeaseSet
 
 if TYPE_CHECKING:
-    from loushang.harness.capabilities.contribution_admission import OwnerContributionAuthority
-    from loushang.harness.capabilities.provider_admission import CapabilityProviderOwnerAuthority
-    from loushang.harness.session.product_composition_assembly import ProductPluginCompositionAssembly
     from loushang.harness.capabilities.component_host import CapabilityComponentHost
+    from loushang.harness.capabilities.contribution_admission import (
+        OwnerContributionAuthority,
+    )
+    from loushang.harness.capabilities.provider_admission import (
+        CapabilityProviderOwnerAuthority,
+    )
     from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
     from loushang.harness.resources.plugins.selection import PluginSelection
     from loushang.harness.session.capability_composition_inputs import (
         SessionCapabilityCompositionInputs,
+    )
+    from loushang.harness.session.product_composition_assembly import (
+        ProductPluginCompositionAssembly,
     )
     from loushang.harness.session.tool_owner_binding import _ReservedToolPackOwner
 
@@ -384,10 +390,11 @@ class _PublishedCompositionCleanup(_CompositionCleanup):
 _GraphResultT = TypeVar("_GraphResultT")
 
 
-@dataclass(init=False)
+@dataclass
 class _PublishedCapabilityComposition(_PublishedCompositionCleanup):
     """Drive the same management leases for initial and on-demand publication."""
 
+    # The concrete dataclass allocates these slots in its historical field order.
     __slots__ = ()
     runtime: PluginRuntimeResolution = field(repr=False)
     selection: PluginSelection

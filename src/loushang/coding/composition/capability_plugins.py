@@ -108,10 +108,12 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionAssembly,
-    ProductPluginCompositionPreparation as ProductPluginCompositionPreparation,
     ProductPluginPlanSeed,
     _PreparedCapabilityComposition,
     prepare_selected_agent_capabilities,
+)
+from loushang.harness.session.product_composition_assembly import (
+    ProductPluginCompositionPreparation as ProductPluginCompositionPreparation,
 )
 
 if TYPE_CHECKING:
