@@ -97,12 +97,7 @@ from loushang.harness.resources.plugins.selection import (
 from loushang.harness.resources.plugins.selection import (
     PluginSelection as PluginSelection,
 )
-from loushang.harness.resume_effects import (
-    PLUGIN_RESUME_EFFECT_OWNER_IDS,
-    ResumeEffectParentContextV1,
-    bind_native_plugin_resume_parents,
-    require_exact_native_resume_effect_owners,
-)
+from loushang.harness.resume_effects import ResumeEffectParentContextV1
 from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityCompositionInputs as SessionCapabilityCompositionInputs,
 )
@@ -211,29 +206,11 @@ def require_coding_resume_plugin_effect_settlement(
     names the current Product-selected first-party package revisions.
     """
 
-    if type(attempt) is not CodingActivationAttemptV2:
-        raise TypeError(
-            f"{_RESUME_PLUGIN_LABEL} settlement requires an exact v2 intent"
-        )
-    if not isinstance(receipt, Mapping):
-        raise TypeError(
-            f"{_RESUME_PLUGIN_LABEL} settlement requires a current receipt"
-        )
-    owners = require_exact_native_resume_effect_owners(
-        attempt.effect_owners,
-        effect_classes=attempt.effect_classes,
-        expected_owner_ids=PLUGIN_RESUME_EFFECT_OWNER_IDS | allowed_external_owner_ids,
-        unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
-    )
-    parents = CodingResumePluginParents(
-        *bind_native_plugin_resume_parents(owners, attempt.parent_context)
-    )
-    parents.require_settled_revisions(
-        receipt,
-        session_id=attempt.session_id,
-        state_root=state_root,
-        clock=clock,
+    CodingResumePluginParents.require_settled_intent(
+        attempt, receipt, intent_type=CodingActivationAttemptV2, label=_RESUME_PLUGIN_LABEL,
+        state_root=state_root, clock=clock, allowed_external_owner_ids=allowed_external_owner_ids,
         capability_plugin_ids=CODING_CAPABILITY_PLUGIN_IDS,
+        unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
         unsettled=lambda: CodingResumeRecoveryRequired("input.effect_settlement_unknown"),
     )
 

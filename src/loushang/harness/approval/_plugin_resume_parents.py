@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import ClassVar, TypedDict, TypeVar
+from typing import ClassVar, Protocol, TypedDict, TypeVar
 
 from loushang.harness.approval.plugin_activation import (
     PluginActivationDecisionJournal,
@@ -18,8 +18,11 @@ from loushang.harness.resources.plugins.selection import PluginInstanceRevisionR
 from loushang.harness.resume_effects import (
     PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID,
     PLUGIN_EXECUTION_RESUME_EFFECT_OWNER_ID,
+    PLUGIN_RESUME_EFFECT_OWNER_IDS,
     ResumeEffectParentContextV1,
     _ResumeEffectOwnerFields,
+    bind_native_plugin_resume_parents,
+    require_exact_native_resume_effect_owners,
 )
 
 PLUGIN_DEFINITION_DECISIONS_FILENAME = "definition-decisions.jsonl"
@@ -101,13 +104,29 @@ def plugin_resume_effect_owners(
     return tuple(sorted(owners, key=lambda owner: owner.identity))
 
 
+class _PluginResumeIntent(Protocol[_OwnerT]):
+    @property
+    def session_id(self) -> str: ...
+    @property
+    def effect_classes(self) -> tuple[str, ...]: ...
+    @property
+    def effect_owners(self) -> tuple[_OwnerT, ...]: ...
+    def parent_context(self, owner: _OwnerT) -> ResumeEffectParentContextV1: ...
+
+
 def require_receipt_without_plugin_effects(
-    receipt: Mapping[str, object],
+    attempt: _PluginResumeIntent[_OwnerT], receipt: Mapping[str, object],
     *,
     expected_set_id: str,
     capability_plugin_ids: frozenset[str],
+    allowed_owner_ids: frozenset[str],
+    unsupported: Callable[[], Exception],
     unsettled: Callable[[], Exception],
 ) -> None:
+    require_exact_native_resume_effect_owners(
+        attempt.effect_owners, effect_classes=attempt.effect_classes,
+        expected_owner_ids=allowed_owner_ids, unsupported=unsupported,
+    )
     revisions = receipt.get("selectedRevisions")
     if receipt.get("setId") != expected_set_id or not isinstance(revisions, list):
         raise unsettled()
@@ -231,6 +250,31 @@ class _PluginResumeParentMethods:
                 )
             snapshots.append(snapshot)
         return snapshots[0], snapshots[1]
+
+    @classmethod
+    def require_settled_intent(
+        cls, attempt: _PluginResumeIntent[_OwnerT], receipt: Mapping[str, object], *,
+        intent_type: type[_PluginResumeIntent[_OwnerT]], label: str,
+        state_root: Path, clock: Callable[[], int], allowed_external_owner_ids: frozenset[str],
+        capability_plugin_ids: frozenset[str], unsupported: Callable[[], Exception],
+        unsettled: Callable[[], Exception],
+    ) -> None:
+        """Resolve the exact native obligations before checking either journal."""
+        if type(attempt) is not intent_type:
+            raise TypeError(f"{label} settlement requires an exact v2 intent")
+        if not isinstance(receipt, Mapping):
+            raise TypeError(f"{label} settlement requires a current receipt")
+        owners = require_exact_native_resume_effect_owners(
+            attempt.effect_owners, effect_classes=attempt.effect_classes,
+            expected_owner_ids=PLUGIN_RESUME_EFFECT_OWNER_IDS | allowed_external_owner_ids,
+            unsupported=unsupported,
+        )
+        construct: Callable[..., _PluginResumeParentMethods] = cls
+        parents = construct(*bind_native_plugin_resume_parents(owners, attempt.parent_context))
+        parents.require_settled_revisions(
+            receipt, session_id=attempt.session_id, state_root=state_root, clock=clock,
+            capability_plugin_ids=capability_plugin_ids, unsettled=unsettled,
+        )
 
     def require_settled_revisions(
         self,

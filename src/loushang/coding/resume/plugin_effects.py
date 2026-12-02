@@ -14,7 +14,6 @@ from loushang.coding.composition.capability_specs import CODING_CAPABILITY_PLUGI
 from loushang.harness.approval._plugin_resume_parents import (
     require_receipt_without_plugin_effects,
 )
-from loushang.harness.resume_effects import require_exact_native_resume_effect_owners
 from loushang.harness.session.bootstrap_utils import NoToolsMode, normalize_no_tools
 
 from .activation_attempt import CodingResumeRecoveryRequired
@@ -60,14 +59,9 @@ def _require_no_capability_plugin_effects(
     expected_set_id: str,
     allowed_owner_ids: frozenset[str] = frozenset(),
 ) -> None:
-    require_exact_native_resume_effect_owners(
-        attempt.effect_owners,
-        effect_classes=attempt.effect_classes,
-        expected_owner_ids=allowed_owner_ids,
-        unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
-    )
     require_receipt_without_plugin_effects(
-        receipt,
+        attempt, receipt, allowed_owner_ids=allowed_owner_ids,
+        unsupported=lambda: CodingResumeRecoveryRequired("input.effect_owner_set_unsupported"),
         expected_set_id=expected_set_id,
         capability_plugin_ids=CODING_CAPABILITY_PLUGIN_IDS,
         unsettled=lambda: CodingResumeRecoveryRequired("input.effect_settlement_unknown"),
