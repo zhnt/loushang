@@ -2389,3 +2389,76 @@ successful or broken base preparation, supplied compositions, empty selections,
 capability errors and prior retained owners. Returned projections, errors,
 call order and retained owners matched byte-for-byte. Both changed modules
 passed Ruff and focused mypy. Native Windows and full P1–P4 acceptance remain open.
+
+### P4 compatibility of Package, Composition and Session at 737a66f1b
+
+The audit used separate interpreters for the clean fixed main `5d88cb405` and
+the migration tree. All 213 baseline modules in these three directories loaded.
+The audit found 41 previously importable names missing across 11 modules,
+including the Worker Resume owner identity and Continuity startup helper.
+The declared export lists had concealed the direct-import regressions.
+The restored names point to their original owners. This includes standard-library
+names which were available to callers of the old modules.
+
+The configured Continuity startup path and historical
+`prepare_legacy_continuity_startup` entry now call the same Harness implementation.
+It acquires registration, arranges release for an unpublished owner, and hands
+the lease to the compatibility writer before reconciliation. Rereading the
+selection after a write remains in the production caller.
+In 160 comparisons against main, the old entry produced identical call order,
+writer identity, failure and cleanup observations. Five existing non-live
+Continuity startup cases passed before and after the repair.
+
+The original Catalog handoff had acquired a different dataclass field order
+during the preceding migration. Harness now provides storage for the original
+base preparation through a slot. The concrete record declares the field in its
+original position. Startup and refresh still use the same Harness selection
+operation. All 240 prior Catalog entry traces matched, including the retained
+owner on failed projection. Seven Catalog tests passed, covering failed initial
+publication, cancellation, rejected preflight, and shared one-time compilation.
+
+All baseline module names, explicit export lists and 748 inspected symbols
+in these directories survived the final comparison. Checks covered 373 class
+constructors, 243 dataclass schemas, 332 other callable signatures and 1,173
+public method or accessor occurrences. Two interpreter runs exercised 214
+historical-to-canonical module alias pairs with the ordering reversed.
+Across revisions, 651 class or function references and a populated startup
+record could be pickled and read in both directions. All 651 reference byte
+streams matched. The transient handoff has a different slot traversal order
+in its Python pickle. Both revisions restored the complete field state. These checks cover Python
+imports, reflected contracts and these pickle cases on Linux. Native Windows,
+all durable data formats, the remaining Coding directories and full P1–P4
+acceptance still require their own evidence.
+
+| Production measure | Before this repair | After | Change |
+| --- | ---: | ---: | ---: |
+| Coding directory | 56,983 | 57,093 | +110 |
+| Previously identified Coding outside the directory | 1,097 | 1,097 | 0 |
+| Measured Coding responsibility | 58,080 | 58,190 | +110 |
+| Harness | 421,548 | 421,574 | +26 |
+| Four production roots | 675,738 | 675,874 | +136 |
+
+Coding added 111 lines and removed one to restore compatibility. The 26 net
+Harness lines cover shared registration and the Catalog record layout. This
+batch retires no further Coding executor. Since fixed main, Coding is down
+1,277 lines. The four production roots are up 666.
+
+The remaining gap is 43,190 lines. Of the 57,093 directory lines, 20,291 fall
+within function-body statement spans. This count takes the union of the AST
+line ranges for statements after each function's leading docstring, including
+nested and multiline spans once. Package accounts for 2,385 such lines out
+of 16,219. The 108 physical files still under Package from the historical C07
+list account for 793 such lines out of 7,476. In particular, ordinary Worker
+selection already calls Harness composition, operator queries already enter
+the Harness Session query transaction, and registered recovery delegates to
+the Harness recovery bindings. Their whole-file sizes overstate the remaining
+execution that can move.
+
+Even eliminating every counted body span would leave 36,802 directory lines.
+Together with the 1,097 identified outside, a further 22,899 lines would have
+to exit to reach 15,000. The spans include product operations and omit module
+initializers. This arithmetic measures what a body-only strategy can reach.
+The minimum size of the required contracts remains unproven. Further candidate
+batches should count imports, adapters, and declarations that can actually be
+retired along with a complete operation, and verify historical entrypoints
+before crediting those savings.
