@@ -156,7 +156,7 @@ class LegacyContinuityRegistration:
 
 
 @dataclass(frozen=True, slots=True)
-class ConfiguredContinuitySelection(Generic[_CompositionT]):
+class _ConfiguredContinuitySelection(Generic[_CompositionT]):
     sources: tuple[str, ...]
     disabled_plugins: frozenset[str]
     request_fingerprint: str
@@ -165,9 +165,27 @@ class ConfiguredContinuitySelection(Generic[_CompositionT]):
     record_ready: Callable[[int, int, int], None]
 
 
-# The returned binder receives the same lifecycle after startup releases its claim.
-OpenedContinuityBinding = tuple[
-    "InstalledContinuityLifecycle", Callable[["InstalledContinuityLifecycle"], Awaitable[_CompositionT]]
+@dataclass(frozen=True, slots=True)
+class InstalledContinuityInputs(Generic[_CompositionT]):
+    """Package, approval and binding inputs for the selected Continuity providers."""
+
+    materializer: PackageMaterializer
+    product_id: str
+    scope_id: str
+    activation_id_prefix: str
+    direct_host_reference: str
+    lifecycle_error: _ContinuitySelectionFailure
+    supports_secure_staging: Callable[[], bool]
+    cleanup_note: str
+    finalize_selection: Callable[
+        [PluginRuntimeResolution, tuple[PluginInstanceRevisionRef, ...]], PluginSelection
+    ]
+    prepare_activation: Callable[[PluginSelection], _PreparedActivation]
+    bind_generation: _BindInstalledGeneration[_CompositionT]
+
+
+OpenedContinuityInstallation = tuple[
+    "InstalledContinuityLifecycle", Callable[[], InstalledContinuityInputs[_CompositionT]]
 ]
 
 
@@ -185,7 +203,7 @@ async def bind_configured_continuity(
     fingerprint: Callable[[tuple[str, ...], frozenset[str]], str],
     bind_base: Callable[[], _CompositionT],
     open_installation: Callable[
-        [_LayoutT, ConfiguredContinuitySelection[_CompositionT]], OpenedContinuityBinding[_CompositionT]
+        [_LayoutT], OpenedContinuityInstallation[_CompositionT]
     ],
 ) -> _CompositionT:
     """Carry one startup registration from selection to its original recovery owner."""
@@ -218,15 +236,15 @@ async def bind_configured_continuity(
         if existing is not None or not sources:
             return finish()
         installing = True
-        selected = ConfiguredContinuitySelection(
+        selected = _ConfiguredContinuitySelection(
             sources, disabled, request_fingerprint, writer,
             finish, ready,
         )
         # Opening is synchronous. Recovery takes over only after the lifecycle
         # opens, before the first operation on that lifecycle can run.
-        lifecycle, bind = open_installation(layout, selected)
+        lifecycle, read_inputs = open_installation(layout)
         lease.pop_all()
-        return await bind(lifecycle)
+        return await bind_installed_continuity(selected, lifecycle, read_inputs())
     except BaseException as error:
         status._raise_bootstrap_failure(
             runtime, diagnostics, error, configured_source_count=source_count,
@@ -441,22 +459,9 @@ def resolve_installed_continuity_definitions(
 
 
 async def bind_installed_continuity(
-    configured: ConfiguredContinuitySelection[_CompositionT],
+    configured: _ConfiguredContinuitySelection[_CompositionT],
     lifecycle: InstalledContinuityLifecycle,
-    *,
-    materializer: PackageMaterializer,
-    product_id: str,
-    scope_id: str,
-    activation_id_prefix: str,
-    direct_host_reference: str,
-    lifecycle_error: _ContinuitySelectionFailure,
-    supports_secure_staging: Callable[[], bool],
-    cleanup_note: str,
-    finalize_selection: Callable[
-        [PluginRuntimeResolution, tuple[PluginInstanceRevisionRef, ...]], PluginSelection
-    ],
-    prepare_activation: Callable[[PluginSelection], _PreparedActivation],
-    bind_generation: _BindInstalledGeneration[_CompositionT],
+    inputs: InstalledContinuityInputs[_CompositionT],
 ) -> _CompositionT:
     """Recover, authorize and publish while keeping the exact revisions alive."""
     writer = configured.compatibility
@@ -466,11 +471,11 @@ async def bind_installed_continuity(
     replayed, inspections = resolve_installed_continuity_sources(
         configured.sources,
         authority=authority,
-        materializer=materializer,
+        materializer=inputs.materializer,
         desired_state=lifecycle.common.desired,
-        product_id=product_id,
-        scope_id=scope_id,
-        lifecycle_error=lifecycle_error,
+        product_id=inputs.product_id,
+        scope_id=inputs.scope_id,
+        lifecycle_error=inputs.lifecycle_error,
     )
     try:
         if reconcile_compatibility is not None:
@@ -478,28 +483,28 @@ async def bind_installed_continuity(
         if not replayed.packages and not inspections:
             lifecycle.common.complete_startup_recovery()
             return configured.bind_base()
-        staging_supported = supports_secure_staging()
+        staging_supported = inputs.supports_secure_staging()
     except BaseException as error:
-        _close_runtime_after_failure(replayed, error, cleanup_note)
+        _close_runtime_after_failure(replayed, error, inputs.cleanup_note)
         raise
     if not staging_supported:
         replayed.close()
-        raise lifecycle_error("secure_staging_unsupported", retryable=False)
+        raise inputs.lifecycle_error("secure_staging_unsupported", retryable=False)
 
     runtime = publish_continuity_runtime(
         replayed,
         inspections=inspections,
         authority=authority,
-        materializer=materializer,
-        lifecycle_error=lifecycle_error,
+        materializer=inputs.materializer,
+        lifecycle_error=inputs.lifecycle_error,
     )
     try:
         refs = reconcile_enabled_continuity_instances(
             runtime,
             lifecycle.common,
-            activation_id_prefix=activation_id_prefix,
-            direct_host_reference=direct_host_reference,
-            lifecycle_error=lifecycle_error,
+            activation_id_prefix=inputs.activation_id_prefix,
+            direct_host_reference=inputs.direct_host_reference,
+            lifecycle_error=inputs.lifecycle_error,
             legacy_disabled_plugin_ids=configured.disabled_plugins,
         )
         if reconcile_compatibility is not None:
@@ -510,10 +515,10 @@ async def bind_installed_continuity(
         lifecycle.common.complete_startup_recovery()
         if not runtime.packages:
             return configured.bind_base()
-        selection = finalize_selection(runtime, refs)
-        resolved, component_host, decisions = prepare_activation(selection)
+        selection = inputs.finalize_selection(runtime, refs)
+        resolved, component_host, decisions = inputs.prepare_activation(selection)
         pending_before = len(lifecycle.deletion_authority.journal.pending())
-        result = await bind_generation(
+        result = await inputs.bind_generation(
             resolved_plugins=resolved,
             component_host=component_host,
             activation_decision_ids=decisions,
@@ -523,7 +528,7 @@ async def bind_installed_continuity(
         )
         result.configured_request_fingerprint = configured.request_fingerprint
     except BaseException as error:
-        _close_runtime_after_failure(runtime, error, cleanup_note)
+        _close_runtime_after_failure(runtime, error, inputs.cleanup_note)
         raise
     configured.record_ready(
         len(selection.plan.selected_plugin_ids), len(resolved.candidates), pending_before

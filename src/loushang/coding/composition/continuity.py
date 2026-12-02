@@ -92,13 +92,12 @@ from loushang.harness.resources.plugins import (
     PublishedPluginPackage,
 )
 from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
-    ConfiguredContinuitySelection,
+    InstalledContinuityInputs,
     InstalledContinuityLifecycle,
     InstalledContinuityStateLayout,
     LegacyContinuityRegistration,
-    OpenedContinuityBinding,
+    OpenedContinuityInstallation,
     bind_configured_continuity,
-    bind_installed_continuity,
     resolve_installed_continuity_definitions,
 )
 
@@ -254,8 +253,7 @@ async def bind_coding_configured_continuity(
 
     def open_installation(
         layout: CodingContinuityStateLayout,
-        selected: ConfiguredContinuitySelection[CodingContinuityComposition],
-    ) -> OpenedContinuityBinding[CodingContinuityComposition]:
+    ) -> OpenedContinuityInstallation[CodingContinuityComposition]:
         resolved_runtime_id = runtime_id or _new_runtime_id()
         if materializer is not None:
             _require_continuity_package_authority(layout, materializer)
@@ -264,9 +262,8 @@ async def bind_coding_configured_continuity(
         )
         layout.prepare_installation_roots()
 
-        async def bind_selected(lifecycle: InstalledContinuityLifecycle) -> CodingContinuityComposition:
-            return await bind_installed_continuity(
-                selected, lifecycle,
+        def installed_inputs() -> InstalledContinuityInputs[CodingContinuityComposition]:
+            return InstalledContinuityInputs(
                 materializer=resolved_materializer,
                 product_id=CODING_EXPERIENCE_ID,
                 scope_id=layout.scope_id,
@@ -298,7 +295,7 @@ async def bind_coding_configured_continuity(
                 ),
             )
 
-        return _build_lifecycle(layout), bind_selected
+        return _build_lifecycle(layout), installed_inputs
 
     return await bind_configured_continuity(
         runtime, diagnostics_service, status=CodingContinuityBootstrapStatus, cwd=cwd,
