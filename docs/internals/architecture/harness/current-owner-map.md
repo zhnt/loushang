@@ -2469,3 +2469,49 @@ The minimum size of the required contracts remains unproven. Further candidate
 batches should count imports, adapters, and declarations that can actually be
 retired along with a complete operation, and verify historical entrypoints
 before crediting those savings.
+
+### P3 Resume model outcomes and Goal proposal replay
+
+At `4cc8b41d8`, a Hosted Catalog preview and a native history-screen recovery
+still enter `observe_coding_resume_model_outcome`. Coding checks the concrete
+input types, the history budget and the permitted Binding versions. Transcript
+now follows the exact V1 input through its digest to its first main invocation
+and returns the recorded disposition in the caller's original observation type.
+The operation reuses the existing bound-input lookup and model-call projection.
+The Coding branches that joined those results and classified conflicts exited.
+[Transcript implementation](../../../../src/loushang/harness/transcript/_resume_records.py)
+
+At `06fd3ce28`, both live planning Work and the Goal batch replayer reach the
+same V1 proposal decoder through the historical Coding parser entry. Calculator,
+repository and interactive task profiles supply their action parsers, required
+coverage and evidence rules. HarnessWork owns decoding the bounded document,
+checking route correspondence and evidence references, and serializing the
+result for report comparison. Coding retains its prompts, exception and record
+types. The duplicate-key loop in Coding exited in favor of the Foundation JSON
+pairs hook, which now also accepts the caller's error type. The standalone
+calculator verifier retains its isolated standard-library decoder.
+[Goal proposal implementation](../../../../src/loushang/harnesswork/goal/proposal.py)
+
+| Change from the preceding production revision | Coding removed | Coding adapter and compatibility additions | Harness | HarnessWork | Foundation net | Four production roots net |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Resume outcome | 37 | 21 | +44 | 0 | 0 | +28 |
+| Goal proposal | 96 | 30 | 0 | +115 | 0 | +49 |
+
+Across both changes Coding declined by 82 physical lines and the four production
+roots grew by 77 to 675,951. Coding has 57,011 lines inside the directory and
+1,097 previously attributed outside, totaling 58,108. That is 1,359 fewer than
+fixed main at `5d88cb405` and 43,108 above 15,000. The three Goal profiles
+already shared the old Coding decoder. This counts its transfer once.
+
+On Linux the same 31 non-live Resume cases and 45 Goal cases passed before
+and after. They include changed and stale Hosted sources, denied or cancelled
+first input, failed native transport, original Work evidence, a rejected
+proposal followed by retry, interactive cancellation and historical replay.
+Separate fixed-main comparisons matched all returned fields or errors across
+126 Resume observations. Another 165 proposal comparisons matched the projected
+documents or exception cause chains for all three profiles. Direct comparisons
+also matched the original entry signatures, dataclass fields and pickle bytes
+for a populated action, proposal and outcome. Ruff passed. Fresh-cache mypy with
+silent dependency diagnostics passed for the five changed production files.
+A dependency-following mypy invocation on the two Resume files reported 248
+diagnostics in 15 files. Native Windows and full P1–P4 acceptance remain open.
