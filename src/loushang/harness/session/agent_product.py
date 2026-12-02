@@ -13,7 +13,9 @@ if TYPE_CHECKING:
         PreparedDeferredCapability,
     )
     from loushang.harness.sandbox import SandboxExecutionRuntime
-    from loushang.harness.session.product_composition_assembly import _WorkerOrdinarySessionBindingMethods
+    from loushang.harness.session.product_composition_assembly import (
+        _WorkerOrdinarySessionBindingMethods,
+    )
     from loushang.harness.session.prompt_execution import PromptExecutionResult
     from loushang.harness.tools.core import ToolDefinition
 
