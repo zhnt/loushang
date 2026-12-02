@@ -1962,3 +1962,56 @@ first-input tests for successful execution, approval revoked at the final
 barrier and replacement of the delivered session. Ruff, focused mypy and the
 lightweight documentation check passed. Native Windows/macOS execution and
 full P1–P4 acceptance remain open.
+
+## Resume activation planning through Writer revalidation
+
+At `e00d1a05e`, the configured Session planning slot and the Resume Writer
+both entered Coding to assemble a V1 activation plan. Coding validated owner
+references, observed Catalog inputs, rechecked composition, joined the history
+and owner evidence, and constructed the plan. The Writer selected the current
+composition again and passed the recorded inputs and selections back into
+the builder.
+
+At `7be9d66d8`, the same public functions delegate to
+`harness.session._resume_continuation.ResumeActivationPlanner`. The configured
+slot and `SessionManager._load_resume_writer` use its same build operation.
+The planner also resolves and checks the recorded source before the Writer
+asks it to rebuild. Transcript still orders the capability, source and
+workspace checks and acquires the original exclusive Writer. Resources still
+owns the synchronous Catalog receipt and the bounded asynchronous fingerprint
+work, including cancellation. Session keeps only redacted owner references.
+
+The old build, synchronous and asynchronous observation bodies, source check
+and Writer reconstruction in Coding have exited. The planner reuses Session's
+owner-reference checks, history matching and V1 identity projection, and the
+two existing ResourceLoader preview operations. It compares composition both
+before requesting Resource work and after receiving the result. Coding supplies
+the composition policy, V2 path projector, V1 result and reference types,
+fingerprint domain, limits and stale error. No storage format changed.
+
+| Physical source lines | Fixed main 5d88cb405 | Batch base e00d1a05e | Candidate 7be9d66d8 |
+| --- | ---: | ---: | ---: |
+| Coding resume component | 2,419 | 2,373 | 2,292 |
+| Coding session component | 2,342 | 2,273 | 2,265 |
+| Coding directory | 58,232 | 57,251 | 57,162 |
+| Previously identified Coding outside the directory | 1,235 | 1,097 | 1,097 |
+| Measured Coding responsibility subtotal | 59,467 | 58,348 | 58,259 |
+| Harness | 419,676 | 421,070 | 421,210 |
+| Four production roots | 675,208 | 675,483 | 675,534 |
+
+The Coding diff removes 122 lines and adds 33 lines of configuration and
+compatibility wiring. Harness removes one line and adds 141, including the
+read interfaces for the Product records. Production grows by 51 lines this
+batch. Preview, foreground promotion and Writer revalidation now share the
+same plan construction and the original freshness checks.
+
+On Linux the original 21 activation-plan and Writer cases passed before the
+migration and again within the final 69-case run. The latter also exercised
+the configured planning slot, a hosted background slot, archived cancellation
+and retry traces, and native Writer delivery. Two direct comparisons used
+the same inputs against both revisions. Nine pure outcomes, exported callable
+signatures and V1 plan fields matched byte for byte. Eleven sync and async
+Resource observations matched on plan content, forwarded budgets and priority,
+source changes during observation, errors, cancellation and suppressed reads.
+Focused Ruff and mypy passed. Native Windows/macOS and P1–P4 acceptance remain
+open. The measured Coding responsibility subtotal is 43,259 lines above target.
