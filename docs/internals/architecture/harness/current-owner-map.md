@@ -2545,3 +2545,55 @@ expiry and consumption, and a competing write between observation and append
 followed by retry. The competing decision remained durable. Changed-file Ruff
 and focused mypy passed. Native platform runs and full P1–P4 acceptance remain
 outstanding.
+
+### Interactive Goal review and Coding import compatibility
+
+Embedded session commands and Hosted review submissions both enter
+`InteractiveGoal.review`. At `a198ff59f`, HarnessWork's session Goal
+lifetime validates the decision, rechecks the candidate before and after a
+paused Goal resumes, advances Work, and clears the staged decision in a
+finally block. Its existing TaskPolicy requires the latest matching
+result for each required check to have completed and passed against the same revision and inventory.
+Coding supplies the workspace inventory, tool execution, and report binding.
+The Coding review command body and its evidence lookup exited. Inspect and
+review now share the Coding report binding.
+[Session Goal](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+and [TaskPolicy](../../../../src/loushang/harnesswork/goal/tasks.py)
+
+Fixed main and the migrated entry returned identical outcomes and recorded
+the same calls in 13 decision, stale-input, failed-resume, cancellation and
+advance scenarios. Ten additional observations matched Work report values or
+errors for accepted, rejected, missing, changed and superseded evidence.
+
+At `2a46d8e5f`, seven Coding modules restore 17 historical import bindings by
+referring directly to their owners. Across all 461 baseline Coding modules,
+the audit matched 1,705 original symbols, including 459 dataclass shapes and
+2,942 methods or accessors. Eight additional inherited methods are visible.
+Both import orders resolve 303 of the 304 registered aliases to the original
+module. The remaining private alias `loushang.coding._hosted_work_observation`
+also has a missing target on fixed main.
+
+| Production change | Coding | HarnessWork | Four production roots |
+| --- | ---: | ---: | ---: |
+| Interactive review | -68 | +77 | +9 |
+| Compatibility aliases | +41 | 0 | +41 |
+
+The two commits together reduce Coding by 27 lines. The directory contains
+56,948 lines. With 1,097 previously identified outside, the attributed
+subtotal is 58,045, down 1,422 from fixed main and 43,045 above the target.
+The four production roots total 676,024 lines, up 816 from fixed main.
+
+All 1,423 baseline class and function references that support pickle
+round-tripped in both directions. The populated startup Catalog handoff also
+reopened with the same fields. The local screen input router factory raised
+AttributeError during serialization on both revisions.
+
+A non-live Linux cross-component run started on `d87c8ba93` and finished
+while the two changes were being committed. It passed 21 Worker cases, 10
+startup and plugin cases, 75 embedded Resume and Hosted session or Goal cases,
+and 40 SDK and legacy inventory cases. The installed Worker and registered
+crash/reopen tests were skipped by the host-runtime selector. Native platform
+coverage and full P1–P4 acceptance remain open.
+
+The embedded and Hosted interactive Goal suites passed the same 25 cases
+before and after the review migration on Linux. Both runs had zero skips.
