@@ -16,7 +16,7 @@ _TRUNCATED_PATH_SUFFIX = "...[truncated]"
 
 
 def _unique_json_object_hook(
-    duplicate_message: Callable[[], str],
+    duplicate_message: Callable[[], str], *, error_type: type[ValueError] = ValueError,
 ) -> Callable[[list[tuple[str, object]]], dict[str, object]]:
     """Build a JSON pairs hook; defer caller diagnostics until a duplicate.
 
@@ -28,7 +28,7 @@ def _unique_json_object_hook(
         result: dict[str, object] = {}
         for key, value in pairs:
             if key in result:
-                raise ValueError(duplicate_message())
+                raise error_type(duplicate_message())
             result[key] = value
         return result
 
