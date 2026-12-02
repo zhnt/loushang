@@ -2174,3 +2174,59 @@ in the six touched files matched. Focused Ruff and mypy passed.
 Relative to fixed main `5d88cb405`, measured Coding responsibility fell by
 1,299 lines. A further 43,168 lines separate this subtotal from 15,000. Native
 Windows/macOS, full P1–P4 acceptance and final attribution remain open.
+
+## Process state and request history behind LSP status
+
+At `1f2167e53`, `LspServerSupervisor.status` inspected Harness's pending starts,
+live runtimes, errors and start counts. Coding also decided which process key
+to evict on transitions from Harness and merged retired request counts with
+the current JSON-RPC client. At `3c7eae45d`, the original
+`ProcessClientSupervisor` performs those operations. The public path runs from
+the LSP command or Provider through the runtime binding to the same supervisor
+used by start, stop and dispose. Reading status acquires no process and starts
+no task.
+
+Coding supplies the 128-record soft limit, stable server ordering, LSP error
+presentation, diagnostic counts and document counts. Harness protects keys
+that are starting, stopping or still live. When space becomes available,
+it evicts the oldest eligible key, clears its lifecycle and request history,
+and tells Coding to clear the two diagnostic counters for that key. The limit
+may be exceeded while all keys are protected. Status and history are in memory.
+
+| Production measure | 1f2167e53 | 3c7eae45d | Change |
+| --- | ---: | ---: | ---: |
+| Coding LSP | 4,810 | 4,755 | −55 |
+| Coding directory | 57,071 | 57,016 | −55 |
+| Measured Coding responsibility including 1,097 outside the directory | 58,168 | 58,113 | −55 |
+| Harness | 421,393 | 421,475 | +82 |
+| Four production roots | 675,626 | 675,653 | +27 |
+
+The Coding diff removes 65 lines and adds 10. Harness removes three and adds
+85, including the typed status observation and protocol-statistics callback.
+The known-key union now serves both observation and disposal. One calculation
+of request totals serves both status queries and client retirement. The state
+classifier and eviction loop each had one prior implementation. The existing
+public LSP methods, runtime handles and status values required no compatibility
+wrapper.
+
+The 29 existing supervisor, runtime and fake-launcher cases passed before the
+change and again on the candidate. The candidate's 77 focused cases included
+those 29, the frozen JSON-RPC behavior comparisons, the LSP command and the
+Provider. They cover pending-start cancellation, repeated dispose after a
+cleanup error, request timeout, replacement, and bounded history. Comparing
+the actual old and new status methods on controlled inputs produced identical
+results for 480 state snapshots and 12 soft-limit scenarios. Focused Ruff and
+mypy passed. The real Linux Harness launcher exercised the LSP handshake,
+queries and graceful exit with the local fixture server. The Hosted command
+test exercised status and guarded stop through its remote Session entry point.
+
+All eight Session bootstrap cases for the LSP Plugin passed with the editable
+installation bound to this worktree. An initial run used the control virtual
+environment, whose editable metadata points to a different checkout. The
+package distribution verifier refused that origin before starting a language
+server. The corrected run exercised eager and deferred startup, selection
+revocation, close retry and reopening from history with the original checks.
+
+Measured Coding responsibility is 1,354 lines below fixed main `5d88cb405`
+and 43,113 above the target. Native Windows/macOS evidence, complete P1–P4
+acceptance and final ownership review remain open.
