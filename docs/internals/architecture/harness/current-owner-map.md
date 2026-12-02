@@ -2015,3 +2015,62 @@ Resource observations matched on plan content, forwarded budgets and priority,
 source changes during observation, errors, cancellation and suppressed reads.
 Focused Ruff and mypy passed. Native Windows/macOS and P1–P4 acceptance remain
 open. The measured Coding responsibility subtotal is 43,259 lines above target.
+
+
+## First resumed input and original effect owners
+
+On batch base `7f681781c`, both the Embedded coordinator and the deferred
+Hosted session called `FirstInputEffects.bind` in Coding. It constructed the
+V2 intent, chose a settlement callback and combined the Worker obligation with
+the selected Plugin obligations. Coding also matched the receipt's owner set
+before consulting the original Definition and Activation journals.
+
+At `85562676c` the same two entry points reach Session's
+`bind_resume_input_effects`. It binds the sorted obligations to the selected
+plan and validates the observed intent each time the continuation requests settlement.
+Approval checks the exact owner set before resolving either Plugin parent.
+The selected route reads both sealed journals and compares their revisions
+with the current receipt. The route without Plugins rejects any unexpected
+Plugin revision and leaves both journals unopened. The Worker coordinator
+issues its own obligation from its native scope and contract. Registration and
+later parent selection share the same three phase tuples.
+
+The old intent construction, settlement dispatch, Plugin parent reconstruction
+and Worker obligation build have exited Coding. Coding still selects its
+capability Plugins, names the state root, supplies the V2 type and maps
+failures to its recovery codes. The original Worker activation coordinator
+continues to enroll, seal and settle C5. Both versions used the same journal protocols and produced identical stored
+intent documents in the comparisons below.
+
+| Physical source lines | Fixed main 5d88cb405 | Batch base 7f681781c | Candidate 85562676c |
+| --- | ---: | ---: | ---: |
+| Coding package | 16,225 | 16,225 | 16,216 |
+| Coding composition | 6,879 | 6,148 | 6,125 |
+| Coding resume | 2,419 | 2,292 | 2,270 |
+| Coding directory | 58,232 | 57,162 | 57,108 |
+| Previously identified Coding outside the directory | 1,235 | 1,097 | 1,097 |
+| Measured Coding responsibility subtotal | 59,467 | 58,259 | 58,205 |
+| Harness | 419,676 | 421,210 | 421,319 |
+| Four production roots | 675,208 | 675,534 | 675,589 |
+
+The Coding diff removes 80 lines and adds 26 lines of Product binding and
+compatibility wiring. Harness gains 109 lines, and production grows by 55.
+The phase definitions previously repeated in issuance and selection now have
+one source. The pre-existing journal, receipt and C5 proofs are reused.
+
+For all four combinations of Plugin and Worker participation, direct comparisons
+on the frozen base and candidate matched the intent documents and digests, every
+parent context, the order of state-root and journal calls, stable errors and
+success on retry after a settlement failure. Public callable signatures and
+the first-input record fields also matched.
+
+On Linux the 63 original focused cases passed on the batch base. The candidate
+passed 96 focused cases, including Embedded, native Plugin journals, Worker
+recovery and both managed and deferred AppHost model-selection routes. Two
+Hosted cases hit their original 60-second limit in an intermediate run. Both
+passed on the candidate with that same limit and also passed on a matching
+editable installation of the frozen batch base (31.40 and 28.36 seconds).
+Pairing the archive with a different checkout's editable installation had
+returned `session_unavailable` and was excluded from the baseline comparison.
+Native Windows and macOS, full P1–P4 and the final ownership audit remain open.
+The measured Coding responsibility subtotal is 43,205 lines above target.
