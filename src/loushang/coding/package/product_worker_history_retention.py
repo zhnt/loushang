@@ -7,7 +7,6 @@ lacks an attempt-level closure decision.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Literal
 
 from loushang.harness.package_product._linux_worker_history import (
@@ -17,12 +16,22 @@ from loushang.harness.package_product._linux_worker_history import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
-from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
+from loushang.harness.plugin_management.records import (
+    PluginPackageRevisionRefV1 as PluginPackageRevisionRefV1,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
+from loushang.harness.worker.history._retention import (
+    GroupStatus as GatedGroupStatus,
+)
 from loushang.harness.worker.history._retention import (
     RetentionReviewMethods,
-    matching_attempt_gc_refs,
+    _AttemptReferenceFields,
 )
-from loushang.harness.worker.journal import WorkerAttemptRecordV1
+from loushang.harness.worker.journal import (
+    WorkerAttemptRecordV1 as WorkerAttemptRecordV1,
+)
 
 from .product_backup_types import (
     CodingWorkerBackupReferenceObservationV1,
@@ -41,11 +50,10 @@ from .product_worker_start_gate_journal import (
     CodingWorkerStartGateJournal,
     CodingWorkerStartGateRecordV1,
 )
-from .product_worker_start_gate_recovery import GatedGroupStatus
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWorkerAttemptReferenceV1:
+@compatibility_record
+class CodingWorkerAttemptReferenceV1(_AttemptReferenceFields):
     """One retained Linux gate intent joined to its exact Product receipt.
 
     The start-gate journal supplies a durable reference for the ordinary
@@ -53,63 +61,21 @@ class CodingWorkerAttemptReferenceV1:
     separate authority. This projection grants no closure or pruning power.
     """
 
-    attempt_id: str
-    plugin_id: str
-    receipt_fingerprint: str
-    selected_package_revision_digest: str
-    selected_locator_revision: str
     native_platform: Literal["linux"]
     gate_revision: int
     gate_phase: Literal["intent", "bound"]
 
 
-_matching_gc_revision_refs = matching_attempt_gc_refs
-
-
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingWorkerHistoryRetentionReviewV1(
     RetentionReviewMethods[CodingWorkerAttemptReferenceV1]
 ):
-    attempt_id: str
     gate_record: CodingWorkerStartGateRecordV1 | None
-    attempt_record: WorkerAttemptRecordV1 | None
     receipt_record: CodingWorkerReceiptRecordV1 | None
     current_opt_in: CodingWorkerOptInDecisionV1 | None
-    historical_opt_in_verified: bool
     group_status: GatedGroupStatus
-    opt_in_history_revision: int
-    retained_opt_in_operation_ids: tuple[str, ...]
-    opt_in_generation_high_water: tuple[tuple[str, int, int, str, str], ...]
-    start_gate_history_revision: int
-    supervisor_history_revision: int
-    receipt_history_revision: int
-    retained_start_gate_attempt_ids: tuple[str, ...]
-    retained_supervisor_attempt_ids: tuple[str, ...]
-    retained_receipt_fingerprints: tuple[str, ...]
     history_stream_snapshots: tuple[CodingWorkerHistoryStreamSnapshotV1, ...]
-    history_stream_revisions_match: bool
-    supervisor_epoch_high_water: tuple[tuple[str, int], ...]
-    unbound_supervisor_attempt_ids: tuple[str, ...]
-    activation_state_revision: int | None
-    active_activation_references: tuple[tuple[str, str], ...]
     retained_activation_references: tuple[CodingProductWorkerRetainedAttemptV1, ...]
-    global_activation_reference_ids_match: bool
-    unverified_activation_references: tuple[tuple[str, str], ...]
-    global_unverified_activation_references: tuple[tuple[str, str], ...]
-    global_unverified_opt_in_references: tuple[tuple[str, str], ...]
-    receipt_gate_references: tuple[str, ...]
-    unsettled_receipt_gate_references: tuple[str, ...]
-    unverified_receipt_gate_references: tuple[tuple[str, str], ...]
-    global_unverified_receipt_gate_references: tuple[tuple[str, str], ...]
-    receipt_references_verified: bool
-    payload_stage_names: tuple[str, ...]
-    retained_payload_repair_reference_names: tuple[str, ...]
-    registered_repair_reference_verified: bool
-    unrecognized_worker_state_names: tuple[str, ...]
-    active_runtime_lease_ids: tuple[str, ...]
-    active_gc_reservation_count: int
-    gc_reservation_revision: int
-    gc_matching_revision_refs: tuple[PluginPackageRevisionRefV1, ...]
     worker_backup_references: CodingWorkerBackupReferenceObservationV1 | None
 
     _product_id = "coding"
@@ -134,62 +100,44 @@ def _history_proof_bindings() -> HistoryProofBindings[
     CodingWorkerHistoryRetentionReviewV1
 ]:
     """Bind actual existing owners and pure Product data without reading history."""
-    from . import (
-        product_worker_history_stream_snapshot,
-        product_worker_installed_native,
-        product_worker_payload,
-        product_worker_receipt,
-        product_worker_start_gate_recovery,
-        worker_history_access,
+    from .product_worker_history_checkpoint import _checkpoint_commands
+    from .product_worker_history_stream_snapshot import _SNAPSHOT_HISTORY
+    from .product_worker_installed_native import _PRODUCT_NATIVE_RELEASE
+    from .product_worker_native_release import CodingWorkerNativeReleaseError
+    from .product_worker_payload import _STORAGE
+    from .product_worker_receipt import CodingWorkerProductReceiptOwner
+    from .product_worker_registered_payload_repair import (
+        CodingWorkerRegisteredPayloadRepairError,
+        CodingWorkerRegisteredPayloadRepairIntentV1,
+    )
+    from .product_worker_start_gate_recovery import (
+        CodingWorkerGatedRecoveryError,
+        CodingWorkerGatedRecoveryReviewV1,
     )
 
-    def reader():
-        from .product_worker_history_read_v2 import _HISTORY_READER
-
-        return _HISTORY_READER
-
-    def preparation():
-        from .product_worker_history_stage_v2 import _PREPARATION_HISTORY
-
-        return _PREPARATION_HISTORY
-
-    def checkpoints():
-        from .product_worker_history_checkpoint import _checkpoint_commands
-
-        return _checkpoint_commands()
-
-    def registered():
-        from .product_worker_registered_payload_repair import _repair_journal
-
-        return _repair_journal()
-
+    product_id = "coding"
     return HistoryProofBindings(
-        product_id="coding",
+        product_id=product_id,
         product_label="Coding",
-        gates=lambda product: CodingWorkerStartGateJournal(product),
-        supervisor=lambda product: open_coding_product_worker_supervisor_journal(
-            product
+        gates=CodingWorkerStartGateJournal,
+        supervisor=open_coding_product_worker_supervisor_journal,
+        receipts=CodingWorkerProductReceiptOwner._history_for_product,
+        opt_in_type=CodingWorkerOptInJournal,
+        admitted_opt_in=CodingWorkerProductOptInOwner,
+        activation_type=CodingProductWorkerActivationStateJournal,
+        snapshots=_SNAPSHOT_HISTORY,
+        checkpoints=_checkpoint_commands,
+        registered=_STORAGE.registered(
+            CodingWorkerRegisteredPayloadRepairIntentV1,
+            product_id=product_id,
+            error_type=CodingWorkerRegisteredPayloadRepairError,
         ),
-        receipts=lambda product: product_worker_receipt._receipt_history_for_product(product),
-        opt_in_type=lambda: CodingWorkerOptInJournal,
-        admitted_opt_in=lambda product: CodingWorkerProductOptInOwner(product),
-        activation_type=lambda: CodingProductWorkerActivationStateJournal,
-        snapshots=lambda: product_worker_history_stream_snapshot._snapshot_source(),
-        access=lambda product: worker_history_access._CodingHistoryAccess(product),
-        reader=reader,
-        preparation=preparation,
-        checkpoints=checkpoints,
-        registered=registered,
-        payload=lambda: product_worker_payload._STORAGE,
-        native_custody=lambda: product_worker_installed_native._product_native_release_custody(),
-        native_error=lambda: product_worker_start_gate_recovery.CodingWorkerNativeReleaseError,
-        gated_error=lambda: product_worker_start_gate_recovery.CodingWorkerGatedRecoveryError,
-        gated_review=lambda: product_worker_start_gate_recovery.CodingWorkerGatedRecoveryReviewV1,
-        review=lambda: CodingWorkerHistoryRetentionReviewV1,
-        reference=lambda: CodingWorkerAttemptReferenceV1,
-        backup_attestation=lambda product, *, attempt_id: (
-            observe_coding_worker_backup_references_under_gc_guard(
-                product, attempt_id=attempt_id
-            )
-        ),
+        payload=_STORAGE,
+        native_custody=_PRODUCT_NATIVE_RELEASE,
+        native_error=CodingWorkerNativeReleaseError,
+        gated_error=CodingWorkerGatedRecoveryError,
+        gated_review=CodingWorkerGatedRecoveryReviewV1,
+        review=CodingWorkerHistoryRetentionReviewV1,
+        reference=CodingWorkerAttemptReferenceV1,
+        backup_attestation=observe_coding_worker_backup_references_under_gc_guard,
     )

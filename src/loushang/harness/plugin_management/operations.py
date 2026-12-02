@@ -9,6 +9,7 @@ from loushang.harness.plugin_management.records import (
     PluginDesiredState,
     PluginDesiredStateMutationV1,
     PluginDesiredStateTransitionV1,
+    PluginInstallationKeyV1,
     PluginLifecycleCodecError,
     _record_document,
     _require_positive_integer,
@@ -35,6 +36,7 @@ PLUGIN_MANAGEMENT_TERMINAL_ERROR_CODES = frozenset(
 )
 
 PluginManagementAction = Literal["install", "enable", "disable", "remove"]
+PluginDesiredActionV1 = Literal["enable", "disable", "remove"]
 PluginManagementOperationStatus = Literal["accepted", "running", "terminal"]
 PluginManagementProgressCode = Literal[
     "command_accepted",
@@ -78,6 +80,32 @@ class PluginManagementCommandV1:
     action: PluginManagementAction
     mutation: PluginDesiredStateMutationV1
     command_version: int = PLUGIN_MANAGEMENT_COMMAND_VERSION
+
+    @classmethod
+    def for_desired_action(
+        cls,
+        action: PluginDesiredActionV1,
+        *,
+        operation_id: str,
+        expected_inventory_revision: int,
+        installation_key: PluginInstallationKeyV1,
+        actor_id: str,
+        policy_revision: str,
+    ) -> PluginManagementCommandV1:
+        """Build an idempotent state change for an existing Installation."""
+        return cls(
+            action=action,
+            mutation=PluginDesiredStateMutationV1(
+                operation_id=operation_id,
+                idempotency_key=operation_id,
+                expected_inventory_revision=expected_inventory_revision,
+                installation_key=installation_key,
+                desired_state=desired_state_for_action(action),
+                package_revision=None,
+                actor_id=actor_id,
+                policy_revision=policy_revision,
+            ),
+        )
 
     def __post_init__(self) -> None:
         if self.action not in _ACTIONS:

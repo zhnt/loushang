@@ -8,7 +8,6 @@ from types import SimpleNamespace
 
 import pytest
 
-import loushang.coding.package.product_worker_start_gate_journal as gate_module
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
 )
@@ -106,7 +105,7 @@ def test_start_gate_v2_current_and_append_after_retired_deletion(
     )
     assert intent.journal_revision == 5
     assert journal.current(new.attempt_id) == intent
-    monkeypatch.setattr(gate_module, "_MAX_EVENTS", 1)
+    monkeypatch.setattr(CodingWorkerStartGateJournal, "_max_history_records", lambda self: 1)
     bound_source = _record(6, attempt_id="c" * 32, bound=True)
     bound = journal.append(
         phase="bound",

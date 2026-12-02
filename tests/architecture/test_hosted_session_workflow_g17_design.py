@@ -118,6 +118,7 @@ def test_G17_COMMAND_is_one_optional_product_composition_with_fixed_dependencies
                 project_imports.add(node.module)
     expected_imports = {
         "loushang.apphost.launcher", "loushang.appserver.protocol",
+        "loushang.apphost.integrations._foreground_launch",
         "loushang.appserver.protocol.connection_profile",
         "loushang.hosting.contracts", "loushang.hosting.runtime",
         "loushang.harnesstui.mux.shell", "loushang.harnesstui.mux.terminal",

@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Generic, Literal, TypeVar, cast
+from typing import Any, Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.agent.types import AgentMessage
 from loushang.ai.types import AssistantMessage, TextPart, ToolResultMessage, UserMessage
@@ -1450,6 +1450,55 @@ async def read_transcript_history_or_recent(
         if error.code != "session_file_too_large":
             raise
     return await read_recent()
+
+
+class _ResumeHistoryHeader(Protocol):
+    @property
+    def header(self) -> ConversationHeader: ...
+
+
+class _PreviewHistory(Protocol):
+    @property
+    def header_preview(self) -> _ResumeHistoryHeader: ...
+
+    @property
+    def records(self) -> tuple[AgentTranscriptRecord, ...]: ...
+
+    @property
+    def source_fingerprint(self) -> str: ...
+
+
+_PreviewHeaderT = TypeVar("_PreviewHeaderT", bound=_ResumeHistoryHeader)
+_PreviewHistoryT = TypeVar("_PreviewHistoryT", bound=_PreviewHistory)
+
+
+async def observe_transcript_history(
+    *,
+    session_id: str,
+    authority_fingerprint: str | None,
+    read_header: Callable[[], Awaitable[_PreviewHeaderT]],
+    read_history: Callable[[], Awaitable[_PreviewHistoryT]],
+    recent_page_type: type[_PreviewHistory],
+) -> tuple[_PreviewHeaderT | None, _PreviewHistoryT | None, bool]:
+    """Join a displayed history to its independently observed header and source."""
+    try:
+        header = await read_header()
+    except (OSError, ValueError):
+        return None, None, False
+    if header.header.conversation_id != session_id:
+        return None, None, True
+    try:
+        history = await read_history()
+    except (OSError, ValueError):
+        return header, None, False
+    if isinstance(history, recent_page_type) and not history.records:
+        return header, None, False
+    if history.header_preview.header != header.header or (
+        authority_fingerprint is not None
+        and history.source_fingerprint != authority_fingerprint
+    ):
+        return header, None, True
+    return header, history, False
 
 
 def capture_transcript_history_snapshot(

@@ -166,10 +166,12 @@ class PackageArtifactLifecycleOwner:
     ) -> PackageArtifactExecutionResult:
         if not isinstance(execution, PackageArtifactExecutionRequestV1):
             raise TypeError("Package artifact execution request is required")
-        status = self._kernel.status(execution.operation_id)
-        request = self._kernel.journal.request(execution.operation_id)
-        if status is None or request is None:
+        operation = self._kernel.journal._operation_for_transaction(
+            execution.operation_id
+        )
+        if operation is None:
             raise ValueError("Package lifecycle operation does not exist")
+        request, status = operation
         if execution.request_fingerprint != status.request_fingerprint:
             return PackageArtifactExecutionResult(
                 status=_local_refusal(
@@ -492,10 +494,12 @@ class PackageArtifactLifecycleOwner:
 
         if not isinstance(execution, PackageArtifactExecutionRequestV1):
             raise TypeError("Package artifact execution request is required")
-        status = self._kernel.status(execution.operation_id)
-        request = self._kernel.journal.request(execution.operation_id)
-        if status is None or request is None:
+        operation = self._kernel.journal._operation_for_transaction(
+            execution.operation_id
+        )
+        if operation is None:
             raise ValueError("Package lifecycle operation does not exist")
+        request, status = operation
         if execution.request_fingerprint != status.request_fingerprint:
             return PackageArtifactExecutionResult(
                 status=_local_refusal(

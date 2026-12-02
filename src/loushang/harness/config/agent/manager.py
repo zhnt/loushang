@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, replace
+from hashlib import sha256
 from pathlib import Path
 from threading import RLock
 from typing import Any, Literal, cast
@@ -53,6 +55,7 @@ from loushang.harness.config.agent.types import (
 )
 from loushang.harness.config.engine import merge_config_patch
 from loushang.harness.config.runtime import ConfigTransactionResult
+from loushang.harness.config.store import read_optional_settings_leaf
 from loushang.harness.permissions import (
     PermissionProfileCeiling,
     PermissionProfileId,
@@ -113,6 +116,51 @@ class SettingsError:
     scope: SettingsScope
     message: str
     error: Exception
+
+
+@dataclass(frozen=True, slots=True)
+class PreviewSettingsReader:
+    """Capture the configured Agent settings used by preview and discovery."""
+
+    global_path: Callable[[], Path]
+    project_path: Callable[[Path], Path]
+    disabled_skills_domain: bytes
+    maximum_bytes: int
+
+    def read_leaf(self, path: Path) -> bytes | None:
+        return read_optional_settings_leaf(
+            path,
+            maximum_bytes=self.maximum_bytes,
+            unsafe_message="Plugin preview settings file is unsafe",
+            oversized_message="Plugin preview settings file is too large",
+        )
+
+    def read(self, workspace: Path) -> ControlConfig:
+        settings = CONTROL_CONFIG_CODEC.default()
+        for layer, path in (
+            ("global", self.global_path()),
+            ("project", self.project_path(workspace)),
+        ):
+            body = self.read_leaf(path)
+            if body is None:
+                continue
+            document = json.loads(body.decode("utf-8"))
+            if not isinstance(document, dict):
+                raise ValueError("Plugin preview settings must be a JSON object")
+            result = CONTROL_CONFIG_CODEC.apply(settings, document, layer=layer)
+            if result.issues:
+                raise ValueError("Plugin preview settings have invalid fields")
+            settings = result.value
+        return settings
+
+    def read_capabilities(self, workspace: Path) -> Mapping[str, str]:
+        return self.read(workspace).capabilities
+
+    def disabled_skills(self, workspace: Path) -> tuple[tuple[str, ...], str]:
+        disabled = self.read(workspace).disabled_skills
+        digest = sha256(self.disabled_skills_domain)
+        digest.update(json.dumps(disabled, ensure_ascii=True, separators=(",", ":")).encode("utf-8"))
+        return disabled, f"sha256:{digest.hexdigest()}"
 
 
 class SettingsManager:

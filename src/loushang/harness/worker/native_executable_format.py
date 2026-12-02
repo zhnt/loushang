@@ -9,15 +9,15 @@ from __future__ import annotations
 from struct import unpack_from
 from typing import Literal
 
+from loushang.harness.worker.contracts import WorkerOperationError
+
 WorkerNativeExecutablePlatform = Literal["linux-x86_64", "windows-amd64"]
 
 _MAX_EXECUTABLE_BYTES = 16 * 1024 * 1024
 
 
-class WorkerNativeExecutableFormatError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class WorkerNativeExecutableFormatError(WorkerOperationError):
+    pass
 
 
 def verify_worker_native_executable_format(

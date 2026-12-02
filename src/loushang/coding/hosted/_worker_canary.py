@@ -10,20 +10,21 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, NoReturn, Protocol, cast
+from typing import TYPE_CHECKING, Literal, NoReturn, Protocol
 
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding.package.product_worker_policy import (
+    CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
+    CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
+    coding_product_worker_session_fingerprint,
+)
+from loushang.harness.transcript._attached_discovery import _read_worker_session_locator
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
 from loushang.harness.worker import (
     CapabilityWorkerAuthorityV1,
     CapabilityWorkerBindingV1,
     ManagedWorkerLaunchRequestV1,
     ManagedWorkerSessionLaunchPort,
-    ProductWorkerActivationAuthorityPort,
-    ProductWorkerActivationPolicyV1,
-    ProductWorkerActivationReceiptV1,
-    ProductWorkerNativeProfilePort,
-    WorkerSessionOwnerRouter,
     WorkerSupervisor,
 )
 from loushang.harness.worker._native_profile_bridge import (
@@ -31,15 +32,18 @@ from loushang.harness.worker._native_profile_bridge import (
 )
 from loushang.harness.worker._product_attempt_lifecycle import (
     _bind_selected_worker_components,
+    _classify_worker_attempt_route,
     _ProductWorkerAttemptLifecycle,
+    _project_worker_attempt_status,
     _WorkerCleanupPort,
     _WorkerDomainPort,
     _WorkerReadiness,
     _WorkerRecoveryPort,
 )
 from loushang.harness.worker.product_activation import (
-    ProductWorkerActivationCoordinator,
-    _fingerprint,
+    ProductWorkerActivationAuthorityPort,
+    ProductWorkerActivationPolicyV1,
+    ProductWorkerActivationReceiptV1,
 )
 
 if TYPE_CHECKING:
@@ -49,8 +53,6 @@ if TYPE_CHECKING:
 
 CODING_PRODUCT_WORKER_CANARY_VERSION = 1
 CODING_PRODUCT_WORKER_CANARY_ENTRYPOINTS = ("cli", "product", "tui")
-CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID = "posix-static-query-contained-elf-v1"
-CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID = "windows-lpac-contained-pe-v1"
 CODING_PRODUCT_WORKER_NATIVE_PROFILE_IDS = (
     CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
     CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
@@ -156,48 +158,7 @@ class CodingProductWorkerCanary(
 ):
     """One selected attempt shared by every canary-capable Coding entrypoint."""
 
-    def __init__(
-        self,
-        *,
-        policy: ProductWorkerActivationPolicyV1 | None,
-        receipt: ProductWorkerActivationReceiptV1 | None,
-        coordinator: ProductWorkerActivationCoordinator | None,
-        supervisor: WorkerSupervisor | None,
-        request: ManagedWorkerLaunchRequestV1 | None,
-        session_port: WorkerSessionOwnerRouter | None,
-        native_profile: ProductWorkerNativeProfilePort | None,
-        capability_binding: CapabilityWorkerBindingV1 | None,
-        capability_authority_reader: Callable[[], CapabilityWorkerAuthorityV1] | None,
-        domain: CodingProductWorkerCanaryDomainPort | None,
-        cleanup: CodingProductWorkerCleanupPort | None,
-        recovery: CodingProductWorkerRecoveryPort | None,
-        host_identity: str | None,
-        boot_identity: str | None,
-        status: CodingProductWorkerCanaryStatusV1,
-        start_gate: CodingProductWorkerStartGate | None = None,
-    ) -> None:
-        super().__init__(
-            policy=policy,
-            receipt=receipt,
-            coordinator=coordinator,
-            supervisor=supervisor,
-            request=request,
-            session_port=session_port,
-            native_profile=native_profile,
-            capability_binding=capability_binding,
-            capability_authority_reader=capability_authority_reader,
-            domain=domain,
-            cleanup=cleanup,
-            recovery=recovery,
-            host_identity=host_identity,
-            boot_identity=boot_identity,
-            status=status,
-            start_gate=start_gate,
-        )
-
-    @property
-    def status(self) -> CodingProductWorkerCanaryStatusV1:
-        return self._status
+    _status_type = CodingProductWorkerCanaryStatusV1
 
     @property
     def rollback_steps(self) -> tuple[str, ...]:
@@ -217,43 +178,6 @@ class CodingProductWorkerCanary(
                 code="coding_worker_entrypoint_unsupported",
             )
         return self._receipt
-
-    async def start(self, *, correlation_id: str) -> CodingProductWorkerCanaryStatusV1:
-        """Start, handshake, admit, and publish exactly one Hosting attempt."""
-        return await super().start(correlation_id=correlation_id)
-
-    async def rollback(self) -> CodingProductWorkerCanaryStatusV1:
-        """Run the fixed latch-first rollback sequence without same-attempt fallback."""
-        return await super().rollback()
-
-    async def recover(self) -> tuple[str, ...]:
-        """Require the complete ordered durable recovery matrix."""
-        return await super().recover()
-
-    async def close(self) -> None:
-        """Settle this exact Product attempt without changing Product policy."""
-        return await super().close()
-
-    def _attempt_status(
-        self,
-        *,
-        code: str,
-        readiness: CodingWorkerCanaryReadiness,
-        effective_owner: Literal["current", "hosting"] = "hosting",
-    ) -> CodingProductWorkerCanaryStatusV1:
-        policy = cast(ProductWorkerActivationPolicyV1, self._policy)
-        receipt = cast(ProductWorkerActivationReceiptV1, self._receipt)
-        request = cast(ManagedWorkerLaunchRequestV1, self._request)
-        return CodingProductWorkerCanaryStatusV1(
-            code=code,
-            readiness=readiness,
-            required=policy.effective_required,
-            requested_owner=policy.requested_owner,
-            effective_owner=effective_owner,
-            receipt_fingerprint=receipt.fingerprint,
-            attempt_id=request.identity.attempt_id,
-            owner_generation=request.identity.owner_generation,
-        )
 
     @staticmethod
     def _lifecycle_code(reason: str) -> str:
@@ -316,37 +240,20 @@ def bind_coding_product_worker_canary(
 ) -> CodingProductWorkerCanary:
     """Bind the sole explicit Coding Product canary; omission remains Current."""
 
-    if policy is None:
-        if receipt is not None or start_gate is not None:
-            _raise("coding_worker_product_missing")
-        return _current_canary(code="coding_worker_product_missing")
-    if not isinstance(policy, ProductWorkerActivationPolicyV1):
-        raise TypeError("Coding Worker canary requires typed Product policy")
-    if policy.product_id != CODING_PRODUCT_ID:
-        _raise("coding_worker_product_mismatch")
-    if not policy.enabled or policy.requested_owner == "current":
-        if receipt is not None or start_gate is not None:
-            _raise("coding_worker_disabled_receipt_present")
+    inactive = _classify_worker_attempt_route(
+        policy,
+        receipt,
+        product_id=CODING_PRODUCT_ID,
+        has_start_gate=start_gate is not None,
+        reject=lambda reason: _raise("coding_worker_" + reason),
+        invalid_policy="Coding Worker canary requires typed Product policy",
+    )
+    if inactive is not None:
+        reason, readiness = inactive
         return _current_canary(
-            code="coding_worker_disabled_by_policy",
-            policy=policy,
+            code="coding_" + reason, policy=policy, readiness=readiness
         )
-    if receipt is None:
-        if start_gate is not None:
-            _raise("coding_worker_start_gate_receipt_missing")
-        code = (
-            "coding_worker_required_unavailable"
-            if policy.effective_required
-            else "coding_worker_optional_degraded"
-        )
-        readiness: CodingWorkerCanaryReadiness = (
-            "unavailable" if policy.effective_required else "degraded"
-        )
-        return _current_canary(code=code, policy=policy, readiness=readiness)
-    if not isinstance(receipt, ProductWorkerActivationReceiptV1) or (
-        receipt.policy != policy
-    ):
-        _raise("coding_worker_receipt_mismatch")
+    assert policy is not None and receipt is not None
     _validate_session(
         policy,
         session_discovery=session_discovery,
@@ -357,17 +264,6 @@ def bind_coding_product_worker_canary(
         CodingWorkerStartGateError,
     )
 
-    def require_start_gate(request: ManagedWorkerLaunchRequestV1) -> None:
-        if start_gate is not None and (
-            type(start_gate) is not CodingProductWorkerStartGate
-            or policy.native_profile_id != CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID
-            or start_gate.receipt_owner is not authority
-            or start_gate.receipt_fingerprint != receipt.fingerprint
-            or start_gate.attempt_id != request.identity.attempt_id
-            or start_gate.worker_identity_fingerprint != request.identity.fingerprint
-        ):
-            _raise("coding_worker_start_gate_binding_mismatch")
-
     worker_request, native_profile, coordinator, session_port = _bind_selected_worker_components(
         policy=policy,
         posix_profile_id=CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
@@ -376,7 +272,7 @@ def bind_coding_product_worker_canary(
         error_code_prefix="coding_",
         receipt=receipt,
         start_gate=start_gate,
-        require_start_gate=require_start_gate,
+        start_gate_type=CodingProductWorkerStartGate,
         start_gate_error=CodingWorkerStartGateError,
         authority=authority,
         evidence_authority=evidence_authority,
@@ -417,29 +313,16 @@ def bind_coding_product_worker_canary(
         recovery=recovery,
         host_identity=host_identity,
         boot_identity=boot_identity,
-        status=CodingProductWorkerCanaryStatusV1(
+        status=_project_worker_attempt_status(
+            CodingProductWorkerCanaryStatusV1,
             code="coding_worker_selected",
             readiness="selected",
-            required=policy.effective_required,
+            policy=policy,
+            receipt=receipt,
+            request=worker_request,
             requested_owner="hosting",
-            effective_owner="hosting",
-            receipt_fingerprint=receipt.fingerprint,
-            attempt_id=worker_request.identity.attempt_id,
-            owner_generation=worker_request.identity.owner_generation,
         ),
         start_gate=start_gate,
-    )
-
-
-def coding_product_worker_session_fingerprint(
-    discovery: SessionDiscoveryMetadata,
-) -> str:
-    """Hash exact locator provenance without exposing a machine-local path."""
-
-    if not isinstance(discovery, SessionDiscoveryMetadata):
-        raise TypeError("Coding Worker canary requires Session discovery metadata")
-    return _fingerprint(
-        "loushang.coding-product-worker-session/v1", discovery.to_dict()
     )
 
 
@@ -502,19 +385,13 @@ def _validate_session(
         if session_discovery is not None:
             _raise("coding_worker_new_session_has_locator")
         return
-    if not isinstance(session_discovery, SessionDiscoveryMetadata):
-        _raise("coding_worker_session_locator_missing")
-    if not session_discovery.resumable or session_discovery.conflicts:
-        _raise("coding_worker_session_locator_conflict")
-    locator = session_discovery.locator
-    if locator.conversation_id != policy.session_id:
-        _raise("coding_worker_session_identity_mismatch")
-    if locator.revision != policy.selected_locator_revision:
-        _raise("coding_worker_session_locator_changed")
-    if coding_product_worker_session_fingerprint(session_discovery) != (
-        policy.selected_locator_fingerprint
-    ):
-        _raise("coding_worker_session_locator_changed")
+    _read_worker_session_locator(
+        session_discovery,
+        policy.session_id,
+        fingerprint=coding_product_worker_session_fingerprint,
+        reject=lambda reason: _raise("coding_worker_" + reason),
+        expected=(policy.selected_locator_revision, policy.selected_locator_fingerprint),
+    )
 
 
 def _stable_reason(value: object) -> str:

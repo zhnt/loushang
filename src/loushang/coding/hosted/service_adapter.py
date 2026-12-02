@@ -2,28 +2,31 @@
 
 from __future__ import annotations
 
-import asyncio
-import inspect
 import logging
 from collections.abc import Awaitable, Callable
-from contextlib import suppress
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol, cast
 
-from loushang.ai.model import ModelSelection
 from loushang.apphost import SessionDiscoveryScope, SessionIdentityEnvelopeV1
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     session_identity_matches_open,
 )
-from loushang.apphost.integrations.session_control import _SessionServiceAdapter
+from loushang.apphost.integrations.session_control import (
+    _HostedBinding,
+    _SessionServiceAdapter,
+    read_hosted_interactive_goal_recovery,
+    unavailable_goal_recovery,
+)
+from loushang.appserver.execution.model import InteractiveGoalRecoveryV1
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
     SessionEventKindV1,
     SessionEventV1,
     SessionIdentityV1,
-    SessionModelsV1,
     SessionOpenSpecV1,
+    SessionScopeV1,
     TranscriptRecordV1,
     UserChoicePromptV1,
 )
@@ -33,13 +36,6 @@ from loushang.appservice.resume_ports import (
     ResumeInputLookupResultV1,
 )
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
-from loushang.foundation.reasoning import ThinkingLevel
-from loushang.harness.config.agent import SettingsManager
-from loushang.harness.events import RuntimeEvent
-from loushang.harness.journal._owned_io import settled_io
-from loushang.harness.session import (
-    SessionControlPort,
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,31 +85,11 @@ class CodingHostedEventProjectionV1:
         )
 
 
-class CodingHostedSessionBindingV1(Protocol):
+class CodingHostedSessionBindingV1(
+    _HostedBinding[CodingHostedSnapshotProjectionV1, CodingHostedEventProjectionV1],
+    Protocol,
+):
     """Owned Product binding returned by canonical create/resume composition."""
-
-    @property
-    def identity(self) -> SessionIdentityV1: ...
-
-    @property
-    def control(self) -> SessionControlPort | None: ...
-
-    def project_snapshot(self) -> CodingHostedSnapshotProjectionV1: ...
-
-    def project_title(self) -> str: ...
-
-    def project_event(
-        self,
-        event: RuntimeEvent[object],
-    ) -> CodingHostedEventProjectionV1 | None: ...
-
-    async def respond_interaction(
-        self,
-        interaction_id: str,
-        outcome: str,
-    ) -> bool: ...
-
-    async def close(self) -> None: ...
 
 
 CodingHostedOpen = Callable[
@@ -131,38 +107,12 @@ class CodingHostedSessionV1(
     _product_label = "Coding"
     _snapshot_type = CodingHostedSnapshotProjectionV1
     _event_type = CodingHostedEventProjectionV1
+    _remember_global_model = logging.getLogger(__name__)
 
     def __init__(self, binding: CodingHostedSessionBindingV1, *,
         execution_submission: bool = False,
     ) -> None:
         super().__init__(binding, execution_submission=execution_submission)
-
-    def display_title(self) -> str | None:
-        from loushang.coding.hosted.session import _uses_automatic_title
-
-        binding = cast(CodingHostedSessionBindingV1, self._binding)
-        explicit_title = getattr(binding, "project_explicit_title", None)
-        if callable(explicit_title) and (title := explicit_title()):
-            return title
-        if not _uses_automatic_title(self.identity):
-            return None
-        title = binding.project_title()
-        return None if title == "New Session" else title
-
-    async def _select_model(self, model_id: str, thinking_level: str | None) -> SessionModelsV1:
-        result = await super()._select_model(model_id, thinking_level)
-        settings = getattr(self._binding.control, "settings_manager", None)
-        if isinstance(settings, SettingsManager) and result.current_id == model_id:
-            choice = next(model for model in result.models if model.id == model_id)
-            selection = ModelSelection(choice.provider, choice.endpoint_id, choice.model_id)
-            level = cast(ThinkingLevel | None, result.thinking.current_level if result.thinking else None)
-            try:
-                await settled_io(settings.update_settings, scope="global", default_model=selection, thinking_level=level)
-            except Exception:
-                # The Session's model and transcript already changed. A
-                # preference write failure cannot undo that confirmed state.
-                logging.getLogger(__name__).warning("Could not save the default model preference")
-        return result
 
     async def lookup_resume_input(
         self, query: ResumeInputLookupQueryV1,
@@ -184,10 +134,23 @@ def coding_hosted_identity_from_envelope(
 ) -> SessionIdentityV1:
     """Project a canonical path-free AppHost envelope into the App Contract."""
 
-    from loushang.coding.hosted.catalog import _coding_hosted_identity_from_envelope
-
-    return _coding_hosted_identity_from_envelope(
-        envelope, discovery_scope=discovery_scope, scope_fingerprint=scope_fingerprint,
+    if type(envelope) is not SessionIdentityEnvelopeV1 or envelope.product_id != (
+        CODING_PRODUCT_ID
+    ):
+        raise ValueError("Coding hosted Session envelope is invalid")
+    if type(discovery_scope) is not SessionDiscoveryScope:
+        raise TypeError("Coding hosted discovery scope is invalid")
+    scope = (
+        SessionScopeV1.CWD
+        if discovery_scope is SessionDiscoveryScope.CURRENT_DIRECTORY
+        else SessionScopeV1.USER_HOME
+    )
+    return SessionIdentityV1(
+        product_id=envelope.product_id,
+        continuity_id=envelope.continuity_id,
+        session_id=envelope.session_id,
+        scope=scope,
+        scope_fingerprint=scope_fingerprint,
     )
 
 
@@ -203,36 +166,23 @@ class CodingHostedSessionResolverV1:
         self._resume = resume
 
     async def open_session(self, request: SessionOpenSpecV1) -> HostedSessionPortV1:
-        if type(request) is not SessionOpenSpecV1 or request.product_id != (
-            CODING_PRODUCT_ID
-        ):
-            raise ValueError("Coding hosted open request is invalid")
-        callback = self._create if request.session_id is None else self._resume
-        binding = await callback(request)
-        try:
-            session = CodingHostedSessionV1(binding)
-        except BaseException:
-            await self._close_rejected(binding)
-            raise
-        if not self._matches(request, session.identity):
-            await session.close()
-            raise ValueError("Coding hosted binding identity mismatch")
-        return session
-
-    @staticmethod
-    async def _close_rejected(binding: object) -> None:
-        close = getattr(binding, "close", None)
-        if not inspect.iscoroutinefunction(close):
-            return
-        task = asyncio.create_task(close())
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError:
-            with suppress(BaseException):
-                await asyncio.shield(task)
-            raise
+        return await CodingHostedSessionV1.open_product_request(
+            request, create=self._create, resume=self._resume, matches=self._matches,
+        )
 
     _matches = staticmethod(session_identity_matches_open)
+
+
+_MAX_JOURNAL_BYTES = 64 * 1024 * 1024
+unavailable_recovery = unavailable_goal_recovery
+
+
+def read_interactive_goal_recovery(directory: Path, session_id: str) -> InteractiveGoalRecoveryV1:
+    from loushang.coding.adapters._goal_store import _GOAL_STORE_OWNER_ID
+
+    return read_hosted_interactive_goal_recovery(
+        directory, session_id, owner_id=_GOAL_STORE_OWNER_ID, max_bytes=_MAX_JOURNAL_BYTES,
+    )
 
 
 __all__ = [

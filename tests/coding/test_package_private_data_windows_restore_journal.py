@@ -218,17 +218,19 @@ def test_windows_restore_publication_binds_stage_identity_before_rename(
         -1,  # type: ignore[arg-type]
     )
     records: dict[Path, bytes] = {}
-    monkeypatch.setattr(
-        module, "coding_arch_installation_private_data_root", lambda *_args: root
-    )
+    targets = type(transaction)._targets
+    monkeypatch.setattr(type(targets.roots), "installation_root", lambda *_args: root)
     _receipt_ports(monkeypatch, module, inspect_parent=lambda _path: (7, 8))
     monkeypatch.setattr(
-        module,
-        "_capture_windows_target_snapshot",
-        lambda _path, *, expected_root: CodingArchPrivateDataTargetSnapshotV1(
-            root_path_digest=sha256(b"staged-root").hexdigest(),
-            root_identity=(*expected_root, stat.S_IFDIR | 0o700, 0, 1),
-            members=(),
+        type(transaction),
+        "_targets",
+        replace(
+            targets,
+            capture=lambda _path, *, expected_root: CodingArchPrivateDataTargetSnapshotV1(
+                root_path_digest=sha256(b"staged-root").hexdigest(),
+                root_identity=(*expected_root, stat.S_IFDIR | 0o700, 0, 1),
+                members=(),
+            ),
         ),
     )
     monkeypatch.setattr(
@@ -331,9 +333,9 @@ def test_windows_restore_replays_original_publication_after_unrelated_desired_ch
         receipt=SimpleNamespace(disposition="deleted", receipt_id=plan.deletion_receipt_id),
     )
     monkeypatch.setattr(
-        module,
-        "CodingWindowsArchPrivateDataDeletionTransaction",
-        lambda *_args: SimpleNamespace(events=lambda: (deletion,), _close=lambda: None),
+        type(transaction),
+        "_deletion_journal",
+        staticmethod(lambda *_args: SimpleNamespace(events=lambda: (deletion,), _close=lambda: None)),
     )
     monkeypatch.setattr(
         CodingWindowsArchPrivateDataRestoreTransaction,

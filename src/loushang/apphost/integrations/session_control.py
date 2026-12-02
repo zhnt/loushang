@@ -8,12 +8,31 @@ from __future__ import annotations
 
 import asyncio
 import inspect
-from collections.abc import Awaitable, Callable, Mapping, Sequence
-from contextlib import suppress
-from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar, cast
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from contextlib import asynccontextmanager, suppress
+from functools import partial
+from hashlib import sha256
+from pathlib import Path
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Generic,
+    Protocol,
+    Self,
+    TypeVar,
+    cast,
+    get_args,
+)
 from uuid import uuid4
 
-from loushang.ai.model import model_selection_ref, normalize_model_selection
+from loushang.ai.model import (
+    ModelSelection,
+    model_selection_ref,
+    normalize_model_selection,
+)
+from loushang.ai.model.reasoning import available_thinking_levels
 from loushang.ai.model.selection import is_usable_model_selection
 from loushang.ai.types import AssistantMessage, ImagePart
 from loushang.apphost._ownership import _method_descriptor
@@ -26,14 +45,32 @@ from loushang.apphost.contracts import (
     SessionIdentityProjectionV1,
 )
 from loushang.apphost.integrations._session_projection import (
+    _EventProjection as _EventProjection,
+)
+from loushang.apphost.integrations._session_projection import (
     _HostedApprovalPresentation as _HostedApprovalPresentation,
+)
+from loushang.apphost.integrations._session_projection import (
+    _SnapshotProjection as _SnapshotProjection,
+)
+from loushang.apphost.integrations._session_projection import (
+    observe_hosted_goal_batches,
+    observe_hosted_work_run,
+    uses_automatic_title,
 )
 from loushang.apphost.integrations.resource_access import (
     SUBMISSION_DIGEST,
     SUBMISSION_ID,
     HostedResourceAccess,
 )
-from loushang.appserver.execution.model import ExecutionInputV1, ResourceRefV1
+from loushang.appserver.execution.model import (
+    ExecutionGoalStatusV1,
+    ExecutionInputV1,
+    GoalRecoveryHistoryReasonV1,
+    GoalRecoveryUnavailableReasonV1,
+    InteractiveGoalRecoveryV1,
+    ResourceRefV1,
+)
 from loushang.appserver.execution.resources import (
     SessionResourceQueryV1,
     SessionResourceResultV1,
@@ -43,6 +80,8 @@ from loushang.appserver.execution.session_commands import (
     SessionCommandInvocationV1,
     SessionCommandResultV1,
 )
+from loushang.appserver.goal import GoalObservationV1
+from loushang.appserver.method_work import MethodWorkObservationV1
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppFailureV1,
@@ -57,10 +96,9 @@ from loushang.appserver.protocol import (
     SessionSnapshotV1,
     SessionSubmissionModeV1,
     SessionThinkingV1,
-    TranscriptRecordV1,
-    UserChoicePromptV1,
 )
 from loushang.appservice import HostedSessionEventListenerV1
+from loushang.appservice.client_scope import ScopedAppServicePortV1
 from loushang.appservice.execution_contract import (
     ExecutionContentEventV1,
     ExecutionObservationV1,
@@ -77,11 +115,17 @@ from loushang.appservice.ports import (
     HostedSessionResolutionFailureV1,
 )
 from loushang.foundation._owned_tasks import (
+    _join_for_execution_settlement,
     _observe_task_result,
     _task_failed_or_cancelled,
 )
 from loushang.foundation.json import JSONValue
+from loushang.foundation.reasoning import ThinkingLevel
+from loushang.harness.config.agent import SettingsManager
 from loushang.harness.events import RuntimeEvent
+from loushang.harness.journal._owned_io import settled_io
+from loushang.harness.runtime._owned_tasks import _get_close_task
+from loushang.harness.runtime.execution_deadline import ExecutionDeadline
 from loushang.harness.session import (
     SessionControlPort,
     SessionOperationRuntime,
@@ -94,41 +138,39 @@ from loushang.harness.session.model_selection import (
     iter_available_model_details,
     model_choice_data_from_details,
 )
+from loushang.harnesswork.integrations.session import _RetainedSessionPlan
 
 if TYPE_CHECKING:
     from loushang.agent import AbortSignal
     from loushang.agent.types import AgentEvent
     from loushang.ai.model import Model
+    from loushang.apphost.integrations._canonical_transcript_catalog import (
+        CanonicalTranscriptRecord,
+    )
     from loushang.apphost.integrations._session_commands import HostedSessionCommands
     from loushang.appservice.execution_guard import ExecutionWorkV1
-    from loushang.harness.session._resume_continuation import _ResumeContinuationSession
+    from loushang.harness.model_catalog import ModelCatalog
+    from loushang.harness.session._resume_continuation import (
+        _PublishedResumeInput,
+        _ResumeContinuationSession,
+    )
     from loushang.harness.session.agent_product import AgentProductSession
-
-
-class _SnapshotProjection(Protocol):
-    @property
-    def title(self) -> str: ...
-    @property
-    def revision(self) -> int: ...
-    @property
-    def running(self) -> bool: ...
-    @property
-    def records(self) -> tuple[TranscriptRecordV1, ...]: ...
-    @property
-    def user_choice(self) -> UserChoicePromptV1 | None: ...
-    @property
-    def truncated(self) -> bool: ...
-
-
-class _EventProjection(Protocol):
-    @property
-    def kind(self) -> SessionEventKindV1: ...
-    @property
-    def text(self) -> str | None: ...
-    @property
-    def interaction_id(self) -> str | None: ...
-    @property
-    def truncated(self) -> bool: ...
+    from loushang.harness.session.call_allowance import ModelCallAllowance
+    from loushang.harness.transcript._resume_continuation import _ResumeWriterHistory
+    from loushang.harness.transcript.product_session import ProductTranscriptSession
+    from loushang.harness.transcript.types import AgentTranscriptContext
+    from loushang.harnesswork.goal.controller import GoalController
+    from loushang.harnesswork.goal.records import GoalState
+    from loushang.harnesswork.goal.tasks import TrustedReviewRecord
+    from loushang.harnesswork.integrations.goal_store import DetachedGoalWorkFacts
+    from loushang.harnesswork.integrations.session import (
+        RuntimeEventListener,
+        SessionWorkRuntime,
+        SessionWorkTurn,
+    )
+    from loushang.harnesswork.integrations.session_goal import _SessionGoalLifetime
+    from loushang.harnesswork.runtime import WorkRuntime
+    from loushang.harnesswork.types import WorkRun
 
 
 SnapshotT = TypeVar("SnapshotT", bound=_SnapshotProjection)
@@ -143,6 +185,7 @@ class _HostedBinding(Protocol[SnapshotCo, EventCo]):
     @property
     def control(self) -> SessionControlPort | None: ...
     def project_snapshot(self) -> SnapshotCo: ...
+    def project_title(self) -> str: ...
     def project_event(self, event: RuntimeEvent[object]) -> EventCo | None: ...
     async def respond_interaction(self, interaction_id: str, outcome: str) -> bool: ...
     async def close(self) -> None: ...
@@ -158,6 +201,7 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
     _product_label: str
     _snapshot_type: type[SnapshotT]
     _event_type: type[EventT]
+    _remember_global_model: ClassVar[logging.Logger | None] = None
 
     __slots__ = (
         "_binding",
@@ -173,6 +217,42 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
         "_unsubscribed",
         "identity",
     )
+
+    @classmethod
+    async def open_product_request(
+        cls,
+        request: SessionOpenSpecV1,
+        *,
+        create: Callable[[SessionOpenSpecV1], Awaitable[_HostedBinding[SnapshotT, EventT]]],
+        resume: Callable[[SessionOpenSpecV1], Awaitable[_HostedBinding[SnapshotT, EventT]]],
+        matches: Callable[[SessionOpenSpecV1, SessionIdentityV1], bool],
+    ) -> Self:
+        """Open an owned Product binding and release it if publication is refused."""
+        if type(request) is not SessionOpenSpecV1 or request.product_id != cls._product_id:
+            raise ValueError(f"{cls._product_label} hosted open request is invalid")
+        binding = await (create if request.session_id is None else resume)(request)
+        try:
+            session = cls(binding)
+        except BaseException:
+            await cls._close_rejected_binding(binding)
+            raise
+        if not matches(request, session.identity):
+            await session.close()
+            raise ValueError(f"{cls._product_label} hosted binding identity mismatch")
+        return session
+
+    @staticmethod
+    async def _close_rejected_binding(binding: object) -> None:
+        close = getattr(binding, "close", None)
+        if not inspect.iscoroutinefunction(close):
+            return
+        task = asyncio.create_task(close())
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            with suppress(BaseException):
+                await asyncio.shield(task)
+            raise
 
     def __init__(
         self,
@@ -218,6 +298,15 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
                 f"{self._product_label} hosted event subscription is unavailable"
             )
         self._unsubscribe = unsubscribe
+
+    def display_title(self) -> str | None:
+        explicit_title = getattr(self._binding, "project_explicit_title", None)
+        if callable(explicit_title) and (title := explicit_title()):
+            return title
+        if not uses_automatic_title(self.identity):
+            return None
+        title = self._binding.project_title()
+        return None if title == "New Session" else title
 
     async def snapshot(self) -> SessionSnapshotV1:
         self._require_open()
@@ -338,17 +427,30 @@ class _SessionServiceAdapter(Generic[SnapshotT, EventT]):
             ):
                 raise ValueError(f"{self._product_id}_thinking_level_unavailable")
             await setter(thinking_level)
-            return await self.list_models()
-        choices = model_choice_data_from_details(
-            await iter_available_model_details(control)
-        )
-        selected = next(
-            (choice.selection for choice in choices if choice.value == model_id), None
-        )
-        if not is_usable_model_selection(normalize_model_selection(selected)):
-            raise ValueError(f"{self._product_id}_model_unavailable")
-        await self._apply_selected_model(control, selected)
-        return await self.list_models()
+        else:
+            choices = model_choice_data_from_details(
+                await iter_available_model_details(control)
+            )
+            selected = next(
+                (choice.selection for choice in choices if choice.value == model_id), None
+            )
+            if not is_usable_model_selection(normalize_model_selection(selected)):
+                raise ValueError(f"{self._product_id}_model_unavailable")
+            await self._apply_selected_model(control, selected)
+        result = await self.list_models()
+        logger = self._remember_global_model
+        if logger is not None:
+            settings = getattr(self._binding.control, "settings_manager", None)
+            if isinstance(settings, SettingsManager) and result.current_id == model_id:
+                choice = next(model for model in result.models if model.id == model_id)
+                selection = ModelSelection(choice.provider, choice.endpoint_id, choice.model_id)
+                level = cast(ThinkingLevel | None, result.thinking.current_level if result.thinking else None)
+                try:
+                    await settled_io(settings.update_settings, scope="global", default_model=selection, thinking_level=level)
+                except Exception:
+                    # The Session and Transcript have already confirmed the change.
+                    logger.warning("Could not save the default model preference")
+        return result
 
 
     async def _apply_selected_model(self, control: SessionControlPort | None, selected: object) -> None:
@@ -462,6 +564,70 @@ class _HostedExecutionBinding(Protocol):
 _ExecutionBindingT = TypeVar("_ExecutionBindingT", bound=_HostedExecutionBinding)
 
 
+class _GoalAssessmentView(Protocol):
+    @property
+    def goal(self) -> GoalState: ...
+    @property
+    def validity(self) -> str: ...
+    @property
+    def execution_unresolved(self) -> bool: ...
+
+
+class _GoalCloseoutView(_GoalAssessmentView, Protocol):
+    @property
+    def reason(self) -> str: ...
+
+
+class _HostedGoalReadOwner(Protocol):
+    @property
+    def controller(self) -> GoalController: ...
+    @property
+    def _work(self) -> WorkRuntime: ...
+    async def query(self, goal_id: str) -> _GoalAssessmentView: ...
+
+
+async def observe_hosted_goal_details(
+    owner: _HostedGoalReadOwner | None, invocation: ExecutionDeadline, goal_id: str,
+    *, progress: bool, max_batches: int, advances: int, model_calls: int,
+    project_work: Callable[[MethodWorkObservationV1], MethodWorkObservationV1] | None = None,
+) -> GoalObservationV1:
+    """Read acknowledged progress or a full Goal assessment from the same owner."""
+    if not progress:
+        assert owner is not None
+    try:
+        assert owner is not None
+        view = None if progress else await owner.query(goal_id)
+        core = owner.controller
+        if progress:
+            state = core.query(goal_id)
+            if len(core.history.batches) > max_batches:
+                raise ValueError("unexpected Goal batch count")
+        batches, unresolved = observe_hosted_goal_batches(
+            core, owner._work, progress=progress, project_work=project_work,
+        )
+        reason = invocation.reason
+        if progress:
+            validity = "unknown" if core.fenced or any(batch.errors for batch in batches) else "not_checked"
+            if reason in {"planning", "advancing"}:
+                reason = "advancing"
+        else:
+            assert view is not None
+            state = view.goal
+            validity = (
+                "unknown" if core.fenced or any(batch.recording is None for batch in batches)
+                else view.validity
+            )
+            unresolved = view.execution_unresolved or core.fenced
+        return GoalObservationV1(
+            "present", reason, state.id, state.status, state.revision, state.epoch,
+            core.history.sequence, validity, unresolved, advances, model_calls, batches,
+        )
+    except Exception:
+        return GoalObservationV1(
+            "unavailable", "goal_observation_unavailable", advances=advances, model_calls=model_calls,
+        )
+
+
 class _ExecutionSessionServiceAdapter(
     _SessionServiceAdapter[SnapshotT, EventT],
     Generic[SnapshotT, EventT, _ExecutionBindingT],
@@ -469,6 +635,8 @@ class _ExecutionSessionServiceAdapter(
     """Publish and settle the optional execution stream on one Hosted Session."""
 
     _legacy_turns = True
+    _observe_work_run = staticmethod(observe_hosted_work_run)
+    _observe_goal_details = staticmethod(observe_hosted_goal_details)
 
     if TYPE_CHECKING:
         _product_binding: _ExecutionBindingT
@@ -565,6 +733,27 @@ class _ExecutionSessionServiceAdapter(
                 metadata
             ),
         )
+
+    def _observe_method_execution(
+        self, runtime: WorkRuntime, execution_id: str,
+        *, read_latest: Callable[[], _HostedMethodInvocation | None], max_steps: int,
+    ) -> MethodWorkObservationV1:
+        try:
+            run = runtime.get_run_for_operation(execution_id)
+        except Exception:
+            return MethodWorkObservationV1("unknown", errors=("work_observation_unavailable",))
+        if run is not None:
+            return self._observe_work_run(runtime, run, max_steps=max_steps)
+        latest, state = read_latest(), self.execution_state
+        if latest is not None and latest.execution_id == execution_id and latest.not_submitted:
+            return MethodWorkObservationV1("not_submitted")
+        if (
+            state is not None and state.execution_id == execution_id and not state.status.terminal
+            and not state.interrupt_requested and latest is not None
+            and (latest.task is None or not latest.task.done())
+        ):
+            return MethodWorkObservationV1("not_yet_observed")
+        return MethodWorkObservationV1("unknown")
 
     @property
     def execution_state(self) -> ExecutionStateV1 | None:
@@ -848,6 +1037,37 @@ def project_session_models(
     return SessionModelsV1(current, tuple(visible), thinking)
 
 
+def project_workspace_models(
+    default: Model | None,
+    choices: Sequence[Model],
+    default_level: str | None,
+    *,
+    model_id: str | None,
+) -> SessionModelsV1:
+    """Project the workspace catalog, optionally including one model's settings."""
+    default_selection = normalize_model_selection(default)
+    active = default if model_id is None else next(
+        (
+            model for model in choices
+            if (selection := normalize_model_selection(model)) is not None
+            and model_selection_ref(selection) == model_id
+        ),
+        None,
+    )
+    selection = normalize_model_selection(active)
+    current = (
+        model_selection_ref(selection)
+        if selection is not None and is_usable_model_selection(selection) else None
+    )
+    if model_id is not None and current != model_id:
+        raise AppServiceError(AppErrorCodeV1.NOT_FOUND)
+    levels = available_thinking_levels(active) if model_id is not None and active is not None else ()
+    level = default_level if selection == default_selection and default_level in levels else None
+    return project_session_models(
+        current, choices, SessionThinkingV1(level, levels) if levels else None
+    )
+
+
 def _thinking_settings(control: object) -> SessionThinkingV1 | None:
     getter = getattr(control, 'get_available_thinking_levels', None)
     current = getattr(control, 'thinking_level', None)
@@ -1020,16 +1240,444 @@ class _HostedPromptExecutionWork(_HostedAgentExecutionWork):
             start_title()
 
 
-class _PublishedResumeInput(Protocol):
+_GoalOwnerT = TypeVar("_GoalOwnerT", bound="_SessionGoalLifetime")
+
+
+class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
+    """Submit, cancel and settle one Goal invocation on the original Hosted Session."""
+
+    def __init__(
+        self, owner: _GoalOwnerT, session: AgentProductSession, execution_id: str,
+        *, clock: Callable[[], float], cancel_requested: Callable[[], bool], phase_active: bool,
+    ) -> None:
+        super().__init__(
+            clock=clock, cancel_requested=cancel_requested, phase_active=phase_active,
+            total_reason="goal_deadline_exceeded", phase_reason="goal_model_stage_deadline_exceeded",
+        )
+        self.owner = owner
+        self.session = session
+        self.execution_id = execution_id
+        self.task: asyncio.Task[ExecutionOutcomeV1] | None = None
+        self.initialized = False
+        self.initializing = False
+        self.initialization_failed = False
+        self.advances = 0
+        self.pause_attempted = False
+
+    def _bind_budget(self) -> None:
+        pass
+
     @property
-    def session(self) -> _ResumeContinuationSession[Any]: ...
+    def _goal_id(self) -> str:
+        raise NotImplementedError
+
+    async def _drive(self) -> ExecutionOutcomeV1:
+        raise NotImplementedError
+
+    def _recording_available(self) -> bool:
+        try:
+            for batch in self.owner.controller.history.batches:
+                if batch.not_submitted:
+                    continue
+                run = self.owner._work.get_run_for_operation(batch.operation_id)
+                if run is None:
+                    return False
+                record = self.owner._work.get_recording(run.run_id)
+                if record.contract is None or record.run.status != run.status:
+                    return False
+            return True
+        except Exception:
+            return False
+
+    def _fail_goal(self, reason: str) -> ExecutionOutcomeV1:
+        self.reason = reason
+        return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, reason)
+
+    def _complete_goal(self) -> ExecutionOutcomeV1:
+        self.reason = "goal_completed"
+        return ExecutionOutcomeV1(ExecutionStatusV1.SUCCEEDED)
+
+    @staticmethod
+    def _has_current_goal_evidence(view: _GoalAssessmentView) -> bool:
+        return view.validity == "current" and not view.execution_unresolved
+
+    async def _execute_counted_goal_command(
+        self, max_advances: int, command: Callable[..., Awaitable[object]], **fields: object,
+    ) -> None:
+        """Spend one command slot before entering the original Goal owner."""
+        if self.advances >= max_advances:
+            raise ValueError("command budget exhausted")
+        self.advances += 1
+        await command(self._goal_id, **fields)
+        self.checkpoint()
+
+    async def _request_trusted_goal_review(
+        self, max_advances: int, *,
+        read_material: Callable[[], tuple[dict[str, Any], Mapping[str, Any]]],
+        reviewer: Callable[[Mapping[str, Any]], Awaitable[object]],
+        reviewer_id: str,
+        record: TrustedReviewRecord,
+        read_basis: Callable[[str], tuple[dict[str, Any], bool]],
+        submit_review: Callable[..., Awaitable[object]],
+    ) -> ExecutionOutcomeV1 | None:
+        """Join the reviewer to the original command while the evidence stays current."""
+        try:
+            identity, material = read_material()
+        except Exception:
+            return self._fail_goal("goal_evidence_unavailable")
+        self.checkpoint()
+        if not self._recording_available():
+            return self._fail_goal("work_recording_unavailable")
+        self.reason = "awaiting_review"
+        try:
+            response = await reviewer(material)
+        except Exception:
+            return self._fail_goal("review_unavailable")
+        self.checkpoint()
+        try:
+            command_id = f"{self.execution_id}:review"
+            value = record.value_from_response(
+                response, command_id=command_id, review_id=command_id,
+                identity=identity, reviewer=reviewer_id,
+            )
+        except Exception:
+            return self._fail_goal("review_unavailable")
+        try:
+            current, passed = read_basis(self._goal_id)
+            if current != identity or not passed:
+                return self._fail_goal("task_changed")
+        except Exception:
+            return self._fail_goal("task_changed")
+        self.checkpoint()
+        if not self._recording_available():
+            return self._fail_goal("work_recording_unavailable")
+        self.reason = "recording_review"
+        self.checkpoint()
+        await self._execute_counted_goal_command(
+            max_advances, submit_review, expected_identity=value.pop("identity"),
+            **{k: v for k, v in value.items() if k != "version"},
+        )
+        return None
+
+    async def _drive_verification_closeout(
+        self,
+        max_advances: int,
+        *,
+        query: Callable[[str], Awaitable[_GoalCloseoutView]],
+        allowance: ModelCallAllowance,
+        current_inventory: Callable[[], object],
+        verify_current: Callable[..., Awaitable[object]],
+        request_review: Callable[[], Awaitable[ExecutionOutcomeV1 | None]],
+    ) -> ExecutionOutcomeV1:
+        """Drive the original Goal through bounded advance, verification and review."""
+        owner = self.owner
+        goal_id = self._goal_id
+        fail = self._fail_goal
+
+        while self.advances < max_advances:
+            self.checkpoint()
+            if owner.controller.fenced or not self._recording_available():
+                return fail("work_recording_unavailable")
+            try:
+                current_inventory()
+            except Exception:
+                return fail("task_changed")
+            view = await query(goal_id)
+            self.checkpoint()
+            if view.goal.status == "completed":
+                if self._has_current_goal_evidence(view) and self._recording_available():
+                    return self._complete_goal()
+                return fail("goal_evidence_unavailable")
+            if view.goal.status != "active" or allowance.fenced:
+                return fail("goal_stopped")
+            last = next(reversed(owner.controller.history.batches), None)
+            phase = last.source.get("phase") if last is not None else None
+            run = (
+                owner._work.get_run_for_operation(last.operation_id)
+                if last is not None
+                else None
+            )
+            state = view.goal
+            if phase == "review":
+                return fail(
+                    "review_rejected"
+                    if view.reason == "review_rejected"
+                    else "goal_evidence_unavailable"
+                )
+            if phase == "verification":
+                if view.reason != "review_required":
+                    return fail("verification_failed")
+                failure = await request_review()
+                if failure is not None:
+                    return failure
+            elif phase == "repair":
+                if run is None or run.status != "completed":
+                    return fail("repair_failed")
+                if self.advances + 2 > max_advances:
+                    return fail("advance_budget_exhausted")
+                self.reason = "verifying"
+                expected_inventory = current_inventory()
+                self.checkpoint()
+                await self._execute_counted_goal_command(
+                    max_advances,
+                    verify_current,
+                    command_id=f"{self.execution_id}:verify",
+                    revision=state.revision,
+                    epoch=state.epoch,
+                    expected_inventory=expected_inventory,
+                )
+            else:
+                if run is not None and run.status != "completed":
+                    return fail("goal_stopped")
+                self.reason = "planning"
+                self.checkpoint()
+                await self._execute_counted_goal_command(
+                    max_advances,
+                    owner.advance,
+                    command_id=f"{self.execution_id}:advance:{self.advances}",
+                    revision=state.revision,
+                    epoch=state.epoch,
+                )
+                last = next(reversed(owner.controller.history.batches), None)
+                if last is not None and last.source.get("phase") == "repair" and last.run_receipt:
+                    run = owner._work.get_run(last.run_receipt)
+                    if run.status == "completed":
+                        self.begin_closeout()
+            # Observe a final command even when it spends the last slot.
+            self.checkpoint()
+            if owner.controller.fenced or not self._recording_available():
+                return fail("work_recording_unavailable")
+            view = await query(goal_id)
+            self.checkpoint()
+            if view.goal.status == "completed" and self._has_current_goal_evidence(view):
+                if not self._recording_available():
+                    return fail("work_recording_unavailable")
+                return self._complete_goal()
+            if view.reason == "review_rejected":
+                return fail("review_rejected")
+        return fail("advance_budget_exhausted")
+
+    async def _drive_bounded_advances(
+        self, max_advances: int, query: Callable[[str], Awaitable[_GoalAssessmentView]],
+        allowance: ModelCallAllowance,
+    ) -> ExecutionOutcomeV1:
+        """Advance a Goal with no external phase between its bounded commands."""
+        goal_id = self._goal_id
+        for index in range(max_advances):
+            self.checkpoint()
+            if not self._recording_available():
+                return self._fail_goal("work_recording_unavailable")
+            state = self.owner.controller.query(goal_id)
+            if state.status != "active":
+                break
+            self.reason = "advancing"
+            await self._execute_counted_goal_command(
+                max_advances, self.owner.advance, command_id=f"{self.execution_id}:{index}",
+                revision=state.revision, epoch=state.epoch,
+            )
+            view = await query(goal_id)
+            if not self._recording_available():
+                return self._fail_goal("work_recording_unavailable")
+            if view.goal.status == "completed":
+                if self._has_current_goal_evidence(view):
+                    return self._complete_goal()
+                return self._fail_goal("goal_evidence_unavailable")
+            if self.owner.controller.fenced or allowance.fenced:
+                break
+        return self._fail_goal(
+            "goal_stopped" if self.advances < max_advances else "advance_budget_exhausted"
+        )
+
+    async def _run_with_deadline(
+        self, total_seconds: float, reserve_seconds: float,
+    ) -> ExecutionOutcomeV1:
+        self.start_deadlines(total_seconds, reserve_seconds)
+        try:
+            self._bind_budget()
+            # The timer bounds business, leaving retained cleanup retryable.
+            end = cast(float, self.phase_deadline if self.phase_active else self.deadline)
+            async with asyncio.timeout(max(0, end - self._clock())) as timer:
+                self._timer = timer
+                self.task = asyncio.create_task(self._drive(), name="hosted-goal-drive")
+                return await asyncio.shield(self.task)
+        except TimeoutError:
+            self.cancelled = True
+            self._stop_reason = self._stop_reason or self._deadline_reason() or self._total_deadline_reason
+            self.reason = self._stop_reason
+            cast(asyncio.Task[ExecutionOutcomeV1], self.task).cancel()
+            return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, self.reason)
+        except asyncio.CancelledError:
+            self.cancelled = True
+            self.reason = self._stop_reason or "goal_interrupted"
+            cast(asyncio.Task[ExecutionOutcomeV1], self.task).cancel()
+            raise
+        except Exception:
+            return self._fail_goal(self._stop_reason or "goal_unavailable")
+        finally:
+            self._timer = None
+
+    async def settle(self) -> None:
+        if self.task is not None:
+            await _join_for_execution_settlement(self.task)
+        failure = None
+        try:
+            if self.initialization_failed:
+                await self.owner.close()
+            elif self.initialized:
+                await self.owner.controller.settle_work()
+        except Exception as error:
+            failure = error
+        await self.session.settle_execution(interrupted=self.cancelled)
+        if failure is not None:
+            raise failure
+        if self.initialized and not self.pause_attempted:
+            self.pause_attempted = True
+            core = self.owner.controller
+            if not core.fenced:
+                state = core.query(self._goal_id)
+                if state.status == "active":
+                    try:
+                        core.control(
+                            self._goal_id, "pause", command_id=f"{self.execution_id}:stop",
+                            revision=state.revision, epoch=state.epoch, reason=self.reason,
+                        )
+                    except Exception:
+                        self.reason = "goal_recording_unavailable"
+
+    def release_work(self) -> None:
+        self.task = None
+        self.owner = None  # type: ignore[assignment]
+
+
+class _PreparedHostedMethod(Protocol):
+    def prepare(self, text: str, cwd: Path) -> tuple[SessionWorkTurn, ...]: ...
+
+
+class _HostedMethodInvocation(_RetainedSessionPlan):
+    """Retain plan submission and its active step in the Hosted execution guard."""
+
+    session: AgentProductSession
+    _step_type: ClassVar[type[_HostedPromptExecutionWork]]
+    _step_failure: ClassVar[type[RuntimeError]]
+
+    def __init__(
+        self, session: AgentProductSession, runtime: SessionWorkRuntime, method: _PreparedHostedMethod,
+        execution_id: str, text: str, cancel_requested: Callable[[], bool],
+    ) -> None:
+        self.session = session
+        self.runtime = runtime
+        self.method = method
+        self.execution_id = execution_id
+        self.text = text
+        self.cancel_requested = cancel_requested
+        self.cancelled = False
+        self.not_submitted = False
+        self.submit_started = False
+        self.recording_unavailable = False
+        self.task: asyncio.Task[WorkRun] | None = None
+        self.step: _HostedPromptExecutionWork | None = None
+        self.control: ExecutionControlV1 | None = None
+
+    async def run(self, control: ExecutionControlV1) -> ExecutionOutcomeV1:
+        self.control = control
+        try:
+            self.checkpoint()
+            turns = self.method.prepare(self.text, Path(self.session.session_manager.get_cwd()))
+        except asyncio.CancelledError:
+            self.not_submitted = True
+            self.cancelled = True
+            raise
+        except (ValueError, TypeError):
+            self.not_submitted = True
+            return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, "method_preparation_failed")
+        return await self._run_plan(turns, self._plan_outcome)
+
+    def _plan_outcome(self, status: str) -> ExecutionOutcomeV1:
+        if status == "completed":
+            return ExecutionOutcomeV1(ExecutionStatusV1.SUCCEEDED)
+        if status == "recording_unavailable":
+            return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, "work_recording_unavailable")
+        return ExecutionOutcomeV1(ExecutionStatusV1.FAILED, "method_work_failed")
+
+    async def run_step(self, text: str, session: AgentProductSession) -> None:
+        self.checkpoint()
+        assert self.control is not None
+        step = self._step_type(session, text, lambda: self.cancelled or self.cancel_requested())
+        self.step = step
+        outcome = await step.run(self.control)
+        # Keep the same step through failed settlement so retry can join it.
+        await step.settle()
+        self.step = None
+        if outcome.status is ExecutionStatusV1.INTERRUPTED:
+            self.cancelled = True
+            raise asyncio.CancelledError
+        if outcome.status is not ExecutionStatusV1.SUCCEEDED:
+            raise self._step_failure("method_step_failed")
+
+    async def settle(self) -> None:
+        await self._settle_plan()
+        if self.step is not None:
+            await self.step.settle()
+            self.step = None
+        await self.session.settle_execution(interrupted=self.cancelled)
+        self.control = None
+
+    def release_work(self) -> None:
+        # The guard can keep the retired invocation alive for observation.
+        self.task = None
+        self.step = None
+        self.runtime = None  # type: ignore[assignment]
+
+
+class _HostedMethodPrompt:
+    """Send prepared Work turns through the invocation on the same Session."""
+
+    def __init__(
+        self, session: AgentProductSession, current: Callable[[], _HostedMethodInvocation]
+    ) -> None:
+        self.session = session
+        self.current = current
+
+    def subscribe_runtime_events(self, listener: RuntimeEventListener) -> Callable[[], None]:
+        return self.session.subscribe_runtime_events(listener)
+
     @property
-    def attempt_id(self) -> str: ...
-    @property
-    def input_record_id(self) -> str: ...
+    def work_execution_backend(self) -> object | None:
+        return self.session.work_execution_backend
+
+    def bind_work_execution_backend(
+        self, backend: object, *, busy: Callable[[], bool],
+        settle: Callable[[], Awaitable[None]] | None = None,
+    ) -> None:
+        self.session.bind_work_execution_backend(backend, busy=busy, settle=settle)
+
+    def before_work_accept(self) -> None:
+        self.session.before_work_accept()
+
+    def abort(self) -> None:
+        self.session.abort()
+
+    async def wait_for_idle(self) -> None:
+        await self.session.wait_for_idle()
+
+    async def prompt(
+        self, text: str, *, images: Sequence[object] | None = None,
+        streaming_behavior: str | None = None, source: str | None = None,
+    ) -> None:
+        if images or streaming_behavior:
+            raise ValueError("hosted Method only accepts prepared text steps")
+        await self.current().run_step(text, self.session)
 
 
 class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
+    @staticmethod
+    def durable_input_ids(identity: SessionIdentityV1, submission_id: str) -> tuple[str, str]:
+        """Bind the Hosted request and record to the same retryable submission."""
+        stable = sha256(
+            "\0".join((identity.continuity_id, identity.session_id, submission_id)).encode()
+        ).hexdigest()
+        return f"resume-input:{stable}", f"resume-record:{stable}"
+
     def __init__(
         self,
         cancel_requested: Callable[[], bool],
@@ -1041,6 +1689,37 @@ class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):
         self._activate = activate
         self._on_success = on_success
         self._session: _ResumeContinuationSession[Any] | None = None
+
+    @classmethod
+    def from_current_subject(
+        cls,
+        text: str,
+        cancel_requested: Callable[[], bool],
+        *,
+        activate: Callable[..., Awaitable[_PublishedResumeInput]],
+        on_success: Callable[[], None],
+        images: list[ImagePart] | None,
+        input_metadata: Mapping[str, JSONValue] | None,
+    ) -> Self:
+        """Capture the admitted subject and input identity before scheduling work."""
+        scope, control, digest = ScopedAppServicePortV1.current_resume_subject()
+        submission_id = ScopedAppServicePortV1.current_resume_submission_id()
+        if submission_id is None:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        return cls(
+            cancel_requested,
+            activate=partial(
+                activate,
+                text,
+                scope=scope,
+                subject_control=control,
+                subject_digest=digest,
+                submission_id=submission_id,
+                images=images,
+                input_metadata=input_metadata,
+            ),
+            on_success=on_success,
+        )
 
     async def run(self, control: ExecutionControlV1) -> ExecutionOutcomeV1:
         if self._cancel_requested():
@@ -1075,15 +1754,69 @@ def _assistant_outcome(message: AssistantMessage) -> ExecutionOutcomeV1:
     return ExecutionOutcomeV1(ExecutionStatusV1.SUCCEEDED)
 
 
-class _DeferredSessionControl(Generic[_HostedBindingT]):
+def unavailable_goal_recovery(reason: GoalRecoveryUnavailableReasonV1) -> InteractiveGoalRecoveryV1:
+    return InteractiveGoalRecoveryV1("unavailable", reason, execution_unresolved=True)
+
+
+def _project_goal_recovery(facts: DetachedGoalWorkFacts) -> InteractiveGoalRecoveryV1:
+    goal = facts.goal
+    reason = (
+        cast(GoalRecoveryHistoryReasonV1, goal.reason)
+        if goal.reason in get_args(GoalRecoveryHistoryReasonV1)
+        else "other"
+    )
+    counts = facts.run_counts
+    return InteractiveGoalRecoveryV1(
+        "present", reason, goal.id, cast(ExecutionGoalStatusV1, goal.status), goal.revision,
+        goal.epoch, facts.batch_count, counts["completed"], counts["failed"], counts["cancelled"],
+        counts["orphaned"], facts.execution_unresolved,
+    )
+
+
+def read_hosted_interactive_goal_recovery(
+    directory: Path, session_id: str, *, owner_id: str, max_bytes: int,
+) -> InteractiveGoalRecoveryV1:
+    """Project detached Work journal observations under the caller's Source proof."""
+    from loushang.harnesswork.integrations.goal_store import observe_detached_goal_work
+
+    result = observe_detached_goal_work(
+        directory, session_id, owner_id=owner_id, max_bytes=max_bytes, project=_project_goal_recovery,
+    )
+    if isinstance(result, str):
+        if result == "no_goal":
+            return InteractiveGoalRecoveryV1("absent", result)
+        return unavailable_goal_recovery(result)
+    return result
+
+
+_HostedWriterT = TypeVar("_HostedWriterT", bound="ProductTranscriptSession")
+
+
+class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
     """Keep one control identity across deferred subscription and activation."""
 
     def __init__(
         self,
         *,
+        session_id: str,
+        settings_manager: SettingsManager,
+        model_catalog: ModelCatalog,
+        current_model: Callable[[], Model | None],
+        detached_context: Callable[[], AgentTranscriptContext],
+        require_source: Callable[[], None],
+        open_writer: Callable[[Callable[[], None]], Awaitable[_HostedWriterT]],
+        refresh_history: Callable[[_HostedWriterT], Awaitable[None]],
         closed_message: str,
         invalid_activation: Callable[[], Exception],
     ) -> None:
+        self._session_id = session_id
+        self._settings_manager = settings_manager
+        self._model_catalog = model_catalog
+        self._current_model = current_model
+        self._detached_context = detached_context
+        self._require_source = require_source
+        self._open_writer = open_writer
+        self._refresh_history = refresh_history
         self._delegate: SessionControlPort | None = None
         self._listeners: set[Callable[[RuntimeEvent[object]], object]] = set()
         self._unsubscribe: Callable[[], None] | None = None
@@ -1092,11 +1825,124 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
         self._invalid_activation = invalid_activation
         self._resume_handoff_failed = False
         self._resume_handoff_cleanup: SessionConstructionCleanup | None = None
+        self.transition_lock = asyncio.Lock()
+        self._session_close_task: asyncio.Task[None] | None = None
         self.resume_binding: _HostedBindingT | None = None
 
     @property
-    def resume_handoff_failed(self) -> bool:
-        return self._resume_handoff_failed
+    def closing(self) -> bool:
+        return self._session_close_task is not None
+
+    @property
+    def execution_available(self) -> bool:
+        return not self.closing and not self._resume_handoff_failed
+
+    def _detached_read_available(self) -> bool:
+        return (
+            self.resume_binding is None and self.execution_available
+            and not self.transition_lock.locked()
+        )
+
+    async def observe_goal_recovery(
+        self,
+        identity: SessionIdentityV1,
+        record: CanonicalTranscriptRecord,
+        *,
+        read_history: Callable[[], _ResumeWriterHistory],
+        require_source: Callable[[], None],
+        source_error: type[Exception],
+        read_journals: Callable[[Path, str], InteractiveGoalRecoveryV1],
+    ) -> InteractiveGoalRecoveryV1:
+        """Observe an unchanged detached history without reserving a transition."""
+        try:
+            history = read_history()
+            require_source()
+            if (
+                not self._detached_read_available()
+                or identity != record.identity
+                or history.header_preview.header != record.header
+                or record.header.conversation_id != identity.session_id
+                or record.scope.fingerprint != identity.scope_fingerprint
+                or record.path.parent != record.scope.session_dir
+            ):
+                return unavailable_goal_recovery("source_changed")
+            result = await settled_io(read_journals, record.scope.session_dir, identity.session_id)
+            if not self._detached_read_available() or read_history() is not history:
+                return unavailable_goal_recovery("source_changed")
+            require_source()
+            return result
+        except (source_error, OSError, ValueError):
+            return unavailable_goal_recovery("source_changed")
+
+    def require_resume_not_closing(self) -> None:
+        if self.closing:
+            raise self._invalid_activation()
+
+    @asynccontextmanager
+    async def hold_resume_activation(self) -> AsyncIterator[None]:
+        """Serialize the first input with detached settings and Session closing."""
+        async with self.transition_lock:
+            if not self.execution_available or self.resume_binding is not None:
+                raise self._invalid_activation()
+            yield
+
+    async def _change_resume_setting(self, value: ModelSelection | str) -> None:
+        """Serialize display-side changes with activation and Session closing."""
+        async with self.transition_lock:
+            if not self.execution_available:
+                raise self._invalid_activation()
+            binding = self.resume_binding
+            if binding is None:
+                scope, control, digest = ScopedAppServicePortV1.current_resume_subject()
+
+                def require_current() -> None:
+                    self.require_resume_not_closing()
+                    scope.require_current_resume_subject(
+                        control, digest, expected_session_id=self.session_id,
+                    )
+                    self._require_source()
+
+                require_current()
+                from loushang.harness.transcript._resume_continuation import (
+                    update_detached_resume_selection,
+                )
+
+                await update_detached_resume_selection(
+                    value,
+                    context=self._detached_context(),
+                    current_model=self._current_model,
+                    build_model=self._model_catalog.build_model,
+                    open_writer=partial(self._open_writer, require_current),
+                    require_current=require_current,
+                    refresh_history=self._refresh_history,
+                )
+            elif isinstance(value, str):
+                setter = getattr(binding.control, "set_thinking_level", None)
+                if not callable(setter):
+                    raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+                await setter(value)
+            else:
+                await apply_session_model_selection(binding.control, value)
+
+    async def close_session(
+        self,
+        close_detached: Callable[[], Awaitable[None]],
+        after_close: Callable[[], Awaitable[None]],
+    ) -> None:
+        async def close_owned() -> None:
+            async with self.transition_lock:
+                self.close()
+                await self.settle_resume_handoff()
+                if self.resume_binding is None:
+                    await close_detached()
+                else:
+                    await self.resume_binding.close()
+                await after_close()
+
+        self._session_close_task = _get_close_task(
+            self._session_close_task, close_owned, retry_cancelled=False
+        )
+        await asyncio.shield(self._session_close_task)
 
     async def complete_resume_handoff(
         self,
@@ -1104,7 +1950,7 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
         *,
         close_history: Callable[[], Awaitable[None]],
         bind: Callable[[], _HostedBindingT],
-        committed_input_event: RuntimeEvent[object],
+        text: str,
     ) -> None:
         """Deliver one prepared Session through the original deferred control."""
         try:
@@ -1124,7 +1970,11 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
             raise
         self.resume_binding = binding
         # The live binding owns the Session before readers observe the input.
-        await self.emit(committed_input_event)
+        await self.emit(cast(RuntimeEvent[object], {
+            "type": "hosted_resume_committed_input",
+            "hosted_resume_committed_input": True,
+            "text": text,
+        }))
 
     async def settle_resume_handoff(self) -> None:
         cleanup = self._resume_handoff_cleanup
@@ -1134,7 +1984,22 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
 
     @property
     def session_id(self) -> str:
-        raise NotImplementedError
+        return self._session_id
+
+    @property
+    def settings_manager(self) -> SettingsManager:
+        return self._settings_manager
+
+    async def get_model_selection(self) -> ModelSelection | None:
+        return normalize_model_selection(self._current_model())
+
+    async def get_available_model_details(self) -> list[object]:
+        if self._delegate is not None:
+            return await iter_available_model_details(self._delegate)
+        return list(self._model_catalog.ai_registry.list_models())
+
+    async def set_model(self, selection: ModelSelection) -> None:
+        await self._change_resume_setting(selection)
 
     @property
     def session_name(self) -> str | None:
@@ -1197,17 +2062,19 @@ class _DeferredSessionControl(Generic[_HostedBindingT]):
 
     @property
     def thinking_level(self) -> object:
+        if self._delegate is None:
+            return self._detached_context().thinking_level
         return getattr(self._delegate, "thinking_level", None)
 
     def get_available_thinking_levels(self) -> tuple[str, ...]:
+        if self._delegate is None:
+            model = self._current_model()
+            return available_thinking_levels(model) if model is not None else ()
         getter = getattr(self._delegate, "get_available_thinking_levels", None)
         return tuple(getter()) if callable(getter) else ()
 
     async def set_thinking_level(self, level: str) -> None:
-        setter = getattr(self._require_active(), "set_thinking_level", None)
-        if not callable(setter):
-            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        await setter(level)
+        await self._change_resume_setting(level)
 
     def close(self) -> None:
         self._closed = True

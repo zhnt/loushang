@@ -73,16 +73,12 @@ from loushang.harness.session._continuity_index import (
 from loushang.harness.transcript import (
     SessionSummary,
 )
-from loushang.harness.transcript.interaction import readonly_transcript_history_text
 from loushang.harness.transcript.session_catalog import (
     read_transcript_history_or_recent,
 )
 
 if TYPE_CHECKING:
-    from loushang.coding.resume.history import (
-        CodingResumeHeaderPreview,
-        CodingResumeHistoryPreview,
-    )
+    from loushang.coding.resume.history import CodingResumeHistoryPreview
 
 
 CODING_CONTINUITY_PROVIDER_ID = "coding.sessions"
@@ -236,61 +232,32 @@ class CodingContinuityProvider(_IndexedSessionContinuity):
     async def _preview_history(
         self, summary: SessionSummary, path: Path, rows: list[tuple[str, str]],
     ) -> tuple[str | None, bool]:
-        history_text: str | None = None
-        observed = await _read_history_preview(
-            self._runtime,
-            path,
-            session_id=summary.session_id,
-            authority_fingerprint=summary.authority_fingerprint,
-            max_bytes=1024 * 1024,
+        runtime = self._runtime
+        max_bytes = 1024 * 1024
+
+        async def read_history() -> CodingResumeHistoryPreview | CodingResumeRecentPage:
+            from loushang.coding.runtime.agent_session_runtime import (
+                AgentSessionRuntime,
+            )
+
+            if isinstance(runtime, AgentSessionRuntime):
+                read_full = partial(
+                    AgentSessionRuntime.preview_resume_history, runtime, path, max_bytes=max_bytes,
+                )
+                return await read_transcript_history_or_recent(
+                    read_full, lambda: AgentSessionRuntime.preview_resume_recent_page(runtime, path),
+                )
+            return await read_transcript_history_or_recent(
+                partial(settled_io, read_coding_resume_snapshot, path, max_bytes=max_bytes),
+                lambda: settled_io(read_coding_resume_recent_page, path),
+            )
+
+        return await self._preview_transcript_history(
+            summary, rows,
+            read_header=lambda: settled_io(read_coding_resume_header, path),
+            read_history=read_history,
+            recent_page_type=CodingResumeRecentPage,
         )
-        history_changed = observed.changed
-        history = observed.header
-        if history is None:
-            rows.append(
-                (
-                    "History identity",
-                    "Changed; refresh" if history_changed else "Unavailable",
-                )
-            )
-        else:
-            rows.append(
-                (
-                    "History identity",
-                    "Coding"
-                    if history.product_identity == "coding"
-                    else "Unverified",
-                )
-            )
-            rows.append(
-                (
-                    "Historical composition",
-                    history.composition.set_id
-                    if history.composition is not None
-                    else "Legacy unknown",
-                )
-            )
-            if observed.snapshot is not None:
-                history_text = readonly_transcript_history_text(
-                    observed.snapshot.selected_records
-                )
-                start_planning = getattr(
-                    self._runtime, "start_configured_resume_planning", None
-                )
-                if callable(start_planning):
-                    try:
-                        planning_started = await start_planning(observed.snapshot)
-                    except (OSError, RuntimeError, TypeError, ValueError):
-                        rows.append(("Resume preparation", "Unavailable"))
-                    else:
-                        if planning_started is True:
-                            rows.append(("Resume preparation", "In progress"))
-            elif observed.recent is not None:
-                history_text = readonly_transcript_history_text(observed.recent.records)
-                rows.append(("Recent history", "Unverified tail preview"))
-            elif not history_changed:
-                rows.append(("Recent history", "Bounded preview unavailable"))
-        return history_text, history_changed
 
 
 @dataclass
@@ -546,65 +513,6 @@ def _require_runtime(value: object | None) -> CodingContinuityRuntimePort:
     if value is None:
         raise TypeError("Coding continuity requires a Product session runtime")
     return value  # type: ignore[return-value]
-
-
-@dataclass(frozen=True, slots=True)
-class _HistoryPreview:
-    header: CodingResumeHeaderPreview | None = None
-    snapshot: CodingResumeHistoryPreview | None = None
-    recent: CodingResumeRecentPage | None = None
-    changed: bool = False
-
-
-async def _read_history_preview(
-    runtime: object,
-    path: Path,
-    *,
-    session_id: str,
-    authority_fingerprint: str | None,
-    max_bytes: int,
-) -> _HistoryPreview:
-    # Keep each native read owned through completion even if the preview is cancelled.
-    try:
-        header = await settled_io(read_coding_resume_header, path)
-    except (OSError, ValueError):
-        return _HistoryPreview()
-    if header.header.conversation_id != session_id:
-        return _HistoryPreview(changed=True)
-
-    try:
-        from loushang.coding.runtime.agent_session_runtime import AgentSessionRuntime
-
-        if isinstance(runtime, AgentSessionRuntime):
-            evidence = await read_transcript_history_or_recent(
-                partial(
-                    AgentSessionRuntime.preview_resume_history,
-                    runtime,
-                    path,
-                    max_bytes=max_bytes,
-                ),
-                lambda: AgentSessionRuntime.preview_resume_recent_page(runtime, path),
-            )
-        else:
-            evidence = await read_transcript_history_or_recent(
-                partial(
-                    settled_io, read_coding_resume_snapshot, path, max_bytes=max_bytes
-                ),
-                lambda: settled_io(read_coding_resume_recent_page, path),
-            )
-    except (OSError, ValueError):
-        return _HistoryPreview(header=header)
-
-    if isinstance(evidence, CodingResumeRecentPage) and not evidence.records:
-        return _HistoryPreview(header=header)
-    if evidence.header_preview.header != header.header or (
-        authority_fingerprint is not None
-        and evidence.source_fingerprint != authority_fingerprint
-    ):
-        return _HistoryPreview(header=header, changed=True)
-    if isinstance(evidence, CodingResumeRecentPage):
-        return _HistoryPreview(header=header, recent=evidence)
-    return _HistoryPreview(header=header, snapshot=evidence)
 
 
 __all__ = [

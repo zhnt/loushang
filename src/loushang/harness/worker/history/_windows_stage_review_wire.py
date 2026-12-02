@@ -1,7 +1,7 @@
 """Wire traversal for the existing four Windows stage-review record formats.
 
-Fixed schema traversal and semantic evidence proofs share the existing Worker
-owner. Concrete records retain nominal fields, wire/fingerprint Profile and
+Fixed fields, schema traversal and semantic evidence proofs share the existing
+Worker owner. Concrete records retain nominal identity, fingerprint Profile and
 public errors. No method acquires Product or native mutation authority.
 """
 
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Self, cast
 
@@ -54,11 +55,13 @@ class _WindowsStageReviewWireMethods:
             RecordField(
                 "directory_identities",
                 decoder=lambda values: tuple((p, tuple(i)) for p, i in values),
+                encoder=lambda values: [[p, list(i)] for p, i in values],
             ),
             *(
                 RecordField(
                     name,
                     decoder=lambda v: None if v is None else tuple(v),
+                    encoder=lambda v: None if v is None else list(v),
                 )
                 for name in ("stage_identity", "marker_identity", "executable_identity")
                 if name != "marker_identity" or cls._record_kind != "partial"
@@ -172,8 +175,10 @@ def _valid_directories(
     return True
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsCompleteStageReviewMethods(_WindowsStageReviewWireMethods):
     __slots__ = ()
+    _record_kind = "full"
     attempt_id: str
     intent_fingerprint: str
     lease_owner_revision: int
@@ -227,29 +232,18 @@ class _WindowsCompleteStageReviewMethods(_WindowsStageReviewWireMethods):
             raise ValueError("Windows Worker stage review is invalid")
 
     def to_dict(self) -> dict[str, object]:
-        return {
-            "attemptId": self.attempt_id,
-            "directoryIdentities": [
-                [path, list(identity)] for path, identity in self.directory_identities
-            ],
-            "entrypoint": self.entrypoint,
-            "executableDigest": self.executable_digest,
-            "executableIdentity": list(self.executable_identity),
-            "intentFingerprint": self.intent_fingerprint,
-            "leaseOwnerRevision": self.lease_owner_revision,
-            "markerIdentity": list(self.marker_identity),
-            "nativeRevision": self.native_revision,
-            "stageIdentity": list(self.stage_identity),
-            "supervisorRevision": self.supervisor_revision,
-            "version": 1,
-        }
+        return {**self._record_schema.encode(self, sort_keys=True), "version": 1}
 
     def to_bytes(self) -> bytes:
         return canonical_json_bytes(self.to_dict())
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsCrashStageReviewMethods(_WindowsStageReviewWireMethods):
     __slots__ = ()
+    _record_kind = "crash"
+    _record_error = ValueError
+    _record_error_code = "Windows Worker crash stage review bytes are invalid"
     attempt_id: str
     intent_fingerprint: str
     lease_owner_revision: int
@@ -316,8 +310,10 @@ class _WindowsCrashStageReviewMethods(_WindowsStageReviewWireMethods):
             raise ValueError("Windows Worker crash stage review is invalid")
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsPartialStageReviewMethods(_WindowsStageReviewWireMethods):
     __slots__ = ()
+    _record_kind = "partial"
     attempt_id: str
     lease_owner_revision: int
     stage_identity: FileIdentity
@@ -369,8 +365,10 @@ class _WindowsPartialStageReviewMethods(_WindowsStageReviewWireMethods):
         return 16
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsReservedStageReviewMethods(_WindowsStageReviewWireMethods):
     __slots__ = ()
+    _record_kind = "reserved"
     _attempt_type: ClassVar[type[WindowsRecoveryAttemptV1]]
     _intent_type: ClassVar[type[_LaunchIntentFacts]]
     attempt_id: str

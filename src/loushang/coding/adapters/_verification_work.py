@@ -36,6 +36,7 @@ _PROFILE = VerificationProfile(
     invalid_document="invalid Coding verification document",
 )
 prepare_coding_verification_command = _PROFILE.prepare_command
+prepare_coding_python_verification = _PROFILE.prepare_python_script
 
 
 class CodingVerificationFailed(RuntimeError):

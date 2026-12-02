@@ -6,11 +6,15 @@ module never opens a Session, reads files, calls a model or executes a tool.
 
 from __future__ import annotations
 
+import json
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from hashlib import sha256
+from typing import Any
 
 from .batch_planning import BatchPlanningPolicy
-from .contracts import GoalAssessment, PolicyStop
-from .records import GoalError, canonical, plain
+from .contracts import GoalAssessment, GoalBasis, PolicyStop
+from .records import GoalBatch, GoalError, GoalHistory, canonical, plain
 
 TASK_POLICY = "interactive-task/v1"
 TASK_LIMITS = {
@@ -64,6 +68,353 @@ class GoalTask:
             "max_model_calls": self.max_model_calls,
             "acceptance": "human_required",
         }
+
+
+_TRUSTED_REVIEW_IDENTITY = {
+    "policy_id",
+    "scope_id",
+    "session_id",
+    "goal_id",
+    "revision",
+    "epoch",
+    "task_sha256",
+    "inventory",
+    "verification_operation_id",
+    "verification_run_id",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class TrustedReviewRecord:
+    """Freeze and validate the human decision attached to a verified snapshot."""
+
+    requirements: frozenset[str]
+    approval_coverage: frozenset[str]
+
+    def validate(self, value):
+        if not isinstance(value, dict) or set(value) != {
+            "version",
+            "command_id",
+            "review_id",
+            "identity",
+            "decision",
+            "reviewer",
+            "reason",
+            "coverage",
+            "findings",
+        }:
+            raise GoalError("invalid review fields")
+        if type(value["version"]) is not int or value["version"] != 1:
+            raise GoalError("unsupported review version")
+        for key in ("command_id", "review_id", "reviewer", "reason"):
+            if not isinstance(value[key], str) or not value[key].strip():
+                raise GoalError("invalid review text")
+        if value["decision"] not in ("approved", "rejected"):
+            raise GoalError("invalid review decision")
+        identity = value["identity"]
+        if not isinstance(identity, dict) or set(identity) != _TRUSTED_REVIEW_IDENTITY:
+            raise GoalError("invalid review identity")
+        for key in _TRUSTED_REVIEW_IDENTITY - {"inventory", "revision", "epoch"}:
+            if not isinstance(identity[key], str) or not identity[key].strip():
+                raise GoalError("invalid review identity text")
+        if any(
+            type(identity[k]) is not int or identity[k] < 1 for k in ("revision", "epoch")
+        ):
+            raise GoalError("invalid review revision")
+        if not isinstance(identity["inventory"], dict) or not identity["inventory"]:
+            raise GoalError("invalid review inventory")
+        coverage = value["coverage"]
+        if (
+            not isinstance(coverage, list)
+            or any(not isinstance(v, str) for v in coverage)
+            or len(coverage) != len(set(coverage))
+            or not set(coverage) <= self.requirements
+        ):
+            raise GoalError("invalid review coverage")
+        findings = value["findings"]
+        if not isinstance(findings, list):
+            raise GoalError("invalid review findings")
+        for finding in findings:
+            if (
+                not isinstance(finding, dict)
+                or set(finding) != {"requirement_id", "evidence", "expected", "actual"}
+                or any(not isinstance(v, str) or not v.strip() for v in finding.values())
+                or finding["requirement_id"] not in coverage
+            ):
+                raise GoalError(
+                    "review requires a covered requirement and concrete finding"
+                )
+        if value["decision"] == "approved":
+            if findings or not self.approval_coverage <= set(coverage):
+                raise GoalError(
+                    "approval requires scope coverage and no unresolved findings"
+                )
+        elif not findings:
+            raise GoalError("rejection requires concrete findings")
+        if len(canonical(value).encode()) > 32 * 1024:
+            raise GoalError("review exceeds bounded content size")
+
+
+    def value(self, **fields):
+        # Freeze the caller's mutable collections before any suspension.
+        value = json.loads(canonical({"version": 1, **fields}))
+        self.validate(value)
+        return value
+
+    def value_from_response(
+        self, response: object, *, command_id: str, review_id: str,
+        identity: Mapping[str, Any], reviewer: str,
+    ) -> dict[str, Any]:
+        """Bind a reviewer's response to the host-owned command and evidence identity."""
+        fields = ("decision", "reason", "coverage", "findings")
+        if not isinstance(response, dict) or set(response) - {"reviewer"} != set(fields):
+            raise ValueError("invalid reviewer response")
+        if response.get("reviewer", reviewer) != reviewer:
+            raise ValueError("reviewer identity mismatch")
+        return self.value(
+            command_id=command_id, review_id=review_id, identity=identity,
+            reviewer=reviewer, **{key: response[key] for key in fields},
+        )
+
+    @staticmethod
+    def fingerprint(value):
+        return sha256(canonical(value).encode()).hexdigest()
+
+    def is_replay(
+        self, history: GoalHistory, goal_id: str, value: Mapping[str, Any],
+    ) -> bool:
+        """Return only a replay of the exact recorded review, or reject reuse."""
+        command_id, review_id = value["command_id"], value["review_id"]
+        fingerprint = self.fingerprint(value)
+        matches = [
+            batch for batch in history.batches
+            if batch.command_id == command_id or batch.source.get("review_id") == review_id
+        ]
+        if matches:
+            if (
+                len(matches) != 1 or matches[0].goal_id != goal_id
+                or matches[0].command_id != command_id
+                or matches[0].source.get("review_sha256") != fingerprint
+            ):
+                raise GoalError("review id or command reused with different content")
+            return True
+        if command_id in history.commands:
+            raise GoalError("command has no matching review intent")
+        return False
+
+    @staticmethod
+    def current_verification(
+        basis: GoalBasis, evidence: Iterable[Mapping[str, Any]], inventory: object,
+    ) -> dict[str, Any] | None:
+        """Select the last full verification for this revision and snapshot."""
+        latest = None
+        for row in evidence:
+            if (
+                row["phase"] == "verification"
+                and row["revision"] == basis.goal.revision
+                and row["epoch"] == basis.goal.epoch
+                and row["result"]["inventory"] == inventory
+            ):
+                latest = row["result"]
+        return latest
+
+    @staticmethod
+    def verification_identity(
+        basis: GoalBasis, result: Mapping[str, Any], *, policy_id: str, task_digest: str,
+        batch: GoalBatch | None = None,
+    ) -> dict[str, Any]:
+        return {
+            "policy_id": policy_id,
+            "scope_id": basis.header.scope_id,
+            "session_id": basis.header.session_id,
+            "goal_id": basis.goal.id if batch is None else batch.goal_id,
+            "revision": basis.goal.revision if batch is None else batch.revision,
+            "epoch": basis.goal.epoch if batch is None else batch.epoch,
+            "task_sha256": task_digest,
+            "inventory": result["inventory"],
+            "verification_operation_id": result["identity"]["operation_id"],
+            "verification_run_id": result["run_id"],
+        }
+
+    def require_work_report(
+        self, basis: GoalBasis, batch: GoalBatch, value: dict[str, Any],
+        evidence: Iterable[Mapping[str, Any]], *, policy_id: str, task_digest: str,
+    ) -> None:
+        """Rejoin the recorded review with its exact verification and intent."""
+        self.validate(value)
+        original = next(
+            (
+                row["result"]
+                for row in evidence
+                if row["phase"] == "verification"
+                and row["id"] == value["identity"]["verification_operation_id"]
+            ),
+            None,
+        )
+        if original is None:
+            raise GoalError("review verification missing")
+        identity = self.verification_identity(
+            basis, original, policy_id=policy_id, task_digest=task_digest, batch=batch
+        )
+        if (
+            value["identity"] != identity
+            or value["command_id"] != batch.command_id
+            or self.fingerprint(value) != batch.source.get("review_sha256")
+            or value["review_id"] != batch.source.get("review_id")
+            or identity["inventory"] != plain(batch.source["inventory"])
+            or (value["decision"] == "approved" and not original["passed"])
+        ):
+            raise GoalError("review identity or content mismatch")
+
+    @staticmethod
+    def require_work_basis(basis: GoalBasis, value: Mapping[str, Any], inventory: object) -> None:
+        """Require the fresh inventory and the current Goal revision and epoch."""
+        identity = value["identity"]
+        if (
+            inventory != identity["inventory"]
+            or identity["goal_id"] != basis.goal.id
+            or identity["revision"] != basis.goal.revision
+            or identity["epoch"] != basis.goal.epoch
+        ):
+            raise GoalError("review basis changed")
+
+    def work_source(
+        self, basis: GoalBasis, value: Mapping[str, Any], inventory: object,
+    ) -> dict[str, object]:
+        return {
+            "phase": "review",
+            "basis": basis.identity,
+            "inventory": inventory,
+            "review_id": value["review_id"],
+            "review_sha256": self.fingerprint(value),
+        }
+
+    @staticmethod
+    def require_unreviewed(
+        history: GoalHistory, goal_id: str, identity: Mapping[str, Any],
+    ) -> None:
+        """Reject a second review of the same verified candidate."""
+        for batch in history.batches:
+            if (
+                batch.goal_id == goal_id and batch.source.get("phase") == "review"
+                and batch.revision == identity["revision"] and batch.epoch == identity["epoch"]
+                and plain(batch.source["inventory"]) == identity["inventory"]
+            ):
+                raise GoalError("same candidate already reviewed; conflicting review")
+
+
+def host_verification_request(goal_id, command_id, revision, epoch, expected_inventory):
+    """Freeze the host-selected verification request before any Work is prepared."""
+    if (
+        any(not isinstance(v, str) or not v.strip() for v in (goal_id, command_id))
+        or any(type(v) is not int or v < 1 for v in (revision, epoch))
+        or not isinstance(expected_inventory, dict)
+        or not expected_inventory
+        or any(
+            not isinstance(k, str) or not k or not isinstance(v, str) or not v
+            for k, v in expected_inventory.items()
+        )
+    ):
+        raise GoalError("invalid host verification request")
+    return {
+        "version": 1,
+        "goal_id": goal_id,
+        "command_id": command_id,
+        "revision": revision,
+        "epoch": epoch,
+        "expected_inventory": dict(expected_inventory),
+    }
+
+
+def host_verification_intent(batch, history):
+    if "host_verification" not in batch.source:
+        return None
+    value = plain(batch.source["host_verification"])
+    if (
+        not isinstance(value, dict)
+        or set(value)
+        != {
+            "version",
+            "goal_id",
+            "command_id",
+            "revision",
+            "epoch",
+            "expected_inventory",
+        }
+        or type(value["version"]) is not int
+        or value["version"] != 1
+    ):
+        raise GoalError("unsupported host verification request")
+    host_verification_request(
+        value["goal_id"],
+        value["command_id"],
+        value["revision"],
+        value["epoch"],
+        value["expected_inventory"],
+    )
+    expected = host_verification_request(
+        batch.goal_id,
+        batch.command_id,
+        batch.revision,
+        batch.epoch,
+        plain(batch.source.get("inventory")),
+    )
+    basis = plain(batch.source.get("basis", {}))
+    if not 0 < batch.intent_sequence <= len(history.records):
+        raise GoalError("host verification intent missing")
+    intent = history.records[batch.intent_sequence - 1]
+    if (
+        value != expected
+        or intent.kind != "batch_intent"
+        or canonical(basis) != canonical(intent.data.get("basis"))
+        or not isinstance(basis, dict)
+        or batch.source.get("phase") != "verification"
+        or batch.source.get("check") != "all"
+        or "proposal_id" in batch.source
+        or basis.get("goal_id") != batch.goal_id
+        or basis.get("revision") != batch.revision
+        or basis.get("epoch") != batch.epoch
+        or any(type(basis.get(k)) is not int for k in ("revision", "epoch", "sequence"))
+        or basis["sequence"] != batch.intent_sequence - 1
+    ):
+        raise GoalError("host verification intent mismatch")
+    return value
+
+
+def batches_before_pending_intent(
+    basis: GoalBasis,
+    history: GoalHistory,
+    own_operation: str | None,
+    matches: Callable[[GoalBatch], bool],
+) -> list[GoalBatch] | None:
+    """Exclude the caller's just-admitted intent after checking its identity."""
+    batches = [batch for batch in history.batches if batch.goal_id == basis.goal.id]
+    own = [batch for batch in batches if batch.operation_id == own_operation]
+    if own:
+        if len(own) != 1 or not matches(own[0]) or own[0].intent_sequence != basis.sequence + 1:
+            return None
+        batches.remove(own[0])
+    return batches
+
+
+def host_verification_has_capacity(
+    basis, history, request, *, own_operation=None, minimum_slots,
+):
+    batches = batches_before_pending_intent(
+        basis, history, own_operation,
+        lambda batch: host_verification_intent(batch, history) == request
+        and batch.source.get("basis") == basis.identity,
+    )
+    return batches is not None and basis.goal.limit - len(batches) >= minimum_slots
+
+
+def is_host_verification_replay(history, command_id, request):
+    batches = [batch for batch in history.batches if batch.command_id == command_id]
+    if len(batches) == 1 and host_verification_intent(batches[0], history) == request:
+        return True
+    if batches or command_id in history.commands:
+        raise GoalError("command has no matching host verification intent")
+    return False
 
 
 class TaskPolicy(BatchPlanningPolicy):

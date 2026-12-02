@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeAlias
 
 from loushang.coding.arch._plugin_tool_owner import CodingArchToolOwner
 from loushang.coding.arch._provider_api import (
@@ -23,7 +24,7 @@ from loushang.coding.lsp._provider_api import (
 from loushang.harness.capabilities.contracts import CapabilityDefinition
 
 CodingCapabilityPluginConfig = CodingLspPluginConfigV1 | CodingArchPluginConfigV1
-CodingCapabilityToolOwner = CodingLspToolOwner | CodingArchToolOwner
+CodingCapabilityToolOwner: TypeAlias = CodingLspToolOwner | CodingArchToolOwner
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,7 +76,7 @@ CODING_CAPABILITY_PLUGIN_SPECS: tuple[CodingCapabilityPluginSpec, ...] = (
 CODING_CAPABILITY_PLUGIN_SPEC_BY_ID = {
     spec.plugin_id: spec for spec in CODING_CAPABILITY_PLUGIN_SPECS
 }
-CODING_CAPABILITY_PLUGIN_IDS = frozenset(CODING_CAPABILITY_PLUGIN_SPEC_BY_ID)
+CODING_CAPABILITY_PLUGIN_IDS: frozenset[str] = frozenset(CODING_CAPABILITY_PLUGIN_SPEC_BY_ID)
 
 
 def ordered_coding_capability_plugin_specs(

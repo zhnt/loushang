@@ -11,25 +11,34 @@ from pathlib import Path
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
+from loushang.apphost.local_application import (
+    _LocalLaunchFacts,
+    _validate_local_launch,
+)
 from loushang.apphost.managed.contracts import ManagedContractError
-from loushang.apphost.managed.invocation import ManagedChildInvocationV1
+from loushang.apphost.managed.invocation import (
+    ManagedChildInvocationV1,
+    _require_managed_product_invocation,
+)
 from loushang.apphost.managed.output_capture import ManagedOutputCaptureFactory
 from loushang.apphost.managed.paths import (
-    _overlaps,
+    _resolve_managed_invocation_paths,
     _session_storage_roots,
     require_separate_managed_session_storage,
-    resolve_managed_paths,
 )
-from loushang.appserver.local_record import LocalConnectionRecordV1, LocalRecordScopeV1
+from loushang.appserver.local_record import (
+    LocalConnectionRecordV1,
+    LocalRecordScopeV1,
+    read_app_tunnel_record,
+)
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
-from loushang.coding.hosted.local import CodingLocalCommandV1, _LocalLaunchFacts
+from loushang.coding.hosted.local import CodingLocalCommandV1
 from loushang.coding.hosted.managed.bootstrap import (
     CodingManagedApplicationLaunchV1,
     create_coding_managed_attempt,
 )
 from loushang.coding.hosted.session import CodingHostedProductRuntimeFactoryForSession
-from loushang.coding.hosted.tunnel import read_app_tunnel
 from loushang.harness.tools.core import ToolDefinition
 
 
@@ -48,25 +57,21 @@ class CodingManagedLocalLaunchV1:
                 or self.managed_mux.application_id != self.application.application_id
                 or self.managed_mux.instance_id != self.instance_id):
             raise ValueError("managed Mux binding must match launch identity")
-        root = self.connection_root
         if (type(self.application) is not CodingManagedApplicationLaunchV1
-                or type(self.session_discovery) is not bool or not isinstance(root, Path)
-                or not root.is_absolute() or root != root.resolve()
-                or not root.parent.is_dir() or self.application.host_root.is_relative_to(root)):
+                or type(self.session_discovery) is not bool):
             raise ValueError("invalid managed connection root")
-        for durable in (
-            self.application.application_root,
-            *_session_storage_roots(self.application.session_root),
-        ):
-            if _overlaps(root, durable):
-                raise ValueError("managed connection and Session authority must be separate")
-        state = self.application.store_state_root
-        if state is not None and _overlaps(root, state):
-            raise ValueError("managed connection and store admission state must be separate")
-        LocalConnectionRecordV1(
-            endpoint=self.endpoint, application_id=self.application.application_id,
-            product_id="coding", instance="0" * 32 if self.instance_id is None else self.instance_id,
-            key=bytes(32), port=1, scopes=self.scopes, mux_management=True,
+        application = self.application
+        _validate_local_launch(
+            self,
+            host_root=application.host_root,
+            durable_roots=(application.application_root, *_session_storage_roots(application.session_root)),
+            application_id=application.application_id,
+            product_id="coding",
+            root_error="invalid managed connection root",
+            overlap_error="managed connection and Session authority must be separate",
+            admission_state=application.store_state_root,
+            instance=self.instance_id,
+            mux_management=True,
         )
 
     @property
@@ -92,16 +97,6 @@ class CodingManagedLocalCommandV1(CodingLocalCommandV1):
                              package_product_runtime_factory_for_session
                          ))
 
-    @property
-    def cleanup_pending(self) -> bool:
-        return super().cleanup_pending or bool(self._output_capture_factory is not None
-                                               and not self._output_capture_factory.settled)
-
-    async def close(self, *, retry_timeout: float | None = None) -> None:
-        await super().close(retry_timeout=retry_timeout)
-        if self._output_capture_factory is not None:
-            await self._output_capture_factory.close()
-
     def _validate_launch(self, launch: _LocalLaunchFacts) -> None:
         if type(launch) is not CodingManagedLocalLaunchV1:
             raise TypeError("managed local command requires exact admitted launch facts")
@@ -117,9 +112,6 @@ class CodingManagedLocalCommandV1(CodingLocalCommandV1):
     def _app_tunnel(self) -> LocalConnectionRecordV1 | None:
         assert type(self._launch) is CodingManagedLocalLaunchV1
         return self._launch.app_tunnel
-
-    def _session_execution(self) -> bool:
-        return True
 
     def _prepare_session_roots(self) -> None:
         # Managed installation/startup owns preparation of its admitted store.
@@ -148,28 +140,22 @@ def create_coding_managed_local_launch(
     managed_mux: ManagedMuxServiceBindingV1 | None = None,
 ) -> CodingManagedLocalLaunchV1:
     """Derive neutral deployment paths; keep canonical Session selection Coding-owned."""
-    if type(invocation) is not ManagedChildInvocationV1 or invocation.service.product_id != "coding":
-        raise ManagedContractError()
+    _require_managed_product_invocation(invocation, "coding")
     if managed_mux is not None and (type(managed_mux) is not ManagedMuxServiceBindingV1
                                     or managed_mux.service_id != invocation.service.service_id
                                     or managed_mux.instance_id != invocation.instance.instance_id
                                     or managed_mux.application_id != application_id):
         raise ManagedContractError()
-    paths = resolve_managed_paths(
-        invocation.namespace, invocation.service, invocation.instance, runtime_root=invocation.runtime_root,
-        temporary_override=invocation.temporary_override,
-    )
+    paths = _resolve_managed_invocation_paths(invocation)
     application = CodingManagedApplicationLaunchV1(
         Path(invocation.service.host_root), Path(paths.application), application_id, session_root,
         store_state_root=store_state_root,
     )
-    state = application.store_state_root
-    runtime = Path(invocation.runtime_root)
-    if state is not None and _overlaps(state, runtime):
-        raise ManagedContractError()
-    require_separate_managed_session_storage(invocation, session_root)
+    require_separate_managed_session_storage(
+        invocation, session_root, store_state_root=application.store_state_root,
+    )
     home = Path(invocation.namespace.platform_home)
-    tunnel = read_app_tunnel(home) if invocation.service.host_root == str(home) else None
+    tunnel = read_app_tunnel_record(home) if invocation.service.host_root == str(home) else None
     return CodingManagedLocalLaunchV1(
         application, Path(paths.connection), endpoint, session_discovery=session_discovery,
         instance_id=invocation.instance.instance_id,

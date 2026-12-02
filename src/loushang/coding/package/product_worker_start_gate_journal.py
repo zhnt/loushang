@@ -7,8 +7,7 @@ record alone authorizes recovery cleanup or third-party Worker admission.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Literal
+from typing import Literal as Literal
 
 from loushang.coding.package.worker_history_access import _CodingHistoryAccess
 from loushang.harness.journal import (
@@ -16,7 +15,9 @@ from loushang.harness.journal import (
 )
 from loushang.harness.journal import (
     FunctionalJournalRecordCodec,
-    JournalRecordCodec,
+)
+from loushang.harness.package_product._worker_history_access import (
+    posix_worker_activation_journal_path,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
@@ -24,17 +25,19 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     has_worker_candidate_binding,
 )
-from loushang.harness.worker.gated_start import WorkerNativeProcessIdentityV1
+from loushang.harness.worker.contracts import WorkerOperationError
+from loushang.harness.worker.gated_start import (
+    WorkerNativeProcessIdentityV1 as WorkerNativeProcessIdentityV1,
+)
+from loushang.harness.worker.history._base_codec import history_record
 from loushang.harness.worker.history._start_gate import (
     _DIGEST as _DIGEST,
 )
 from loushang.harness.worker.history._start_gate import (
-    _MAX_BYTES,
-    _MAX_EVENTS,
-    _StartGateRecordMethods,
+    _identity_dict as _identity_dict,
 )
 from loushang.harness.worker.history._start_gate import (
-    _identity_dict as _identity_dict,
+    _StartGateRecordMethods,
 )
 from loushang.harness.worker.history._start_gate_store import (
     StartGateHistory,
@@ -47,24 +50,13 @@ from .product_worker_activation_state_journal import (
 _FILE_NAME = "worker-start-gates.jsonl"
 
 
-class CodingWorkerStartGateJournalError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerStartGateJournalError(WorkerOperationError):
+    pass
 
 
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerStartGateRecordV1(_StartGateRecordMethods):
-    journal_revision: int
-    phase: Literal["intent", "bound"]
-    attempt_id: str
-    worker_identity_fingerprint: str
-    receipt_fingerprint: str
-    policy_fingerprint: str
-    scope_id: str
-    native_closure_digest: str
-    identity: WorkerNativeProcessIdentityV1 | None
-    record_digest: str
+    pass
 
 
 _CODEC = FunctionalJournalRecordCodec.with_decode_error(
@@ -80,36 +72,24 @@ class CodingWorkerStartGateJournal(StartGateHistory[CodingWorkerStartGateRecordV
 
     _activation_missing_code = "coding_worker_start_gate_activation_history_missing"
 
+    _record_type = CodingWorkerStartGateRecordV1
+    _record_codec = _CODEC
+
     def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
-        if (
-            not isinstance(product, PosixLocalWheelProductSessionOwner)
-            or product.policy.product_id != "coding"
-        ):
-            raise ValueError("Coding Product owner is required")
+        access = _CodingHistoryAccess.require(
+            product, product_id="coding", allow_subclasses=True,
+            unavailable="Coding Product owner is required",
+        )
         self._product = product
-        path = product.state_root / _FILE_NAME
+        path = access.state_root / _FILE_NAME
         from .product_worker_history_read_v2 import _HISTORY_READER
 
         super().__init__(
             path,
-            access=_CodingHistoryAccess(product),
+            access=access,
             history_reader=_HISTORY_READER,
             error_type=CodingWorkerStartGateJournalError,
         )
-
-    @property
-    def _record_type(self) -> type[CodingWorkerStartGateRecordV1]:
-        return CodingWorkerStartGateRecordV1
-
-    @property
-    def _record_codec(self) -> JournalRecordCodec[CodingWorkerStartGateRecordV1]:
-        return _CODEC
-
-    def _max_history_bytes(self) -> int:
-        return _MAX_BYTES
-
-    def _max_history_records(self) -> int:
-        return _MAX_EVENTS
 
     def _require_append_admission(self) -> None:
         if not has_worker_candidate_binding(self._product.policy):
@@ -117,7 +97,7 @@ class CodingWorkerStartGateJournal(StartGateHistory[CodingWorkerStartGateRecordV
 
     def _activation_journal(self) -> CodingProductWorkerActivationStateJournal:
         return CodingProductWorkerActivationStateJournal(
-            self._product.state_root / "worker-activation-state.jsonl"
+            posix_worker_activation_journal_path(self._product)
         )
 
 

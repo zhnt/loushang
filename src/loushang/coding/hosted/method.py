@@ -19,7 +19,6 @@ from loushang.coding.hosted._method_config import (
     CodingHostedMethodV1 as CodingHostedMethodV1,
 )
 from loushang.coding.hosted._method_work import MethodInvocation, MethodPrompt
-from loushang.coding.hosted._work_observation import observe_work_run
 from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
 from loushang.coding.hosted.service_adapter import CodingHostedSessionBindingV1
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
@@ -76,21 +75,10 @@ class CodingHostedMethodSessionV1(CodingHostedExecutionSessionV1):
     def query_method_work(self, execution_id: str) -> MethodWorkObservationV1:
         self._require_open()
         assert self._work is not None
-        runtime = self._work.work_runtime
-        try:
-            run = runtime.get_run_for_operation(execution_id)
-        except Exception:
-            return MethodWorkObservationV1("unknown", errors=("work_observation_unavailable",))
-        if run is None:
-            latest, state = self._latest, self.execution_state
-            if latest is not None and latest.execution_id == execution_id and latest.not_submitted:
-                return MethodWorkObservationV1("not_submitted")
-            if (state is not None and state.execution_id == execution_id and not state.status.terminal
-                    and not state.interrupt_requested and latest is not None
-                    and (latest.task is None or not latest.task.done())):
-                return MethodWorkObservationV1("not_yet_observed")
-            return MethodWorkObservationV1("unknown")
-        return observe_work_run(runtime, run, max_steps=self._method.max_steps)
+        return self._observe_method_execution(
+            self._work.work_runtime, execution_id,
+            read_latest=lambda: self._latest, max_steps=self._method.max_steps,
+        )
 
     async def _dispose_execution_resources(self) -> None:
         if self._work is not None:
@@ -98,11 +86,7 @@ class CodingHostedMethodSessionV1(CodingHostedExecutionSessionV1):
 
     def _release_execution_resources(self) -> None:
         if self._latest is not None:
-            # Guard retains its latest invocation after close. Disconnect the
-            # owned Work graph, not just the outer reference to that invocation.
-            self._latest.task = None
-            self._latest.step = None
-            self._latest.runtime = None  # type: ignore[assignment]
+            self._latest.release_work()
         self._latest = None
         self._work = None
 

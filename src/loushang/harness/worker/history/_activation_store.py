@@ -12,15 +12,15 @@ from loushang.harness.journal import (
     JournalFormatProfile,
     JournalRecordCodec,
     append_jsonl_record,
-    decode_jsonl,
 )
 from loushang.harness.journal._rooted_io import RootedFile
 
 from .._segmented_history import (
     CodingWorkerHistorySegmentError,
     CodingWorkerSegmentedHistoryV1,
+    _acquire_worker_history_stream_lock,
+    _decode_numbered_worker_history,
     append_coding_worker_active_record,
-    initialize_coding_worker_active_head,
     read_coding_worker_segmented_history,
 )
 from ..activation_state_journal import (
@@ -69,23 +69,14 @@ class SegmentedActivationJournal(WorkerActivationStateJournal):
         self._history_reader = history_reader
 
     def _acquire_journal_lock(self, rooted: RootedFile) -> None:
-        if self._v2_owner_exists(rooted):
-            try:
-                rooted.sibling(self.path.name + ".lock").acquire_lock(
-                    exclusive=True, suffix="", create=False
-                )
-            except FileNotFoundError as exc:
-                raise WorkerActivationStateJournalError(
-                    "worker_activation_state_lock_missing"
-                ) from exc
-            return
-        created = rooted.acquire_lock(
-            exclusive=True,
-            suffix=".lock",
-            initialize_empty_target_if_new=True,
+        _acquire_worker_history_stream_lock(
+            rooted,
+            v2_owned=self._v2_owner_exists(rooted),
+            journal_name=self.path.name,
+            stem=_STEM,
+            error_type=WorkerActivationStateJournalError,
+            error_prefix="worker_activation_state_",
         )
-        if created:
-            initialize_coding_worker_active_head(rooted, stem=_STEM, stream_id=_STEM)
 
     def _read_only_replacement_owner_exists(self, rooted: RootedFile) -> bool:
         return self._v2_owner_exists(rooted)
@@ -137,9 +128,10 @@ class SegmentedActivationJournal(WorkerActivationStateJournal):
             if self._v2_owner_exists(rooted):
                 history, replay = self._load_v2_state(rooted)
                 try:
-                    prepared = self._history_reader.preparation.read(rooted)
-                    if prepared is None:
-                        raise ValueError("Coding Worker V2 preparation is absent")
+                    prepared = self._history_reader.preparation.require_prepared(
+                        rooted, error_type=ValueError,
+                        missing="Coding Worker V2 preparation is absent",
+                    )
                     activation_base = prepared.semantic_bases[2]
                     retired_ids = frozenset(
                         prepared.semantic_bases[3].retired_attempt_ids
@@ -293,7 +285,7 @@ class SegmentedActivationJournal(WorkerActivationStateJournal):
                 stem=_STEM,
                 scope_id=self._checkpoint_scope_id,
                 store_id=self._checkpoint_store_id,
-                replay_type=self._history_reader.preparation.prepared_type._activation_type._replay_type,
+                replay_type=self._history_reader.preparation.stream_type._activation_type._replay_type,
                 failure=lambda reason: WorkerActivationStateJournalError(
                     f"worker_activation_state_v2_{reason}"
                 ),
@@ -385,36 +377,16 @@ class SegmentedActivationJournal(WorkerActivationStateJournal):
                 stream_id=_STEM,
                 max_segment_bytes=self._max_history_bytes(),
             )
-            records: list[_StateRecord] = []
-            for generation, raw in enumerate(history.segments):
-                segment = decode_jsonl(
-                    raw.decode("utf-8"),
-                    target=self.path,
-                    record_codec=self._record_codec,
-                    load_policy=self._load_policy,
-                ).records
-                lines = raw.splitlines(keepends=True)
-                if (
-                    len(segment) > self._max_history_records()
-                    or len(segment) != len(lines)
-                    or any(
-                        record.journal_revision != revision
-                        or line != _canonical_json_bytes(record.to_dict()) + b"\n"
-                        for revision, (record, line) in enumerate(
-                            zip(segment, lines, strict=True), len(records) + 1
-                        )
-                    )
-                ):
-                    raise ValueError("Worker activation state segment changed")
-                records.extend(segment)
-                if (
-                    history.manifest is not None
-                    and generation < history.active_generation
-                    and len(records)
-                    != history.manifest.sealed[generation].last_revision
-                ):
-                    raise ValueError("Worker activation state sealed revision changed")
-            result = tuple(records)
+
+            result = _decode_numbered_worker_history(
+                history,
+                path=self.path, record_codec=self._record_codec,
+                load_policy=self._load_policy,
+                max_records=self._max_history_records,
+                encode_line=lambda record: _canonical_json_bytes(record.to_dict()) + b"\n",
+                segment_error=lambda: ValueError("Worker activation state segment changed"),
+                sealed_revision_error=lambda: ValueError("Worker activation state sealed revision changed"),
+            )
             validate_activation_attempt_history(result)
             return result, history
         except (

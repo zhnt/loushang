@@ -3,9 +3,11 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 
+from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.harness.diagnostics import DiagnosticsService
 from loushang.harness.extensions.agent import (
@@ -30,6 +32,26 @@ from loushang.harness.session.commands.catalog import (
     list_standard_session_command_descriptors,
 )
 from loushang.tui.clipboard import ClipboardCopyResult
+
+
+@pytest.mark.parametrize("invocation", [" /session ", " /lsp "])
+def test_coding_session_command_prepares_runtime_once(invocation: str) -> None:
+    session = object.__new__(AgentSession)
+    session.prepare_model_call_runtime = AsyncMock()
+    session.execute_lsp_command = AsyncMock()
+    session.commands = AsyncMock()
+
+    result = asyncio.run(session.execute_command_async(invocation, "status"))
+
+    session.prepare_model_call_runtime.assert_awaited_once_with()
+    if invocation == " /lsp ":
+        session.execute_lsp_command.assert_awaited_once_with("status")
+        session.commands.execute_command_async.assert_not_awaited()
+        assert result is session.execute_lsp_command.return_value
+    else:
+        session.execute_lsp_command.assert_not_awaited()
+        session.commands.execute_command_async.assert_awaited_once_with(invocation, "status")
+        assert result is session.commands.execute_command_async.return_value
 
 
 def test_command_controller_lists_extension_prompt_and_enabled_skill_commands(

@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
-import shlex
-import stat
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -15,14 +12,11 @@ from uuid import uuid4
 from loushang.coding.adapters import _goal_driver as driver
 from loushang.coding.adapters._verification_work import (
     inspect_verification,
-    prepare_coding_verification_command,
+    prepare_coding_python_verification,
 )
-from loushang.coding.adapters.harnesswork import (
-    CODING_WORK_PROFILE,
-    project_coding_runtime_event,
-)
+from loushang.coding.adapters.harnesswork import _create_coding_turn_executor
 from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
-from loushang.harness.session.bash import bash_verification_output_refs
+from loushang.harness.workspace.git import observe_plain_workspace_inventory
 from loushang.harnesswork.goal import (
     GoalAssessment,
     GoalBasis,
@@ -35,9 +29,6 @@ from loushang.harnesswork.goal import (
 from loushang.harnesswork.goal.records import canonical, document, plain
 from loushang.harnesswork.integrations.session import (
     PreparedSessionWorkTurn,
-    SessionTurnExecutor,
-    build_session_work_plan_spec,
-    prepare_session_work_source,
     project_prepared_session_work_turns,
 )
 from loushang.harnesswork.integrations.transcript import (
@@ -84,39 +75,10 @@ RESULT_KEYS = {
 
 def inventory(root: Path) -> dict[str, object]:
     """Complete bounded inventory, including directories; never follow links."""
-    result: dict[str, object] = {}
-    total = 0
-
-    def visit(parent: Path, depth: int):
-        nonlocal total
-        if depth > 16:
-            raise GoalError("project nesting exceeds calculator profile")
-        with os.scandir(parent) as entries:
-            for entry in sorted(entries, key=lambda e: e.name):
-                if len(result) >= 256:
-                    raise GoalError("project inventory exceeds calculator profile")
-                path = Path(entry.path)
-                relative = path.relative_to(root).as_posix()
-                info = entry.stat(follow_symlinks=False)
-                if stat.S_ISDIR(info.st_mode):
-                    result[relative] = {"type": "directory"}
-                    visit(path, depth + 1)
-                elif stat.S_ISREG(info.st_mode):
-                    if info.st_size > 64 * 1024:
-                        raise GoalError("project file exceeds calculator profile")
-                    content = path.read_bytes()
-                    total += len(content)
-                    if total > 1024 * 1024:
-                        raise GoalError("project bytes exceed calculator profile")
-                    result[relative] = {
-                        "type": "file",
-                        "bytes": len(content),
-                        "sha256": driver.digest(content),
-                    }
-                else:
-                    raise GoalError(f"unsupported project entry: {relative}")
-
-    visit(root, 0)
+    result = observe_plain_workspace_inventory(
+        root, max_depth=16, max_entries=256, max_file_bytes=64 * 1024,
+        max_bytes=1024 * 1024, limit_label="calculator profile", error_type=GoalError,
+    )
     entry = result.get("calculator.py")
     if not isinstance(entry, dict) or entry.get("type") != "file":
         raise GoalError("calculator.py must be a regular file")
@@ -275,17 +237,6 @@ class CalculatorPolicy:
                 return PolicyStop(str(error))
         return self.prepare_verification(basis, snapshot, source, tests, code)
 
-    def _bind_source(self, operation, spec, executor):
-        if self.transcript_source is None:
-            return operation, executor
-        return prepare_session_work_source(
-            operation,
-            spec=spec,
-            session=self.execution_session,
-            executor=executor,
-            source=self.transcript_source,
-        )
-
     def _operation_inputs(self, basis, snapshot):
         return f"goal-op-{uuid4().hex}", {
             "inventory": snapshot,
@@ -338,32 +289,19 @@ class CalculatorPolicy:
             images=None,
             follow_up_messages=(),
         )
-        executor = SessionTurnExecutor(
-            session=self.execution_session,
-            profile=CODING_WORK_PROFILE,
-            project_event_facts=project_coding_runtime_event,
-            turns=turns,
+        operation, spec, executor = _create_coding_turn_executor(
+            self.execution_session, turns=turns,
+        ).prepare_submission(
+            session_id=basis.header.session_id, operation_id=op_id,
+            planned=True, source=self.transcript_source,
         )
-        first = turns[0]
-        operation = first.to_operation(
-            profile=CODING_WORK_PROFILE,
-            session_id=basis.header.session_id,
-            operation_id=op_id,
-        )
-        spec = build_session_work_plan_spec(turns, profile=CODING_WORK_PROFILE)
-        operation, executor = self._bind_source(operation, spec, executor)
         self.prepared[op_id] = WorkExecutionBinding(executor, executor)
         return WorkCandidate(basis, operation, spec, {**common, "phase": "repair"})
 
     def prepare_verification(self, basis: GoalBasis, snapshot, source, tests, code):
         """Prepare the original fixed verifier; preparation performs no execution."""
         op_id, common = self._operation_inputs(basis, snapshot)
-        identity = {
-            "goal_id": basis.goal.id,
-            "revision": basis.goal.revision,
-            "epoch": basis.goal.epoch,
-            "operation_id": op_id,
-        }
+        identity = basis.work_identity(op_id)
         bundle = json.dumps(
             {
                 "version": 1,
@@ -380,23 +318,13 @@ class CalculatorPolicy:
             return PolicyStop("input bundle exceeds calculator profile")
         bundle_ref = put(self.blobs, bundle, f"{op_id}/input.json")
         source_ref = put(self.blobs, source, f"{op_id}/calculator.py")
-        command = shlex.join(
-            [
-                str(Path(sys.executable).resolve()),
-                "-I",
-                "-S",
-                str(Path(driver.__file__).resolve()),
-            ]
-        )
-        operation, spec = prepare_coding_verification_command(
+        operation, spec = prepare_coding_python_verification(
             operation_id=op_id,
             session_id=basis.header.session_id,
-            command=command,
-            execution={
-                "stdin": bundle.decode(),
-                "cwd": str(self.root),
-                "env": [["PYTHONDONTWRITEBYTECODE", "1"]],
-            },
+            python=str(Path(sys.executable).resolve()),
+            script=str(Path(driver.__file__).resolve()),
+            stdin=bundle.decode(),
+            cwd=str(self.root),
         )
         return WorkCandidate(
             basis,
@@ -450,17 +378,9 @@ class CalculatorPolicy:
             raise GoalError(f"verification evidence unresolved:{view.issues}")
         if view.passed is None:
             raise GoalError("verification command result unknown")
-        report_records = [r for r in view.records if r.role == "report"]
-        if len(report_records) != 1:
-            raise GoalError("verification report missing")
-        report_ref = report_records[0].blob
-        report = driver.strict_json(self.blobs.read_bytes(report_ref))
-        outputs = bash_verification_output_refs(report)
-        if report["output_basis"] != "sdk-text-view":
-            # Original retained references keep their stream logical names.
-            outputs = tuple(ref for ref in outputs if "stdout" in ref.logical_name)
-            if len(outputs) != 1:
-                raise GoalError("verification stdout stream ambiguous")
+        report_ref, outputs = view.reopen_report_outputs(
+            self.blobs, decode_report=driver.strict_json, invalid=GoalError, stdout_only=True,
+        )
         output = self.blobs.read_bytes(outputs[0])
         if len(output) > 64 * 1024:
             raise GoalError("verification result exceeds profile")
@@ -475,13 +395,7 @@ class CalculatorPolicy:
             or set(result) != RESULT_KEYS
             or type(result["version"]) is not int
             or result["version"] != 1
-            or result["identity"]
-            != {
-                "goal_id": basis.goal.id,
-                "revision": basis.goal.revision,
-                "epoch": basis.goal.epoch,
-                "operation_id": batch.operation_id,
-            }
+            or result["identity"] != basis.work_identity(batch.operation_id)
             or bundle["identity"] != result["identity"]
             or result["input_bundle_sha256"] != driver.digest(bundle_bytes)
             or result["input_bundle_sha256"] != batch.source["input_sha256"]

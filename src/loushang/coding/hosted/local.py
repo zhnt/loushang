@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 from loushang.agent.types import StreamFn
@@ -10,16 +11,16 @@ from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.local import (
     _failed as _failed,
 )
+from loushang.apphost.local import _require_budget as _require_local_budget
 from loushang.apphost.local_application import (
     _LocalApplicationStartup,
+    _validate_local_launch,
 )
 from loushang.apphost.local_application import (
     _LocalLaunchFacts as _LocalLaunchFacts,
 )
-from loushang.appserver.framing import require_timeout
 from loushang.appserver.local_record import (
     LocalConnectionDirectoryV1,
-    LocalConnectionRecordV1,
     LocalRecordScopeV1,
 )
 from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
@@ -43,32 +44,17 @@ class CodingLocalLaunchV1:
     def __post_init__(self) -> None:
         if type(self.session_discovery) is not bool:
             raise TypeError("invalid discovery activation")
-        root = self.connection_root
-        if (
-            type(self.application) is not CodingHostedLaunchV1
-            or not isinstance(root, Path)
-            or not root.is_absolute()
-            or root != root.resolve()
-            or not root.parent.is_dir()
-            or self.application.workspace.is_relative_to(root)
-        ):
+        if type(self.application) is not CodingHostedLaunchV1:
             raise ValueError("invalid private connection root")
-        for canonical in (
-            self.application.application_root,
-            self.application.cwd_sessions,
-            self.application.home_sessions,
-        ):
-            if root.is_relative_to(canonical) or canonical.is_relative_to(root):
-                raise ValueError("connection and durable roots must be separate")
-        # Reuse the closed record's identity validation, without creating IO.
-        LocalConnectionRecordV1(
-            endpoint=self.endpoint,
-            application_id=self.application.application_id,
+        application = self.application
+        _validate_local_launch(
+            self,
+            host_root=application.workspace,
+            durable_roots=(application.application_root, application.cwd_sessions, application.home_sessions),
+            application_id=application.application_id,
             product_id="coding",
-            instance="0" * 32,
-            key=bytes(32),
-            port=1,
-            scopes=self.scopes,
+            root_error="invalid private connection root",
+            overlap_error="connection and durable roots must be separate",
         )
 
     @property
@@ -169,10 +155,8 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
     _startup_error_prefix = "coding_local"
 
 
-def _require_budget(value: float) -> None:
-    require_timeout(value)
-    if value > 30:
-        raise ValueError("Coding local budget exceeds profile bound")
-
+_require_budget = partial(
+    _require_local_budget, exceeds_bound="Coding local budget exceeds profile bound"
+)
 
 __all__ = ["CodingLocalLaunchV1", "CodingLocalCommandV1"]

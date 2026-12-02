@@ -160,6 +160,13 @@ def resolve_managed_paths(
     )
 
 
+def _resolve_managed_invocation_paths(invocation: ManagedChildInvocationV1) -> ManagedDeploymentPathsV1:
+    return resolve_managed_paths(
+        invocation.namespace, invocation.service, invocation.instance,
+        runtime_root=invocation.runtime_root, temporary_override=invocation.temporary_override,
+    )
+
+
 def _overlaps(left: PurePath, right: PurePath) -> bool:
     return left.is_relative_to(right) or right.is_relative_to(left)
 
@@ -172,10 +179,18 @@ def _session_storage_roots(session_root: Path) -> tuple[Path, ...]:
     )
 
 
+def _overlaps_session_storage(session_root: Path, reserved: tuple[Path, ...]) -> bool:
+    return any(_overlaps(data, path) for data in _session_storage_roots(session_root) for path in reserved)
+
+
 def require_separate_managed_session_storage(
-    invocation: ManagedChildInvocationV1, *session_roots: Path
+    invocation: ManagedChildInvocationV1,
+    *session_roots: Path,
+    store_state_root: Path | None = None,
 ) -> None:
-    """Keep transcript, Blob and Writer roots outside managed deployment control."""
+    """Check Session storage against deployment control and state against runtime."""
+    if store_state_root is not None and _overlaps(store_state_root, Path(invocation.runtime_root)):
+        raise ManagedContractError()
     home = Path(invocation.namespace.platform_home)
     controls = (
         home / "hosts",
@@ -188,10 +203,8 @@ def require_separate_managed_session_storage(
             else ()
         ),
     )
-    for session_root in session_roots:
-        for data in _session_storage_roots(session_root):
-            if any(_overlaps(data, control) for control in controls):
-                raise ManagedContractError()
+    if any(_overlaps_session_storage(root, controls) for root in session_roots):
+        raise ManagedContractError()
 
 
 __all__ = ["ManagedDeploymentPathsV1", "ManagedServicePathsV1", "resolve_managed_paths", "resolve_managed_service_paths", "resolve_managed_registry_root", "resolve_managed_admission_root"]

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 
 from .product_repair import (
     CodingPackageRepairActionV1,

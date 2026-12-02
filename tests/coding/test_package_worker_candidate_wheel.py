@@ -29,12 +29,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from loushang.coding.package.product_worker_history_segments import (
+    CodingWorkerHistorySegmentError,
+)
 
 import loushang.coding.package.product_backup_types as backup_types_module
 import loushang.coding.package.product_worker_activation_state_journal as activation_state_journal_module
 import loushang.coding.package.product_worker_history_checkpoint as checkpoint_module
 import loushang.coding.package.product_worker_history_retention as history_retention_module
-import loushang.coding.package.product_worker_history_stage_v2 as history_stage_v2_module
 import loushang.coding.package.product_worker_opt_in as opt_in_journal_module
 import loushang.coding.package.product_worker_payload as worker_payload_module
 import loushang.coding.package.product_worker_receipt as receipt_journal_module
@@ -111,9 +113,6 @@ from loushang.coding.package.product_worker_history_retire_v2 import (
 )
 from loushang.coding.package.product_worker_history_rotate_v2 import (
     seal_coding_product_worker_v1_history_for_v2,
-)
-from loushang.coding.package.product_worker_history_segments import (
-    CodingWorkerHistorySegmentError,
 )
 from loushang.coding.package.product_worker_history_stage_v2 import (
     stage_coding_product_worker_v2_preparation,
@@ -412,6 +411,7 @@ from loushang.harness.worker.journal import (
     WorkerSupervisorJournal,
     WorkerSupervisorJournalError,
 )
+from loushang.harness.worker.payload._repair import RepairJournal
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationCoordinator,
     WorkerCleanupSettlementV1,
@@ -1090,6 +1090,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
     author_with_public_cli: bool = False,
     retain_shared_session_history: bool = False,
     persistent_session_root: Path | None = None,
+    build_durations: dict[str, float] | None = None,
 ) -> None:
     assert not disable_while_direct_session_open or direct_entry_only
     assert not update_while_direct_session_open or direct_entry_only
@@ -1147,6 +1148,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
         compiler = shutil.which("cc")
         assert compiler is not None, "Linux H6 native gate requires a C compiler"
         executable = tmp_path / "contained-query-worker"
+        compile_started = time.perf_counter()
         built_worker = subprocess.run(
             (
                 compiler,
@@ -1171,7 +1173,10 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
             check=False,
         )
         assert built_worker.returncode == 0, built_worker.stderr
+        if build_durations is not None:
+            build_durations["candidate_compile"] = time.perf_counter() - compile_started
         if author_with_public_cli:
+            author_started = time.perf_counter()
             authored = subprocess.run(
                 (
                     sys.executable,
@@ -1198,6 +1203,8 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 check=False,
             )
             assert authored.returncode == 0, authored.stderr
+            if build_durations is not None:
+                build_durations["public_cli_wheel"] = time.perf_counter() - author_started
             author_result = json.loads(authored.stdout)
             assert author_result["artifactPath"] == str(source)
             assert author_result["productAdmission"] == "not_checked"
@@ -1401,6 +1408,7 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
             )
             release = tmp_path / "h6-release"
             if has_native_release:
+                launcher_started = time.perf_counter()
                 built = subprocess.run(
                     (sys.executable, str(_H6_BUILDER), "--output-dir", str(release)),
                     stdin=subprocess.DEVNULL,
@@ -1410,11 +1418,14 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     check=False,
                 )
                 assert built.returncode == 0, built.stderr
+                if build_durations is not None:
+                    build_durations["h6_launcher"] = time.perf_counter() - launcher_started
             if native_mode == "built-release":
                 native_reader = CodingLinuxWorkerReleaseCatalogReader(
                     release_root=release, gc_gate=product.gc_gate
                 )
             elif installed_native:
+                wheel_started = time.perf_counter()
                 packaged = subprocess.run(
                     (
                         sys.executable,
@@ -1431,6 +1442,8 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     check=False,
                 )
                 assert packaged.returncode == 0, packaged.stderr
+                if build_durations is not None:
+                    build_durations["h6_release_wheel"] = time.perf_counter() - wheel_started
                 native_wheel_path = Path(packaged.stdout.decode().strip())
                 native_wheel = native_wheel_path.read_bytes()
                 review = review_coding_product_worker_native_release(
@@ -1915,7 +1928,8 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                 )
                 assert reopened_coordinator.snapshot() == initial_state
                 monkeypatch.setattr(
-                    activation_state_journal_module, "_MAX_REVISIONS", 1
+                    activation_state_journal_module.CodingProductWorkerActivationStateJournal,
+                    "_max_history_records", lambda self: 1,
                 )
                 second_state = dict(initial_state)
                 second_state["stateRevision"] = 2
@@ -2058,7 +2072,11 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                     asyncio.run(exercise_native_capture())
                     if native_mode in {"installed-release", "repaired-release"}:
                         if native_mode == "installed-release":
-                            monkeypatch.setattr(gate_journal_module, "_MAX_EVENTS", 1)
+                            monkeypatch.setattr(
+                                gate_journal_module.CodingWorkerStartGateJournal,
+                                "_max_history_records",
+                                lambda self: 1,
+                            )
                         gate = CodingProductWorkerStartGate(
                             receipt_owner=receipt_owner,
                             receipt=receipt,
@@ -4718,13 +4736,13 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
                         os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
                     )
                     try:
-                        worker_payload_module._write_payload(
+                        worker_payload_module._STORAGE._write_payload(
                             stage_fd,
                             selected_payload.configuration.entrypoint,
                             selected_payload.body,
                         )
                         stage_stat = os.fstat(stage_fd)
-                        worker_payload_module._write_marker(
+                        worker_payload_module._STORAGE._write_marker(
                             stage_fd,
                             worker_payload_module.CodingWorkerPayloadDebtPlanV1(
                                 attempt_id=attempt_id,
@@ -6148,8 +6166,13 @@ def test_worker_source_catalog_pins_explicit_product_candidate(
 @pytest.mark.requires_host_runtime
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux H6 release")
 def test_explicit_worker_public_coding_session_reaches_installed_product(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, standalone_workspace: Path
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    standalone_workspace: Path,
+    record_property,
 ) -> None:
+    phases: dict[str, float] = {}
+    startup_started = time.perf_counter()
     test_worker_source_catalog_pins_explicit_product_candidate(
         tmp_path,
         "installed-protocol",
@@ -6158,6 +6181,11 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
         author_with_public_cli=True,
         retain_shared_session_history=True,
         persistent_session_root=standalone_workspace,
+        build_durations=phases,
+    )
+    history_started = time.perf_counter()
+    phases["setup_install_and_start_without_build"] = (
+        history_started - startup_started - sum(phases.values())
     )
     workspace = tmp_path / "workspace"
     lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
@@ -6752,6 +6780,8 @@ def test_explicit_worker_public_coding_session_reaches_installed_product(
         prior_attempt_ids=prior_attempt_ids | {same_boot_attempt},
         prior_boot=True,
     )
+    phases["history_gc_v2_and_crash_recovery"] = time.perf_counter() - history_started
+    record_property("worker_public_phase_seconds", json.dumps(phases))
 
 
 @pytest.mark.requires_host_runtime
@@ -7123,8 +7153,7 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
         gc_writer_finished = Event()
         gc_writer_errors: list[BaseException] = []
         gc_writer_thread: Thread | None = None
-        preflight_bindings = history_stage_v2_module._history_proof_bindings()
-        read_repair_intent = preflight_bindings.registered().read
+        read_repair_intent = RepairJournal.read
 
         def competing_gc_cutover_writer() -> None:
             gc_writer_started.set()
@@ -7136,25 +7165,20 @@ def test_registered_worker_crash_reopens_exact_orphan_before_effect(
             finally:
                 gc_writer_finished.set()
 
-        def read_repair_intent_while_gc_waits(*args, **kwargs):
+        def read_repair_intent_while_gc_waits(journal, root_fd, attempt_id):
             nonlocal gc_writer_thread
+            if attempt_id != gate.attempt_id:
+                return read_repair_intent(journal, root_fd, attempt_id)
             if gc_writer_thread is None:
                 gc_writer_thread = Thread(target=competing_gc_cutover_writer, daemon=True)
                 gc_writer_thread.start()
             assert gc_writer_started.wait(1)
             assert not gc_writer_finished.wait(0.05)
-            intent = read_repair_intent(*args, **kwargs)
+            intent = read_repair_intent(journal, root_fd, attempt_id)
             assert not gc_writer_finished.is_set()
             return intent
 
-        with patch.object(
-            history_stage_v2_module,
-            "_history_proof_bindings",
-            lambda: replace(
-                preflight_bindings,
-                registered=lambda: SimpleNamespace(read=read_repair_intent_while_gc_waits),
-            ),
-        ):
+        with patch.object(RepairJournal, "read", read_repair_intent_while_gc_waits):
             stage_coding_product_worker_v2_preparation(
                 product, first_retained_generations=cutoffs
             )
@@ -8611,7 +8635,11 @@ def test_explicit_worker_wheel_reaches_real_product_transaction(
                 assert receipt_owner.issue() is None
                 assert not receipt_owner.path.exists()
                 if shape == "valid":
-                    monkeypatch.setattr(opt_in_journal_module, "_MAX_EVENTS", 1)
+                    monkeypatch.setattr(
+                        opt_in_journal_module.CodingWorkerOptInJournal,
+                        "_max_history_records",
+                        lambda self: 1,
+                    )
                 allowed = opt_in_journal.change(
                     plugin_id=_PLUGIN,
                     operation_id="worker-candidate-opt-in",
@@ -8680,7 +8708,11 @@ def test_explicit_worker_wheel_reaches_real_product_transaction(
                 )
                 receipt = receipt_owner.issue()
                 if shape == "valid":
-                    monkeypatch.setattr(receipt_journal_module, "_MAX_RECEIPTS", 1)
+                    monkeypatch.setattr(
+                        receipt_journal_module._CodingReceiptHistory,
+                        "_max_history_records",
+                        lambda self: 1,
+                    )
                 assert receipt is not None
                 assert receipt.policy == worker_policy
                 assert receipt_owner.issue() == receipt
@@ -9433,7 +9465,9 @@ def test_worker_gc_revision_join_keeps_all_same_artifact_pins() -> None:
     other_plugin = replace(matching[0], plugin_id="another")
     other_artifact = replace(matching[0], package_content_digest="d" * 64)
     same_lock_newer_version = replace(matching[0], plugin_version="2")
-    assert history_retention_module._matching_gc_revision_refs(
+    from loushang.harness.worker.history._retention import matching_attempt_gc_refs
+
+    assert matching_attempt_gc_refs(
         reference,
         frozenset(
             (*matching, other_plugin, other_artifact, same_lock_newer_version)
@@ -9791,7 +9825,7 @@ def test_empty_worker_payload_debt_requires_absent_supervisor_claim(
         crash_plan = preview_coding_product_worker_empty_payload_debt(
             product, attempt_id=crash_attempt
         )
-        remove_empty_stage = worker_payload_module._remove_empty_stage
+        remove_empty_stage = worker_payload_module._STORAGE._remove_empty_stage
 
         def crash_after_removal(_storage, root_fd: int, stage_name: str) -> None:
             remove_empty_stage(root_fd, stage_name)
@@ -9919,7 +9953,7 @@ def test_complete_worker_payload_repair_resumes_partial_deletion(
         body = b"settled Worker payload fixture"
         stage_fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
-            worker_payload_module._write_payload(stage_fd, "bin/worker", body)
+            worker_payload_module._STORAGE._write_payload(stage_fd, "bin/worker", body)
             stage_stat = os.fstat(stage_fd)
             plan = CodingWorkerPayloadDebtPlanV1(
                 attempt_id=attempt_id,
@@ -9930,7 +9964,7 @@ def test_complete_worker_payload_repair_resumes_partial_deletion(
                 stage_device=stage_stat.st_dev,
                 stage_inode=stage_stat.st_ino,
             )
-            worker_payload_module._write_marker(stage_fd, plan)
+            worker_payload_module._STORAGE._write_marker(stage_fd, plan)
         finally:
             os.close(stage_fd)
         journal = open_coding_product_worker_supervisor_journal(product)

@@ -1185,6 +1185,7 @@ _decode_document = partial(
 )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class RetirementCaptureFields:
     """Raw frozen capture inputs; no paths are opened and no authority is granted."""
 

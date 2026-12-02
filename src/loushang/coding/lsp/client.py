@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Callable, Mapping
 from contextlib import suppress
 from types import MappingProxyType
@@ -18,7 +17,6 @@ _MAX_MESSAGE_BYTES = 4 * 1024 * 1024
 _MAX_PENDING_REQUESTS = 128
 _MAX_CONFIGURATION_ITEMS = 64
 _CONTENT_MODIFIED_ERROR_CODE = -32801
-_MAX_CONTENT_MODIFIED_RETRIES = 2
 DiagnosticPublicationHandler = Callable[[Mapping[str, object]], bool]
 ConnectionClosedHandler = Callable[[], None]
 
@@ -42,6 +40,7 @@ class LspClient(ContentLengthJsonRpcProcessTransport):
     _cancel_request_method = "$/cancelRequest"
     _error_type = LspProtocolError
     _response_error_type = _LspResponseError
+    _response_retry_limit = 2
 
     @staticmethod
     def _is_transient_response_error(error: BaseException) -> bool:
@@ -155,28 +154,6 @@ class LspClient(ContentLengthJsonRpcProcessTransport):
             self._server_capabilities = MappingProxyType(dict(capabilities))
             await self.notify("initialized", {})
             self._initialized = True
-
-    async def request(
-        self,
-        method: str,
-        params: Mapping[str, object],
-        *,
-        timeout_seconds: float | None = None,
-    ) -> object:
-        for attempt in range(_MAX_CONTENT_MODIFIED_RETRIES + 1):
-            try:
-                return await self._request(
-                    method, params, timeout_seconds=timeout_seconds, allow_closing=False
-                )
-            except _LspResponseError as exc:
-                if (
-                    exc.code != _CONTENT_MODIFIED_ERROR_CODE
-                    or attempt >= _MAX_CONTENT_MODIFIED_RETRIES
-                ):
-                    self._last_error = "request_failed"
-                    raise
-                await asyncio.sleep(0)
-        raise AssertionError("bounded LSP response retry loop did not return")
 
     async def _handle_server_request(
         self, message: Mapping[str, object], method: str

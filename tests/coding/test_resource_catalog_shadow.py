@@ -2910,17 +2910,17 @@ def test_incomplete_skill_startup_and_refresh_preserves_old_generation(
 def test_host_boundary_and_refresh_depth_use_current_session_owner(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from loushang.coding.composition import workspace_bootstrap
+    from loushang.coding.composition import bootstrap as coding_bootstrap
     from loushang.coding.hosted_workspace import CodingHostedWorkspace
     from loushang.harness.sandbox import SandboxSettings
 
-    original_bind = workspace_bootstrap.bind_coding_sandbox_runtime
+    original_bind = coding_bootstrap.bind_coding_sandbox_runtime
 
     def without_platform_backend(**kwargs):
         return original_bind(**{**kwargs, "settings": SandboxSettings()})
 
     monkeypatch.setattr(
-        workspace_bootstrap, "bind_coding_sandbox_runtime", without_platform_backend
+        coding_bootstrap, "bind_coding_sandbox_runtime", without_platform_backend
     )
     repo, workspace = tmp_path / "repo", tmp_path / "repo/attached"
     workspace.mkdir(parents=True)
@@ -3113,13 +3113,13 @@ def test_host_private_subtree_is_never_scanned_and_alias_disable_stays_disabled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import loushang.harness.resources._catalog_native_source as native
-    from loushang.coding.composition import workspace_bootstrap
+    from loushang.coding.composition import bootstrap as coding_bootstrap
     from loushang.coding.hosted_workspace import CodingHostedWorkspace
     from loushang.harness.sandbox import SandboxSettings
 
-    original_bind = workspace_bootstrap.bind_coding_sandbox_runtime
+    original_bind = coding_bootstrap.bind_coding_sandbox_runtime
     monkeypatch.setattr(
-        workspace_bootstrap,
+        coding_bootstrap,
         "bind_coding_sandbox_runtime",
         lambda **kwargs: original_bind(**{**kwargs, "settings": SandboxSettings()}),
     )

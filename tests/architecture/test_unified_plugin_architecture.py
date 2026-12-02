@@ -613,6 +613,18 @@ for _qualified in (
 # These sites are explicitly classified; the scan still rejects every new sink.
 PLC9_CLOSURE_BOUNDARY_SINKS = (
     (
+        "plugin_authoring/_offline_smoke.py",
+        "smoke_worker_candidate_selection.command",
+        "plugin-authoring-smoke-input",
+        {"json_decode": 1},
+    ),
+    (
+        "plugin_management/current_preview.py",
+        "PreviewSettingsReader.read",
+        "plugin-current-preview-settings",
+        {"json_decode": 1},
+    ),
+    (
         "plugin_management/instance_runtime.py",
         "decode_plugin_instance_runtime_capture",
         "PluginInstanceRuntimeLedger",
@@ -662,19 +674,7 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
     ),
     (
         "resources/packages/plugin_lifecycle/posix_epoch_snapshot.py",
-        "PackagePosixEpochSnapshotEvidenceStore.list_domain_members",
-        "PackagePosixEpochSnapshotEvidenceStore",
-        {"path_read": 1},
-    ),
-    (
-        "resources/packages/plugin_lifecycle/posix_epoch_snapshot.py",
-        "PackagePosixEpochSnapshotEvidenceStore.read_regular_member",
-        "PackagePosixEpochSnapshotEvidenceStore",
-        {"path_read": 1},
-    ),
-    (
-        "resources/packages/plugin_lifecycle/posix_epoch_snapshot.py",
-        "PackagePosixEpochSnapshotEvidenceStore.snapshot",
+        "PackagePosixEpochSnapshotEvidenceStore._open_read_root",
         "PackagePosixEpochSnapshotEvidenceStore",
         {"path_read": 1},
     ),
@@ -885,21 +885,15 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
     ),
     (
         "resources/packages/plugin_lifecycle/_exact_product_source.py",
-        "ExactProductSourceFiles.inspect_posix",
+        "ExactProductSourceFiles._access_posix",
         "ExactProductSourceFiles",
-        {"path_read": 1},
+        {"path_read": 2},
     ),
     (
         "resources/packages/plugin_lifecycle/_exact_product_source.py",
         "ExactProductSourceFiles.inspect_windows",
         "ExactProductSourceFiles",
         {"path_read": 1},
-    ),
-    (
-        "resources/packages/plugin_lifecycle/_exact_product_source.py",
-        "ExactProductSourceFiles.publish_posix",
-        "ExactProductSourceFiles",
-        {"path_read": 2},
     ),
     (
         "resources/packages/plugin_lifecycle/_exact_product_source.py",
@@ -949,6 +943,7 @@ PLC9_CLOSURE_BOUNDARY_OWNERS = {
     "PluginManagementService",
     "PluginRetirementIntentLedger",
     "PluginRetirementSetLedger",
+    "plugin-current-preview-settings",
     "package-pinned-local-wheel-source-boundary",
 }
 for _relative, _qualified, _owner, _counts in PLC9_CLOSURE_BOUNDARY_SINKS:

@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+import loushang.coding.package.product_worker_windows_crash_stage_retirement as retirement
 import loushang.coding.package.product_worker_windows_crash_stage_review as stage_review
 import loushang.harness.package_product._windows_worker_recovery as recovery_owner
 from loushang.coding.package.product_worker_windows_crash_stage_review import (
@@ -149,18 +150,21 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
     monkeypatch.setattr(recovery_owner, "WindowsLocalWheelProductSessionOwner", Product)
     monkeypatch.setattr(recovery_owner, "os", SimpleNamespace(name="nt"))
     monkeypatch.setattr(
-        stage_review, "_review_under_gc_guard", lambda *_a, **_k: joined
+        recovery_owner.WindowsProductWorkerHistoryJournals,
+        "capture_orphan_runtime",
+        lambda *_a, **_k: joined
     )
     monkeypatch.setattr(
         recovery_owner,
         "_crash_settled_history_matches",
         lambda _r, *, repaired_lease: repaired_lease,
     )
-    monkeypatch.setattr(stage_review, "_read_intent_under_gc_guard", lambda *_a: intent)
+    operations = retirement._operations
     monkeypatch.setattr(
-        stage_review,
-        "inspect_coding_windows_product_worker_provisioning_attempts",
-        lambda _p: (state["native"],),
+        type(operations.reviews.histories.intent_records), "read_under_guard", lambda *_: intent
+    )
+    monkeypatch.setattr(
+        type(operations.reviews.histories), "inspect_native", lambda *_: (state["native"],)
     )
     monkeypatch.setattr(
         recovery_owner,
@@ -168,8 +172,8 @@ def test_windows_crash_stage_review_requires_quiescence_and_current_native_ident
         lambda **_k: events.append("spec.check"),
     )
     monkeypatch.setattr(
-        stage_review,
-        "_capture_stage_bytes",
+        recovery_owner,
+        "capture_windows_product_worker_stage",
         lambda *_a, **_k: (
             events.append("stage.capture")
             or SimpleNamespace(

@@ -414,9 +414,10 @@ retain their targets and behavior. `serve` requires admitted workspace,
 application and Session roots, constructs real Coding Sessions and remains a
 foreground process. Clients receive an explicit endpoint record selector; no
 daemon auto-discovery, auto-start or installation is added.
-The source entrypoint is `coding/cli/mux.py`. The existing
-`coding/cli/workspace.py` and `loushang workspace` govern retained Git
-workspaces and must not be repurposed for hosted application control.
+The source entrypoint is `coding/cli/mux.py`. Harness CLI handles retained Git
+workspaces through `harness/cli/git_workspaces.py`. Coding binds that workflow
+to `loushang workspace` and its Product state directory in
+`coding/cli/workspace.py`.
 
 The client can create/list named muxes and attach the Harnesstui hosted shell.
 The shell supports scoped member creation/resume, local window navigation,

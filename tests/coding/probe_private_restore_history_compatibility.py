@@ -31,7 +31,7 @@ def test_history_matches_pre_refactor_outcomes(
         ).read_text()
     )
     journal = CodingArchPrivateDataRestoreJournal(tmp_path)
-    monkeypatch.setattr(journal, "_require_safe_journal", lambda: True)
+    monkeypatch.setattr(journal, "_require_safe_journal", lambda *_: True)
     for name, case in fixture["cases"].items():
         events = tuple(
             CodingArchPrivateDataRestoreEventV1.from_dict(row) for row in case["events"]

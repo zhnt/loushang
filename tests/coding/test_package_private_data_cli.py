@@ -171,50 +171,53 @@ def test_cli_preview_confirm_delete_uses_fenced_product_and_replays(
         json.loads(capsys.readouterr().out)["backupRetention"]["status"] == "retained"
     )
     assert rpc_backup_status() == "retained"
-    restarted_status = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "loushang.coding.cli.plugin_private_data",
-            *common,
-            "backup-status",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert restarted_status.returncode == 0, restarted_status.stderr
-    assert (
-        json.loads(restarted_status.stdout)["backupRetention"]["status"] == "retained"
-    )
     archive = (
         layout.package_root
         / "installation-backups"
         / installation_root.name
         / backup_receipt["backupId"]
     )
-    archived_file = next(archive.glob("files/sessions/*/cache.json"))
-    archived_file.write_text("tampered", encoding="utf-8")
-    if backup_client is not None:
+    if not run_expiry:
+        # Keep cross-process status and archive tampering in the retained
+        # backup case that checks restore refusals below.
+        restarted_status = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "loushang.coding.cli.plugin_private_data",
+                *common,
+                "backup-status",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert restarted_status.returncode == 0, restarted_status.stderr
+        assert (
+            json.loads(restarted_status.stdout)["backupRetention"]["status"] == "retained"
+        )
+        archived_file = next(archive.glob("files/sessions/*/cache.json"))
+        archived_file.write_text("tampered", encoding="utf-8")
+        assert backup_client is not None
         with pytest.raises((OSError, ValueError)):
             backup_client.verify(backup_receipt["backupId"])
         assert backup_client.status().status == "unknown"
-    tampered_status = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "loushang.coding.cli.plugin_private_data",
-            *common,
-            "backup-status",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert tampered_status.returncode == 0, tampered_status.stderr
-    assert json.loads(tampered_status.stdout)["backupRetention"]["status"] == "unknown"
-    assert rpc_backup_status() == "unknown"
-    archived_file.write_text("private", encoding="utf-8")
+        tampered_status = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "loushang.coding.cli.plugin_private_data",
+                *common,
+                "backup-status",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert tampered_status.returncode == 0, tampered_status.stderr
+        assert json.loads(tampered_status.stdout)["backupRetention"]["status"] == "unknown"
+        assert rpc_backup_status() == "unknown"
+        archived_file.write_text("private", encoding="utf-8")
 
     assert private_data_main([*common, "preview"]) == 0
     preview_output = capsys.readouterr()
@@ -913,7 +916,7 @@ def test_backup_sdk_refuses_replaced_fenced_workspace_at_owner_boundaries(
 
     workspace.rmdir()
     (tmp_path / "moved-during-open").rename(workspace)
-    read_status = backup_sdk_module.CodingArchPrivateDataBackupReadSource.snapshot
+    read_status = CodingArchPrivateDataBackupReadSource.snapshot
 
     def replace_after_status_read(source: CodingArchPrivateDataBackupReadSource):
         result = read_status(source)
@@ -923,7 +926,7 @@ def test_backup_sdk_refuses_replaced_fenced_workspace_at_owner_boundaries(
 
     with monkeypatch.context() as patch:
         patch.setattr(
-            backup_sdk_module.CodingArchPrivateDataBackupReadSource,
+            CodingArchPrivateDataBackupReadSource,
             "snapshot",
             replace_after_status_read,
         )

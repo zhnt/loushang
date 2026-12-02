@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-import loushang.coding.package.product_worker_opt_in as opt_in_module
 from loushang.coding.package.product_worker_history_deletion_v2 import (
     CodingWorkerV2DeletionLedger,
 )
@@ -86,7 +85,7 @@ def test_product_opt_in_v2_reads_and_writes_after_retired_segment_deletion(
         )
         == decision
     )
-    monkeypatch.setattr(opt_in_module, "_MAX_EVENTS", 1)
+    monkeypatch.setattr(CodingWorkerOptInJournal, "_max_history_records", lambda self: 1)
     second = journal.change(
         plugin_id="plugin-b",
         operation_id="revoke-b2",

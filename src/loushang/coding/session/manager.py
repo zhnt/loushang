@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from datetime import datetime
-from functools import partial
 from pathlib import Path
 from threading import Event
 from typing import Self
@@ -16,10 +14,8 @@ from loushang.coding.composition.plan import (
     CODING_TRANSCRIPT_RUNTIME,
 )
 from loushang.coding.composition.provenance import (
-    CODING_COMPOSITION_HEADER_KEY,
+    _COMPOSITION_STARTUP,
     composition_header_metadata,
-    historical_composition_provenance,
-    historical_startup_composition_record,
 )
 from loushang.coding.composition.sets import (
     CodingCompositionSetPlan,
@@ -29,14 +25,6 @@ from loushang.coding.hosted_workspace import CodingHostedWorkspace
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
-    prepare_coding_activation_attempt_record,
-    validate_coding_activation_attempt_record,
-)
-from loushang.coding.resume.activation_attempt_v2 import (
-    CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE,
-    CodingActivationAttemptV2,
-    prepare_coding_activation_attempt_v2_record,
-    validate_coding_activation_attempt_v2_record,
 )
 from loushang.coding.resume.activation_plan import (
     ActivationOwnerInputRefV1,
@@ -46,24 +34,14 @@ from loushang.coding.resume.activation_plan import (
     require_current_resume_plan_inputs,
     require_current_resume_plan_source,
 )
-from loushang.coding.resume.activation_projection_v2 import (
-    find_input_records,
-    project_coding_activation_attempt_path_v2,
-    project_coding_activation_attempt_path_v2_async,
-)
+from loushang.coding.resume.activation_projection_v2 import _RESUME_RECORDS
 from loushang.coding.resume.binding import (
     CodingRuntimeBindingV1,
     coding_user_input_digest,
     freeze_coding_user_input,
-    inspect_coding_runtime_binding,
-    matches_intent,
-    prepare_coding_resume_user_record,
 )
 from loushang.coding.resume.binding_v2 import (
-    CODING_RUNTIME_BINDING_V2_METADATA_KEY,
     CodingRuntimeBindingV2,
-    decode_coding_runtime_binding_v2,
-    prepare_coding_resume_v2_user_record,
 )
 from loushang.coding.resume.history import (
     MAX_CODING_RESUME_HISTORY_BYTES,
@@ -77,17 +55,11 @@ from loushang.coding.resume.input_lookup import (
 from loushang.foundation.json import JSONValue
 from loushang.harness.conversation import (
     ConversationHeader,
-    ConversationRecord,
 )
 from loushang.harness.runtime import (
     SIDE_QUESTION_PROVIDER_SLOT,
     ResolvedRuntimeProfile,
     RuntimeProfileBinding,
-    RuntimeProfileSnapshot,
-)
-from loushang.harness.session.composition_evidence import (
-    composition_identity_fields,
-    composition_receipt_matches,
 )
 from loushang.harness.transcript import (
     AgentTranscriptLifecycle,
@@ -98,46 +70,14 @@ from loushang.harness.transcript import (
     ProductTranscriptSession as ProductTranscriptSession,
 )
 from loushang.harness.transcript._resume_continuation import (
-    _AsyncResumeProjector,
     _ResumeContinuationTranscript,
-    _ResumePendingInput,
-    _ResumeProjector,
-)
-from loushang.harness.transcript.jsonl_file import (
-    load_agent_transcript_file,
-    load_agent_transcript_header,
 )
 from loushang.harness.transcript.product_session import (
     _ApplicationProductTranscriptSession,
 )
 from loushang.harness.transcript.session_factory import SessionFileFactory
-from loushang.harness.transcript.types import ExtensionData
 
 _RESUME_WRITER_CAPABILITIES = frozenset({"coding.resume-continuation/v2"})
-
-
-def _validate_resume_attempt_record(
-    record: AgentTranscriptRecord,
-) -> CodingActivationAttemptV1:
-    payload = record.payload
-    if (
-        getattr(payload, "extension_type", None)
-        == CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE
-    ):
-        return validate_coding_activation_attempt_v2_record(record)
-    return validate_coding_activation_attempt_record(record)
-
-
-def _prepare_resume_attempt_record(
-    attempt: CodingActivationAttemptV1, *, created_at: datetime
-) -> AgentTranscriptRecord:
-    if type(attempt) is CodingActivationAttemptV2:
-        return prepare_coding_activation_attempt_v2_record(
-            attempt, created_at=created_at
-        )
-    if type(attempt) is CodingActivationAttemptV1:
-        return prepare_coding_activation_attempt_record(attempt, created_at=created_at)
-    raise TypeError("Coding Resume requires an exact supported intent version")
 
 
 class _CodingResumeMessages:
@@ -154,85 +94,9 @@ class _CodingResumeMessages:
         return coding_resume_input_record_digest(record)
 
 
-class _CodingResumeRecords:
-    @staticmethod
-    def validate_attempt(record: AgentTranscriptRecord) -> CodingActivationAttemptV1:
-        return _validate_resume_attempt_record(record)
-
-    @staticmethod
-    def input_binding_identity(
-        metadata: Mapping[str, JSONValue],
-    ) -> tuple[str, str] | None:
-        binding = inspect_coding_runtime_binding(metadata).binding
-        if binding is None and CODING_RUNTIME_BINDING_V2_METADATA_KEY in metadata:
-            binding = decode_coding_runtime_binding_v2(metadata)
-        if binding is None:
-            return None
-        return binding.session_id, binding.input_id
-
-    @staticmethod
-    def prepare_attempt(
-        attempt: CodingActivationAttemptV1, *, created_at: datetime
-    ) -> AgentTranscriptRecord:
-        return _prepare_resume_attempt_record(attempt, created_at=created_at)
-
-    @staticmethod
-    def prepare_first_input_record(
-        pending: _ResumePendingInput[
-            CodingActivationAttemptV1, CodingRuntimeBindingV1 | CodingRuntimeBindingV2
-        ],
-        persisted: UserMessage,
-        *,
-        read_session_id: Callable[[], str],
-        resource_metadata: dict[str, JSONValue],
-    ) -> AgentTranscriptRecord:
-        binding = pending.prepare_binding(persisted)
-        if type(binding) not in {
-            CodingRuntimeBindingV1,
-            CodingRuntimeBindingV2,
-        }:
-            raise TypeError("Coding Resume activation returned an invalid binding")
-        if binding.session_id != read_session_id() or not matches_intent(
-            binding, pending.attempt, check_session=False
-        ):
-            raise ValueError("Coding Resume binding differs from selected history")
-        if type(binding) is CodingRuntimeBindingV2:
-            if type(pending.attempt) is not CodingActivationAttemptV2:
-                raise ValueError("RuntimeBinding v2 requires its v2 intent")
-            record = prepare_coding_resume_v2_user_record(
-                binding,
-                persisted,
-                intent=pending.attempt,
-                created_at=pending.created_at,
-                resource_metadata=resource_metadata,
-            )
-        else:
-            if type(pending.attempt) is not CodingActivationAttemptV1:
-                raise ValueError("RuntimeBinding v1 cannot close a v2 intent")
-            record = prepare_coding_resume_user_record(
-                binding,
-                persisted,
-                commit_parent_id=pending.commit_parent_id,
-                created_at=pending.created_at,
-                resource_metadata=resource_metadata,
-            )
-        return record
-
-
-class _CodingResumeHistory:
-    find_input_records = staticmethod(find_input_records)
-
-    @property
-    def project(self) -> _ResumeProjector[CodingActivationAttemptV1]:
-        return project_coding_activation_attempt_path_v2
-
-    @property
-    def project_async(self) -> _AsyncResumeProjector[CodingActivationAttemptV1]:
-        return project_coding_activation_attempt_path_v2_async
-
-
 _LIFECYCLE = AgentTranscriptLifecycle(
-    bind_runtime=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle
+    bind_runtime=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle,
+    bind_runtime_owned=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle_owned,
 )
 
 
@@ -270,17 +134,9 @@ def _validate_coding_restored_header(
         runtime_profile,
         require_current=False,
     )
-    raw_capability_snapshot = header.metadata.get(
-        CODING_CAPABILITY_PROFILE_METADATA_KEY
+    CODING_TRANSCRIPT_RUNTIME.read_capability_snapshot(
+        header.metadata, metadata_key=CODING_CAPABILITY_PROFILE_METADATA_KEY, action="resume"
     )
-    if raw_capability_snapshot is None:
-        return
-    capability_snapshot = RuntimeProfileSnapshot.from_json(raw_capability_snapshot)
-    if capability_snapshot.product_id != CODING_PRODUCT_ID:
-        raise ValueError(
-            "Coding cannot resume a session with a capability profile for Product "
-            f"{capability_snapshot.product_id!r}"
-        )
 
 
 def _resolve_coding_binding_input(persist: bool) -> ResolvedRuntimeProfile:
@@ -308,8 +164,7 @@ class SessionManager(
     """Coding binding over the Harness-owned Agent transcript session API."""
 
     _resume_messages = _CodingResumeMessages()
-    _resume_records = _CodingResumeRecords()
-    _resume_history = _CodingResumeHistory()
+    _resume_records = _RESUME_RECORDS
     _resume_recovery_error = CodingResumeRecoveryRequired
     _resume_label = "Coding Resume"
     _resume_writer_capabilities = _RESUME_WRITER_CAPABILITIES
@@ -329,17 +184,7 @@ class SessionManager(
         return self._hosted_workspace.legacy_plugin_origin if self._hosted_workspace is not None else None
 
     def _require_ordinary_input_policy(self, message: object) -> None:
-        if (
-            self.persist
-            and isinstance(message, UserMessage)
-            and historical_composition_provenance(self.get_header().metadata)
-            is not None
-            and not getattr(self, "_coding_composition_ready", False)
-        ):
-            raise ValueError(
-                "Coding Session composition startup is not prepared; "
-                "prepare the Session before committing input"
-            )
+        _COMPOSITION_STARTUP.require_input_ready(self, message)
 
     @classmethod
     async def _load_resume_writer(
@@ -393,6 +238,7 @@ class SessionManager(
             validate_historical_header=_validate_coding_restored_header,
             stale_error=ResumePlanStaleError,
             workspace_cwd=str(_hosted_workspace.cwd) if _hosted_workspace is not None else None,
+            bind_workspace=lambda writer: setattr(writer, "_hosted_workspace", _hosted_workspace),
         )
 
     def _require_resume_bootstrap_composition(
@@ -402,10 +248,7 @@ class SessionManager(
     ) -> CodingActivationAttemptV1:
         """Match the current candidate to this Writer's definitely committed Plan."""
 
-        attempt = self._require_resume_runtime_preparation(attempt_id)
-        plan = self._resume_committed_plan
-        if plan is None or plan.plan_id != attempt.plan_fingerprint:
-            raise CodingResumeRecoveryRequired("runtime.plan_unverified")
+        attempt, plan = self._require_committed_resume_plan(attempt_id)
         if (
             not isinstance(composition, CodingCompositionSetPlan)
             or resolve_coding_composition_set(composition.set_id) != composition
@@ -442,15 +285,6 @@ class SessionManager(
             additional_header_metadata=composition_header_metadata(plan),
             defer_materialization=defer_materialization,
         )
-
-    def _publish_resume_runtime(self, attempt_id: str, record_id: str) -> None:
-        """Finish the activation owner's synchronous publication after its checks."""
-
-        self._require_committed_resume_input(attempt_id, record_id)
-        if not self._resume_runtime_publication_pending or self.leaf_id != record_id:
-            raise CodingResumeRecoveryRequired("runtime.publication_target_changed")
-        self._coding_composition_ready = True
-        self._resume_runtime_publication_pending = False
 
     async def lookup_resume_input(
         self,
@@ -489,17 +323,7 @@ class SessionManager(
         return self.runtime_profile
 
     def _fork_header_metadata(self) -> Mapping[str, JSONValue] | None:
-        provenance = historical_composition_provenance(self.get_header().metadata)
-        if provenance is None:
-            # A legacy transcript may still be branched as transcript data.
-            # Its fork remains unproven and cannot be opened as a Product
-            # composition until a new Session is created with a sealed choice.
-            return None
-        return {
-            CODING_COMPOSITION_HEADER_KEY: composition_identity_fields(
-                provenance.set_id, provenance.plan_fingerprint
-            )
-        }
+        return _COMPOSITION_STARTUP.fork_header(self.get_header().metadata)
 
     def get_runtime_capability(self, slot: str) -> object | tuple[object, ...]:
         return self._lifecycle_session.product_binding.value(slot)
@@ -509,60 +333,12 @@ class SessionManager(
     ) -> CodingCompositionSetPlan:
         """Seal the canonical creation choice before the first durable record."""
 
-        self._coding_composition_ready = False
-        if self.persist:
-            self.require_no_unsettled_resume_activation()
-        provenance = historical_composition_provenance(self.get_header().metadata)
-        if provenance is not None:
-            if provenance.set_id != plan.set_id:
-                raise ValueError(
-                    "Coding Session is pinned to "
-                    f"{provenance.set_id}; requested {plan.set_id}"
-                )
-            return plan
-        if not self.persist:
-            return plan
-        try:
-            self._transcript.bind_unmaterialized_header_metadata(
-                composition_header_metadata(plan)
-            )
-        except RuntimeError as exc:
-            raise ValueError(
-                "Coding Session has no proven composition choice; create a new Session"
-            ) from exc
-        return plan
+        return _COMPOSITION_STARTUP.bind_choice(
+            self, plan, build_header=composition_header_metadata
+        )
 
     def mark_composition_startup_prepared(self) -> None:
-        if self.persist:
-            self.require_no_unsettled_resume_activation()
-        provenance = historical_composition_provenance(self.get_header().metadata)
-        if provenance is None:
-            raise ValueError("Coding Session has no pinned composition plan")
-        startup = historical_startup_composition_record(self.get_entries())
-        if startup is None:
-            raise ValueError("Coding Session has no startup composition receipt")
-        if not composition_receipt_matches(
-            startup, provenance.set_id, provenance.plan_fingerprint
-        ):
-            raise ValueError("Coding Session startup receipt differs from its header")
-        self._coding_composition_ready = True
-
-    @staticmethod
-    def _activation_neutral_record(record: AgentTranscriptRecord) -> bool:
-        # Only native immutable envelopes can extend a checked prefix. Nested
-        # ordinary message/extension data cannot change activation classification;
-        # new binding metadata and intent bodies require the full projector.
-        if type(record) is not ConversationRecord:
-            return False
-        payload = record.payload
-        if isinstance(payload, ExtensionData) and (
-            type(payload) is not ExtensionData
-            or payload.extension_type.startswith("coding.activation-attempt/")
-        ):
-            return False
-        return not any(
-            key.startswith("coding.runtimeBinding") for key in record.metadata
-        )
+        _COMPOSITION_STARTUP.mark_prepared(self)
 
 
 def _create_owned_session_factory(
@@ -576,19 +352,9 @@ def _create_owned_session_factory(
     RuntimeProfileBinding,
 ]:
     """Create an application-owned factory; never replace the legacy singleton."""
-    lifecycle = AgentTranscriptLifecycle(
-        bind_runtime=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle,
-        bind_runtime_owned=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle_owned,
-    )
-    if session_file_factory is None:
-        session_file_factory = lifecycle.default_jsonl_session_file
-    return AgentTranscriptSessionFactory(
-        lifecycle=lifecycle,
-        resolve_binding_input=_resolve_coding_binding_input,
-        header_metadata=_coding_header_metadata,
-        validate_restored_header=_validate_coding_restored_header,
-        session_file_factory=session_file_factory,
+    return _FACTORY._for_layout(
         owned_product_id=CODING_PRODUCT_ID,
+        session_file_factory=session_file_factory,
         store_state_root=store_state_root,
         store_root_observed=store_root_observed,
         enroll_legacy_shared_store=enroll_legacy_shared_store,
@@ -601,17 +367,7 @@ def _bind_owned_session_manager(
     ],
 ) -> type[SessionManager]:
     """Reference the runtime's factory, with non-mutating disk preview loaders."""
-    transient = AgentTranscriptSessionFactory(
-        lifecycle=AgentTranscriptLifecycle(
-            bind_runtime=CODING_TRANSCRIPT_RUNTIME.bind_lifecycle,
-            header_loader=partial(load_agent_transcript_header, read_only=True),
-            snapshot_loader=partial(load_agent_transcript_file, read_only=True),
-        ),
-        index_writable=False,
-        resolve_binding_input=_resolve_coding_binding_input,
-        header_metadata=_coding_header_metadata,
-        validate_restored_header=_validate_coding_restored_header,
-    )
+    transient = _FACTORY._for_read_only_transients()
 
     class ApplicationSessionManager(
         _ApplicationProductTranscriptSession[
@@ -630,6 +386,7 @@ __all__ = ["SessionManager"]
 
 # Component entry names borrow the existing operations and retain old identities.
 CODING_SESSION_TRANSCRIPT_LIFECYCLE = _LIFECYCLE
+CODING_SESSION_TRANSCRIPT_FACTORY = _FACTORY
 coding_session_header_metadata = _coding_header_metadata
 resolve_coding_session_binding_input = _resolve_coding_binding_input
 validate_coding_session_restored_header = _validate_coding_restored_header

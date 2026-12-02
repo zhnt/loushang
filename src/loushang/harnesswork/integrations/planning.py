@@ -1,11 +1,88 @@
-"""Original planning-reply handoff over the canonical Session/Work boundaries.
-
-Domain parsers and evidence encoding are injected. This integration delegates
-execution and cancellation and owns only its original temporary subscription.
-"""
+"""Prepare Session planning batches and hand off their original reply evidence."""
 from __future__ import annotations
 
+from collections.abc import Mapping
+from hashlib import sha256
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any, cast
+from uuid import uuid4
+
+from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
+from loushang.harness.effects import FilesystemEffect, ProcessEffect
+from loushang.harness.policy import PolicyDecision, ToolPolicySubject
 from loushang.harness.session.response_proof import ResponseBoundary
+from loushang.harness.transcript.jsonl_file import (
+    AgentTranscriptFileLayout,
+    create_agent_transcript_repository,
+    load_agent_transcript_file,
+)
+from loushang.harness.transcript.model_input import rebuild_model_input
+from loushang.harness.transcript.model_input_blobs import SessionModelInputBlobCodec
+from loushang.harnesswork.goal.batch_planning import BatchPlanningPolicy
+from loushang.harnesswork.goal.contracts import WorkCandidate
+from loushang.harnesswork.goal.records import (
+    GoalError,
+    GoalHistory,
+    canonical,
+    plain,
+)
+from loushang.harnesswork.integrations.session import (
+    SessionTurnExecutor,
+    SessionWorkTurn,
+    prepare_session_work_source,
+)
+from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
+from loushang.harnesswork.ports import WorkExecutionBinding
+from loushang.harnesswork.types import WorkRunSpec, WorkStepSpec
+
+
+def trusted_planning_material(operation_id: str, content: bytes) -> str:
+    """Bind a planning request to the exact input bytes sent to its model."""
+    return (
+        f"\nTrusted planning operation: {operation_id}; input sha256: {sha256(content).hexdigest()}\n"
+        + content.decode("utf-8")
+    )
+
+
+class _PlanningTranscript:
+    """Reopen original replies and model inputs without starting a Session."""
+
+    def __init__(self, directory: Path, session_id: str, blobs: SessionBlobStore):
+        layout = AgentTranscriptFileLayout(directory)
+        paths = [
+            path
+            for path in layout.scan_paths(layout.namespace)
+            if layout.key_for_path(layout.namespace, path).conversation_id == session_id
+        ]
+        if len(paths) != 1:
+            raise GoalError("planning Transcript missing or ambiguous")
+        self.session_file = paths[0]
+        header, records = load_agent_transcript_file(self.session_file, read_only=True)
+        if header.conversation_id != session_id:
+            raise GoalError("planning Transcript identity changed")
+        self.header = header
+        self.repository = create_agent_transcript_repository(header=header, records=records)
+        if self.repository.diagnostics:
+            raise GoalError("planning Transcript graph incomplete")
+        self.codec = SessionModelInputBlobCodec(blobs)
+
+    def get_branch(self, leaf):
+        return self.repository.records_to(leaf)
+
+    def rebuild_model_input(self, snapshot_id):
+        return rebuild_model_input(
+            cast(Any, self.repository), snapshot_id, binary_codec=self.codec
+        )
+
+
+def read_planning_transcript(
+    history: GoalHistory, directory: Path, session_id: str, blobs: SessionBlobStore,
+) -> _PlanningTranscript | None:
+    """Open a detached planning Transcript only if original planning Work used it."""
+    if any(batch.source.get("phase") == "planning" for batch in history.batches):
+        return _PlanningTranscript(directory, session_id, blobs)
+    return None
 
 
 class PlanningWork:
@@ -38,9 +115,6 @@ class PlanningWork:
         finally:
             unsubscribe()
         report: dict[str, object] = {
-            "version": 1,
-            "operation_id": operation.operation_id,
-            "run_id": context.run_id,
             "session_id": operation.session_id,
             "input_ref": self.input_ref,
         }
@@ -62,17 +136,93 @@ class PlanningWork:
         except self.rejection_error as error:
             report["proposal"] = None
             report["rejection"] = str(error)
-        self._publish_report(context, report, operation.session_id)
+        self._publish_report(operation, context, report)
 
     async def cancel_and_wait(self, operation, context):
         return await self.delegate.cancel_and_wait(operation, context)
+
+
+class WorkScopeToolPolicy:
+    """Match a Work step or a verifier to the exact tool effects it admits."""
+
+    filesystem_step_tools = MappingProxyType({
+        "inspect": ("read",),
+        "repair": ("read", "edit", "write"),
+    })
+    default_write_names: tuple[str, ...] = ()
+
+    def __init__(self, workspace: Path, *, read_paths=None, write_paths=None):
+        self.workspace = workspace.resolve()
+        self.read_paths = None if read_paths is None else frozenset(read_paths)
+        self.write_paths = (
+            frozenset(write_paths)
+            if write_paths is not None
+            else {self.workspace / name for name in self.default_write_names}
+        )
+        self.step: str | None = None
+        self.verification: Mapping[str, object] | None = None
+
+    def evaluate(self, subject, /):
+        deny = PolicyDecision.deny(
+            "tool outside current Goal action", code="goal_action_scope"
+        )
+        if self.verification is not None and isinstance(subject, ToolPolicySubject):
+            verifier = self.verification
+            execution = verifier.get("execution", {})
+            if (
+                isinstance(execution, Mapping)
+                and subject.tool_name == "bash"
+                and subject.command is not None
+                and subject.command.shell_payload == verifier.get("command")
+                and subject.cwd == execution.get("cwd")
+                and subject.arguments.get("stdin") == execution.get("stdin")
+                and plain(subject.arguments.get("env")) == plain(execution.get("env"))
+                and subject.effects == (ProcessEffect(subject.command.command),)
+                and not subject.paths
+            ):
+                return PolicyDecision.allow()
+            return deny
+        if not isinstance(subject, ToolPolicySubject) or self.step is None:
+            return deny
+        names = self.filesystem_step_tools.get(self.step, ())
+        if (
+            subject.tool_name not in names
+            or subject.command is not None
+            or not subject.paths
+            or not subject.effects
+        ):
+            return deny
+        paths = set()
+        for item in subject.paths:
+            if item.resolved_path is None or not Path(item.resolved_path).is_absolute():
+                return deny
+            path = Path(item.resolved_path).resolve()
+            if not path.is_relative_to(self.workspace) or (
+                self.read_paths is not None and path not in self.read_paths
+            ):
+                return deny
+            paths.add(path)
+        expected = "read" if subject.tool_name == "read" else "write"
+        effect_paths = set()
+        for effect in subject.effects:
+            if not isinstance(effect, FilesystemEffect) or effect.operation != expected:
+                return deny
+            for value in effect.paths:
+                if not Path(value).is_absolute():
+                    return deny
+                effect_paths.add(Path(value).resolve())
+        if paths != effect_paths or (
+            expected == "write" and not paths <= self.write_paths
+        ):
+            return deny
+        return PolicyDecision.allow()
 
 
 class _ScopedSessionWork:
     """Retain an admitted model Work configuration until its Session is idle."""
 
     _scoped_phase: str
-    _step_tools: dict[str, tuple[str, ...]]
+    _step_tools: Mapping[str, tuple[str, ...]]
     _error_type: type[Exception]
     _binding_error: str
     _unsupported_step: str
@@ -137,3 +287,116 @@ class _ScopedSessionWork:
 
     async def cancel_and_wait(self, operation, context):
         return await self.delegate.cancel_and_wait(operation, context)
+
+
+class SessionBatchPlanningPolicy(BatchPlanningPolicy):
+    """Bind Goal plans to the admitted Session through the domain's Work ports."""
+
+    transcript_source: WorkTranscriptSource | None = None
+
+    def _scope_session_work(self, executor, *, phase, step_aliases=None):
+        return self._scoped_work_type(
+            executor,
+            session=self.session,
+            allowance=self.allowance,
+            policy=self.tool_policy,
+            phase=phase,
+            execution=self.execution,
+            step_aliases=step_aliases,
+        )
+
+    def planning_report_records(self, operation_id, role):
+        records = self._evidence_codec.project_work_evidence(
+            self.log.query(operation_id=operation_id)
+        )
+        return [
+            record for record in records
+            if record.operation_id == operation_id and record.role == role
+        ]
+
+    def read_planning_blob(self, reference):
+        if isinstance(reference, SessionBlobRef):
+            return self.blobs.read_bytes(reference)
+        return self._read_planning_manifest(self.blobs, reference)
+
+    def _planning(self, basis, snapshot, evidence, routes, rejections):
+        operation_id = f"goal-op-{uuid4().hex}"
+        batches = list(self._goal_batches(basis, self.history()))
+        budget = self.allowance.model_budget() if self.allowance is not None else {}
+        remaining = self._planning_remaining(basis, batches)
+        if budget:
+            hosted = budget["hosted_budget"]
+            remaining["model_calls_remaining_including_next_call"] = hosted["model_calls_remaining_including_next_call"]
+            # The original Invocation already charged this command before
+            # preparation; this planning Work is included in both quantities.
+            remaining["work_intents_including_this_planning"] = min(
+                remaining["work_intents_including_this_planning"],
+                max(0, hosted["max_advances"] - hosted["advances_including_current_command"] + 1),
+            )
+        content = canonical(
+            {
+                "version": 1,
+                "basis": basis.identity,
+                "requirements": [
+                    {"id": r.id, "text": r.text} for r in basis.goal.requirements
+                ],
+                "inventory": snapshot,
+                "material": self.planning_material(snapshot),
+                "evidence": evidence,
+                "routes": routes,
+                "rejections": rejections,
+                "limits": self.allowance.model_limits(self.limits) if self.allowance is not None else self.limits,
+                "remaining": remaining,
+                **budget,
+            }
+        ).encode()
+        input_ref = self._write_planning_blob(
+            self.blobs, content, f"{operation_id}/planning-input.json"
+        )
+        prompt = self.make_prompt(operation_id, content)
+        turn = SessionWorkTurn(
+            prompt, plan_id=f"planning:{operation_id}", step_id="planning"
+        )
+        original = SessionTurnExecutor(
+            session=self.execution_session,
+            profile=self._work_profile,
+            project_event_facts=self._project_event_facts,
+            turns=(turn,),
+        )
+        operation = turn.to_operation(
+            profile=self._work_profile,
+            session_id=basis.header.session_id,
+            operation_id=operation_id,
+        )
+        spec = WorkRunSpec(plan_id=turn.plan_id, steps=(WorkStepSpec("planning"),))
+        operation, original = prepare_session_work_source(
+            operation,
+            spec=spec,
+            session=self.execution_session,
+            executor=original,
+            source=self.transcript_source,
+        )
+        scoped = self._scope_session_work(original, phase="planning")
+        executor = self._planning_work_type(
+            scoped,
+            session=self.session,
+            blobs=self.blobs,
+            allowance=self.allowance,
+            prompt=prompt,
+            input_ref=input_ref,
+            known_evidence=[item["id"] for item in evidence],
+            parser=self.parse_proposal,
+        )
+        self.prepared[operation_id] = WorkExecutionBinding(executor, executor)
+        return WorkCandidate(
+            basis,
+            operation,
+            spec,
+            {
+                "phase": "planning",
+                "inventory": snapshot,
+                "basis": basis.identity,
+                "input_ref": input_ref,
+                "input_sha256": sha256(content).hexdigest(),
+            },
+        )

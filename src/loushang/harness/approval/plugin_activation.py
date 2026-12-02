@@ -6,6 +6,7 @@ import json
 import secrets
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from time import time_ns
@@ -28,7 +29,12 @@ from loushang.harness.journal import (
 )
 from loushang.harness.journal.jsonl import _journal_io_path
 from loushang.harness.resources.plugins.selection import PluginInstanceRevisionRef
-from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.resume_effects import (
+    PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID,
+    ResumeEffectParentContextV1,
+    resume_effect_membership_digest,
+    resume_effect_scope_digest,
+)
 
 CONTRIBUTION_ACTIVATION_APPROVAL_SUBJECT_VERSION = 1
 OWNER_COMPONENT_ACTIVATION_APPROVAL_SUBJECT_VERSION = 1
@@ -1677,20 +1683,14 @@ class PluginActivationDecisionJournal:
 
     def resume_parent_scope_digest(self, *, product_id: str) -> str:
         _require_nonempty(product_id, name="Resume Product id")
-        document = {
-            "ownerId": "harness.plugin-activation",
-            "productId": product_id,
-            "scopeId": self._scope_id,
-        }
-        return sha256(
-            b"loushang.plugin-activation.resume-scope/v1\0"
-            + json.dumps(
-                document,
-                sort_keys=True,
-                separators=(",", ":"),
-                ensure_ascii=False,
-            ).encode()
-        ).hexdigest()
+        return resume_effect_scope_digest(
+            b"loushang.plugin-activation.resume-scope/v1\0",
+            {
+                "ownerId": PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID,
+                "productId": product_id,
+                "scopeId": self._scope_id,
+            },
+        )
 
     @property
     def resume_parent_contract_digest(self) -> str:
@@ -1702,7 +1702,7 @@ class PluginActivationDecisionJournal:
         if type(context) is not ResumeEffectParentContextV1:
             raise TypeError("Resume native owner requires a typed parent context")
         if (
-            context.owner_id != "harness.plugin-activation"
+            context.owner_id != PLUGIN_ACTIVATION_RESUME_EFFECT_OWNER_ID
             or context.scope_digest
             != self.resume_parent_scope_digest(product_id=context.product_id)
             or context.contract_digest != self.resume_parent_contract_digest
@@ -2183,15 +2183,9 @@ def _require_open_resume_parent(
         )
 
 
-def _resume_membership_digest(
-    context: ResumeEffectParentContextV1, ids: tuple[str, ...]
-) -> str:
-    return sha256(
-        b"loushang.plugin-activation.resume-membership/v1\0"
-        + context.digest.encode()
-        + b"\0"
-        + json.dumps(list(ids), separators=(",", ":")).encode()
-    ).hexdigest()
+_resume_membership_digest = partial(
+    resume_effect_membership_digest, b"loushang.plugin-activation.resume-membership/v1\0"
+)
 
 
 def _require_quiescent_resume_parent(

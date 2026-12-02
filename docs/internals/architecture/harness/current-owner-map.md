@@ -185,6 +185,10 @@ The original Session multiagent integration also supplies exact-watermark Agent
 Transcript replay and image hydration to the existing context factory. Its
 HarnessWork integration owns the complete admitted Work-to-child-round
 association, dispatch/creation tasks, cancellation settlement and cleanup retry.
+Session owns the AI codec operations and strict pairing check for delegated
+history. HarnessWork supplies the existing Goal evidence encoding and errors.
+Session also exposes the original AI message and assistant-event codecs used
+by the Work fact projection. HarnessWork retains that projection.
 The original MultiAgent control/runtime remains the identity, round and resource
 authority; no second runtime or registry is introduced. Coding keeps actual types,
 Product factory/policy, frozen context/report fields and pure evidence codecs.
@@ -1166,6 +1170,8 @@ open/display discovery, candidate claim/close and post-delivery session custody 
 the actual Product catalog/candidate instances. It neither activates the dark
 adapter nor adds a second catalog or registry. Transcript owns original physical
 revision/header observations and Managed StoreAdmission probe/identity custody.
+For workspaces without a Git baseline, Session inspection projects the selected
+Transcript's recorded tool effects using Workspace's existing preview limits.
 The original Factory/Writer, scanner, fingerprint and admission mechanisms remain
 the sole resource owners. Coding keeps real classes/public signatures and pure
 identity/metadata/compatibility/view policy with thin entries. Its existing narrow

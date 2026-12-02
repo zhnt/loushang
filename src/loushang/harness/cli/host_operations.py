@@ -9,13 +9,13 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import TextIO
+from typing import TYPE_CHECKING, Literal, TextIO
 
 from loushang.foundation.runtime_scope import (
     RuntimeScope,
     resolve_runtime_scope,
 )
-from loushang.harness.cli.agent_args import AgentCliArgs
+from loushang.harness.cli.agent_args import AgentCliArgs, agent_cli_output_mode
 from loushang.harness.cli.command_execution import (
     CommandExecutionError,
     CommandExecutionRequest,
@@ -100,6 +100,14 @@ PolicyDeniedHandler = Callable[[str, str | None], None]
 RemoteSourcePredicate = Callable[[str], bool]
 
 
+if TYPE_CHECKING:
+    from loushang.harness.cli.application import (
+        AgentArgsT,
+        AgentCliStatePreparationContext,
+    )
+    from loushang.harness.scenario.cli import WorkflowCliRunner
+
+
 def distribution_version(
     distribution: str,
     *,
@@ -163,6 +171,72 @@ async def run_agent_cli_early_operation(
             stdout.write(ports.format_runtime_identity(source_identity) + "\n")
         return 0
     return None
+
+
+async def run_agent_cli_pre_runtime_operations(
+    context: AgentCliStatePreparationContext[AgentArgsT],
+    *,
+    open_plugin_management: Callable[[], PluginManagementCliBinding],
+    package_fenced: Callable[[], bool],
+    change_packages: Callable[[Literal["install", "update"], tuple[str, ...]], int],
+    uninstall_packages: Callable[[tuple[str, ...]], int],
+    capability_modes: Sequence[tuple[str, str]],
+    workflow_path: str | None,
+    workflow_runner: WorkflowCliRunner,
+    format_error: Callable[[BaseException], str] = str,
+) -> int | None:
+    """Dispatch one-shot operations before acquiring a Session runtime."""
+    args = context.args
+    if args.list_plugins and args.export is None:
+        try:
+            records = list_plugin_records(open_plugin_management())
+            context.stdout.write(format_plugin_records(records, args.list_plugins_format))
+            return 0
+        except (OSError, RuntimeError, ValueError) as error:
+            context.stderr.write(f"Error: {error}\n")
+            return 1
+    if package_fenced():
+        changes: tuple[tuple[Literal["install", "update"], tuple[str, ...]], ...] = (
+            ("install", args.install_packages),
+            ("update", args.update_packages),
+        )
+        for action, sources in changes:
+            if sources:
+                return change_packages(action, sources)
+        if args.uninstall_packages:
+            return uninstall_packages(args.uninstall_packages)
+    if capability_modes:
+        settings_manager = getattr(context.services, "settings_manager", None)
+        apply_overrides = getattr(settings_manager, "apply_overrides", None)
+        if callable(apply_overrides):
+            apply_overrides({"capabilities": dict(capability_modes)})
+    result = run_diagnostics_export_operation(
+        requested=args.diag_export,
+        project_root=context.project_root,
+        session_dir=context.session_dir,
+        output=args.diag_output,
+        diagnostics_service=getattr(context.services, "diagnostics_service", None),
+        debug_latest_path=args.debug_file,
+        trace_latest_path=args.trace_file,
+        stdout=context.stdout,
+        stderr=context.stderr,
+        format_error=format_error,
+    )
+    if result is not None or workflow_path is None:
+        return result
+
+    from loushang.harness.scenario import run_fake_workflow_cli
+
+    return await run_fake_workflow_cli(
+        workflow_path,
+        project_root=context.project_root,
+        runner=workflow_runner,
+        stdout=context.stdout,
+        stderr=context.stderr,
+        verbose=args.verbose,
+        output_mode=agent_cli_output_mode(args),
+        format_error=format_error,
+    )
 
 
 def run_diagnostics_export_operation(

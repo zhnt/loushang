@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import stat
 import sys
@@ -9,15 +10,33 @@ import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass
+from functools import partial
+from hashlib import sha256
 from pathlib import Path
-from typing import Literal, Protocol, TypedDict, TypeVar, Unpack
+from typing import (
+    TYPE_CHECKING,
+    ClassVar,
+    Generic,
+    Literal,
+    NamedTuple,
+    Protocol,
+    Self,
+    TypedDict,
+    TypeVar,
+    Unpack,
+)
 
+from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
 from loushang.harness.journal import JournalLockUnavailable, journal_file_lock
 from loushang.harness.resources.packages._private_directory import (
     prepare_private_directory_tree,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.adoption import (
     PackageLegacyStateEvidenceV1,
+)
+from loushang.harness.resources.packages.plugin_lifecycle.epoch_fence import (
+    _SHA256,
+    _require_safe_id,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.posix_epoch_cutover import (
     PackageEpochCutoverSnapshotReceiptV1,
@@ -32,6 +51,10 @@ from loushang.harness.resources.packages.plugin_lifecycle.snapshot_records impor
 from loushang.harness.resources.packages.plugin_lifecycle.windows_epoch_snapshot import (
     PackageWindowsEpochSnapshotEvidenceStore,
 )
+from loushang.harness.resources.packages.plugin_lifecycle.windows_lease_registry import (
+    PackageWindowsEpochRuntimeLeaseRegistry,
+    PackageWindowsRuntimeQuiescenceV1,
+)
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
@@ -41,7 +64,9 @@ from loushang.harness.resources.packages.product_pre_b_snapshot import (
     PackageProductPreBSnapshotOwner,
     PackageProductPreBSnapshotSharedMemberV1,
     hold_legacy_product_projection_root,
+    inspect_legacy_product_domain_members,
     prepare_legacy_product_cutover_root,
+    read_legacy_product_projection,
     read_posix_product_pre_b_snapshot,
     reopen_posix_product_cutover,
 )
@@ -51,10 +76,17 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
     PackageProductWindowsCutoverAttemptV1,
     PackageProductWindowsPreBSnapshotOwner,
-    PackageWindowsEpochCutoverResultV1,
     read_windows_product_pre_b_snapshot,
     reopen_windows_product_cutover,
 )
+
+if TYPE_CHECKING:
+    from loushang.harness.config.agent import SettingsManager
+    from loushang.harness.resources.packages.materializer import PackageMaterializer
+
+    from ._legacy_local_migration import FreshProductInputs
+
+_MaterializerT = TypeVar("_MaterializerT", bound="PackageMaterializer")
 
 _FencedRuntime = (
     PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
@@ -64,11 +96,428 @@ _SnapshotStore = (
 )
 
 
+@contextmanager
+def windows_fenced_runtime_quiescence(
+    runtime: PackageProductWindowsFencedRuntimeOwner,
+    *,
+    active_message: str,
+    active_error: type[Exception] = ValueError,
+    read_only: bool = False,
+) -> Iterator[tuple[PackageWindowsEpochRuntimeLeaseRegistry, PackageWindowsRuntimeQuiescenceV1]]:
+    """Pin the existing offline lease view before a caller takes its GC guard."""
+    registry = runtime.registry
+    scope = (
+        registry.exclusive_runtime_quiescence(store_id=registry.store_id, read_only=True)
+        if read_only
+        else registry.exclusive_runtime_quiescence(store_id=registry.store_id)
+    )
+    with scope as quiescence:
+        if quiescence.active_runtime_lease_ids:
+            raise active_error(active_message)
+        yield registry, quiescence
+
+
+
 class FencedRuntimeOpenKwargs(TypedDict):
     authority_root: Path
     control_root: Path
     store_id: str
     epochs_root_name: str
+
+
+def _absolute_root(path: Path) -> bool:
+    return isinstance(path, Path) and path.is_absolute() and ".." not in path.parts
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class LegacyPluginLifecycleLayout:
+    """Derive the legacy ledger and Package paths for either Session scope."""
+
+    __slots__ = ()
+    if TYPE_CHECKING:
+        _workspace_digest_domain: ClassVar[bytes]
+        _state_workspace_path: ClassVar[tuple[str, ...]]
+        _data_workspace_path: ClassVar[tuple[str, ...]]
+        _session_namespace: ClassVar[str]
+
+    root: Path
+    private_state_base: Path
+    package_root: Path
+    private_data_base: Path
+    scope_id: str
+    desired_state: Path
+    management_operations: Path
+    retirement_intents: Path
+    retirement_sets: Path
+    instance_runtime: Path
+    package_lifecycle: Path
+    historical_origin: Path | None = None
+
+    @classmethod
+    def _workspace_digest(cls, workspace: Path) -> str:
+        return sha256(cls._workspace_digest_domain + os.fsencode(str(workspace))).hexdigest()
+
+    @classmethod
+    def _for_workspace(
+        cls,
+        cwd: str | Path,
+        *,
+        platform_paths: PlatformPaths | None,
+        historical_origin: Path | None,
+    ) -> Self:
+        # A catalog already admitted the historical spelling. Do not follow a replacement link.
+        if historical_origin is None:
+            workspace = Path(cwd).expanduser().resolve(strict=False)
+        else:
+            if (
+                not historical_origin.is_absolute()
+                or os.path.normpath(historical_origin) != str(historical_origin)
+            ):
+                raise ValueError("invalid historical Plugin workspace")
+            workspace = historical_origin
+        digest = cls._workspace_digest(workspace)
+        paths = platform_paths or resolve_platform_paths()
+        return cls._for_roots(
+            root=paths.state.joinpath(*cls._state_workspace_path, digest),
+            private_state_base=paths.home if paths.state.is_relative_to(paths.home) else paths.state,
+            package_root=paths.data.joinpath(*cls._data_workspace_path, digest),
+            private_data_base=paths.home if paths.data.is_relative_to(paths.home) else paths.data,
+            digest=digest,
+            historical_origin=historical_origin,
+        )
+
+    @classmethod
+    def _for_disposable_session(cls, session_dir: str | Path, *, cwd: str | Path) -> Self:
+        base = Path(session_dir).expanduser().resolve(strict=False)
+        workspace = Path(cwd).expanduser().resolve(strict=False)
+        return cls._for_roots(
+            root=base / "plugin-state" / cls._session_namespace,
+            private_state_base=base,
+            package_root=base / "plugin-packages" / cls._session_namespace,
+            private_data_base=base,
+            digest=cls._workspace_digest(workspace),
+        )
+
+    @classmethod
+    def _for_roots(
+        cls, *, root: Path, private_state_base: Path, package_root: Path,
+        private_data_base: Path, digest: str, historical_origin: Path | None = None,
+    ) -> Self:
+        create: Callable[..., Self] = cls
+        return create(
+            root=root,
+            private_state_base=private_state_base,
+            package_root=package_root,
+            private_data_base=private_data_base,
+            scope_id=f"workspace:{digest}",
+            desired_state=root / "desired-state.jsonl",
+            management_operations=root / "management-operations.jsonl",
+            retirement_intents=root / "retirement-intents.jsonl",
+            retirement_sets=root / "retirement-sets.jsonl",
+            instance_runtime=root / "instance-runtime.jsonl",
+            package_lifecycle=root / "package-lifecycle.jsonl",
+            historical_origin=historical_origin,
+        )
+
+    @property
+    def package_install_root(self) -> Path:
+        return self.package_root / "installed"
+
+    @property
+    def package_lockfile(self) -> Path:
+        return self.package_root / "package-lock.json"
+
+    @property
+    def plugin_revision_root(self) -> Path:
+        return self.package_root / "plugin-revisions"
+
+    def matches_package_materializer(self, materializer: PackageMaterializer) -> bool:
+        """Check all three paths before letting a caller-supplied owner write."""
+        return materializer.uses_storage_authority(
+            install_root=self.package_install_root,
+            lockfile_path=self.package_lockfile,
+            plugin_revision_root=self.plugin_revision_root,
+        )
+
+    def open_package_materializer(self, materializer_type: type[_MaterializerT]) -> _MaterializerT:
+        """Open the original package and revision owner with Product source policy."""
+        from loushang.harness.resources.packages.materializer import (
+            GitPackageMaterializerBackend,
+        )
+
+        return materializer_type(
+            install_root=self.package_install_root,
+            lockfile_path=self.package_lockfile,
+            plugin_revision_root=self.plugin_revision_root,
+            backend=GitPackageMaterializerBackend(),
+        )
+
+    @property
+    def owner_generation_evidence(self) -> Path:
+        return self.root / "owner-generation-evidence.jsonl"
+
+    @property
+    def enablement_migration(self) -> Path:
+        return self.root / "enablement-migration.jsonl"
+
+    @property
+    def coordination_lock(self) -> Path:
+        return self.root / "lifecycle-coordination"
+
+    @property
+    def package_gc_reservations(self) -> Path:
+        return self.root / "package-gc-reservations.jsonl"
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class LegacyProductEpochLayout:
+    """Validate and derive the file-backed Package epoch's authority boundaries."""
+
+    __slots__ = ()
+    _product_label = "Package Product"
+    _store_id_prefix = "package-store:"
+    store_id: str
+    authority_root: Path
+    legacy_root_name: str
+    epochs_root_name: str
+    control_root: Path
+    snapshot_root: Path
+
+    @classmethod
+    def for_lifecycle(cls, lifecycle: LegacyPluginLifecycleLayout) -> Self:
+        return cls.for_legacy_roots(
+            state_root=lifecycle.root,
+            package_root=lifecycle.package_root,
+            scope=lifecycle.scope_id.removeprefix("workspace:"),
+            shared_root_name=lifecycle._session_namespace,
+        )
+
+    @classmethod
+    def for_legacy_roots(
+        cls, *, state_root: Path, package_root: Path, scope: str,
+        shared_root_name: str,
+    ) -> Self:
+        if _SHA256.fullmatch(scope) is None:
+            raise ValueError(f"{cls._product_label} workspace identity is invalid")
+        if package_root.name not in {scope, shared_root_name}:
+            raise ValueError(f"{cls._product_label} legacy Package root is not canonical")
+        if package_root.parent == state_root.parent:
+            raise ValueError(f"{cls._product_label} Package data and state roots overlap")
+        create: Callable[..., Self] = cls
+        return create(
+            store_id=f"{cls._store_id_prefix}{scope}",
+            authority_root=package_root.parent,
+            legacy_root_name=package_root.name,
+            epochs_root_name=f"{package_root.name}.epochs",
+            control_root=state_root.parent / f"{state_root.name}.package-epoch",
+            snapshot_root=state_root.parent / f"{state_root.name}.pre-b-snapshots",
+        )
+
+    def __post_init__(self) -> None:
+        label = f"{self._product_label} Package epoch"
+        roots = (self.authority_root, self.control_root, self.snapshot_root)
+        if not all(map(_absolute_root, roots)):
+            raise ValueError(f"{label} roots must be absolute")
+        identity = f"{label} identity"
+        if not isinstance(self.store_id, str) or not self.store_id.startswith(self._store_id_prefix):
+            raise ValueError(f"{identity} is invalid")
+        for item in (self.store_id, self.legacy_root_name, self.epochs_root_name):
+            _require_safe_id(item, name=identity)
+        if self.legacy_root_name == self.epochs_root_name:
+            raise ValueError(f"{identity} is invalid")
+        if any(
+            left == right or left in right.parents or right in left.parents
+            for index, left in enumerate(roots)
+            for right in roots[index + 1 :]
+        ):
+            raise ValueError(f"{label} authorities overlap")
+
+    def fenced_runtime_open_kwargs(self) -> FencedRuntimeOpenKwargs:
+        return {
+            "authority_root": self.authority_root,
+            "control_root": self.control_root,
+            "store_id": self.store_id,
+            "epochs_root_name": self.epochs_root_name,
+        }
+
+    @property
+    def legacy_root(self) -> Path:
+        return self.authority_root / self.legacy_root_name
+
+    @property
+    def epochs_root(self) -> Path:
+        return self.authority_root / self.epochs_root_name
+
+    def epoch_root(self, namespace_id: str) -> Path:
+        if not isinstance(namespace_id, str) or _SHA256.fullmatch(namespace_id) is None:
+            raise ValueError(f"{self._product_label} Package epoch namespace is invalid")
+        return self.epochs_root / namespace_id
+
+
+_LIFECYCLE_JOURNAL_DOMAINS = {
+    "desired-state.jsonl": "desired_state",
+    "management-operations.jsonl": "desired_state",
+    "retirement-intents.jsonl": "instance_state",
+    "retirement-sets.jsonl": "instance_state",
+    "instance-runtime.jsonl": "instance_state",
+    "package-lifecycle.jsonl": "instance_state",
+    "owner-generation-evidence.jsonl": "instance_state",
+    "enablement-migration.jsonl": "enablement_state",
+    "package-gc-reservations.jsonl": "desired_state",
+}
+_LIFECYCLE_DIRECTORY_MEMBERS = frozenset({"process-startups", "session-owners"})
+_LIFECYCLE_MEMBER_DOMAINS = {
+    **{name: (domain,) for name, domain in _LIFECYCLE_JOURNAL_DOMAINS.items()},
+    **{
+        f"{name}.lock": (domain,) for name, domain in _LIFECYCLE_JOURNAL_DOMAINS.items()
+    },
+    "instance-runtime.security-acceptances.jsonl": ("instance_state",),
+    "instance-runtime.security-acceptances.jsonl.lock": ("instance_state",),
+    "enablement-migration.jsonl.migration.lock": ("enablement_state",),
+    "lifecycle-coordination.lock": ("desired_state",),
+    **dict.fromkeys(_LIFECYCLE_DIRECTORY_MEMBERS, ("instance_state",)),
+}
+_PACKAGE_DIRECTORY_MEMBERS = frozenset({"installed", "plugin-revisions"})
+_PACKAGE_MEMBER_DOMAINS = {
+    **dict.fromkeys(_PACKAGE_DIRECTORY_MEMBERS, ("store_bytes",)),
+    "package-lock.json": ("binding_history", "lock_history"),
+    "package-lock.json.lock": ("lock_history",),
+}
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class LegacyPackagePreBStoreMembers:
+    """Inspect and validate the historical Package store's snapshot membership."""
+
+    __slots__ = ()
+    _product_label = "Package Product"
+    source_root: Path
+    store_bytes: tuple[str, ...]
+    binding_history: tuple[str, ...]
+    lock_history: tuple[str, ...]
+    mapping_version: int
+
+    @classmethod
+    def observe(cls, root: Path) -> Self:
+        members = inspect_legacy_product_domain_members(
+            root,
+            domains_by_member=_PACKAGE_MEMBER_DOMAINS,
+            directory_members=_PACKAGE_DIRECTORY_MEMBERS,
+            label=f"{cls._product_label} pre-B Package",
+        )
+        create: Callable[..., Self] = cls
+        return create(
+            source_root=root,
+            store_bytes=members.get("store_bytes", ()),
+            binding_history=members.get("binding_history", ()),
+            lock_history=members.get("lock_history", ()),
+        )
+
+    def __post_init__(self) -> None:
+        label = f"{self._product_label} Package"
+        if not _absolute_root(self.source_root):
+            raise ValueError(f"{self._product_label} pre-B Package source root is invalid")
+        if self.mapping_version != 1:
+            raise ValueError(f"Unsupported {self._product_label} pre-B Package source mapping")
+        if self.binding_history not in {(), ("package-lock.json",)}:
+            raise ValueError(f"{label} binding history mapping is invalid")
+        expected_lock = (
+            (*self.binding_history, "package-lock.json.lock")
+            if "package-lock.json.lock" in self.lock_history
+            else self.binding_history
+        )
+        if self.lock_history != expected_lock:
+            raise ValueError(f"{label} lock history mapping is invalid")
+        if (
+            self.store_bytes != tuple(sorted(set(self.store_bytes)))
+            or not set(self.store_bytes) <= _PACKAGE_DIRECTORY_MEMBERS
+        ):
+            raise ValueError(f"{label} Store member mapping is invalid")
+
+    def domain_members(self) -> dict[str, tuple[str, ...]]:
+        return {
+            "store_bytes": self.store_bytes,
+            "binding_history": self.binding_history,
+            "lock_history": self.lock_history,
+        }
+
+    def shared_members(self) -> tuple[PackageProductPreBSnapshotSharedMemberV1, ...]:
+        return (
+            (PackageProductPreBSnapshotSharedMemberV1(
+                source_root=self.source_root,
+                member_name="package-lock.json",
+                domains=_PACKAGE_MEMBER_DOMAINS["package-lock.json"],
+            ),)
+            if self.binding_history
+            else ()
+        )
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class LegacyLifecyclePreBMembers:
+    """Inspect and validate the historical Plugin lifecycle's snapshot membership."""
+
+    __slots__ = ()
+    _product_label = "Package Product"
+    source_root: Path
+    desired_state: tuple[str, ...]
+    enablement_state: tuple[str, ...]
+    instance_state: tuple[str, ...]
+    mapping_version: int
+
+    @classmethod
+    def observe_lifecycle(cls, lifecycle: LegacyPluginLifecycleLayout) -> Self:
+        return cls.observe(
+            lifecycle.root,
+            journal_paths=(
+                lifecycle.desired_state,
+                lifecycle.management_operations,
+                lifecycle.retirement_intents,
+                lifecycle.retirement_sets,
+                lifecycle.instance_runtime,
+                lifecycle.package_lifecycle,
+                lifecycle.owner_generation_evidence,
+                lifecycle.enablement_migration,
+                lifecycle.package_gc_reservations,
+            ),
+        )
+
+    @classmethod
+    def observe(cls, root: Path, *, journal_paths: tuple[Path, ...]) -> Self:
+        label = f"{cls._product_label} pre-B lifecycle"
+        if journal_paths != tuple(root / name for name in _LIFECYCLE_JOURNAL_DOMAINS):
+            raise ValueError(f"{label} paths are not canonical")
+        members = inspect_legacy_product_domain_members(
+            root,
+            domains_by_member=_LIFECYCLE_MEMBER_DOMAINS,
+            directory_members=_LIFECYCLE_DIRECTORY_MEMBERS,
+            label=label,
+        )
+        create: Callable[..., Self] = cls
+        return create(
+            source_root=root,
+            desired_state=members.get("desired_state", ()),
+            enablement_state=members.get("enablement_state", ()),
+            instance_state=members.get("instance_state", ()),
+        )
+
+    def __post_init__(self) -> None:
+        label = f"{self._product_label} pre-B lifecycle"
+        if not _absolute_root(self.source_root) or self.mapping_version != 1:
+            raise ValueError(f"{label} mapping is invalid")
+        if any(
+            members != tuple(sorted(set(members)))
+            or any(_LIFECYCLE_MEMBER_DOMAINS.get(name) != (domain,) for name in members)
+            for domain, members in self.domain_members().items()
+        ):
+            raise ValueError(f"{label} member mapping is invalid")
+
+    def domain_members(self) -> dict[str, tuple[str, ...]]:
+        return {
+            "desired_state": self.desired_state,
+            "enablement_state": self.enablement_state,
+            "instance_state": self.instance_state,
+        }
 
 
 class LegacyReviewFenceIdentity(TypedDict):
@@ -94,6 +543,13 @@ def legacy_review_fence_identity(
     )
 
 
+def native_product_session_blocked(*, windows_candidate: bool) -> bool:
+    """Apply the native Session policy to both legacy selection and bootstrap."""
+    return (os.name == "posix" and not sys.platform.startswith("linux")) or (
+        os.name == "nt" and not windows_candidate
+    )
+
+
 def open_native_fenced_product_epoch(
     *,
     windows: bool | None = None,
@@ -108,17 +564,33 @@ def open_native_fenced_product_epoch(
     return PackageProductPosixFencedRuntimeOwner.open(**roots, read_only=posix_read_only)
 
 
+class _Closeable(Protocol):
+    def close(self) -> None: ...
+
+
+@contextmanager
+def handoff_product_open(owner: _Closeable, *, cleanup_note: str) -> Iterator[None]:
+    """Transfer the original owner only when its admission or assembly succeeds."""
+    try:
+        yield
+    except BaseException as error:
+        try:
+            owner.close()
+        except BaseException:
+            error.add_note(cleanup_note)
+        raise
+
+
 @contextmanager
 def open_read_only_fenced_product(
     **roots: Unpack[FencedRuntimeOpenKwargs],
 ) -> Iterator[PackageProductPosixFencedRuntimeOwner]:
     """Transfer a POSIX read authority only after assembly succeeds."""
     runtime = PackageProductPosixFencedRuntimeOwner.open(**roots, read_only=True)
-    try:
+    with handoff_product_open(
+        runtime, cleanup_note="Package Product read-only epoch cleanup also failed"
+    ):
         yield runtime
-    except BaseException:
-        runtime.close()
-        raise
 
 
 def inspect_fresh_product_epoch(
@@ -139,21 +611,45 @@ class _LegacyFirstSnapshot:
     """Reauthenticate the first fence and its receipt for each observation."""
 
     runtime: _FencedRuntime
-    store_id: str
-    control_root: Path
-    snapshot_root: Path
+    layout: LegacyProductEpochLayout
     error_type: type[Exception]
     label: str
 
+    @classmethod
+    def bind_product(
+        cls,
+        lifecycle: _SnapshotLifecycleT,
+        epoch_runtime: _FencedRuntime,
+        *,
+        layout_type: type[_SnapshotLifecycleT],
+        resolve_epoch: Callable[[_SnapshotLifecycleT], LegacyProductEpochLayout],
+        product_label: str,
+        error_type: type[Exception],
+        fresh: bool = False,
+        require_current: bool = False,
+    ) -> Self:
+        """Admit the Product inputs before a caller can observe the first snapshot."""
+        invalid_fresh_owner = f"{product_label} fresh Product snapshot owner is invalid" if fresh else None
+        if not isinstance(lifecycle, layout_type):
+            raise TypeError(invalid_fresh_owner or f"{product_label} Plugin lifecycle layout is required")
+        if not isinstance(epoch_runtime, _FencedRuntime):
+            raise TypeError(invalid_fresh_owner or "Fenced Product epoch owner is required")
+        if require_current:
+            epoch_runtime.assert_current()
+        epoch = resolve_epoch(lifecycle)
+        if fresh and not matches_epoch_layout(epoch_runtime, epoch):
+            raise ValueError(f"{product_label} Package Product workspace authority changed")
+        return cls(epoch_runtime, epoch, error_type, f"{product_label} legacy Package")
+
     def _open(self) -> tuple[_SnapshotStore, PackageOfflineRestoreSnapshotEvidenceV1]:
         runtime = self.runtime
+        layout = self.layout
         runtime.assert_current()
         fence = runtime.cutover_result.fence
         if (
-            runtime.registry.store_id != self.store_id
-            or runtime.control_root != self.control_root
+            not matches_epoch_layout(runtime, layout)
             or fence is None
-            or fence.store_id != self.store_id
+            or fence.store_id != layout.store_id
             or fence.epoch != 1
             or fence.request.prior_epoch != 0
         ):
@@ -163,7 +659,7 @@ class _LegacyFirstSnapshot:
             if isinstance(runtime, PackageProductWindowsFencedRuntimeOwner)
             else PackagePosixEpochSnapshotEvidenceStore
         )
-        snapshots = snapshot_owner(self.snapshot_root, store_id=self.store_id)
+        snapshots = snapshot_owner(layout.snapshot_root, store_id=layout.store_id)
         receipt_id = fence.request.snapshot_receipt_id
         evidence = snapshots.snapshot(receipt_id)
         if (
@@ -186,6 +682,18 @@ class _LegacyFirstSnapshot:
             maximum_bytes=maximum_bytes,
         )
         self.runtime.assert_current()
+        return raw
+
+    def read_required_member(
+        self, *, domain: str, member_name: str, maximum_bytes: int,
+        missing: Callable[[], Exception],
+    ) -> bytes:
+        """Distinguish an absent member only after rechecking the current fence."""
+        raw = self.read_member(
+            domain=domain, member_name=member_name, maximum_bytes=maximum_bytes
+        )
+        if raw is None:
+            raise missing()
         return raw
 
     def assert_snapshot_current(self, snapshot_receipt_id: str) -> None:
@@ -254,14 +762,12 @@ def read_fresh_product_source_snapshot(
             return None
     if reader.list_members(domain="source_configuration") != (source_member,):
         raise RuntimeError(f"{label} fresh Product snapshot is incomplete")
-    raw = reader.read_member(
+    return reader.read_required_member(
         domain="source_configuration",
         member_name=source_member,
         maximum_bytes=maximum_bytes,
+        missing=lambda: RuntimeError(f"{label} fresh Product snapshot is unavailable"),
     )
-    if raw is None:
-        raise RuntimeError(f"{label} fresh Product snapshot is unavailable")
-    return raw
 
 
 def require_legacy_snapshot_members(
@@ -296,19 +802,22 @@ def legacy_product_projection_parent(lifecycle_root: Path) -> Path:
     return lifecycle_root.parent
 
 
+_LegacyPreBMembers = LegacyLifecyclePreBMembers | LegacyPackagePreBStoreMembers
+
+
 def legacy_product_state_has_inputs(
-    roots: Iterable[tuple[Path, Callable[[], Mapping[str, tuple[str, ...]]]]],
+    roots: Iterable[tuple[Path, Callable[[], _LegacyPreBMembers]]],
     *,
     skip_missing: bool,
 ) -> bool:
     """Observe historical state without acquiring write or repair authority."""
-    for root, domain_members in roots:
+    for root, observe in roots:
         if skip_missing:
             try:
                 root.lstat()
             except FileNotFoundError:
                 continue
-        if any(domain_members().values()):
+        if any(observe().domain_members().values()):
             return True
     return False
 
@@ -335,11 +844,41 @@ class _LegacySnapshotLayout(_LegacyCutoverRoots, Protocol):
 
 _CutoverRootsT = TypeVar("_CutoverRootsT", bound=_LegacyCutoverRoots)
 _SnapshotEvidenceT = TypeVar("_SnapshotEvidenceT")
-
-_SnapshotMembers = Iterable[tuple[Path, Mapping[str, tuple[str, ...]]]]
-_SharedMembers = tuple[PackageProductPreBSnapshotSharedMemberV1, ...]
 _PreBSnapshotOwner = PackageProductPreBSnapshotOwner | PackageProductWindowsPreBSnapshotOwner
 _CutoverAttempt = PackageProductPosixCutoverAttemptV1 | PackageProductWindowsCutoverAttemptV1
+LegacyWorkspaceKind = Literal["fresh", "disabled_only", "configured_source", "legacy_state"]
+LegacySourceScope = Literal["global", "project"]
+LegacySourceSelection = tuple[tuple[tuple[LegacySourceScope, str], ...], tuple[str, ...]]
+
+
+class LegacyWorkspaceFacts(NamedTuple):
+    kind: LegacyWorkspaceKind
+    disables: tuple[tuple[LegacySourceScope, str], ...]
+    source_keys: tuple[str, ...]
+    lifecycle_names: tuple[str, ...]
+    store_names: tuple[str, ...]
+
+
+def classify_legacy_workspace_members(
+    selection: LegacySourceSelection,
+    lifecycle: Mapping[str, tuple[str, ...]],
+    store: Mapping[str, tuple[str, ...]],
+) -> LegacyWorkspaceFacts:
+    """Build the review and snapshot input from the same observed membership."""
+    disabled, sources = selection
+    lifecycle_names, store_names = (
+        tuple(f"{domain}:{name}" for domain, names in domains.items() for name in names)
+        for domains in (lifecycle, store)
+    )
+    if lifecycle_names or store_names:
+        kind: LegacyWorkspaceKind = "legacy_state"
+    elif sources:
+        kind = "configured_source"
+    elif disabled:
+        kind = "disabled_only"
+    else:
+        kind = "fresh"
+    return LegacyWorkspaceFacts(kind, disabled, sources, lifecycle_names, store_names)
 
 
 class _SnapshotPreparation(Protocol):
@@ -348,6 +887,7 @@ class _SnapshotPreparation(Protocol):
 
 
 _SnapshotPreparationT = TypeVar("_SnapshotPreparationT", bound=_SnapshotPreparation)
+_CutoverResultT = TypeVar("_CutoverResultT")
 
 
 def prepare_legacy_product_cutover_roots(
@@ -384,87 +924,194 @@ def legacy_product_fence_exists(control_root: Path) -> bool:
     return True
 
 
-@contextmanager
-def hold_legacy_pre_b_snapshot_owner(
-    epoch: _LegacySnapshotLayout,
-    source_projection: AbstractContextManager[Path],
-    *,
-    projection_parent: Path,
-    projection_name: str,
-    projection_label: str,
-    pointer_prefix: str,
-    observe: Callable[[Path], tuple[_SnapshotMembers, _SharedMembers, _SnapshotEvidenceT]],
-) -> Iterator[tuple[_PreBSnapshotOwner, Path, _SnapshotEvidenceT]]:
-    """Pin the Source and pointer projections for the full native snapshot lifetime."""
-    with (
-        source_projection as source_root,
-        hold_legacy_product_projection_root(
-            projection_parent,
-            prefix=pointer_prefix,
-            projection_name=projection_name,
-            projection_label=projection_label,
-        ) as pointer_root,
-    ):
-        observed_roots, shared_members, evidence = observe(source_root)
-        domain_roots: dict[str, Path] = {}
-        domain_members: dict[str, tuple[str, ...] | None] = {}
-        for root, members in observed_roots:
-            if domain_roots.keys() & members.keys():
+_SnapshotLifecycleT = TypeVar("_SnapshotLifecycleT", bound="_LegacyStateRoots")
+_SnapshotEpochT = TypeVar("_SnapshotEpochT", bound=LegacyProductEpochLayout)
+
+
+@dataclass(frozen=True, slots=True)
+class LegacyProductSnapshotCutover(
+    Generic[_SnapshotLifecycleT, _SnapshotEpochT, _SnapshotEvidenceT, _SnapshotPreparationT, _CutoverResultT]
+):
+    """Prepare, admit, publish and reopen the native first Product fence."""
+
+    inputs: FreshProductInputs[_SnapshotLifecycleT]
+    resolve_epoch: Callable[[_SnapshotLifecycleT], _SnapshotEpochT]
+    observe_store: Callable[[_SnapshotLifecycleT], LegacyPackagePreBStoreMembers]
+    observe_lifecycle: Callable[[_SnapshotLifecycleT], LegacyLifecyclePreBMembers]
+    bind_classification: Callable[[LegacyWorkspaceFacts], _SnapshotEvidenceT]
+    bind_preparation: Callable[[_PreBSnapshotOwner, Path, _SnapshotEvidenceT], _SnapshotPreparationT]
+    bind_result: Callable[[_CutoverAttempt, _PreBSnapshotOwner], _CutoverResultT]
+    projection_prefix: str
+    pointer_prefix: str
+
+    def prepare_roots(self, lifecycle: _SnapshotLifecycleT) -> _SnapshotEpochT:
+        """Prepare only missing private roots for an offline first B cutover."""
+        return prepare_legacy_product_cutover_roots(
+            lifecycle,
+            resolve_epoch=partial(self.resolve_epoch, lifecycle),
+            label=f"{self.inputs.projection.label} Package",
+        )
+
+    def prepare_and_commit(
+        self,
+        lifecycle: _SnapshotLifecycleT,
+        settings_manager: SettingsManager,
+        *,
+        namespace_id: str,
+        minimum_runtime_version: str,
+        minimum_runtime_protocol_epoch: int,
+        snapshot_admission: Callable[[_SnapshotPreparationT, PackageEpochCutoverSnapshotReceiptV1], None] | None = None,
+        fresh_only: bool = False,
+    ) -> _CutoverResultT:
+        """Preflight native roots and retain the private projection through commit."""
+        projection = self.inputs.projection
+        if type(fresh_only) is not bool:
+            raise TypeError(f"{projection.label} fresh Product cutover policy is invalid")
+        require_fresh = fresh_only or (os.name == "nt" and snapshot_admission is None)
+        if require_fresh:
+            global_path = settings_manager.global_settings_path
+            project_path = settings_manager.project_settings_path
+            if global_path is None or project_path is None:
+                raise RuntimeError(f"{projection.label} fresh Product settings paths are required")
+            projection.require_fresh_inputs(projection.has_pre_fence_inputs(global_path, project_path))
+            self.inputs.require_loaded(lifecycle, settings_manager, roots_may_be_absent=True)
+        self.prepare_roots(lifecycle)
+        if require_fresh:
+            self.inputs.require_loaded(lifecycle, settings_manager)
+        with hold_legacy_product_projection_root(
+            legacy_product_projection_parent(lifecycle.root),
+            prefix=self.projection_prefix,
+            projection_name=projection.projection_name,
+            projection_label=f"{projection.label} Source projection",
+        ) as projection_parent:
+            return self.commit(
+                lifecycle, settings_manager, projection_parent=projection_parent,
+                namespace_id=namespace_id,
+                minimum_runtime_version=minimum_runtime_version,
+                minimum_runtime_protocol_epoch=minimum_runtime_protocol_epoch,
+                snapshot_admission=snapshot_admission,
+            )
+
+    @contextmanager
+    def hold_snapshot(
+        self,
+        lifecycle: _SnapshotLifecycleT,
+        settings_manager: SettingsManager,
+        *,
+        projection_parent: Path,
+    ) -> Iterator[_SnapshotPreparationT]:
+        """Pin settings and snapshot members for the native snapshot lifetime."""
+        from loushang.harness.config.agent import SettingsManager
+
+        projection = self.inputs.projection
+        label = projection.label
+        if not isinstance(lifecycle, self.inputs.layout_type):
+            raise TypeError(f"{label} Plugin lifecycle layout is required")
+        if not isinstance(settings_manager, SettingsManager):
+            raise TypeError(f"{label} settings manager is required")
+        global_path = settings_manager.global_settings_path
+        project_path = settings_manager.project_settings_path
+        if not isinstance(global_path, Path) or not isinstance(project_path, Path):
+            raise ValueError(f"{label} pre-B Source settings paths are required")
+        epoch = self.resolve_epoch(lifecycle)
+        projection_name = projection.projection_name
+        with (
+            projection.hold(
+                settings_manager,
+                global_settings_path=global_path,
+                project_settings_path=project_path,
+                projection_parent=projection_parent,
+            ) as source_root,
+            hold_legacy_product_projection_root(
+                projection_parent,
+                prefix=self.pointer_prefix,
+                projection_name=projection_name,
+                projection_label=f"{label} Source projection",
+            ) as pointer_root,
+        ):
+            store = self.observe_store(lifecycle)
+            observed_lifecycle = self.observe_lifecycle(lifecycle)
+            document = json.loads(read_legacy_product_projection(source_root, name=projection_name))
+            selection = projection.classify(document)
+            lifecycle_domains, store_domains = observed_lifecycle.domain_members(), store.domain_members()
+            evidence = self.bind_classification(
+                classify_legacy_workspace_members(selection, lifecycle_domains, store_domains)
+            )
+            domain_roots: dict[str, Path] = {}
+            domain_members: dict[str, tuple[str, ...] | None] = {}
+            for observed, members in ((store, store_domains), (observed_lifecycle, lifecycle_domains)):
+                if domain_roots.keys() & members.keys():
+                    raise ValueError("Legacy Product snapshot domains overlap")
+                domain_roots.update(dict.fromkeys(members, observed.source_root))
+                domain_members.update(members)
+            inert_roots = {
+                "fence_record": epoch.control_root,
+                "source_configuration": source_root,
+                "legacy_root_pointer": pointer_root,
+            }
+            if domain_roots.keys() & inert_roots.keys():
                 raise ValueError("Legacy Product snapshot domains overlap")
-            domain_roots.update(dict.fromkeys(members, root))
-            domain_members.update(members)
-        inert_roots = {
-            "fence_record": epoch.control_root,
-            "source_configuration": source_root,
-            "legacy_root_pointer": pointer_root,
-        }
-        if domain_roots.keys() & inert_roots.keys():
-            raise ValueError("Legacy Product snapshot domains overlap")
-        domain_roots.update(inert_roots)
-        domain_members.update(dict.fromkeys(inert_roots))
-        owner_type = (
-            PackageProductWindowsPreBSnapshotOwner
-            if os.name == "nt"
-            else PackageProductPreBSnapshotOwner
-        )
-        owner = owner_type(
-            epoch.snapshot_root,
-            store_id=epoch.store_id,
-            domain_roots=domain_roots,
-            domain_members=domain_members,
-            legacy_root_pointer_name=epoch.legacy_root_name,
-            shared_members=shared_members,
-        )
-        yield owner, source_root, evidence
+            domain_roots.update(inert_roots)
+            domain_members.update(dict.fromkeys(inert_roots))
+            owner_type = (
+                PackageProductWindowsPreBSnapshotOwner
+                if os.name == "nt"
+                else PackageProductPreBSnapshotOwner
+            )
+            owner = owner_type(
+                epoch.snapshot_root,
+                store_id=epoch.store_id,
+                domain_roots=domain_roots,
+                domain_members=domain_members,
+                legacy_root_pointer_name=epoch.legacy_root_name,
+                shared_members=store.shared_members(),
+            )
+            yield self.bind_preparation(owner, source_root, evidence)
 
+    def commit(
+        self,
+        lifecycle: _SnapshotLifecycleT,
+        settings_manager: SettingsManager,
+        *,
+        projection_parent: Path,
+        namespace_id: str,
+        minimum_runtime_version: str,
+        minimum_runtime_protocol_epoch: int,
+        snapshot_admission: Callable[[_SnapshotPreparationT, PackageEpochCutoverSnapshotReceiptV1], None] | None = None,
+    ) -> _CutoverResultT:
+        """Hold snapshot inputs through admission, native commit and result binding."""
+        epoch = self.resolve_epoch(lifecycle)
+        with self.hold_snapshot(lifecycle, settings_manager, projection_parent=projection_parent) as prepared:
+            owner = prepared.owner
+            attempt = owner.cutover_from_legacy(
+                authority_root=epoch.authority_root,
+                control_root=epoch.control_root,
+                legacy_root_name=epoch.legacy_root_name,
+                epochs_root_name=epoch.epochs_root_name,
+                namespace_id=namespace_id,
+                minimum_runtime_version=minimum_runtime_version,
+                minimum_runtime_protocol_epoch=minimum_runtime_protocol_epoch,
+                snapshot_admission=(
+                    None if snapshot_admission is None
+                    else lambda snapshot: snapshot_admission(prepared, snapshot)
+                ),
+            )
+            return self.bind_result(attempt, owner)
 
-@contextmanager
-def commit_legacy_product_snapshot(
-    epoch: _LegacySnapshotLayout,
-    preparation: AbstractContextManager[_SnapshotPreparationT],
-    *,
-    namespace_id: str,
-    minimum_runtime_version: str,
-    minimum_runtime_protocol_epoch: int,
-    snapshot_admission: Callable[[_SnapshotPreparationT, PackageEpochCutoverSnapshotReceiptV1], None] | None,
-) -> Iterator[tuple[_CutoverAttempt, _PreBSnapshotOwner]]:
-    """Keep snapshot inputs pinned through admission, native commit and result binding."""
-    with preparation as prepared:
-        owner = prepared.owner
-        attempt = owner.cutover_from_legacy(
-            authority_root=epoch.authority_root,
-            control_root=epoch.control_root,
-            legacy_root_name=epoch.legacy_root_name,
-            epochs_root_name=epoch.epochs_root_name,
-            namespace_id=namespace_id,
-            minimum_runtime_version=minimum_runtime_version,
-            minimum_runtime_protocol_epoch=minimum_runtime_protocol_epoch,
-            snapshot_admission=(
-                None if snapshot_admission is None
-                else lambda snapshot: snapshot_admission(prepared, snapshot)
-            ),
+    def reopen(
+        self,
+        lifecycle: _SnapshotLifecycleT,
+        *,
+        read_only: bool = False,
+        expected_namespace: str | None = None,
+    ) -> PackagePosixEpochCutoverResultV1:
+        """Read the committed B fence without reading legacy Source state."""
+        return reopen_legacy_product_cutover(
+            **self.resolve_epoch(lifecycle).fenced_runtime_open_kwargs(),
+            read_only=read_only,
+            expected_namespace=expected_namespace,
+            label=f"{self.inputs.projection.label} Product",
         )
-        yield attempt, owner
 
 
 def reopen_legacy_product_cutover(
@@ -486,29 +1133,6 @@ def reopen_legacy_product_cutover(
     ):
         raise RuntimeError(f"{label} fence belongs to another cutover")
     return result
-
-
-@contextmanager
-def hold_legacy_product_cutover_review(
-    roots: FencedRuntimeOpenKwargs,
-    *,
-    windows: bool,
-    first_cutover: tuple[str, Callable[[], PackagePosixEpochCutoverResultV1]] | None,
-    label: str,
-) -> Iterator[_FencedRuntime]:
-    """Prepare the requested first fence and hold the native review authority."""
-    if first_cutover is not None:
-        namespace, prepare = first_cutover
-        if legacy_product_fence_exists(roots["control_root"]):
-            reopen_legacy_product_cutover(
-                **roots, read_only=False, expected_namespace=namespace, label=label
-            )
-        elif prepare().disposition != "fenced":
-            raise RuntimeError(f"{label} fence was not committed")
-    with closing(
-        open_native_fenced_product_epoch(windows=windows, posix_read_only=True, **roots)
-    ) as runtime:
-        yield runtime
 
 
 class _LegacyStateRoots(Protocol):
@@ -588,30 +1212,38 @@ def prepare_private_state_layout(
         pass
 
 
+def claim_legacy_process_startup(
+    hold: Callable[[], bool], release: Callable[[], None], *, lifecycle: bool = False
+) -> Callable[[], None] | None:
+    """Give the caller rollback authority only for a newly acquired registration."""
+    if (lifecycle or sys.platform.startswith("linux") or os.name == "nt") and hold():
+        return release
+    return None
+
+
 @contextmanager
 def legacy_plugin_management_startup(
     layout: _LegacyStateRoots,
+    read_only: bool,
+    lifecycle: bool,
+    recheck_private_state: bool,
     *,
     policy: _LegacyStartupPolicy,
     hold_startup: Callable[[], bool],
     release_startup: Callable[[], None],
-    read_only: bool,
-    lifecycle: bool,
 ) -> Iterator[bool]:
     """Release only the process startup lease acquired by a failed assembly."""
 
-    owns_startup = (
-        not read_only
-        and (lifecycle or sys.platform.startswith("linux") or os.name == "nt")
-        and hold_startup()
+    rollback = None if read_only else claim_legacy_process_startup(
+        hold_startup, release_startup, lifecycle=lifecycle
     )
     try:
-        if not read_only and not owns_startup:
+        if not read_only and (rollback is None or recheck_private_state):
             prepare_private_state_layout(layout, policy=policy)
-        yield owns_startup
+        yield rollback is not None
     except BaseException:
-        if owns_startup:
-            release_startup()
+        if rollback is not None:
+            rollback()
         raise
 
 
@@ -783,6 +1415,7 @@ LegacyCutoverBackupReason = Literal[
 _BackupRecordT = TypeVar("_BackupRecordT")
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _LegacyCutoverBackupFacts:
     """Shared value invariants without slots or nominal Product record ownership."""
 
@@ -828,16 +1461,34 @@ class _LegacyCutoverBackupFacts:
         else:
             raise ValueError("Unsupported cutover backup status")
 
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "backupKind": "pre_b_workspace_snapshot",
+            "byteCount": self.byte_count,
+            "entryCount": self.entry_count,
+            "evidenceId": self.evidence_id,
+            "expiryStatus": "unknown",
+            "namespaceId": self.namespace_id,
+            "reason": self.reason,
+            "snapshotReceiptId": self.snapshot_receipt_id,
+            "status": self.status,
+            "statusVersion": self.status_version,
+            "storeId": self.store_id,
+        }
+
 
 def inspect_legacy_cutover_backup(
-    cutover: PackagePosixEpochCutoverResultV1 | PackageWindowsEpochCutoverResultV1,
+    epoch: LegacyProductEpochLayout,
     *,
-    snapshot_root: Path,
-    store_id: str,
     status_factory: Callable[..., _BackupRecordT],
     product_label: str,
 ) -> _BackupRecordT:
     """Correlate the current native fence, switch and retained snapshot owner."""
+    cutover = reopen_legacy_product_cutover(
+        **epoch.fenced_runtime_open_kwargs(), read_only=True,
+        label=f"{product_label} Product",
+    )
+    store_id = epoch.store_id
     if cutover.disposition != "fenced" or cutover.fence is None:
         raise RuntimeError(f"{product_label} Package Product fence is unavailable")
     fence = cutover.fence
@@ -850,7 +1501,7 @@ def inspect_legacy_cutover_backup(
     )
     try:
         evidence = snapshot_reader(
-            snapshot_root=snapshot_root,
+            snapshot_root=epoch.snapshot_root,
             store_id=store_id,
             snapshot_receipt_id=receipt_id,
         )

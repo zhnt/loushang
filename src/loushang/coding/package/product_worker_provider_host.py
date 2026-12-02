@@ -16,22 +16,20 @@ from loushang.harness.session._worker_provider import (
 from loushang.harness.session._worker_provider import (
     _WorkerAttemptRelease as _SessionWorkerAttemptRelease,
 )
+from loushang.harness.worker.contracts import WorkerOperationError
 from loushang.harness.worker.facet_proxy import CapabilityWorkerReadOnlyFacetProxy
 
 from .product_worker_capability import CodingProductWorkerCapabilityAuthority
 from .product_worker_provider import (
     CodingWorkerBaseCompositionPolicyBinding,
-    _native_platform_for_receipt_owner,
     prepare_coding_selected_worker_provider_candidate,
 )
 from .product_worker_receipt import CodingWorkerProductReceiptOwner
 from .product_worker_windows_receipt import CodingWindowsWorkerProductReceiptOwner
 
 
-class CodingWorkerProviderHostError(RuntimeError):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
+class CodingWorkerProviderHostError(WorkerOperationError):
+    pass
 
 
 class _WorkerAttemptRelease(_SessionWorkerAttemptRelease):
@@ -40,13 +38,9 @@ class _WorkerAttemptRelease(_SessionWorkerAttemptRelease):
 
 _read_coding_worker_provider_inputs = partial(
     _read_worker_provider_inputs,
-    receipt_owner_types=(
-        CodingWorkerProductReceiptOwner,
-        CodingWindowsWorkerProductReceiptOwner,
-    ),
+    receipt_owner_types=CodingWorkerBaseCompositionPolicyBinding._base_receipt_owner_types,
     capability_authority_type=CodingProductWorkerCapabilityAuthority,
     read_candidate=prepare_coding_selected_worker_provider_candidate,
-    native_platform_for_owner=_native_platform_for_receipt_owner,
     error_type=CodingWorkerProviderHostError,
     error_prefix="coding_worker_provider",
     invalid_inputs="Coding Worker Provider Host inputs are invalid",

@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-from collections.abc import Callable
-from contextlib import closing
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -18,11 +16,11 @@ from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.package_product.product_runtime import (
-    PackageProductRuntimeRequestV1 as PackageProductRuntimeRequestV1,
+from loushang.harness.package_product._application_runtime import (
+    run_fenced_package_repair,
 )
 from loushang.harness.package_product.product_runtime import (
-    _perform_package_repair as _perform_package_repair,
+    PackageProductRuntimeRequestV1 as PackageProductRuntimeRequestV1,
 )
 from loushang.harness.resources.packages.product_contract import (
     PACKAGE_REPAIR_ACTIONS_V1 as CODING_PACKAGE_REPAIR_ACTIONS_V1,
@@ -33,22 +31,17 @@ from loushang.harness.resources.packages.product_contract import (
 from loushang.harness.resources.packages.product_contract import (
     PackageRepairActionV1 as CodingPackageRepairActionV1,
 )
-from loushang.harness.workspace.paths import (
-    assert_workspace_directory_identity,
-    read_workspace_directory_identity,
+from loushang.harness.resources.packages.product_contract import (
+    package_repair_result_document,
 )
+from loushang.harness.workspace.paths import resolve_workspace_directory_identity
 
 from .product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH as CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
 )
-from .product_runtime import (
-    CodingFencedProductApplicationOwner,
-    open_coding_fenced_product_application_owner,
-)
+from .product_runtime import open_coding_fenced_product_application_owner
 
-_ACTIONS = frozenset(CODING_PACKAGE_REPAIR_ACTIONS_V1)
 _MAX_SOURCE_BYTES = 2 * 1024 * 1024
-_OwnerFactory = Callable[..., CodingFencedProductApplicationOwner]
 
 
 class CodingPackageRepairError(RuntimeError):
@@ -73,21 +66,11 @@ class CodingPackageRepairResultV1:
         return self.disposition == "committed"
 
     def to_dict(self) -> dict[str, object]:
-        if self.staged_node_count is not None:
-            return {
-                "operationId": self.operation_id,
-                "phase": self.phase,
-                "checkpointId": self.checkpoint_id,
-                "missingNodeIds": list(self.missing_node_ids),
-                "stagedNodeCount": self.staged_node_count,
-            }
-        return {
-            "operationId": self.operation_id,
-            "decisionId": self.decision_id,
-            "phase": self.phase,
-            "disposition": self.disposition,
-            "failureCode": self.failure_code,
-        }
+        return package_repair_result_document(
+            self,
+            operation_id=self.operation_id,
+            inspection=self.staged_node_count is not None,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,12 +83,29 @@ class CodingPackageRepairClientV1:
     def perform(
         self, action: CodingPackageRepairActionV1, operation_id: str
     ) -> CodingPackageRepairResultV1:
-        return _perform_coding_package_repair(self, action, operation_id)
+        return asyncio.run(CodingPackageRepairClientV1.aperform(self, action, operation_id))
 
     async def aperform(
         self, action: CodingPackageRepairActionV1, operation_id: str
     ) -> CodingPackageRepairResultV1:
-        return await _aperform_coding_package_repair(self, action, operation_id)
+        if not isinstance(self, CodingPackageRepairClientV1):
+            raise TypeError("Coding Package repair client is required")
+        return await run_fenced_package_repair(
+            action,
+            operation_id,
+            workspace=self.workspace,
+            workspace_identity=self.workspace_identity,
+            open_application=lambda: open_coding_fenced_product_application_owner(
+                self.layout,
+                workspace=self.workspace,
+                runtime_version=self.runtime_version,
+                runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
+            ),
+            product_id="coding",
+            max_bytes=_MAX_SOURCE_BYTES,
+            result_factory=CodingPackageRepairResultV1,
+            error_type=CodingPackageRepairError,
+        )
 
 
 def open_coding_package_repair_client(
@@ -113,10 +113,9 @@ def open_coding_package_repair_client(
 ) -> CodingPackageRepairClientV1:
     if os.name != "posix":
         raise CodingPackageRepairError("package_repair_posix_only")
-    root = Path(workspace).expanduser().resolve(strict=True)
-    identity = read_workspace_directory_identity(root)
-    if identity is None:
-        raise CodingPackageRepairError("package_repair_workspace_not_directory")
+    root, identity = resolve_workspace_directory_identity(
+        workspace, unavailable=lambda: CodingPackageRepairError("package_repair_workspace_not_directory")
+    )
     return CodingPackageRepairClientV1(
         workspace=root,
         layout=resolve_coding_plugin_lifecycle_state_layout(root),
@@ -124,66 +123,6 @@ def open_coding_package_repair_client(
         runtime_version=runtime_version
         if runtime_version is not None
         else version("loushang"),
-    )
-
-
-def _perform_coding_package_repair(
-    client: CodingPackageRepairClientV1,
-    action: CodingPackageRepairActionV1,
-    operation_id: str,
-    *,
-    owner_factory: _OwnerFactory = open_coding_fenced_product_application_owner,
-) -> CodingPackageRepairResultV1:
-    return asyncio.run(
-        _aperform_coding_package_repair(
-            client, action, operation_id, owner_factory=owner_factory
-        )
-    )
-
-
-async def _aperform_coding_package_repair(
-    client: CodingPackageRepairClientV1,
-    action: CodingPackageRepairActionV1,
-    operation_id: str,
-    *,
-    owner_factory: _OwnerFactory = open_coding_fenced_product_application_owner,
-) -> CodingPackageRepairResultV1:
-    if not isinstance(client, CodingPackageRepairClientV1):
-        raise TypeError("Coding Package repair client is required")
-    if action not in _ACTIONS:
-        raise CodingPackageRepairError("package_repair_unsupported_action")
-    if (
-        not isinstance(operation_id, str)
-        or not operation_id
-        or operation_id != operation_id.strip()
-    ):
-        raise CodingPackageRepairError("package_repair_invalid_operation_id")
-    _require_workspace_identity(client)
-    with closing(
-        owner_factory(
-            client.layout,
-            workspace=client.workspace,
-            runtime_version=client.runtime_version,
-            runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-        )
-    ) as owner:
-        _require_workspace_identity(client)
-        return await _perform_package_repair(
-            owner.runtime_owner.product_owner,
-            action,
-            operation_id,
-            product_id="coding",
-            workspace=client.workspace,
-            max_bytes=_MAX_SOURCE_BYTES,
-            result_factory=CodingPackageRepairResultV1,
-        )
-
-
-def _require_workspace_identity(client: CodingPackageRepairClientV1) -> None:
-    assert_workspace_directory_identity(
-        client.workspace,
-        client.workspace_identity,
-        changed=lambda: CodingPackageRepairError("package_repair_workspace_changed"),
     )
 
 

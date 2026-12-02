@@ -17,10 +17,6 @@ from loushang.coding.lsp._provider_api import (
     CodingLspSessionCapabilityConsumer,
 )
 from loushang.coding.lsp.runtime import CodingLspSessionAccess
-from loushang.coding.lsp.tools import (
-    create_document_outline_tool_definition,
-    create_inspect_symbol_tool_definition,
-)
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
 from loushang.harness.session.tool_owner_binding import (
     _DeferredSessionCapabilityGeneration,
@@ -31,7 +27,6 @@ from loushang.harness.tools.core import project_tool_definition
 def dormant_lsp_tool_infos() -> list[dict[str, object]]:
     """Product-owned discovery metadata without creating a Provider or Tool lease."""
 
-    runtime = _DormantLspToolRuntime()
     return [
         {
             **project_tool_definition(definition),
@@ -43,9 +38,8 @@ def dormant_lsp_tool_infos() -> list[dict[str, object]]:
                 "baseDir": None,
             },
         }
-        for definition in (
-            create_document_outline_tool_definition(runtime),
-            create_inspect_symbol_tool_definition(runtime),
+        for definition in CodingLspToolOwner._definitions_for_runtime(
+            _DormantLspToolRuntime()
         )
     ]
 

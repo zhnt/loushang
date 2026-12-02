@@ -18,6 +18,7 @@ import pytest
 import loushang.coding.package.legacy_windows_receipt as receipt_module
 import loushang.coding.package.product_worker_windows_history_cutover_record as cutover_module
 import loushang.coding.package.product_worker_windows_persisted_bases as code
+import loushang.harness.package_product._windows_worker_history as history
 import loushang.harness.package_product._worker_windows_attempt as core
 import loushang.harness.resources.packages._private_receipts_windows as receipt_io_module
 from loushang.coding.package.product_backup_types import (
@@ -29,11 +30,11 @@ from loushang.coding.package.product_worker_windows_history_join import (
 from loushang.coding.package.product_worker_windows_history_preparation import (
     CodingWindowsWorkerHistoryPreparationV1,
 )
-from loushang.coding.package.product_worker_windows_history_sources import (
-    _coding_windows_worker_desired_history_digest,
-)
 from loushang.coding.package.product_worker_windows_package_references import (
     CodingWindowsWorkerPackageReferenceReviewV1,
+)
+from loushang.harness.package_product._windows_worker_references import (
+    windows_worker_desired_history_digest as _coding_windows_worker_desired_history_digest,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -349,7 +350,7 @@ def observe(spec, monkeypatch):
         fake_os = SimpleNamespace(
             name="posix" if spec.get("platform") else "nt", fstat=fstat, path=os.path
         )
-        for module in (code, core):
+        for module in (history, core):
             patch.setattr(module, "os", fake_os)
             if hasattr(module, "WindowsPrivateDirectoryAcl"):
                 patch.setattr(module, "WindowsPrivateDirectoryAcl", Acl)

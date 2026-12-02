@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
 
 from loushang.harness.resources.packages.plugin_lifecycle._exact_product_source import (
     ExactProductSourceFiles,
+    InstalledProductWheelInventory,
     InstalledProductWheelRecipe,
+    InstalledProductWheelSpec,
+    _ExactWheelSourceOperation,
+    product_wheel_metadata,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
-    PackageProductLocalWheelBindingV1,
     PackageProductLocalWheelPolicy,
 )
 
-CODING_BASE_PRODUCT_WHEEL_FILENAME = "coding_base-1-py3-none-any.whl"
 _PACKAGE_NAME = "coding_base"
 _MAX_MEMBER_BYTES = 256 * 1024
 _MAX_WHEEL_BYTES = 2 * 1024 * 1024
@@ -34,49 +38,13 @@ _CAPABILITY_MEMBERS = (
 )
 
 
-@dataclass(frozen=True, slots=True)
-class _BuiltinWheelSpec:
-    plugin_id: str
-    package_name: str
-    members: tuple[str, ...]
-
-    @property
-    def filename(self) -> str:
-        return f"{self.package_name}-1-py3-none-any.whl"
-
-    @property
-    def dist_info(self) -> str:
-        return f"{self.package_name}-1.dist-info"
-
-    @property
-    def distribution_name(self) -> str:
-        return self.package_name.replace("_", "-")
-
-    def bind(
-        self,
-        artifact: CodingBaseProductWheelArtifactV1 | CodingCapabilityProductWheelArtifactV1,
-        *,
-        source_root: Path | None = None,
-    ) -> PackageProductLocalWheelBindingV1:
-        if (
-            (source_root is not None and artifact.path.parent != source_root)
-            or artifact.path.name != self.filename
-            or artifact.byte_count <= 0
-            or artifact.byte_count > _MAX_WHEEL_BYTES
-        ):
-            label = "base" if source_root is None else "Capability"
-            raise ValueError(f"Coding {label} Product Wheel evidence is invalid")
-        return PackageProductLocalWheelBindingV1(
-            source_identity=str(artifact.path),
-            requested_package=f"{self.distribution_name}==1",
-            plugin_id=self.plugin_id,
-            artifact_digest=artifact.artifact_digest,
-            plugin_manifest_path=f"{self.package_name}/plugin.json",
-            source_trust_class="host-equivalent-local",
-        )
+@compatibility_record
+class _BuiltinWheelSpec(InstalledProductWheelSpec):
+    version = "1"
 
 
 _BASE_SPEC = _BuiltinWheelSpec("coding.base", _PACKAGE_NAME, _MEMBERS)
+CODING_BASE_PRODUCT_WHEEL_FILENAME = _BASE_SPEC.filename
 _CAPABILITY_SPECS = {
     "coding.arch.default": _BuiltinWheelSpec(
         "coding.arch.default", "coding_arch_default", _CAPABILITY_MEMBERS
@@ -102,44 +70,19 @@ class CodingCapabilityProductWheelArtifactV1:
     byte_count: int
 
 
-class _ExactWheelSourceOperation(Protocol):
-    def __call__(
-        self, source_root: Path, *, filename: str, body: bytes, label: str
-    ) -> tuple[Path, str, int]: ...
-
-
 def _access_base_wheel(
-    source_root: Path, *, operation: _ExactWheelSourceOperation
+    source_root: Path, operation: _ExactWheelSourceOperation
 ) -> CodingBaseProductWheelArtifactV1:
-    path, digest, byte_count = operation(
-        source_root,
-        filename=CODING_BASE_PRODUCT_WHEEL_FILENAME,
-        body=build_coding_base_product_wheel(),
-        label="base",
-    )
-    return CodingBaseProductWheelArtifactV1(path, digest, byte_count)
+    return CodingBaseProductWheelArtifactV1(*_INSTALLED_WHEELS.access_base(source_root, operation))
 
 
 def _access_capability_wheels(
-    source_root: Path, *, operation: _ExactWheelSourceOperation
+    source_root: Path, operation: _ExactWheelSourceOperation
 ) -> tuple[CodingCapabilityProductWheelArtifactV1, ...]:
-    artifacts = []
-    for plugin_id, spec in _CAPABILITY_SPECS.items():
-        path, digest, byte_count = operation(
-            source_root,
-            filename=spec.filename,
-            body=build_coding_capability_product_wheel(plugin_id),
-            label="Capability",
-        )
-        artifacts.append(
-            CodingCapabilityProductWheelArtifactV1(
-                plugin_id=plugin_id,
-                path=path,
-                artifact_digest=digest,
-                byte_count=byte_count,
-            )
-        )
-    return tuple(artifacts)
+    return tuple(
+        CodingCapabilityProductWheelArtifactV1(spec.plugin_id, *artifact)
+        for spec, artifact in _INSTALLED_WHEELS.access_capabilities(source_root, operation)
+    )
 
 
 def coding_base_product_local_wheel_policy(
@@ -155,12 +98,9 @@ def coding_base_product_local_wheel_policy(
 
     if not isinstance(artifact, CodingBaseProductWheelArtifactV1):
         raise ValueError("Coding base Product Wheel evidence is invalid")
-    binding = _BASE_SPEC.bind(artifact)
-    return PackageProductLocalWheelPolicy(
-        product_id="coding",
+    return _INSTALLED_WHEELS.bind_base(
+        artifact,
         project_scope_id=project_scope_id,
-        source_root=artifact.path.parent,
-        bindings=(binding,),
         policy_revision=policy_revision,
         quota_profile_revision=quota_profile_revision,
         resolution_environment_fingerprint=resolution_environment_fingerprint,
@@ -188,22 +128,8 @@ def coding_builtin_product_local_wheel_policy(
         quota_profile_revision=quota_profile_revision,
         authority_id=authority_id,
     )
-    if (
-        not isinstance(capabilities, tuple)
-        or any(
-            not isinstance(item, CodingCapabilityProductWheelArtifactV1)
-            for item in capabilities
-        )
-        or tuple(item.plugin_id for item in capabilities) != tuple(_CAPABILITY_SPECS)
-    ):
-        raise ValueError("Coding Capability Product Wheel set is incomplete")
-    bindings = list(base_policy.bindings)
-    for artifact in capabilities:
-        spec = _CAPABILITY_SPECS[artifact.plugin_id]
-        bindings.append(spec.bind(artifact, source_root=base_policy.source_root))
-    return replace(
-        base_policy,
-        bindings=tuple(sorted(bindings, key=lambda item: item.source_identity)),
+    return _INSTALLED_WHEELS.bind_capabilities(
+        base_policy, capabilities, artifact_type=CodingCapabilityProductWheelArtifactV1
     )
 
 
@@ -212,7 +138,7 @@ def prepare_posix_coding_base_product_wheel(
 ) -> CodingBaseProductWheelArtifactV1:
     """Publish exact installed bytes in a private Product Source root once."""
 
-    return _access_base_wheel(source_root, operation=_publish_posix_product_wheel)
+    return _access_base_wheel(source_root, operation=_product_source_files.publish_posix)
 
 
 def prepare_posix_coding_capability_product_wheels(
@@ -221,7 +147,7 @@ def prepare_posix_coding_capability_product_wheels(
     """Publish the exact checked-in LSP and Arch packages into Product Source."""
 
     return _access_capability_wheels(
-        source_root, operation=_publish_posix_product_wheel
+        source_root, operation=_product_source_files.publish_posix
     )
 
 
@@ -230,7 +156,7 @@ def inspect_posix_coding_base_product_wheel(
 ) -> CodingBaseProductWheelArtifactV1:
     """Verify an already published built-in Wheel without publishing it."""
 
-    return _access_base_wheel(source_root, operation=_inspect_posix_product_wheel)
+    return _access_base_wheel(source_root, operation=_product_source_files.inspect_posix)
 
 
 def inspect_posix_coding_capability_product_wheels(
@@ -239,7 +165,7 @@ def inspect_posix_coding_capability_product_wheels(
     """Verify all first-party Capability Sources without creating files."""
 
     return _access_capability_wheels(
-        source_root, operation=_inspect_posix_product_wheel
+        source_root, operation=_product_source_files.inspect_posix
     )
 
 
@@ -248,7 +174,7 @@ def prepare_windows_coding_base_product_wheel(
 ) -> CodingBaseProductWheelArtifactV1:
     """Publish exact installed base bytes under the private Windows Source."""
 
-    return _access_base_wheel(source_root, operation=_publish_windows_product_wheel)
+    return _access_base_wheel(source_root, operation=_product_source_files.publish_windows)
 
 
 def prepare_windows_coding_capability_product_wheels(
@@ -257,72 +183,68 @@ def prepare_windows_coding_capability_product_wheels(
     """Publish exact first-party Capability bytes under the Windows Source."""
 
     return _access_capability_wheels(
-        source_root, operation=_publish_windows_product_wheel
+        source_root, operation=_product_source_files.publish_windows
     )
 
 
 def inspect_windows_coding_base_product_wheel(
     source_root: Path,
 ) -> CodingBaseProductWheelArtifactV1:
-    return _access_base_wheel(source_root, operation=_inspect_windows_product_wheel)
+    return _access_base_wheel(source_root, operation=_product_source_files.inspect_windows)
 
 
 def inspect_windows_coding_capability_product_wheels(
     source_root: Path,
 ) -> tuple[CodingCapabilityProductWheelArtifactV1, ...]:
     return _access_capability_wheels(
-        source_root, operation=_inspect_windows_product_wheel
+        source_root, operation=_product_source_files.inspect_windows
     )
 
 
-_product_source_files = ExactProductSourceFiles("Coding", lambda: _MAX_WHEEL_BYTES)
-_inspect_windows_product_wheel = _product_source_files.inspect_windows
-_publish_windows_product_wheel = _product_source_files.publish_windows
-_inspect_posix_product_wheel = _product_source_files.inspect_posix
-_publish_posix_product_wheel = _product_source_files.publish_posix
+# Exact v1 variants published by the provider declaration refactor in a06aec91e.
+# Fresh publication uses the original v1 files. Reopen retains the digest already
+# selected by the workspace's Product.
+_product_source_files = ExactProductSourceFiles(
+    "Coding",
+    lambda: _MAX_WHEEL_BYTES,
+    retained_identities={
+        _CAPABILITY_SPECS["coding.arch.default"].filename: (
+            5524, "539a12e96cb39388c6e30aa3fe0d8cc5c451973cb84f4a58a266a88a55706c87"
+        ),
+        _CAPABILITY_SPECS["coding.lsp.default"].filename: (
+            5536, "30563a8c46adac6a6ede97108ccf79009d1bbbc0a75200bd044951187b1a11e5"
+        ),
+    },
+)
 
 
 _PRODUCT_WHEEL_RECIPE = InstalledProductWheelRecipe(
     module_file=lambda: __file__,
     package_directory="../_plugins",
-    version="1",
     metadata_version="2.1",
-    wheel_metadata=(
-        b"Wheel-Version: 1.0\n"
-        b"Generator: loushang-coding-product\n"
-        b"Root-Is-Purelib: true\n"
-        b"Tag: py3-none-any\n\n"
-    ),
+    wheel_metadata=product_wheel_metadata("loushang-coding-product"),
     maximum_member_bytes=lambda: _MAX_MEMBER_BYTES,
+)
+
+_INSTALLED_WHEELS = InstalledProductWheelInventory(
+    files=_product_source_files,
+    recipe=_PRODUCT_WHEEL_RECIPE,
+    base=_BASE_SPEC,
+    capabilities=_CAPABILITY_SPECS,
+    product_id="coding",
+    trust_class="host-equivalent-local",
 )
 
 
 def build_coding_base_product_wheel() -> bytes:
     """Freeze only the installed Product-owned files into a repeatable Wheel."""
 
-    return _build_coding_product_wheel(_BASE_SPEC)
+    return _INSTALLED_WHEELS.build_base()
 
 
 def build_coding_capability_product_wheel(plugin_id: str) -> bytes:
     """Freeze one exact first-party executable Capability package."""
-
-    try:
-        spec = _CAPABILITY_SPECS[plugin_id]
-    except (KeyError, TypeError) as exc:
-        raise ValueError("Unknown Coding Capability Product Plugin") from exc
-    return _build_coding_product_wheel(spec)
-
-
-def _build_coding_product_wheel(spec: _BuiltinWheelSpec) -> bytes:
-    return _product_source_files.build_installed_wheel(
-        spec, recipe=_PRODUCT_WHEEL_RECIPE
-    )
-
-
-def _read_member(root: Path, relative: str) -> bytes:
-    return _product_source_files.read_installed_member(
-        root, relative, maximum_bytes=lambda: _MAX_MEMBER_BYTES
-    )
+    return _INSTALLED_WHEELS.build_capability(plugin_id)
 
 
 __all__ = [

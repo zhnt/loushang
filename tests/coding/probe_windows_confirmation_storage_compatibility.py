@@ -10,6 +10,7 @@ import inspect
 import json
 import os
 from contextlib import ExitStack, contextmanager
+from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,6 +19,7 @@ from unittest.mock import patch
 import pytest
 
 from loushang.coding.package import private_data_windows_confirmation as module
+from loushang.coding.package import private_data_windows_preview as preview_module
 from loushang.coding.package.legacy_windows_receipt import write_windows_private_receipt
 from loushang.coding.package.private_data_deletion_preview import (
     CodingArchPrivateDataTargetSnapshotV1,
@@ -114,7 +116,10 @@ def observe(case):
     product = SimpleNamespace(
         state_root=state_root,
         desired_state=State(),
-        epoch_runtime=SimpleNamespace(borrow_product_state_root_descriptor=borrowed),
+        epoch_runtime=SimpleNamespace(
+            borrow_product_state_root_descriptor=borrowed,
+            borrow_existing_product_state_root_descriptor=borrowed,
+        ),
         assert_private_data_read_authority_current=lambda: trace.append(
             "read_authority"
         ),
@@ -217,13 +222,33 @@ def observe(case):
             }
 
     with ExitStack() as stack:
-        for name, value in {
-            "CodingWindowsArchPrivateDataReadPreview": preview,
-            "coding_arch_installation_private_data_root": selected_root,
-            "inspect_coding_windows_arch_installation_root": generation,
-            "read_windows_private_receipt": read,
-        }.items():
-            stack.enter_context(patch.object(module, name, value))
+        if hasattr(module, "_ARCH_TARGET_ACCESS"):
+            targets = getattr(type(owner), "_targets", None)
+            access = replace(
+                module._ARCH_TARGET_ACCESS,
+                roots=SimpleNamespace(
+                    installation_root=selected_root,
+                    require_key=module._ARCH_TARGET_ACCESS.roots.require_key,
+                ),
+                inspect_root=generation,
+            )
+            if targets is None:
+                stack.enter_context(patch.object(module, "_ARCH_TARGET_ACCESS", access))
+            else:
+                stack.enter_context(patch.object(type(owner), "_targets", access))
+            stack.enter_context(patch.object(
+                type(access), "hold_read", lambda _, layout, product: preview(layout, product)._offline()
+            ))
+        else:
+            stack.enter_context(patch.object(module, "CodingWindowsArchPrivateDataReadPreview", preview))
+            stack.enter_context(patch.object(module, "coding_arch_installation_private_data_root", selected_root))
+            if hasattr(preview_module, "_ARCH_TARGET_ACCESS"):
+                access = replace(preview_module._ARCH_TARGET_ACCESS, inspect_root=generation)
+                stack.enter_context(patch.object(module, "_read_bound_target", access.read_target))
+            else:
+                stack.enter_context(patch.object(
+                    preview_module, "inspect_coding_windows_arch_installation_root", generation
+                ))
         if hasattr(module, "write_windows_private_receipt"):
             stack.enter_context(
                 patch.object(module, "write_windows_private_receipt", write)

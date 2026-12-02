@@ -289,13 +289,14 @@ def observe(name, base, patch):
         return j
 
     patch.setattr(code, "CodingProductWorkerSupervisorJournal", supervisor_factory)
+    storage = getattr(code, "_STORAGE", code)
     fd = os.open(root, code._DIR_FLAGS)
     stage_fd = os.open(stage, code._DIR_FLAGS)
     try:
         if kind == "empty":
-            expected = code._verify_empty_debt(fd, ATTEMPT)
+            expected = storage._verify_empty_debt(fd, ATTEMPT)
         else:
-            code._write_payload(stage_fd, "bin/worker", body)
+            storage._write_payload(stage_fd, "bin/worker", body)
             if kind == "complete":
                 info = os.fstat(stage_fd)
                 expected = code.CodingWorkerPayloadDebtPlanV1(
@@ -307,13 +308,13 @@ def observe(name, base, patch):
                     info.st_dev,
                     info.st_ino,
                 )
-                code._write_marker(stage_fd, expected)
+                storage._write_marker(stage_fd, expected)
             else:
                 (stage / "bin" / "worker").chmod(0o600)
-                expected = code._scan_unmarked_debt(fd, ATTEMPT)
+                expected = storage._scan_unmarked_debt(fd, ATTEMPT)
         if case == "payload-mode" and kind == "unmarked":
             (stage / "bin" / "worker").chmod(0o500)
-            expected = code._scan_unmarked_debt(fd, ATTEMPT)
+            expected = storage._scan_unmarked_debt(fd, ATTEMPT)
         if case in (
             "prior",
             "prior-absent",
@@ -391,7 +392,7 @@ def observe(name, base, patch):
         "complete": "_remove_verified_stage",
         "unmarked": "_remove_unmarked_repair_remainder",
     }[kind]
-    original_remove = getattr(code, remove_name)
+    original_remove = getattr(storage, remove_name)
 
     def remove(*args, **kwargs):
         trace.append(["remove", kind])

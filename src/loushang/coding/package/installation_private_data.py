@@ -2,28 +2,28 @@
 
 from __future__ import annotations
 
-import os as os
 from dataclasses import dataclass
-from hashlib import sha256
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import (
     CodingPluginLifecycleStateLayout,
+    resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.coding.plugin_manager.lifecycle import (
     prepare_coding_plugin_private_tree as _prepare_private_tree,
+)
+from loushang.harness.package_product._private_data_custody import (
+    PrivateDataInstallationRoots,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
 from loushang.harness.plugin_management._installation_root_windows import (
+    WindowsInstallationRootGeneration,
     _DeletionRecords,
     _WindowsInstallationRootLineage,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages.plugin_lifecycle.records import (
-    canonical_json_bytes,
-)
 
 from . import legacy_windows_receipt as _receipts
 from .epoch_layout import (
@@ -33,47 +33,35 @@ from .legacy_windows_receipt import CodingWindowsPrivateReceiptError
 
 _ARCH_PLUGIN_ID = "coding.arch.default"
 
+_ROOTS = PrivateDataInstallationRoots(
+    layout_type=CodingPluginLifecycleStateLayout,
+    product_id="coding",
+    plugin_id=_ARCH_PLUGIN_ID,
+    label="Coding Arch",
+    epoch_for=lambda layout: resolve_coding_package_epoch_layout(layout),
+    layout_for_workspace=lambda workspace: resolve_coding_plugin_lifecycle_state_layout(workspace),
+    windows_lineage=lambda: _windows_root_lineage,
+    installation_domain=b"loushang.coding-installation-private-data/v1\x00",
+    session_domain=b"loushang.coding-installation-private-session/v1\x00",
+)
+
 _WINDOWS_ROOT_RECEIPT_MAX_BYTES = 4096
 
 
 @dataclass(frozen=True, slots=True)
-class _WindowsArchRootGeneration:
-    number: int
-    predecessor_receipt_id: str | None
-    intent_path: Path
-    receipt_path: Path
-    intent: bytes | None
-    receipt: bytes | None
-    identity: tuple[int, int] | None
+class _WindowsArchRootGeneration(WindowsInstallationRootGeneration):
+    """Original nominal value for a retained Windows Installation generation."""
 
 
 def coding_arch_workspace_installation_key(scope_id: str) -> PluginInstallationKeyV1:
-    return PluginInstallationKeyV1(
-        product_id="coding",
-        installation_scope="workspace",
-        scope_id=scope_id,
-        plugin_id=_ARCH_PLUGIN_ID,
-    )
+    return _ROOTS.installation_key(scope_id)
 
 
 def coding_arch_installation_private_data_root(
     layout: CodingPluginLifecycleStateLayout, key: PluginInstallationKeyV1
 ) -> Path:
     """Map only the exact Coding Arch Installation to its private subtree."""
-    if (
-        not isinstance(layout, CodingPluginLifecycleStateLayout)
-        or not isinstance(key, PluginInstallationKeyV1)
-        or key.product_id != "coding"
-        or (key.installation_scope != "workspace")
-        or (key.scope_id != layout.scope_id)
-        or (key.plugin_id != _ARCH_PLUGIN_ID)
-    ):
-        raise ValueError("Coding Arch private-data Installation key changed")
-    installation_id = sha256(
-        b"loushang.coding-installation-private-data/v1\x00"
-        + canonical_json_bytes(key.to_dict())
-    ).hexdigest()
-    return layout.package_root / "installation-private-data" / installation_id
+    return _ROOTS.installation_root(layout, key)
 
 
 def coding_arch_session_private_data_root(
@@ -82,17 +70,7 @@ def coding_arch_session_private_data_root(
     *,
     session_id: str,
 ) -> Path:
-    if not isinstance(session_id, str) or not session_id:
-        raise ValueError("Coding Arch private-data Session identity is invalid")
-    session_id_digest = sha256(
-        b"loushang.coding-installation-private-session/v1\x00"
-        + session_id.encode("utf-8")
-    ).hexdigest()
-    return (
-        coding_arch_installation_private_data_root(layout, key)
-        / "sessions"
-        / session_id_digest
-    )
+    return _ROOTS.session_root(layout, key, session_id=session_id)
 
 
 def prepare_coding_product_arch_private_data_root(
@@ -102,59 +80,14 @@ def prepare_coding_product_arch_private_data_root(
     session_id: str,
 ) -> Path:
     """Prepare a private per-Session cache beneath the exact Installation."""
-    if (
-        not isinstance(layout, CodingPluginLifecycleStateLayout)
-        or not isinstance(runtime, PackageProductRuntimeBindingV1)
-        or runtime.product_id != "coding"
-        or runtime.session_id != session_id
-        or not isinstance(session_id, str)
-        or not session_id
-    ):
-        raise ValueError("Coding Arch private-data Product session changed")
-    key = coding_arch_workspace_installation_key(layout.scope_id)
-    selected = runtime.capture_plugin_desired_selection_for(_ARCH_PLUGIN_ID)
-    if selected.installation_key != key or selected.desired_state != "installed_enabled":
-        raise ValueError("Coding Arch private-data Installation is not selected")
-    selected_root = runtime.capture_selected_plugin_manifest_for(
-        _ARCH_PLUGIN_ID, max_files=64, max_total_bytes=1024 * 1024
+    return _ROOTS.prepare_session(
+        layout, runtime, session_id=session_id,
+        prepare_posix_tree=_prepare_private_tree,
     )
-    source = Path(selected_root.snapshot.package_revision.package_source_identity)
-    epoch = resolve_coding_package_epoch_layout(layout)
-    if (
-        selected_root.snapshot.installation_key != key
-        or source.parent != epoch.control_root / "product-sources"
-    ):
-        raise ValueError("Coding Arch private-data Product authority changed")
-    root = coding_arch_session_private_data_root(layout, key, session_id=session_id)
-    if os.name == "nt":
-        installation_root = coding_arch_installation_private_data_root(layout, key)
-        _windows_root_lineage.prepare_child(
-            key,
-            installation_root,
-            root,
-            state_root=epoch.control_root / "product-state",
-            package_root=layout.package_root,
-        )
-        runtime.capture_selected_plugin_manifest_for(
-            _ARCH_PLUGIN_ID, max_files=64, max_total_bytes=1024 * 1024
-        )
-    else:
-        _prepare_private_tree(root, private_base=layout.private_data_base, label="data")
-    return root
 
 
-def _require_windows_state_root(
-    layout: CodingPluginLifecycleStateLayout,
-    key: PluginInstallationKeyV1,
-    state_root: Path,
-    *,
-    changed: str,
-) -> Path:
-    root = coding_arch_installation_private_data_root(layout, key)
-    epoch = resolve_coding_package_epoch_layout(layout)
-    if state_root != epoch.control_root / "product-state":
-        raise ValueError(changed)
-    return root
+_bind_posix_arch_private_data = _ROOTS.require_posix_product
+_hold_posix_arch_private_data = _ROOTS.hold_posix_product
 
 
 def inspect_coding_windows_arch_installation_root(
@@ -164,60 +97,7 @@ def inspect_coding_windows_arch_installation_root(
     state_root: Path,
 ) -> tuple[int, int] | None:
     """Read one bound Windows Installation root without creating or repairing it."""
-    installation_root = _require_windows_state_root(
-        layout, key, state_root, changed="Coding Arch private-data Product state root changed"
-    )
-    return _windows_root_lineage.inspect(
-        key, installation_root, state_root=state_root, package_root=layout.package_root
-    )
-
-
-def _prepare_windows_arch_restore_generation_intent(
-    layout: CodingPluginLifecycleStateLayout,
-    key: PluginInstallationKeyV1,
-    *,
-    state_root: Path,
-    deletion_receipt_id: str,
-) -> int:
-    """Claim only the successor root retired by an exact deletion receipt.
-
-    The restore owner calls this while holding offline Product authority, after
-    its start event and before publishing any restored directory bytes.
-    """
-    root = _require_windows_state_root(
-        layout, key, state_root, changed="Coding Arch restore Product state root changed"
-    )
-    return _windows_root_lineage.prepare_restore_intent(
-        key,
-        root,
-        state_root=state_root,
-        package_root=layout.package_root,
-        deletion_receipt_id=deletion_receipt_id,
-    )
-
-
-def _publish_windows_arch_restored_root_receipt(
-    layout: CodingPluginLifecycleStateLayout,
-    key: PluginInstallationKeyV1,
-    *,
-    state_root: Path,
-    generation_number: int,
-    deletion_receipt_id: str,
-    expected_identity: tuple[int, int],
-) -> tuple[int, int]:
-    """Bind a separately verified restored tree to the retired generation."""
-    root = _require_windows_state_root(
-        layout, key, state_root, changed="Coding Arch restore Product state root changed"
-    )
-    return _windows_root_lineage.publish_restored_receipt(
-        key,
-        root,
-        state_root=state_root,
-        package_root=layout.package_root,
-        generation_number=generation_number,
-        deletion_receipt_id=deletion_receipt_id,
-        expected_identity=expected_identity,
-    )
+    return _ROOTS.inspect_windows_installation_root(layout, key, state_root=state_root)
 
 
 __all__ = [
@@ -237,7 +117,7 @@ def _windows_deletion_records_type() -> type[_DeletionRecords]:
     return CodingWindowsArchPrivateDataDeletionTransaction
 
 
-_windows_root_lineage = _WindowsInstallationRootLineage(
+_windows_root_lineage: _WindowsInstallationRootLineage = _WindowsInstallationRootLineage(
     label="Coding Arch",
     receipt_prefix="arch-private-root-",
     maximum_receipt_bytes=_WINDOWS_ROOT_RECEIPT_MAX_BYTES,

@@ -14,18 +14,15 @@ from functools import partial
 from loushang.ai.types import UserMessage
 from loushang.coding.resume.activation_attempt_v2 import CodingActivationAttemptV2
 from loushang.coding.resume.binding import (
-    _FIELDS,
     CodingRuntimeBindingV1,
     _decode_runtime_binding_fields,
     _require_v1_budget,
     coding_user_payload_digest,
     freeze_coding_user_input,
-    matches_intent,
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.resume_effects import is_resume_digest
 from loushang.harness.transcript import _resume_records as _records
-from loushang.harness.transcript.kinds import AGENT_MESSAGE_KIND
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
 CODING_RUNTIME_BINDING_V2_METADATA_KEY = "coding.runtimeBindingV2"
@@ -62,43 +59,22 @@ class CodingRuntimeBindingV2(CodingRuntimeBindingV1):
 def decode_coding_runtime_binding_v2(
     metadata: Mapping[str, object],
 ) -> CodingRuntimeBindingV2:
-    reserved = {key for key in metadata if key.startswith("coding.runtimeBinding")}
-    if reserved != {CODING_RUNTIME_BINDING_V2_METADATA_KEY}:
-        raise ValueError("RuntimeBinding v2 requires one explicit metadata version")
-    raw = metadata[CODING_RUNTIME_BINDING_V2_METADATA_KEY]
-    if not isinstance(raw, Mapping) or set(raw) != _FIELDS | {"intentDigest"}:
-        raise ValueError("RuntimeBinding v2 fields are invalid")
-    if type(raw.get("version")) is not int or raw["version"] != 2:
-        raise ValueError("RuntimeBinding v2 version is unsupported")
-    # The exact v2 wire envelope precedes the common field and v1 budget checks.
-    common = {key: value for key, value in raw.items() if key != "intentDigest"}
-    common["version"] = 1
-    base = _decode_runtime_binding_fields(common)
-    digest = raw["intentDigest"]
-    if type(digest) is not str:
-        raise ValueError("RuntimeBinding v2 intent digest is invalid")
-    return CodingRuntimeBindingV2(
-        **{item.name: getattr(base, item.name) for item in fields(base)},
-        intent_digest=digest,
+    return _records.decode_versioned_resume_binding(
+        metadata,
+        metadata_prefix="coding.runtimeBinding",
+        metadata_key=CODING_RUNTIME_BINDING_V2_METADATA_KEY,
+        decode_legacy=_decode_runtime_binding_fields,
+        bind_intent=lambda base, digest: CodingRuntimeBindingV2(
+            **{item.name: getattr(base, item.name) for item in fields(base)},
+            intent_digest=digest,
+        ),
     )
 
 
-def _require_intent(
-    binding: CodingRuntimeBindingV2, intent: CodingActivationAttemptV2
-) -> None:
-    if (
-        type(binding) is not CodingRuntimeBindingV2
-        or type(intent) is not CodingActivationAttemptV2
-    ):
-        raise TypeError("RuntimeBinding v2 requires exact v2 Binding and intent values")
-    if binding.intent_digest != intent.digest or not matches_intent(
-        binding, intent, check_session=True
-    ):
-        raise ValueError("RuntimeBinding v2 does not match the exact frozen intent")
-    if binding.record_id == intent.attempt_id:
-        raise ValueError(
-            "RuntimeBinding v2 input and intent require distinct record ids"
-        )
+_require_intent = partial(
+    _records.require_versioned_resume_intent,
+    binding_type=CodingRuntimeBindingV2, intent_type=CodingActivationAttemptV2,
+)
 
 
 def prepare_coding_resume_v2_user_record(
@@ -136,10 +112,7 @@ def validate_coding_resume_v2_user_record(
     return binding
 
 
-def _require_v2_user_payload(record: AgentTranscriptRecord) -> UserMessage:
-    if record.kind != AGENT_MESSAGE_KIND or type(record.payload) is not UserMessage:
-        raise ValueError("RuntimeBinding v2 requires one ordinary UserMessage record")
-    return record.payload
+_require_v2_user_payload = _records.require_versioned_resume_user_payload
 
 
 def _require_decoded_v2_binding(
@@ -150,7 +123,9 @@ def _require_decoded_v2_binding(
     intent: CodingActivationAttemptV2,
 ) -> None:
     _require_intent(binding, intent)
-    if record.record_id != binding.record_id or record.parent_id != intent.attempt_id:
-        raise ValueError("RuntimeBinding v2 stored record identity or parent differs")
-    if coding_user_payload_digest(payload) != binding.payload_digest:
-        raise ValueError("RuntimeBinding v2 stored user payload differs")
+    _records.require_resume_binding(
+        record, binding, payload=payload, expected_session_id=intent.session_id,
+        expected_parent_id=intent.attempt_id, digest=coding_user_payload_digest,
+        identity_error="RuntimeBinding v2 stored record identity or parent differs",
+        payload_error="RuntimeBinding v2 stored user payload differs",
+    )

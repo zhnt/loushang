@@ -260,6 +260,12 @@ def test_harness_profiles_have_explicit_ai_agent_dependency_allowlists() -> None
             "loushang.ai.types",
             "loushang.agent",
         ),
+        harness_root / "cli": (
+            "loushang.ai.event_stream.stream",
+            "loushang.ai.model",
+            "loushang.ai.model.registry",
+            "loushang.ai.types",
+        ),
         harness_root / "events": (
             "loushang.ai.json_codec",
             "loushang.agent.json_codec",
@@ -468,7 +474,7 @@ def test_coding_runtime_plans_are_declarative_over_shared_bindings() -> None:
             "loushang.coding.composition.runtime_admission.resolve_coding_capability_profile",
             "loushang.coding.composition.plan.CODING_CAPABILITY_PROFILE",
             "loushang.harness.capabilities.StagedResourceCompositionCandidate",
-            "loushang.harness.session.extension_profiles.prepare_session_resource_candidate",
+            "loushang.harness.session.bootstrap_construction.hold_session_construction_resources",
         },
         Path('src/loushang/coding/session/manager.py'): {
             "loushang.coding.composition.plan.CODING_CAPABILITY_PROFILE",
@@ -1280,6 +1286,7 @@ def test_rpc_host_package_has_leaf_first_internal_dependencies() -> None:
     command_root = rpc_root / "commands"
     assert {path.name for path in command_root.glob("*.py")} == {
         "__init__.py",
+        "_plugin_read.py",
         "bash_maintenance.py",
         "command_catalog.py",
         "conversation.py",

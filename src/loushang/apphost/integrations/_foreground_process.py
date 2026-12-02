@@ -44,3 +44,17 @@ def run_foreground_process(
                 os._exit(status or 1)
             runner.close()
     return status
+
+
+def run_local_mux_process(
+    operation: Callable[[], Coroutine[object, object, None]],
+    pending: Callable[[], bool],
+) -> int:
+    return run_foreground_process(
+        operation,
+        pending,
+        reportable_errors=(AppServiceError, LocalRecordError),
+        interrupted="local_interrupted",
+        failed="local_operation_failed",
+        cleanup_incomplete="local_cleanup_incomplete",
+    )

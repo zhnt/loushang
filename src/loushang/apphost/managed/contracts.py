@@ -15,6 +15,8 @@ from pathlib import PurePosixPath, PureWindowsPath
 
 MANAGED_DEPLOYMENT_VERSION = "loushang.managed/v1"
 MANAGED_LOCAL_PROFILE = "local-managed/v1"
+_MAX_MANAGED_LOG_TAIL = 100
+_MAX_MANAGED_TRACE_SECONDS = 3600
 _ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,127}\Z")
 _MUX_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 _HEX32 = re.compile(r"[0-9a-f]{32}\Z")

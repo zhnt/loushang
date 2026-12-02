@@ -14,17 +14,13 @@ from typing import Never, Protocol, TypeGuard, cast
 
 from loushang.coding.composition.capabilities import CODING_LSP_CAPABILITY
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding.lsp.binding import _CodingLspQueries
 from loushang.coding.lsp.definition_codec import (
     decode_lsp_server_definition,
     encode_lsp_server_definition,
 )
 from loushang.coding.lsp.diagnostics import DiagnosticInboxSnapshot
-from loushang.coding.lsp.model import (
-    CodeDiagnostic,
-    CodeQueryResult,
-    DocumentOutlineResult,
-    LspServerDefinition,
-)
+from loushang.coding.lsp.model import CodeDiagnostic, LspServerDefinition
 from loushang.coding.lsp.ports import InspectSymbolRuntime as CodingLspToolRuntimePort
 from loushang.coding.lsp.runtime import (
     CodingLspRuntime,
@@ -44,6 +40,7 @@ from loushang.harness.capabilities.provider_binding import (
     bind_owned_bundle_facets,
     require_owned_bundle_runtime,
     require_provider_configuration,
+    require_provider_dependency_facets,
     require_provider_facet_members,
 )
 from loushang.harness.capabilities.providers import CapabilityBundleProvider
@@ -297,48 +294,11 @@ class _CodingLspSessionView:
 
 
 @dataclass(frozen=True, slots=True)
-class _CodingLspToolRuntimeView:
+class _CodingLspToolRuntimeView(_CodingLspQueries):
     _owner: _CodingLspProviderRuntimeOwner = field(repr=False)
 
-    async def inspect_symbol(
-        self,
-        *,
-        path: str,
-        line: int,
-        character: int,
-        query: str = "definition",
-        include_declaration: bool = True,
-        limit: int = 50,
-        correlation_id: str,
-        signal: object | None = None,
-    ) -> CodeQueryResult:
-        return await self._owner.runtime.inspect_symbol(
-            path=path,
-            line=line,
-            character=character,
-            query=query,
-            include_declaration=include_declaration,
-            limit=limit,
-            correlation_id=correlation_id,
-            signal=signal,
-        )
-
-    async def document_outline(
-        self,
-        *,
-        path: str,
-        depth: int = 4,
-        limit: int = 200,
-        correlation_id: str,
-        signal: object | None = None,
-    ) -> DocumentOutlineResult:
-        return await self._owner.runtime.document_outline(
-            path=path,
-            depth=depth,
-            limit=limit,
-            correlation_id=correlation_id,
-            signal=signal,
-        )
+    def _query_target(self) -> CodingLspRuntime:
+        return self._owner.runtime
 
 
 @dataclass(frozen=True, slots=True)
@@ -383,18 +343,15 @@ def create_coding_lsp_provider(
     if context.product_id != CODING_PRODUCT_ID:
         raise ValueError("Coding LSP Provider is restricted to the Coding Product")
     config = CodingLspPluginConfigV1.from_mapping(context.binding_inputs)
-    workspace = context.dependency(CODING_LSP_WORKSPACE_REQUIREMENT.capability)
-    read = cast(_WorkspaceReadFacet, workspace.require(WORKSPACE_READ_FACET))
-    launcher = cast(
-        AuthorizedProcessLauncher,
-        workspace.require(WORKSPACE_PROCESS_LAUNCH_FACET),
+    read_value, launcher = require_provider_dependency_facets(
+        context, CODING_LSP_WORKSPACE_REQUIREMENT,
+        (
+            (WORKSPACE_READ_FACET, "workspace read", ("exists", "read_bytes")),
+            (WORKSPACE_PROCESS_LAUNCH_FACET, "workspace process", ("start",)),
+        ),
+        label="Coding LSP Provider",
     )
-    require_provider_facet_members(
-        read, ("exists", "read_bytes"), label="Coding LSP Provider workspace read facet"
-    )
-    require_provider_facet_members(
-        launcher, ("start",), label="Coding LSP Provider workspace process facet"
-    )
+    read = cast(_WorkspaceReadFacet, read_value)
 
     async def read_text(path: Path) -> str:
         value = await resolve_operation(read.read_bytes(path))
@@ -412,7 +369,7 @@ def create_coding_lsp_provider(
         _bind_coding_lsp_runtime_from_launcher(
             workspace_root=config.workspace_root,
             definitions=config.definitions,
-            process_launcher=launcher,
+            process_launcher=cast(AuthorizedProcessLauncher, launcher),
             read_text=read_text,
             baseline_environment=config.baseline_environment,
             path_exists=path_exists,

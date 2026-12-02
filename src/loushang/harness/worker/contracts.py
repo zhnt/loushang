@@ -27,6 +27,14 @@ _OPAQUE_SCOPE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._:@+-]*[A-Za-z0-9])?")
 _MAX_IDENTIFIER_LENGTH = 128
 
 
+class WorkerOperationError(RuntimeError):
+    """A Worker operation failed with a stable code as its only message."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
 class WorkerBindingError(RuntimeError):
     """Stable, redacted failure while binding immutable Worker launch material."""
 

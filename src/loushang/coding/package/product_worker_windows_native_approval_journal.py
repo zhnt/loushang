@@ -13,8 +13,8 @@ from loushang.harness.worker.history._windows_record_journals import (
 
 from .product_worker_native_approval import (
     CodingWorkerNativeApprovalDecisionV1,
+    CodingWorkerNativeApprovalJournal,
     CodingWorkerNativeReleaseApprovalV1,
-    _decode_coding_worker_native_approval_history,
     _native_approval_failure,
 )
 
@@ -27,11 +27,8 @@ class CodingWindowsWorkerNativeApprovalJournal(
     """Strict append-only native approval history under one pinned root."""
 
     _failure = staticmethod(_native_approval_failure)
-    _decoder = staticmethod(
-        lambda raw, *, path, scope_id: _decode_coding_worker_native_approval_history(
-            raw, path=path, scope_id=scope_id
-        )
-    )
+    _codec = staticmethod(CodingWorkerNativeApprovalJournal._codec)
+    _decode_max_events = staticmethod(CodingWorkerNativeApprovalJournal._max_events)
     _create_decision = staticmethod(CodingWorkerNativeApprovalDecisionV1.create)
     _approval_type = CodingWorkerNativeReleaseApprovalV1
 

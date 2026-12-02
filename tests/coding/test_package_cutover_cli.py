@@ -3280,6 +3280,9 @@ def test_offline_local_skill_review_adoption_and_replay(
     disabled_builtin: tuple[str, str] | None,
     legacy_manifest_disabled: bool,
 ) -> None:
+    # One scoped selection exercises the full recovery chain. Other variants
+    # keep their own selection, receipt, and runtime assertions below.
+    exercise_recovery = disabled_builtin == ("project", "coding.lsp.default")
     workspace = tmp_path / "workspace"
     workspace.mkdir(mode=0o700)
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "private-home"))
@@ -3332,95 +3335,102 @@ def test_offline_local_skill_review_adoption_and_replay(
     else:
         assert "disabledPlugins" not in review
     fence_bytes = (epoch.control_root / "epoch.jsonl").read_bytes()
-    assert cutover_main(prepare) == 0
-    assert json.loads(capsys.readouterr().out) == review
-    assert (epoch.control_root / "epoch.jsonl").read_bytes() == fence_bytes
+    if exercise_recovery:
+        assert cutover_main(prepare) == 0
+        assert json.loads(capsys.readouterr().out) == review
+        assert (epoch.control_root / "epoch.jsonl").read_bytes() == fence_bytes
 
-    bad_adoption = (
+    adoption = (
         "--workspace",
         str(workspace),
         "--adopt-legacy-local-skill-review",
         plugin_id,
-        "0" * 64,
+        review["reviewId"],
     )
-    assert cutover_main(bad_adoption) == 1
-    assert capsys.readouterr().out == ""
-    adoption = (*bad_adoption[:-1], review["reviewId"])
-    with patch(
-        "loushang.coding.package_legacy_local_adoption.bind_coding_accepted_legacy_local_source",
-        side_effect=RuntimeError("interrupted after acceptance"),
-    ):
-        assert cutover_main(adoption) == 1
-    assert capsys.readouterr().out == ""
-    assert (
-        len(
-            tuple(
-                (epoch.control_root / "product-state").glob(
-                    "legacy-local-acceptance-*.jsonl"
+    if exercise_recovery:
+        assert cutover_main((*adoption[:-1], "0" * 64)) == 1
+        assert capsys.readouterr().out == ""
+        with patch(
+            "loushang.coding.package_legacy_local_adoption.bind_coding_accepted_legacy_local_source",
+            side_effect=RuntimeError("interrupted after acceptance"),
+        ):
+            assert cutover_main(adoption) == 1
+        assert capsys.readouterr().out == ""
+        assert (
+            len(
+                tuple(
+                    (epoch.control_root / "product-state").glob(
+                        "legacy-local-acceptance-*.jsonl"
+                    )
                 )
             )
+            == 1
         )
-        == 1
-    )
-    assert cutover_main(("--workspace", str(workspace))) == 1
-    assert capsys.readouterr().out == ""
-    with patch(
-        "loushang.coding.package_legacy_local_adoption.enable_coding_accepted_legacy_local_data_plugin",
-        side_effect=RuntimeError("interrupted after install"),
-    ):
-        assert cutover_main(adoption) == 1
-    assert capsys.readouterr().out == ""
-    assert cutover_main(("--workspace", str(workspace))) == 1
-    assert capsys.readouterr().out == ""
+        assert cutover_main(("--workspace", str(workspace))) == 1
+        assert capsys.readouterr().out == ""
+        with patch(
+            "loushang.harness.package_product._legacy_local_migration._LegacyLocalInstallation.enable",
+            side_effect=RuntimeError("interrupted after install"),
+        ):
+            assert cutover_main(adoption) == 1
+        assert capsys.readouterr().out == ""
+        assert cutover_main(("--workspace", str(workspace))) == 1
+        assert capsys.readouterr().out == ""
     assert cutover_main(adoption) == 0
     adopted = json.loads(capsys.readouterr().out)
     assert adopted["disposition"] == "adopted"
     assert adopted["pluginId"] == plugin_id
     assert adopted["enableOperationId"]
     shutil.rmtree(source)
-    restarted = subprocess.run(
-        (
-            sys.executable,
-            "-m",
-            "loushang.coding.cli.package_cutover",
-            *adoption,
-        ),
-        env=os.environ.copy(),
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=90,
-    )
-    assert restarted.returncode == 0, restarted.stderr
-    assert json.loads(restarted.stdout) == adopted
-    assert (epoch.control_root / "epoch.jsonl").read_bytes() == fence_bytes
-    before_default = tuple(
-        sorted(
-            (str(path.relative_to(tmp_path)), path.read_bytes())
-            for path in tmp_path.rglob("*")
-            if path.is_file()
+    if exercise_recovery:
+        restarted = subprocess.run(
+            (
+                sys.executable,
+                "-m",
+                "loushang.coding.cli.package_cutover",
+                *adoption,
+            ),
+            env=os.environ.copy(),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=90,
         )
-    )
-    assert cutover_main(("--workspace", str(workspace))) == 0
-    assert json.loads(capsys.readouterr().out)["disposition"] == "fenced"
-    assert (
-        tuple(
+        assert restarted.returncode == 0, restarted.stderr
+        assert json.loads(restarted.stdout) == adopted
+        assert (epoch.control_root / "epoch.jsonl").read_bytes() == fence_bytes
+        before_default = tuple(
             sorted(
                 (str(path.relative_to(tmp_path)), path.read_bytes())
                 for path in tmp_path.rglob("*")
                 if path.is_file()
             )
         )
-        == before_default
-    )
-    handoff_path = epoch.control_root / "product-state" / "handoff.jsonl"
-    handoff_bytes = handoff_path.read_bytes()
-    handoff_path.write_bytes(b"")
-    try:
-        assert cutover_main(("--workspace", str(workspace))) == 1
-        assert capsys.readouterr().out == ""
-    finally:
-        handoff_path.write_bytes(handoff_bytes)
+        assert cutover_main(("--workspace", str(workspace))) == 0
+        assert json.loads(capsys.readouterr().out)["disposition"] == "fenced"
+        assert (
+            tuple(
+                sorted(
+                    (str(path.relative_to(tmp_path)), path.read_bytes())
+                    for path in tmp_path.rglob("*")
+                    if path.is_file()
+                )
+            )
+            == before_default
+        )
+        handoff_path = epoch.control_root / "product-state" / "handoff.jsonl"
+        handoff_bytes = handoff_path.read_bytes()
+        handoff_path.write_bytes(b"")
+        try:
+            assert cutover_main(("--workspace", str(workspace))) == 1
+            assert capsys.readouterr().out == ""
+        finally:
+            handoff_path.write_bytes(handoff_bytes)
+
+    if disabled_builtin == ("global", "coding.base"):
+        assert cutover_main(adoption) == 0
+        assert json.loads(capsys.readouterr().out) == adopted
+        assert (epoch.control_root / "epoch.jsonl").read_bytes() == fence_bytes
 
     owner = open_coding_fenced_product_application_owner(
         lifecycle,
@@ -3594,6 +3604,8 @@ def test_offline_local_skill_review_adoption_and_replay(
                     )
                 finally:
                     asyncio.run(second_session.dispose())
+        if not exercise_recovery:
+            return
         key = PluginInstallationKeyV1(
             product_id="coding",
             installation_scope="workspace",
@@ -3781,7 +3793,7 @@ def test_builtin_only_cli_review_is_frozen_and_does_not_claim_adoption(
         review["reviewId"],
     )
     with patch(
-        "loushang.coding.package_legacy_builtin_adoption.open_coding_fenced_product_application_owner",
+        "loushang.coding.package.product_runtime.open_coding_fenced_product_application_owner",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1

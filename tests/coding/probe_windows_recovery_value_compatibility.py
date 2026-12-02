@@ -232,8 +232,8 @@ def observe_join(case, patch):
         bound.setattr(recovery_owner, "os", SimpleNamespace(name="nt"))
         bound.setattr(recovery_owner, "WindowsLocalWheelProductSessionOwner", Product)
         bound.setattr(
-            retirement,
-            "_inspect_retirement_attempt_ids_under_gc_guard",
+            type(retirement._operations),
+            "inspect_attempt_ids",
             supplied(
                 "retirement",
                 frozenset({"6" * 32}) if case == "retirement-only" else frozenset(),
@@ -244,11 +244,12 @@ def observe_join(case, patch):
             "inspect_payloads",
             staticmethod(supplied("payloads", payloads)),
         )
-        bound.setattr(
-            type(recovery._HISTORY_INVENTORY),
-            "inspect_intents",
-            staticmethod(supplied("intents", (intent,) if populated else ())),
-        )
+        histories = recovery._HISTORY_INVENTORY
+        inspect_intents = staticmethod(supplied("intents", (intent,) if populated else ()))
+        if hasattr(histories, "intent_records"):
+            bound.setattr(type(histories.intent_records), "inspect_under_guard", inspect_intents)
+        else:
+            bound.setattr(type(histories), "inspect_intents", inspect_intents)
         bound.setattr(
             type(recovery._HISTORY_INVENTORY),
             "inspect_native",

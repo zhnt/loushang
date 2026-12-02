@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Self, cast
 
@@ -22,7 +23,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 
 from .._segmented_history import CodingWorkerSegmentedHistoryV1
 from ..journal import _TRANSITIONS, WorkerAttemptRecordV1, _validate_history
-from ._base_codec import _BASE_ERRORS, _BaseWireMethods, _unchanged
+from ._base_codec import _BASE_ERRORS, _BaseWireMethods, _record_tuple_field, _unchanged
 
 _ATTEMPT = re.compile(r"[0-9a-f]{32}\Z")
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
@@ -30,6 +31,7 @@ _MAX_BYTES = 16 * 1024 * 1024
 _MAX_RECORDS = 4096
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _SupervisorKeyMethods:
     __slots__ = ()
 
@@ -87,6 +89,7 @@ class _SupervisorKeyMethods:
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _SupervisorReplayFields:
     __slots__ = ()
 
@@ -96,6 +99,7 @@ class _SupervisorReplayFields:
     retired_attempt_ids: frozenset[str]
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _SupervisorBaseMethods(_BaseWireMethods):
     __slots__ = ()
 
@@ -104,22 +108,14 @@ class _SupervisorBaseMethods(_BaseWireMethods):
     _wire_errors = (*_BASE_ERRORS, RecursionError)
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
-            RecordField(
-                "current_attempts",
-                encoder=lambda xs: [x.to_dict() for x in xs],
-                decoder=lambda xs: tuple(
-                    WorkerAttemptRecordV1.from_dict(x) for x in xs
-                ),
+            _record_tuple_field(
+                "current_attempts", lambda item: WorkerAttemptRecordV1.from_dict(item)
             ),
-            RecordField(
-                "key_states",
-                encoder=lambda xs: [x.to_dict() for x in xs],
-                decoder=lambda xs: tuple(cls._key_type.from_dict(x) for x in xs),
-            ),
+            _record_tuple_field("key_states", lambda x: cls._key_type.from_dict(x)),
             RecordField("retired_attempt_ids", encoder=list, decoder=tuple),
         )
 

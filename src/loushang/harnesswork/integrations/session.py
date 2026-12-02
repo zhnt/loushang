@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 from uuid import uuid4
 
+from loushang.foundation._owned_tasks import _join_for_execution_settlement
 from loushang.harness.events import RuntimeEvent, project_session_runtime_event
 from loushang.harnesswork.event_log import EventLogBackend
 from loushang.harnesswork.integrations.transcript import (
@@ -119,6 +120,12 @@ class SessionWorkTurn:
     source: str | None = None
     follow_up_messages: tuple[str, ...] = ()
 
+    def for_prompt_message(self, text: str, index: int) -> SessionWorkTurn:
+        """Keep images and Work metadata on the first message only."""
+        if index:
+            return SessionWorkTurn(text=text)
+        return self if self.text is text else replace(self, text=text)
+
     def to_operation(
         self,
         *,
@@ -204,12 +211,16 @@ def build_session_work_plan_spec(
     *,
     profile: SessionWorkProfile,
     run_id: str | None = None,
+    include_initial_scope: bool = True,
 ) -> WorkRunSpec:
     """Capture a multi-step run and the first turn's original scope evidence."""
     if not turns:
         raise ValueError("a session plan requires at least one turn")
     first = turns[0]
-    initial = first.to_run_spec(profile=profile, run_id=run_id)
+    initial = (
+        first.to_run_spec(profile=profile, run_id=run_id)
+        if include_initial_scope else WorkRunSpec()
+    )
     return WorkRunSpec(
         run_id=run_id,
         method_id=first.method_id,
@@ -255,6 +266,31 @@ class SessionTurnExecutor:
     _cooperation: dict[str, _TurnCooperation] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )
+
+    def prepare_submission(
+        self,
+        *,
+        session_id: str,
+        operation_id: str,
+        planned: bool = False,
+        include_initial_scope: bool = True,
+        source: WorkTranscriptSource | None = None,
+    ) -> tuple[WorkOperation, WorkRunSpec, SessionTurnExecutor]:
+        """Join the original turns, Work specification, and optional transcript handoff."""
+        first = self.turns[0]
+        operation = first.to_operation(
+            profile=self.profile, session_id=session_id, operation_id=operation_id,
+        )
+        spec = (
+            build_session_work_plan_spec(
+                self.turns, profile=self.profile, include_initial_scope=include_initial_scope,
+            )
+            if planned else first.to_run_spec(profile=self.profile, run_id=None)
+        )
+        operation, executor = prepare_session_work_source(
+            operation, spec=spec, session=self.session, executor=self, source=source,
+        )
+        return operation, spec, executor
 
     def _is_cancelled(self, context: WorkExecutionContext) -> bool:
         state = self._cooperation.get(context.run_id)
@@ -311,7 +347,7 @@ class SessionTurnExecutor:
                     raise asyncio.CancelledError
                 record_events.clear()
                 collection_errors.clear()
-                active_turn = turn if message_index == 0 else SessionWorkTurn(text=text)
+                active_turn = turn.for_prompt_message(text, message_index)
                 await _call_turn_hook(
                     self.before_turn,
                     active_turn,
@@ -480,13 +516,15 @@ def prepare_session_work_source(
     spec: WorkRunSpec,
     session: SessionPromptPort,
     executor: SessionTurnExecutor,
-    source: WorkTranscriptSource,
+    source: WorkTranscriptSource | None,
 ) -> tuple[WorkOperation, SessionTurnExecutor]:
     """Freeze source handoffs before admission, without executing or reading.
 
     Product wrappers must be assembled around the returned standard executor;
     this function never inspects arbitrary wrapper chains or owns a runtime.
     """
+    if source is None:
+        return operation, executor
     if type(executor) is not SessionTurnExecutor or executor.session is not session:
         raise WorkTranscriptError(
             "source requires the standard executor for this Session"
@@ -791,13 +829,18 @@ class SessionWorkHostPort:
     async def submit_plan(
         self,
         turns: Sequence[object],
+        before_turn: SessionTurnHook | None = None,
+        after_turn: SessionTurnHook | None = None,
         *,
-        session_id: str,
-        after_turn: Callable[[object, int, int], Awaitable[None]],
+        session_id: str | SessionIdReader,
     ) -> None:
-        await self._runtime().submit_plan(
-            tuple(require_session_work_turn(turn) for turn in turns),
-            session_id=session_id,
+        runtime = self._runtime()
+        prepared = tuple(require_session_work_turn(turn) for turn in turns)
+        resolved_id = session_id() if callable(session_id) else session_id
+        await runtime.submit_plan(
+            prepared,
+            session_id=resolved_id,
+            before_turn=before_turn,
             after_turn=after_turn,
         )
 
@@ -1026,16 +1069,8 @@ class _RetainedSessionPlan:
     async def _settle_plan(self) -> None:
         task = self.task
         if task is not None:
-            try:
-                await asyncio.shield(task)
-            except asyncio.CancelledError:
-                if not task.done():
-                    raise
+            if await _join_for_execution_settlement(task):
                 self.cancelled = True
-            except Exception:
-                # Business failure is not by itself cleanup debt. The original
-                # runtime and Session below still have to establish quiescence.
-                pass
             if not self.submit_started:
                 self.not_submitted = True
             run = self.runtime.work_runtime.get_run_for_operation(self.execution_id)

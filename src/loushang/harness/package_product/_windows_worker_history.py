@@ -15,6 +15,9 @@ from pathlib import Path
 from typing import ClassVar, Generic, Protocol, TypeVar, cast
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.package_product._legacy_runtime import (
+    windows_fenced_runtime_quiescence,
+)
 from loushang.harness.package_product._windows_worker_references import (
     _WindowsPackageReferenceMethods,
     _WindowsProductHistorySemanticFacts,
@@ -22,9 +25,12 @@ from loushang.harness.package_product._windows_worker_references import (
     windows_worker_desired_history_digest,
 )
 from loushang.harness.package_product._worker_history_access import (
-    windows_product_worker_quiescence,
+    bind_windows_product_worker_journal,
 )
-from loushang.harness.package_product._worker_windows_attempt import is_windows_product
+from loushang.harness.package_product._worker_windows_attempt import (
+    is_windows_product,
+    read_windows_product_worker_persisted_bases,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -42,7 +48,10 @@ from loushang.harness.resources.packages.plugin_lifecycle.windows_lease_registry
     PackageWindowsEpochRuntimeLeaseRegistry,
     PackageWindowsRuntimeQuiescenceV1,
 )
-from loushang.harness.worker.history._native_approval import _NativeDecision
+from loushang.harness.worker.history._native_approval import (
+    NATIVE_APPROVAL_JOURNAL_NAME,
+    _NativeDecision,
+)
 from loushang.harness.worker.history._windows_checkpoint import (
     _WindowsHistoryCheckpointMethods,
     _WindowsHistoryPreparationMethods,
@@ -90,23 +99,8 @@ class CapturePreparedWindowsSemantic(Protocol[_SemanticT_co]):
     ) -> Callable[[], _SemanticT_co]: ...
 
 
-_CheckpointT_co = TypeVar(
-    "_CheckpointT_co", bound=_WindowsHistoryCheckpointMethods, covariant=True
-)
 _PreparationT = TypeVar("_PreparationT", bound=_WindowsHistoryPreparationMethods)
 _CheckpointT = TypeVar("_CheckpointT", bound=_WindowsHistoryCheckpointMethods)
-
-
-class ReviewWindowsCheckpoint(Protocol[_CheckpointT_co]):
-    def __call__(
-        self,
-        product: WindowsLocalWheelProductSessionOwner,
-        *,
-        quiescence: PackageWindowsRuntimeQuiescenceV1,
-        gc_snapshot: PluginPackageGcReservationSnapshotV1,
-        allow_checkpoint_stage: bool,
-        allow_base_stage: bool = False,
-    ) -> _CheckpointT_co: ...
 
 
 def _read_pending_history_publication(
@@ -129,8 +123,8 @@ def _hold_windows_worker_history(
 ]:
     """Borrow existing offline and GC guards for a complete history operation."""
 
-    with windows_product_worker_quiescence(
-        product, active_message=active_message
+    with windows_fenced_runtime_quiescence(
+        product.epoch_runtime, active_message=active_message
     ) as authority:
         product.assert_root_gc_authority_current()
         with product.gc_gate.guard(require_write=True):
@@ -195,7 +189,7 @@ def capture_windows_product_worker_sources_under_guard(
             if not os.path.samestat(os.fstat(root), product.state_root.lstat()):
                 raise ValueError("Windows Worker history root changed")
     product.assert_root_gc_authority_current()
-    return snapshot_type._from_files(
+    return snapshot_type.create(
         scope_id=product.policy.project_scope_id,
         store_id=store_id,
         lease_owner_revision=lease_owner_revision,
@@ -325,17 +319,13 @@ class WindowsProductWorkerHistorySources(
     ) -> _SourceSnapshotT:
         """Capture source bytes and optionally verify GC's settlement proof."""
         self._require_product(product)
-        snapshot_type = self.snapshot_type
-        settlement_type = self.settlement_type
-        with windows_product_worker_quiescence(
-            product, active_message="Windows Worker history runtime remains active"
+        with windows_fenced_runtime_quiescence(
+            product.epoch_runtime, active_message="Windows Worker history runtime remains active"
         ) as (registry, quiescence):
             product.assert_root_gc_authority_current()
             with product.gc_gate.guard(require_write=True):
-                snapshot = capture_windows_product_worker_sources_under_guard(
+                snapshot = self.capture_sources_under_guard(
                     product,
-                    snapshot_type=snapshot_type,
-                    settlement_type=settlement_type,
                     store_id=registry.store_id,
                     lease_owner_revision=quiescence.owner_revision,
                     require_settled_history=require_settled_history,
@@ -348,8 +338,8 @@ class WindowsProductWorkerHistorySources(
     ) -> _SemanticRecordT:
         """Join settled source bytes and retained semantics without publication."""
         self._require_product(product)
-        with windows_product_worker_quiescence(
-            product, active_message="Windows Worker history runtime remains active"
+        with windows_fenced_runtime_quiescence(
+            product.epoch_runtime, active_message="Windows Worker history runtime remains active"
         ) as (registry, quiescence):
             product.assert_root_gc_authority_current()
             with product.gc_gate.read_snapshot_guard() as gc_snapshot:
@@ -472,73 +462,19 @@ class _NativeApprovalHistory(Protocol):
     ) -> tuple[_NativeDecision, ...]: ...
 
 
-class ReadWindowsPersistedBases(Protocol[_PersistedT_co]):
+_CutoverT_co = TypeVar(
+    "_CutoverT_co", bound=_WindowsHistoryCutoverMethods, covariant=True
+)
+
+
+class ReadWindowsPersistedBases(Protocol[_PersistedT_co, _CutoverT_co]):
     def __call__(
         self,
         product: WindowsLocalWheelProductSessionOwner,
         root: int,
         *,
         require_cutover: bool,
-    ) -> tuple[_PersistedT_co, _WindowsHistoryCutoverMethods | None]: ...
-
-
-def capture_windows_product_worker_persisted_history(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    read_under_guard: ReadWindowsPersistedBases[_PersistedT],
-    require_cutover: bool,
-) -> tuple[_PersistedT, _WindowsHistoryCutoverMethods | None]:
-    with _hold_windows_worker_history(
-        product, active_message="Windows Worker persisted bases runtime remains active"
-    ):
-        with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-            result = read_under_guard(
-                product, root, require_cutover=require_cutover
-            )
-        product.assert_root_gc_authority_current()
-        return result
-
-
-def review_windows_product_worker_history_cutover_candidate(
-    product: WindowsLocalWheelProductSessionOwner,
-    *,
-    product_id: str,
-    record_type: type[_CutoverT],
-    read_persisted: ReadWindowsPersistedBases[_WindowsPersistedBasesMethods],
-    review_checkpoint: ReviewWindowsCheckpoint[_WindowsHistoryCheckpointMethods],
-) -> _CutoverT:
-    """Reprove both old sources and retained bases; no marker writer is borrowed."""
-    _require_windows_history_product(
-        product, product_id, "Windows Worker cutover review requires its Product"
-    )
-    with _hold_windows_worker_history(
-        product, active_message="Windows Worker cutover runtime remains active"
-    ) as (_, quiescence):
-        gc_snapshot = product.gc_gate.snapshot()
-        with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-            persisted, marker = read_persisted(product, root, require_cutover=False)
-        if marker is not None:
-            raise ValueError("Windows Worker cutover marker is already present")
-        current = review_checkpoint(
-            product,
-            quiescence=quiescence,
-            gc_snapshot=gc_snapshot,
-            allow_checkpoint_stage=False,
-        )
-        if current != persisted.checkpoint:
-            raise ValueError("Windows Worker cutover source changed")
-        with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-            reread, marker = read_persisted(product, root, require_cutover=False)
-        if marker is not None or reread != persisted:
-            raise ValueError("Windows Worker cutover bases changed")
-        product.assert_root_gc_authority_current()
-        return record_type._from_persisted_bases(persisted)
-
-
-class _WindowsSemanticBase(Protocol):
-    @property
-    def record_digest(self) -> str: ...
-    def to_bytes(self) -> bytes: ...
+    ) -> tuple[_PersistedT_co, _CutoverT_co | None]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -555,6 +491,95 @@ class WindowsProductWorkerHistoryCommands(
     observe_backup: ObserveWindowsWorkerBackup
     approval_journal: Callable[..., _NativeApprovalHistory]
     io: WindowsPrivateReceiptIO
+
+    def read_persisted_under_guard(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        root: int,
+        *,
+        require_cutover: bool,
+        make_result: Callable[[_CheckpointT, tuple[bytes, ...]], _PersistedT],
+        cutover_codec: Callable[[], Callable[[bytes, _PersistedT], _CutoverT]],
+    ) -> tuple[_PersistedT, _CutoverT | None]:
+        return read_windows_product_worker_persisted_bases(
+            product,
+            root,
+            require_cutover=require_cutover,
+            product_id=self.product_id,
+            platform=os.name,
+            io=self.io,
+            decode_checkpoint=self.checkpoint_type.from_bytes,
+            make_result=make_result,
+            cutover_codec=cutover_codec,
+        )
+
+    @staticmethod
+    def _read_pinned_persisted(
+        product: WindowsLocalWheelProductSessionOwner,
+        read: ReadWindowsPersistedBases[_PersistedT, _CutoverT],
+        *,
+        require_cutover: bool = False,
+    ) -> tuple[_PersistedT, _CutoverT | None]:
+        with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
+            return read(product, root, require_cutover=require_cutover)
+
+    def capture_persisted(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        read_under_guard: ReadWindowsPersistedBases[_PersistedT, _CutoverT],
+        require_cutover: bool,
+    ) -> tuple[_PersistedT, _CutoverT | None]:
+        """Read persisted history under the original quiescence and GC guards."""
+
+        _require_windows_history_product(
+            product, self.product_id, "Windows Worker persisted bases require their Product"
+        )
+        with _hold_windows_worker_history(
+            product, active_message="Windows Worker persisted bases runtime remains active"
+        ):
+            result = self._read_pinned_persisted(
+                product, read_under_guard, require_cutover=require_cutover
+            )
+            product.assert_root_gc_authority_current()
+        if require_cutover and result[1] is None:
+            raise ValueError("Windows Worker cutover marker is absent")
+        return result
+
+    def review_cutover_candidate(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        record_type: type[_CutoverT],
+        read_persisted: ReadWindowsPersistedBases[
+            _WindowsPersistedBasesMethods, _WindowsHistoryCutoverMethods
+        ],
+    ) -> _CutoverT:
+        """Reprove old sources and persisted bases without publishing a marker."""
+
+        _require_windows_history_product(
+            product, self.product_id, "Windows Worker cutover review requires its Product"
+        )
+        with _hold_windows_worker_history(
+            product, active_message="Windows Worker cutover runtime remains active"
+        ) as (_, quiescence):
+            gc_snapshot = product.gc_gate.snapshot()
+            persisted, marker = self._read_pinned_persisted(product, read_persisted)
+            if marker is not None:
+                raise ValueError("Windows Worker cutover marker is already present")
+            current = self.checkpoint_under_guard(
+                product,
+                quiescence=quiescence,
+                gc_snapshot=gc_snapshot,
+                allow_checkpoint_stage=False,
+            )
+            if current != persisted.checkpoint:
+                raise ValueError("Windows Worker cutover source changed")
+            reread, marker = self._read_pinned_persisted(product, read_persisted)
+            if marker is not None or reread != persisted:
+                raise ValueError("Windows Worker cutover bases changed")
+            product.assert_root_gc_authority_current()
+            return record_type.from_persisted_bases(persisted)
 
     def prepare(self, product: WindowsLocalWheelProductSessionOwner) -> _PreparationT:
         """Complete the original preparation transaction under unchanged guards."""
@@ -581,10 +606,10 @@ class WindowsProductWorkerHistoryCommands(
                 gc_snapshot=gc_snapshot,
                 allow_preparation_stage=staged is not None,
             )()
-            prepared = self.preparation_type._create_from_semantic_read(semantic)
+            prepared = self.preparation_type.create(semantic)
             for existing in (published, staged):
                 if existing is not None:
-                    self.preparation_type.from_bytes(existing)._require_semantic_read(semantic)
+                    self.preparation_type.from_bytes(existing).require_semantic_read(semantic)
             if staged is not None:
                 self.io.write_private_receipt(
                     path, staged, maximum_bytes=self.preparation_type._wire_maximum()
@@ -622,9 +647,9 @@ class WindowsProductWorkerHistoryCommands(
             allow_checkpoint_stage=allow_checkpoint_stage,
             allow_base_stage=allow_base_stage,
         )()
-        prepared = self.preparation_type._create_from_semantic_read(semantic)
+        prepared = self.preparation_type.create(semantic)
         backup_topology = self.observe_backup(product, attempt_id="0" * 32)
-        review = self.reference_type._from_guarded_history(
+        review = self.reference_type.from_guarded_read(
             prepared,
             semantic,
             quiescence=quiescence,
@@ -638,8 +663,8 @@ class WindowsProductWorkerHistoryCommands(
         _require_windows_history_product(
             product, self.product_id, "Windows Worker Package references require their Product"
         )
-        with windows_product_worker_quiescence(
-            product, active_message="Windows Worker Package runtime remains active"
+        with windows_fenced_runtime_quiescence(
+            product.epoch_runtime, active_message="Windows Worker Package runtime remains active"
         ) as (_, quiescence):
             product.assert_root_gc_authority_current()
             with product.gc_gate.read_snapshot_guard() as gc_snapshot:
@@ -667,85 +692,72 @@ class WindowsProductWorkerHistoryCommands(
         )
         retained_preparation = self.io.read_private_receipt(
             product.state_root / WINDOWS_WORKER_HISTORY_PREPARATION_NAME,
-            maximum_bytes=self.checkpoint_type._wire_maximum(),
+            maximum_bytes=self.preparation_type._wire_maximum(),
         )
         if retained_preparation != prepared.to_bytes():
             raise ValueError("Windows Worker checkpoint preparation changed")
         with product.epoch_runtime.borrow_product_state_root_descriptor() as root:
-            native_approvals = self.approval_journal(
-                product.state_root / "worker-native-release-approvals.jsonl",
-                scope_id=product.policy.project_scope_id,
+            native_approvals = bind_windows_product_worker_journal(
+                self.approval_journal, product, NATIVE_APPROVAL_JOURNAL_NAME,
             ).history_read_only(directory_fd=root)
-        return self.checkpoint_type._from_guarded_history(
+        return self.checkpoint_type.from_guarded_read(
             prepared, semantic, review, native_approvals
         )
 
-    def read_checkpoint(self, product: WindowsLocalWheelProductSessionOwner) -> _CheckpointT:
-        """Use existing proof and IO owners without granting an authority switch."""
+    def checkpoint_publication(
+        self,
+        product: WindowsLocalWheelProductSessionOwner,
+        *,
+        publish: bool,
+    ) -> _CheckpointT:
+        """Reprove the guarded checkpoint and optionally publish exact staged bytes."""
         _require_windows_history_product(
             product, self.product_id, "Windows Worker checkpoint requires its Product"
         )
         with _hold_windows_worker_history(
             product, active_message="Windows Worker checkpoint runtime remains active"
         ) as (_, quiescence):
-            published = self.io.read_private_receipt(
-                product.state_root / WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME,
-                maximum_bytes=self.checkpoint_type._wire_maximum(),
-            )
-            if published is None:
-                raise ValueError("Windows Worker checkpoint is absent")
-            checkpoint = self.checkpoint_type.from_bytes(published)
-            current = self.checkpoint_under_guard(
-                product,
-                quiescence=quiescence,
-                gc_snapshot=product.gc_gate.snapshot(),
-                allow_checkpoint_stage=False,
-            )
-            if checkpoint != current:
-                raise ValueError("Windows Worker checkpoint source changed")
-            retained = self.io.read_private_receipt(
-                product.state_root / WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME,
-                maximum_bytes=self.checkpoint_type._wire_maximum(),
-            )
-            if retained != published:
-                raise ValueError("Windows Worker checkpoint publication changed")
-            product.assert_root_gc_authority_current()
-            return checkpoint
-
-    def publish_checkpoint(self, product: WindowsLocalWheelProductSessionOwner) -> _CheckpointT:
-        """Use existing proof and IO owners without granting an authority switch."""
-        _require_windows_history_product(
-            product, self.product_id, "Windows Worker checkpoint requires its Product"
-        )
-        with _hold_windows_worker_history(
-            product, active_message="Windows Worker checkpoint runtime remains active"
-        ) as (_, quiescence):
-            gc_snapshot = product.gc_gate.snapshot()
+            # Writers capture reservations before reading pending publication. Readers
+            # capture them only after validating the visible checkpoint.
+            if publish:
+                gc_snapshot = product.gc_gate.snapshot()
             path = product.state_root / WINDOWS_WORKER_HISTORY_CHECKPOINT_NAME
-            published, staged = _read_pending_history_publication(
-                self.io, path,
-                maximum_bytes=self.checkpoint_type._wire_maximum(),
-            )
-            for raw in (published, staged):
-                if raw is not None:
-                    self.checkpoint_type.from_bytes(raw)
+            maximum_bytes = self.checkpoint_type._wire_maximum()
+            staged = None
+            existing = None
+            if publish:
+                published, staged = _read_pending_history_publication(
+                    self.io, path, maximum_bytes=maximum_bytes,
+                )
+                for raw in (published, staged):
+                    if raw is not None:
+                        self.checkpoint_type.from_bytes(raw)
+            else:
+                published = self.io.read_private_receipt(path, maximum_bytes=maximum_bytes)
+                if published is None:
+                    raise ValueError("Windows Worker checkpoint is absent")
+                existing = self.checkpoint_type.from_bytes(published)
+                gc_snapshot = product.gc_gate.snapshot()
             checkpoint = self.checkpoint_under_guard(
                 product,
                 quiescence=quiescence,
                 gc_snapshot=gc_snapshot,
                 allow_checkpoint_stage=staged is not None,
             )
-            candidate = checkpoint.to_bytes()
-            if any(raw is not None and raw != candidate for raw in (published, staged)):
-                raise ValueError("Windows Worker checkpoint source changed")
-            if published is None:
-                self.io.write_private_receipt(
-                    path, candidate, maximum_bytes=self.checkpoint_type._wire_maximum()
-                )
-            retained = self.io.read_private_receipt(
-                path, maximum_bytes=self.checkpoint_type._wire_maximum()
-            )
-            if retained != candidate:
+            if publish:
+                expected = checkpoint.to_bytes()
+                if any(raw is not None and raw != expected for raw in (published, staged)):
+                    raise ValueError("Windows Worker checkpoint source changed")
+                if published is None:
+                    self.io.write_private_receipt(path, expected, maximum_bytes=maximum_bytes)
+            else:
+                if existing != checkpoint:
+                    raise ValueError("Windows Worker checkpoint source changed")
+                assert existing is not None and published is not None
+                checkpoint = existing
+                expected = published
+            retained = self.io.read_private_receipt(path, maximum_bytes=maximum_bytes)
+            if retained != expected:
                 raise ValueError("Windows Worker checkpoint publication changed")
             product.assert_root_gc_authority_current()
             return checkpoint
@@ -796,41 +808,27 @@ class WindowsProductWorkerHistoryCommands(
                 or review.review_digest != checkpoint.package_reference_digest
             ):
                 raise ValueError("Windows Worker bases checkpoint changed")
-            joined = self.checkpoint_type._join_type._from_prepared_history(prepared, semantic)
-            bases: tuple[_WindowsSemanticBase, ...] = (
-                joined.opt_in,
-                joined.receipt,
-                joined.supervisor,
-                joined.c5,
-                joined.launch_intent,
-                joined.native_provisioning,
-            )
-            if checkpoint.base_digests != tuple(
-                (key, base.record_digest)
-                for (key, _), base in zip(WINDOWS_WORKER_BASE_FILES, bases, strict=True)
-            ):
+            joined = self.checkpoint_type._join_type.from_semantic_read(prepared, semantic)
+            if checkpoint.base_digests != joined._base_digests():
                 raise ValueError("Windows Worker bases checkpoint changed")
             expected = tuple(
                 (product.state_root / name, base.to_bytes())
                 for (_, name), base in zip(
-                    WINDOWS_WORKER_BASE_FILES, bases, strict=True
+                    WINDOWS_WORKER_BASE_FILES, joined._base_records(), strict=True
                 )
             )
             retained_bases: list[bytes | None] = []
             for path, raw in expected:
-                retained = self.io.read_private_receipt(
-                    path,
-                    maximum_bytes=WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES,
-                    allow_unpublished_stage=publish,
-                )
-                staged = (
-                    self.io.read_private_receipt(
-                        path.with_name(path.name + ".stage"),
-                        maximum_bytes=WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES,
+                if publish:
+                    retained, staged = _read_pending_history_publication(
+                        self.io, path, maximum_bytes=WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES,
                     )
-                    if publish
-                    else None
-                )
+                else:
+                    retained = self.io.read_private_receipt(
+                        path, maximum_bytes=WINDOWS_WORKER_SEMANTIC_BASE_MAX_BYTES,
+                        allow_unpublished_stage=False,
+                    )
+                    staged = None
                 if (retained is not None and retained != raw) or (
                     staged is not None and staged != raw
                 ):

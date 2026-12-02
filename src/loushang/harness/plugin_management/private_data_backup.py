@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Generic, Literal, Protocol, Self, TypeVar
+from typing import ClassVar, Generic, Literal, Protocol, Self, TypeVar
 
 from loushang.foundation.json import _unique_json_object_hook
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
@@ -37,7 +38,12 @@ from ._private_data_expiry import (
     plan_verified_backup_expiry,
     require_expiry_restore_history,
 )
-from ._private_data_records import _valid_digest
+from ._private_data_records import (
+    PRIVATE_DATA_INSTALLATION_KEY_FIELD,
+    PrivateDataRecordWire,
+    _valid_digest,
+    private_data_identity_digest,
+)
 from .ledger import PluginDesiredStateSnapshotV1
 from .private_data_deletion import (
     PluginPrivateDataDeletionEventV1,
@@ -68,11 +74,78 @@ class PrivateBackupReceipt(Protocol):
     def receipt_id(self) -> str: ...
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class PrivateDataBackupReceiptWire(PrivateDataRecordWire):
+    """Validate and issue receipts for exact archived Installation data."""
+
+    __slots__ = ()
+    _plugin_id: ClassVar[str]
+    _label: ClassVar[str]
+    _backup_domain: ClassVar[bytes]
+    _receipt_prefix: ClassVar[str]
+
+    installation_key: PluginInstallationKeyV1
+    source_target_id: str
+    backup_id: str
+    file_count: int
+    byte_count: int
+    receipt_id: str
+    receipt_version: int = 1
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.installation_key, PluginInstallationKeyV1)
+            or self.installation_key.plugin_id != self._plugin_id
+            or not isinstance(self.source_target_id, str)
+            or not self.source_target_id.startswith("present:")
+            or not _valid_digest(self.backup_id)
+            or type(self.file_count) is not int
+            or self.file_count < 0
+            or type(self.byte_count) is not int
+            or self.byte_count < 0
+            or self.receipt_id != self._receipt_prefix + self.backup_id
+            or self.receipt_version != 1
+        ):
+            raise ValueError(f"{self._label} backup receipt is invalid")
+
+    @classmethod
+    def _backup_id_for(
+        cls, key: PluginInstallationKeyV1, source: PrivateDataDeletionTarget
+    ) -> str:
+        return private_data_identity_digest(
+            cls._backup_domain,
+            {"installationKey": key.to_dict(), "sourceTargetId": source.target_id},
+        )
+
+    @classmethod
+    def _create(
+        cls, key: PluginInstallationKeyV1, source: PrivateDataDeletionTarget
+    ) -> Self:
+        identity = cls._backup_id_for(key, source)
+        create: Callable[..., Self] = cls
+        return create(
+            installation_key=key,
+            source_target_id=source.target_id,
+            backup_id=identity,
+            file_count=sum(item.kind == "file" for item in source.members),
+            byte_count=sum(
+                item.identity[3] for item in source.members if item.kind == "file"
+            ),
+            receipt_id=cls._receipt_prefix + identity,
+        )
+
+
+PrivateDataBackupReceiptWire._bind_wire_schema(PRIVATE_DATA_INSTALLATION_KEY_FIELD)
+
+
 S = TypeVar("S", bound=PrivateBackupSource)
 R = TypeVar("R", bound=PrivateBackupReceipt)
 
 
 class PrivateArchiveCodec(Protocol[S, R]):
+    @property
+    def receipt_for(self) -> Callable[[PluginInstallationKeyV1, S], R]: ...
+
     @property
     def max_manifest_bytes(self) -> int: ...
 
@@ -96,14 +169,8 @@ class _ManifestSource(PrivateDataDeletionTarget, Protocol):
     def to_dict(self) -> dict[str, object]: ...
 
 
-class _ManifestReceipt(PrivateBackupReceipt, Protocol):
-    @classmethod
-    def from_dict(cls, value: object) -> Self: ...
-    def to_dict(self) -> dict[str, object]: ...
-
-
 _ManifestSourceT = TypeVar("_ManifestSourceT", bound=_ManifestSource)
-_ManifestReceiptT = TypeVar("_ManifestReceiptT", bound=_ManifestReceipt)
+_ManifestReceiptT = TypeVar("_ManifestReceiptT", bound=PrivateDataBackupReceiptWire)
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,14 +179,16 @@ class PrivateArchiveManifestCodec(Generic[_ManifestSourceT, _ManifestReceiptT]):
 
     source_type: type[_ManifestSourceT]
     receipt_type: type[_ManifestReceiptT]
-    backup_id_for: Callable[[PluginInstallationKeyV1, _ManifestSourceT], str]
-    label: str
     windows: bool
 
     max_manifest_bytes = 4 * 1024 * 1024
     files_name = "files"
     manifest_name = "manifest.json"
     stage_suffix = ".staging"
+
+    @property
+    def receipt_for(self) -> Callable[[PluginInstallationKeyV1, _ManifestSourceT], _ManifestReceiptT]:
+        return self.receipt_type._create
 
     def encode(
         self,
@@ -128,12 +197,13 @@ class PrivateArchiveManifestCodec(Generic[_ManifestSourceT, _ManifestReceiptT]):
         receipt: _ManifestReceiptT,
     ) -> bytes:
         if not self.windows and receipt.installation_key != key:
-            raise ValueError(f"{self.label} backup Installation changed")
+            raise ValueError(f"{self.receipt_type._label} backup Installation changed")
         return canonical_json_bytes(
             {"receipt": receipt.to_dict(), "source": source.to_dict()}
         ) + b"\n"
 
     def decode(self, raw: bytes) -> tuple[_ManifestReceiptT, _ManifestSourceT]:
+        label = self.receipt_type._label
         duplicate_error = (
             "has duplicate fields" if self.windows else "has a duplicate JSON key"
         )
@@ -141,24 +211,24 @@ class PrivateArchiveManifestCodec(Generic[_ManifestSourceT, _ManifestReceiptT]):
             document = json.loads(
                 (bytes(raw) if self.windows else raw).decode("utf-8"),
                 object_pairs_hook=_unique_json_object_hook(
-                    lambda: f"{self.label} backup manifest {duplicate_error}"
+                    lambda: f"{label} backup manifest {duplicate_error}"
                 ),
             )
         except (UnicodeError, json.JSONDecodeError) as exc:
             if not self.windows:
                 raise
-            raise ValueError(f"{self.label} backup manifest is invalid") from exc
+            raise ValueError(f"{label} backup manifest is invalid") from exc
         if type(document) is not dict or set(document) != {"receipt", "source"}:
-            raise ValueError(f"{self.label} backup manifest fields are invalid")
+            raise ValueError(f"{label} backup manifest fields are invalid")
         source = self.source_type.from_dict(document["source"])
         receipt = self.receipt_type.from_dict(document["receipt"])
         if (
             receipt.source_target_id != source.target_id
-            or receipt.backup_id != self.backup_id_for(receipt.installation_key, source)
+            or receipt.backup_id != self.receipt_type._backup_id_for(receipt.installation_key, source)
             or (self.windows and bytes(raw) != canonical_json_bytes(document) + b"\n")
         ):
             changed = "identity" if self.windows else "target"
-            raise ValueError(f"{self.label} backup manifest {changed} changed")
+            raise ValueError(f"{label} backup manifest {changed} changed")
         return receipt, source
 
 
@@ -208,7 +278,13 @@ def verify_private_archive(
             io.verify_tree(files_fd, source.members)
 
 
-def _verify_retained_private_archive_at(
+def matches_private_archive_identity(
+    receipt: PrivateBackupReceipt, key: PluginInstallationKeyV1, name: str
+) -> bool:
+    return receipt.installation_key == key and receipt.backup_id == name
+
+
+def _read_verified_retained_archive(
     parent_fd: int,
     name: str,
     key: PluginInstallationKeyV1,
@@ -216,12 +292,12 @@ def _verify_retained_private_archive_at(
     io: PrivatePosixTreeIO,
     codec: PrivateArchiveCodec[S, R],
     installation_error: str,
-) -> R:
+) -> tuple[R, S]:
     receipt, source = read_private_archive(parent_fd, name, io=io, codec=codec)
-    if receipt.installation_key != key or receipt.backup_id != name:
+    if not matches_private_archive_identity(receipt, key, name):
         raise ValueError(installation_error)
     verify_private_archive(parent_fd, name, key, source, receipt, io=io, codec=codec)
-    return receipt
+    return receipt, source
 
 
 def verify_retained_private_archive(
@@ -236,7 +312,7 @@ def verify_retained_private_archive(
 ) -> R:
     """Open one exact retained archive through the configured rooted I/O."""
     with closing_descriptor(io.open_path(private_base, parent)) as parent_fd:
-        return _verify_retained_private_archive_at(
+        receipt, _ = _read_verified_retained_archive(
             parent_fd,
             name,
             key,
@@ -244,6 +320,7 @@ def verify_retained_private_archive(
             codec=codec,
             installation_error=installation_error,
         )
+        return receipt
 
 
 def require_deleted_archive_receipt(
@@ -257,7 +334,7 @@ def require_deleted_archive_receipt(
     installation_error: str,
     deletion_error: str,
 ) -> PluginPrivateDataDeletionReceiptV1:
-    if receipt.installation_key != key or receipt.backup_id != name:
+    if not matches_private_archive_identity(receipt, key, name):
         raise ValueError(installation_error)
     deletion = latest_deleted_target_receipt(
         deletion_events(), key, receipt.source_target_id
@@ -317,11 +394,8 @@ def inspect_private_expiry_archive(
 ) -> tuple[R, S, MetadataIdentity, S]:
     """Compare the open archive with its visible path, then recapture after close."""
     with closing_descriptor(io.open_path(private_base, parent)) as parent_fd:
-        receipt, source = read_private_archive(parent_fd, name, io=io, codec=codec)
-        if receipt.installation_key != key or receipt.backup_id != name:
-            raise ValueError(installation_error)
-        verify_private_archive(
-            parent_fd, name, key, source, receipt, io=io, codec=codec
+        receipt, source = _read_verified_retained_archive(
+            parent_fd, name, key, io=io, codec=codec, installation_error=installation_error
         )
         with closing_descriptor(io.open_directory(parent_fd, name)) as archive_fd:
             identity = metadata_identity(os.fstat(archive_fd))
@@ -337,18 +411,21 @@ def inspect_private_expiry_archive(
 
 def retain_private_archive(
     source_root: Path,
-    source: S,
-    receipt: R,
     key: PluginInstallationKeyV1,
     *,
     private_base: Path,
-    backup_parent: Path,
+    parent_for: Callable[[], Path],
     io: PrivatePosixTreeIO,
     codec: PrivateArchiveCodec[S, R],
-    recapture: Callable[[], S],
+    capture_source: Callable[[Path], S],
     prepare: PrivateTreePreparePort,
 ) -> R:
     """Caller owns its original maintenance admission and Product selection."""
+    source = capture_source(source_root)
+    if source.root_identity is None:
+        raise ValueError(f"{io.label} private-data source is absent")
+    receipt = codec.receipt_for(key, source)
+    backup_parent = parent_for()
     prepare(backup_parent, private_base=private_base, label="backup")
     with closing_descriptor(io.open_path(private_base, backup_parent)) as parent_fd:
         if metadata_identity(os.fstat(parent_fd)) != metadata_identity(
@@ -357,33 +434,29 @@ def retain_private_archive(
             raise ValueError(f"{io.label} backup parent changed")
         final_name = receipt.backup_id
         stage_name = final_name + codec.stage_suffix
-        if _entry_exists(parent_fd, final_name):
-            verify_private_archive(
-                parent_fd, final_name, key, source, receipt, io=io, codec=codec
-            )
-            return receipt
-        io.mkdir(parent_fd, stage_name)
-        with closing_descriptor(io.open_directory(parent_fd, stage_name)) as stage_fd:
-            io.mkdir(stage_fd, codec.files_name)
-            with closing_descriptor(
-                io.open_directory(stage_fd, codec.files_name)
-            ) as files_fd:
-                io.copy_members(
-                    source_root,
-                    source.root_identity,
-                    source.members,
-                    files_fd,
-                    private_base=private_base,
+        if not _entry_exists(parent_fd, final_name):
+            io.mkdir(parent_fd, stage_name)
+            with closing_descriptor(io.open_directory(parent_fd, stage_name)) as stage_fd:
+                io.mkdir(stage_fd, codec.files_name)
+                with closing_descriptor(
+                    io.open_directory(stage_fd, codec.files_name)
+                ) as files_fd:
+                    io.copy_members(
+                        source_root,
+                        source.root_identity,
+                        source.members,
+                        files_fd,
+                        private_base=private_base,
+                    )
+                    if capture_source(source_root) != source:
+                        raise ValueError(f"{io.label} backup source changed")
+                    io.verify_tree(files_fd, source.members)
+                io.write_file(
+                    stage_fd, codec.manifest_name, codec.encode(key, source, receipt)
                 )
-                if recapture() != source:
-                    raise ValueError(f"{io.label} backup source changed")
-                io.verify_tree(files_fd, source.members)
-            io.write_file(
-                stage_fd, codec.manifest_name, codec.encode(key, source, receipt)
-            )
-            os.fsync(stage_fd)
-        _rename_directory_noreplace(parent_fd, stage_name, parent_fd, final_name)
-        os.fsync(parent_fd)
+                os.fsync(stage_fd)
+            _rename_directory_noreplace(parent_fd, stage_name, parent_fd, final_name)
+            os.fsync(parent_fd)
         verify_private_archive(
             parent_fd, final_name, key, source, receipt, io=io, codec=codec
         )
@@ -402,7 +475,6 @@ _P_contra = TypeVar("_P_contra", contravariant=True)
 _C_contra = TypeVar("_C_contra", contravariant=True)
 _A_contra = TypeVar("_A_contra", contravariant=True)
 _E = TypeVar("_E")
-_A_co = TypeVar("_A_co", covariant=True)
 
 
 class ExpiryJournal(Protocol[_P_contra, _C_contra, _A_contra, _E]):
@@ -413,33 +485,30 @@ class ExpiryJournal(Protocol[_P_contra, _C_contra, _A_contra, _E]):
     def advance(self, prior: _E, phase: Literal["renamed", "completed"]) -> _E: ...
 
 
-class _Authority(Protocol[_P_contra, _A_co]):
-    def _require_pre_effect_plan(self, plan: _P_contra) -> _A_co: ...
-    def _require_recovery_authority(self, plan: _P_contra) -> None: ...
-
-
 def execute_posix_expiry(
     plan: _PlanT,
     confirmation: _ConfirmationT,
-    journal: ExpiryJournal[_PlanT, _ConfirmationT, S, _EventT],
+    journal: ExpiryJournal[_PlanT, _ConfirmationT, _RestoreSourceT, _EventT],
     *,
-    authority: _Authority[_PlanT, S],
-    io: PrivatePosixTreeIO,
-    private_base: Callable[[], Path],
-    backup_parent: Callable[[PluginInstallationKeyV1], Path],
+    restores: PosixPrivateDataRestore[_RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT],
+    before_pre_effect: Callable[[], object],
     tombstone_name: Callable[[], str],
-    capture: Callable[[PluginInstallationKeyV1, str], PrivateBackupSource],
 ) -> object:
+    io = restores.io
     events = journal.events()
     if not events or (
         events[-1].plan != plan or events[-1].confirmation != confirmation
     ):
         raise ValueError(f"{io.label} backup expiry is not confirmed")
     current = events[-1]
-    parent_path = backup_parent(plan.installation_key)
-    parent_fd = io.open_path(private_base(), parent_path)
-    tombstone = tombstone_name()
-    try:
+    key = plan.installation_key
+    parent_path = restores.backup_parent(key)
+
+    def capture() -> _RestoreSourceT:
+        return restores.capture_target(restores.backup_parent(key) / tombstone)
+
+    with closing_descriptor(io.open_path(restores.private_base, parent_path)) as parent_fd:
+        tombstone = tombstone_name()
         if metadata_identity(os.fstat(parent_fd)) != metadata_identity(
             parent_path.lstat()
         ):
@@ -454,12 +523,13 @@ def execute_posix_expiry(
         if current.phase == "confirmed" or (
             current.phase == "started" and _entry_exists(parent_fd, plan.backup_id)
         ):
-            archive = authority._require_pre_effect_plan(plan)
+            before_pre_effect()
+            archive = restores.require_current_expiry_archive(plan)
             if current.phase == "confirmed":
                 current = journal.begin(plan, confirmation, archive)
             elif current.archive != archive:
                 raise ValueError(f"{io.label} backup expiry archive changed")
-        authority._require_recovery_authority(plan)
+        restores.require_expiry_recovery(plan)
         if current.phase == "started":
             current = _rename_or_recover(
                 journal, current, parent_fd, tombstone, io=io, capture=capture
@@ -473,15 +543,13 @@ def execute_posix_expiry(
                 current.archive,
                 plan.backup_id,
                 io=io,
-                capture=lambda: capture(plan.installation_key, tombstone),
+                capture=capture,
             )
         elif _entry_exists(parent_fd, plan.backup_id):
             raise ValueError(f"{io.label} backup expiry archive reappeared")
         completed = journal.advance(current, "completed")
         assert completed.receipt is not None
         return completed.receipt
-    finally:
-        os.close(parent_fd)
 
 
 def _rename_or_recover(
@@ -491,7 +559,7 @@ def _rename_or_recover(
     tombstone: str,
     *,
     io: PrivatePosixTreeIO,
-    capture: Callable[[PluginInstallationKeyV1, str], PrivateBackupSource],
+    capture: Callable[[], PrivateBackupSource],
 ) -> _EventT:
     plan = started.plan
     assert started.archive is not None
@@ -521,7 +589,7 @@ def _rename_or_recover(
         tombstone,
         started.archive,
         io=io,
-        capture=lambda: capture(plan.installation_key, tombstone),
+        capture=capture,
     )
     return journal.advance(started, "renamed")
 
@@ -589,6 +657,22 @@ def remove_expiry_tombstone(
         raise ValueError(f"{io.label} backup expiry archive reappeared")
 
 
+def _retained_private_archive_names(
+    names: Iterable[str],
+    *,
+    label: str,
+    allowed_tombstone: str | None,
+    staging_suffix: str | None = None,
+) -> Iterator[str]:
+    """Validate names in read order so an earlier archive can fail first."""
+    for name in sorted(names):
+        if (staging_suffix is not None and name.endswith(staging_suffix)) or name == allowed_tombstone:
+            continue
+        if not _valid_digest(name):
+            raise ValueError(f"{label} backup member is unexpected")
+        yield name
+
+
 def enumerate_private_archives(
     private_base: Path,
     parent: Path,
@@ -596,8 +680,6 @@ def enumerate_private_archives(
     *,
     io: PrivatePosixTreeIO,
     codec: PrivateArchiveCodec[S, R],
-    is_archive_name: Callable[[str], bool],
-    staging_suffix: str,
     allowed_tombstone: str | None = None,
 ) -> tuple[R, ...]:
     try:
@@ -606,12 +688,13 @@ def enumerate_private_archives(
         return ()
     try:
         receipts: list[R] = []
-        for name in sorted(os.listdir(parent_fd)):
-            if name.endswith(staging_suffix) or name == allowed_tombstone:
-                continue
-            if not is_archive_name(name):
-                raise ValueError(f"{io.label} backup member is unexpected")
-            receipt = _verify_retained_private_archive_at(
+        for name in _retained_private_archive_names(
+            os.listdir(parent_fd),
+            label=io.label,
+            allowed_tombstone=allowed_tombstone,
+            staging_suffix=codec.stage_suffix,
+        ):
+            receipt, _ = _read_verified_retained_archive(
                 parent_fd,
                 name,
                 key,
@@ -650,6 +733,19 @@ _RestoreSourceT = TypeVar("_RestoreSourceT", bound=PrivateDataDeletionTarget)
 
 
 _ExpiryPlanT = TypeVar("_ExpiryPlanT", bound=ExpiryPlan)
+
+
+def preview_posix_backup_expiry(
+    key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str,
+    *, offline: Callable[[], AbstractContextManager[None]],
+    restores: Callable[[], PosixPrivateDataRestore[_RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT]],
+    create_plan: type[_ExpiryPlanT],
+) -> _ExpiryPlanT:
+    """Read one expiry plan using the caller's existing offline authority."""
+    if not _valid_digest(backup_id):
+        raise ValueError(f"{create_plan._label} backup expiry ID is invalid")
+    with offline():
+        return restores().preview_expiry(key, backup_id, confirmation_id, create_plan=create_plan)
 
 
 @dataclass(frozen=True, slots=True)
@@ -781,14 +877,9 @@ class PosixPrivateDataRestore(
     ) -> _ExpiryPlanT:
         """Read the completed recovery, its confirmation, and the exact archive."""
         label = self.io.label
-        completion, target_id = self.completed(backup_id, key)
-        confirmation = self.confirmation_journal().require_current(
-            confirmation_id,
-            key,
-            backup_id,
-            completion,
-            target_id,
-            message=f"{label} backup expiry confirmation is stale",
+        confirmation, completion, target_id = self._confirmed_restore(
+            key, backup_id, confirmation_id,
+            stale_message=f"{label} backup expiry confirmation is stale",
         )
         desired = self.desired_snapshot()
         if desired.installation(key).selection.desired_state != "absent":
@@ -910,15 +1001,19 @@ class PosixPrivateDataRestore(
         backup_id: str,
         confirmation_id: str,
     ) -> _RestoreConfirmationT:
+        confirmation, _, _ = self._confirmed_restore(key, backup_id, confirmation_id)
+        return confirmation
+
+    def _confirmed_restore(
+        self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str,
+        *, stale_message: str | None = None,
+    ) -> tuple[_RestoreConfirmationT, _RestoreEventT, str]:
         completion, target_id = self.completed(backup_id, key)
-        return self.confirmation_journal().require_current(
-            confirmation_id,
-            key,
-            backup_id,
-            completion,
-            target_id,
-            message=f"{self.io.label} restore confirmation is stale",
+        confirmation = self.confirmation_journal().require_current(
+            confirmation_id, key, backup_id, completion, target_id,
+            message=stale_message or f"{self.io.label} restore confirmation is stale",
         )
+        return confirmation, completion, target_id
 
     def restore(
         self,
@@ -1021,10 +1116,7 @@ class PosixPrivateDataRestore(
                         deletion_receipt_id=deletion_receipt.receipt_id,
                     )
                     if started.phase == "completed":
-                        with closing_descriptor(
-                            io.open_path(private_base, target)
-                        ) as target_fd:
-                            io.verify_tree(target_fd, source.members)
+                        verify_posix_restored_target(private_base, target, source, io=io)
                         disposition = "already_present"
                     else:
                         prepare(target.parent, private_base=private_base, label="data")

@@ -11,7 +11,6 @@ import inspect as inspect
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from functools import partial
 from pathlib import Path
 from typing import cast as cast
 
@@ -89,7 +88,7 @@ from loushang.coding.resume.input_lookup import (
     coding_resume_input_record_digest as coding_resume_input_record_digest,
 )
 from loushang.coding.session.agent_session import AgentSession
-from loushang.coding.session.manager import SessionManager
+from loushang.coding.session.manager import _RESUME_WRITER_CAPABILITIES, SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.approval import InteractiveApprovalResolver
 from loushang.harness.approval.plugin_activation import (
@@ -99,9 +98,6 @@ from loushang.harness.approval.plugin_execution import (
     PluginExecutionJournalError as PluginExecutionJournalError,
 )
 from loushang.harness.capabilities.tools import ToolSelection
-from loushang.harness.package_product._application_runtime import (
-    select_resume_worker_candidates,
-)
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.resume_effects import (
     ResumeEffectParentContextV1,
@@ -162,9 +158,7 @@ def _require_v2_native_writer_protocols(
 ) -> None:
     """Negotiate all accepted v2 writers without opening any durable source."""
 
-    manager_type._require_resume_writer_capabilities(
-        frozenset({'coding.resume-continuation/v2'})
-    )
+    manager_type._require_resume_writer_capabilities(_RESUME_WRITER_CAPABILITIES)
     require_native_resume_journal_writers(
         unavailable=lambda: CodingResumeRecoveryRequired("writer.resume_protocol_unsupported")
     )
@@ -228,19 +222,12 @@ async def prepare_coding_resume_continuation(
         raise CodingResumeRecoveryRequired(
             'writer.resume_protocol_unsupported'
         )
-    if product_owner_selection is not None and not isinstance(
-        product_owner_selection,
-        CodingFencedProductApplicationSelection,
-    ):
-        raise TypeError('Coding Resume Product application owner is invalid')
-    select_resume_worker_candidates(
-        worker_candidates,
-        worker_candidate_plugin_id,
-        has_application_owner=product_owner_selection is not None,
-        invalid='Coding Resume Worker requires its application Product owner',
+    CodingFencedProductApplicationSelection.require_resume_selection(
+        product_owner_selection, worker_candidates, worker_candidate_plugin_id,
     )
     resume_plugin_parents: CodingResumePluginParents | None = None
     resume_worker_parent: ResumeEffectParentContextV1 | None = None
+    resume_effect_owner_ids: frozenset[str] | None = None
     if type(attempt) is CodingActivationAttemptV2:
         if worker_candidates and worker_candidate_plugin_id is None:
             raise CodingResumeRecoveryRequired(
@@ -253,6 +240,7 @@ async def prepare_coding_resume_continuation(
             )
         )
         _require_v2_native_writer_protocols(manager_type)
+        resume_effect_owner_ids = frozenset(owner.owner_id for owner in attempt.effect_owners)
     elif worker_candidate_plugin_id is not None:
         raise CodingResumeRecoveryRequired(
             'input.effect_owner_set_unsupported'
@@ -265,38 +253,23 @@ async def prepare_coding_resume_continuation(
     ):
         raise ValueError('Coding Resume attempt differs from its activation Plan')
     async def open_writer() -> SessionManager:
-        manager = await manager_type._load_resume_writer(
+        return await manager_type._load_resume_writer(
             session_file,
             plan=plan,
             current_owner_inputs=current_owner_inputs,
             required_writer_capabilities=(
-                frozenset({"coding.resume-continuation/v2"})
-                if type(attempt) is CodingActivationAttemptV2
+                _RESUME_WRITER_CAPABILITIES
+                if resume_effect_owner_ids is not None
                 else frozenset()
             ),
             _factory=resume_writer_factory,
             **({"_hosted_workspace": _hosted_workspace} if _hosted_workspace is not None else {}),
         )
 
-        manager._hosted_workspace = _hosted_workspace
-        return manager
-
-    def enroll_native_owners(manager: SessionManager) -> Callable[[], None]:
-        parents = resume_plugin_parents
-        assert parents is not None
-        state_root = prepare_coding_product_approval_state_root(
+    def prepare_plugin_state_root(manager: SessionManager) -> Path:
+        return prepare_coding_product_approval_state_root(
             _coding_capability_plugin_state_root(manager, session_id=attempt.session_id)
         )
-
-        def clock() -> int:
-            return int(created_at.timestamp() * 1000)
-
-        parents.enroll(session_id=attempt.session_id, state_root=state_root, clock=clock)
-
-        def seal() -> None:
-            parents.seal(session_id=attempt.session_id, state_root=state_root, clock=clock)
-
-        return seal
 
     async def build_session(manager: SessionManager) -> AgentSession:
         return await _create_resume_agent_session(
@@ -321,35 +294,7 @@ async def prepare_coding_resume_continuation(
             worker_candidate_plugin_id=worker_candidate_plugin_id,
             resume_plugin_parents=resume_plugin_parents,
             resume_worker_parent=resume_worker_parent,
-            resume_effect_owner_ids=(
-                frozenset(owner.owner_id for owner in attempt.effect_owners)
-                if type(attempt) is CodingActivationAttemptV2
-                else None
-            ),
-        )
-
-    def prepare_binding(
-        persisted: UserMessage,
-    ) -> CodingRuntimeBindingV1 | CodingRuntimeBindingV2:
-        payload_digest = coding_user_payload_digest(persisted)
-        constructor = (
-            partial(CodingRuntimeBindingV2, intent_digest=attempt.digest)
-            if type(attempt) is CodingActivationAttemptV2
-            else CodingRuntimeBindingV1
-        )
-        return constructor(
-            attempt_id=attempt.attempt_id,
-            input_id=attempt.request_id,
-            record_id=input_record_id,
-            session_id=attempt.session_id,
-            original_leaf_id=attempt.original_leaf_id,
-            ancestry_digest=attempt.ancestry_digest,
-            subject_digest=attempt.subject_digest,
-            origin_composition=plan.composition_comparison.origin,
-            planned_fingerprint=attempt.plan_fingerprint,
-            actual_fingerprint=attempt.epoch_fingerprint,
-            payload_digest=payload_digest,
-            difference_codes=plan.composition_comparison.difference_codes,
+            resume_effect_owner_ids=resume_effect_owner_ids,
         )
 
     return await prepare_resume_continuation(
@@ -364,8 +309,9 @@ async def prepare_coding_resume_continuation(
         require_current_epoch_settlement=require_current_epoch_settlement,
         open_writer=open_writer,
         build_session=build_session,
-        enroll_native_owners=enroll_native_owners if resume_plugin_parents is not None else None,
-        prepare_binding=prepare_binding,
+        plugin_parents=resume_plugin_parents,
+        prepare_plugin_state_root=prepare_plugin_state_root,
+        composition_comparison=plan.composition_comparison,
         input_query=CodingResumeInputLookupQueryV1,
         observe_input_identity=observe_input_identity,
         retained_cleanup_error=CodingResumeContinuationCleanupFailure,

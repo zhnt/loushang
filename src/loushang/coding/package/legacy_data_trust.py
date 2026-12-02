@@ -14,21 +14,15 @@ _TRUST_CLASS_BY_RESOURCE_KIND: dict[CodingLegacyDataResourceKind, str] = {
 LEGACY_LOCAL_DATA_TRUST_CLASSES = frozenset(_TRUST_CLASS_BY_RESOURCE_KIND.values())
 
 LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS = {
-    "legacy-local-reacquired": "resources.skill",
-    "legacy-local-reacquired-prompt": "resources.prompt",
-    "legacy-local-reacquired-theme": "resources.theme",
+    trust_class: f"resources.{kind}"
+    for kind, trust_class in _TRUST_CLASS_BY_RESOURCE_KIND.items()
 }
 
 EXTERNAL_DATA_TRUST_CLASSES_ORDERED = (
-    "local-data-only",
-    "legacy-local-reacquired",
-    "legacy-local-reacquired-prompt",
-    "legacy-local-reacquired-theme",
+    "local-data-only", *_TRUST_CLASS_BY_RESOURCE_KIND.values()
 )
 EXTERNAL_DATA_TRUST_CLASSES = frozenset(EXTERNAL_DATA_TRUST_CLASSES_ORDERED)
-EXTERNAL_DATA_RESOURCE_OWNERS = frozenset(
-    {"resources.skill", "resources.prompt", "resources.theme"}
-)
+EXTERNAL_DATA_RESOURCE_OWNERS = frozenset(LEGACY_LOCAL_DATA_OWNER_BY_TRUST_CLASS.values())
 
 
 def permits_external_data_owner(trust_class: str, owner: str) -> bool:

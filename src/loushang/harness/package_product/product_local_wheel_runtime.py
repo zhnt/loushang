@@ -19,7 +19,7 @@ from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from pathlib import Path
 from threading import Lock
-from typing import ClassVar, Never, Protocol, cast
+from typing import ClassVar, Literal, Never, Protocol, cast
 
 from packaging.markers import default_environment
 from packaging.tags import sys_tags
@@ -62,6 +62,7 @@ from loushang.harness.plugin_management.assembly import (
     bind_plugin_desired_state,
 )
 from loushang.harness.plugin_management.ledger import PluginDesiredStateLedger
+from loushang.harness.plugin_management.operations import PluginManagementCommandV1
 from loushang.harness.plugin_management.package_gc_binding import (
     PluginPackageGcBindingJournal,
 )
@@ -79,7 +80,9 @@ from loushang.harness.plugin_management.package_product import (
     PluginManagementCommandSubmitPort,
     PluginManagementPackageDesiredStateAdapter,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+from loushang.harness.plugin_management.records import (
+    PluginInstallationKeyV1,
+)
 from loushang.harness.plugin_management.service import PluginManagementService
 from loushang.harness.resources.packages.plugin_lifecycle.acquisition import (
     PackageAcquisitionBudgetV1,
@@ -329,7 +332,11 @@ class PackageProductSelectedPluginManifestV1:
     ) -> tuple[tuple[PluginContributionReservation, PluginDeclaration], ...]:
         """Return exact path-free reservation/declaration pairs from captured bytes."""
 
-        manifest = self.verified_manifest()
+        return self._data_only_declaration_pairs(self.verified_manifest())
+
+    def _data_only_declaration_pairs(
+        self, manifest: InertPluginFileManifest
+    ) -> tuple[tuple[PluginContributionReservation, PluginDeclaration], ...]:
         root = manifest.root_relative_path.as_posix()
         prefix = "" if root == "." else f"{root}/"
         documents = dict(self.declaration_documents)
@@ -1765,8 +1772,87 @@ class PosixLocalWheelProductSessionOwner:
         return metadata.st_dev, metadata.st_ino
 
 
+class _NativeProductRuntimeFactory:
+    """Issue or release one native Session lease under its original lock."""
+
+    __slots__ = ()
+    expected_session_id: str
+    expected_cwd: Path
+    policy: PackageProductLocalWheelPolicy
+    runtime_lease: PackageProductRuntimeLease | PackageWindowsProductRuntimeLease
+    epoch_runtime: (
+        PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner | None
+    )
+    _create_lock: Lock
+    _create_started: bool
+    _binding_issued: bool
+    _workspace_label: ClassVar[str] = "Package Product Session"
+
+    def _workspace_matches(self) -> bool:
+        raise NotImplementedError
+
+    def _require_current_workspace(self, changed: str) -> None:
+        if not self._workspace_matches():
+            raise ValueError(changed)
+        if self.epoch_runtime is not None:
+            self.epoch_runtime.assert_current()
+
+    def _check_binding_request(self, request: PackageProductRuntimeRequestV1) -> None:
+        if not isinstance(request, PackageProductRuntimeRequestV1):
+            raise TypeError("Package Product runtime request is required")
+        if (
+            request.product_id != self.policy.product_id
+            or request.session_id != self.expected_session_id
+            or request.cwd != str(self.expected_cwd)
+        ):
+            raise ValueError("Package Product Session or workspace identity changed")
+        self._require_current_workspace("Package Product Session or workspace identity changed")
+
+    def _begin_binding(self) -> None:
+        if self._create_started:
+            raise ValueError("Package Product runtime factory already used")
+        object.__setattr__(self, "_create_started", True)
+
+    def _finish_binding(
+        self,
+        binding: PackageProductRuntimeBindingV1,
+        request: PackageProductRuntimeRequestV1,
+        *,
+        admission: PackageEpochRuntimeAdmissionRequestV1 | None = None,
+    ) -> PackageProductRuntimeBindingV1:
+        self._require_current_workspace("Package Product workspace changed during composition")
+        if admission is None:
+            admission = self.runtime_lease.admission_request
+        bound = replace(
+            binding,
+            session_id=request.session_id,
+            product_runtime_id=admission.runtime_id,
+            on_dispose=self.runtime_lease.release,
+        )
+        object.__setattr__(self, "_binding_issued", True)
+        return bound
+
+    def dispose_unbound_runtime(self) -> None:
+        """Release the lease if Session bootstrap rejects before binding exists."""
+        with self._create_lock:
+            if self._binding_issued:
+                return
+            object.__setattr__(self, "_create_started", True)
+            self.runtime_lease.release()
+
+    def assert_workspace_current(self) -> None:
+        """Recheck the workspace identity captured for this Product Session."""
+        self._require_current_workspace(f"{self._workspace_label} workspace identity changed")
+
+    def admit_session_workspace(self, session_id: str, *, changed: str) -> Path:
+        if self.expected_session_id != session_id:
+            raise ValueError(changed)
+        self.assert_workspace_current()
+        return self.expected_cwd
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
-class PosixLocalWheelProductRuntimeFactory:
+class PosixLocalWheelProductRuntimeFactory(_NativeProductRuntimeFactory):
     """Bind one Session to Product-supplied owners of a fenced local Store."""
 
     expected_session_id: str
@@ -1835,17 +1921,7 @@ class PosixLocalWheelProductRuntimeFactory:
     def create(
         self, request: PackageProductRuntimeRequestV1
     ) -> PackageProductRuntimeBindingV1:
-        if not isinstance(request, PackageProductRuntimeRequestV1):
-            raise TypeError("Package Product runtime request is required")
-        if (
-            request.product_id != self.policy.product_id
-            or request.session_id != self.expected_session_id
-            or request.cwd != str(self.expected_cwd)
-            or self._current_cwd_identity() != self._cwd_identity
-        ):
-            raise ValueError("Package Product Session or workspace identity changed")
-        if self.epoch_runtime is not None:
-            self.epoch_runtime.assert_current()
+        self._check_binding_request(request)
         cutover = self.cutover_result
         fence = cutover.fence
         switch = cutover.switch_receipt
@@ -1872,9 +1948,7 @@ class PosixLocalWheelProductRuntimeFactory:
         ):
             raise ValueError("Package Product POSIX cutover evidence changed")
         with self._create_lock:
-            if self._create_started:
-                raise ValueError("Package Product runtime factory already used")
-            object.__setattr__(self, "_create_started", True)
+            self._begin_binding()
             binding = compose_posix_local_wheel_product(
                 state_root=self.state_root,
                 plugin_store_root=self.plugin_store_root,
@@ -1895,27 +1969,9 @@ class PosixLocalWheelProductRuntimeFactory:
                 desired_policy_revision=self.desired_policy_revision,
                 recovery_identity=self.recovery_identity,
             )
-            if self._current_cwd_identity() != self._cwd_identity:
-                raise ValueError("Package Product workspace changed during composition")
-            if self.epoch_runtime is not None:
-                self.epoch_runtime.assert_current()
-            bound = replace(
-                binding,
-                session_id=request.session_id,
-                product_runtime_id=admission_request.runtime_id,
-                on_dispose=self.runtime_lease.release,
+            return self._finish_binding(
+                binding, request, admission=admission_request
             )
-            object.__setattr__(self, "_binding_issued", True)
-            return bound
-
-    def dispose_unbound_runtime(self) -> None:
-        """Release the lease if Session bootstrap rejects before binding exists."""
-
-        with self._create_lock:
-            if self._binding_issued:
-                return
-            object.__setattr__(self, "_create_started", True)
-            self.runtime_lease.release()
 
     def _current_cwd_identity(self) -> tuple[int, int] | None:
         try:
@@ -1926,13 +1982,8 @@ class PosixLocalWheelProductRuntimeFactory:
             return None
         return metadata.st_dev, metadata.st_ino
 
-    def assert_workspace_current(self) -> None:
-        """Recheck the workspace identity captured for this Product Session."""
-
-        if self._current_cwd_identity() != self._cwd_identity:
-            raise ValueError("Package Product Session workspace identity changed")
-        if self.epoch_runtime is not None:
-            self.epoch_runtime.assert_current()
+    def _workspace_matches(self) -> bool:
+        return self._current_cwd_identity() == self._cwd_identity
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -1997,14 +2048,10 @@ class WindowsLocalWheelProductSessionOwner:
     def assert_private_data_read_authority_current(self) -> None:
         """Recheck the selected Windows Product without preparing absent roots."""
 
-        self.epoch_runtime.assert_current()
-        if _windows_workspace_identities(self.workspace) != self._workspace_identities:
-            raise ValueError("Windows Package Product workspace changed")
-        inspect_windows_product_private_directory_identity(
-            self.epoch_runtime.control_root / "product-state"
+        assert_windows_private_data_read_authority(
+            self.epoch_runtime, self.workspace, self._workspace_identities,
+            state_root=self.epoch_runtime.control_root / "product-state",
         )
-        self.epoch_runtime.selected_store_root()
-        self.epoch_runtime.assert_current()
 
     def assert_session_runtime_current(
         self, runtime: PackageProductRuntimeBindingV1
@@ -2079,6 +2126,43 @@ class WindowsLocalWheelProductSessionOwner:
         return _settled_install_command_id(self, operation_id=operation_id, plugin_id=plugin_id)
 
 
+@contextmanager
+def hold_offline_product_gc_guard(
+    product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
+    *,
+    active_error: Callable[[], Exception],
+    require_write: bool,
+) -> Iterator[None]:
+    """Hold runtime quiescence and the GC guard in their original lock order."""
+    registry = product.epoch_runtime.registry
+    with registry.exclusive_runtime_quiescence(store_id=registry.store_id) as quiescence:
+        if quiescence.active_runtime_lease_ids:
+            raise active_error()
+        product.assert_root_gc_authority_current()
+        with product.gc_gate.guard(require_write=require_write):
+            yield
+        product.assert_root_gc_authority_current()
+
+
+def local_wheel_product_desired_command(
+    product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
+    *,
+    action: Literal["enable", "disable", "remove"],
+    operation_id: str,
+    expected_inventory_revision: int,
+    installation_key: PluginInstallationKeyV1,
+) -> PluginManagementCommandV1:
+    """Bind a state-only command to the existing Product management authority."""
+    return PluginManagementCommandV1.for_desired_action(
+        action,
+        operation_id=operation_id,
+        expected_inventory_revision=expected_inventory_revision,
+        installation_key=installation_key,
+        actor_id=product.actor_id,
+        policy_revision=product.desired_policy_revision,
+    )
+
+
 def _settled_install_command_id(
     product: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
     *,
@@ -2134,7 +2218,7 @@ def _settled_install_command_id(
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class WindowsLocalWheelProductRuntimeFactory:
+class WindowsLocalWheelProductRuntimeFactory(_NativeProductRuntimeFactory):
     """Transfer one Windows runtime lease to one Product Session binding."""
 
     expected_session_id: str
@@ -2156,6 +2240,7 @@ class WindowsLocalWheelProductRuntimeFactory:
     _create_lock: Lock = field(default_factory=Lock, init=False, repr=False)
     _create_started: bool = field(default=False, init=False, repr=False)
     _binding_issued: bool = field(default=False, init=False, repr=False)
+    _workspace_label = "Windows Package Product Session"
 
     def __post_init__(self) -> None:
         if (
@@ -2170,36 +2255,18 @@ class WindowsLocalWheelProductRuntimeFactory:
             raise ValueError("Windows Package Product Session factory is invalid")
         self.epoch_runtime.assert_current()
 
-    def assert_workspace_current(self) -> None:
-        """Recheck the Windows directory chain captured for this Session."""
-
-        if (
+    def _workspace_matches(self) -> bool:
+        return (
             _windows_workspace_identities(self.expected_cwd)
-            != self.expected_workspace_identities
-        ):
-            raise ValueError(
-                "Windows Package Product Session workspace identity changed"
-            )
-        self.epoch_runtime.assert_current()
+            == self.expected_workspace_identities
+        )
 
     def create(
         self, request: PackageProductRuntimeRequestV1
     ) -> PackageProductRuntimeBindingV1:
-        if not isinstance(request, PackageProductRuntimeRequestV1):
-            raise TypeError("Package Product runtime request is required")
-        if (
-            request.product_id != self.policy.product_id
-            or request.session_id != self.expected_session_id
-            or request.cwd != str(self.expected_cwd)
-            or _windows_workspace_identities(self.expected_cwd)
-            != self.expected_workspace_identities
-        ):
-            raise ValueError("Package Product Session or workspace identity changed")
-        self.epoch_runtime.assert_current()
+        self._check_binding_request(request)
         with self._create_lock:
-            if self._create_started:
-                raise ValueError("Package Product runtime factory already used")
-            object.__setattr__(self, "_create_started", True)
+            self._begin_binding()
             host = self.host_inputs
             binding = compose_windows_local_wheel_product(
                 epoch_runtime=self.epoch_runtime,
@@ -2219,27 +2286,24 @@ class WindowsLocalWheelProductRuntimeFactory:
                 desired_policy_revision=self.desired_policy_revision,
                 recovery_identity=self.recovery_identity,
             )
-            if (
-                _windows_workspace_identities(self.expected_cwd)
-                != self.expected_workspace_identities
-            ):
-                raise ValueError("Package Product workspace changed during composition")
-            self.epoch_runtime.assert_current()
-            bound = replace(
-                binding,
-                session_id=request.session_id,
-                product_runtime_id=self.runtime_lease.admission_request.runtime_id,
-                on_dispose=self.runtime_lease.release,
-            )
-            object.__setattr__(self, "_binding_issued", True)
-            return bound
+            return self._finish_binding(binding, request)
 
-    def dispose_unbound_runtime(self) -> None:
-        with self._create_lock:
-            if self._binding_issued:
-                return
-            object.__setattr__(self, "_create_started", True)
-            self.runtime_lease.release()
+
+def assert_windows_private_data_read_authority(
+    epoch: PackageProductWindowsFencedRuntimeOwner,
+    workspace: Path,
+    workspace_identities: tuple[tuple[int, int], ...],
+    *,
+    state_root: Path,
+    state_identity: tuple[int, int] | None = None,
+) -> None:
+    epoch.observe_current_epoch_fence()
+    if _windows_workspace_identities(workspace) != workspace_identities:
+        raise ValueError("Windows Package Product workspace changed")
+    observed = inspect_windows_product_private_directory_identity(state_root)
+    if state_identity is not None and observed != state_identity:
+        raise ValueError("Windows Package Product state changed")
+    epoch.observe_current_epoch_fence()
 
 
 def _windows_workspace_identities(path: Path) -> tuple[tuple[int, int], ...]:
@@ -2436,10 +2500,10 @@ class _ApplicationProductSelection(Protocol):
     def close(self) -> None: ...
 
 
+@dataclass(slots=True)
 class _SessionProductRuntimeRelease:
     """Release the original lease before its owning application selection."""
 
-    __slots__ = ()
     release: Callable[[], None]
     selection: _ApplicationProductSelection
 
@@ -2501,7 +2565,8 @@ class _SessionOwnedProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):
                     raise ValueError(
                         f"{self._product_label} Product runtime release is missing"
                     )
-                owned = replace(binding, on_dispose=self._dispose_binding(release))
+                dispose = _SessionProductRuntimeRelease(release, self.selection).dispose
+                owned = replace(binding, on_dispose=dispose)
             except BaseException as error:
                 try:
                     binding.dispose_runtime()
@@ -2521,9 +2586,6 @@ class _SessionOwnedProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):
                 return
             self.factory.dispose_unbound_runtime()
             self.selection.close()
-
-    def _dispose_binding(self, release: Callable[[], None]) -> Callable[[], None]:
-        raise NotImplementedError
 
 
 class _ApplicationWorkerProductRuntimeFactory(_WorkerProductRuntimeFactorySelection):

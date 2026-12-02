@@ -11,9 +11,10 @@ import os
 import re
 import secrets
 import stat
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import (
@@ -48,6 +49,7 @@ from loushang.harness.journal._rooted_io import (
     RootedFileIO,
     _private_parent_matches,
     publish_private_bytes,
+    read_optional_bytes,
     read_private_text,
 )
 from loushang.harness.plugin_management.journal_codecs import (
@@ -55,11 +57,10 @@ from loushang.harness.plugin_management.journal_codecs import (
 )
 from loushang.harness.plugin_management.ledger import (
     PluginDesiredStateLedger,
+    PluginDesiredStateSnapshotV1,
     decode_plugin_desired_state_snapshot,
 )
-from loushang.harness.plugin_management.operations import PluginManagementCommandV1
 from loushang.harness.plugin_management.records import (
-    PluginDesiredStateMutationV1,
     PluginDesiredStateTransitionV1,
     PluginInstallationKeyV1,
     PluginInstallationStateV1,
@@ -89,6 +90,7 @@ from loushang.harness.resources.packages.product_legacy_source_wheel import (
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
     PackageProductLocalWheelBindingV1,
+    PackageProductLocalWheelPolicy,
 )
 from loushang.harness.resources.packages.product_pre_b_snapshot import (
     hold_legacy_product_projection_root,
@@ -99,21 +101,32 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 
 from ._application_runtime import (
     FencedOrdinaryProductApplication,
-    handoff_product_open,
     hold_accepted_product_adoption,
 )
 from ._legacy_inventory import (
     LEGACY_REVIEW_DIGEST,
     LEGACY_REVIEW_ID,
     LegacyInventoryEvidence,
+    LegacySnapshotReview,
     _BindingHead,
+    _LegacyReviewSource,
+    legacy_operation_digest,
     legacy_record_digest,
+    legacy_review_scalar_schema,
 )
+from ._legacy_local_review import LegacyLocalReviewRecord, LegacyLocalReviews, _LayoutT
 from ._legacy_runtime import (
     FencedRuntimeOpenKwargs,
+    LegacySourceScope,
+    LegacySourceSelection,
     _FencedRuntime,
     _LegacyEpoch,
+    _LegacyFirstSnapshot,
+    _LegacyPreBMembers,
+    handoff_product_open,
+    legacy_product_state_has_inputs,
     matches_epoch_layout,
+    read_fresh_product_source_snapshot,
 )
 from ._local_source_catalog import wheel_source_binding_digest
 from ._plugin_bootstrap import (
@@ -122,6 +135,10 @@ from ._plugin_bootstrap import (
     _ProductOwner,
     replay_reviewed_product_plugins,
     route_project_package,
+)
+from .product_local_wheel_runtime import (
+    _LocalWheelSelectedManifestReader,
+    local_wheel_product_desired_command,
 )
 from .product_runtime import hold_local_wheel_product_runtime
 
@@ -207,13 +224,14 @@ _AcceptanceLayoutT = TypeVar("_AcceptanceLayoutT")
 _AcceptanceRuntimeT = TypeVar("_AcceptanceRuntimeT", bound=_FencedRuntime)
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _FirstAcceptanceRecord(Generic[_FirstReviewT]):
     """Keep the V1 receipt codec with the journal that publishes it."""
 
     __slots__ = ()
     review: _FirstReviewT
     acceptance_id: str
-    acceptance_version: int
+    acceptance_version: int = 1
     _envelope: ClassVar[_FirstAcceptanceEnvelope]
     _review_type: ClassVar[type[_FirstAcceptanceReview]]
     _review_required: ClassVar[str]
@@ -354,9 +372,57 @@ class LegacyLocalAcceptanceRecord(_FirstAcceptanceRecord[_LocalReviewT]):
         return cls._envelope._decode_proposal(document, propose)
 
 
+@dataclass(frozen=True, slots=True)
+class _FirstAcceptancePosixDiagnostics:
+    error_type: type[Exception]
+    read_label: str
+    untouched_message: str
+
+
+_FirstReceiptT = TypeVar("_FirstReceiptT", bound=_FirstAcceptanceRecord[Any])
+_ACCEPTANCE_READ_MAX_BYTES = 1024 * 1024
+_ACCEPTANCE_DESIRED_MAX_BYTES = 32 * 1024 * 1024
+
+
+def _decode_acceptance_desired(
+    raw: bytes, path: Path, error_type: type[Exception], incomplete_message: str
+) -> PluginDesiredStateSnapshotV1:
+    if raw and not raw.endswith(b"\n"):
+        raise error_type(incomplete_message)
+    return decode_plugin_desired_state_snapshot(raw.decode("utf-8"), path=path)
+
+
+def _encode_acceptance_record(
+    record: _FirstReceiptT, codec: JournalRecordCodec[_FirstReceiptT]
+) -> bytes:
+    return encode_jsonl_record(
+        record, record_codec=codec, format_profile=SORTED_UNICODE_JSONL_FORMAT
+    )
+
+
+def _require_untouched_acceptance_desired(
+    raw: bytes, path: Path, *, error_type: type[Exception],
+    incomplete_message: str, changed_message: str,
+) -> None:
+    snapshot = _decode_acceptance_desired(raw, path, error_type, incomplete_message)
+    if snapshot.inventory_revision != 0:
+        raise error_type(changed_message)
+
+
+def _decode_acceptance_records(
+    raw: str, path: Path, codec: JournalRecordCodec[_FirstReceiptT]
+) -> tuple[_FirstReceiptT, ...]:
+    return decode_jsonl(
+        raw,
+        target=path,
+        record_codec=codec,
+        load_policy=JournalLoadPolicy(partial_tail="raise", create_lock=False),
+    ).records
+
+
 @dataclass(frozen=True)
 class _FirstAcceptanceJournal(
-    Generic[_AcceptanceLayoutT, _AcceptanceRuntimeT, _FirstReviewT, RecordT]
+    Generic[_AcceptanceLayoutT, _AcceptanceRuntimeT, _FirstReviewT, _FirstReceiptT]
 ):
     """One frozen first-adoption receipt, committed before any Desired mutation.
 
@@ -366,13 +432,10 @@ class _FirstAcceptanceJournal(
     """
 
     filename: str
-    codec: JournalRecordCodec[RecordT]
+    record_type: type[_FirstReceiptT]
     error_type: type[Exception]
     directory_label: str
-    posix_read_error_type: type[Exception]
-    posix_read_label: str
-    untouched_message: str
-    create: Callable[[_FirstReviewT], RecordT]
+    posix: _FirstAcceptancePosixDiagnostics
     changed_review: str
     accept_conflict: str
     read_conflict: str
@@ -384,48 +447,52 @@ class _FirstAcceptanceJournal(
     check_replay_epoch: bool = False
     check_epoch_before_read: bool = False
     empty_is_missing: bool = True
+    codec: JournalRecordCodec[_FirstReceiptT] = field(init=False, repr=False)
+    create: Callable[[_FirstReviewT], _FirstReceiptT] = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "codec", self.record_type._record_codec())
+        object.__setattr__(self, "create", self.record_type.create)
 
     def accept_review(
         self,
-        layout: _AcceptanceLayoutT,
-        runtime: _AcceptanceRuntimeT,
+        lifecycle: _AcceptanceLayoutT,
+        epoch_runtime: _AcceptanceRuntimeT,
         *,
         settings_manager: SettingsManager,
         accepted_review_id: str,
-    ) -> RecordT:
-        authenticated = self.review(layout, runtime, settings_manager=settings_manager)
+    ) -> _FirstReceiptT:
+        authenticated = self.review(lifecycle, epoch_runtime, settings_manager=settings_manager)
         if accepted_review_id != authenticated.review_id:
             raise self.error_type(self.changed_review)
         proposed = self.create(authenticated)
-        self._require_store(runtime, self.resolve_epoch(layout).store_id)
-        return self.accept(runtime, proposed)
+        self._require_store(epoch_runtime, self.resolve_epoch(lifecycle).store_id)
+        return self.accept(epoch_runtime, proposed)
 
     def read_acceptance(
         self,
-        layout: _AcceptanceLayoutT,
-        runtime: _AcceptanceRuntimeT,
+        lifecycle: _AcceptanceLayoutT,
+        epoch_runtime: _AcceptanceRuntimeT,
         *,
         settings_manager: SettingsManager,
-    ) -> RecordT | None:
-        self._require_store(runtime, self.resolve_epoch(layout).store_id)
+    ) -> _FirstReceiptT | None:
+        self._require_store(epoch_runtime, self.resolve_epoch(lifecycle).store_id)
         if self.check_epoch_before_read:
-            runtime.assert_current()
-        path = runtime.control_root / "product-state" / self.filename
-        if self.check_epoch_before_read:
-            records = self.records(
-                path,
-                windows=isinstance(runtime, PackageProductWindowsFencedRuntimeOwner),
-            )
-        else:
-            records = self.records(path)
+            epoch_runtime.assert_current()
+        path = epoch_runtime.control_root / "product-state" / self.filename
+        records = self.records(
+            path,
+            windows=self.check_epoch_before_read
+            and isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner),
+        )
         if records is None or (self.empty_is_missing and not records):
             if self.check_epoch_before_read:
-                runtime.assert_current()
+                epoch_runtime.assert_current()
             return None
-        current_review = self.review(layout, runtime, settings_manager=settings_manager)
+        current_review = self.review(lifecycle, epoch_runtime, settings_manager=settings_manager)
         if len(records) != 1 or records[0] != self.create(current_review):
             raise self.error_type(self.read_conflict)
-        runtime.assert_current()
+        epoch_runtime.assert_current()
         return records[0]
 
     def _require_store(self, runtime: _FencedRuntime, expected_store_id: str) -> None:
@@ -438,8 +505,8 @@ class _FirstAcceptanceJournal(
             PackageProductPosixFencedRuntimeOwner
             | PackageProductWindowsFencedRuntimeOwner
         ),
-        proposed: RecordT,
-    ) -> RecordT:
+        proposed: _FirstReceiptT,
+    ) -> _FirstReceiptT:
         path = epoch_runtime.prepare_product_state_root() / self.filename
         windows = isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner)
         with journal_file_lock(path, "exclusive"):
@@ -462,25 +529,15 @@ class _FirstAcceptanceJournal(
 
     def records(
         self, path: Path, *, windows: bool = False
-    ) -> tuple[RecordT, ...] | None:
+    ) -> tuple[_FirstReceiptT, ...] | None:
         with journal_file_read_lock(path, "shared", create_lock=False):
             raw = self.read_private(path, windows=windows)
             return None if raw is None else self.decode(raw, path)
 
-    def decode(self, raw: str | None, path: Path) -> tuple[RecordT, ...]:
+    def decode(self, raw: str | None, path: Path) -> tuple[_FirstReceiptT, ...]:
         if raw is None:
             return ()
-        return decode_jsonl(
-            raw,
-            target=path,
-            record_codec=self.codec,
-            load_policy=JournalLoadPolicy(partial_tail="raise", create_lock=False),
-        ).records
-
-    def encode(self, record: RecordT) -> bytes:
-        return encode_jsonl_record(
-            record, record_codec=self.codec, format_profile=SORTED_UNICODE_JSONL_FORMAT
-        )
+        return _decode_acceptance_records(raw, path, self.codec)
 
     def read_private(
         self,
@@ -493,20 +550,20 @@ class _FirstAcceptanceJournal(
             assert self.windows_receipts is not None
             raw = self.windows_receipts.read_private_receipt(
                 path,
-                maximum_bytes=1024 * 1024,
+                maximum_bytes=_ACCEPTANCE_READ_MAX_BYTES,
                 allow_unpublished_stage=allow_windows_stage,
             )
             return None if raw is None else raw.decode("utf-8")
         return read_private_text(
             path,
             max_bytes=16 * 1024 * 1024,
-            error_type=self.posix_read_error_type,
-            directory_label=f"{self.posix_read_label} state directory",
-            file_label=f"{self.posix_read_label} acceptance",
+            error_type=self.posix.error_type,
+            directory_label=f"{self.posix.read_label} state directory",
+            file_label=f"{self.posix.read_label} acceptance",
         )
 
-    def publish(self, path: Path, record: RecordT, *, windows: bool = False) -> None:
-        payload = self.encode(record)
+    def publish(self, path: Path, record: _FirstReceiptT, *, windows: bool = False) -> None:
+        payload = _encode_acceptance_record(record, self.codec)
         if windows:
             assert self.windows_receipts is not None
             self.windows_receipts.write_private_receipt(
@@ -525,19 +582,14 @@ class _FirstAcceptanceJournal(
         if windows:
             assert self.windows_receipts is not None
             raw = self.windows_receipts.read_ledger_bytes(
-                path, maximum_bytes=32 * 1024 * 1024
+                path, maximum_bytes=_ACCEPTANCE_DESIRED_MAX_BYTES
             )
-            if raw is None:
-                return
-            if raw and not raw.endswith(b"\n"):
-                raise self.error_type(
-                    "Windows Product Desired State journal is incomplete"
+            if raw is not None:
+                _require_untouched_acceptance_desired(
+                    raw, path, error_type=self.error_type,
+                    incomplete_message="Windows Product Desired State journal is incomplete",
+                    changed_message=self.windows_untouched_message,
                 )
-            snapshot = decode_plugin_desired_state_snapshot(
-                raw.decode("utf-8"), path=path
-            )
-            if snapshot.inventory_revision != 0:
-                raise self.error_type(self.windows_untouched_message)
             return
         try:
             descriptor = os.open(
@@ -552,22 +604,21 @@ class _FirstAcceptanceJournal(
                 or metadata.st_nlink != 1
                 or metadata.st_uid != os.geteuid()
                 or stat.S_IMODE(metadata.st_mode) & 0o077
-                or metadata.st_size > 32 * 1024 * 1024
+                or metadata.st_size > _ACCEPTANCE_DESIRED_MAX_BYTES
             ):
-                raise self.posix_read_error_type(
+                raise self.posix.error_type(
                     "Product Desired State journal is unsafe"
                 )
             with os.fdopen(descriptor, "rb", closefd=False) as handle:
-                raw = handle.read(32 * 1024 * 1024 + 1)
-            if len(raw) > 32 * 1024 * 1024 or (raw and not raw.endswith(b"\n")):
-                raise self.posix_read_error_type(
-                    "Product Desired State journal is incomplete"
-                )
-            snapshot = decode_plugin_desired_state_snapshot(
-                raw.decode("utf-8"), path=path
+                raw = handle.read(_ACCEPTANCE_DESIRED_MAX_BYTES + 1)
+            incomplete = "Product Desired State journal is incomplete"
+            if len(raw) > _ACCEPTANCE_DESIRED_MAX_BYTES:
+                raise self.posix.error_type(incomplete)
+            _require_untouched_acceptance_desired(
+                raw, path, error_type=self.posix.error_type,
+                incomplete_message=incomplete,
+                changed_message=self.posix.untouched_message,
             )
-            if snapshot.inventory_revision != 0:
-                raise self.posix_read_error_type(self.untouched_message)
         finally:
             os.close(descriptor)
 
@@ -575,31 +626,116 @@ class _FirstAcceptanceJournal(
 _LocalReceiptT = TypeVar("_LocalReceiptT", bound=LegacyLocalAcceptanceRecord[Any])
 
 
-@dataclass(frozen=True)
-class _LocalAcceptanceProtocol(Generic[_LocalReviewT, _LocalReceiptT]):
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner
+@contextmanager
+def _bind_legacy_posix_receipt(
+    path: Path,
+    *,
+    error_type: type[Exception],
+    directory_label: str,
+    missing_root_ok: bool = False,
+    recheck_root: bool = False,
+) -> Iterator[RootedFile | None]:
+    root = path.parent
+    try:
+        descriptor = os.open(
+            root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+        )
+    except FileNotFoundError:
+        if not missing_root_ok:
+            raise
+        yield None
+        return
+    unsafe = f"{directory_label} is unsafe"
+    try:
+        before = os.fstat(descriptor)
+        if not _private_parent_matches(root, before):
+            raise error_type(unsafe)
+        with RootedFileIO(root, descriptor) as file_io:
+            with file_io.bind(path) as target:
+                yield target
+            if recheck_root:
+                after = os.fstat(descriptor)
+                if (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino):
+                    raise error_type(f"{directory_label} changed")
+                if not _private_parent_matches(root, after):
+                    raise error_type(unsafe)
+    finally:
+        os.close(descriptor)
+
+
+_ApprovedLocalReviewT = TypeVar("_ApprovedLocalReviewT", bound=LegacyLocalReviewRecord)
+
+
+@dataclass(frozen=True, slots=True)
+class LegacyLocalAcceptance(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]):
+    """Bind the first-fence receipt policy to each local Installation."""
+
     error_type: type[Exception]
     label: str
-    max_acceptance_bytes: int
-    max_desired_bytes: int
     product_id: str
     record_type: type[_LocalReceiptT]
-    resolve_epoch: Callable[[], _LegacyEpoch]
-    review_live: Callable[[], _LocalReviewT]
-    require_frozen_review: Callable[[_LocalReviewT], None]
+    resolve_epoch: Callable[[_LayoutT], _LegacyEpoch]
+    reviews: LegacyLocalReviews[_LayoutT, _ApprovedLocalReviewT]
+
+    def bind(
+        self, lifecycle: _LayoutT, epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        *, plugin_id: str, policy_revision: str,
+    ) -> _LocalAcceptanceProtocol[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]:
+        return _LocalAcceptanceProtocol(self, epoch_runtime, lifecycle, plugin_id, policy_revision)
 
     def accept_review(
-        self,
-        accepted_review_id: str,
-        resource_kind: _LegacyResourceKind,
-        *,
-        require_live_resource_kind: Callable[[], None],
+        self, lifecycle: _LayoutT, epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        *, plugin_id: str, policy_revision: str, accepted_review_id: str,
+        resource_kind: _LegacyResourceKind = "skill",
     ) -> _LocalReceiptT:
-        review = self.review_live()
+        """Accept one exact current review while the Installation is untouched."""
+        return self.bind(
+            lifecycle, epoch_runtime, plugin_id=plugin_id, policy_revision=policy_revision,
+        ).accept_review(accepted_review_id, resource_kind)
+
+    def reopen_acceptance(
+        self, lifecycle: _LayoutT, epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        *, plugin_id: str, policy_revision: str,
+    ) -> _LocalReceiptT | None:
+        """Verify the durable receipt against the frozen first-fence evidence."""
+        return self.bind(
+            lifecycle, epoch_runtime, plugin_id=plugin_id, policy_revision=policy_revision,
+        ).read_acceptance()
+
+    def read_acceptance(
+        self, lifecycle: _LayoutT, epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        *, plugin_id: str, policy_revision: str,
+    ) -> _LocalReceiptT | None:
+        """Verify the durable receipt and recheck the live Source."""
+        return self.bind(
+            lifecycle, epoch_runtime, plugin_id=plugin_id, policy_revision=policy_revision,
+        ).read_acceptance(check_live=True)
+
+
+@dataclass(frozen=True)
+class _LocalAcceptanceProtocol(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]):
+    policy: LegacyLocalAcceptance[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]
+    epoch_runtime: PackageProductPosixFencedRuntimeOwner
+    layout: _LayoutT
+    plugin_id: str
+    policy_revision: str
+
+    def _review_live(self) -> _ApprovedLocalReviewT:
+        return self.policy.reviews.read_live(
+            self.layout,
+            self.epoch_runtime,
+            plugin_id=self.plugin_id,
+            policy_revision=self.policy_revision,
+        )
+
+    def accept_review(
+        self, accepted_review_id: str, resource_kind: _LegacyResourceKind
+    ) -> _LocalReceiptT:
+        review = self._review_live()
         if accepted_review_id != review.review_id:
-            raise self.error_type(f"{self.label} review ID changed")
+            raise self.policy.error_type(f"{self.policy.label} review ID changed")
         self._require_epoch()
-        proposed = self.record_type.create(review, resource_kind=resource_kind)
+        proposed = self.policy.record_type.create(review, resource_kind=resource_kind)
 
         epoch_runtime = self.epoch_runtime
         state_root = epoch_runtime.prepare_product_state_root()
@@ -608,12 +744,12 @@ class _LocalAcceptanceProtocol(Generic[_LocalReviewT, _LocalReceiptT]):
             assert target is not None
             target.acquire_lock(exclusive=True, suffix=".lock")
             epoch_runtime.assert_current()
-            raw = self._read_receipt(target)
+            raw = read_optional_bytes(target, max_bytes=_ACCEPTANCE_READ_MAX_BYTES)
             if raw is not None:
                 records = self._decode(raw, path)
                 if len(records) != 1 or records[0] != proposed:
-                    raise self.error_type(
-                        f"{self.label} acceptance conflicts with prior review"
+                    raise self.policy.error_type(
+                        f"{self.policy.label} acceptance conflicts with prior review"
                     )
             else:
                 desired = target.sibling("desired-state.jsonl")
@@ -621,125 +757,110 @@ class _LocalAcceptanceProtocol(Generic[_LocalReviewT, _LocalReceiptT]):
                 self._require_unseen_installation(
                     desired, state_root / "desired-state.jsonl", review
                 )
-                require_live_resource_kind()
-                if self.review_live() != review:
-                    raise self.error_type(
-                        f"{self.label} review changed before acceptance"
+                self._require_live_resource_kind(resource_kind)
+                if self._review_live() != review:
+                    raise self.policy.error_type(
+                        f"{self.policy.label} review changed before acceptance"
                     )
-                payload = encode_jsonl_record(
-                    proposed,
-                    record_codec=self.record_type._record_codec(),
-                    format_profile=SORTED_UNICODE_JSONL_FORMAT,
+                payload = _encode_acceptance_record(
+                    proposed, self.policy.record_type._record_codec()
                 )
                 target.atomic_write(payload, exclusive=True)
                 epoch_runtime.assert_current()
         return proposed
 
-    def read_acceptance(
-        self, plugin_id: str, *, check_live: bool = False
-    ) -> _LocalReceiptT | None:
+    def _require_live_resource_kind(self, resource_kind: _LegacyResourceKind) -> None:
+        from loushang.harness.plugin_authoring.resource_item import (
+            _inspect_legacy_local_data_wheel,
+        )
+
+        _, _, wheel = self.policy.reviews.reacquire(
+            self.layout, self.epoch_runtime, plugin_id=self.plugin_id
+        )
+        try:
+            inspected_kind, _ = _inspect_legacy_local_data_wheel(wheel)
+        except (OSError, ValueError) as exc:
+            raise self.policy.error_type(f"{self.policy.label} Resource type is unsupported") from exc
+        if inspected_kind != resource_kind:
+            raise self.policy.error_type(f"{self.policy.label} Resource type differs from accepted route")
+
+    def read_acceptance(self, *, check_live: bool = False) -> _LocalReceiptT | None:
+        plugin_id = self.plugin_id
         if not isinstance(plugin_id, str) or not plugin_id:
-            raise ValueError(f"{self.label} Plugin identity is required")
+            raise ValueError(f"{self.policy.label} Plugin identity is required")
         self._require_epoch()
         epoch_runtime = self.epoch_runtime
         state_root = epoch_runtime.control_root / "product-state"
         path = self._path(state_root, plugin_id)
         with self._bound_receipt(path, missing_root_ok=True) as target:
-            raw = None if target is None else self._read_receipt(target)
+            raw = (
+                None if target is None
+                else read_optional_bytes(target, max_bytes=_ACCEPTANCE_READ_MAX_BYTES)
+            )
         if raw is None:
             epoch_runtime.assert_current()
             return None
         records = self._decode(raw, path)
         if len(records) != 1:
-            raise self.error_type(f"{self.label} acceptance has multiple records")
+            raise self.policy.error_type(f"{self.policy.label} acceptance has multiple records")
         record = records[0]
-        self.require_frozen_review(record.review)
+        self.policy.reviews.require_frozen(
+            self.layout,
+            epoch_runtime,
+            record.review,
+            plugin_id=plugin_id,
+            error_type=self.policy.error_type,
+            label=self.policy.label,
+            policy_revision=self.policy_revision,
+        )
         epoch_runtime.assert_current()
         if check_live:
-            if record != self.record_type.create(
-                self.review_live(), resource_kind=record.resource_kind
+            if record != self.policy.record_type.create(
+                self._review_live(), resource_kind=record.resource_kind
             ):
-                raise self.error_type(
-                    f"{self.label} acceptance conflicts with current review"
+                raise self.policy.error_type(
+                    f"{self.policy.label} acceptance conflicts with current review"
                 )
             epoch_runtime.assert_current()
         return record
 
-    @contextmanager
     def _bound_receipt(
         self, path: Path, *, missing_root_ok: bool = False
-    ) -> Iterator[RootedFile | None]:
-        state_root = path.parent
-        try:
-            descriptor = os.open(
-                state_root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
-            )
-        except FileNotFoundError:
-            if not missing_root_ok:
-                raise
-            yield None
-            return
-        try:
-            before = os.fstat(descriptor)
-            self._require_private_parent(state_root, before)
-            with RootedFileIO(state_root, descriptor) as file_io:
-                with file_io.bind(path) as target:
-                    yield target
-                self._require_private_parent_after(state_root, descriptor, before)
-        finally:
-            os.close(descriptor)
-
-    def _read_receipt(self, target: RootedFile) -> bytes | None:
-        try:
-            return target.read_bytes(max_bytes=self.max_acceptance_bytes)
-        except FileNotFoundError:
-            return None
+    ) -> AbstractContextManager[RootedFile | None]:
+        return _bind_legacy_posix_receipt(
+            path,
+            error_type=self.policy.error_type,
+            directory_label=f"{self.policy.label} Product state directory",
+            missing_root_ok=missing_root_ok,
+            recheck_root=True,
+        )
 
     def _require_epoch(self) -> None:
-        if not matches_epoch_layout(self.epoch_runtime, self.resolve_epoch()):
-            raise self.error_type(f"{self.label} Product epoch changed")
+        if not matches_epoch_layout(self.epoch_runtime, self.policy.resolve_epoch(self.layout)):
+            raise self.policy.error_type(f"{self.policy.label} Product epoch changed")
 
     def _decode(self, raw: bytes, path: Path) -> tuple[_LocalReceiptT, ...]:
-        return decode_jsonl(
-            raw.decode("utf-8"),
-            target=path,
-            record_codec=self.record_type._record_codec(),
-            load_policy=JournalLoadPolicy(partial_tail="raise", create_lock=False),
-        ).records
+        return _decode_acceptance_records(
+            raw.decode("utf-8"), path, self.policy.record_type._record_codec()
+        )
 
     def _require_unseen_installation(
         self,
         desired: RootedFile,
         path: Path,
-        review: _LocalReviewT,
+        review: _ApprovedLocalReviewT,
     ) -> None:
-        try:
-            raw = desired.read_bytes(max_bytes=self.max_desired_bytes)
-        except FileNotFoundError:
+        raw = read_optional_bytes(desired, max_bytes=_ACCEPTANCE_DESIRED_MAX_BYTES)
+        if raw is None:
             return
-        if raw and not raw.endswith(b"\n"):
-            raise self.error_type("Product Desired State is incomplete")
-        snapshot = decode_plugin_desired_state_snapshot(raw.decode("utf-8"), path=path)
-        key = PluginInstallationKeyV1.workspace(self.product_id, review.scope_id, review.plugin_id)
+        snapshot = _decode_acceptance_desired(
+            raw, path, self.policy.error_type, "Product Desired State is incomplete"
+        )
+        key = PluginInstallationKeyV1.workspace(self.policy.product_id, review.scope_id, review.plugin_id)
         if any(item.installation_key == key for item in snapshot.installations):
-            raise self.error_type(
-                f"{self.label} Installation already has Product Desired history"
+            raise self.policy.error_type(
+                f"{self.policy.label} Installation already has Product Desired history"
             )
-
-    def _require_private_parent(self, path: Path, opened: os.stat_result) -> None:
-        if not _private_parent_matches(path, opened):
-            raise self.error_type(f"{self.label} Product state directory is unsafe")
-
-    def _require_private_parent_after(
-        self,
-        path: Path,
-        descriptor: int,
-        before: os.stat_result,
-    ) -> None:
-        after = os.fstat(descriptor)
-        if (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino):
-            raise self.error_type(f"{self.label} Product state directory changed")
-        self._require_private_parent(path, after)
 
     @staticmethod
     def _path(state_root: Path, plugin_id: str) -> Path:
@@ -803,9 +924,10 @@ class _AcceptedSource(Protocol):
     def review(self) -> _AcceptedReview: ...
 
     @property
-    def resource_kind(self) -> str: ...
+    def resource_kind(self) -> _LegacyResourceKind: ...
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class LegacyLocalBindingRecord:
     """Validate and encode the exact binding produced by an accepted legacy review."""
 
@@ -1006,6 +1128,11 @@ class LegacyLocalBindingRecord:
         )
 
 
+LegacyLocalBindingRecord._binding_schema = legacy_review_scalar_schema(
+    LegacyLocalBindingRecord, "resource_kind"
+)
+
+
 def verify_accepted_legacy_wheel(
     accepted: _AcceptedSource,
     binding: _BindingHead,
@@ -1050,29 +1177,24 @@ def project_frozen_legacy_sources(
     *,
     projection_digest: str,
     read_inventory: Callable[[], LegacyInventoryEvidence],
-    index_configured_sources: Callable[
-        [object, tuple[str, ...]], Mapping[str, _LegacySourceScope]
-    ],
+    source_projection: _LegacySourceProjection,
     error_type: type[Exception],
 ) -> _FrozenSources:
     """Join authenticated settings and installations for the accepted Source."""
     projection = json.loads(projection_bytes)
-    installations = read_inventory().inventory.active_local
+    inventory = read_inventory().inventory
+    installations = inventory.active_local
     configured_sources = (
-        index_configured_sources(
-            projection, tuple(binding.source_identity for binding, _, _ in installations)
+        source_projection.index_configured_local_sources(
+            projection, inventory.active_source_identities()
         )
         if installations
         else {}
     )
-    by_plugin: dict[str, _ConfiguredSource | None] = {}
-    for binding, _, _ in installations:
-        path = binding.source_identity.removeprefix("local:")
-        configured_scope = configured_sources.get(path)
-        by_plugin[binding.plugin_id] = (
-            _ConfiguredSource(configured_scope, path)
-            if configured_scope is not None else None
-        )
+    by_plugin = {
+        binding.plugin_id: configured_sources.get(binding.source_identity)
+        for binding, _, _ in installations
+    }
 
     review = acceptance.review
     if review.plugin_id not in by_plugin:
@@ -1142,6 +1264,52 @@ class _SourceConsumptionProtocol:
     error_type: type[Exception]
     max_receipt_bytes: int
 
+    @classmethod
+    def from_snapshot(
+        cls,
+        lifecycle: _LayoutT,
+        epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        acceptance: _AcceptedSource,
+        settings: _SourceConsumptionSettings,
+        *,
+        read_source: Callable[..., _LegacyReviewSource],
+        read_inventory: Callable[
+            [_LayoutT, PackageProductPosixFencedRuntimeOwner], LegacyInventoryEvidence
+        ],
+        reopen_acceptance: Callable[..., _AcceptedSource | None],
+        projection: _LegacySourceProjection,
+        other_source_keys: frozenset[str],
+        error_type: type[Exception],
+        max_receipt_bytes: int,
+    ) -> Self:
+        global_path, project_path = cls._settings_paths(settings, error_type)
+        evidence = read_source(
+            lifecycle, epoch_runtime,
+            global_settings_path=global_path, project_settings_path=project_path
+        )
+        frozen = project_frozen_legacy_sources(
+            acceptance,
+            evidence.projection_bytes,
+            projection_digest=evidence.projection_digest,
+            read_inventory=partial(read_inventory, lifecycle, epoch_runtime),
+            source_projection=projection,
+            error_type=error_type,
+        )
+        return cls(
+            epoch_runtime,
+            acceptance,
+            settings,
+            frozen,
+            lambda plugin_id: reopen_acceptance(
+                lifecycle, epoch_runtime,
+                plugin_id=plugin_id, policy_revision=acceptance.review.policy_revision
+            ),
+            projection,
+            other_source_keys,
+            error_type,
+            max_receipt_bytes,
+        )
+
     def consume(self) -> None:
         epoch_runtime, acceptance = self.epoch_runtime, self.acceptance
         frozen = self.frozen
@@ -1153,7 +1321,7 @@ class _SourceConsumptionProtocol:
         state_root = epoch_runtime.prepare_product_state_root()
         path = self._receipt_path(state_root, acceptance.review.plugin_id)
         expected = self._identity(acceptance, configured)
-        with self._rooted_file(state_root, path) as target:
+        with self._rooted_file(path) as target:
             target.acquire_lock(exclusive=True, suffix=".lock")
             phase = self._read_phase(target, expected)
             with self.settings.transaction():
@@ -1221,7 +1389,7 @@ class _SourceConsumptionProtocol:
     ) -> Literal["prepared", "settled"] | None:
         path = self._receipt_path(state_root, acceptance.review.plugin_id)
         try:
-            with self._rooted_file(state_root, path) as target:
+            with self._rooted_file(path) as target:
                 return self._read_phase(
                     target,
                     self._identity(acceptance, configured),
@@ -1326,9 +1494,8 @@ class _SourceConsumptionProtocol:
     def _read_phase(
         self, target: RootedFile, identity: dict[str, object]
     ) -> Literal["prepared", "settled"] | None:
-        try:
-            raw = target.read_bytes(max_bytes=self.max_receipt_bytes)
-        except FileNotFoundError:
+        raw = read_optional_bytes(target, max_bytes=self.max_receipt_bytes)
+        if raw is None:
             return None
         if raw == _source_consumption_receipt_bytes(identity, "prepared"):
             return "prepared"
@@ -1349,21 +1516,14 @@ class _SourceConsumptionProtocol:
         return global_path, project_path
 
     @contextmanager
-    def _rooted_file(self, root: Path, path: Path) -> Iterator[RootedFile]:
-        descriptor = os.open(
-            root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
-        )
-        try:
-            before = os.fstat(descriptor)
-            if not _private_parent_matches(root, before):
-                raise self.error_type(
-                    "Configured Source Product state directory is unsafe"
-                )
-            with RootedFileIO(root, descriptor) as file_io:
-                with file_io.bind(path) as target:
-                    yield target
-        finally:
-            os.close(descriptor)
+    def _rooted_file(self, path: Path) -> Iterator[RootedFile]:
+        with _bind_legacy_posix_receipt(
+            path,
+            error_type=self.error_type,
+            directory_label="Configured Source Product state directory",
+        ) as target:
+            assert target is not None
+            yield target
 
 
 def match_legacy_replay_source(
@@ -1394,8 +1554,6 @@ def match_legacy_replay_source(
 
 
 _AcceptedT = TypeVar("_AcceptedT", bound=_AcceptedSource)
-_InstallationReceiptT = TypeVar("_InstallationReceiptT")
-_EnablementReceiptT = TypeVar("_EnablementReceiptT")
 
 
 _ReplayRoute = tuple[
@@ -1404,151 +1562,201 @@ _ReplayRoute = tuple[
 _ReplayLayoutT = TypeVar("_ReplayLayoutT")
 
 
-def replay_posix_legacy_product_cutover(
-    layout: _ReplayLayoutT,
-    open_settings: Callable[[], SettingsManager],
-    *,
-    roots: FencedRuntimeOpenKwargs,
-    workspace: Path,
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    inventory_query: Callable[
-        [_ReplayLayoutT, PackageProductPosixFencedRuntimeOwner],
-        Callable[[], LegacyInventoryEvidence],
-    ],
-    read_local_acceptance: Callable[..., LegacyLocalAcceptanceRecord[Any] | None],
-    local_adoption_settled: Callable[..., bool],
-    policy_revision: str,
-    disabled: _ReplayRoute,
-    builtin: _ReplayRoute,
-    removed: _ReplayRoute,
-    bootstrap: Callable[..., object],
-    default_local_kind: _LegacyResourceKind,
-    removals_pending: str,
-    sources_pending: str,
-    before_local_adoption: bool = False,
-) -> None:
-    """Close the read-only inventory before replaying any accepted changes."""
-    read_disabled, replay_disabled = disabled
-    read_builtin, replay_builtin = builtin
-    read_removed, replay_removed = removed
-    owner = PackageProductPosixFencedRuntimeOwner.open(**roots, read_only=True)
-    with handoff_product_open(owner, cleanup_note="Legacy Product replay epoch cleanup also failed"):
-        settings = open_settings()
-    with owner:
-        inventory = inventory_query(layout, owner)().inventory
-        pending_removals = bool(inventory.unselected_source_identities)
-        if before_local_adoption and not pending_removals:
-            return
-        # A local adoption only settles the removals that precede its own receipt.
-        local_ids = () if before_local_adoption else tuple(
-            binding.plugin_id for binding, _, _ in inventory.active_local
-        )
-        accepted_kinds = {
-            plugin_id: accepted.resource_kind
-            for plugin_id in local_ids
-            if (
-                accepted := read_local_acceptance(
-                    layout, owner, plugin_id=plugin_id, policy_revision=policy_revision
-                )
-            )
-            is not None
-        }
-        disabled_acceptance = builtin_acceptance = None
-        if not local_ids and not before_local_adoption:
-            disabled_acceptance = read_disabled(layout, owner, settings_manager=settings)
-            builtin_acceptance = read_builtin(layout, owner, settings_manager=settings)
-        removed_acceptance = read_removed(layout, owner, settings_manager=settings)
-        if before_local_adoption and removed_acceptance is None:
-            raise ValueError(removals_pending)
+@dataclass(frozen=True, slots=True)
+class PosixLegacyProductReplay(Generic[_ReplayLayoutT]):
+    """Replay the Product's accepted first-cutover routes after releasing the reader."""
 
-    replay_options = dict(
-        workspace=workspace,
-        runtime_version=runtime_version,
-        runtime_protocol_epoch=runtime_protocol_epoch,
-    )
-    if pending_removals and removed_acceptance is None:
-        raise RuntimeError(removals_pending)
-    if removed_acceptance is not None and (pending_removals or not local_ids):
-        replay_removed(
-            layout,
-            settings,
-            accepted_review_id=removed_acceptance.review.review_id,
-            **replay_options,
-        )
-    if local_ids:
-        if not all(
-            local_adoption_settled(
-                layout,
-                plugin_id=plugin_id,
-                workspace=workspace,
-                resource_kind=accepted_kinds.get(plugin_id, default_local_kind),
+    read_inventory: Callable[
+        [_ReplayLayoutT, PackageProductPosixFencedRuntimeOwner], LegacyInventoryEvidence,
+    ]
+    read_local_acceptance: Callable[..., LegacyLocalAcceptanceRecord[Any] | None]
+    local_adoption_settled: Callable[..., bool]
+    policy_revision: str
+    disabled: _ReplayRoute
+    builtin: _ReplayRoute
+    removed: _ReplayRoute
+    bootstrap: Callable[..., object]
+    default_local_kind: _LegacyResourceKind
+    removals_pending: str
+    pre_adoption_removals_pending: str
+    sources_pending: str
+
+    def replay(
+        self,
+        layout: _ReplayLayoutT,
+        open_settings: Callable[[], SettingsManager],
+        *,
+        roots: FencedRuntimeOpenKwargs,
+        workspace: Path,
+        runtime_version: str,
+        runtime_protocol_epoch: int,
+        before_local_adoption: bool = False,
+    ) -> None:
+        read_disabled, replay_disabled = self.disabled
+        read_builtin, replay_builtin = self.builtin
+        read_removed, replay_removed = self.removed
+        owner = PackageProductPosixFencedRuntimeOwner.open(**roots, read_only=True)
+        with handoff_product_open(owner, cleanup_note="Legacy Product replay epoch cleanup also failed"):
+            settings = open_settings()
+        with owner:
+            inventory = self.read_inventory(layout, owner).inventory
+            pending_removals = bool(inventory.unselected_source_identities)
+            if before_local_adoption and not pending_removals:
+                return
+            # A local adoption only settles the removals that precede its own receipt.
+            local_ids = () if before_local_adoption else tuple(
+                binding.plugin_id for binding, _, _ in inventory.active_local
             )
-            for plugin_id in local_ids
-        ):
-            raise RuntimeError(sources_pending)
-        return
-    if removed_acceptance is not None:
-        return
-    for acceptance, replay in (
-        (builtin_acceptance, replay_builtin),
-        (disabled_acceptance, replay_disabled),
-    ):
-        if acceptance is not None:
-            replay(
+            accepted_kinds = {
+                plugin_id: accepted.resource_kind
+                for plugin_id in local_ids
+                if (
+                    accepted := self.read_local_acceptance(
+                        layout, owner, plugin_id=plugin_id, policy_revision=self.policy_revision
+                    )
+                )
+                is not None
+            }
+            disabled_acceptance = builtin_acceptance = None
+            if not local_ids and not before_local_adoption:
+                disabled_acceptance = read_disabled(layout, owner, settings_manager=settings)
+                builtin_acceptance = read_builtin(layout, owner, settings_manager=settings)
+            removed_acceptance = read_removed(layout, owner, settings_manager=settings)
+            if before_local_adoption and removed_acceptance is None:
+                raise ValueError(self.pre_adoption_removals_pending)
+
+        replay_options = dict(
+            workspace=workspace,
+            runtime_version=runtime_version,
+            runtime_protocol_epoch=runtime_protocol_epoch,
+        )
+        if pending_removals and removed_acceptance is None:
+            raise RuntimeError(self.removals_pending)
+        if removed_acceptance is not None and (pending_removals or not local_ids):
+            replay_removed(
                 layout,
                 settings,
-                accepted_review_id=acceptance.review.review_id,
+                accepted_review_id=removed_acceptance.review.review_id,
                 **replay_options,
             )
+        if local_ids:
+            if not all(
+                self.local_adoption_settled(
+                    layout,
+                    plugin_id=plugin_id,
+                    workspace=workspace,
+                    resource_kind=accepted_kinds.get(plugin_id, self.default_local_kind),
+                )
+                for plugin_id in local_ids
+            ):
+                raise RuntimeError(self.sources_pending)
             return
-    bootstrap(layout, settings, **replay_options)
+        if removed_acceptance is not None:
+            return
+        for acceptance, replay in (
+            (builtin_acceptance, replay_builtin),
+            (disabled_acceptance, replay_disabled),
+        ):
+            if acceptance is not None:
+                replay(
+                    layout,
+                    settings,
+                    accepted_review_id=acceptance.review.review_id,
+                    **replay_options,
+                )
+                return
+        self.bootstrap(layout, settings, **replay_options)
+
+
+@dataclass(frozen=True, slots=True)
+class LegacyLocalAdoptionBinding(Generic[_LocalReceiptT]):
+    """The original per-Installation inputs shared by adoption and its reader."""
+
+    resolve_roots: Callable[[], FencedRuntimeOpenKwargs]
+    open_settings: Callable[[], SettingsManager]
+    open_application: Callable[..., FencedOrdinaryProductApplication]
+    acceptance: Callable[
+        [PackageProductPosixFencedRuntimeOwner], _LocalAcceptanceProtocol[Any, Any, _LocalReceiptT]
+    ]
+    source_consumption: Callable[
+        [PackageProductPosixFencedRuntimeOwner, _LocalReceiptT, SettingsManager],
+        _SourceConsumptionProtocol,
+    ]
+    require_frozen_source: Callable[[PackageProductPosixFencedRuntimeOwner], None]
+    require_live_source: Callable[..., None]
+    plugin_id: str
+    install_policy: _LegacyLocalInstallPolicy
+    read_scope_id: Callable[[], str]
+    reviewed_choices: Callable[[_LocalReceiptT], ReviewedPluginChoices]
+    bootstrap_policy: _PluginBootstrapPolicy
+
+    def read_acceptance(self, runtime: PackageProductPosixFencedRuntimeOwner) -> _LocalReceiptT | None:
+        return self.acceptance(runtime).read_acceptance()
+
+    def replay_installation(
+        self,
+        *,
+        runtime_version: str,
+        runtime_protocol_epoch: int,
+        enable: bool,
+        resource_kind: _LegacyResourceKind | None = None,
+        scope_id: str | None = None,
+    ) -> _LegacyLocalInstallationResult:
+        application = self.open_application(
+            runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch
+        )
+        if scope_id is None:
+            with handoff_product_open(
+                application, cleanup_note="Legacy local Product application cleanup also failed"
+            ):
+                scope_id = self.read_scope_id()
+        return self.install_policy.replay(
+            application, reopen_acceptance=self.read_acceptance, scope_id=scope_id,
+            plugin_id=self.plugin_id, enable=enable, resource_kind=resource_kind,
+        )
 
 
 def adopt_legacy_local_data(
+    binding: LegacyLocalAdoptionBinding[_LocalReceiptT],
     *,
-    open_epoch: Callable[[], PackageProductPosixFencedRuntimeOwner],
-    open_application: Callable[[], FencedOrdinaryProductApplication],
-    open_settings: Callable[[], SettingsManager],
-    read_acceptance: Callable[[PackageProductPosixFencedRuntimeOwner], _AcceptedT | None],
-    accept_review: Callable[[PackageProductPosixFencedRuntimeOwner], _AcceptedT],
-    require_live_source: Callable[[PackageProductPosixFencedRuntimeOwner], None],
-    require_frozen_source: Callable[[PackageProductPosixFencedRuntimeOwner], None],
-    consume_source: Callable[
-        [PackageProductPosixFencedRuntimeOwner, _AcceptedT, SettingsManager], None
-    ],
+    replay_prior_choices: Callable[..., None],
+    runtime_version: str,
+    runtime_protocol_epoch: int,
     bind_source: Callable[[PackageProductPosixFencedRuntimeOwner], object],
-    plugin_id: str,
     accepted_review_id: str,
     resource_kind: _LegacyResourceKind,
     trust_classes: Collection[str],
-    expected_trust: Callable[[], str],
     product_label: str,
-    install: Callable[[], _InstallationReceiptT],
-    enable: Callable[[], _EnablementReceiptT],
-    reviewed_choices: Callable[[_AcceptedT], ReviewedPluginChoices],
-    bootstrap_policy: _PluginBootstrapPolicy,
     removal_label: str,
-) -> tuple[_AcceptedT, _InstallationReceiptT, _EnablementReceiptT | None]:
+) -> tuple[_LocalReceiptT, _LegacyLocalInstallationResult, _LegacyLocalInstallationResult | None]:
     """Complete the replayable Source, installation and builtin adoption chain."""
+    require_legacy_local_resource_kind(resource_kind)
+    options = dict(
+        runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch
+    )
+    replay_prior_choices(roots=binding.resolve_roots(), **options)
+    open_epoch = partial(PackageProductPosixFencedRuntimeOwner.open, **binding.resolve_roots())
+    open_application = partial(binding.open_application, **options)
+    scope_id = binding.read_scope_id()
 
     def accept_and_consume(
         epoch: PackageProductPosixFencedRuntimeOwner,
-    ) -> tuple[_AcceptedT, bool]:
-        accepted = read_acceptance(epoch)
+    ) -> tuple[_LocalReceiptT, bool]:
+        protocol = binding.acceptance(epoch)
+        accepted = protocol.read_acceptance()
         first_acceptance = accepted is None
         if accepted is None:
-            require_live_source(epoch)
-            accepted = accept_review(epoch)
+            binding.require_live_source(epoch, resource_kind=resource_kind)
+            accepted = protocol.accept_review(accepted_review_id, resource_kind)
         else:
             if accepted.review.review_id != accepted_review_id:
                 raise ValueError(f"{product_label} legacy local review ID changed")
-            require_frozen_source(epoch)
+            binding.require_frozen_source(epoch)
         if accepted.resource_kind != resource_kind:
             raise ValueError(
                 f"{product_label} legacy data adoption requires a matching Resource receipt"
             )
-        consume_source(epoch, accepted, open_settings())
+        binding.source_consumption(epoch, accepted, binding.open_settings()).consume()
         return accepted, first_acceptance
 
     with hold_accepted_product_adoption(
@@ -1559,9 +1767,9 @@ def adopt_legacy_local_data(
         matches, bound = match_legacy_replay_source(
             application.runtime_owner.product_owner.policy.bindings,
             acceptance,
-            plugin_id=plugin_id,
+            plugin_id=binding.plugin_id,
             trust_classes=trust_classes,
-            expected_trust=expected_trust(),
+            expected_trust=binding.install_policy.source_trust(resource_kind),
         )
         if not matches:
             raise RuntimeError(
@@ -1570,17 +1778,24 @@ def adopt_legacy_local_data(
     if bound is None:
         with closing(open_epoch()) as epoch:
             if not first_acceptance:
-                require_live_source(epoch)
+                binding.require_live_source(epoch, resource_kind=resource_kind)
             bind_source(epoch)
-    installation = install()
-    enablement = enable() if acceptance.review.desired_state == "installed_enabled" else None
+    replay = partial(
+        binding.replay_installation, scope_id=scope_id,
+        runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
+    )
+    installation = replay(enable=False)
+    enablement = (
+        replay(enable=True, resource_kind=resource_kind)
+        if acceptance.review.desired_state == "installed_enabled" else None
+    )
     with closing(open_application()) as application:
-        choices = reviewed_choices(acceptance)
+        choices = binding.reviewed_choices(acceptance)
         replay_reviewed_product_plugins(
             application.runtime_owner.product_owner,
             choices=choices,
             removal_label=removal_label,
-            policy=bootstrap_policy,
+            policy=binding.bootstrap_policy,
             strict_history=False,
         )
     return acceptance, installation, enablement
@@ -1600,15 +1815,14 @@ class _LegacyLocalInstallPolicy:
     install_prefix: str
     enable_prefix: str
     session_prefix: str
+    source_trust: Callable[[_LegacyResourceKind], str]
     error_type: type[Exception]
 
     def operation_identity(
         self, accepted: _AcceptedSource, *, scope_id: str, plugin_id: str
     ) -> tuple[PluginInstallationKeyV1, str, str]:
         key = PluginInstallationKeyV1.workspace(self.product_id, scope_id, plugin_id)
-        store_id = accepted.review.store_id
-        acceptance_id = accepted.acceptance_id
-        digest = sha256(f"{store_id}\0{acceptance_id}".encode()).hexdigest()
+        digest = legacy_operation_digest(accepted.review.store_id, accepted.acceptance_id)
         return key, self.install_prefix + digest, self.enable_prefix + digest
 
     def replay(
@@ -1620,7 +1834,6 @@ class _LegacyLocalInstallPolicy:
         ],
         scope_id: str,
         plugin_id: str,
-        trust_class_for: Callable[[_AcceptedT], str],
         enable: bool,
         resource_kind: str | None,
     ) -> _LegacyLocalInstallationResult:
@@ -1649,7 +1862,7 @@ class _LegacyLocalInstallPolicy:
                 accepted,
                 scope_id=scope_id,
                 plugin_id=plugin_id,
-                source_trust_class=trust_class_for(accepted),
+                source_trust_class=self.source_trust(accepted.resource_kind),
                 policy=self,
             )
             command_id, revision = (
@@ -1774,16 +1987,7 @@ class _LegacyLocalInstallation:
         command_id = self._settled_install_command()
         selected = product.desired_state.snapshot().installation(key)
         revision = self._require_selected_revision(selected)
-        transitions = self._install_history(command_id, revision)
-        if selected.selection.desired_state == "installed_disabled":
-            if len(transitions) != 1 or transitions[0].committed_state != selected:
-                raise self.error_type(
-                    "Legacy local Product disablement was independently changed"
-                )
-        elif not allow_enabled or not self._matches_enablement(transitions, selected):
-            raise self.error_type(
-                "Legacy local Product enablement was independently changed"
-            )
+        self._require_install_history(command_id, revision, selected, allow_enabled=allow_enabled)
         return command_id, revision
 
     def enable(self) -> tuple[str, PluginPackageRevisionRefV1]:
@@ -1792,31 +1996,15 @@ class _LegacyLocalInstallation:
         snapshot = product.desired_state.snapshot()
         selected = snapshot.installation(key)
         revision = self._require_selected_revision(selected)
-        enable_id = self.enable_operation_id
-        transitions = self._install_history(install_command_id, revision)
-        if selected.selection.desired_state == "installed_enabled":
-            if not self._matches_enablement(transitions, selected):
-                raise self.error_type(
-                    "Legacy local Product enablement was independently changed"
-                )
-        else:
-            if len(transitions) != 1 or transitions[0].committed_state != selected:
-                raise self.error_type(
-                    "Legacy local Product disablement was independently changed"
-                )
+        self._require_install_history(install_command_id, revision, selected, allow_enabled=True)
+        if selected.selection.desired_state == "installed_disabled":
             enabled = product.management.submit(
-                PluginManagementCommandV1(
+                local_wheel_product_desired_command(
+                    product,
                     action="enable",
-                    mutation=PluginDesiredStateMutationV1(
-                        operation_id=enable_id,
-                        idempotency_key=enable_id,
-                        expected_inventory_revision=snapshot.inventory_revision,
-                        installation_key=key,
-                        desired_state="installed_enabled",
-                        package_revision=None,
-                        actor_id=product.actor_id,
-                        policy_revision=product.desired_policy_revision,
-                    ),
+                    operation_id=self.enable_operation_id,
+                    expected_inventory_revision=snapshot.inventory_revision,
+                    installation_key=key,
                 )
             )
             if enabled.result is None or enabled.result.disposition != "succeeded":
@@ -1839,9 +2027,14 @@ class _LegacyLocalInstallation:
             raise self.error_type("Legacy local Product enablement was superseded")
         return install_command_id, revision
 
-    def _install_history(
-        self, command_id: str, revision: PluginPackageRevisionRefV1 | None
-    ) -> tuple[PluginDesiredStateJournalTransition, ...]:
+    def _require_install_history(
+        self,
+        command_id: str,
+        revision: PluginPackageRevisionRefV1,
+        selected: PluginInstallationStateV1,
+        *,
+        allow_enabled: bool,
+    ) -> None:
         transitions = tuple(
             transition
             for transition in self.product.desired_state.transitions()
@@ -1854,7 +2047,13 @@ class _LegacyLocalInstallation:
             or event.committed_state.selection.package_revision != revision
         ):
             raise self.error_type("Legacy local Product install was superseded")
-        return transitions
+        if selected.selection.desired_state == "installed_disabled":
+            if len(transitions) != 1 or event.committed_state != selected:
+                raise self.error_type(
+                    "Legacy local Product disablement was independently changed"
+                )
+        elif not allow_enabled or not self._matches_enablement(transitions, selected):
+            raise self.error_type("Legacy local Product enablement was independently changed")
 
     def route_install(self) -> None:
         session_id = self.session_id_prefix + secrets.token_hex(16)
@@ -1878,8 +2077,7 @@ class _LegacyLocalInstallation:
                 raise self.error_type("Legacy local Product Package install refused")
 
 
-_LegacySourceScope = Literal["global", "project"]
-_LEGACY_SOURCE_SCOPES: tuple[_LegacySourceScope, ...] = ("global", "project")
+_LEGACY_SOURCE_SCOPES: tuple[LegacySourceScope, ...] = ("global", "project")
 _LEGACY_PACKAGE_FILTER_KEYS = frozenset({"extensions", "skills", "prompts", "themes"})
 _SOURCE_PROJECTION_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 
@@ -1903,6 +2101,104 @@ def _valid_snapshot_package_source(value: object) -> bool:
     )
 
 
+_FreshLayoutT = TypeVar("_FreshLayoutT")
+
+
+@dataclass(frozen=True, slots=True)
+class FreshProductInputs(Generic[_FreshLayoutT]):
+    """Recognize fresh Product inputs without opening a writer or repairing history."""
+
+    projection: _LegacySourceProjection
+    layout_type: type[_FreshLayoutT]
+    settings_paths: Callable[[Path], tuple[Path, Path]]
+    state_roots: Callable[
+        [_FreshLayoutT], Iterable[tuple[Path, Callable[[], _LegacyPreBMembers]]]
+    ]
+    snapshot_reader: Callable[[_FreshLayoutT, _FencedRuntime], _LegacyFirstSnapshot]
+    namespace_domain: bytes
+
+    def namespace_id(self, store_id: str) -> str:
+        return sha256(self.namespace_domain + store_id.encode()).hexdigest()
+
+    def needs_legacy(
+        self,
+        lifecycle: _FreshLayoutT,
+        *,
+        workspace: Path,
+        settings_manager: SettingsManager | None = None,
+    ) -> bool:
+        label = self.projection.label
+        if not isinstance(lifecycle, self.layout_type):
+            raise TypeError(f"{label} Plugin lifecycle layout is required")
+        if not isinstance(workspace, Path) or not workspace.is_absolute():
+            raise ValueError(f"{label} workspace must be absolute")
+        return self.projection.workspace_has_pre_fence_inputs(
+            self.settings_paths(workspace), settings_manager
+        ) or legacy_product_state_has_inputs(self.state_roots(lifecycle), skip_missing=True)
+
+    def require_unopened(
+        self,
+        lifecycle: _FreshLayoutT,
+        *,
+        workspace: Path,
+        settings_manager: SettingsManager | None = None,
+    ) -> None:
+        self.projection.require_fresh_inputs(self.needs_legacy(
+            lifecycle, workspace=workspace, settings_manager=settings_manager
+        ))
+
+    def require_loaded(
+        self,
+        lifecycle: _FreshLayoutT,
+        settings_manager: SettingsManager,
+        *,
+        roots_may_be_absent: bool = False,
+    ) -> None:
+        label = self.projection.label
+        if not isinstance(settings_manager, SettingsManager):
+            raise TypeError(f"{label} settings manager is required")
+        self.projection.require_fresh_inputs(
+            self.projection.has_loaded_pre_fence_inputs(settings_manager)
+        )
+        if type(roots_may_be_absent) is not bool:
+            raise TypeError(f"{label} fresh Product root policy is invalid")
+        self.projection.require_fresh_inputs(legacy_product_state_has_inputs(
+            self.state_roots(lifecycle), skip_missing=roots_may_be_absent
+        ))
+
+    def require_disabled_only_review(
+        self, lifecycle: _FreshLayoutT, settings: SettingsManager
+    ) -> None:
+        """Admit a disabled-only review before committing its first fence."""
+        projection = self.projection
+        label = projection.label
+        with settings.transaction():
+            patches = settings.get_global_settings(), settings.get_project_settings()
+            if not any(patch.get(projection.disabled_setting) for patch in patches):
+                raise RuntimeError(f"{label} workspace has no legacy disabled Plugins")
+            if any(patch.get(key) for patch in patches for key in projection.configured_source_keys):
+                raise RuntimeError(f"{label} configured Sources need a separate migration")
+            if settings.get_session_settings():
+                raise RuntimeError(f"{label} session settings cannot enter offline cutover")
+        members = tuple(observe() for _, observe in self.state_roots(lifecycle))
+        if any(any(group.domain_members().values()) for group in members):
+            raise RuntimeError(f"{label} old Plugin state needs a separate migration")
+
+    def verify_snapshot(self, lifecycle: _FreshLayoutT, runtime: _FencedRuntime) -> bool:
+        reader = self.snapshot_reader(lifecycle, runtime)
+        raw = read_fresh_product_source_snapshot(
+            reader,
+            namespace_id=self.namespace_id(reader.layout.store_id),
+            source_member=self.projection.projection_name,
+            maximum_bytes=self.projection.maximum_bytes,
+            label=self.projection.label,
+        )
+        if raw is None:
+            return False
+        disabled, sources = self.projection.classify(json.loads(raw))
+        return not (disabled or sources)
+
+
 @dataclass(frozen=True)
 class _LegacySourceProjection:
     """Keep the original Settings transaction and native projection alive together.
@@ -1918,6 +2214,10 @@ class _LegacySourceProjection:
     projection_name: str
     prefix: str
     maximum_bytes: int
+    disabled_setting: str
+    configured_source_keys: Collection[str]
+    maximum_local_sources: int
+    local_builtin_ids: frozenset[str]
     loaded_fields: tuple[str, ...] = ()
 
     @contextmanager
@@ -2076,10 +2376,7 @@ class _LegacySourceProjection:
     def classify(
         self,
         projection: object,
-        *,
-        disabled_setting: str,
-        configured_source_keys: frozenset[str],
-    ) -> tuple[tuple[tuple[_LegacySourceScope, str], ...], tuple[str, ...]]:
+    ) -> LegacySourceSelection:
         """Check the frozen settings wire and report its scoped source choices."""
         if not isinstance(projection, dict) or set(projection) != {
             "productId",
@@ -2097,7 +2394,7 @@ class _LegacySourceProjection:
         if not isinstance(scopes, dict) or set(scopes) != set(_LEGACY_SOURCE_SCOPES):
             raise ValueError(f"{self.label} Source projection scopes are invalid")
 
-        disabled: list[tuple[_LegacySourceScope, str]] = []
+        disabled: list[tuple[LegacySourceScope, str]] = []
         sources: list[str] = []
         for scope in _LEGACY_SOURCE_SCOPES:
             layer = scopes[scope]
@@ -2136,7 +2433,7 @@ class _LegacySourceProjection:
             for key, value in patch.items():
                 if not isinstance(value, list):
                     raise ValueError(f"{self.label} legacy Source setting is invalid")
-                if key == disabled_setting:
+                if key == self.disabled_setting:
                     if any(not isinstance(item, str) or not item for item in value):
                         raise ValueError(f"{self.label} legacy disabled Plugin is invalid")
                     if len(value) != len(set(value)):
@@ -2147,7 +2444,7 @@ class _LegacySourceProjection:
                         raise ValueError(f"{self.label} legacy Package Source is invalid")
                 elif any(not isinstance(item, str) or not item for item in value):
                     raise ValueError(f"{self.label} legacy Source setting is invalid")
-                if key in configured_source_keys and value:
+                if key in self.configured_source_keys and value:
                     sources.append(f"{scope}:{key}")
 
         return tuple(disabled), tuple(sources)
@@ -2157,16 +2454,16 @@ class _LegacySourceProjection:
         projection: object,
         identities: tuple[str, ...],
         *,
-        required_identity: str | None,
-        max_sources: int,
-        builtin_ids: frozenset[str],
-        disabled_setting: str,
-        configured_source_keys: frozenset[str],
-    ) -> dict[str, _LegacySourceScope]:
-        """Match each approved configured Source against the frozen installed set."""
+        required_identity: str | None = None,
+        _classified: LegacySourceSelection | None = None,
+    ) -> dict[str, _ConfiguredSource]:
+        """Index verified Settings entries by their frozen installed identity.
+
+        Review may supply classification already verified for this projection.
+        """
         if (
             type(identities) is not tuple
-            or not 0 < len(identities) <= max_sources
+            or not 0 < len(identities) <= self.maximum_local_sources
             or any(
                 type(identity) is not str or not identity.startswith("local:/")
                 for identity in identities
@@ -2175,20 +2472,18 @@ class _LegacySourceProjection:
             or (required_identity is not None and required_identity not in identities)
         ):
             raise ValueError("Legacy local data Source set is invalid")
-        disabled, configured_keys = self.classify(
-            projection,
-            disabled_setting=disabled_setting,
-            configured_source_keys=configured_source_keys,
+        disabled, configured_keys = (
+            self.classify(projection) if _classified is None else _classified
         )
-        if any(plugin_id not in builtin_ids for _, plugin_id in disabled):
+        if any(plugin_id not in self.local_builtin_ids for _, plugin_id in disabled):
             raise ValueError("Legacy local data settings need a separate migration")
         assert isinstance(projection, dict)
         scopes = projection["scopes"]
-        configured: dict[str, _LegacySourceScope] = {}
+        configured: dict[str, _ConfiguredSource] = {}
         configured_scopes = 0
         for scope in _LEGACY_SOURCE_SCOPES:
             patch = scopes[scope]["sourcePatch"]
-            if set(patch) - {disabled_setting, "plugin_sources"}:
+            if set(patch) - {self.disabled_setting, "plugin_sources"}:
                 raise ValueError("Legacy local data settings need a separate migration")
             if "plugin_sources" not in patch:
                 continue
@@ -2200,14 +2495,14 @@ class _LegacySourceProjection:
                     not isinstance(path, str)
                     or not Path(path).is_absolute()
                     or any(part in {".", ".."} for part in path.split("/"))
-                    or f"local:{path}" not in identities
+                    or (identity := f"local:{path}") not in identities
                 ):
                     raise ValueError(
                         "Configured Source must be the same installed local Source"
                     )
-                if path in configured:
+                if identity in configured:
                     raise ValueError("Legacy Skill configured Sources are duplicated")
-                configured[path] = scope
+                configured[identity] = _ConfiguredSource(scope, path)
         if (
             len(configured) > len(identities)
             or len(configured_keys) != configured_scopes
@@ -2281,7 +2576,114 @@ class _LegacySourceProjection:
         ).encode("utf-8")
 
 
+_LegacySourceEvidenceT = TypeVar("_LegacySourceEvidenceT", bound=_LegacyReviewSource)
+
+
+@dataclass(frozen=True, slots=True)
+class LegacySourceEvidenceReader(Generic[_LayoutT, RecordT, _LegacySourceEvidenceT]):
+    """Read and decode the Source projection from the authenticated first fence."""
+
+    open_snapshot: Callable[[_LayoutT, _FencedRuntime], _LegacyFirstSnapshot]
+    projection: _LegacySourceProjection
+    classify: Callable[[object], RecordT]
+    record_type: Callable[[bytes, RecordT, str], _LegacySourceEvidenceT]
+    error_type: type[ValueError]
+    maximum_bytes: int
+
+    def snapshot_review(
+        self, lifecycle: _LayoutT, epoch: _FencedRuntime, settings: SettingsManager,
+    ) -> LegacySnapshotReview[_LegacySourceEvidenceT]:
+        return LegacySnapshotReview(
+            epoch, settings, partial(self.open_snapshot, lifecycle, epoch),
+            self._read_from_snapshot, lambda: lifecycle.scope_id,
+        )
+
+    def read(
+        self, lifecycle: _LayoutT, epoch_runtime: _FencedRuntime,
+        *, global_settings_path: Path, project_settings_path: Path,
+    ) -> _LegacySourceEvidenceT:
+        return self._read_from_snapshot(
+            self.open_snapshot(lifecycle, epoch_runtime), (global_settings_path, project_settings_path),
+        )
+
+    def _read_from_snapshot(
+        self, reader: _LegacyFirstSnapshot, paths: tuple[Path, Path]
+    ) -> _LegacySourceEvidenceT:
+        raw = reader.read_required_member(
+            domain="source_configuration",
+            member_name=self.projection.projection_name,
+            maximum_bytes=self.maximum_bytes,
+            missing=lambda: self.error_type(
+                f"{self.projection.label} legacy Source settings snapshot is missing"
+            ),
+        )
+        return self.parse(
+            raw, global_settings_path=paths[0], project_settings_path=paths[1]
+        )
+
+    def parse(
+        self, raw: bytes, *, global_settings_path: Path, project_settings_path: Path,
+    ) -> _LegacySourceEvidenceT:
+        classification, digest = self.projection.verify_snapshot(
+            raw,
+            global_settings_path=global_settings_path,
+            project_settings_path=project_settings_path,
+            classify=self.classify,
+            maximum_bytes=self.maximum_bytes,
+            error_type=self.error_type,
+        )
+        return self.record_type(raw, classification, digest)
+
+
+class _LegacyAdoptionPreview(Protocol):
+    @property
+    def epoch_runtime(self) -> PackageProductPosixFencedRuntimeOwner: ...
+
+    @property
+    def selected_manifests(self) -> _LocalWheelSelectedManifestReader: ...
+
+    @property
+    def policy(self) -> PackageProductLocalWheelPolicy: ...
+
+
 def read_settled_legacy_local_adoption(
+    binding: LegacyLocalAdoptionBinding[_LocalReceiptT],
+    *,
+    open_preview: Callable[[], AbstractContextManager[_LegacyAdoptionPreview]],
+    resource_kind: _LegacyResourceKind,
+    handoff_error: str,
+) -> bool:
+    """Close the frozen receipt reader before joining Product handoffs and history."""
+    require_legacy_local_resource_kind(resource_kind)
+    with closing(
+        PackageProductPosixFencedRuntimeOwner.open(**binding.resolve_roots(), read_only=True)
+    ) as runtime:
+        binding.require_frozen_source(runtime)
+        accepted = binding.read_acceptance(runtime)
+        consumed = (
+            accepted is not None
+            and accepted.resource_kind == resource_kind
+            and binding.source_consumption(runtime, accepted, binding.open_settings()).consumed()
+        )
+    if accepted is None or not consumed:
+        return False
+    with open_preview() as preview:
+        return _verify_settled_legacy_local_installation(
+            accepted,
+            desired=preview.selected_manifests.root_reader.desired_state,
+            epoch_runtime=preview.epoch_runtime,
+            bindings=preview.policy.bindings,
+            scope_id=binding.read_scope_id(),
+            plugin_id=binding.plugin_id,
+            source_trust_class=binding.install_policy.source_trust(resource_kind),
+            install_policy=binding.install_policy,
+            choices=binding.reviewed_choices(accepted),
+            bootstrap_policy=binding.bootstrap_policy,
+            handoff_error=handoff_error,
+        )
+
+
+def _verify_settled_legacy_local_installation(
     accepted: _AcceptedSource,
     *,
     desired: PluginDesiredStateLedger,

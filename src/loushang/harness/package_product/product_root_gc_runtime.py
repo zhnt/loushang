@@ -21,6 +21,7 @@ from loushang.harness.package_product.product_gc_executor import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
     WindowsLocalWheelProductSessionOwner,
+    hold_offline_product_gc_guard,
 )
 from loushang.harness.package_product.product_runtime import (
     hold_local_wheel_product_runtime,
@@ -234,21 +235,17 @@ class LocalWheelProductRootGcOwner:
     def _offline(
         self, *, require_no_worker_payload_debt: bool = False
     ) -> Iterator[None]:
-        registry = self.product.epoch_runtime.registry
-        with registry.exclusive_runtime_quiescence(
-            store_id=registry.store_id
-        ) as quiescence:
-            if quiescence.active_runtime_lease_ids:
-                raise PackageProductGcExecutionError(
-                    "Package Product runtime leases remain active",
-                    code="plugin_package_gc_runtime_active",
-                )
-            self.product.assert_root_gc_authority_current()
-            with self.product.gc_gate.guard(require_write=True):
-                if require_no_worker_payload_debt:
-                    self._require_no_worker_payload_debt()
-                yield
-            self.product.assert_root_gc_authority_current()
+        with hold_offline_product_gc_guard(
+            self.product,
+            active_error=lambda: PackageProductGcExecutionError(
+                "Package Product runtime leases remain active",
+                code="plugin_package_gc_runtime_active",
+            ),
+            require_write=True,
+        ):
+            if require_no_worker_payload_debt:
+                self._require_no_worker_payload_debt()
+            yield
 
     def _require_no_worker_payload_debt(self) -> None:
         """Retain every Package root while an attempt-scoped payload is unsettled."""
@@ -1104,20 +1101,16 @@ def _open_local_wheel_product_root_gc(
         gc_gate=product.gc_gate,
     )
     settlements = PackageStoreSettlementJournal(state_root / "root-settlements.jsonl")
-    root_store = (
-        WindowsPackagePluginRootMaterializationStore(
-            product.plugin_store_root,
-            store_identity=product.root_store_identity,
-            package_store_id=store_id,
-            settlement_journal=settlements,
-        )
+    root_store_type = (
+        WindowsPackagePluginRootMaterializationStore
         if isinstance(product, WindowsLocalWheelProductSessionOwner)
-        else PosixPackagePluginRootMaterializationStore(
-            product.plugin_store_root,
-            store_identity=product.root_store_identity,
-            package_store_id=store_id,
-            settlement_journal=settlements,
-        )
+        else PosixPackagePluginRootMaterializationStore
+    )
+    root_store = root_store_type(
+        product.plugin_store_root,
+        store_identity=product.root_store_identity,
+        package_store_id=store_id,
+        settlement_journal=settlements,
     )
     executor = PackageProductRootGcExecutor(
         gate=product.gc_gate,
@@ -1134,13 +1127,12 @@ def _open_local_wheel_product_root_gc(
     )
 
     def dependency_store() -> PackageProductGcDependencyStorePort:
-        if isinstance(product, WindowsLocalWheelProductSessionOwner):
-            return WindowsPackageDependencyMaterializationStore(
-                product.dependency_store_root,
-                store_identity=product.dependency_store_identity,
-                settlement_journal=dependency_settlements,
-            )
-        return PosixPackageDependencyMaterializationStore(
+        store_type = (
+            WindowsPackageDependencyMaterializationStore
+            if isinstance(product, WindowsLocalWheelProductSessionOwner)
+            else PosixPackageDependencyMaterializationStore
+        )
+        return store_type(
             product.dependency_store_root,
             store_identity=product.dependency_store_identity,
             settlement_journal=dependency_settlements,

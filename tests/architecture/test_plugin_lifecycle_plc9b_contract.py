@@ -820,7 +820,7 @@ def test_plc9b_canonical_entrypoint_inventory_exactly_matches_source_ast() -> No
     actual = _package_entrypoint_scope_counts()
 
     assert len(documented) == 119
-    assert sum(documented.values()) == 173
+    assert sum(documented.values()) == 172
     assert actual == documented
     assert "test_plc9_freezes_named_package_lifecycle_sites_and_occurrences" in (
         _source(BASELINE_TEST)

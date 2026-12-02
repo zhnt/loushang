@@ -235,7 +235,7 @@ def observe(case, monkeypatch):
     result = None
     failure = None
     with monkeypatch.context() as patch:
-        for module in (code, storage):
+        for module in (code, storage, receipt_values):
             if hasattr(module, "secrets"):
                 patch.setattr(module.secrets, "token_hex", nonce)
         patch.setattr(ProductWorkerActivationReceiptV1, "__init__", make_receipt)

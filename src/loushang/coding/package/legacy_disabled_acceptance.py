@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
-from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.config.agent import SettingsManager
 from loushang.harness.package_product._legacy_local_migration import (
     _FirstAcceptanceEnvelope,
     _FirstAcceptanceJournal,
+    _FirstAcceptancePosixDiagnostics,
     _FirstAcceptanceRecord,
 )
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 
 from .epoch_layout import (
@@ -22,12 +19,19 @@ from .legacy_disabled_review import (
     CodingLegacyDisabledOnlyReviewV1,
     review_coding_first_b_disabled_only,
 )
-
-_BUILTINS = frozenset({"coding.base", "coding.lsp.default", "coding.arch.default"})
+from .legacy_installation_inventory import _BUILTINS
 
 
 class CodingLegacyDisabledOnlyAcceptanceError(RuntimeError):
     """The accepted review or its durable Product receipt is inconsistent."""
+
+
+# The other first-B receipts retain these historical POSIX diagnostics.
+_POSIX_DIAGNOSTICS = _FirstAcceptancePosixDiagnostics(
+    error_type=CodingLegacyDisabledOnlyAcceptanceError,
+    read_label="Disabled-only Product",
+    untouched_message="Disabled-only adoption requires an untouched Product Desired State",
+)
 
 
 _envelope = _FirstAcceptanceEnvelope(
@@ -38,13 +42,11 @@ _envelope = _FirstAcceptanceEnvelope(
 )
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingLegacyDisabledOnlyAcceptanceV1(
     _FirstAcceptanceRecord[CodingLegacyDisabledOnlyReviewV1]
 ):
     review: CodingLegacyDisabledOnlyReviewV1
-    acceptance_id: str
-    acceptance_version: int = 1
 
     _envelope = _envelope
     _review_type = CodingLegacyDisabledOnlyReviewV1
@@ -62,13 +64,10 @@ _acceptance_journal = _FirstAcceptanceJournal(
     review=review_coding_first_b_disabled_only,
     resolve_epoch=resolve_coding_package_epoch_layout,
     filename="legacy-disabled-acceptance.jsonl",
-    codec=CodingLegacyDisabledOnlyAcceptanceV1._record_codec(),
+    record_type=CodingLegacyDisabledOnlyAcceptanceV1,
     error_type=CodingLegacyDisabledOnlyAcceptanceError,
     directory_label="Disabled-only Product state directory",
-    posix_read_error_type=CodingLegacyDisabledOnlyAcceptanceError,
-    posix_read_label="Disabled-only Product",
-    untouched_message="Disabled-only adoption requires an untouched Product Desired State",
-    create=CodingLegacyDisabledOnlyAcceptanceV1.create,
+    posix=_POSIX_DIAGNOSTICS,
     changed_review="Disabled-only review ID changed",
     accept_conflict="Disabled-only Product acceptance conflicts with prior review",
     read_conflict="Disabled-only Product acceptance conflicts with first-B review",
@@ -76,34 +75,8 @@ _acceptance_journal = _FirstAcceptanceJournal(
 )
 
 
-def accept_coding_first_b_disabled_only(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner,
-    *,
-    settings_manager: SettingsManager,
-    accepted_review_id: str,
-) -> CodingLegacyDisabledOnlyAcceptanceV1:
-    """Persist exactly one operator-selected review before any Desired mutation."""
-
-    return _acceptance_journal.accept_review(
-        lifecycle,
-        epoch_runtime,
-        settings_manager=settings_manager,
-        accepted_review_id=accepted_review_id,
-    )
-
-
-def read_coding_first_b_disabled_only_acceptance(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: PackageProductPosixFencedRuntimeOwner,
-    *,
-    settings_manager: SettingsManager,
-) -> CodingLegacyDisabledOnlyAcceptanceV1 | None:
-    """Read a committed acceptance without creating or repairing Product state."""
-
-    return _acceptance_journal.read_acceptance(
-        lifecycle, epoch_runtime, settings_manager=settings_manager
-    )
+accept_coding_first_b_disabled_only = _acceptance_journal.accept_review
+read_coding_first_b_disabled_only_acceptance = _acceptance_journal.read_acceptance
 
 
 __all__ = [

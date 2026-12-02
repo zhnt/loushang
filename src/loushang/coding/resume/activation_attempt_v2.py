@@ -8,7 +8,6 @@ from datetime import datetime
 from functools import partial
 
 from loushang.coding.resume.activation_attempt import (
-    _FIELDS,
     CodingActivationAttemptV1,
     _require_v1_budget,
 )
@@ -18,12 +17,10 @@ from loushang.harness.resume_effects import (
     _ResumeEffectOwnerFields,
 )
 from loushang.harness.transcript import _resume_records as _records
-from loushang.harness.transcript.kinds import EXTENSION_DATA_KIND
-from loushang.harness.transcript.types import AgentTranscriptRecord, ExtensionData
+from loushang.harness.transcript.types import AgentTranscriptRecord
 
 CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE = "coding.activation-attempt/v2"
 CODING_ACTIVATION_ATTEMPT_V2_MAX_BYTES = 8192
-_INTENT_FIELDS = _FIELDS | {"effectOwners"}
 
 
 _bytes = partial(_records.canonical_binding_bytes, name="Coding Resume intent v2")
@@ -102,40 +99,17 @@ def prepare_coding_activation_attempt_v2_record(
 ) -> AgentTranscriptRecord:
     if type(attempt) is not CodingActivationAttemptV2:
         raise TypeError("Coding Resume v2 record requires an exact v2 intent")
-    return _records.make_resume_record(
-        EXTENSION_DATA_KIND,
-        ExtensionData(CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE, attempt.to_data()),
-        record_id=attempt.attempt_id,
-        parent_id=attempt.original_leaf_id,
-        created_at=created_at,
+    return _records.make_resume_attempt_record(
+        CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE, attempt, created_at=created_at,
     )
 
 
 def validate_coding_activation_attempt_v2_record(
     record: AgentTranscriptRecord,
 ) -> CodingActivationAttemptV2:
-    if (
-        record.kind != EXTENSION_DATA_KIND
-        or type(record.payload) is not ExtensionData
-        or record.payload.extension_type != CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE
-    ):
-        raise ValueError("Coding Resume v2 intent requires the exact extension record")
-    raw = record.payload.data
-    if type(raw) is not dict or set(raw) != _INTENT_FIELDS:
-        raise ValueError("Coding Resume v2 intent fields are invalid")
-    if type(raw["version"]) is not int or raw["version"] != 2:
-        raise ValueError("Coding Resume v2 intent version is invalid")
-    if type(raw["effectOwners"]) is not list or type(raw["effectClasses"]) is not list:
-        raise ValueError("Coding Resume v2 intent lists are invalid")
-    return _records.decode_attempt_record_fields(
-        record,
-        raw,
-        effect_classes=tuple(raw["effectClasses"]),
-        construct=partial(
-            CodingActivationAttemptV2,
-            effect_owners=tuple(
-                CodingResumeEffectOwnerV1.from_data(owner) for owner in raw["effectOwners"]
-            ),
-        ),
-        identity_error="Coding Resume v2 record identity or parent differs",
+    return _records.decode_resume_attempt_record(
+        record, extension_type=CODING_ACTIVATION_ATTEMPT_V2_EXTENSION_TYPE,
+        construct=CodingActivationAttemptV2,
+        decode_owner=CodingResumeEffectOwnerV1.from_data,
+        label="Coding Resume",
     )

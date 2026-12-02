@@ -11,7 +11,7 @@ from loushang.coding.hosted.bootstrap import (
     CodingHostedLaunchV1,
     create_coding_hosted_attempt,
 )
-from loushang.coding.hosted.catalog import CodingHostedResumeCatalogV1
+from loushang.coding.hosted.catalog import _NativeResumeCatalog
 
 
 def _launch(root):
@@ -63,7 +63,7 @@ def test_hosted_owned_writer_keeps_the_embedded_platform_boundary(
             _launch(tmp_path), owned_transcripts=True
         )
         sessions = attempt._request.foreground.sessions
-        assert isinstance(sessions, CodingHostedResumeCatalogV1) is owned
+        assert isinstance(sessions, _NativeResumeCatalog) is owned
         if owned:
             assert sessions._owned_factory is not None
         assert (attempt._request.foreground.session_owner is sessions) is owned

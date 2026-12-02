@@ -108,7 +108,7 @@ def test_receipt_v2_issue_and_retained_read_after_retired_deletion(
     assert first is not None and first.issue_sequence == 2
     assert owner.issue() == first
     decision.decision_digest = "b" * 64
-    monkeypatch.setattr(receipt_module, "_MAX_RECEIPTS", 1)
+    monkeypatch.setattr(receipt_module._CodingReceiptHistory, "_max_history_records", lambda self: 1)
     second = owner.issue()
     assert second is not None and second.issue_sequence == 3
     assert second.fingerprint != first.fingerprint

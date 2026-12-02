@@ -29,9 +29,6 @@ from loushang.coding.adapters._goal_work_sources import (
     GoalWorkSourceView as GoalWorkSourceView,
 )
 from loushang.coding.adapters._goal_work_sources import (
-    _goal_work_facts,
-)
-from loushang.coding.adapters._goal_work_sources import (
     read_goal_work_sources as read_goal_work_sources,
 )
 from loushang.coding.adapters._verification_work import (
@@ -42,16 +39,20 @@ from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.artifacts import SessionBlobStore, resolve_session_blob_data_root
 from loushang.harness.policy import PolicyEvaluatorChain
 from loushang.harness.transcript.source_reader import TranscriptSourceReader
-from loushang.harnesswork import JsonlEventLogBackend
-from loushang.harnesswork.goal import GoalController, GoalError, GoalHeader, GoalState
+from loushang.harnesswork.goal import GoalError, GoalHeader, GoalState
 from loushang.harnesswork.goal.contracts import GoalBasis, GoalFacts
 from loushang.harnesswork.goal.records import plain, replay
+from loushang.harnesswork.integrations.goal_store import (
+    _open_cold_goal_records,
+    _read_goal_work_log,
+)
 from loushang.harnesswork.integrations.session import SessionWorkRuntime
 from loushang.harnesswork.integrations.session_goal import (
     SessionGoalPrompt,
     _SessionGoalLifetime,
 )
 from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
+from loushang.harnesswork.integrations.verification import ScopedVerificationWork
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.harnesswork.types import WorkRecordingPolicy
 
@@ -142,6 +143,7 @@ class CodingGoal(_SessionGoalLifetime):
     """A retained profile owner. Use open() or attach(); retain failed cleanup owners."""
 
     _goal_close_task_name = "coding-goal-close"
+    _goal_queued_input_phase = "repair"
 
     def __init__(self, workspace: Path, data_root: Path):
         self.workspace, self.data_root = workspace, data_root
@@ -221,7 +223,7 @@ class CodingGoal(_SessionGoalLifetime):
             checkpoint=owner._check_current_transport,
         )
         policy = profile.tool_policy(owner.workspace) if profile is not None else PlanningToolPolicy(owner.workspace)
-        try:
+        async with owner._guard_goal_construction(GoalConstructionError):
             owner._attach_scope()
 
             async def initialize() -> None:
@@ -231,14 +233,8 @@ class CodingGoal(_SessionGoalLifetime):
                     create=True, planning_tool_policy=policy,
                 )
 
-            await owner._initialize_attached_goal(initialize)
+            await owner._admit_goal_candidate(initialize, publish=lambda: None)
             return owner
-        except BaseException as error:
-            try:
-                await owner.close()
-            except BaseException:
-                raise GoalConstructionError(owner, error) from error
-            raise
 
     @classmethod
     async def _open(
@@ -270,7 +266,7 @@ class CodingGoal(_SessionGoalLifetime):
         owner._model_planning = model_planning
         owner._profile = profile
         additional_tool_policy = tool_policy_evaluator
-        try:
+        async with owner._guard_goal_construction(GoalConstructionError):
             policy_id = POLICY_ID
             if model_planning:
                 from ._goal_planning_limits import PlanningCallAllowance
@@ -330,12 +326,6 @@ class CodingGoal(_SessionGoalLifetime):
                 approval_resolver=approval_resolver, additional_tool_policy=additional_tool_policy,
             )
             return owner
-        except BaseException as error:
-            try:
-                await owner.close()
-            except BaseException:
-                raise GoalConstructionError(owner, error) from error
-            raise
 
     async def _initialize_borrowed(self, session, allowance, tool_policy) -> None:
         """Initialize a retained owner; the caller owns failure cleanup.
@@ -441,8 +431,6 @@ class CodingGoal(_SessionGoalLifetime):
         )
         verification_executor: Any = executor
         if model_planning:
-            from ._goal_planning_work import ScopedVerificationWork
-
             verification_executor = ScopedVerificationWork(
                 executor, policy=planning_tool_policy, session=self._session, execution=self._current_execution
             )
@@ -475,15 +463,7 @@ class CodingGoal(_SessionGoalLifetime):
         self._bind_goal_controller(
             header, next_work=self._policy, acceptance=self._policy,
             binding=self._goal_binding,
-            allow_queued_input=lambda candidate: candidate.source.get("phase") == "repair",
         )
-
-    @property
-    def controller(self) -> GoalController:
-        # The handle exposes Goal control, never the mutable Session/Work.
-        if self._core is None:
-            raise GoalError("Goal not open")
-        return self._core
 
     def create(self, goal_id: str, *, command_id: str, limit: int | None = None):
         self._open_for_commands()
@@ -533,39 +513,14 @@ class CodingGoal(_SessionGoalLifetime):
             metadata=metadata,
         )
 
-    async def advance(
-        self, goal_id: str, *, command_id: str, revision: int, epoch: int
-    ):
-        self._open_for_commands()
-        assert self._coordinator is not None
-        try:
-            return await self.controller.advance(
-                goal_id, command_id=command_id, revision=revision, epoch=epoch
-            )
-        finally:
-            # Resolver consumes accepted bindings. Drop only preparations which
-            # never acquired an original Work, including rejected/stale proposals.
-            for op in tuple(self._prepared):
-                if self._work.get_run_for_operation(op) is None:
-                    self._prepared.pop(op, None)
-
     async def query(self, goal_id: str) -> CodingGoalView:
-        core = self.controller
-        state = core.query(goal_id)
-        if self._closing or self._closed or core.fenced:
-            return CodingGoalView(state, "not_checked", "closing_or_fenced")
-        async def assess():
-            facts = core.facts()
-            assessment = await self._policy.assess(
-                GoalBasis(core.header, state, core.history.sequence), facts
-            )
-            return _view(
+        return await self._observe_goal(
+            goal_id,
+            closing=lambda state: CodingGoalView(state, "not_checked", "closing_or_fenced"),
+            project=lambda state, assessment, facts: _view(
                 state, assessment, unresolved=facts.unresolved, busy=facts.busy
-            )
-        return await self._observations.invoke(assess)
-
-    def steer(self, goal_id: str, text: str, *, images=None) -> None:
-        self._input(goal_id, "steer", text, images)
+            ),
+        )
 
     def planning_trace(self, goal_id: str) -> dict[str, object]:
         """Inspect original facts; never advance, call a model or authorize work."""
@@ -578,49 +533,11 @@ class CodingGoal(_SessionGoalLifetime):
             GoalBasis(core.header, state, core.history.sequence), facts
         )
 
-    def follow_up(self, goal_id: str, text: str, *, images=None) -> None:
-        self._input(goal_id, "follow_up", text, images)
-
-    def clear_queue(self):
-        self._open_for_commands()
-        if self._delegation is not None:
-            raise GoalError("direct input unsupported for delegated Goal")
-        return self._session.clear_queue()
-
-    def _input(self, goal_id: str, method: str, text: str, images) -> None:
-        self._open_for_commands()
-        if self._delegation is not None:
-            raise GoalError("direct input unsupported for delegated Goal")
-        core = self.controller
-        state = core.query(goal_id)
-        batches = [
-            b
-            for b in core.history.batches
-            if b.goal_id == goal_id and not b.not_submitted
-        ]
-        batch = batches[-1] if batches else None
-        run = self._work.get_run_for_operation(batch.operation_id) if batch else None
-        if (
-            state.status != "active"
-            or batch is None
-            or batch.source.get("phase") != "repair"
-            or run is None
-            or run.status != "running"
-        ):
-            raise GoalError("execution input unavailable outside running repair")
-        getattr(self._session, method)(text, images=images)
-
-    def _open_for_commands(self):
+    def _open_for_commands(self) -> None:
         if self._closing or self._closed or self.controller.fenced:
             raise GoalError("Coding Goal closing or fenced")
         if self._allowance is not None and self._allowance.fenced:
             raise GoalError("Coding Goal planning configuration fenced")
-
-
-    def _current_execution(self):
-        if self._coordinator is None:
-            raise GoalError("Goal Session binding is not initialized")
-        return self._coordinator.current_execution()
 
     def _goal_binding(self, candidate, reservation):
         if candidate.operation.kind == _OPERATION:
@@ -684,9 +601,7 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
     )
     directory = data_root.resolve() / "sessions" if session_directory is None else session_directory
     store = GoalJournal(directory, header, read_only=True)
-    try:
-        store.open()
-        actual, records = store.load()
+    with _open_cold_goal_records(store) as (actual, records):
         history = replay(actual, records)
         state = history.goal(goal_id)
         from ._goal_proposal import LIMITS
@@ -702,25 +617,13 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
             or state.limit != LIMITS["work_intents"]
         ):
             return CodingGoalView(state, "not_checked", "unsupported_planning_limits")
-        path = goal_journal_path(
-            directory, session_id
-        ).with_suffix(".work.jsonl")
-        log = JsonlEventLogBackend(path)
-        runs, unresolved = _goal_work_facts(history, log.query(), session_id)
+        work_path = goal_journal_path(directory, session_id).with_suffix(".work.jsonl")
+        log, _, runs, unresolved = _read_goal_work_log(work_path, history, session_id)
         blobs = SessionBlobStore(data_root.resolve(), session_id, read_only=True)
+        basis = GoalBasis(actual, state, history.sequence)
+        facts = GoalFacts(history.batches, runs, unresolved=unresolved)
         if profile is not None:
-            return profile.inspect(
-                workspace,
-                data_root,
-                session_id,
-                goal_id,
-                actual,
-                history,
-                log,
-                runs,
-                unresolved,
-                blobs,
-            )
+            return profile.inspect(workspace, directory, history, basis, facts, log, blobs)
         policy = CalculatorPolicy(
             workspace=workspace.resolve(),
             session=SimpleNamespace(pending_message_count=0),
@@ -729,22 +632,18 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
             prepared={},
             policy_id=actual.policy_id,
         )
-        assessment = policy.assess_now(
-            GoalBasis(actual, state, history.sequence),
-            GoalFacts(history.batches, runs, unresolved=unresolved),
-        )
+        assessment = policy.assess_now(basis, facts)
         view = _view(state, assessment, unresolved=unresolved)
         if actual.policy_id != PLANNING_POLICY_ID:
             return view
         try:
-            from ._goal_planning import ModelPlanningPolicy
-            from ._goal_planning_history import PlanningHistory
-
-            manager = (
-                PlanningHistory(directory, session_id, blobs)
-                if any(b.source.get("phase") == "planning" for b in history.batches)
-                else None
+            from loushang.harnesswork.integrations.planning import (
+                read_planning_transcript,
             )
+
+            from ._goal_planning import ModelPlanningPolicy
+
+            manager = read_planning_transcript(history, directory, session_id, blobs)
             reader = ModelPlanningPolicy(
                 workspace=workspace.resolve(),
                 session=SimpleNamespace(session_id=session_id, session_manager=manager),
@@ -755,12 +654,7 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
                 tool_policy=None,
                 history=lambda: history,
             )
-            trace = reader.trace(
-                GoalBasis(actual, state, history.sequence),
-                GoalFacts(history.batches, runs, unresolved=unresolved),
-            )
+            trace = reader.trace(basis, facts)
         except (ValueError, OSError, KeyError) as error:
             trace = {"status": "unknown", "reason": str(error)}
         return replace(view, planning=trace)
-    finally:
-        store.close()

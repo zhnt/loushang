@@ -24,7 +24,7 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 )
 
 from .._segmented_history import CodingWorkerSegmentedHistoryV1
-from ._base_codec import _BaseWireMethods, _unchanged
+from ._base_codec import _BaseWireMethods, _record_tuple_field, _unchanged
 
 _OPAQUE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._:@+-]*[A-Za-z0-9])?\Z")
 _IDENTIFIER = re.compile(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?\Z")
@@ -58,6 +58,7 @@ class _OptInValue(Protocol):
     def from_dict(cls, value: object) -> Self: ...
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _OptInDecisionMethods:
     __slots__ = ()
 
@@ -237,14 +238,17 @@ class _OptInMutation:
             raise failure("operation_conflict")
         return replay
 
-    def next_generation(
+    def next_decision(
         self,
         previous: _OptInDecisionMethods | None,
         *,
+        record_type: type[_DecisionT],
+        scope_id: str,
+        journal_revision: int,
         failure: Callable[[str], RuntimeError],
-    ) -> tuple[int, int]:
-        """Return the checked current generation and the kill value to append."""
-
+        maximum_records: Callable[[], int] | None = None,
+    ) -> _DecisionT:
+        """Validate the transition before applying the journal's record limit."""
         generation = 0 if previous is None else previous.generation
         if generation != self.expected_generation:
             raise failure("stale")
@@ -260,7 +264,18 @@ class _OptInMutation:
             or self.opt_in.kill_switch_generation != kill
         ):
             raise failure("generation_invalid")
-        return generation, kill
+        if maximum_records is not None and journal_revision > maximum_records():
+            raise failure("capacity")
+        return record_type.create(
+            journal_revision=journal_revision,
+            scope_id=scope_id,
+            plugin_id=self.plugin_id,
+            operation_id=self.operation_id,
+            generation=generation + 1,
+            kill_switch_generation=kill,
+            action=self.action,
+            opt_in=self.opt_in,
+        )
 
 
 def latest_opt_in_decision(
@@ -359,6 +374,7 @@ def parse_opt_in_segment(
     return tuple(events)
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _OptInReplayFields:
     __slots__ = ()
 
@@ -367,6 +383,7 @@ class _OptInReplayFields:
     operation_ids: frozenset[str]
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _OptInBaseMethods(_BaseWireMethods):
     __slots__ = ()
 
@@ -374,15 +391,11 @@ class _OptInBaseMethods(_BaseWireMethods):
     _wire_lists = ("latestDecisions", "retiredOperationIds")
 
     @classmethod
-    def _make_wire_schema(cls) -> RecordSchema:
-        return RecordSchema.for_dataclass(
+    def _bind_record_schema(cls) -> None:
+        cls._wire_schema = RecordSchema.for_dataclass(
             cls,
             _unchanged,
-            RecordField(
-                "latest_decisions",
-                encoder=lambda xs: [x.to_dict() for x in xs],
-                decoder=lambda xs: tuple(cls._decision_type.from_dict(x) for x in xs),
-            ),
+            _record_tuple_field("latest_decisions", lambda x: cls._decision_type.from_dict(x)),
             RecordField("retired_operation_ids", encoder=list, decoder=tuple),
         )
 

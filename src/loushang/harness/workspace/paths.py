@@ -4,11 +4,24 @@ import re
 import stat
 import unicodedata
 from collections.abc import Callable, Iterable
+from functools import partial
 from pathlib import Path
 from types import TracebackType
+from typing import ClassVar, Protocol, TypeVar
 
 PathNormalizer = Callable[[str], str]
 PathVariantProvider = Callable[[Path], Iterable[Path]]
+_BindingT = TypeVar("_BindingT")
+_QueryT = TypeVar("_QueryT", covariant=True)
+_RequestT = TypeVar("_RequestT")
+_ResultT = TypeVar("_ResultT")
+
+
+class OpenWorkspaceQuery(Protocol[_QueryT]):
+    def __call__(
+        self, workspace: Path, /, *, workspace_guard: Callable[[], None]
+    ) -> _QueryT: ...
+
 
 _UNICODE_SPACES_RE = re.compile(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000]")
 _NARROW_NO_BREAK_SPACE = "\u202f"
@@ -146,6 +159,17 @@ def read_workspace_directory_identity(workspace: Path) -> tuple[int, int] | None
     return metadata.st_dev, metadata.st_ino
 
 
+def resolve_workspace_directory_identity(
+    path: str | Path, *, unavailable: Callable[[], Exception]
+) -> tuple[Path, tuple[int, int]]:
+    """Resolve the caller's path, then pin the directory itself without following it again."""
+    root = Path(path).expanduser().resolve(strict=True)
+    identity = read_workspace_directory_identity(root)
+    if identity is None:
+        raise unavailable()
+    return root, identity
+
+
 def is_workspace_directory_identity(identity: object) -> bool:
     return (
         type(identity) is tuple
@@ -156,22 +180,58 @@ def is_workspace_directory_identity(identity: object) -> bool:
 
 def assert_workspace_directory_identity(
     workspace: Path,
-    identity: tuple[int, int],
+    identity: tuple[int, int] | None,
     *,
     changed: Callable[[], Exception],
+    read_identity: Callable[[Path], tuple[int, int] | None] | None = None,
+    translate_os_errors: bool = True,
 ) -> None:
-    """Recheck one previously captured workspace directory, without recapture."""
-    try:
-        metadata = workspace.lstat()
-        current = workspace.resolve(strict=True)
-    except OSError as exc:
-        raise changed() from exc
-    if (
-        not stat.S_ISDIR(metadata.st_mode)
-        or current != workspace
-        or (metadata.st_dev, metadata.st_ino) != identity
+    """Recheck a captured workspace, optionally preserving native lookup errors."""
+    if read_identity is not None and (
+        identity is None or read_identity(workspace) != identity
     ):
         raise changed()
+    try:
+        observed = read_workspace_directory_identity(workspace) if read_identity is None else identity
+        if not translate_os_errors and observed is None:
+            raise changed()
+        current = workspace.resolve(strict=True)
+    except OSError as exc:
+        if not translate_os_errors:
+            raise
+        raise changed() from exc
+    if observed is None or observed != identity or current != workspace:
+        raise changed()
+
+
+class _BoundWorkspaceDirectory:
+    """Recheck the directory pinned by a read or command client."""
+
+    __slots__ = ()
+    workspace: Path
+    workspace_identity: tuple[int, int]
+    _translate_workspace_os_errors: ClassVar[bool] = True
+
+    @staticmethod
+    def _workspace_change_error() -> Exception:
+        raise NotImplementedError
+
+    def _assert_workspace_identity(self) -> None:
+        assert_workspace_directory_identity(
+            self.workspace, self.workspace_identity, changed=self._workspace_change_error,
+            translate_os_errors=self._translate_workspace_os_errors,
+        )
+
+    def _project_workspace_query(
+        self,
+        bind: OpenWorkspaceQuery[_BindingT],
+        request: Callable[[], _RequestT],
+        project: Callable[[_BindingT, _RequestT], _ResultT],
+    ) -> _ResultT:
+        """Bind and project under the original workspace identity."""
+        require_current = self._assert_workspace_identity
+        with WorkspaceOperationGuard(require_current):
+            return project(bind(self.workspace, workspace_guard=require_current), request())
 
 
 class WorkspaceOperationGuard:
@@ -184,6 +244,14 @@ class WorkspaceOperationGuard:
         if self._check is not None:
             self._check()
 
+    def bind_directory(
+        self, path: str | Path, *, unavailable: str,
+        bind: Callable[[Path], _BindingT],
+    ) -> _BindingT:
+        """Bind the canonical directory between the same owner checks."""
+        with self:
+            return bind(require_workspace_directory(path, unavailable=unavailable))
+
     def __exit__(
         self,
         exc_type: type[BaseException] | None,
@@ -192,3 +260,31 @@ class WorkspaceOperationGuard:
     ) -> None:
         if exc_type is None and self._check is not None:
             self._check()
+
+
+def bind_workspace_directory_guard(
+    workspace: Path,
+    *,
+    changed: str,
+    workspace_guard: Callable[[], None] | None = None,
+) -> Callable[[], None]:
+    """Capture a canonical root and recheck it inside an outer authority, if any."""
+    identity = capture_workspace_directory_identity(workspace, unavailable=changed)
+    if workspace.resolve(strict=True) != workspace:
+        raise ValueError(changed)
+
+    def read_entry_identity(path: Path) -> tuple[int, int]:
+        entry = path.lstat()
+        return entry.st_dev, entry.st_ino
+
+    def require_current() -> None:
+        with WorkspaceOperationGuard(workspace_guard):
+            try:
+                assert_workspace_directory_identity(
+                    workspace, identity, changed=partial(ValueError, changed),
+                    read_identity=read_entry_identity,
+                )
+            except OSError as error:
+                raise ValueError(changed) from error
+
+    return require_current

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Self, cast
 
@@ -43,6 +44,7 @@ def _stream_fingerprint(
     ).hexdigest()
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _SnapshotMethods:
     __slots__ = ()
 

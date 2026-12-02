@@ -12,13 +12,17 @@ import stat
 import sys
 from base64 import urlsafe_b64encode
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from hashlib import sha256
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
 from typing import Generic, Protocol, TypeVar
 
-from loushang.harness.resources.packages._file_consumption import read_bounded_prefix
+from loushang.harness.resources.packages._file_consumption import (
+    closing_descriptor,
+    read_bounded_prefix,
+)
 
 from .native_executable_format import (
     WorkerNativeExecutableFormatError,
@@ -57,6 +61,22 @@ class _ClosureFactory(Protocol[ClosureT_co]):
     ) -> ClosureT_co: ...
 
 
+def _hold_linux_release_root(path: Path) -> AbstractContextManager[int]:
+    return closing_descriptor(os.open(
+        path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+    ))
+
+
+def _require_private_linux_release_root(root: int, refuse: Callable[[], Exception]) -> None:
+    metadata = os.fstat(root)
+    if (
+        not stat.S_ISDIR(metadata.st_mode)
+        or metadata.st_uid != os.geteuid()
+        or stat.S_IMODE(metadata.st_mode) & 0o077
+    ):
+        raise refuse()
+
+
 @dataclass(frozen=True, slots=True)
 class _LinuxNativeReleaseVerifier(Generic[ClosureT]):
     """Read generated or installed H6 bytes with the caller's pure value bindings.
@@ -69,25 +89,20 @@ class _LinuxNativeReleaseVerifier(Generic[ClosureT]):
     error_type: Callable[[str], Exception]
     closure_type: _ClosureFactory[ClosureT]
 
-    def generated_closure(self, release_root: Path) -> ClosureT:
+    def _require_linux_platform(self) -> None:
         if sys.platform != "linux" or platform.machine().lower() not in {
             "x86_64",
             "amd64",
         }:
             raise self.error_type("Linux x86-64 release is required")
+
+    def generated_closure(self, release_root: Path) -> ClosureT:
+        self._require_linux_platform()
         try:
-            root = os.open(
-                release_root,
-                os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
-            )
-            try:
-                metadata = os.fstat(root)
-                if (
-                    not stat.S_ISDIR(metadata.st_mode)
-                    or metadata.st_uid != os.geteuid()
-                    or stat.S_IMODE(metadata.st_mode) & 0o077
-                ):
-                    raise self.error_type("Worker release root is not private")
+            with _hold_linux_release_root(release_root) as root:
+                _require_private_linux_release_root(
+                    root, lambda: self.error_type("Worker release root is not private")
+                )
                 catalog_bytes = self.read_member(
                     root, "catalog.json", _MAX_CATALOG_BYTES
                 )
@@ -98,8 +113,6 @@ class _LinuxNativeReleaseVerifier(Generic[ClosureT]):
                     executable=True,
                 )
                 return self.verify_release_bytes(catalog_bytes, launcher)
-            finally:
-                os.close(root)
         except (
             OSError,
             UnicodeError,
@@ -113,16 +126,10 @@ class _LinuxNativeReleaseVerifier(Generic[ClosureT]):
         self, installation_root: Path, *, version_provider: Callable[[], str]
     ) -> ClosureT:
         try:
-            root = os.open(
-                installation_root,
-                os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC,
-            )
-            try:
+            with _hold_linux_release_root(installation_root) as root:
                 return self.verify_installed_root_descriptor(
                     root, version_provider=version_provider
                 )
-            finally:
-                os.close(root)
         except (
             OSError,
             UnicodeError,
@@ -139,39 +146,24 @@ class _LinuxNativeReleaseVerifier(Generic[ClosureT]):
     def verify_installed_root_descriptor(
         self, root: int, *, version_provider: Callable[[], str]
     ) -> ClosureT:
-        if sys.platform != "linux" or platform.machine().lower() not in {
-            "x86_64",
-            "amd64",
-        }:
-            raise self.error_type("Linux x86-64 release is required")
+        self._require_linux_platform()
         installed_version = version_provider()
         dist_info = f"{_PACKAGE}-{installed_version}.dist-info"
-        root_stat = os.fstat(root)
-        if (
-            not stat.S_ISDIR(root_stat.st_mode)
-            or root_stat.st_uid != os.geteuid()
-            or stat.S_IMODE(root_stat.st_mode) & 0o077
+        _require_private_linux_release_root(
+            root, lambda: self.error_type("Worker native installation root is not private")
+        )
+        with (
+            closing_descriptor(self._open_directory(root, _PACKAGE)) as package,
+            closing_descriptor(self._open_directory(package, "release")) as release,
+            closing_descriptor(self._open_directory(root, dist_info)) as metadata,
         ):
-            raise self.error_type("Worker native installation root is not private")
-        package = self._open_directory(root, _PACKAGE)
-        try:
-            release = self._open_directory(package, "release")
-            try:
-                metadata = self._open_directory(root, dist_info)
-                try:
-                    files = self._verify_record(
-                        package=package,
-                        release=release,
-                        metadata=metadata,
-                        dist_info=dist_info,
-                        installed_version=installed_version,
-                    )
-                finally:
-                    os.close(metadata)
-            finally:
-                os.close(release)
-        finally:
-            os.close(package)
+            files = self._verify_record(
+                package=package,
+                release=release,
+                metadata=metadata,
+                dist_info=dist_info,
+                installed_version=installed_version,
+            )
         return self.verify_release_bytes(
             files[f"{_PACKAGE}/release/catalog.json"],
             files[f"{_PACKAGE}/release/containment-launcher"],
@@ -218,8 +210,9 @@ class _LinuxNativeReleaseVerifier(Generic[ClosureT]):
         executable: bool = False,
         installed: bool = False,
     ) -> bytes:
-        member = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=root)
-        try:
+        with closing_descriptor(
+            os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=root)
+        ) as member:
             metadata = os.fstat(member)
             if (
                 not stat.S_ISREG(metadata.st_mode)
@@ -252,8 +245,6 @@ class _LinuxNativeReleaseVerifier(Generic[ClosureT]):
             ):
                 raise self.error_type("Worker release member changed")
             return data
-        finally:
-            os.close(member)
 
     def _open_directory(self, parent: int, name: str) -> int:
         descriptor = os.open(

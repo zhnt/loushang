@@ -8,20 +8,17 @@ from hashlib import sha256
 from pathlib import Path
 from typing import Literal, TextIO
 
-from loushang.coding.composition.plan import CODING_PRODUCT_ID
+from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.cli.package_lifecycle import (
     FencedPackageOperatorOutput,
+    accepts_fenced_package_cli_scope,
     run_fenced_package_changes,
     run_fenced_package_removals,
 )
-from loushang.harness.plugin_management.desired_command import (
-    PluginDesiredCommandAuthorityV1,
-)
 
 from .management_binding import (
-    CODING_CLI_MANAGEMENT_ACTOR_ID,
-    CODING_CLI_MANAGEMENT_POLICY_REVISION,
+    _coding_cli_desired_authority,
     _ProductCliOwner,
 )
 from .product_runtime import (
@@ -43,10 +40,7 @@ def route_coding_fenced_data_wheels(
     stdout: TextIO,
     stderr: TextIO,
 ) -> int:
-    if scope != "project":
-        stderr.write(
-            f"Error: Fenced Product {action} requires --package-scope project\n"
-        )
+    if not accepts_fenced_package_cli_scope(action, scope, stderr):
         return 1
 
     return run_fenced_package_changes(
@@ -62,7 +56,6 @@ def route_coding_fenced_data_wheels(
     )
 
 
-_REMOVAL_SCOPE: Literal["workspace"] = "workspace"
 _REMOVAL_MAX_ATTEMPTS = 32
 _REMOVAL_ID_DOMAIN = "coding:uninstall:"
 
@@ -91,21 +84,12 @@ def uninstall_coding_fenced_data_wheels(
     stdout: TextIO,
     stderr: TextIO,
 ) -> int:
-    if scope != "project":
-        stderr.write(
-            "Error: Fenced Product uninstall requires --package-scope project\n"
-        )
+    if not accepts_fenced_package_cli_scope("uninstall", scope, stderr):
         return 1
     return run_fenced_package_removals(
         plugin_ids,
         application=_ProductCliOwner(layout),
-        authority=PluginDesiredCommandAuthorityV1(
-            product_id=CODING_PRODUCT_ID,
-            installation_scope=_REMOVAL_SCOPE,
-            scope_id=layout.scope_id,
-            actor_id=CODING_CLI_MANAGEMENT_ACTOR_ID,
-            policy_revision=CODING_CLI_MANAGEMENT_POLICY_REVISION,
-        ),
+        authority=_coding_cli_desired_authority(scope_id=layout.scope_id),
         max_attempts=_REMOVAL_MAX_ATTEMPTS,
         operation_id_for_revision=partial(_uninstall_operation_id, layout.scope_id),
         output=_package_operator_output(workspace, stdout, stderr),

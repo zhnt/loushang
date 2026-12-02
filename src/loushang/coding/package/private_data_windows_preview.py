@@ -9,26 +9,21 @@ verification still need admission before this observation can authorize deletion
 
 from __future__ import annotations
 
-import os
 import re
-from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from hashlib import sha256
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.package_product._legacy_runtime import matches_epoch_layout
 from loushang.harness.package_product._private_data_custody import (
-    windows_private_data_read_fence,
+    WindowsPrivateDataTargetAccess,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.plugin_management._installation_root_windows import (
-    read_windows_private_target,
-)
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._private_tree_windows import (
+    SIMPLE_WINDOWS_DIRECTORY_ATTRIBUTES,
+    SIMPLE_WINDOWS_FILE_ATTRIBUTES,
     PrivateWindowsTreeIO,
 )
 from loushang.harness.resources.packages._private_tree_windows_observation import (
@@ -36,7 +31,7 @@ from loushang.harness.resources.packages._private_tree_windows_observation impor
     capture_private_windows_tree,
 )
 
-from .epoch_layout import resolve_coding_package_epoch_layout
+from .installation_private_data import _ROOTS
 from .installation_private_data import (
     coding_arch_installation_private_data_root as coding_arch_installation_private_data_root,
 )
@@ -53,16 +48,13 @@ from .private_data_deletion_preview import (
 
 _ROOT_DIRECTORY = "sessions"
 _SESSION_NAME = re.compile(r"[0-9a-f]{64}\Z")
-_FILE_ATTRIBUTE_DIRECTORY = 0x00000010
-_SIMPLE_FILE_ATTRIBUTES = 0x00000020 | 0x00000080 | 0x00002000
-_SIMPLE_DIRECTORY_ATTRIBUTES = _FILE_ATTRIBUTE_DIRECTORY | 0x00000020 | 0x00002000
 
 
 _native_io = PrivateWindowsTreeIO(
     label="Windows Coding Arch",
     backup_label="Coding Arch",
-    simple_file_attributes=_SIMPLE_FILE_ATTRIBUTES,
-    simple_directory_attributes=_SIMPLE_DIRECTORY_ATTRIBUTES,
+    simple_file_attributes=SIMPLE_WINDOWS_FILE_ATTRIBUTES,
+    simple_directory_attributes=SIMPLE_WINDOWS_DIRECTORY_ATTRIBUTES,
     max_read_bytes=_MAX_FILE_BYTES,
     read_chunk_size=1024 * 1024,
     inherited_directory_depth=2,
@@ -78,62 +70,18 @@ class CodingWindowsArchPrivateDataReadPreview:
     product: WindowsLocalWheelProductSessionOwner
 
     def __post_init__(self) -> None:
-        if not isinstance(
-            self.layout, CodingPluginLifecycleStateLayout
-        ) or not isinstance(self.product, WindowsLocalWheelProductSessionOwner):
-            raise ValueError(
-                "Windows Coding Arch private-data Product owner is not bound"
-            )
-        epoch = resolve_coding_package_epoch_layout(self.layout)
-        if (
-            self.product.policy.product_id != "coding"
-            or self.product.policy.project_scope_id != self.layout.scope_id
-            or not matches_epoch_layout(self.product.epoch_runtime, epoch)
-            or self.product.epoch_runtime.selected_store_root().parent
-            != epoch.epochs_root
-        ):
-            raise ValueError(
-                "Windows Coding Arch private-data Product owner is not bound"
-            )
-
-    def _require_product_state_root(self, operation: str) -> None:
-        epoch = resolve_coding_package_epoch_layout(self.layout)
-        if self.product.state_root != epoch.control_root / "product-state":
-            raise ValueError(f"Windows Coding Arch {operation} Product state changed")
+        _bind_arch_private_data_product(self.layout, self.product)
 
     def snapshot_for(
         self, key: PluginInstallationKeyV1
     ) -> CodingArchPrivateDataTargetSnapshotV1:
-        root = coding_arch_installation_private_data_root(self.layout, key)
-        state_root = (
-            resolve_coding_package_epoch_layout(self.layout).control_root
-            / "product-state"
-        )
-        with self._offline():
-            return read_windows_private_target(
-                root,
-                observe_root=lambda: inspect_coding_windows_arch_installation_root(
-                    self.layout, key, state_root=state_root
-                ),
-                capture=_capture_windows_target_snapshot,
-                absent=_absent_windows_target_snapshot,
-                changed="Windows Coding Arch private-data root changed",
-            )
-
-    def _offline(self) -> AbstractContextManager[None]:
-        return windows_private_data_read_fence(
-            self.product, label="Windows Coding Arch"
-        )
+        return _ARCH_TARGET_ACCESS.preview(self.layout, self.product, key)
 
 
 def _absent_windows_target_snapshot(
     root: Path,
 ) -> CodingArchPrivateDataTargetSnapshotV1:
-    return CodingArchPrivateDataTargetSnapshotV1(
-        root_path_digest=sha256(os.fsencode(str(root))).hexdigest(),
-        root_identity=None,
-        members=(),
-    )
+    return CodingArchPrivateDataTargetSnapshotV1.for_observed_root(root, None, ())
 
 
 def _capture_windows_target_snapshot(
@@ -153,13 +101,19 @@ def _capture_windows_target_snapshot(
         ),
         make_member=CodingArchPrivateDataMemberV1,
         project_snapshot=lambda identity, members: (
-            CodingArchPrivateDataTargetSnapshotV1(
-                root_path_digest=sha256(os.fsencode(str(root))).hexdigest(),
-                root_identity=identity,
-                members=members,
-            )
+            CodingArchPrivateDataTargetSnapshotV1.for_observed_root(root, identity, members)
         ),
     )
+
+
+_ARCH_TARGET_ACCESS = WindowsPrivateDataTargetAccess(
+    roots=_ROOTS,
+    label="Windows Coding Arch",
+    inspect_root=inspect_coding_windows_arch_installation_root,
+    capture=_capture_windows_target_snapshot,
+    absent=_absent_windows_target_snapshot,
+)
+_bind_arch_private_data_product = _ARCH_TARGET_ACCESS.require_bound
 
 
 _require_no_named_directory_streams = _native_io.require_no_named_directory_streams

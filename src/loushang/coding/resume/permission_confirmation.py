@@ -6,27 +6,20 @@ actor's current policy or settle activation effects, and grants no Tool scope.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
-from hashlib import sha256
+from functools import partial
 from typing import TYPE_CHECKING
 
 from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 from loushang.harness.approval import (
     ApprovalConfirmation,
-    ApprovalGrantProposal,
     ApprovalRequest,
     InteractiveApprovalResolver,
-    ensure_approval_action_id,
 )
-from loushang.harness.authorization import (
-    EffectiveExecutionProfile,
-    execution_profile_expansion_codes,
-)
+from loushang.harness.authorization import EffectiveExecutionProfile
 from loushang.harness.permissions import PermissionProfilePolicyEvaluator
 from loushang.harness.policy.engine import PolicyEngine
-from loushang.harness.session._resume_continuation import resume_execution_scope
-from loushang.harness.transcript._resume_records import canonical_binding_bytes
+from loushang.harness.session._resume_continuation import ResumePermissionRequestBuilder
 
 if TYPE_CHECKING:
     from loushang.coding.resume.subject import (
@@ -40,16 +33,14 @@ _EMBEDDED_APPROVAL_LABEL = "Coding Embedded Resume"
 _EMBEDDED_ACTOR = "root"
 _EMBEDDED_SUBJECT_OWNER = "coding.embedded-root/v1"
 _HOSTED_SUBJECT_OWNER = "appservice.controller/v1"
-_EXPANSION = re.compile(r"[a-z][a-z0-9._-]{0,63}\Z")
-_MAX_EXPANSION_CODES = 16
-_SCOPE_LIMIT_BYTES = 16 * 1024
-_SCOPE_DOMAIN = b"loushang.coding.resume-execution-scope/v1\0"
-_REQUEST_DOMAIN = b"loushang.coding.resume-permission-confirmation/v1\0"
-_APPROVAL_TOOL = "resume"
-_APPROVAL_POLICY = "resume_permission_expansion"
-_APPROVAL_CAPABILITY = "coding.resume.permission-expansion"
-_APPROVAL_PROMPT = "Confirm the current permissions for this resumed session: "
-_APPROVAL_SUMMARY = "Use these permissions for this exact Resume candidate"
+_PERMISSION_APPROVAL = ResumePermissionRequestBuilder(
+    label=_RESUME_APPROVAL_LABEL,
+    capability="coding.resume.permission-expansion",
+    reason_prefix="Confirm the current permissions for this resumed session: ",
+    summary="Use these permissions for this exact Resume candidate",
+    scope_domain=b"loushang.coding.resume-execution-scope/v1\0",
+    request_domain=b"loushang.coding.resume-permission-confirmation/v1\0",
+)
 NativeResumePolicy = PolicyEngine | PermissionProfilePolicyEvaluator
 
 
@@ -90,66 +81,22 @@ def coding_resume_permission_request(
     _require_hosted_subject(
         attempt, hosted_subject_scope, hosted_subject_control
     )
-    if (
-        type(expansion_codes) is not tuple
-        or not 1 <= len(expansion_codes) <= _MAX_EXPANSION_CODES
-        or any(
-            type(code) is not str or _EXPANSION.fullmatch(code) is None
-            for code in expansion_codes
-        )
-        or expansion_codes != tuple(sorted(set(expansion_codes)))
-    ):
-        raise ValueError(f"{label} permission expansion codes are invalid")
-    if execution_profile is None and baseline_execution_profile is not None:
-        raise ValueError(f"{label} baseline requires a current execution scope")
-    if execution_profile is not None:
-        observed = execution_profile_expansion_codes(
-            execution_profile, baseline_execution_profile
-        )
-        expansion_codes = tuple(sorted({*expansion_codes, *observed}))
-        if len(expansion_codes) > _MAX_EXPANSION_CODES:
-            raise ValueError(f"{label} permission expansion codes exceed their budget")
-    arguments: dict[str, object] = {
-        **attempt.to_data(),
-        "permissionExpansion": list(expansion_codes),
-    }
-    if hosted_subject_scope is not None:
-        arguments["subjectOwner"] = _HOSTED_SUBJECT_OWNER
-    if embedded_subject_root is not None:
-        arguments["subjectOwner"] = _EMBEDDED_SUBJECT_OWNER
-    if policy_evaluator is not None:
-        arguments["policyConfigurationFingerprint"] = _policy_fingerprint(
-            policy_evaluator
-        )
-    if execution_profile is not None:
-        scope, fingerprint = _execution_scope(execution_profile)
-        # Keep the actual scope reviewable by the native Approval surface.
-        arguments["executionScope"] = scope
-        arguments["executionProfileFingerprint"] = fingerprint
-        arguments["baselineExecutionProfileFingerprint"] = (
-            _execution_scope(baseline_execution_profile)[1]
-            if baseline_execution_profile is not None
-            else None
-        )
-    encoded = canonical_binding_bytes(
-        arguments, name=f"{label} permission confirmation"
+    subject_owner = (
+        _EMBEDDED_SUBJECT_OWNER if embedded_subject_root is not None
+        else _HOSTED_SUBJECT_OWNER if hosted_subject_scope is not None else None
     )
-    fingerprint = sha256(_REQUEST_DOMAIN + encoded).hexdigest()
-    return ensure_approval_action_id(
-        ApprovalRequest(
-            tool_name=_APPROVAL_TOOL,
-            actor_id=actor_id,
-            action_id=action_id,
-            action_fingerprint=fingerprint,
-            arguments=arguments,
-            policy_code=_APPROVAL_POLICY,
-            reason=_APPROVAL_PROMPT + ", ".join(expansion_codes),
-            session_grant=ApprovalGrantProposal(
-                capability=_APPROVAL_CAPABILITY,
-                constraints=(("confirmationFingerprint", fingerprint),),
-                summary=_APPROVAL_SUMMARY,
-            ),
-        )
+    return _PERMISSION_APPROVAL.request(
+        attempt.to_data,
+        actor_id=actor_id,
+        action_id=action_id,
+        expansion_codes=expansion_codes,
+        execution_profile=execution_profile,
+        baseline_execution_profile=baseline_execution_profile,
+        subject_owner=subject_owner,
+        policy_fingerprint=(
+            partial(_policy_fingerprint, policy_evaluator)
+            if policy_evaluator is not None else None
+        ),
     )
 
 
@@ -159,15 +106,6 @@ def _policy_fingerprint(policy: NativeResumePolicy) -> str:
             f"{_RESUME_APPROVAL_LABEL} requires the original native Policy observation entry"
         )
     return policy.configuration_fingerprint()
-
-
-def _execution_scope(profile: EffectiveExecutionProfile) -> tuple[dict[str, object], str]:
-    return resume_execution_scope(
-        profile,
-        name=f"{_RESUME_APPROVAL_LABEL} execution scope",
-        max_bytes=_SCOPE_LIMIT_BYTES,
-        digest_domain=_SCOPE_DOMAIN,
-    )
 
 
 def _require_hosted_subject(

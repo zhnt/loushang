@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING, ClassVar, NamedTuple, Protocol, Self, cast
+from typing import TYPE_CHECKING, ClassVar, NamedTuple, Protocol, Self, TypeVar, cast
 
 from loushang.harness.package_product._legacy_binding_evidence import (
-    LEGACY_BINDING_CAPTURE_MAX_BYTES,
     LegacyLocalBindingEvidence,
 )
 from loushang.harness.package_product._legacy_inventory import (
@@ -17,16 +17,18 @@ from loushang.harness.package_product._legacy_inventory import (
     LegacyInventoryFacts,
     LegacyInventoryReader,
     LegacyRemovedBinding,
+    LegacyReviewPreparation,
     LegacyReviewWireSelections,
+    LegacySnapshotReview,
+    LegacySourceReviewRecord,
     _BindingHead,
     _LegacyBuiltinIntent,
-    _LegacyFencedReviewRecord,
     _LegacyScopedDisable,
-    prove_removed_legacy_bindings,
+    _LegacySourceT,
+    read_legacy_lock_and_desired,
     valid_legacy_disable_selections,
 )
 from loushang.harness.package_product._legacy_management_evidence import (
-    LEGACY_DESIRED_CAPTURE_MAX_BYTES,
     LEGACY_MANAGEMENT_CAPTURE_MAX_BYTES,
     classify_management_members,
     read_settled_management_history,
@@ -35,6 +37,8 @@ from loushang.harness.package_product._legacy_management_evidence import (
 from loushang.harness.package_product._legacy_runtime import (
     LegacyReviewFenceIdentity,
     _LegacyFirstSnapshot,
+    guard_legacy_snapshot_admission,
+    legacy_review_fence_identity,
 )
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
@@ -103,23 +107,23 @@ class _RemovalEntryEvidence(Protocol):
     def head_transition_kind(self) -> str: ...
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class LegacyRemovalEntryRecord:
     """Versioned install/update/remove identity over one nominal entry."""
 
     __slots__ = ()
     _error_type: ClassVar[type[ValueError]]
 
-    if TYPE_CHECKING:
-        plugin_id: str
-        source_identity: str
-        content_digest: str
-        manifest_digest: str
-        dependency_lock_digest: str
-        binding_digest: str
-        install_operation_id: str
-        remove_operation_id: str
-        head_operation_id: str | None
-        head_transition_kind: str | None
+    plugin_id: str
+    source_identity: str
+    content_digest: str
+    manifest_digest: str
+    dependency_lock_digest: str
+    binding_digest: str
+    install_operation_id: str
+    remove_operation_id: str
+    head_operation_id: str | None = None
+    head_transition_kind: str | None = None
 
     @classmethod
     def _from_removal_evidence(cls, item: _RemovalEntryEvidence, *, review_version: int) -> Self:
@@ -207,7 +211,8 @@ class LegacyRemovalEntryRecord:
         )
 
 
-class LegacyRemovalReviewRecord(_LegacyFencedReviewRecord):
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class LegacyRemovalReviewRecord(LegacySourceReviewRecord):
     """Validate and encode an inert review of the authenticated removal facts."""
 
     __slots__ = ()
@@ -218,17 +223,22 @@ class LegacyRemovalReviewRecord(_LegacyFencedReviewRecord):
     _removable_builtin_ids: ClassVar[frozenset[str]]
     _maximum_entries: ClassVar[int]
     _schema = _REVIEW_SCHEMA
+    lockfile_digest: str
+    desired_journal_digest: str
 
     if TYPE_CHECKING:
-        source_projection_digest: str
-        lockfile_digest: str
-        desired_journal_digest: str
-        builtin_intent: tuple[_LegacyBuiltinIntent, ...]
-        removed_builtin_ids: tuple[str, ...]
-        removed_local: tuple[LegacyRemovalEntryRecord, ...]
-        review_version: int
-        operation_journal_digest: str | None
-        retained_store_roots: tuple[str, ...]
+        @property
+        def builtin_intent(self) -> tuple[_LegacyBuiltinIntent, ...]: ...
+        @property
+        def removed_builtin_ids(self) -> tuple[str, ...]: ...
+        @property
+        def removed_local(self) -> tuple[LegacyRemovalEntryRecord, ...]: ...
+        @property
+        def review_version(self) -> int: ...
+        @property
+        def operation_journal_digest(self) -> str | None: ...
+        @property
+        def retained_store_roots(self) -> tuple[str, ...]: ...
 
     @classmethod
     def _from_verified_removals(
@@ -441,6 +451,92 @@ class LegacyRemovalFacts(NamedTuple):
     operation_digest: str | None
 
 
+_RemovalReviewT = TypeVar("_RemovalReviewT", bound=LegacyRemovalReviewRecord)
+
+
+def admit_legacy_removed_snapshot(
+    prepared: LegacyReviewPreparation,
+    snapshot: PackageEpochCutoverSnapshotReceiptV1,
+    *,
+    label: str,
+    source_member: str,
+    review_type: type[LegacyRemovalReviewRecord],
+    operation_error: type[ValueError],
+    inventory_reader: Callable[[], LegacyInventoryReader],
+    refusal_code: str,
+) -> None:
+    """Verify a removal-only preparation before publishing the first fence."""
+    with guard_legacy_snapshot_admission(
+        f"{label} removed local snapshot cannot be admitted before first fence",
+        code=refusal_code,
+    ):
+        classification = prepared.legacy_classification
+        capture = LegacyRemovalSnapshot.before_fence(
+            prepared.owner, snapshot,
+            eligible=classification.kind == "legacy_state"
+            and not classification.configured_source_keys,
+            source_member=source_member,
+            review_error=review_type._error_type,
+            operation_error=operation_error, label=label,
+        )
+        facts = capture.prove(
+            inventory_reader=inventory_reader(),
+            maximum_bindings=review_type._maximum_entries,
+        )
+        capture.require_supported_disables(
+            classification.disabled_plugins, facts, builtin_ids=review_type._builtin_ids,
+        )
+
+
+def review_legacy_removed_snapshot(
+    review: LegacySnapshotReview[_LegacySourceT],
+    *,
+    label: str,
+    source_member: str,
+    review_type: type[_RemovalReviewT],
+    operation_error: type[ValueError],
+    inventory_reader: Callable[[], LegacyInventoryReader],
+    verify_sources: Callable[[object, tuple[str, ...]], object],
+) -> _RemovalReviewT:
+    """Read the original removal proof and check all active Source bindings."""
+    review_error = review_type._error_type
+    identity = legacy_review_fence_identity(
+        review.epoch, missing=review_error(f"{label} first-B fence is missing")
+    )
+    snapshot = review.open_snapshot()
+    capture = LegacyRemovalSnapshot.after_fence(
+        snapshot, source_member=source_member,
+        review_error=review_error, operation_error=operation_error, label=label,
+    )
+    paths = review.require_settings_paths(
+        review.settings_paths(), invalid=review_error("Old settings paths are unavailable")
+    )
+    source = review.read_source(snapshot, paths)
+    reader = inventory_reader()
+    facts = capture.prove(
+        inventory_reader=reader, maximum_bindings=review_type._maximum_entries,
+    )
+    active = facts.inventory.active_source_identities()
+    if active:
+        verify_sources(json.loads(source.projection_bytes), active)
+    elif source.classification.configured_source_keys:
+        raise review_error("Old removal Source set is unsupported")
+    capture.require_supported_disables(
+        source.classification.disabled_plugins, facts, builtin_ids=reader.builtin_ids
+    )
+    review_version = (
+        2 if capture.has_operations or any(item.head_transition_kind == "update" for item in facts.removed) else 1
+    )
+    review.epoch.assert_current()
+    return review_type._from_verified_removals(
+        identity, facts, scope_id=review.read_scope_id(),
+        source_projection_digest=source.projection_digest,
+        disables=source.classification.disabled_plugins,
+        review_version=review_version,
+        retained_store_roots=capture.retained_store_roots,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class LegacyRemovalSnapshot:
     _read_member: Callable[..., bytes | None]
@@ -576,19 +672,8 @@ class LegacyRemovalSnapshot:
         maximum_bindings: int,
     ) -> LegacyRemovalFacts:
         read = self._read_member
-        lock_max = LEGACY_BINDING_CAPTURE_MAX_BYTES
-        desired_max = LEGACY_DESIRED_CAPTURE_MAX_BYTES
         defaults = self._before_fence
-        lock_raw = read(
-            domain="binding_history",
-            member_name="package-lock.json",
-            **({} if defaults else {"maximum_bytes": lock_max}),
-        )
-        desired_raw = read(
-            domain="desired_state",
-            member_name="desired-state.jsonl",
-            **({} if defaults else {"maximum_bytes": desired_max}),
-        )
+        lock_raw, desired_raw = read_legacy_lock_and_desired(read, bounded=not defaults)
         if lock_raw is None or desired_raw is None:
             raise self._review_error("Old removal evidence is missing")
         bindings = inventory_reader.decode_binding_heads(lock_raw)
@@ -597,7 +682,7 @@ class LegacyRemovalSnapshot:
         def check_management_history() -> str | None:
             return read_settled_management_history(
                 read,
-                paths=inventory_reader.management_paths,
+                layout=inventory_reader.layout,
                 instance_members=self._instance_members,
                 desired_snapshot=desired,
                 desired_transitions=transitions,
@@ -620,16 +705,13 @@ class LegacyRemovalSnapshot:
             check_management_history() if self.has_operations and not defaults else None
         )
         inventory = inventory_reader.classify(bindings, desired)
-        removed = prove_removed_legacy_bindings(
-            bindings,
-            transitions,
-            unselected_source_identities=inventory.unselected_source_identities,
-            removed_plugin_ids=inventory.removed_plugin_ids,
-            builtin_ids=inventory_reader.builtin_ids,
-            maximum_bindings=maximum_bindings,
-            error_type=inventory_reader.inventory_error,
-            label=f"{self._label} old local removal",
+        removed = inventory_reader.prove_removals(
+            bindings, transitions, inventory, maximum_bindings=maximum_bindings,
         )
         if self.has_operations and defaults:
             check_management_history()
+        if self._before_fence and inventory.active_local:
+            raise self._review_error(
+                "Old removal preparation requires no active local Installation"
+            )
         return LegacyRemovalFacts(inventory, removed, desired_digest, operation_digest)

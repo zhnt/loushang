@@ -159,14 +159,16 @@ def test_real_empty_service_start_reuse_then_new(managed_cli, tmp_path, monkeypa
 
 
 def test_coordinator_construction_failure_closes_original_admission(managed_cli, tmp_path, monkeypatch, capsys):
-    module, commands = managed_cli
+    from loushang.apphost.integrations import _managed_mux_command
+
+    _, commands = managed_cli
     retained = []
 
     def fail(journal, *args, **kwargs):
         retained.extend((commands[-1].namespace, commands[-1].service))
         raise RuntimeError("injected coordinator construction failure")
 
-    monkeypatch.setattr(module, "ManagedServiceCoordinatorV1", fail)
+    monkeypatch.setattr(_managed_mux_command, "ManagedServiceCoordinatorV1", fail)
     assert lmux.main(["server", "start"]) == 1
     assert capsys.readouterr().err == "lmux_unavailable\n"
     assert commands[-1].native_closed and commands[-1].starter is None

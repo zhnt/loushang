@@ -7,20 +7,18 @@ Native receipt/tree/ACL operations reuse their original owners; no new store.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Callable
 from contextlib import AbstractContextManager
-from dataclasses import Field, replace
+from dataclasses import Field, dataclass, replace
 from pathlib import Path
 from re import Pattern
-from typing import ClassVar, Generic, Literal, Protocol, Self, TypeVar
+from typing import Any, ClassVar, Generic, Literal, Protocol, Self, TypeVar
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
-from loushang.harness.journal._record_sequence import scan_numbered_revisions
+from loushang.harness.journal._record_sequence import read_numbered_records
 from loushang.harness.journal.codec import decode_json_record
 from loushang.harness.resources.packages._file_consumption import closing_descriptor
-from loushang.harness.resources.packages._private_receipts_windows import (
-    WindowsPrivateReceiptIO,
-)
 from loushang.harness.resources.packages._private_tree_windows import (
     PrivateWindowsTreeIO,
     private_windows_directory,
@@ -28,6 +26,9 @@ from loushang.harness.resources.packages._private_tree_windows import (
 from loushang.harness.resources.packages._tree_observation import (
     logical_tree_members,
     metadata_identity,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    RecordField,
 )
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
@@ -41,15 +42,26 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
     inspect_windows_product_private_directory_identity,
 )
 
+from ._installation_root_windows import _WindowsInstallationRootLineage
 from ._private_data_backup_windows import (
     WindowsPrivateArchiveIO,
-    WindowsPrivateArchiveSnapshot,
 )
-from ._private_data_deletion_windows import require_finished_windows_deletion
-from ._private_data_expiry import ExpiryPlan, plan_verified_backup_expiry
-from .journal_codecs import PluginDesiredStateJournalTransition
-from .ledger import PluginDesiredStateLedger, PluginDesiredStateSnapshotV1
-from .private_data_backup import PrivateDataRestorePlan, R
+from ._private_data_deletion_windows import (
+    require_finished_windows_deletion,
+    require_windows_private_data_removal,
+)
+from ._private_data_expiry import ExpiryPlan, matches_expiry_restore_confirmation
+from ._private_data_journal import (
+    _WindowsPrivateEventHistory,
+    _WindowsPrivateEventReader,
+)
+from ._private_data_records import PrivateDataRecordWire, _valid_identity
+from .ledger import (
+    PluginDesiredStateJournalTransition,
+    PluginDesiredStateLedger,
+    PluginDesiredStateSnapshotV1,
+)
+from .private_data_backup import PrivateDataRestorePlan
 from .private_data_deletion import (
     PluginPrivateDataDeletionEventV1,
     PrivateDataDeletionTarget,
@@ -58,38 +70,10 @@ from .private_data_deletion import (
 from .private_data_restore_journal import (
     PrivateDataRestoreConfirmation,
     PrivateDataRestoreEvent,
+    find_latest_restore_confirmation,
     validate_restore_history,
 )
 from .records import PluginInstallationKeyV1
-
-
-def require_windows_restore_product_state(
-    desired: PluginDesiredStateSnapshotV1,
-    key: PluginInstallationKeyV1,
-    *,
-    error: str,
-    expected_revision: int | None = None,
-    transitions: tuple[PluginDesiredStateJournalTransition, ...] = (),
-    exact_revision: bool = False,
-) -> None:
-    state = desired.installation(key)
-    if (
-        state.latest_instance_revision_ref is None
-        or state.selection.desired_state != "absent"
-        or (
-            expected_revision is not None
-            and (
-                desired.inventory_revision < expected_revision
-                or (exact_revision and desired.inventory_revision != expected_revision)
-                or any(
-                    item.inventory_revision > expected_revision
-                    and item.mutation.installation_key == key
-                    for item in transitions
-                )
-            )
-        )
-    ):
-        raise ValueError(error)
 
 
 class _RestorePlan(PrivateDataRestorePlan, Protocol):
@@ -115,138 +99,168 @@ class _RestorePlan(PrivateDataRestorePlan, Protocol):
     def fingerprint(self) -> str: ...
 
 
-class _RestoreEvent(PrivateDataRestoreEvent, Protocol):
-    def to_dict(self) -> dict[str, object]: ...
-    @classmethod
-    def from_dict(cls, value: object) -> Self: ...
+_PUBLICATION_DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 
 
-class _RestoreConfirmation(PrivateDataRestoreConfirmation, Protocol):
-    def to_dict(self) -> dict[str, object]: ...
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class WindowsRestorePublication(PrivateDataRecordWire):
+    __slots__ = ()
+    _label: ClassVar[str]
+    _restore_id_pattern: ClassVar[Pattern[str]]
+    _stage_prefix: ClassVar[str]
+    _stage_suffix: ClassVar[str]
+
+    restore_id: str
+    started_digest: str
+    plan_fingerprint: str
+    desired_inventory_revision: int
+    generation_number: int
+    stage_identity: tuple[int, int, int, int, int]
+    parent_identity: tuple[int, int]
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.restore_id, str)
+            or not self._restore_id_pattern.fullmatch(self.restore_id)
+            or not isinstance(self.started_digest, str)
+            or not _PUBLICATION_DIGEST.fullmatch(self.started_digest)
+            or not isinstance(self.plan_fingerprint, str)
+            or not _PUBLICATION_DIGEST.fullmatch(self.plan_fingerprint)
+            or type(self.desired_inventory_revision) is not int
+            or self.desired_inventory_revision < 0
+            or type(self.generation_number) is not int
+            or not 2 <= self.generation_number <= 4097
+            or not _valid_identity(self.stage_identity)
+            or not _valid_identity(self.parent_identity, length=2)
+        ):
+            raise ValueError(f"{self._label} restore publication is invalid")
+
+    @property
+    def stage_name(self) -> str:
+        return (
+            self._stage_prefix + self.restore_id.split(":", 1)[1] + self._stage_suffix
+        )
+
     @classmethod
-    def from_dict(cls, value: object) -> Self: ...
-    @classmethod
-    def create(
-        cls,
-        *,
-        revision: int,
-        installation_key: PluginInstallationKeyV1,
-        backup_id: str,
-        deletion_receipt_id: str,
-        restore_id: str,
-        restore_completion_digest: str,
-        restored_target_id: str,
-    ) -> Self: ...
+    def from_dict(cls, value: object) -> Self:
+        document = cls._wire_document(value)
+        if (
+            type(document["parentIdentity"]) is not list
+            or type(document["stageIdentity"]) is not list
+        ):
+            raise ValueError(f"{cls._label} restore publication identity changed")
+        return cls._wire_schema.decode(cls, document)
 
 
-class _RestorePublication(Protocol):
-    def __init__(
-        self,
-        restore_id: str,
-        started_digest: str,
-        plan_fingerprint: str,
-        desired_inventory_revision: int,
-        generation_number: int,
-        stage_identity: tuple[int, int, int, int, int],
-        parent_identity: tuple[int, int],
-    ) -> None: ...
-    @property
-    def restore_id(self) -> str: ...
-    @property
-    def started_digest(self) -> str: ...
-    @property
-    def plan_fingerprint(self) -> str: ...
-    @property
-    def desired_inventory_revision(self) -> int: ...
-    @property
-    def generation_number(self) -> int: ...
-    @property
-    def stage_identity(self) -> tuple[int, int, int, int, int]: ...
-    @property
-    def parent_identity(self) -> tuple[int, int]: ...
-    def to_dict(self) -> dict[str, object]: ...
-    @classmethod
-    def from_dict(cls, value: object) -> Self: ...
-    @property
-    def stage_name(self) -> str: ...
+WindowsRestorePublication._bind_wire_schema(
+    RecordField("stage_identity", decoder=tuple, encoder=list),
+    RecordField("parent_identity", decoder=tuple, encoder=list),
+)
 
 
 _PlanT = TypeVar("_PlanT", bound=_RestorePlan)
-_EventT = TypeVar("_EventT", bound=_RestoreEvent)
-_ConfirmationT = TypeVar("_ConfirmationT", bound=_RestoreConfirmation)
+_EventT = TypeVar("_EventT", bound=PrivateDataRestoreEvent)
+_ConfirmationT = TypeVar("_ConfirmationT", bound=PrivateDataRestoreConfirmation)
 _SourceT = TypeVar("_SourceT", bound=PrivateDataDeletionTarget)
-_PublicationT = TypeVar("_PublicationT", bound=_RestorePublication)
+_PublicationT = TypeVar("_PublicationT", bound=WindowsRestorePublication)
 
 
-def preview_windows_restore(
-    key: PluginInstallationKeyV1,
-    backup_id: str,
-    *,
-    desired_state: PluginDesiredStateLedger,
-    borrow_state: Callable[[], AbstractContextManager[int]],
-    read_deletions: Callable[
-        [int], tuple[PluginPrivateDataDeletionEventV1[_SourceT], ...]
-    ],
-    archive_io: WindowsPrivateArchiveIO[_SourceT, R],
-    backup_parent: Callable[[], Path],
-    require_absent_target: Callable[[WindowsPrivateDirectoryAcl], None],
-    plan_type: type[_PlanT],
-    label: str,
-) -> _PlanT:
-    """Join read-only restore facts while the caller holds the Product read fence."""
-    with WindowsPrivateDirectoryAcl() as acl:
-        desired = desired_state.snapshot()
-        require_windows_restore_product_state(
-            desired, key, error=f"{label} restore requires Product removal"
-        )
-        with borrow_state() as fd:
-            acl.validate(fd)
-            events = read_deletions(fd)
-        require_finished_windows_deletion(events, label=label)
-        source, deletion = archive_io.read_deleted_restore_source(
-            backup_parent(), backup_id, key, acl, events, label=label
-        )
-        require_absent_target(acl)
-        return plan_type(
-            installation_key=key,
-            backup_id=backup_id,
-            deletion_receipt_id=deletion.receipt_id,
-            source_target_id=source.target_id,
-            desired_inventory_revision=desired.inventory_revision,
-            target_state="absent",
-        )
+class WindowsPrivateRestoreEvidence(Generic[_PlanT, _SourceT]):
+    """Read the original restore facts under the caller's existing Product fence."""
+
+    __slots__ = ()
+    _label: ClassVar[str]
+    _restore_stage_prefix: ClassVar[str]
+    _tree_io: ClassVar[PrivateWindowsTreeIO]
+
+    @property
+    def _plan_type(self) -> type[_PlanT]:
+        raise NotImplementedError
+
+    @property
+    def _desired_state(self) -> PluginDesiredStateLedger:
+        raise NotImplementedError
+
+    @property
+    def _restore_archive_io(self) -> WindowsPrivateArchiveIO[_SourceT, Any]:
+        raise NotImplementedError
+
+    def _root_for(self, key: PluginInstallationKeyV1) -> Path:
+        raise NotImplementedError
+
+    def _inspect_bound_root(
+        self, key: PluginInstallationKeyV1, *, state_root: Path | None = None
+    ) -> tuple[int, int] | None:
+        raise NotImplementedError
+
+    def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
+        raise NotImplementedError
+
+    def _read_deletions(
+        self, fd: int, *, state_root: Path | None = None
+    ) -> tuple[PluginPrivateDataDeletionEventV1[_SourceT], ...]:
+        raise NotImplementedError
+
+    def _preview_restore(
+        self,
+        root: Path,
+        key: PluginInstallationKeyV1,
+        backup_id: str,
+        *,
+        borrow_state: Callable[[], AbstractContextManager[int]],
+        state_root: Path,
+    ) -> _PlanT:
+        label = self._label
+        with WindowsPrivateDirectoryAcl() as acl:
+            desired, _ = self._desired_state.capture_read_only()
+            require_windows_private_data_removal(
+                desired, key, error=f"{label} restore requires Product removal"
+            )
+            with borrow_state() as fd:
+                acl.validate(fd)
+                events = self._read_deletions(fd, state_root=state_root)
+            require_finished_windows_deletion(events, label=label)
+            source, deletion = self._restore_archive_io.read_deleted_restore_source(
+                self._backup_parent(key), backup_id, key, acl, events, label=label
+            )
+            if self._inspect_bound_root(key, state_root=state_root) is not None:
+                raise ValueError(f"{label} restore target is present")
+            self._tree_io.require_restore_target_absent(
+                root,
+                inspect_windows_product_private_directory_identity(root.parent),
+                acl,
+                stage_prefix=self._restore_stage_prefix,
+                parent_changed=f"{label} restore parent changed",
+                state_debt=f"{label} restore target has state debt",
+            )
+            return self._plan_type(
+                installation_key=key,
+                backup_id=backup_id,
+                deletion_receipt_id=deletion.receipt_id,
+                source_target_id=source.target_id,
+                desired_inventory_revision=desired.inventory_revision,
+                target_state="absent",
+            )
 
 
-class WindowsPrivateRestoreTransaction(
-    Generic[_PlanT, _EventT, _ConfirmationT, _SourceT, _PublicationT]
+class WindowsPrivateRestoreHistory(
+    WindowsPrivateRestoreEvidence[_PlanT, _SourceT],
+    _WindowsPrivateEventReader[_EventT],
+    Generic[_PlanT, _EventT, _ConfirmationT, _SourceT, _PublicationT],
 ):
-    """Concrete two-phase restore; original Product scope owns the borrowed FD."""
+    """Read deletion, restore and publication evidence through a borrowed handle."""
 
     __slots__ = ()
     state_fd: int
     _active: bool
-    _label: ClassVar[str]
-    _event_prefix: ClassVar[str]
-    _event_name: ClassVar[Pattern[str]]
+    _event_kind = "restore"
     _publication_prefix: ClassVar[str]
     _confirmation_prefix: ClassVar[str]
-    _confirmation_name: ClassVar[Pattern[str]]
-    _restore_stage_prefix: ClassVar[str]
-    _restore_stage_suffix: ClassVar[str]
-    _max_events: ClassVar[int]
-    _max_event_bytes: ClassVar[int]
     _publication_max_bytes: ClassVar[int]
     _confirmation_max_bytes: ClassVar[int]
-    _writer_max_bytes: ClassVar[int]
-    _receipt_io: ClassVar[WindowsPrivateReceiptIO]
-    _tree_io: ClassVar[PrivateWindowsTreeIO]
 
     @property
     def _state_root(self) -> Path:
-        raise NotImplementedError
-
-    @property
-    def _plan_type(self) -> type[_PlanT]:
         raise NotImplementedError
 
     @property
@@ -258,38 +272,24 @@ class WindowsPrivateRestoreTransaction(
         raise NotImplementedError
 
     @property
-    def _source_type(self) -> type[_SourceT]:
-        raise NotImplementedError
-
-    @property
     def _publication_type(self) -> type[_PublicationT]:
-        raise NotImplementedError
-
-    def _root_for(self, key: PluginInstallationKeyV1) -> Path:
-        raise NotImplementedError
-
-    def _inspect_bound_root(
-        self, key: PluginInstallationKeyV1
-    ) -> tuple[int, int] | None:
         raise NotImplementedError
 
     def _capture_root(self, root: Path, *, expected_root: tuple[int, int]) -> _SourceT:
         raise NotImplementedError
 
-    @property
-    def _desired_state(self) -> PluginDesiredStateLedger:
-        raise NotImplementedError
-
     def _deletion_history(self) -> tuple[PluginPrivateDataDeletionEventV1[_SourceT], ...]:
-        raise NotImplementedError
+        return self._read_deletions(self.state_fd)
 
-    def _backup_parent(self, key: PluginInstallationKeyV1) -> Path:
-        raise NotImplementedError
+    def _capture_desired(
+        self,
+    ) -> tuple[PluginDesiredStateSnapshotV1, tuple[PluginDesiredStateJournalTransition, ...]]:
+        return self._desired_state.capture_read_only()
 
     def _require_plan_current(self, plan: _PlanT) -> _SourceT:
-        desired, transitions = self._desired_state.capture()
+        desired, transitions = self._capture_desired()
         key = plan.installation_key
-        require_windows_restore_product_state(
+        require_windows_private_data_removal(
             desired,
             key,
             expected_revision=plan.desired_inventory_revision,
@@ -304,7 +304,13 @@ class WindowsPrivateRestoreTransaction(
         return self._verify_plan_archive(plan)
 
     def _verify_plan_archive(self, plan: _PlanT) -> _SourceT:
-        raise NotImplementedError
+        return self._restore_archive_io.read_restore_source(
+            self._backup_parent(plan.installation_key),
+            plan.backup_id,
+            plan.installation_key,
+            label=self._label,
+            source_matches=lambda source: source.target_id == plan.source_target_id,
+        )
 
     def _close(self) -> None:
         object.__setattr__(self, "_active", False)
@@ -312,16 +318,6 @@ class WindowsPrivateRestoreTransaction(
     def _require_active(self) -> None:
         if not self._active:
             raise ValueError(f"{self._label} restore transaction is closed")
-
-    def events(self) -> tuple[_EventT, ...]:
-        events, staged = self._scan()
-        if staged is not None:
-            raise ValueError(f"{self._label} restore event needs recovery")
-        return events
-
-    def current_start(self) -> _EventT | None:
-        events = self.events()
-        return events[-1] if events and events[-1].phase == "started" else None
 
     def completed_plan_revision_for(self, plan: _PlanT) -> int:
         """Recover the original Product revision bound to one completed restore."""
@@ -407,6 +403,169 @@ class WindowsPrivateRestoreTransaction(
             raise ValueError(f"{self._label} restore publication changed: {reason}")
         return publication
 
+    def verify_confirmation(self, plan: _PlanT, confirmation_id: str) -> _ConfirmationT:
+        completion, restored = self._completed_restore(plan)
+        records, staged = self._scan_confirmations()
+        if staged is not None:
+            raise ValueError(f"{self._label} restore confirmation needs recovery")
+        match = find_latest_restore_confirmation(records, confirmation_id)
+        expected = self._confirmation_type.create(
+            revision=match.revision if match is not None else 1,
+            installation_key=plan.installation_key,
+            backup_id=plan.backup_id,
+            deletion_receipt_id=plan.deletion_receipt_id,
+            restore_id=completion.restore_id,
+            restore_completion_digest=completion.record_digest,
+            restored_target_id=restored.target_id,
+        )
+        if match != expected:
+            raise ValueError(f"{self._label} restore confirmation is stale")
+        return match
+
+    def _completed_restore(
+        self, plan: _PlanT
+    ) -> tuple[
+        _EventT,
+        _SourceT,
+    ]:
+        source = self._require_plan_current(plan)
+        events = self.events()
+        if (
+            not events
+            or events[-1].phase != "completed"
+            or not _same_plan(events[-1], plan)
+        ):
+            raise ValueError(f"{self._label} restore is not completed")
+        completion = events[-1]
+        started = next(
+            (
+                event
+                for event in reversed(events[:-1])
+                if event.phase == "started"
+                and event.restore_id == completion.restore_id
+            ),
+            None,
+        )
+        if started is None:
+            raise ValueError(f"{self._label} restore start is missing")
+        publication = self.publication_for(started, plan)
+        if publication is None:
+            raise ValueError(f"{self._label} restore publication is missing")
+        root = self._root_for(plan.installation_key)
+        parent_identity = inspect_windows_product_private_directory_identity(
+            root.parent
+        )
+        if parent_identity != publication.parent_identity:
+            raise ValueError(f"{self._label} restore parent changed")
+        with private_windows_directory(root.parent) as parent_fd:
+            if self._tree_io.directory_identity(parent_fd) != parent_identity:
+                raise ValueError(f"{self._label} restore parent changed")
+            names = set(windows_listdir_at(parent_fd))
+            if root.name not in names or any(
+                name.startswith(self._restore_stage_prefix) for name in names
+            ):
+                raise ValueError(f"{self._label} restore has stage debt")
+        if (
+            self._inspect_bound_root(plan.installation_key)
+            != publication.stage_identity[:2]
+        ):
+            raise ValueError(f"{self._label} restored root binding changed")
+        restored = self._capture_root(
+            root, expected_root=publication.stage_identity[:2]
+        )
+        if restored.root_identity != publication.stage_identity or logical_tree_members(
+            restored
+        ) != logical_tree_members(source):
+            raise ValueError(f"{self._label} restored bytes changed")
+        return completion, restored
+
+    def _scan(self) -> tuple[tuple[_EventT, ...], int | None]:
+        self._require_active()
+        events, staged_revision = self._read_events(
+            windows_listdir_at(self.state_fd),
+            state_root=self._state_root,
+            decode_record=self._decode_event,
+        )
+        validate_windows_restore_sequence(events, label=self._label)
+        return events, staged_revision
+
+    def _decode_event(self, raw: bytes) -> _EventT:
+        return decode_windows_restore_event(raw, self._event_type, label=self._label)
+
+    def _publication_path(self, started: _EventT) -> Path:
+        return (
+            self._state_root
+            / f"{self._publication_prefix}{started.restore_id.split(':', 1)[1]}.json"
+        )
+
+    def _confirmation_path(self, revision: int) -> Path:
+        return self._state_root / f"{self._confirmation_prefix}{revision:08d}.json"
+
+    def _scan_confirmations(
+        self,
+    ) -> tuple[tuple[_ConfirmationT, ...], int | None]:
+        self._require_active()
+
+        seen: set[str] = set()
+
+        def decode(raw: bytes) -> _ConfirmationT:
+            return decode_json_record(
+                raw,
+                self._confirmation_type.from_dict,
+                label=f"{self._label} restore confirmation",
+                duplicate_message=f"{self._label} restore event has duplicate fields",
+            )
+
+        def validate(raw: bytes, record: _ConfirmationT) -> None:
+            if (
+                record.restore_id in seen
+                or raw != canonical_json_bytes(record.to_dict()) + b"\n"
+            ):
+                raise ValueError(f"{self._label} restore confirmation changed")
+            seen.add(record.restore_id)
+
+        return read_numbered_records(
+            windows_listdir_at(self.state_fd),
+            prefix=self._confirmation_prefix,
+            max_records=self._max_events,
+            label=f"{self._label} restore confirmation",
+            read_record=lambda revision: self._receipt_io.read_private_receipt(
+                self._confirmation_path(revision),
+                maximum_bytes=self._confirmation_max_bytes,
+            ),
+            decode_record=decode,
+            validate_record=validate,
+            record_changed="changed",
+            invalid_sequence="sequence changed",
+            missing_record="disappeared",
+        )
+
+class WindowsPrivateRestoreTransaction(
+    WindowsPrivateRestoreHistory[_PlanT, _EventT, _ConfirmationT, _SourceT, _PublicationT],
+    _WindowsPrivateEventHistory[_EventT],
+):
+    """Publish and recover a restore under the Product write fence."""
+
+    __slots__ = ()
+    _restore_stage_suffix: ClassVar[str]
+    _writer_max_bytes: ClassVar[int]
+    _root_lineage: ClassVar[_WindowsInstallationRootLineage]
+    layout: object
+    product: object
+
+    def _capture_desired(
+        self,
+    ) -> tuple[PluginDesiredStateSnapshotV1, tuple[PluginDesiredStateJournalTransition, ...]]:
+        return self._desired_state.capture()
+
+    @property
+    def _source_type(self) -> type[_SourceT]:
+        raise NotImplementedError
+
+    def current_start(self) -> _EventT | None:
+        events = self.events()
+        return events[-1] if events and events[-1].phase == "started" else None
+
     def prepare_publication(
         self,
         started: _EventT,
@@ -429,7 +588,8 @@ class WindowsPrivateRestoreTransaction(
             pass
         else:
             raise ValueError(f"{self._label} restore root is already present")
-        publication = self._publication_type(
+        make_publication: Callable[..., _PublicationT] = self._publication_type
+        publication = make_publication(
             restore_id=started.restore_id,
             started_digest=started.record_digest,
             plan_fingerprint=plan.fingerprint,
@@ -518,89 +678,6 @@ class WindowsPrivateRestoreTransaction(
             raise ValueError(f"{self._label} restored bytes changed")
         return confirmation
 
-    def verify_confirmation(self, plan: _PlanT, confirmation_id: str) -> _ConfirmationT:
-        completion, restored = self._completed_restore(plan)
-        records, staged = self._scan_confirmations()
-        if staged is not None:
-            raise ValueError(f"{self._label} restore confirmation needs recovery")
-        match = next(
-            (
-                item
-                for item in reversed(records)
-                if item.confirmation_id == confirmation_id
-            ),
-            None,
-        )
-        expected = self._confirmation_type.create(
-            revision=match.revision if match is not None else 1,
-            installation_key=plan.installation_key,
-            backup_id=plan.backup_id,
-            deletion_receipt_id=plan.deletion_receipt_id,
-            restore_id=completion.restore_id,
-            restore_completion_digest=completion.record_digest,
-            restored_target_id=restored.target_id,
-        )
-        if match != expected:
-            raise ValueError(f"{self._label} restore confirmation is stale")
-        return match
-
-    def _completed_restore(
-        self, plan: _PlanT
-    ) -> tuple[
-        _EventT,
-        _SourceT,
-    ]:
-        source = self._require_plan_current(plan)
-        events = self.events()
-        if (
-            not events
-            or events[-1].phase != "completed"
-            or not _same_plan(events[-1], plan)
-        ):
-            raise ValueError(f"{self._label} restore is not completed")
-        completion = events[-1]
-        started = next(
-            (
-                event
-                for event in reversed(events[:-1])
-                if event.phase == "started"
-                and event.restore_id == completion.restore_id
-            ),
-            None,
-        )
-        if started is None:
-            raise ValueError(f"{self._label} restore start is missing")
-        publication = self.publication_for(started, plan)
-        if publication is None:
-            raise ValueError(f"{self._label} restore publication is missing")
-        root = self._root_for(plan.installation_key)
-        parent_identity = inspect_windows_product_private_directory_identity(
-            root.parent
-        )
-        if parent_identity != publication.parent_identity:
-            raise ValueError(f"{self._label} restore parent changed")
-        with private_windows_directory(root.parent) as parent_fd:
-            if self._tree_io.directory_identity(parent_fd) != parent_identity:
-                raise ValueError(f"{self._label} restore parent changed")
-            names = set(windows_listdir_at(parent_fd))
-            if root.name not in names or any(
-                name.startswith(self._restore_stage_prefix) for name in names
-            ):
-                raise ValueError(f"{self._label} restore has stage debt")
-        if (
-            self._inspect_bound_root(plan.installation_key)
-            != publication.stage_identity[:2]
-        ):
-            raise ValueError(f"{self._label} restored root binding changed")
-        restored = self._capture_root(
-            root, expected_root=publication.stage_identity[:2]
-        )
-        if restored.root_identity != publication.stage_identity or logical_tree_members(
-            restored
-        ) != logical_tree_members(source):
-            raise ValueError(f"{self._label} restored bytes changed")
-        return completion, restored
-
     def begin(self, plan: _PlanT) -> _EventT:
         if not isinstance(plan, self._plan_type) or plan.target_state != "absent":
             raise ValueError(f"{self._label} restore plan is invalid")
@@ -676,107 +753,6 @@ class WindowsPrivateRestoreTransaction(
             deletion_receipt_id=plan.deletion_receipt_id,
         )
         return self._append(events, staged, event)
-
-    def _append(
-        self,
-        before: tuple[_EventT, ...],
-        staged: int | None,
-        event: _EventT,
-    ) -> _EventT:
-        self._require_active()
-        if len(before) >= self._max_events or staged not in {None, event.revision}:
-            raise ValueError(f"{self._label} restore event needs recovery")
-        payload = canonical_json_bytes(event.to_dict()) + b"\n"
-        if len(payload) > self._max_event_bytes:
-            raise ValueError(f"{self._label} restore event is too large")
-        self._receipt_io.write_private_receipt(
-            self._event_path(event.revision),
-            payload,
-            maximum_bytes=self._writer_max_bytes,
-        )
-        after, debt = self._scan()
-        if after != (*before, event) or debt is not None:
-            raise ValueError(f"{self._label} restore event changed")
-        return event
-
-    def _scan(
-        self,
-    ) -> tuple[tuple[_EventT, ...], int | None]:
-        self._require_active()
-        published_count, staged_revision = scan_numbered_revisions(
-            windows_listdir_at(self.state_fd),
-            prefix=self._event_prefix,
-            pattern=self._event_name,
-            max_records=self._max_events,
-            unexpected_member=f"{self._label} restore member is unexpected",
-            invalid_revision=f"{self._label} restore revision is invalid",
-            invalid_sequence=f"{self._label} restore event sequence is invalid",
-        )
-        events: list[_EventT] = []
-        for revision in range(1, published_count + 1):
-            raw = self._receipt_io.read_private_receipt(
-                self._event_path(revision), maximum_bytes=self._max_event_bytes
-            )
-            if raw is None:
-                raise ValueError(f"{self._label} restore event disappeared")
-            event = decode_windows_restore_event(
-                raw, self._event_type, label=self._label
-            )
-            if event.revision != revision:
-                raise ValueError(f"{self._label} restore revision changed")
-            events.append(event)
-        validate_windows_restore_sequence(tuple(events), label=self._label)
-        return tuple(events), staged_revision
-
-    def _event_path(self, revision: int) -> Path:
-        return self._state_root / f"{self._event_prefix}{revision:08d}.json"
-
-    def _publication_path(self, started: _EventT) -> Path:
-        return (
-            self._state_root
-            / f"{self._publication_prefix}{started.restore_id.split(':', 1)[1]}.json"
-        )
-
-    def _confirmation_path(self, revision: int) -> Path:
-        return self._state_root / f"{self._confirmation_prefix}{revision:08d}.json"
-
-    def _scan_confirmations(
-        self,
-    ) -> tuple[tuple[_ConfirmationT, ...], int | None]:
-        self._require_active()
-        published_count, staged_revision = scan_numbered_revisions(
-            windows_listdir_at(self.state_fd),
-            prefix=self._confirmation_prefix,
-            pattern=self._confirmation_name,
-            max_records=self._max_events,
-            unexpected_member=f"{self._label} restore confirmation member is unexpected",
-            invalid_revision=f"{self._label} restore confirmation revision is invalid",
-            invalid_sequence=f"{self._label} restore confirmation sequence changed",
-        )
-        records: list[_ConfirmationT] = []
-        seen: set[str] = set()
-        for revision in range(1, published_count + 1):
-            raw = self._receipt_io.read_private_receipt(
-                self._confirmation_path(revision),
-                maximum_bytes=self._confirmation_max_bytes,
-            )
-            if raw is None:
-                raise ValueError(f"{self._label} restore confirmation disappeared")
-            record = decode_json_record(
-                raw,
-                self._confirmation_type.from_dict,
-                label=f"{self._label} restore confirmation",
-                duplicate_message=f"{self._label} restore event has duplicate fields",
-            )
-            if (
-                record.revision != revision
-                or record.restore_id in seen
-                or raw != canonical_json_bytes(record.to_dict()) + b"\n"
-            ):
-                raise ValueError(f"{self._label} restore confirmation changed")
-            seen.add(record.restore_id)
-            records.append(record)
-        return tuple(records), staged_revision
 
     def execute_restore(
         self, plan: _PlanT
@@ -915,25 +891,55 @@ class WindowsPrivateRestoreTransaction(
             ),
         )
 
-    def _prepare_root_generation(self, plan: _PlanT) -> int:
+    def _root_generation_paths(
+        self, key: PluginInstallationKeyV1, *, state_root: Path
+    ) -> tuple[Path, Path]:
+        """Resolve the approved Installation and Package roots for this state root."""
         raise NotImplementedError
+
+    def _prepare_root_generation(self, plan: _PlanT) -> int:
+        key = plan.installation_key
+        state_root = self._state_root
+        deletion_receipt_id = plan.deletion_receipt_id
+        root, package_root = self._root_generation_paths(key, state_root=state_root)
+        return self._root_lineage.prepare_restore_intent(
+            key, root, state_root=state_root, package_root=package_root,
+            deletion_receipt_id=deletion_receipt_id,
+        )
 
     def _publish_root_generation(
         self, plan: _PlanT, publication: _PublicationT
-    ) -> None:
-        raise NotImplementedError
+    ) -> tuple[int, int]:
+        key = plan.installation_key
+        state_root = self._state_root
+        generation_number = publication.generation_number
+        deletion_receipt_id = plan.deletion_receipt_id
+        expected_identity = publication.stage_identity[:2]
+        root, package_root = self._root_generation_paths(key, state_root=state_root)
+        return self._root_lineage.publish_restored_receipt(
+            key, root, state_root=state_root, package_root=package_root,
+            generation_number=generation_number,
+            deletion_receipt_id=deletion_receipt_id,
+            expected_identity=expected_identity,
+        )
 
     def _copy_archive_to_stage(
         self, plan: _PlanT, source: _SourceT, stage_fd: int
     ) -> None:
-        raise NotImplementedError
+        self._restore_archive_io.copy_restore_source(
+            self._backup_parent(plan.installation_key),
+            plan.backup_id,
+            source,
+            stage_fd,
+            label=self._label,
+        )
 
     def require_expiry_recovery(self, expiry: ExpiryPlan) -> None:
         """Verify the published restore after an expiry no longer has its archive."""
         key = expiry.installation_key
         root, label = self._root_for(key), self._label
         self._require_active()
-        require_windows_restore_product_state(
+        require_windows_private_data_removal(
             self._desired_state.snapshot(),
             key,
             expected_revision=expiry.desired_inventory_revision,
@@ -946,22 +952,12 @@ class WindowsPrivateRestoreTransaction(
         if deletion is None:
             raise ValueError(f"{label} backup expiry deletion changed")
         confirmations, staged = self._scan_confirmations()
-        confirmation = next(
-            (
-                item
-                for item in reversed(confirmations)
-                if item.confirmation_id == expiry.confirmation_id
-            ),
-            None,
-        )
+        confirmation = find_latest_restore_confirmation(confirmations, expiry.confirmation_id)
         if (
             staged is not None
             or confirmation is None
-            or confirmation.installation_key != key
-            or confirmation.backup_id != expiry.backup_id
             or confirmation.deletion_receipt_id != deletion.receipt_id
-            or confirmation.restore_completion_digest != expiry.restore_completion_digest
-            or confirmation.restored_target_id != expiry.restored_target_id
+            or not matches_expiry_restore_confirmation(expiry, confirmation)
         ):
             raise ValueError(f"{label} backup expiry confirmation changed")
         plan = self._plan_type(
@@ -1007,70 +1003,6 @@ class WindowsPrivateRestoreTransaction(
             or restored.target_id != expiry.restored_target_id
         ):
             raise ValueError(f"{label} backup expiry restored bytes changed")
-
-
-_ArchiveT = TypeVar("_ArchiveT", bound=WindowsPrivateArchiveSnapshot)
-
-
-_ExpiryPlanT = TypeVar("_ExpiryPlanT", bound=ExpiryPlan)
-
-
-def preview_windows_backup_expiry(
-    restore: WindowsPrivateRestoreTransaction[
-        _PlanT, _EventT, _ConfirmationT, _SourceT, _PublicationT
-    ],
-    key: PluginInstallationKeyV1,
-    backup_id: str,
-    confirmation_id: str,
-    *,
-    archive_io: WindowsPrivateArchiveIO[_SourceT, R],
-    capture_archive: Callable[[_SourceT, R], _ArchiveT],
-    create_plan: Callable[..., _ExpiryPlanT],
-) -> _ExpiryPlanT:
-    """Join the retained archive, latest deletion, and confirmed restore."""
-    label = restore._label
-    desired = restore._desired_state.snapshot()
-    require_windows_restore_product_state(
-        desired, key, error=f"{label} backup expiry requires removal"
-    )
-    receipt, source = archive_io.read_expiry_manifest(
-        restore._backup_parent(key), backup_id, key, label=label
-    )
-    events = restore._deletion_history()
-    require_finished_windows_deletion(events, label=label)
-    deletion = latest_deleted_target_receipt(events, key, receipt.source_target_id)
-    if deletion is None:
-        raise ValueError(f"{label} backup expiry lacks deletion")
-    plan = restore._plan_type(
-        installation_key=key,
-        backup_id=backup_id,
-        deletion_receipt_id=deletion.receipt_id,
-        source_target_id=source.target_id,
-        desired_inventory_revision=desired.inventory_revision,
-        target_state="absent",
-    )
-    plan = replace(
-        plan, desired_inventory_revision=restore.completed_plan_revision_for(plan)
-    )
-    confirmation = restore.verify_confirmation(plan, confirmation_id)
-    completion, restored = restore._completed_restore(plan)
-    archive = capture_archive(source, receipt)
-    if archive.root_identity is None:
-        raise ValueError(f"{label} backup archive disappeared")
-    if restore.verify_confirmation(plan, confirmation_id) != confirmation:
-        raise ValueError(f"{label} restore confirmation changed")
-    return plan_verified_backup_expiry(
-        create_plan,
-        source,
-        confirmation,
-        completion,
-        archive,
-        key=key,
-        backup_id=backup_id,
-        backup_receipt_id=receipt.receipt_id,
-        restored_target_id=restored.target_id,
-        desired_inventory_revision=desired.inventory_revision,
-    )
 
 
 def decode_windows_restore_event(

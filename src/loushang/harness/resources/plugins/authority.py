@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -158,6 +158,15 @@ class PluginResolutionAuthority:
         return self._resolver.project_package(
             package,
             source_enabled=source_enabled,
+        )
+
+    def publish_sources(
+        self, sources: Iterable[PluginSource], *, binding_store: PluginBindingStore
+    ) -> PluginRuntimeResolution:
+        """Inspect the entire source batch before publishing any runtime binding."""
+        return self.publish_runtime(
+            tuple(self.inspect(source) for source in sources),
+            binding_store=binding_store,
         )
 
     def publish_runtime(

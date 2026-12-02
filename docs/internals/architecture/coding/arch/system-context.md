@@ -42,10 +42,9 @@ Capability graph.
 - Coding Product composition selects activation mode, tool pack and runtime.
 - The repository source tree supplies read-only facts; observed imports do not
   become normative architecture automatically.
-- Harness supplies authorization, workspace containment and tool-hosting
-  mechanics without owning Arch semantics.
-- Language-specific providers are internal adapters over external language
-  syntax and source layout variation.
+- Harness supplies the import graph engine, authorization, workspace
+  containment and tool hosting.
+- The engine's language-specific providers adapt source syntax and layout.
 
 ## Physical Context
 
@@ -70,6 +69,7 @@ adapters. Cache storage is an optimization and not an authoritative source.
 
 ## Parent And Sibling Boundary
 
-Coding owns Capability activation, configuration and final tool exposure. Arch
-owns the analysis contract. A future LSP relationship is approved and modeled
-by the Coding parent; Arch owns the consumer port and LSP owns only its adapter.
+Coding owns Capability activation, configuration and final tool exposure.
+Harness Workspace Tools owns the shared analysis contract. A future LSP
+relationship is approved and modeled by the Coding parent. Arch owns that
+consumer port and LSP owns its adapter.

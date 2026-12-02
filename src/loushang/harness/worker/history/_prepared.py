@@ -18,8 +18,11 @@ from ._checkpoint import _CheckpointMethods, checkpoint_chain_matches
 from ._cutover import _IndexMethods, _StreamCutoverMethods
 from ._no_effect import _NoEffectArchiveMethods
 from ._opt_in import _OptInBaseMethods, _OptInDecisionMethods, parse_opt_in_segment
-from ._preview import _PreviewMethods
-from ._receipts import _ReceiptBaseMethods, _ReceiptRecordMethods
+from ._receipts import (
+    _ReceiptBaseMethods,
+    _ReceiptRecordMethods,
+    historical_opt_in_matches_receipt,
+)
 from ._snapshot import CODING_WORKER_HISTORY_STREAM_STEMS
 from ._start_gate import (
     _StartGateBaseMethods,
@@ -66,16 +69,8 @@ def require_retained_reference_closure(
     for decision in decisions:
         by_digest.setdefault(decision.decision_digest, []).append(decision)
     for record in retained_receipts:
-        policy = record.receipt.policy
         matching = by_digest.get(record.opt_in_decision_digest, [])
-        if (
-            len(matching) != 1
-            or matching[0].action != "allow"
-            or matching[0].plugin_id != policy.plugin_id
-            or matching[0].scope_id != record.scope_id
-            or matching[0].generation != policy.owner_selection_generation
-            or matching[0].kill_switch_generation != policy.kill_switch_generation
-        ):
+        if len(matching) != 1 or not historical_opt_in_matches_receipt(record, matching[0]):
             raise ValueError("Coding Worker V2 retained receipt opt-in unproved")
 
 
@@ -88,35 +83,20 @@ class _PreparedMethods:
     no_effect_archive: _NoEffectArchiveMethods | None = None
 
     _retained_type: ClassVar[type[_RetainedAttemptFields]]
-    _activation_type: ClassVar[type[_ActivationBaseMethods]]
-    _anchor_type: ClassVar[type[_AnchorMethods]]
-    _checkpoint_type: ClassVar[type[_CheckpointMethods]]
-    _archive_type: ClassVar[type[_NoEffectArchiveMethods]]
-    _opt_in_type: ClassVar[type[_OptInBaseMethods]]
-    _preview_type: ClassVar[type[_PreviewMethods]]
     _index_type: ClassVar[type[_IndexMethods]]
-    _receipt_type: ClassVar[type[_ReceiptBaseMethods]]
-    _gate_type: ClassVar[type[_StartGateBaseMethods]]
-    _stream_type: ClassVar[type[_StreamCutoverMethods]]
-    _supervisor_type: ClassVar[type[_SupervisorBaseMethods]]
 
     def __post_init__(self) -> None:
+        stream_type = self._index_type._stream_type
         bases = cast(tuple[_SemanticBaseV2, ...], self.semantic_bases)
         if (
             type(self.index) is not self._index_type
             or type(self.streams) is not tuple
-            or tuple(type(item) for item in self.streams) != (self._stream_type,) * 5
+            or tuple(type(item) for item in self.streams) != (stream_type,) * 5
             or tuple(item.stem for item in self.streams)
             != CODING_WORKER_HISTORY_STREAM_STEMS
             or type(self.semantic_bases) is not tuple
             or tuple(type(item) for item in self.semantic_bases)
-            != (
-                self._opt_in_type,
-                self._receipt_type,
-                self._activation_type,
-                self._gate_type,
-                self._supervisor_type,
-            )
+            != stream_type._semantic_base_types()
             or any(
                 base.scope_id != self.index.scope_id
                 or stream.checkpoint_revision != self.index.checkpoint_revision
@@ -136,7 +116,7 @@ class _PreparedMethods:
             or (
                 self.no_effect_archive is not None
                 and (
-                    type(self.no_effect_archive) is not self._archive_type
+                    type(self.no_effect_archive) is not self._index_type._archive_type
                     or not self.no_effect_archive.proofs
                     or self.no_effect_archive.scope_id != self.index.scope_id
                     or self.no_effect_archive.store_id != self.index.store_id
@@ -174,11 +154,16 @@ class _PreparedMethods:
     ) -> Self:
         """Reproject and replay all five streams before forming one index."""
 
+        stream_type = cls._index_type._stream_type
+        preview_type = stream_type._preview_type
+
         if (
             type(checkpoints) is not tuple
             or not checkpoints
-            or any(type(item) is not cls._checkpoint_type for item in checkpoints)
-            or type(anchor) is not cls._anchor_type
+            or any(
+                type(item) is not preview_type._checkpoint_type for item in checkpoints
+            )
+            or type(anchor) is not preview_type._anchor_type
             or type(histories) is not tuple
             or len(histories) != len(CODING_WORKER_HISTORY_STREAM_STEMS)
             or any(
@@ -189,7 +174,7 @@ class _PreparedMethods:
             or any(type(item) is not int for item in first_retained_generations)
             or (
                 no_effect_archive is not None
-                and type(no_effect_archive) is not cls._archive_type
+                and type(no_effect_archive) is not cls._index_type._archive_type
             )
         ):
             raise ValueError("Coding Worker typed Product sources are invalid")
@@ -229,7 +214,7 @@ class _PreparedMethods:
             item for item in retired_attempt_ids if item not in no_effect_ids
         )
         previews = tuple(
-            cls._preview_type._from_sources(
+            preview_type._from_sources(
                 checkpoint=checkpoint,
                 anchor=anchor,
                 history=history,
@@ -244,28 +229,28 @@ class _PreparedMethods:
             )
         )
         bases: _TypedBasesV2 = (
-            cls._opt_in_type.from_v1_history(
+            stream_type._opt_in_type.from_v1_history(
                 history=histories[0],
                 scope_id=checkpoint.scope_id,
                 first_retained_generation=first_retained_generations[0],
             ),
-            cls._receipt_type.from_v1_history(
+            stream_type._receipt_type.from_v1_history(
                 history=histories[1],
                 scope_id=checkpoint.scope_id,
                 first_retained_generation=first_retained_generations[1],
             ),
-            cls._activation_type.from_v1_history(
+            stream_type._activation_type.from_v1_history(
                 history=histories[2],
                 scope_id=checkpoint.scope_id,
                 first_retained_generation=first_retained_generations[2],
             ),
-            cls._gate_type.from_v1_history(
+            stream_type._gate_type.from_v1_history(
                 history=histories[3],
                 scope_id=checkpoint.scope_id,
                 first_retained_generation=first_retained_generations[3],
                 retired_attempt_ids=retired_attempt_ids,
             ),
-            cls._supervisor_type.from_v1_history(
+            stream_type._supervisor_type.from_v1_history(
                 history=histories[4],
                 scope_id=checkpoint.scope_id,
                 first_retained_generation=first_retained_generations[4],
@@ -280,31 +265,31 @@ class _PreparedMethods:
             .retained_records,
         )
         streams = (
-            cls._stream_type.from_opt_in_base(
+            stream_type.from_opt_in_base(
                 checkpoint=checkpoint,
                 preview=previews[0],
                 history=histories[0],
                 semantic_base=bases[0],
             ),
-            cls._stream_type.from_receipt_base(
+            stream_type.from_receipt_base(
                 checkpoint=checkpoint,
                 preview=previews[1],
                 history=histories[1],
                 semantic_base=bases[1],
             ),
-            cls._stream_type.from_activation_base(
+            stream_type.from_activation_base(
                 checkpoint=checkpoint,
                 preview=previews[2],
                 history=histories[2],
                 semantic_base=bases[2],
             ),
-            cls._stream_type.from_start_gate_base(
+            stream_type.from_start_gate_base(
                 checkpoints=checkpoints,
                 preview=previews[3],
                 history=histories[3],
                 semantic_base=bases[3],
             ),
-            cls._stream_type.from_supervisor_base(
+            stream_type.from_supervisor_base(
                 checkpoints=checkpoints,
                 preview=previews[4],
                 history=histories[4],
@@ -334,6 +319,7 @@ class _PreparedMethods:
     ) -> tuple[str, ...]:
         """Prove every archived record against the five exact V1 sources."""
 
+        stream_type = cls._index_type._stream_type
         archived_ids = tuple(item.attempt_id for item in archive.proofs)
         if not archived_ids or not set(archived_ids) <= set(retired_attempt_ids):
             raise ValueError("Coding Worker no-effect V2 archive attempts differ")
@@ -341,13 +327,13 @@ class _PreparedMethods:
             record
             for raw in histories[0].segments
             for record in parse_opt_in_segment(
-                raw, decision_type=cls._opt_in_type._decision_type
+                raw, decision_type=stream_type._opt_in_type._decision_type
             )
         )
         receipts: list[_ReceiptRecordMethods] = []
         for raw in histories[1].segments:
             receipts.extend(
-                cls._receipt_type._decode_segment(
+                stream_type._receipt_type._decode_segment(
                     raw, scope_id=archive.scope_id, first_revision=len(receipts) + 1
                 )
             )
@@ -365,7 +351,7 @@ class _PreparedMethods:
                 parse_start_gate_segment(
                     raw,
                     first_revision=len(gates) + 1,
-                    record_type=cls._gate_type._record_type,
+                    record_type=stream_type._gate_type._record_type,
                 )
             )
         supervisor: list[WorkerAttemptRecordV1] = []

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
+from loushang.harness.worker.history._base_codec import (
+    history_record,
+    wire_history_record,
+)
 from loushang.harness.worker.history._opt_in import (
     _OptInBaseMethods,
     _OptInReplayFields,
-    parse_opt_in_segment,
 )
 
 from .product_worker_opt_in import (
@@ -16,34 +17,17 @@ from .product_worker_opt_in import (
 )
 
 
-def _parse_opt_in_segment(raw: bytes) -> tuple[CodingWorkerOptInDecisionV1, ...]:
-    return parse_opt_in_segment(raw, decision_type=CodingWorkerOptInDecisionV1)
-
-
-@dataclass(frozen=True, slots=True)
+@history_record
 class CodingWorkerOptInReplayV2(_OptInReplayFields):
-    last_revision: int
     latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
-    operation_ids: frozenset[str]
 
 
-@dataclass(frozen=True, slots=True)
+@wire_history_record
 class CodingWorkerOptInSemanticBaseV2(_OptInBaseMethods):
-    scope_id: str
-    first_retained_generation: int
-    cutoff_revision: int
-    retired_sealed_digest: str
     latest_decisions: tuple[CodingWorkerOptInDecisionV1, ...]
-    retired_operation_ids: tuple[str, ...]
-    version: int = 2
 
     _decision_type = CodingWorkerOptInDecisionV1
     _error_type = CodingWorkerOptInJournalError
     _replay_type = CodingWorkerOptInReplayV2
-
-
-CodingWorkerOptInSemanticBaseV2._wire_schema = (
-    CodingWorkerOptInSemanticBaseV2._make_wire_schema()
-)
 
 __all__ = ["CodingWorkerOptInReplayV2", "CodingWorkerOptInSemanticBaseV2"]

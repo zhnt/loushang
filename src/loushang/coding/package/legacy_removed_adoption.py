@@ -3,37 +3,23 @@
 from __future__ import annotations
 
 from functools import partial
-from hashlib import sha256
 from pathlib import Path
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.config.agent import SettingsManager
+from loushang.harness.package_product._legacy_inventory import legacy_operation_digest
 from loushang.harness.package_product._plugin_bootstrap import (
     ReviewedPluginChoices,
 )
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner as PackageProductPosixFencedRuntimeOwner,
-)
 
-from .epoch_layout import (
-    resolve_coding_package_epoch_layout as resolve_coding_package_epoch_layout,
-)
 from .legacy_removed_acceptance import (
     CodingLegacyRemovedAcceptanceV1,
 )
 from .legacy_removed_acceptance import (
     accept_coding_first_b_removed_local as accept_coding_first_b_removed_local,
 )
-from .legacy_review import (
-    _reviewed_disabled_ids,
-    shared_coding_legacy_builtin_removal_operation_id,
-)
-from .product_runtime import (
-    _CODING_BUILTIN_BOOTSTRAP_POLICY as _CODING_BUILTIN_BOOTSTRAP_POLICY,
-)
-from .product_runtime import (
-    _adopt_coding_reviewed_plugins,
-)
+from .legacy_review import shared_coding_legacy_builtin_removal_operation_id
+from .product_runtime import _adopt_coding_reviewed_plugins
 from .product_runtime import (
     open_coding_fenced_product_application_owner as open_coding_fenced_product_application_owner,
 )
@@ -55,21 +41,16 @@ def adopt_coding_first_b_removed_local(
     return _adopt_coding_reviewed_plugins(
         lifecycle, settings_manager, workspace=workspace, accepted_review_id=accepted_review_id,
         runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
-        open_epoch=PackageProductPosixFencedRuntimeOwner.open,
-        open_application=open_coding_fenced_product_application_owner,
         accept_review=accept_coding_first_b_removed_local,
         removal_label=_REMOVAL_LABEL, reviewed_choices=_removed_choices,
     )
 
 
 def _removed_choices(receipt: CodingLegacyRemovedAcceptanceV1) -> ReviewedPluginChoices:
-    removed_ids = {
-        *(item.plugin_id for item in receipt.review.removed_local),
-        *receipt.review.removed_builtin_ids,
-    }
-    return ReviewedPluginChoices(
-        disabled_ids=_reviewed_disabled_ids(receipt.review),
-        removed_ids=sorted(removed_ids),
+    review = receipt.review
+    return ReviewedPluginChoices.from_review(
+        review,
+        removed_local_ids=tuple(item.plugin_id for item in review.removed_local),
         operation_id_for=partial(_removed_operation_id, receipt),
     )
 
@@ -83,12 +64,9 @@ def _removed_operation_id(
         return shared_coding_legacy_builtin_removal_operation_id(
             receipt.review.first_fence_id, plugin_id
         )
-    return (
-        "coding-legacy-local-remove:"
-        + sha256(
-            f"{receipt.review.store_id}\0{receipt.review.review_id}\0{plugin_id}".encode()
-        ).hexdigest()
-    )
+    review = receipt.review
+    digest = legacy_operation_digest(review.store_id, review.review_id, plugin_id)
+    return "coding-legacy-local-remove:" + digest
 
 
 __all__ = ["adopt_coding_first_b_removed_local"]

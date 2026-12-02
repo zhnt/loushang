@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-import loushang.coding.package.product_worker_supervisor_journal as supervisor_module
 from loushang.coding.package.pre_b_snapshot import (
     cutover_and_bootstrap_coding_package_product,
 )
@@ -16,6 +15,9 @@ from loushang.coding.package.product_runtime import (
 )
 from loushang.coding.package.product_worker_payload import (
     open_coding_product_worker_supervisor_journal,
+)
+from loushang.coding.package.product_worker_supervisor_journal import (
+    CodingProductWorkerSupervisorJournal,
 )
 from loushang.coding.plugin_manager.lifecycle import (
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
@@ -116,7 +118,7 @@ def test_product_supervisor_reopens_sealed_history_and_refuses_changed_bytes(
     owner = _product(tmp_path)
     try:
         product = owner.runtime_owner.product_owner
-        monkeypatch.setattr(supervisor_module, "_MAX_RECORDS", 2)
+        monkeypatch.setattr(CodingProductWorkerSupervisorJournal, "_max_history_records", lambda self: 2)
         identity = _identity(attempt="1", epoch=1)
         journal = open_coding_product_worker_supervisor_journal(product)
         claimed = journal.claim(identity, max_attempts=3)
@@ -177,7 +179,7 @@ def test_product_supervisor_reopens_after_manifest_publication_interruption(
     owner = _product(tmp_path)
     try:
         product = owner.runtime_owner.product_owner
-        monkeypatch.setattr(supervisor_module, "_MAX_RECORDS", 1)
+        monkeypatch.setattr(CodingProductWorkerSupervisorJournal, "_max_history_records", lambda self: 1)
         identity = _identity(attempt="1", epoch=1)
         journal = open_coding_product_worker_supervisor_journal(product)
         claimed = journal.claim(identity, max_attempts=3)

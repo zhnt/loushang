@@ -4,14 +4,27 @@ from __future__ import annotations
 
 import argparse
 import re
+from collections.abc import Callable
+from contextlib import closing
 from dataclasses import dataclass
 from hashlib import sha256
+from typing import TYPE_CHECKING
 
 from loushang.harness.package_product.product_gc_executor import (
     PackageProductRootGcCommandV1,
 )
+from loushang.harness.package_product.product_local_wheel_runtime import (
+    PosixLocalWheelProductSessionOwner,
+    WindowsLocalWheelProductSessionOwner,
+)
 from loushang.harness.package_product.product_root_gc_runtime import (
     LocalWheelProductRootGcOwner,
+    PackageProductGcWorkerHistoryAuthorityPort,
+    open_posix_local_wheel_product_root_gc,
+    open_windows_local_wheel_product_root_gc,
+)
+from loushang.harness.plugin_management.package_gc_dependencies import (
+    PackageDependencyGcTargetV1,
 )
 from loushang.harness.plugin_management.package_gc_dependency_journal import (
     PackageDependencyGcAttemptV1,
@@ -19,9 +32,17 @@ from loushang.harness.plugin_management.package_gc_dependency_journal import (
 from loushang.harness.plugin_management.package_gc_dependency_repair import (
     PackageDependencyGcRepairResultV1,
 )
+from loushang.harness.plugin_management.package_gc_dependency_review import (
+    PackageDependencyGcRepairReviewV1,
+)
 from loushang.harness.plugin_management.package_gc_results import (
     PluginPackageGcAttemptV1,
 )
+
+if TYPE_CHECKING:
+    from loushang.harness.package_product._application_runtime import (
+        FencedOrdinaryProductApplication,
+    )
 
 
 def add_package_gc_commands(parser: argparse.ArgumentParser) -> None:
@@ -84,6 +105,15 @@ class PackageGcOperator:
     operation_domain: bytes
     operation_prefix: str
 
+    def authorizes(
+        self, review: PackageDependencyGcRepairReviewV1, target: PackageDependencyGcTargetV1
+    ) -> bool:
+        return (
+            review.actor_id == self.repair_actor
+            and review.policy_revision == self.repair_policy
+            and review.settlement_id == target.settlement_id
+        )
+
     def operation_identity(self, kind: str, *parts: str) -> str:
         identity = b"\0".join(
             (
@@ -102,6 +132,35 @@ class PackageGcOperator:
         output = self._dispatch(gc, args, store_id)
         output["storeId"] = store_id
         return output
+
+    def execute_in_application(
+        self,
+        application: FencedOrdinaryProductApplication,
+        args: argparse.Namespace,
+        *,
+        posix_history: Callable[
+            [PosixLocalWheelProductSessionOwner], PackageProductGcWorkerHistoryAuthorityPort
+        ],
+        windows_history: Callable[
+            [WindowsLocalWheelProductSessionOwner], PackageProductGcWorkerHistoryAuthorityPort
+        ],
+    ) -> dict[str, object]:
+        """Bind native GC and Worker evidence to the application held by the command."""
+        with closing(application):
+            product = application.runtime_owner.product_owner
+            if isinstance(product, WindowsLocalWheelProductSessionOwner):
+                gc = open_windows_local_wheel_product_root_gc(
+                    product,
+                    repair_authority=self,
+                    worker_history_authority=windows_history(product),
+                )
+            else:
+                gc = open_posix_local_wheel_product_root_gc(
+                    product,
+                    repair_authority=self,
+                    worker_history_authority=posix_history(product),
+                )
+            return self.execute(gc, args)
 
     def _dispatch(
         self, gc: LocalWheelProductRootGcOwner, args: argparse.Namespace, store_id: str

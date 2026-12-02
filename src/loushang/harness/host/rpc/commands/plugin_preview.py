@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from loushang.harness.host.rpc.arguments import request_exact_string
+from loushang.harness.host.rpc.commands._plugin_read import run_scoped_plugin_read
 from loushang.harness.host.rpc.output import RpcOutput
 from loushang.harness.host.rpc.routing import LegacyRpcHandler
 from loushang.harness.plugin_management.current_preview import (
@@ -45,48 +45,19 @@ class RpcPluginPreviewCommands:
     def preview_current_plugins(
         self, command_id: str | None, payload: dict[str, Any]
     ) -> None:
-        correlation = request_exact_string(payload.get("correlationId", command_id))
-        product_id = request_exact_string(payload.get("productId"))
-        scope_id = request_exact_string(payload.get("scopeId"))
-        composition_set_id = request_exact_string(payload.get("compositionSetId"))
-        if (
-            correlation is None
-            or product_id is None
-            or scope_id is None
-            or composition_set_id is None
-        ):
-            self._output.error(
-                command=_COMMAND,
-                request_id=command_id,
-                error="plugin_preview_invalid_request",
-                code="invalid_request",
-            )
-            return
-        try:
-            cwd = self._get_cwd()
-            if not isinstance(cwd, str) or not cwd:
-                raise ValueError("Plugin preview has no current workspace")
-            request = PluginCurrentPreviewRequestV1(
-                correlation_id=correlation,
-                product_id=product_id,
-                scope_id=scope_id,
-                composition_set_id=composition_set_id,
-            )
-            document = project_plugin_current_preview(
-                self._bind_query(cwd), request
-            )
-        except Exception as error:
-            code = getattr(error, "code", None)
-            if code not in _PUBLIC_PRODUCT_CODES:
-                code = "plugin_preview_unavailable"
-            self._output.error(
-                command=_COMMAND,
-                request_id=command_id,
-                error=code,
-                code=code,
-            )
-            return
-        self._output.success(command=_COMMAND, request_id=command_id, data=document)
+        run_scoped_plugin_read(
+            command_id,
+            payload,
+            command=_COMMAND,
+            error_prefix="plugin_preview",
+            selector_key="compositionSetId",
+            public_codes=_PUBLIC_PRODUCT_CODES,
+            get_cwd=self._get_cwd,
+            bind_query=self._bind_query,
+            request_type=PluginCurrentPreviewRequestV1,
+            project=project_plugin_current_preview,
+            output=self._output,
+        )
 
 
 __all__ = ["RpcPluginPreviewCommands"]

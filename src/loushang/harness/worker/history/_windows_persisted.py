@@ -8,6 +8,7 @@ only implementation of each stream's reconstruction and decoding.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 from typing import ClassVar, Self, cast
 
@@ -20,67 +21,31 @@ from loushang.harness.resources.packages.plugin_lifecycle.records import (
 )
 
 from ._base_codec import _BaseWireMethods, _unchanged
-from ._windows_c5_base import _WindowsC5BaseMethods
 from ._windows_checkpoint import _WindowsHistoryCheckpointMethods
-from ._windows_history_join import _WindowsHistoryJoinMethods
-from ._windows_launch_intent_base import _WindowsLaunchIntentBaseMethods
-from ._windows_opt_in_base import _WindowsOptInBaseMethods
-from ._windows_provisioning_base import _WindowsProvisioningBaseMethods
-from ._windows_receipt_base import _WindowsReceiptBaseMethods
+from ._windows_history_join import _WindowsHistoryBaseFields, _WindowsHistoryJoinMethods
 from ._windows_semantic_contracts import _DIGEST
 from ._windows_sources import (
     WINDOWS_WORKER_BASE_FILES,
     WINDOWS_WORKER_HISTORY_CUTOVER_MAX_BYTES,
 )
-from ._windows_supervisor_base import _WindowsSupervisorBaseMethods
 
 
-class _WindowsPersistedBasesMethods:
+class _WindowsPersistedBasesMethods(_WindowsHistoryBaseFields):
     __slots__ = ()
     _checkpoint_type: ClassVar[type[_WindowsHistoryCheckpointMethods]]
     _join_type: ClassVar[type[_WindowsHistoryJoinMethods]]
     checkpoint: _WindowsHistoryCheckpointMethods
-    opt_in: _WindowsOptInBaseMethods
-    receipt: _WindowsReceiptBaseMethods
-    supervisor: _WindowsSupervisorBaseMethods
-    c5: _WindowsC5BaseMethods
-    launch_intent: _WindowsLaunchIntentBaseMethods
-    native_provisioning: _WindowsProvisioningBaseMethods
 
     def __post_init__(self) -> None:
         if type(self.checkpoint) is not self._checkpoint_type:
             raise ValueError("Windows Worker persisted bases are invalid")
         source = self.checkpoint.source_snapshot
-        bases = (
-            ("optIn", self.opt_in, self._join_type._opt_in_type),
-            ("receipt", self.receipt, self._join_type._receipt_type),
-            (
-                "supervisor",
-                self.supervisor,
-                self._join_type._supervisor_type,
-            ),
-            ("c5", self.c5, self._join_type._c5_type),
-            (
-                "launchIntent",
-                self.launch_intent,
-                self._join_type._launch_intent_type,
-            ),
-            (
-                "nativeProvisioning",
-                self.native_provisioning,
-                self._join_type._provisioning_type,
-            ),
-        )
         if (
-            any(
-                type(base) is not expected
-                or base.scope_id != source.scope_id
-                or base.store_id != source.store_id
-                or base.source_snapshot_digest != source.snapshot_digest
-                for _, base, expected in bases
+            not self._bases_match_source(
+                self._join_type._base_types(), scope_id=source.scope_id,
+                store_id=source.store_id, source_snapshot_digest=source.snapshot_digest,
             )
-            or self.checkpoint.base_digests
-            != tuple((name, base.record_digest) for name, base, _ in bases)
+            or self.checkpoint.base_digests != self._base_digests()
             or self.checkpoint.opt_in_operation_ids != self.opt_in.retired_operation_ids
             or self.checkpoint.receipt_fingerprints
             != self.receipt.retired_receipt_fingerprints
@@ -116,6 +81,7 @@ class _WindowsPersistedBasesMethods:
         )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _WindowsHistoryCutoverMethods(_BaseWireMethods):
     __slots__ = ()
     _persisted_type: ClassVar[type[_WindowsPersistedBasesMethods]]
@@ -194,7 +160,7 @@ class _WindowsHistoryCutoverMethods(_BaseWireMethods):
         return raw
 
     @classmethod
-    def _from_persisted_bases(cls, persisted: _WindowsPersistedBasesMethods) -> Self:
+    def from_persisted_bases(cls, persisted: _WindowsPersistedBasesMethods) -> Self:
         if type(persisted) is not cls._persisted_type:
             raise ValueError("Windows Worker persisted cutover bases are invalid")
         checkpoint = persisted.checkpoint
@@ -215,3 +181,15 @@ class _WindowsHistoryCutoverMethods(_BaseWireMethods):
             base_digests=checkpoint.base_digests,
             record_digest=sha256(canonical_json_bytes(unsigned)).hexdigest(),
         )
+
+    def require_persisted_bases(self, persisted: _WindowsPersistedBasesMethods) -> None:
+        if self != self.from_persisted_bases(persisted):
+            raise ValueError("Windows Worker history cutover bases changed")
+
+    @classmethod
+    def _decode_for_persisted_bases(
+        cls, raw: bytes, persisted: _WindowsPersistedBasesMethods
+    ) -> Self:
+        record = cls.from_bytes(raw)
+        record.require_persisted_bases(persisted)
+        return record

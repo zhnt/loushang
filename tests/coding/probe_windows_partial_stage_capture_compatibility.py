@@ -11,6 +11,7 @@ import os
 import stat
 import sys
 from contextlib import ExitStack
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import patch
@@ -448,7 +449,13 @@ def observed(case):
                 )
             )
         try:
-            review = module._review_partial_tree(
+            capture = getattr(module, "_review_partial_tree", None)
+            if capture is None:
+                capture = partial(
+                    module._STAGE_REVIEWS.capture_partial,
+                    record_type=module.CodingWindowsWorkerPartialStageReviewV1,
+                )
+            review = capture(
                 product,
                 attempt_id=ATTEMPT,
                 expected_stage=expected,

@@ -14,6 +14,9 @@ from pathlib import Path
 from typing import BinaryIO, Literal, Protocol
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
+from loushang.harness.resources.packages._file_consumption import (
+    open_relative_directory,
+)
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     RecordField,
     RecordSchema,
@@ -2166,16 +2169,9 @@ def _sync_directory(directory_fd: int) -> None:
 
 
 def _open_relative_directory(root_fd: int, parts: tuple[str, ...]) -> int:
-    current_fd = os.dup(root_fd)
-    try:
-        for part in parts:
-            child_fd = _open_directory(part, dir_fd=current_fd)
-            os.close(current_fd)
-            current_fd = child_fd
-        return current_fd
-    except Exception:
-        os.close(current_fd)
-        raise
+    return open_relative_directory(
+        root_fd, parts, open_child=lambda parent, name: _open_directory(name, dir_fd=parent)
+    )
 
 
 def _remove_directory_contents_at(directory_fd: int) -> None:

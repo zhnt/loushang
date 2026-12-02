@@ -7,8 +7,8 @@ Supervisor journal, or authorize history deletion.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import cast
 
+from loushang.harness.worker.history._base_codec import bind_history_schema
 from loushang.harness.worker.history._windows_supervisor_base import (
     _WindowsSupervisorBaseMethods,
 )
@@ -31,24 +31,16 @@ class CodingWindowsWorkerSupervisorReplayV1:
     attempt_ids: frozenset[str]
 
 
+@bind_history_schema
 @dataclass(frozen=True, slots=True)
-class CodingWindowsWorkerSupervisorSemanticBaseV1(_WindowsSupervisorBaseMethods):
+class CodingWindowsWorkerSupervisorSemanticBaseV1(
+    _WindowsSupervisorBaseMethods[CodingWindowsWorkerSupervisorReplayV1]
+):
     _preparation_type = CodingWindowsWorkerHistoryPreparationV1
-    _preparation_label = "Supervisor"
     _replay_type = CodingWindowsWorkerSupervisorReplayV1
-
-    def replay(
-        self, records: tuple[WorkerAttemptRecordV1, ...]
-    ) -> CodingWindowsWorkerSupervisorReplayV1:
-        return cast(
-            CodingWindowsWorkerSupervisorReplayV1, self._replay_retained(records)
-        )
 
 
 __all__ = [
     "CodingWindowsWorkerSupervisorReplayV1",
     "CodingWindowsWorkerSupervisorSemanticBaseV1",
 ]
-
-
-CodingWindowsWorkerSupervisorSemanticBaseV1._bind_record_schema()

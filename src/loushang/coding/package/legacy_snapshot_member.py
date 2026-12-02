@@ -3,18 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal, TypeAlias
+from functools import partial
+from typing import Literal, get_args
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._legacy_runtime import (
+    _FencedRuntime as CodingFencedEpochRuntime,
+)
 from loushang.harness.package_product._legacy_runtime import _LegacyFirstSnapshot
 from loushang.harness.resources.packages.plugin_lifecycle.adoption import (
     PackageLegacyStateEvidenceV1,
-)
-from loushang.harness.resources.packages.product_epoch_guard import (
-    PackageProductPosixFencedRuntimeOwner,
-)
-from loushang.harness.resources.packages.product_windows_epoch_guard import (
-    PackageProductWindowsFencedRuntimeOwner,
 )
 
 from .epoch_layout import resolve_coding_package_epoch_layout
@@ -26,12 +24,10 @@ CodingLegacyEvidenceDomain = Literal[
     "lock_history",
     "source_configuration",
 ]
-CodingLegacyInventoryDomain = (
-    CodingLegacyEvidenceDomain | Literal["enablement_state", "store_bytes"]
-)
-CodingFencedEpochRuntime: TypeAlias = (
-    PackageProductPosixFencedRuntimeOwner | PackageProductWindowsFencedRuntimeOwner
-)
+_LegacyInventoryOnlyDomain = Literal["enablement_state", "store_bytes"]
+CodingLegacyInventoryDomain = CodingLegacyEvidenceDomain | _LegacyInventoryOnlyDomain
+_EVIDENCE_DOMAINS = get_args(CodingLegacyEvidenceDomain)
+_INVENTORY_DOMAINS = (*_EVIDENCE_DOMAINS, *get_args(_LegacyInventoryOnlyDomain))
 
 
 class CodingLegacySnapshotError(ValueError):
@@ -63,13 +59,7 @@ def read_coding_first_b_snapshot_member(
 ) -> bytes | None:
     """Read an exact Coding member without reopening mutable pre-B roots."""
 
-    if domain not in (
-        "binding_history",
-        "desired_state",
-        "instance_state",
-        "lock_history",
-        "source_configuration",
-    ):
+    if domain not in _EVIDENCE_DOMAINS:
         raise ValueError("Coding legacy evidence domain is unsupported")
     return _snapshot_reader(lifecycle, epoch_runtime).read_member(
         domain=domain, member_name=member_name, maximum_bytes=maximum_bytes
@@ -84,36 +74,18 @@ def list_coding_first_b_snapshot_domain_members(
 ) -> tuple[str, ...]:
     """Enumerate one authenticated pre-B domain under the same first fence."""
 
-    if domain not in (
-        "binding_history",
-        "desired_state",
-        "enablement_state",
-        "instance_state",
-        "lock_history",
-        "source_configuration",
-        "store_bytes",
-    ):
+    if domain not in _INVENTORY_DOMAINS:
         raise ValueError("Coding legacy evidence domain is unsupported")
     return _snapshot_reader(lifecycle, epoch_runtime).list_members(domain=domain)
 
 
-def _snapshot_reader(
-    lifecycle: CodingPluginLifecycleStateLayout,
-    epoch_runtime: CodingFencedEpochRuntime,
-) -> _LegacyFirstSnapshot:
-    if not isinstance(lifecycle, CodingPluginLifecycleStateLayout):
-        raise TypeError("Coding Plugin lifecycle layout is required")
-    if not isinstance(epoch_runtime, CodingFencedEpochRuntime):
-        raise TypeError("Fenced Product epoch owner is required")
-    epoch = resolve_coding_package_epoch_layout(lifecycle)
-    return _LegacyFirstSnapshot(
-        epoch_runtime,
-        store_id=epoch.store_id,
-        control_root=epoch.control_root,
-        snapshot_root=epoch.snapshot_root,
-        error_type=CodingLegacySnapshotError,
-        label="Coding legacy Package",
-    )
+_snapshot_reader = partial(
+    _LegacyFirstSnapshot.bind_product,
+    layout_type=CodingPluginLifecycleStateLayout,
+    resolve_epoch=lambda lifecycle: resolve_coding_package_epoch_layout(lifecycle),
+    product_label="Coding",
+    error_type=CodingLegacySnapshotError,
+)
 
 
 __all__ = [

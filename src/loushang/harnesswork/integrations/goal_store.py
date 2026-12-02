@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from hashlib import sha256
 from os import stat_result
 from pathlib import Path
 from typing import Literal, TypeVar
@@ -57,6 +59,16 @@ from loushang.harnesswork.integrations.transcript import (
 from loushang.harnesswork.recording import _RecordingObserver, project_work_recording
 from loushang.harnesswork.run_projection import project_work_runs
 from loushang.harnesswork.types import WorkRun
+
+_GOAL_JOURNAL_NAME = re.compile(r"[0-9a-f]{64}\.goal(?:\.work)?\.jsonl")
+
+
+def is_goal_journal_filename(name: str) -> bool:
+    return _GOAL_JOURNAL_NAME.fullmatch(name) is not None
+
+
+def goal_journal_path(session_dir: Path, session_id: str) -> Path:
+    return session_dir / f"{sha256(session_id.encode()).hexdigest()}.goal.jsonl"
 
 
 class _GoalWriter(DirectoryWriterLease):
@@ -225,6 +237,41 @@ def _goal_work_facts(
     return runs, unresolved
 
 
+def _read_goal_work_log(
+    path: Path, history: GoalHistory, session_id: str,
+) -> tuple[JsonlEventLogBackend, Sequence[EventLogEntry], tuple[WorkRun, ...], bool]:
+    """Read the Work journal once and check its original Goal associations."""
+    log = JsonlEventLogBackend(path)
+    entries = log.query()
+    runs, unresolved = _goal_work_facts(history, entries, session_id)
+    return log, entries, runs, unresolved
+
+
+@contextmanager
+def _open_cold_goal_records(
+    store: _GoalSourceStoreT,
+    *,
+    cleanup_error_factory: Callable[
+        [_GoalSourceStoreT, BaseException | None, BaseException], BaseException
+    ] | None = None,
+) -> Iterator[tuple[GoalHeader, tuple[GoalRecord, ...]]]:
+    """Retain the read scope until the consumer has projected its view."""
+    read_error: BaseException | None = None
+    try:
+        store.open()
+        yield store.load()
+    except BaseException as error:
+        read_error = error
+        raise
+    finally:
+        try:
+            store.close()
+        except BaseException as cleanup_error:
+            if cleanup_error_factory is None:
+                raise
+            raise cleanup_error_factory(store, read_error, cleanup_error) from cleanup_error
+
+
 @dataclass(frozen=True, slots=True)
 class DetachedGoalWorkFacts:
     goal: GoalState
@@ -286,7 +333,6 @@ def observe_detached_goal_work(
     directory: Path,
     session_id: str,
     *,
-    path_for: Callable[[Path, str], Path],
     owner_id: str,
     max_bytes: int,
     project: Callable[[DetachedGoalWorkFacts], _GoalRecoveryT],
@@ -302,7 +348,7 @@ def observe_detached_goal_work(
     except (OSError, RuntimeError):
         return "source_changed"
 
-    path = path_for(directory, session_id)
+    path = goal_journal_path(directory, session_id)
     try:
         stamp = _recovery_fingerprint(path)
         header = GoalHeader(session_id, session_id, TASK_POLICY)
@@ -352,17 +398,14 @@ async def _read_cold_goal_work_sources(
     ],
 ) -> tuple[_GoalSourceViewT, ...]:
     """Read historical sources and settle this store, borrowing the reader."""
-    read_error: BaseException | None = None
-    try:
-        store.open()
-        header, records = store.load()
+    with _open_cold_goal_records(
+        store, cleanup_error_factory=cleanup_error_factory
+    ) as (header, records):
         if header not in supported_headers():
             raise GoalError("unsupported Goal source policy")
         history = replay(header, records)
         history.goal(goal_id)
-        log = JsonlEventLogBackend(work_log_path())
-        entries = log.query()
-        runs, _ = _goal_work_facts(history, entries, session_id)
+        _, entries, runs, _ = _read_goal_work_log(work_log_path(), history, session_id)
         by_operation = {run.operation_id: run for run in runs}
         views = []
         for batch in history.batches:
@@ -409,13 +452,3 @@ async def _read_cold_goal_work_sources(
                 )
             )
         return tuple(views)
-    except BaseException as error:
-        read_error = error
-        raise
-    finally:
-        try:
-            store.close()
-        except BaseException as cleanup_error:
-            raise cleanup_error_factory(
-                store, read_error, cleanup_error
-            ) from cleanup_error

@@ -297,6 +297,7 @@ def test_generic_session_preserves_original_cleanup_policy(monkeypatch, cancelle
         allowed_tool_names=None,
         active_tool_names=None,
         no_tools=None,
+        restore_history=False,
         agent_factory=None,
         session_factory=None,
         product_tool_pack_id="product",

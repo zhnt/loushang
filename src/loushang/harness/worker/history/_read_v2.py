@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from typing import Generic, TypeAlias, TypeVar, cast
 
-from loushang.harness.journal._rooted_io import RootedFile
+from loushang.harness.journal._rooted_io import RootedFile, read_optional_bytes
 from loushang.harness.resources.packages.plugin_lifecycle.records import (
     canonical_json_bytes,
 )
@@ -27,8 +27,7 @@ from ._checkpoint_history import CheckpointHistory, _CodedFailure
 from ._cutover import _StreamCutoverMethods
 from ._deletion import _DeletionLedgerMethods
 from ._opt_in import _OptInReplayFields
-from ._preparation import PreparationHistory
-from ._preparation import _optional_bytes as _optional
+from ._preparation import _MAX_INDEX_BYTES, PreparationHistory
 from ._prepared import _PreparedMethods
 from ._receipts import _ReceiptReplayFields
 from ._start_gate import _StartGateReplayFields
@@ -37,7 +36,6 @@ from ._v2_names import DELETION_LEDGER_NAME, PRODUCT_OWNER_INDEX_NAME
 
 _MAX_SEGMENT_BYTES = 32 * 1024 * 1024
 _MAX_MANIFEST_BYTES = 1024 * 1024
-_MAX_INDEX_BYTES = 4096
 _MAX_LEDGER_BYTES = 1024 * 1024
 _MAX_HEAD_BYTES = 512
 _MAX_DIRECTORY_ENTRIES = 131072
@@ -51,6 +49,7 @@ _V2Replay: TypeAlias = (
 )
 
 
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class _RetainedHistoryFields:
     __slots__ = ()
 
@@ -184,11 +183,11 @@ class RetainedHistoryReader(Generic[_HistoryT]):
         seal: CodingWorkerSealedSegmentV1,
         may_be_absent: bool,
     ) -> bytes | None:
-        raw = _optional(
-            rooted, _segment_name(stem, seal.generation), limit=_MAX_SEGMENT_BYTES
+        raw = read_optional_bytes(
+            rooted, _segment_name(stem, seal.generation), max_bytes=_MAX_SEGMENT_BYTES
         )
-        head = _optional(
-            rooted, _head_name(stem, seal.generation), limit=_MAX_HEAD_BYTES
+        head = read_optional_bytes(
+            rooted, _head_name(stem, seal.generation), max_bytes=_MAX_HEAD_BYTES
         )
         if raw is None and not may_be_absent:
             raise self.error_type("coding_worker_v2_retained_segment_missing")
@@ -205,7 +204,7 @@ class RetainedHistoryReader(Generic[_HistoryT]):
     def read(self, rooted: RootedFile, *, stem: str) -> _HistoryT:
         """Verify owner, checkpoint, ledger, manifest, heads, and typed replay."""
 
-        owner_raw = _optional(rooted, PRODUCT_OWNER_INDEX_NAME, limit=_MAX_INDEX_BYTES)
+        owner_raw = self.preparation.owner_bytes(rooted)
         if owner_raw is None:
             raise self.error_type("coding_worker_v2_owner_absent")
         owner = self.preparation.prepared_type._index_type.from_bytes(owner_raw)
@@ -227,10 +226,7 @@ class RetainedHistoryReader(Generic[_HistoryT]):
 
         if type(prepared) is not self.preparation.prepared_type:
             raise ValueError("Coding Worker V2 prepared history is invalid")
-        if (
-            _optional(rooted, PRODUCT_OWNER_INDEX_NAME, limit=_MAX_INDEX_BYTES)
-            is not None
-        ):
+        if self.preparation.owner_bytes(rooted) is not None:
             raise self.error_type("coding_worker_v2_owner_already_present")
         if self.preparation.read(rooted) != prepared:
             raise self.error_type("coding_worker_v2_preparation_changed")
@@ -262,7 +258,7 @@ class RetainedHistoryReader(Generic[_HistoryT]):
             != stream.checkpoint_digest
         ):
             raise self.error_type("coding_worker_v2_checkpoint_unanchored")
-        raw_ledger = _optional(rooted, DELETION_LEDGER_NAME, limit=_MAX_LEDGER_BYTES)
+        raw_ledger = read_optional_bytes(rooted, DELETION_LEDGER_NAME, max_bytes=_MAX_LEDGER_BYTES)
         if raw_ledger is None:
             allowed_missing: frozenset[int] = frozenset()
         else:
@@ -276,8 +272,8 @@ class RetainedHistoryReader(Generic[_HistoryT]):
                 for named_stem, generation, *_ in ledger.retired_seals
                 if named_stem == stem
             )
-        manifest_raw = _optional(
-            rooted, stem + ".segments.json", limit=_MAX_MANIFEST_BYTES
+        manifest_raw = read_optional_bytes(
+            rooted, stem + ".segments.json", max_bytes=_MAX_MANIFEST_BYTES
         )
         if manifest_raw is None:
             raise self.error_type("coding_worker_v2_manifest_missing")
@@ -322,17 +318,13 @@ class RetainedHistoryReader(Generic[_HistoryT]):
                 retained.append(raw)
             if seal.generation == stream.active_generation:
                 cutover_active_raw = raw
-        active = _optional(
-            rooted,
-            _segment_name(stem, manifest.active_generation),
-            limit=_MAX_SEGMENT_BYTES,
+        active = read_optional_bytes(
+            rooted, _segment_name(stem, manifest.active_generation), max_bytes=_MAX_SEGMENT_BYTES
         )
         if active is None:
             raise self.error_type("coding_worker_v2_active_missing")
-        active_head = _optional(
-            rooted,
-            _head_name(stem, manifest.active_generation),
-            limit=_MAX_HEAD_BYTES,
+        active_head = read_optional_bytes(
+            rooted, _head_name(stem, manifest.active_generation), max_bytes=_MAX_HEAD_BYTES
         )
         if active_head != _head_bytes(stem, manifest.active_generation, active):
             raise self.error_type("coding_worker_v2_active_head_changed")
@@ -353,12 +345,12 @@ class RetainedHistoryReader(Generic[_HistoryT]):
         replay_revision = (
             cast(_ReceiptReplayFields, replay).last_issue_sequence
             if isinstance(
-                replay, self.preparation.prepared_type._receipt_type._replay_type
+                replay, self.preparation.stream_type._receipt_type._replay_type
             )
             else (
                 cast(_ActivationReplayFields, replay).last_record.journal_revision
                 if isinstance(
-                    replay, self.preparation.prepared_type._activation_type._replay_type
+                    replay, self.preparation.stream_type._activation_type._replay_type
                 )
                 else cast(
                     _OptInReplayFields

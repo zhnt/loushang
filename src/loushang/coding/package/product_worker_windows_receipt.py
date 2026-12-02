@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import os
-
 from loushang.harness.package_product._windows_worker_backend_release import (
     _WindowsBackendInstalledMethods,
 )
 from loushang.harness.package_product._worker_product_authority import (
+    _WindowsWorkerPreparationBindings,
     _WindowsWorkerProductReceiptAuthority,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -67,6 +66,11 @@ class CodingWindowsWorkerProductReceiptOwner(
 
     __init__ = _WindowsWorkerProductReceiptAuthority._initialize_receipt_owner
 
+    def _worker_preparation(self) -> _WindowsWorkerPreparationBindings:
+        from .worker_preparation_inputs import _WINDOWS_PREPARATION
+
+        return _WINDOWS_PREPARATION
+
     def _read_backend(
         self, product: WindowsLocalWheelProductSessionOwner
     ) -> _WindowsBackendInstalledMethods:
@@ -78,16 +82,9 @@ open_coding_windows_product_selected_worker_receipt_owner = (
 )
 
 
-def read_coding_windows_product_worker_receipt_record(
-    product: WindowsLocalWheelProductSessionOwner, *, receipt_fingerprint: str
-) -> CodingWorkerReceiptRecordV1 | None:
-    """Read an exact persisted Product receipt without a Session runtime."""
-
-    if os.name != "nt" or type(product) is not WindowsLocalWheelProductSessionOwner:
-        raise ValueError("Windows Worker receipt lookup is invalid")
-    return CodingWindowsWorkerProductReceiptOwner._read_retained_receipt(
-        product, receipt_fingerprint=receipt_fingerprint
-    )
+read_coding_windows_product_worker_receipt_record = (
+    CodingWindowsWorkerProductReceiptOwner._read_retained_receipt
+)
 
 
 __all__ = [

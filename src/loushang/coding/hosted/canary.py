@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import re
-import sys
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
@@ -15,9 +13,7 @@ from typing import Literal, cast
 from loushang.apphost import (
     AdmissionIdentityV1,
     AppHostAdmissionSubjectKind,
-    AppHostSessionLeaseV1,
     AppHostShutdownBudgetV1,
-    ProfileDescriptorV1,
     ProfileRegistrationV1,
     SessionBindingKeyV1,
     SessionCandidateMode,
@@ -26,10 +22,10 @@ from loushang.apphost import (
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
 )
-from loushang.apphost._ownership import _settle_owned_closes
 from loushang.apphost.catalog import _InstalledAdmissionSource
 from loushang.apphost.integrations.session_product import (
     _BorrowedProfileLease,
+    _run_ephemeral_resume,
     _StaticOpenedCandidate,
     _StaticSessionCatalog,
 )
@@ -54,25 +50,17 @@ from loushang.coding.hosted.product import (
     CodingAppHostProductBindingV1,
     CodingAppHostWorkerAttemptV1,
 )
-from loushang.foundation._owned_tasks import _try_settle_owned_closes
-from loushang.harness.runtime import await_owned_task
 from loushang.harness.worker import (
     ProductWorkerActivationPolicyV1,
     ProductWorkerActivationReceiptV1,
 )
-from loushang.hosting import (
-    ProcessLaunchRequest,
-    ProcessStderrMode,
-    ProcessStdinMode,
-    ProcessStdoutMode,
-    ProcessStreamSpec,
-    create_process_host,
-)
+from loushang.hosting import create_process_host
 from loushang.hosting.process_probe import (
     ProcessHostFactory,
     ProcessProbe,
     ProcessProbeOutputError,
     ProcessProbeResultError,
+    python_module_probe_request,
 )
 
 CODING_APPHOST_CANARY_REPORT_VERSION = 1
@@ -293,28 +281,12 @@ class _NativeCanaryAttempt:
         if not correlation_id or self._probe.closed:
             self._failure_code = "coding_apphost_canary_attempt_invalid"
             raise CodingAppHostCanaryError(code=self._failure_code)
-        # Preserve a virtual-environment launcher path. Resolving its symlink to
-        # the base interpreter would discard the installed distribution's
-        # site-packages and make the private module unavailable.
-        executable = Path(sys.executable).absolute()
-        if not executable.is_absolute() or not executable.is_file():
+        request = python_module_probe_request(
+            "loushang.coding.hosted._canary_child", (self._nonce,), cwd=self._cwd,
+        )
+        if request is None:
             self._failure_code = "coding_apphost_canary_python_unavailable"
             raise CodingAppHostCanaryError(code=self._failure_code)
-        request = ProcessLaunchRequest(
-            argv=(
-                str(executable),
-                "-m",
-                "loushang.coding.hosted._canary_child",
-                self._nonce,
-            ),
-            cwd=str(self._cwd),
-            effective_environment=_child_environment(),
-            streams=ProcessStreamSpec(
-                stdin=ProcessStdinMode.CLOSED,
-                stdout=ProcessStdoutMode.PIPE,
-                stderr=ProcessStderrMode.CAPTURE_TAIL,
-            ),
-        )
         try:
             await self._probe.run_exact_line(
                 request,
@@ -480,27 +452,14 @@ async def _run_native_canary(
         timeout_seconds=request.timeout_seconds,
         probe=probe,
     )
-    composition: CodingAppHostCompositionV1 | None = None
-    lease: AppHostSessionLeaseV1 | None = None
-    try:
-        composition, reference = await _create_canary_composition(
-            journal=journal,
-            attempts=attempts,
-        )
-        lease = await composition.attach_resume(
-            reference=reference,
-            profile_id=_PROFILE_ID,
-        )
-        profile_binding = lease.profile_binding
+
+    def read_binding(profile_binding: object) -> CodingAppHostProductBindingV1:
         binding = getattr(profile_binding, "opaque_binding", None)
         if type(binding) is not CodingAppHostProductBindingV1:
             raise CodingAppHostCanaryError(code="coding_apphost_canary_binding_invalid")
-        key = lease.binding_key
-        await lease.close()
-        lease = None
-        await composition.close_session(key)
-        await composition.close()
-        composition = None
+        return binding
+
+    def complete(binding: CodingAppHostProductBindingV1) -> CodingAppHostCanaryReportV1:
         attempt = attempts.attempt
         if attempt is None:
             raise CodingAppHostCanaryError(code="coding_apphost_canary_attempt_missing")
@@ -515,21 +474,8 @@ async def _run_native_canary(
             hosting_backend_id=backend,
             hosting_transitions=tuple(probe.transitions),
         )
-    except BaseException as error:
-        closes = (
-            None if lease is None else lease.close,
-            None if composition is None else composition.close,
-        )
-        if isinstance(error, asyncio.CancelledError):
-            await _settle_owned_closes(
-                *closes,
-                failure=CodingAppHostCanaryError(
-                    code="coding_apphost_canary_cleanup_incomplete"
-                ),
-                join_owned=await_owned_task,
-            )
-            raise
-        cleanup_complete = await _try_settle_owned_closes(*closes)
+
+    def failed(error: BaseException, cleanup_complete: bool) -> CodingAppHostCanaryReportV1:
         attempt = attempts.attempt
         code = (
             "coding_apphost_canary_cleanup_incomplete"
@@ -556,6 +502,17 @@ async def _run_native_canary(
             hosting_backend_id=probe.backend_id(),
             hosting_transitions=tuple(probe.transitions),
         )
+
+    return await _run_ephemeral_resume(
+        lambda: _create_canary_composition(journal=journal, attempts=attempts),
+        profile_id=_PROFILE_ID,
+        read_binding=read_binding,
+        complete=complete,
+        failed=failed,
+        cleanup_failure=lambda: CodingAppHostCanaryError(
+            code="coding_apphost_canary_cleanup_incomplete"
+        ),
+    )
 
 
 async def _create_canary_composition(
@@ -606,10 +563,9 @@ async def _create_canary_composition(
             candidate_validator=sessions,
             attempt_factory=attempts,
             profiles=(
-                ProfileRegistrationV1(
-                    descriptor=ProfileDescriptorV1(_PROFILE_ID, "1.0"),
+                ProfileRegistrationV1.for_generation(
+                    generation_id=generation_id, profile_id=_PROFILE_ID, profile_version="1.0",
                     factory=_ProfileFactory(),
-                    admission_identity=profile_identity,
                     admission_source=_InstalledAdmissionSource(profile_identity),
                 ),
             ),
@@ -655,18 +611,6 @@ def _worker_policy(
         product_policy_revision=f"g10-control-{selection_generation}",
         kill_switch_generation=max(0, selection_generation - 1),
     )
-
-
-def _child_environment() -> tuple[tuple[str, str], ...]:
-    selected = {
-        "PYTHONIOENCODING": "utf-8",
-        "PYTHONUTF8": "1",
-    }
-    for name in ("SYSTEMROOT", "WINDIR"):
-        value = os.environ.get(name)
-        if value:
-            selected[name] = value
-    return tuple(sorted(selected.items()))
 
 
 def _control_report(
