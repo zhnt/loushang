@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os as os  # Original module binding for staging fault injection.
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import partial
