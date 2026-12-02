@@ -24,7 +24,9 @@ from loushang.coding.adapters._goal_calculator import (
 from loushang.coding.adapters._goal_store import (
     GoalJournal,
     goal_journal_path,
-    open_goal_transcript_reader,
+)
+from loushang.coding.adapters._goal_store import (
+    open_goal_transcript_reader as _open_goal_transcript_reader,
 )
 from loushang.coding.adapters._goal_work_sources import (
     GoalWorkSourceCleanupError as GoalWorkSourceCleanupError,
@@ -39,18 +41,33 @@ from loushang.coding.adapters._verification_work import (
     _OPERATION,
     CodingVerificationExecutor,
 )
+from loushang.foundation.platform_paths import (
+    resolve_platform_home as resolve_platform_home,
+)
 from loushang.harness.artifacts import SessionBlobStore, resolve_session_blob_data_root
 from loushang.harness.policy import PolicyEvaluatorChain
+from loushang.harness.transcript.source_reader import (
+    TranscriptSourceReader as TranscriptSourceReader,
+)
 from loushang.harnesswork.goal import GoalError, GoalHeader, GoalState
 from loushang.harnesswork.goal.contracts import GoalBasis, GoalFacts
 from loushang.harnesswork.goal.records import plain
+from loushang.harnesswork.goal.records import replay as replay
 from loushang.harnesswork.integrations.goal_store import (
     _read_cold_goal_history,
     _read_goal_work_log,
-    goal_work_log_path,
+)
+from loushang.harnesswork.integrations.goal_store import (
+    goal_work_log_path as _goal_work_log_path,
 )
 from loushang.harnesswork.integrations.session import SessionWorkRuntime
+from loushang.harnesswork.integrations.session_goal import (
+    SessionGoalPrompt as SessionGoalPrompt,
+)
 from loushang.harnesswork.integrations.session_goal import _SessionGoalLifetime
+from loushang.harnesswork.integrations.transcript import (
+    WorkTranscriptSource as WorkTranscriptSource,
+)
 from loushang.harnesswork.integrations.verification import ScopedVerificationWork
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.harnesswork.types import WorkRecordingPolicy
@@ -386,7 +403,7 @@ class CodingGoal(_SessionGoalLifetime):
         if transcript_retained_until is not None or delegated:
             transcript_source = await self._open_goal_transcript(
                 self._session.session_manager.get_session_file(),
-                open_reader=open_goal_transcript_reader, binding_namespace="coding-goal",
+                open_reader=_open_goal_transcript_reader, binding_namespace="coding-goal",
                 retained_until=transcript_retained_until,
             )
         blobs = SessionBlobStore(self.data_root, self.session_id)
@@ -596,7 +613,7 @@ def _inspect_goal(*, workspace, data_root, session_id, goal_id, profile=None, se
             or state.limit != LIMITS["work_intents"]
         ):
             return CodingGoalView(state, "not_checked", "unsupported_planning_limits")
-        work_path = goal_work_log_path(goal_journal_path(directory, session_id))
+        work_path = _goal_work_log_path(goal_journal_path(directory, session_id))
         log, _, runs, unresolved = _read_goal_work_log(work_path, history, session_id)
         blobs = SessionBlobStore(data_root.resolve(), session_id, read_only=True)
         basis = GoalBasis(actual, state, history.sequence)
