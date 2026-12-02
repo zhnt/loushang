@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from loushang.harness.resources.packages._wheel_archive import pack_wheel_archive
+from loushang.harness.resources.packages._wheel_archive import pack_wheel_archive, write_new_wheel
 from loushang.harness.resources.theme_document import parse_theme_document_v1
 from loushang.plugin._authoring import ResourceItemSpec, resource
 from loushang.plugin._package import package
@@ -193,12 +193,7 @@ def write_coding_data_skill_wheel(
         skill_name=skill_name,
         skill_document=skill_document,
     )
-    root = Path(directory)
-    root.mkdir(parents=True, exist_ok=True)
-    target = root / f"{plugin_id}-{version}-py3-none-any.whl"
-    with target.open("xb") as output:
-        output.write(wheel)
-    return target
+    return write_new_wheel(Path(directory), f"{plugin_id}-{version}-py3-none-any.whl", wheel)
 
 
 def write_coding_data_prompt_wheel(
@@ -219,12 +214,7 @@ def write_coding_data_prompt_wheel(
         prompt_name=prompt_name,
         prompt_document=prompt_document,
     )
-    root = Path(directory)
-    root.mkdir(parents=True, exist_ok=True)
-    target = root / f"{plugin_id}-{version}-py3-none-any.whl"
-    with target.open("xb") as output:
-        output.write(wheel)
-    return target
+    return write_new_wheel(Path(directory), f"{plugin_id}-{version}-py3-none-any.whl", wheel)
 
 
 def write_coding_data_theme_wheel(
@@ -245,12 +235,7 @@ def write_coding_data_theme_wheel(
         theme_name=theme_name,
         theme_document=theme_document,
     )
-    root = Path(directory)
-    root.mkdir(parents=True, exist_ok=True)
-    target = root / f"{plugin_id}-{version}-py3-none-any.whl"
-    with target.open("xb") as output:
-        output.write(wheel)
-    return target
+    return write_new_wheel(Path(directory), f"{plugin_id}-{version}-py3-none-any.whl", wheel)
 
 
 __all__ = [

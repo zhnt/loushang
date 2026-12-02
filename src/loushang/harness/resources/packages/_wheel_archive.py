@@ -1,4 +1,4 @@
-"""Encode deterministic Wheel bytes from the caller's prepared members."""
+"""Encode deterministic Wheel archives and publish new author artifacts."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import zipfile
 from base64 import urlsafe_b64encode
 from collections.abc import Callable
 from hashlib import sha256
+from pathlib import Path
 
 
 def pack_wheel_archive(
@@ -41,3 +42,12 @@ def pack_wheel_archive(
             member.compress_type = compression
             archive.writestr(member, body)
     return output.getvalue()
+
+
+def write_new_wheel(directory: Path, filename: str, wheel: bytes) -> Path:
+    """Publish prepared bytes using the author's exclusive-create contract."""
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / filename
+    with target.open("xb") as output:
+        output.write(wheel)
+    return target

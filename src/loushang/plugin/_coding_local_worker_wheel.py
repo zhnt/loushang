@@ -11,7 +11,7 @@ import re
 from pathlib import Path
 from zipfile import ZIP_DEFLATED
 
-from loushang.harness.resources.packages._wheel_archive import pack_wheel_archive
+from loushang.harness.resources.packages._wheel_archive import pack_wheel_archive, write_new_wheel
 from loushang.harness.resources.plugins.declarations import (
     PLUGIN_LOCAL_WORKER_CONTRIBUTION_INDEX_VERSION,
     PLUGIN_LOCAL_WORKER_DECLARATION_DOCUMENT_VERSION,
@@ -205,13 +205,11 @@ def write_coding_local_worker_candidate_wheel(
         dependency=dependency,
         dependencies=dependencies,
     )
-    target = Path(directory) / coding_local_worker_candidate_wheel_filename(
-        plugin_id=plugin_id, version=version, wheel_tag=wheel_tag
+    return write_new_wheel(
+        Path(directory),
+        coding_local_worker_candidate_wheel_filename(plugin_id=plugin_id, version=version, wheel_tag=wheel_tag),
+        wheel,
     )
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with target.open("xb") as handle:
-        handle.write(wheel)
-    return target
 
 
 __all__ = [
