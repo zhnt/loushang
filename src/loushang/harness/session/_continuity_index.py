@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
-from typing import ClassVar, Protocol, cast
+from typing import TYPE_CHECKING, ClassVar, Protocol, cast
 
+from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.continuity.activation import CallbackPreparedActivationLease
+from loushang.harness.continuity.import_provider import ContinuityActivationPayload
 from loushang.harness.continuity.types import (
     ContinuityArtifactReference,
     ContinuityDiagnostic,
     ContinuityPreview,
     ContinuityPreviewSection,
+    ContinuityProviderSourceDescriptor,
     ContinuitySummary,
     ContinuityTarget,
     ProviderPage,
@@ -40,6 +44,9 @@ from loushang.harness.transcript.session_catalog import (
     _ResumeHistoryHeader,
     observe_transcript_history,
 )
+
+if TYPE_CHECKING:
+    from loushang.harness.continuity._payload_staging import _ContinuityPayloadStaging
 
 
 class _IndexedHistoryHeader(_ResumeHistoryHeader, Protocol):
@@ -94,6 +101,63 @@ class _IndexedSessionRuntime(Protocol):
         fallback_cwd: str | Path | None = None,
         missing_cwd: str = "error",
     ) -> _PreparedIndexedSession: ...
+
+
+class _StagedSessionContinuityActivation:
+    """Hand a provider's private payload to the original Session restore route."""
+
+    def __init__(
+        self,
+        runtime: _IndexedSessionRuntime,
+        *,
+        temporary_root: str | Path | None,
+        fallback_cwd: str | Path | None,
+        max_bytes: int,
+    ) -> None:
+        self._runtime = runtime
+        temporary_path = Path(
+            temporary_root
+            if temporary_root is not None
+            else resolve_platform_paths().temporary / "continuity-import"
+        ).expanduser()
+        # Leave the final component unresolved so staging can reject a symlink.
+        absolute = Path(os.path.abspath(temporary_path))
+        self._temporary_root = absolute.parent.resolve(strict=False) / absolute.name
+        self._fallback_cwd = canonical_session_directory(fallback_cwd)
+        self._max_bytes = max_bytes
+
+    async def _prepare_staged_session(
+        self,
+        target: ContinuityTarget,
+        payload: ContinuityActivationPayload,
+        source: ContinuityProviderSourceDescriptor,
+        *,
+        staging: _ContinuityPayloadStaging,
+        settlement_error_label: str,
+    ) -> CallbackPreparedActivationLease:
+        label = staging.label
+        if not isinstance(target, ContinuityTarget):
+            raise TypeError(f"{label} activation target is invalid")
+        if not isinstance(payload, ContinuityActivationPayload):
+            raise TypeError(f"{label} activation payload is invalid")
+        if not isinstance(source, ContinuityProviderSourceDescriptor):
+            raise TypeError(f"{label} activation source is invalid")
+        if source.provider_id != target.provider_id:
+            raise ValueError(f"{label} activation source does not own target")
+        if payload.byte_size > self._max_bytes:
+            raise ValueError(f"{label} activation exceeds Product limit")
+        return await CallbackPreparedActivationLease._from_staged_payload(
+            target=target,
+            payload=payload,
+            staging=staging,
+            root=self._temporary_root,
+            prepare=lambda path: self._runtime.prepare_restore_session_operation(
+                path,
+                fallback_cwd=self._fallback_cwd,
+                missing_cwd="fallback" if self._fallback_cwd is not None else "error",
+            ),
+            settlement_error_label=settlement_error_label,
+        )
 
 
 class _IndexedSessionContinuity:

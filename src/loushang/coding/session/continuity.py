@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from functools import partial
@@ -19,7 +18,6 @@ from loushang.coding.resume.history import (
 from loushang.coding.resume.history import (
     read_coding_resume_snapshot as read_coding_resume_snapshot,
 )
-from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.capabilities.owner_component_host import (
     CapabilityOwnerComponentHost,
 )
@@ -68,6 +66,7 @@ from loushang.harness.session._continuity_index import (
     _IndexedSessionContinuity,
     _IndexedSessionRuntime,
     _PreparedIndexedSession,
+    _StagedSessionContinuityActivation,
     canonical_session_directory,
 )
 from loushang.harness.transcript import (
@@ -121,7 +120,7 @@ class CodingPreparedSessionOperation(_PreparedIndexedSession, Protocol):
 
 
 
-class CodingContinuityActivationBridge:
+class CodingContinuityActivationBridge(_StagedSessionContinuityActivation):
     """Import portable bytes through Coding's canonical Session lifecycle."""
 
     def __init__(
@@ -136,20 +135,12 @@ class CodingContinuityActivationBridge:
             raise TypeError("Coding continuity import limit must be an integer")
         if not 1 <= max_bytes <= _MAX_CODING_CONTINUITY_IMPORT_BYTES:
             raise ValueError("Coding continuity import limit is invalid")
-        self._runtime = runtime
-        temporary_path = Path(
-            temporary_root
-            if temporary_root is not None
-            else resolve_platform_paths().temporary / "continuity-import"
-        ).expanduser()
-        absolute = Path(os.path.abspath(temporary_path))
-        self._temporary_root = absolute.parent.resolve(strict=False) / absolute.name
-        self._fallback_cwd = (
-            None
-            if fallback_cwd is None
-            else str(Path(fallback_cwd).expanduser().resolve(strict=False))
+        super().__init__(
+            runtime,
+            temporary_root=temporary_root,
+            fallback_cwd=fallback_cwd,
+            max_bytes=max_bytes,
         )
-        self._max_bytes = max_bytes
 
     async def prepare(
         self,
@@ -157,26 +148,11 @@ class CodingContinuityActivationBridge:
         payload: ContinuityActivationPayload,
         source: ContinuityProviderSourceDescriptor,
     ) -> CallbackPreparedActivationLease:
-        if not isinstance(target, ContinuityTarget):
-            raise TypeError("Coding continuity activation target is invalid")
-        if not isinstance(payload, ContinuityActivationPayload):
-            raise TypeError("Coding continuity activation payload is invalid")
-        if not isinstance(source, ContinuityProviderSourceDescriptor):
-            raise TypeError("Coding continuity activation source is invalid")
-        if source.provider_id != target.provider_id:
-            raise ValueError("Coding continuity activation source does not own target")
-        if payload.byte_size > self._max_bytes:
-            raise ValueError("Coding continuity activation exceeds Product limit")
-        return await CallbackPreparedActivationLease._from_staged_payload(
-            target=target,
-            payload=payload,
+        return await self._prepare_staged_session(
+            target,
+            payload,
+            source,
             staging=_CONTINUITY_PAYLOAD_STAGING,
-            root=self._temporary_root,
-            prepare=lambda path: self._runtime.prepare_restore_session_operation(
-                path,
-                fallback_cwd=self._fallback_cwd,
-                missing_cwd="fallback" if self._fallback_cwd is not None else "error",
-            ),
             settlement_error_label="Coding prepared Session",
         )
 
