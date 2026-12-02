@@ -619,7 +619,7 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
         {"json_decode": 1},
     ),
     (
-        "plugin_management/current_preview.py",
+        "config/agent/manager.py",
         "PreviewSettingsReader.read",
         "plugin-current-preview-settings",
         {"json_decode": 1},
@@ -866,6 +866,12 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
         {"path_read": 1},
     ),
     (
+        "resources/packages/_wheel_archive.py",
+        "write_new_wheel",
+        "package-wheel-author-publication",
+        {"path_read": 1},  # The path.open call exclusively creates the output.
+    ),
+    (
         "resources/packages/plugin_lifecycle/_controlled_source_io.py",
         "publish_controlled_source",
         "package-controlled-source-boundary",
@@ -878,9 +884,9 @@ PLC9_CLOSURE_BOUNDARY_SINKS = (
         {"path_read": 2},
     ),
     (
-        "resources/packages/plugin_lifecycle/_exact_product_source.py",
-        "ExactProductSourceFiles._open_posix",
-        "ExactProductSourceFiles",
+        "resources/packages/plugin_lifecycle/_controlled_source_io.py",
+        "open_private_source_directory",
+        "package-controlled-source-boundary",
         {"path_read": 1},
     ),
     (
@@ -927,6 +933,7 @@ PLC9_CLOSURE_BOUNDARY_OWNERS = {
     "ExactProductSourceFiles",
     "package-private-directory-boundary",
     "package-controlled-source-boundary",
+    "package-wheel-author-publication",
     "product-admission-binding-journal",
     "PackageEpochRuntimeLeaseRegistry",
     "PackagePosixEpochSnapshotEvidenceStore",
@@ -1483,26 +1490,34 @@ def _is_plugin_package_boundary_sink(
     return reads_file or parses_json
 
 
+def _plugin_boundary_units(
+    sources: Mapping[Path, str],
+) -> Iterator[tuple[Path, ast.Module, list[tuple[str, tuple[ast.AST, ...]]]]]:
+    # Keep the existing preview decoder in scope after it moved to Agent settings.
+    settings = Path("src/loushang/harness/config/agent/manager.py")
+    for path, source in sources.items():
+        boundary = any(path.is_relative_to(root) for root in PLUGIN_PACKAGE_BOUNDARY_ROOTS)
+        if not boundary and path != settings:
+            continue
+        tree = _source_tree(path, source)
+        units = [("<module>", _code_unit_nodes(tree.body))] if boundary else []
+        units.extend(
+            (name, _code_unit_nodes(function.body))
+            for name, function in _qualified_functions(source, filename=path)
+            if boundary or name == "PreviewSettingsReader.read"
+        )
+        yield path, tree, units
+
+
 def _plugin_package_boundary_sink_sites(
     sources: Mapping[Path, str],
 ) -> set[tuple[Path, str]]:
     sites: set[tuple[Path, str]] = set()
-    for path, source in sources.items():
-        if not any(path.is_relative_to(root) for root in PLUGIN_PACKAGE_BOUNDARY_ROOTS):
-            continue
-        tree = _source_tree(path, source)
+    for path, tree, units in _plugin_boundary_units(sources):
         json_modules, json_decoders = _import_aliases(tree)
-        if _is_plugin_package_boundary_sink(
-            _code_unit_nodes(tree.body),
-            json_modules=json_modules,
-            json_decoders=json_decoders,
-        ):
-            sites.add((path, "<module>"))
-        for qualified, function in _qualified_functions(source, filename=path):
+        for qualified, nodes in units:
             if _is_plugin_package_boundary_sink(
-                _code_unit_nodes(function.body),
-                json_modules=json_modules,
-                json_decoders=json_decoders,
+                nodes, json_modules=json_modules, json_decoders=json_decoders,
             ):
                 sites.add((path, qualified))
     return sites
@@ -1597,21 +1612,13 @@ def _plugin_package_boundary_sink_call_counts(
     sources: Mapping[Path, str],
 ) -> dict[tuple[Path, str, str], int]:
     inventory: dict[tuple[Path, str, str], int] = {}
-    for path, source in sources.items():
-        if not any(path.is_relative_to(root) for root in PLUGIN_PACKAGE_BOUNDARY_ROOTS):
-            continue
-        tree = _source_tree(path, source)
+    for path, tree, units in _plugin_boundary_units(sources):
         json_modules, json_decoders = _import_aliases(tree)
         json_decoder_classes = _json_decoder_class_aliases(tree)
         json_decoder_instances = _json_decoder_instance_aliases(
             tree,
             json_modules=json_modules,
             json_decoder_classes=json_decoder_classes,
-        )
-        units = [("<module>", _code_unit_nodes(tree.body))]
-        units.extend(
-            (qualified, _code_unit_nodes(function.body))
-            for qualified, function in _qualified_functions(source, filename=path)
         )
         for qualified, nodes in units:
             for call in (node for node in nodes if isinstance(node, ast.Call)):
