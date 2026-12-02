@@ -1791,3 +1791,10 @@ Five focused architecture cases passed. A sixth expects to find the owner
 projection call in the old Coding module. The same assertion failed on fixed
 main `5d88cb405`. Native Windows/macOS evidence, the full P1–P4 acceptance
 and the final ownership audit remain open.
+
+After the cumulative measured reduction reached 1,002 lines, the broader
+Linux regression covered Harness Session, approval, Plugin authoring and
+management, and Coding bootstrap and Plugin lifecycle. It finished with
+1,044 passed and three skipped in 29m44s. The Session contract tests emitted
+36 warnings about the default tool selection. This route excluded live,
+host-runtime, terminal and end-to-end smoke tests.
