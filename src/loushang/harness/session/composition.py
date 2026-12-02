@@ -71,6 +71,7 @@ from loushang.harness.session.bindings import (
     SessionMaintenanceBinding,
     SessionModelBinding,
 )
+from loushang.harness.session.bootstrap_utils import registry_default_tool_profile
 from loushang.harness.session.command_controller import SessionCommandController
 from loushang.harness.session.command_sources import ExtensionCommandProvider
 from loushang.harness.session.diagnostics import (
@@ -480,23 +481,10 @@ def _legacy_composition_inputs(
     default_activate_new_tools = remaining.pop("default_activate_new_tools", None)
     default_tool_profile = remaining.pop("default_tool_profile", None)
     if default_tool_profile is None:
-        default_tool_profile = DefaultToolProfileSnapshot(
-            profile_id="legacy.session.tools.default",
-            profile_revision=0,
-            static_default_names=tuple(
-                definition.name
-                for definition in (
-                    tool_registry.list_enabled_definitions()
-                    if tool_registry is not None
-                    else ()
-                )
-            ),
-            automatic_selection_policy_fingerprint="legacy.session.tools.auto.v1",
-            automatic_selection_enabled=(
-                active_tool_names is None
-                if default_activate_new_tools is None
-                else default_activate_new_tools
-            ),
+        default_tool_profile = registry_default_tool_profile(
+            tool_registry, profile_id="legacy.session.tools.default",
+            policy_fingerprint="legacy.session.tools.auto.v1",
+            active=active_tool_names, activate_new=default_activate_new_tools,
         )
     foundation = SessionFoundationInputs(
         resource_loader=take("resource_loader"),

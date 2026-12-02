@@ -149,7 +149,7 @@ from loushang.coding.resources.tool_authority import (
     CODING_EXACT_OWNER_TOOL_NAMES,
     CODING_LSP_EXACT_OWNER_TOOL_NAMES,
 )
-from loushang.coding.resources.tool_pack import coding_default_active_tool_names
+from loushang.coding.resources.tool_pack import CODING_SESSION_TOOL_DEFAULTS
 from loushang.coding.resume._cleanup import CodingResumeContinuationCleanupFailure
 from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 from loushang.coding.runtime import AgentSessionRuntime
@@ -233,6 +233,7 @@ from loushang.harness.session.bootstrap_construction import (
     require_delegated_startup_authority,
     require_package_product_catalog_route,
 )
+from loushang.harness.session.bootstrap_utils import initial_workspace_tool_names
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
 )
@@ -243,10 +244,7 @@ from loushang.harness.session.product_composition_assembly import (
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
-from loushang.harness.tools.workspace.selection import (
-    initial_tool_names,
-    registered_tool_names,
-)
+from loushang.harness.tools.workspace.selection import registered_tool_names
 from loushang.harness.transcript import context_items_to_model_messages
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
@@ -1110,19 +1108,12 @@ def _create_agent_session(
             def construct_child_session(
                 initial_resource_catalog_bootstrap: Any | None = None,
             ) -> AgentSession:
-                resolved_initial_active_tool_names = initial_active_tool_names
-                base = (
+                resolved_initial_active_tool_names = initial_workspace_tool_names(
+                    initial_active_tool_names,
                     product_base_compilation
-                    if product_base_compilation is not None
-                    else coding_base_plugin_assembly
+                    if product_base_compilation is not None else coding_base_plugin_assembly,
+                    registry, CODING_SESSION_TOOL_DEFAULTS,
                 )
-                if resolved_initial_active_tool_names is None and base is not None:
-                    base_tool_names = set(base.tool_names)
-                    resolved_initial_active_tool_names = initial_tool_names(
-                        coding_default_active_tool_names(base.host_environment),
-                        base_tool_names,
-                        registry,
-                    )
                 return AgentSession(
                     agent=agent,
                     session_manager=session_manager,

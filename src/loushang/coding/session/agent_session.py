@@ -78,11 +78,7 @@ from loushang.coding.resources.runtime import (
 )
 from loushang.coding.resources.runtime import summarize_coding_package_root
 from loushang.coding.resources.tool_authority import CODING_LSP_EXACT_OWNER_TOOL_NAMES
-from loushang.coding.resources.tool_pack import (
-    CODING_BUILTIN_TOOL_NAMES,
-    coding_default_active_tool_names,
-    coding_platform_tool_names,
-)
+from loushang.coding.resources.tool_pack import CODING_SESSION_TOOL_DEFAULTS
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
@@ -96,13 +92,11 @@ from loushang.harness.capabilities import (
 )
 from loushang.harness.capabilities.deferred_slot import DeferredCapabilitySlot
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
-from loushang.harness.capabilities.tool_intent import DefaultToolProfileSnapshot
 from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.commands import normalize_command_name
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.diagnostics.types import DiagnosticDraft
-from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
@@ -137,6 +131,7 @@ from loushang.harness.session._resume_continuation import (
 from loushang.harness.session.bootstrap_construction import (
     hold_session_construction_resources,
 )
+from loushang.harness.session.bootstrap_utils import workspace_default_tool_profile
 from loushang.harness.session.changelog import read_changelog_for_cwd
 from loushang.harness.session.composition import (
     ConfiguredSessionCompaction,
@@ -167,7 +162,6 @@ from loushang.harness.session.resource_refresh_gate import (
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
-from loushang.harness.tools.workspace.selection import default_tool_names
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
@@ -507,32 +501,10 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             base=coding_base_plugin_assembly,
             product_label="Coding",
         ) as (resolved_capability_runtime, bind_side_question):
-            tool_base = (
-                product_base if product_base is not None else coding_base_plugin_assembly
-            )
-            host_environment = (
-                tool_base.host_environment
-                if tool_base is not None
-                else LocalHostEnvironmentProbe().detect()
-            )
-            selected_base_tool_names = set(tool_base.tool_names) if tool_base is not None else None
-            coding_default_profile = DefaultToolProfileSnapshot(
-                profile_id="coding.tools.default",
-                profile_revision=0,
-                static_default_names=default_tool_names(
-                    coding_default_active_tool_names(host_environment),
-                    selected_base_tool_names,
-                ),
-                automatic_selection_policy_fingerprint="coding.tools.legacy-auto.v1",
-                automatic_selection_enabled=(
-                    active_tool_names is None
-                    if default_activate_new_tools is None
-                    else default_activate_new_tools
-                ),
-                automatic_selection_excluded_names=coding_platform_tool_names(
-                    CODING_BUILTIN_TOOL_NAMES,
-                    host_environment,
-                ),
+            coding_default_profile = workspace_default_tool_profile(
+                CODING_SESSION_TOOL_DEFAULTS,
+                product_base if product_base is not None else coding_base_plugin_assembly,
+                active=active_tool_names, activate_new=default_activate_new_tools,
             )
             side_question_binding = bind_side_question()
             compaction = ConfiguredSessionCompaction(

@@ -158,6 +158,7 @@ from loushang.harness.session.agent_adapter import (
 from loushang.harness.session.approval_interaction import (
     AgentSessionApprovalRuntime,
 )
+from loushang.harness.session.bootstrap_utils import registry_default_tool_profile
 from loushang.harness.session.capability_composition_inputs import (
     PreparedSessionCapabilityComponent,
     SessionCapabilityComponentRequest,
@@ -907,11 +908,6 @@ class AgentProductSession(AgentSessionAdapterMixin):
         self._installed_transport_requirement: bool | None = None
         self._extension_tool_registration_leases = []
         self._tool_registry = tool_registry
-        resolved_default_activation = (
-            active_tool_names is None
-            if default_activate_new_tools is None
-            else default_activate_new_tools
-        )
         if default_tool_profile is not None:
             if not isinstance(default_tool_profile, DefaultToolProfileSnapshot):
                 raise TypeError(
@@ -927,22 +923,11 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 )
             self._default_tool_profile = default_tool_profile
         else:
-            static_default_names = tuple(
-                definition.name
-                for definition in (
-                    tool_registry.list_enabled_definitions()
-                    if tool_registry is not None
-                    else ()
-                )
-            )
-            self._default_tool_profile = DefaultToolProfileSnapshot(
+            self._default_tool_profile = registry_default_tool_profile(
+                tool_registry,
                 profile_id=f"{initial_profile.product_id}.tools.default",
-                profile_revision=0,
-                static_default_names=static_default_names,
-                automatic_selection_policy_fingerprint=(
-                    f"{initial_profile.product_id}.tools.legacy-auto.v1"
-                ),
-                automatic_selection_enabled=resolved_default_activation,
+                policy_fingerprint=f"{initial_profile.product_id}.tools.legacy-auto.v1",
+                active=active_tool_names, activate_new=default_activate_new_tools,
             )
         self.diagnostics_service = diagnostics_service
         self._package_materializer = package_materializer
