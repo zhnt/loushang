@@ -146,9 +146,9 @@ class PreparedOwnerBindings:
     command_registry: SessionCommandGenerationRegistry | None
     tool_slots: tuple[DeferredToolRegistrationSlot, ...]
 
-    def bind_session(self, session: AgentProductSession) -> None:
+    def bind_tool_slots(self, controller: Callable[[], SessionToolRegistrationPort]) -> None:
         for slot in self.tool_slots:
-            slot.bind(session._composition.tool_controller)
+            slot.bind(controller())
 
 
 _ToolOwnerBinding = tuple[
