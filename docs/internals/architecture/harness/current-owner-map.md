@@ -2597,3 +2597,61 @@ coverage and full P1–P4 acceptance remain open.
 
 The embedded and Hosted interactive Goal suites passed the same 25 cases
 before and after the review migration on Linux. Both runs had zero skips.
+
+### Local Wheel authoring, input custody and Worker recovery replay
+
+The public Skill, Prompt, Theme and Worker SDK recipes now call the same
+distribution packer as installed and legacy source Wheels. At `0a2b3fcd4`,
+Harness Packages takes the declared distribution, dependency pins, headers,
+compression and limits. It encodes the two metadata members, uses the existing
+RECORD and ZIP encoder, then checks the final artifact size. The two author
+recipes dropped their metadata assembly and final quota checks. Product still
+selects valid names, document types, Worker platforms, pins and error messages.
+[Distribution packer](../../../../src/loushang/harness/resources/packages/_wheel_archive.py)
+
+At `25b8c8a4a`, the author CLI, local discovery validator and offline smoke
+routes use the Harness Plugin Authoring file capture. Three Product-side
+open/read/close sequences exited. A document build may pass an empty body on
+to its recipe. The Worker build requires the opened file's length and visible
+device and inode. Wheel validation compares the full revision, including
+mode and both timestamps, at open and after closing. Smoke retains its own
+visibility check. Each path reads through one descriptor with the existing
+no-follow and nonblocking flags. The existing architecture inventory tracks
+the same single read at its new module path.
+[Author input capture](../../../../src/loushang/harness/plugin_authoring/input_capture.py)
+
+Against fixed main, six authored Wheels matched byte for byte, and the tree
+and artifact limit errors matched for each. A separate comparison covered
+the builtin base, both builtin Capabilities and legacy executable permissions.
+All 135 capture comparisons matched outcomes and the order of lstat/fstat
+observations across the document, Worker, validation and two smoke paths.
+These checks used Linux. The Windows-format Worker artifact exercised offline
+authoring on that host.
+
+| Batch | Coding-attributed | Harness | Other production | Four production roots |
+| --- | ---: | ---: | ---: | ---: |
+| Distribution packaging | −21 | +40 | 0 | +19 |
+| Author file capture | −70 | +42 | −2 | −30 |
+| Both batches | −91 | +82 | −2 | −11 |
+
+The author-side wiring adds 16 lines in the first batch and 25 in the
+second. The latter also removes two standard-library imports that the
+previous mixed-file audit did not charge to Coding. At `25b8c8a4a`, the
+Coding directory is 56,948 lines, the four external recipe and validation
+modules contain 721, and the exclusively Coding CLI and SDK spans contain
+259 and 26. The measured subtotal is 57,954, down 1,513 from fixed main
+and 42,954 above target. The four production roots total 676,013 lines.
+
+For P1, ten Linux cases covered interrupted payload cleanup and reopening.
+An additional paired CLI run used a single fixed-main workspace and the same
+durable records. Twelve review, repair, rejection and replay requests produced
+identical exit status, stdout and stderr on both revisions. The migrated
+repair ran first on every mutation and the baseline immediately reopened it.
+These checks exercised recovery without launching a contained Worker.
+
+For P4, fixed main and the migration branch each wrote 367 distinct Coding
+dataclass layouts with synthetic field values. Both revisions read all 2,295
+fields written by the other. Two LSP opt-in layouts raised RecursionError
+for synthetic instances on both revisions. This measures pickle layout
+compatibility. Native platform coverage, remaining ownership attribution
+and full P1–P4 acceptance are still open.
