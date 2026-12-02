@@ -6,16 +6,12 @@ the Source, admit the Wheel, select its revision, and issue a Worker receipt.
 
 from __future__ import annotations
 
-import csv
-import io
 import json
 import re
-import stat
-import zipfile
-from base64 import urlsafe_b64encode
-from hashlib import sha256
 from pathlib import Path
+from zipfile import ZIP_DEFLATED
 
+from loushang.harness.resources.packages._wheel_archive import pack_wheel_archive
 from loushang.harness.resources.plugins.declarations import (
     PLUGIN_LOCAL_WORKER_CONTRIBUTION_INDEX_VERSION,
     PLUGIN_LOCAL_WORKER_DECLARATION_DOCUMENT_VERSION,
@@ -172,24 +168,12 @@ def build_coding_local_worker_candidate_wheel(
             f"Root-Is-Purelib: false\nTag: {wheel_tag}\n\n"
         ).encode("ascii"),
     }
-    record = io.StringIO(newline="")
-    writer = csv.writer(record, lineterminator="\n")
-    for name, body in sorted(files.items()):
-        digest = urlsafe_b64encode(sha256(body).digest()).rstrip(b"=").decode("ascii")
-        writer.writerow((name, f"sha256={digest}", str(len(body))))
-    writer.writerow((f"{dist_info}/RECORD", "", ""))
-    files[f"{dist_info}/RECORD"] = record.getvalue().encode("utf-8")
-    if sum(len(body) for body in files.values()) > _MAX_TREE_BYTES:
-        raise ValueError("Coding Worker extracted tree exceeds Product limit")
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for name, body in sorted(files.items()):
-            member = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
-            member.create_system = 3
-            member.external_attr = (stat.S_IFREG | 0o644) << 16
-            member.compress_type = zipfile.ZIP_DEFLATED
-            archive.writestr(member, body)
-    wheel = output.getvalue()
+    wheel = pack_wheel_archive(
+        files,
+        dist_info=dist_info,
+        compression=ZIP_DEFLATED,
+        tree_limit=(_MAX_TREE_BYTES, "Coding Worker extracted tree exceeds Product limit"),
+    )
     if len(wheel) > _MAX_WHEEL_BYTES:
         raise ValueError("Coding Worker Wheel exceeds current Product Source limit")
     return wheel

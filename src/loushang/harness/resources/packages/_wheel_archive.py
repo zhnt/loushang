@@ -1,0 +1,43 @@
+"""Encode deterministic Wheel bytes from the caller's prepared members."""
+
+from __future__ import annotations
+
+import csv
+import io
+import stat
+import zipfile
+from base64 import urlsafe_b64encode
+from collections.abc import Callable
+from hashlib import sha256
+
+
+def pack_wheel_archive(
+    files: dict[str, bytes],
+    *,
+    dist_info: str,
+    compression: int = zipfile.ZIP_STORED,
+    tree_limit: tuple[int, str] | None = None,
+    is_executable: Callable[[str], bool] | None = None,
+) -> bytes:
+    """Add RECORD and encode the sorted members with stable times and modes."""
+    record = io.StringIO(newline="")
+    writer = csv.writer(record, lineterminator="\n")
+    for name, body in sorted(files.items()):
+        digest = urlsafe_b64encode(sha256(body).digest()).rstrip(b"=").decode("ascii")
+        writer.writerow((name, f"sha256={digest}", str(len(body))))
+    record_name = f"{dist_info}/RECORD"
+    writer.writerow((record_name, "", ""))
+    files[record_name] = record.getvalue().encode("utf-8")
+    if tree_limit is not None and sum(map(len, files.values())) > tree_limit[0]:
+        raise ValueError(tree_limit[1])
+
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", compression=compression) as archive:
+        for name, body in sorted(files.items()):
+            executable = is_executable is not None and is_executable(name)
+            member = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            member.create_system = 3
+            member.external_attr = (stat.S_IFREG | (0o755 if executable else 0o644)) << 16
+            member.compress_type = compression
+            archive.writestr(member, body)
+    return output.getvalue()

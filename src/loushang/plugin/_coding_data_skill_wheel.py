@@ -6,15 +6,10 @@ authority for a wheel at installation time.
 
 from __future__ import annotations
 
-import csv
-import io
 import re
-import stat
-import zipfile
-from base64 import urlsafe_b64encode
-from hashlib import sha256
 from pathlib import Path
 
+from loushang.harness.resources.packages._wheel_archive import pack_wheel_archive
 from loushang.harness.resources.theme_document import parse_theme_document_v1
 from loushang.plugin._authoring import ResourceItemSpec, resource
 from loushang.plugin._package import package
@@ -94,27 +89,14 @@ def _build_resource_wheel(
     files[f"{dist_info}/WHEEL"] = (
         b"Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n\n"
     )
-    record = io.StringIO(newline="")
-    writer = csv.writer(record, lineterminator="\n")
-    for name, body in sorted(files.items()):
-        digest = urlsafe_b64encode(sha256(body).digest()).rstrip(b"=").decode("ascii")
-        writer.writerow((name, f"sha256={digest}", str(len(body))))
-    writer.writerow((f"{dist_info}/RECORD", "", ""))
-    files[f"{dist_info}/RECORD"] = record.getvalue().encode("utf-8")
-    if sum(len(body) for body in files.values()) > _MAX_TREE_BYTES:
-        raise ValueError(
-            f"Coding data {resource_spec.resource_kind.title()} extracted tree exceeds 1 MiB"
-        )
-
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_STORED) as archive:
-        for name, body in sorted(files.items()):
-            member = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
-            member.create_system = 3
-            member.external_attr = (stat.S_IFREG | 0o644) << 16
-            member.compress_type = zipfile.ZIP_STORED
-            archive.writestr(member, body)
-    wheel = output.getvalue()
+    wheel = pack_wheel_archive(
+        files,
+        dist_info=dist_info,
+        tree_limit=(
+            _MAX_TREE_BYTES,
+            f"Coding data {resource_spec.resource_kind.title()} extracted tree exceeds 1 MiB",
+        ),
+    )
     if len(wheel) > _MAX_WHEEL_BYTES:
         raise ValueError(
             f"Coding data {resource_spec.resource_kind.title()} wheel exceeds 2 MiB"
