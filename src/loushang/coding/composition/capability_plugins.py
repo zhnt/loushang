@@ -110,6 +110,7 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
 )
 from loushang.harness.session.product_composition_assembly import (
     CapabilityWorkspacePlanPolicy,
+    CapabilityWorkspacePolicy,
     ProductPluginPlanSeed,
     _PreparedCapabilityComposition,
 )
@@ -413,6 +414,25 @@ class CodingCapabilityPluginCompositionAssembly(_PublishedCapabilityComposition)
             plugin_id: lease.evaluate_management_change()
             for plugin_id, lease in self.management_leases.items()
         }
+
+
+@dataclass(slots=True)
+class CodingCapabilityPluginCompositionPreparation(
+    _PreparedCapabilityComposition[CodingCapabilityPluginCompositionAssembly]
+):
+    """Definition-approved closure compiled before host Provider construction."""
+
+    _cleanup_label = "Coding Capability"
+
+    request: CodingCapabilityPluginCompositionRequest = field(repr=False)
+    management_leases: Mapping[str, CodingPluginSessionLease] = field(
+        default_factory=dict, repr=False
+    )
+    resume_parents: CodingResumePluginParents | None = field(default=None, repr=False)
+
+    @property
+    def _workspace_policy(self) -> CapabilityWorkspacePolicy[CodingCapabilityPluginCompositionAssembly]:
+        return _CAPABILITY_WORKSPACE
 
 
 _MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(
@@ -799,27 +819,10 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
         for spec in ordered_coding_capability_plugin_specs(selected_ids & _PLUGIN_IDS)
     ),
     read_clock=_read_clock,
-    preparation=lambda **values: CodingCapabilityPluginCompositionPreparation(**values),
+    preparation=CodingCapabilityPluginCompositionPreparation,
     make_tool_authority=_tool_owner_authority, allowed_authority_ceiling=("filesystem", "process"),
 )
 _approve_activation_and_bind_inputs = _CAPABILITY_WORKSPACE.approve_inputs
-
-
-@dataclass(slots=True)
-class CodingCapabilityPluginCompositionPreparation(
-    _PreparedCapabilityComposition[CodingCapabilityPluginCompositionAssembly]
-):
-    """Definition-approved closure compiled before host Provider construction."""
-
-    _cleanup_label = "Coding Capability"
-
-    request: CodingCapabilityPluginCompositionRequest = field(repr=False)
-    management_leases: Mapping[str, CodingPluginSessionLease] = field(
-        default_factory=dict, repr=False
-    )
-    resume_parents: CodingResumePluginParents | None = field(default=None, repr=False)
-
-    _workspace_policy = _CAPABILITY_WORKSPACE
 
 
 _prepare_capability_plugin_plan = _CAPABILITY_WORKSPACE.prepare_plan

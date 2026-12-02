@@ -17,6 +17,7 @@ from loushang.coding.composition.base_product import (
     _resource_bodies as _resource_bodies,
 )
 from loushang.coding.composition.capability_plugins import (
+    _CAPABILITY_WORKSPACE,
     _PRODUCT_POLICY_REVISION,
     CodingCapabilityPluginCompositionAssembly,
     CodingCapabilityPluginCompositionPreparation,
@@ -253,11 +254,12 @@ def _prepare_fenced_capabilities(
         capture, base_compilation, external_data_plugin_ids,
         session_id=session_id,
         plan_inputs=FencedCapabilityPlanInputs(
-            product_id="coding", product_label="Coding", policy_revision=product_policy_revision,
+            product_id=_CAPABILITY_WORKSPACE.product_id, product_label=_CAPABILITY_WORKSPACE.product_label,
+            policy_revision=product_policy_revision,
             configured_plugin_ids=configurations,
             configure_capability=lambda plugin_id: configurations[plugin_id].to_dict(),
-            allowed_authority_ceiling=("filesystem", "process"),
-            make_tool_authority=_tool_owner_authority, base_plugin_id="coding.base",
+            allowed_authority_ceiling=_CAPABILITY_WORKSPACE.allowed_authority_ceiling,
+            make_tool_authority=_CAPABILITY_WORKSPACE.make_tool_authority, base_plugin_id="coding.base",
             resource_policy=_EXTERNAL_DATA_RESOURCES, missing_trust=_MISSING_SOURCE_TRUST,
         ),
         approval_request=lambda ids, revision, trust: create_coding_capability_plugin_composition_request(
