@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from typing import TYPE_CHECKING
 
 from loushang.coding.arch._plugin_tool_owner import CodingArchToolRegistrationSlot
@@ -11,9 +12,8 @@ from loushang.coding.composition.base_plugin import build_coding_base_plugin_own
 from loushang.coding.lsp._plugin_tool_owner import CodingLspToolRegistrationSlot
 from loushang.harness.session.tool_owner_binding import (
     PreparedOwnerBindings,
-    prepare_session_owner_bindings,
+    prepare_catalog_owner_bindings,
 )
-from loushang.harness.tools.workspace.factory import ToolsOptions
 
 if TYPE_CHECKING:
     from loushang.coding.arch._plugin_tool_owner import CodingArchToolOwner
@@ -45,61 +45,26 @@ def prepare_owner_bindings(
     product_label: str,
 ) -> PreparedOwnerBindings:
     """Select Coding owners and hand their registration to Harness Session."""
-    base_owners = None
     plugin_assembly = (
-        capability_assembly.plugin_assembly
-        if capability_assembly is not None
-        else (
-            base_session_assembly.plugin_assembly
-            if base_session_assembly is not None
-            else None
-        )
+        capability_assembly.plugin_assembly if capability_assembly is not None
+        else base_session_assembly.plugin_assembly if base_session_assembly is not None else None
     )
-    if base_assembly is not None or product_base is not None:
-        if clock is None or (product_base is None and plugin_assembly is None):
-            raise ValueError(f"{product_label} base owner inputs are unavailable")
-        if product_base is not None:
-            base_host_environment = product_base.host_environment
-        else:
-            assert base_assembly is not None
-            base_host_environment = base_assembly.host_environment
-        tool_options = ToolsOptions.for_session_owner(
-            settings_manager,
-            diagnostics_service=diagnostics_service,
-            host_environment=base_host_environment,
-        )
-        if product_base is not None:
-            base_owners = product_base.build_owners(
-                clock=clock,
-                tool_options=tool_options,
-            )
-        else:
-            assert base_assembly is not None
-            assert plugin_assembly is not None
-            base_owners = build_coding_base_plugin_owners(
-                base_assembly,
-                plugin_assembly,
-                clock=clock,
-                tool_options=tool_options,
-            )
-    return prepare_session_owner_bindings(
-        require_command_registry=has_catalog_bootstrap or base_owners is not None,
-        base_tool=(
-            (base_owners.tool.bind, CodingBaseToolRegistrationSlot)
-            if base_owners is not None and base_owners.tool is not None
-            else None
+    build_base = None
+    if product_base is not None:
+        build_base = product_base.build_owners
+    elif base_assembly is not None and plugin_assembly is not None:
+        build_base = partial(build_coding_base_plugin_owners, base_assembly, plugin_assembly)
+    return prepare_catalog_owner_bindings(
+        has_catalog_bootstrap=has_catalog_bootstrap,
+        base=product_base if product_base is not None else base_assembly,
+        build_base=build_base,
+        base_slot=CodingBaseToolRegistrationSlot,
+        capability_packs=(
+            (lsp_tool_owner, CodingLspToolRegistrationSlot),
+            (arch_tool_owner, CodingArchToolRegistrationSlot),
         ),
-        base_command=(
-            base_owners.command.bind
-            if base_owners is not None and base_owners.command is not None
-            else None
-        ),
-        capability_tools=tuple(
-            (owner.bind, slot_type)
-            for owner, slot_type in (
-                (lsp_tool_owner, CodingLspToolRegistrationSlot),
-                (arch_tool_owner, CodingArchToolRegistrationSlot),
-            )
-            if owner is not None
-        ),
+        settings=settings_manager,
+        diagnostics=diagnostics_service,
+        clock=clock,
+        product_label=product_label,
     )

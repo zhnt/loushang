@@ -88,6 +88,8 @@ from .command_controller import SessionCommandGenerationRegistry
 from .plugin_lifecycle._composition_cleanup import _PublishedCapabilityComposition
 
 if TYPE_CHECKING:
+    from loushang.harness.diagnostics.service import DiagnosticsService
+    from loushang.harness.environment import HostEnvironment
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeBindingV1,
     )
@@ -144,6 +146,10 @@ class PreparedOwnerBindings:
     command_registry: SessionCommandGenerationRegistry | None
     tool_slots: tuple[DeferredToolRegistrationSlot, ...]
 
+    def bind_tool_controller(self, port: SessionToolRegistrationPort) -> None:
+        for slot in self.tool_slots:
+            slot.bind(port)
+
 
 _ToolOwnerBinding = tuple[
     Callable[[DeferredToolRegistrationSlot], SessionCapabilityOwnerGenerationBinding],
@@ -182,6 +188,56 @@ def prepare_session_owner_bindings(
     if base_slot is not None:
         slots.append(base_slot)
     return PreparedOwnerBindings(tuple(generations), command_registry, tuple(slots))
+
+
+class _RegistrationBase(Protocol):
+    @property
+    def host_environment(self) -> HostEnvironment: ...
+
+
+class _BaseOwnerPacks(Protocol):
+    @property
+    def tool(self) -> _WorkspaceToolPackOwner | None: ...
+    @property
+    def command(self) -> _StandardCommandPackOwner | None: ...
+
+
+class _BuildBasePacks(Protocol):
+    def __call__(
+        self, *, clock: Callable[[], int], tool_options: ToolsOptions,
+    ) -> _BaseOwnerPacks: ...
+
+
+def prepare_catalog_owner_bindings(
+    *,
+    has_catalog_bootstrap: bool,
+    base: _RegistrationBase | None,
+    build_base: _BuildBasePacks | None,
+    base_slot: type[DeferredToolRegistrationSlot],
+    capability_packs: tuple[
+        tuple[_ReservedToolPackOwner | None, type[DeferredToolRegistrationSlot]], ...
+    ],
+    settings: object | None,
+    diagnostics: DiagnosticsService | None,
+    clock: Callable[[], int] | None,
+    product_label: str,
+) -> PreparedOwnerBindings:
+    """Prepare the selected base and Capability registrations for one Session."""
+    owners = None
+    if base is not None:
+        if clock is None or build_base is None:
+            raise ValueError(f"{product_label} base owner inputs are unavailable")
+        options = ToolsOptions.for_session_owner(
+            settings, diagnostics_service=diagnostics, host_environment=base.host_environment,
+        )
+        owners = build_base(clock=clock, tool_options=options)
+    return prepare_session_owner_bindings(
+        require_command_registry=has_catalog_bootstrap or owners is not None,
+        base_tool=(owners.tool.bind, base_slot) if owners is not None and owners.tool is not None else None,
+        base_command=owners.command.bind if owners is not None and owners.command is not None else None,
+        capability_tools=tuple((owner.bind, slot) for owner, slot in capability_packs if owner is not None),
+    )
+
 
 @dataclass(frozen=True, slots=True)
 class _ToolPackSourceInfo:

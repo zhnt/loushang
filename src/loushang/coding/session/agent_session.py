@@ -633,8 +633,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
                     else None
                 ),
             )
-            for registration_slot in registrations.tool_slots:
-                registration_slot.bind(self._composition.tool_controller)
+            registrations.bind_tool_controller(self._composition.tool_controller)
             if coding_worker_turn_tool is not None:
                 assert coding_product_worker_ordinary_binding is not None
                 receipt = coding_product_worker_ordinary_binding.activation_receipt
