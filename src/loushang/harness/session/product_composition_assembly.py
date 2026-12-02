@@ -1501,6 +1501,28 @@ class ProductBasePluginPolicy:
         )
         return plan, owners[self.tool_owner_id][0] if tools is not None else None, tools or ()
 
+    def compile_store_resources(
+        self,
+        selected: PackageProductSelectedPluginManifestV1,
+        plan: PluginSelectionPlanV2,
+        *,
+        evaluated_at: int,
+        prepare_candidate: SelectedProductDataCandidatePreparer,
+        incomplete: Callable[[], Exception],
+        capture_bodies: _CaptureResourceBodies[_BodyT],
+    ) -> tuple[ProductCompositionCompilation, tuple[ProductContributionOwnerBinding, ...], tuple[_BodyT, ...]]:
+        """Recheck Store declarations, bind their owners and capture only admitted bodies."""
+        compilation, owners = assemble_agent_data_composition(
+            plan,
+            selected_data_declarations(selected),
+            prepare=prepare_candidate,
+            bind_owners=lambda candidates: self.bind_owners({item.owner_id for item in candidates}),
+            evaluated_at=evaluated_at,
+            incomplete=incomplete,
+        )
+        bodies = capture_bodies(selected, compilation, external_selected=())
+        return compilation, owners, bodies
+
     def compile_published(
         self,
         runtime: PluginRuntimeResolution,

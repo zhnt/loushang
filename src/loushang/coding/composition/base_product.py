@@ -9,12 +9,13 @@ from functools import partial
 from typing import TYPE_CHECKING, Literal
 
 from loushang.coding.composition.base_plugin import (
-    _PLUGIN_ID as CODING_BASE_PLUGIN_ID,
-)
-from loushang.coding.composition.base_plugin import (
+    _BASE_PLUGIN,
     CodingBasePluginAssemblyError,
     CodingBasePluginOwners,
     _build_coding_base_owners_from_admissions,
+)
+from loushang.coding.composition.base_plugin import (
+    _PLUGIN_ID as CODING_BASE_PLUGIN_ID,
 )
 from loushang.coding.composition.base_plugin import (
     _owner_bindings as _owner_bindings,
@@ -33,9 +34,6 @@ from loushang.coding.package.legacy_data_trust import (
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation,
 )
-from loushang.harness.capabilities.contribution_admission import (
-    OwnerContributionCandidateEnvelope,
-)
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
 )
@@ -47,10 +45,6 @@ from loushang.harness.resource_catalog.product_snapshot_source import (
     project_selected_resource_inputs,
     read_captured_resource_body,
     validate_product_resource_compilation,
-)
-from loushang.harness.resources.plugins.declarations import (
-    PluginContributionReservation,
-    PluginDeclaration,
 )
 from loushang.harness.resources.plugins.selection import (
     PluginContributionRef as PluginContributionRef,
@@ -67,11 +61,9 @@ from loushang.harness.session.product_composition_assembly import (
 from loushang.harness.session.product_composition_assembly import (
     ProductDataBaseSelection,
     ProductDataResourcePolicy,
-    assemble_agent_data_composition,
     bind_agent_host_session_inputs,
     prepare_product_selected_contribution_candidate,
     require_session_workspace_provider,
-    selected_data_declarations,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
 
@@ -218,11 +210,10 @@ def compile_coding_base_product_selection(
         include_skill_contribution=include_skill_contribution,
         include_command_contribution=include_command_contribution,
     )
-    product_composition, owner_bindings = assemble_agent_data_composition(
-        plan,
-        selected_data_declarations(selected),
-        prepare=_candidate,
-        bind_owners=lambda candidates: _owner_bindings({item.owner_id for item in candidates}),
+    product_composition, owner_bindings, bodies = _BASE_PLUGIN.compile_store_resources(
+        selected, plan,
+        prepare_candidate=_candidate,
+        capture_bodies=_resource_bodies,
         evaluated_at=evaluated_at,
         incomplete=lambda: CodingBasePluginAssemblyError(
             "Selected Coding base Product declarations are incomplete",
@@ -237,7 +228,7 @@ def compile_coding_base_product_selection(
         selected_manifest=selected,
         tool_contribution_id=tool_id,
         tool_names=tool_names,
-        resource_bodies=_resource_bodies(selected, product_composition),
+        resource_bodies=bodies,
     )
 
 
@@ -280,25 +271,13 @@ def _resource_capture_error(
 _resource_bodies = partial(CodingBaseProductResourceBody.capture, reject=_resource_capture_error)
 
 
-def _candidate(
-    selected: PackageProductSelectedPluginManifestV1,
-    plan: PluginSelectionPlanV2,
-    reservation: PluginContributionReservation,
-    declaration: PluginDeclaration,
-) -> OwnerContributionCandidateEnvelope:
-    return prepare_product_selected_contribution_candidate(
-        selected,
-        plan,
-        reservation,
-        declaration,
-        product_label="Coding base",
-        selection_error_code="coding_base_product_selection_mismatch",
-        missing_resource_error_code="coding_base_product_resource_missing",
-        make_error=lambda message, code: CodingBasePluginAssemblyError(
-            message, code=code
-        ),
-    )
-
+_candidate = partial(
+    prepare_product_selected_contribution_candidate,
+    product_label="Coding base",
+    selection_error_code="coding_base_product_selection_mismatch",
+    missing_resource_error_code="coding_base_product_resource_missing",
+    make_error=lambda message, code: CodingBasePluginAssemblyError(message, code=code),
+)
 
 _EXTERNAL_DATA_RESOURCES = ProductDataResourcePolicy(
     trust_classes=EXTERNAL_DATA_TRUST_CLASSES_ORDERED,
