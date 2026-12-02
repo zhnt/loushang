@@ -49,9 +49,6 @@ from loushang.harness.package_product._application_runtime import (
     invoke_current_admission,
     is_explicit_worker_plugin_id,
 )
-from loushang.harness.package_product._selected_plugin_revisions import (
-    translate_selection_failure,
-)
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
     guard_unbound_factory,
@@ -1024,6 +1021,10 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
         slot = read_slot()
         active = slot.active if slot is not None else None
         if active is not None:
+            from ..package_product._selected_plugin_revisions import (
+                translate_selection_failure,
+            )
+
             with translate_selection_failure(failure, "deferred"):
                 active.assert_current()
 
