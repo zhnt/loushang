@@ -676,10 +676,18 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
         self._closed = False
 
     @classmethod
-    def for_current_owner(
-        cls, *, policy: ProductWorkerActivationPolicyV1 | None, status: _StatusT,
+    def _for_current_owner(
+        cls, *, policy: ProductWorkerActivationPolicyV1 | None, code: str,
+        readiness: _WorkerReadiness,
     ) -> Self:
-        """Represent the current route without retaining any hosted authority."""
+        """Represent a classified current route and its original readiness."""
+        required = False if policy is None else policy.effective_required
+        requested_owner: Literal["current", "hosting"] = (
+            "current" if policy is None else policy.requested_owner
+        )
+        if readiness != "current":
+            requested_owner = "hosting"
+        make_status: Callable[..., _StatusT] = cls._status_type
         return cls(
             policy=policy,
             receipt=None,
@@ -695,7 +703,10 @@ class _ProductWorkerAttemptLifecycle(Generic[_StatusT]):
             recovery=None,
             host_identity=None,
             boot_identity=None,
-            status=status,
+            status=make_status(
+                code=code, readiness=readiness, required=required,
+                requested_owner=requested_owner, effective_owner="current",
+            ),
         )
 
     @property

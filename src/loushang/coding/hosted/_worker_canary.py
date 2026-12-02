@@ -249,7 +249,7 @@ def bind_coding_product_worker_canary(
     )
     if inactive is not None:
         reason, readiness = inactive
-        return _current_canary(
+        return CodingProductWorkerCanary._for_current_owner(
             code="coding_" + reason, policy=policy, readiness=readiness
         )
     assert policy is not None and receipt is not None
@@ -298,30 +298,6 @@ def bind_coding_product_worker_canary(
         recovery=recovery,
         host_identity=host_identity,
         boot_identity=boot_identity,
-    )
-
-
-def _current_canary(
-    *,
-    code: str,
-    policy: ProductWorkerActivationPolicyV1 | None = None,
-    readiness: CodingWorkerCanaryReadiness = "current",
-) -> CodingProductWorkerCanary:
-    required = False if policy is None else policy.effective_required
-    requested_owner: Literal["current", "hosting"] = (
-        "current" if policy is None else policy.requested_owner
-    )
-    if readiness != "current":
-        requested_owner = "hosting"
-    return CodingProductWorkerCanary.for_current_owner(
-        policy=policy,
-        status=CodingProductWorkerCanaryStatusV1(
-            code=code,
-            readiness=readiness,
-            required=required,
-            requested_owner=requested_owner,
-            effective_owner="current",
-        ),
     )
 
 
