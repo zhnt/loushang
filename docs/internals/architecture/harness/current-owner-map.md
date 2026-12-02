@@ -1491,3 +1491,41 @@ directory has 57,676 lines (−556), the four external Coding author modules
 have 775 (−84), Harness has 420,568 (+892) and the four production roots
 have 675,460 (+252). The measured Coding subtotal is 58,451. The full
 responsibility inventory, native Windows/macOS and P1–P4 remain open.
+
+## Cwd-bound service preparation for SDK and CLI startup
+
+At `bfe427e5f`, the Coding SDK and the CLI's catalog-policy entry both ran
+`_create_agent_session_services`. Its two service paths applied the Skill
+discovery depth, assembled a resource bootstrap using the services' diagnostics,
+and supplied loader configuration and catalog preview to Harness.
+At `d3a9c65f7`, both entries call
+`AgentProductConstructionBinding.prepare_standard_agent_session_services`.
+This Session component creates or accepts the service set, configures discovery,
+applies loader options, and builds the preview and extension runtime through the
+existing service and resource bootstrap components. The same binding holds the
+extension factory used by Session construction. Coding supplies the workspace
+settings locations, loader type and catalog admission policy.
+
+The same eight SDK cases passed before and after on Linux, including cwd
+settings, resource discovery, extension flags and diagnostics, session creation
+from prepared services and per-session cwd binding. Nine additional comparisons
+at the public SDK entry covered conflicts with each of the five component
+overrides, exception and interruption during loader setup, and successful
+reuse after each failure. Existing services receive their Skill depth before
+override rejection. Both new and supplied services configure depth before
+loader options and skip catalog preview if option processing fails. All three
+existing generic Harness service tests passed on both revisions. After the
+switch, four CLI extension-flag cases and the original service import-boundary
+check also passed. This batch changes local startup assembly. Native Windows
+and macOS behavior and the P1–P4 business routes still require separate evidence.
+
+Compared with `bfe427e5f`, Coding lost 43 lines (20 inserted, 63 removed),
+Harness gained 72 (75 inserted, 3 removed), and the four production roots
+grew by 29. The 20 Coding insertions bind Product inputs at the compatibility
+entry. The removed code includes the cwd-service builder, both depth
+configuration branches and the extension bootstrap and loader adapters.
+Relative to fixed main `5d88cb405`, Coding has 57,633 directory lines (−599),
+of which 6,435 are in composition. The four external Coding author modules
+have 775 (−84), Harness has 420,640 (+964), and all four production roots
+have 675,489 (+281). The measured Coding subtotal is 58,408. Remaining
+responsibility attribution is open.
