@@ -30,7 +30,7 @@ from loushang.coding.resume.activation_plan import (
     ActivationOwnerInputRefV1,
     ResumePlanStaleError,
     SessionActivationPlanV1,
-    build_session_activation_plan,
+    _activation_planner,
     require_current_resume_plan_inputs,
     require_current_resume_plan_source,
 )
@@ -226,15 +226,7 @@ class SessionManager(
             require_plan_source=lambda history: require_current_resume_plan_source(
                 plan, history
             ),
-            rebuild_plan=lambda history: build_session_activation_plan(
-                history,
-                resolve_coding_composition_set(
-                    plan.composition_comparison.candidate_set_id
-                ),
-                workspace_root=Path(plan.workspace_root),
-                owner_inputs=plan.owner_inputs,
-                owner_selections=plan.owner_selections,
-            ),
+            rebuild_plan=lambda history: _activation_planner.rebuild(plan, history),
             validate_historical_header=_validate_coding_restored_header,
             stale_error=ResumePlanStaleError,
             workspace_cwd=str(_hosted_workspace.cwd) if _hosted_workspace is not None else None,

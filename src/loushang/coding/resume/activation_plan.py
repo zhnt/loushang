@@ -33,7 +33,6 @@ from loushang.harness.session._resume_continuation import (
     ResumeActivationPlanner,
     require_activation_owner_reference,
     require_current_activation_plan_inputs,
-    resume_plan_matches_history,
 )
 
 _GENERATION = re.compile(r"[A-Za-z0-9._:-]{1,128}\Z")
@@ -102,6 +101,7 @@ class SessionActivationPlanV1:
 _activation_planner: ResumeActivationPlanner[
     CodingResumeHistoryPreview, CodingCompositionSetPlan, ActivationOwnerInputRefV1, SessionActivationPlanV1
 ] = ResumeActivationPlanner(
+    resolve=resolve_coding_composition_set, stale=ResumePlanStaleError,
     compare=compare_coding_resume_composition, project_path=project_coding_activation_attempt_path_v2,
     construct=SessionActivationPlanV1, input_type=ActivationOwnerInputRefV1,
     selection_type=ActivationOwnerSelectionRefV1,
@@ -189,19 +189,7 @@ def require_current_resume_plan_source(
 
     if not isinstance(plan, SessionActivationPlanV1):
         raise TypeError(f"invalid {_PLAN_LABEL}")
-    current = resolve_coding_composition_set(
-        plan.composition_comparison.candidate_set_id,
-    )
-    if (
-        not resume_plan_matches_history(
-            plan, history, session_id=history.header_preview.header.conversation_id
-        )
-        or plan.composition_comparison
-        != compare_coding_resume_composition(history, current)
-    ):
-        raise ResumePlanStaleError(
-            f"{_PLAN_LABEL} source changed"
-        )
+    _activation_planner.require_current_source(plan, history)
 
 
 def require_current_resume_plan_inputs(

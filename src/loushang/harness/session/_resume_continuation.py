@@ -477,6 +477,15 @@ class _PlanCompositionComparison(_ResumeCompositionFacts, Protocol):
     def reason_codes(self) -> tuple[str, ...]: ...
 
 
+class _RecordedActivationPlan(_ActivationSourcePlan, Protocol):
+    @property
+    def composition_comparison(self) -> _PlanCompositionComparison: ...
+    @property
+    def owner_inputs(self) -> Sequence[_ActivationOwnerRef]: ...
+    @property
+    def owner_selections(self) -> Sequence[_ActivationSelectionRef]: ...
+
+
 class _PlanInputRef(_ActivationOwnerRef, Protocol):
     def __init__(self, owner_id: str, fingerprint: str) -> None: ...
 
@@ -491,6 +500,8 @@ _ResumeCompositionT = TypeVar("_ResumeCompositionT")
 class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanInputT, _ActivationPlanT]):
     """Observe original owners and assemble the same envelope for preview and Writer validation."""
 
+    resolve: Callable[[str], _ResumeCompositionT]
+    stale: type[ValueError]
     compare: Callable[[_PlanHistoryT, _ResumeCompositionT], _PlanCompositionComparison]
     project_path: _ResumeProjector[_ResumeIntentRead]
     construct: Callable[..., _ActivationPlanT]
@@ -519,7 +530,7 @@ class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanI
 
     def build(
         self, history: _PlanHistoryT, current: _ResumeCompositionT, *, workspace_root: Path,
-        owner_inputs: Sequence[_PlanInputT] = (), owner_selections: Sequence[_ActivationSelectionRef] = (),
+        owner_inputs: Sequence[_ActivationOwnerRef] = (), owner_selections: Sequence[_ActivationSelectionRef] = (),
     ) -> _ActivationPlanT:
         require_activation_plan_workspace_root(workspace_root)
         inputs = self._bounded_refs(owner_inputs, self.input_type, "inputs")
@@ -541,6 +552,21 @@ class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanI
         )
         return self.construct(
             **identity, composition_comparison=comparison, owner_inputs=inputs, owner_selections=selections,
+        )
+
+    def require_current_source(self, plan: _RecordedActivationPlan, history: _PlanHistoryT) -> None:
+        current = self.resolve(plan.composition_comparison.candidate_set_id)
+        if (
+            not resume_plan_matches_history(plan, history, session_id=history.header_preview.header.conversation_id)
+            or plan.composition_comparison != self.compare(history, current)
+        ):
+            raise self.stale(f"{self.label} source changed")
+
+    def rebuild(self, plan: _RecordedActivationPlan, history: _PlanHistoryT) -> _ActivationPlanT:
+        return self.build(
+            history, self.resolve(plan.composition_comparison.candidate_set_id),
+            workspace_root=Path(plan.workspace_root),
+            owner_inputs=plan.owner_inputs, owner_selections=plan.owner_selections,
         )
 
     def plan(
