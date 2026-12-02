@@ -360,6 +360,34 @@ class _ContinuityBindingReservationLifetime:
 _CompositionT = TypeVar("_CompositionT", bound=_ContinuityCompositionLifetime)
 
 
+def bind_base_continuity(
+    runtime: object,
+    *,
+    binding_attribute: str,
+    composition_type: type[_CompositionT],
+    has_overrides: bool,
+    build: Callable[[], _CompositionT],
+    label: str,
+) -> _CompositionT:
+    """Reuse a sealed base or retain the freshly built composition on its runtime."""
+    existing = getattr(runtime, binding_attribute, None)
+    if isinstance(existing, composition_type):
+        if has_overrides:
+            raise RuntimeError(f"{label} is already sealed for this Product runtime")
+        return existing
+    if existing is not None:
+        raise RuntimeError(f"{label} binding or cleanup is already pending")
+
+    composition = build()
+    try:
+        setattr(runtime, binding_attribute, composition)
+    except (AttributeError, TypeError):
+        pass
+    else:
+        composition.runtime_owned = True
+    return composition
+
+
 async def bind_continuity_plugin_generation(
     runtime: object,
     reservation: _ContinuityBindingReservationLifetime,

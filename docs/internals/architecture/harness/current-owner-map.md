@@ -386,9 +386,12 @@ task cancellation; execution results belong to the implementation evidence.
 Continuity's internal `_payload_staging` owns the complete private payload
 write/pin/identity-checked-delete and cancellation settlement program. It uses
 the original journal write-all loop and owned-task join with one pure diagnostic
-label; it receives no Product authority or Code IO callbacks. Coding retains
-source/cwd/limit admission and restore/abort/lease business. Private DTO aliases
-preserve the Code import entry, with definition/reflection metadata moved.
+label. Session's Continuity integration checks the source and byte budget,
+normalizes the staging root and trusted fallback cwd, and hands the staged
+payload to the original Session restore operation. The existing activation lease
+settles the prepared operation. Coding supplies the byte limit and diagnostics.
+Private DTO aliases preserve the Coding import entry, with definition/reflection
+metadata moved.
 The [bounded custody evidence](key-designs/continuity-payload-custody-convergence.md)
 does not complete KD003 bytes import or eliminate the compatibility Path.
 
@@ -400,6 +403,10 @@ inventory policy. These remain two necessary lease phases, with one algorithm;
 no additional manager, runtime component or Code callback is introduced.
 See [A92](key-designs/activation-lease-lifecycle-convergence.md) for scope,
 failure-order and release-time evidence.
+
+Continuity's binding lifetime owns base composition reuse, reservation conflicts
+and retention on the same runtime. Coding supplies the provider profile,
+the composition type and the runtime binding attribute.
 
 Package Product owns the complete Windows backend candidate/material review,
 installed Wheel custody/recheck and approval-current resource sequence. It uses

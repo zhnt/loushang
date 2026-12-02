@@ -37,6 +37,7 @@ from loushang.harness.continuity import (
 from loushang.harness.continuity._binding_lifetime import (
     _ContinuityBindingReservationLifetime,
     _ContinuityCompositionLifetime,
+    bind_base_continuity,
     bind_continuity_plugin_generation,
     shutdown_bound_continuity,
 )
@@ -303,33 +304,32 @@ def bind_coding_continuity(
     implementation_values = tuple(implementations)
     if any(layer.source == "extension" for layer in layer_values):
         raise ValueError("Coding continuity does not admit direct extension layers")
-    cached = getattr(runtime, _RUNTIME_BINDING_ATTRIBUTE, None)
-    if isinstance(cached, CodingContinuityComposition):
-        if layer_values or grant_values or implementation_values:
-            raise RuntimeError(
-                "Coding continuity is already sealed for this Product runtime"
-            )
-        return cached
-    if cached is not None:
-        raise RuntimeError("Coding continuity binding or cleanup is already pending")
 
-    binder, binding, composition = _compose_coding_continuity_base(
+    def build() -> CodingContinuityComposition:
+        binder, binding, composition = _compose_coding_continuity_base(
+            runtime,
+            cwd=cwd,
+            all_sessions=all_sessions,
+            layers=layer_values,
+            grants=grant_values,
+            implementations=implementation_values,
+        )
+        return CodingContinuityComposition(
+            binding=binding,
+            binder=binder,
+            hub=build_continuity_hub(composition),
+            binding_cwd=canonical_session_directory(cwd),
+            all_sessions=all_sessions,
+        )
+
+    return bind_base_continuity(
         runtime,
-        cwd=cwd,
-        all_sessions=all_sessions,
-        layers=layer_values,
-        grants=grant_values,
-        implementations=implementation_values,
+        binding_attribute=_RUNTIME_BINDING_ATTRIBUTE,
+        composition_type=CodingContinuityComposition,
+        has_overrides=bool(layer_values or grant_values or implementation_values),
+        build=build,
+        label="Coding continuity",
     )
-    result = CodingContinuityComposition(
-        binding=binding,
-        binder=binder,
-        hub=build_continuity_hub(composition),
-        binding_cwd=canonical_session_directory(cwd),
-        all_sessions=all_sessions,
-    )
-    _retain_coding_continuity(runtime, result)
-    return result
 
 
 async def bind_coding_plugin_continuity(
@@ -436,18 +436,6 @@ def _compose_coding_continuity_base(
         grants=grants,
         implementations=implementations,
     )
-
-
-def _retain_coding_continuity(
-    runtime: CodingContinuityRuntimePort,
-    result: CodingContinuityComposition,
-) -> None:
-    try:
-        setattr(runtime, _RUNTIME_BINDING_ATTRIBUTE, result)
-    except (AttributeError, TypeError):
-        pass
-    else:
-        result.runtime_owned = True
 
 
 _CONTINUITY_PAYLOAD_STAGING = _ContinuityPayloadStaging(label="Coding continuity")
