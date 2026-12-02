@@ -514,6 +514,58 @@ def require_resume_binding(
         raise ValueError(payload_error)
 
 
+_VersionedBindingT = TypeVar("_VersionedBindingT", bound=_VersionedResumeBinding)
+
+
+@dataclass(frozen=True, slots=True)
+class _VersionedResumeInputRecords(Generic[_VersionedBindingT, _IntentT]):
+    """Write and re-read the first message against its exact persisted intent."""
+
+    binding_type: type[_VersionedBindingT]
+    intent_type: type[_IntentT]
+    metadata_prefix: str
+    decode: Callable[[Mapping[str, object]], _VersionedBindingT]
+    digest: Callable[[UserMessage], str]
+
+    def require_intent(self, binding: _VersionedBindingT, intent: _IntentT) -> None:
+        require_versioned_resume_intent(
+            binding, intent, binding_type=self.binding_type, intent_type=self.intent_type,
+        )
+
+    def require_decoded(
+        self, record: AgentTranscriptRecord, binding: _VersionedBindingT,
+        *, payload: UserMessage, intent: _IntentT,
+    ) -> None:
+        self.require_intent(binding, intent)
+        require_resume_binding(
+            record, binding, payload=payload, expected_session_id=intent.session_id,
+            expected_parent_id=intent.attempt_id, digest=self.digest,
+            identity_error="RuntimeBinding v2 stored record identity or parent differs",
+            payload_error="RuntimeBinding v2 stored user payload differs",
+        )
+
+    def validate(self, record: AgentTranscriptRecord, *, intent: _IntentT) -> _VersionedBindingT:
+        payload = require_versioned_resume_user_payload(record)
+        binding = self.decode(record.metadata)
+        self.require_decoded(record, binding, payload=payload, intent=intent)
+        return binding
+
+    def prepare(
+        self, binding: _VersionedBindingT, message: UserMessage, *, intent: _IntentT,
+        created_at: datetime, resource_metadata: Mapping[str, JSONValue] | None = None,
+    ) -> AgentTranscriptRecord:
+        self.require_intent(binding, intent)
+        return make_resume_user_record(
+            freeze_user_message(message), binding, parent_id=intent.attempt_id,
+            created_at=created_at, resource_metadata=resource_metadata,
+            reserved_prefix=self.metadata_prefix, digest=self.digest,
+            evidence_name="Resume v2 resource evidence",
+            metadata_conflict="Resume resource metadata conflicts with Binding version",
+            payload_error="RuntimeBinding v2 payload digest differs from the user message",
+            validate=partial(self.validate, intent=intent),
+        )
+
+
 def read_legacy_runtime_binding(
     record: AgentTranscriptRecord,
     *,

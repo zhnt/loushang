@@ -18,7 +18,6 @@ from loushang.coding.resume.binding import (
     _decode_runtime_binding_fields,
     _require_v1_budget,
     coding_user_payload_digest,
-    freeze_coding_user_input,
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.resume_effects import is_resume_digest
@@ -71,10 +70,12 @@ def decode_coding_runtime_binding_v2(
     )
 
 
-_require_intent = partial(
-    _records.require_versioned_resume_intent,
+_V2_INPUT_RECORDS = _records._VersionedResumeInputRecords(
     binding_type=CodingRuntimeBindingV2, intent_type=CodingActivationAttemptV2,
+    metadata_prefix="coding.runtimeBinding", decode=decode_coding_runtime_binding_v2,
+    digest=coding_user_payload_digest,
 )
+_require_intent = _V2_INPUT_RECORDS.require_intent
 
 
 def prepare_coding_resume_v2_user_record(
@@ -85,19 +86,8 @@ def prepare_coding_resume_v2_user_record(
     created_at: datetime,
     resource_metadata: Mapping[str, JSONValue] | None = None,
 ) -> AgentTranscriptRecord:
-    _require_intent(binding, intent)
-    return _records.make_resume_user_record(
-        freeze_coding_user_input(message),
-        binding,
-        parent_id=intent.attempt_id,
-        created_at=created_at,
-        resource_metadata=resource_metadata,
-        evidence_name="Resume v2 resource evidence",
-        metadata_conflict="Resume resource metadata conflicts with Binding version",
-        reserved_prefix="coding.runtimeBinding",
-        digest=coding_user_payload_digest,
-        payload_error="RuntimeBinding v2 payload digest differs from the user message",
-        validate=lambda record: validate_coding_resume_v2_user_record(record, intent=intent),
+    return _V2_INPUT_RECORDS.prepare(
+        binding, message, intent=intent, created_at=created_at, resource_metadata=resource_metadata,
     )
 
 
@@ -106,26 +96,8 @@ def validate_coding_resume_v2_user_record(
     *,
     intent: CodingActivationAttemptV2,
 ) -> CodingRuntimeBindingV2:
-    payload = _require_v2_user_payload(record)
-    binding = decode_coding_runtime_binding_v2(record.metadata)
-    _require_decoded_v2_binding(record, binding, payload=payload, intent=intent)
-    return binding
+    return _V2_INPUT_RECORDS.validate(record, intent=intent)
 
 
 _require_v2_user_payload = _records.require_versioned_resume_user_payload
-
-
-def _require_decoded_v2_binding(
-    record: AgentTranscriptRecord,
-    binding: CodingRuntimeBindingV2,
-    *,
-    payload: UserMessage,
-    intent: CodingActivationAttemptV2,
-) -> None:
-    _require_intent(binding, intent)
-    _records.require_resume_binding(
-        record, binding, payload=payload, expected_session_id=intent.session_id,
-        expected_parent_id=intent.attempt_id, digest=coding_user_payload_digest,
-        identity_error="RuntimeBinding v2 stored record identity or parent differs",
-        payload_error="RuntimeBinding v2 stored user payload differs",
-    )
+_require_decoded_v2_binding = _V2_INPUT_RECORDS.require_decoded
