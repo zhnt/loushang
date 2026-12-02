@@ -16,11 +16,11 @@ from loushang.harness.continuity._binding_lifetime import (
     _ContinuityBootstrapStatus,
     _ContinuityCompositionLifetime,
 )
-from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.continuity.plugin_declaration import (
     CONTINUITY_PROVIDER_CONTRIBUTION_KIND,
 )
 from loushang.harness.continuity.plugin_runtime import ResolvedContinuityPluginSelection
+from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.plugin_authoring.host import (
     PluginDeclarationHost,
     PluginDefinitionApprovalIssuer,
@@ -167,7 +167,11 @@ async def bind_configured_continuity(
     has_settings: bool,
     fingerprint: Callable[[tuple[str, ...], frozenset[str]], str],
     bind_base: Callable[[], _CompositionT],
-    open_installation: Callable[[_LayoutT, ConfiguredContinuitySelection[_CompositionT]], Awaitable[_CompositionT]],
+    open_installation: Callable[[_LayoutT], tuple[InstalledContinuityLifecycle, PackageMaterializer, str]],
+    bind_installation: Callable[
+        [_LayoutT, InstalledContinuityLifecycle, PackageMaterializer, str, ConfiguredContinuitySelection[_CompositionT]],
+        Awaitable[_CompositionT],
+    ],
 ) -> _CompositionT:
     """Carry one startup registration from selection to its original recovery owner."""
     try:
@@ -205,9 +209,9 @@ async def bind_configured_continuity(
         )
         # Opening is synchronous. Recovery takes over only after the lifecycle
         # opens, before the first operation on that lifecycle can run.
-        installation = open_installation(layout, selected)
+        lifecycle, materializer, runtime_id = open_installation(layout)
         lease.pop_all()
-        return await installation
+        return await bind_installation(layout, lifecycle, materializer, runtime_id, selected)
     except BaseException as error:
         status._raise_bootstrap_failure(
             runtime, diagnostics, error, configured_source_count=source_count,
@@ -329,33 +333,30 @@ def resolve_installed_continuity_definitions(
 
 
 async def bind_installed_continuity(
-    sources: tuple[str, ...],
+    configured: ConfiguredContinuitySelection[_CompositionT],
     lifecycle: InstalledContinuityLifecycle,
     *,
-    request_fingerprint: str,
     materializer: PackageMaterializer,
     product_id: str,
     scope_id: str,
     activation_id_prefix: str,
     direct_host_reference: str,
     lifecycle_error: _ContinuitySelectionFailure,
-    legacy_disabled_plugin_ids: frozenset[str],
-    reconcile_compatibility: Callable[[], None] | None,
     supports_secure_staging: Callable[[], bool],
     cleanup_note: str,
     finalize_selection: Callable[
         [PluginRuntimeResolution, tuple[PluginInstanceRevisionRef, ...]], PluginSelection
     ],
     prepare_activation: Callable[[PluginSelection], _PreparedActivation],
-    bind_base: Callable[[], _CompositionT],
     bind_generation: _BindInstalledGeneration[_CompositionT],
-    record_ready: Callable[[int, int, int], None],
 ) -> _CompositionT:
     """Recover, authorize and publish while keeping the exact revisions alive."""
+    writer = configured.compatibility
+    reconcile_compatibility = writer.reconcile if writer is not None else None
     lifecycle.common.reconcile_retirements()
     authority = PluginResolutionAuthority()
     replayed, inspections = resolve_installed_continuity_sources(
-        sources,
+        configured.sources,
         authority=authority,
         materializer=materializer,
         desired_state=lifecycle.common.desired,
@@ -368,7 +369,7 @@ async def bind_installed_continuity(
             reconcile_compatibility()
         if not replayed.packages and not inspections:
             lifecycle.common.complete_startup_recovery()
-            return bind_base()
+            return configured.bind_base()
         staging_supported = supports_secure_staging()
     except BaseException as error:
         _close_runtime_after_failure(replayed, error, cleanup_note)
@@ -391,7 +392,7 @@ async def bind_installed_continuity(
             activation_id_prefix=activation_id_prefix,
             direct_host_reference=direct_host_reference,
             lifecycle_error=lifecycle_error,
-            legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
+            legacy_disabled_plugin_ids=configured.disabled_plugins,
         )
         if reconcile_compatibility is not None:
             reconcile_compatibility()
@@ -400,7 +401,7 @@ async def bind_installed_continuity(
         )
         lifecycle.common.complete_startup_recovery()
         if not runtime.packages:
-            return bind_base()
+            return configured.bind_base()
         selection = finalize_selection(runtime, refs)
         resolved, component_host, decisions = prepare_activation(selection)
         pending_before = len(lifecycle.deletion_authority.journal.pending())
@@ -412,11 +413,11 @@ async def bind_installed_continuity(
             deletion_authority=lifecycle.deletion_authority,
             owned_cleanup=runtime.close,
         )
-        result.configured_request_fingerprint = request_fingerprint
+        result.configured_request_fingerprint = configured.request_fingerprint
     except BaseException as error:
         _close_runtime_after_failure(runtime, error, cleanup_note)
         raise
-    record_ready(
+    configured.record_ready(
         len(selection.plan.selected_plugin_ids), len(resolved.candidates), pending_before
     )
     return result

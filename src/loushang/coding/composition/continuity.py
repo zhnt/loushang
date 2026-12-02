@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import secrets
 import sys as sys
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -265,6 +265,7 @@ async def bind_coding_configured_continuity(
         getattr(runtime, "_product_owner_selection", None),
         CodingFencedProductApplicationSelection,
     )
+
     def read_selection() -> tuple[tuple[str, ...], frozenset[str]]:
         sources, disabled = _configured_sources(settings_manager, cwd=cwd)
         if product_route and (sources or disabled):
@@ -286,8 +287,7 @@ async def bind_coding_configured_continuity(
 
     def open_installation(
         layout: CodingContinuityStateLayout,
-        selected: ConfiguredContinuitySelection[CodingContinuityComposition],
-    ) -> Awaitable[CodingContinuityComposition]:
+    ) -> tuple[InstalledContinuityLifecycle, PackageMaterializer, str]:
         resolved_runtime_id = runtime_id or _new_runtime_id()
         if materializer is not None:
             _require_continuity_package_authority(layout, materializer)
@@ -296,28 +296,23 @@ async def bind_coding_configured_continuity(
         )
         _prepare_private_state_layout(layout)
         _prepare_private_runtime_roots(layout)
-        lifecycle = _build_lifecycle(layout)
-        return bind_selected(layout, resolved_runtime_id, resolved_materializer, lifecycle, selected)
+        return _build_lifecycle(layout), resolved_materializer, resolved_runtime_id
 
     async def bind_selected(
-        layout: CodingContinuityStateLayout, selected_runtime_id: str,
-        selected_materializer: PackageMaterializer, lifecycle: InstalledContinuityLifecycle,
+        layout: CodingContinuityStateLayout,
+        lifecycle: InstalledContinuityLifecycle,
+        selected_materializer: PackageMaterializer,
+        selected_runtime_id: str,
         selected: ConfiguredContinuitySelection[CodingContinuityComposition],
     ) -> CodingContinuityComposition:
         return await bind_installed_continuity(
-            selected.sources,
-            lifecycle,
-            request_fingerprint=selected.request_fingerprint,
+            selected, lifecycle,
             materializer=selected_materializer,
             product_id=CODING_EXPERIENCE_ID,
             scope_id=layout.scope_id,
             activation_id_prefix=_CONTINUITY_ACTIVATION_ID_PREFIX,
             direct_host_reference=f"coding-continuity-host:{layout.scope_id}",
             lifecycle_error=_continuity_lifecycle_error,
-            legacy_disabled_plugin_ids=selected.disabled_plugins,
-            reconcile_compatibility=(
-                selected.compatibility.reconcile if selected.compatibility is not None else None
-            ),
             supports_secure_staging=supports_coding_continuity_secure_staging,
             cleanup_note=_REVISION_CLEANUP_NOTE,
             finalize_selection=partial(_finalize_selection, layout=layout, clock=clock),
@@ -332,7 +327,6 @@ async def bind_coding_configured_continuity(
                 validate_subject=partial(_validate_activation_subject, layout=layout),
                 authorization=_approval_authorization,
             ),
-            bind_base=selected.bind_base,
             bind_generation=partial(
                 bind_coding_plugin_continuity,
                 runtime,
@@ -342,7 +336,6 @@ async def bind_coding_configured_continuity(
                 temporary_root=layout.temporary_root,
                 fallback_cwd=cwd,
             ),
-            record_ready=selected.record_ready,
         )
 
     return await bind_configured_continuity(
@@ -355,6 +348,7 @@ async def bind_coding_configured_continuity(
         ),
         bind_base=lambda: bind_coding_continuity(runtime, cwd=cwd, all_sessions=all_sessions),
         open_installation=open_installation,
+        bind_installation=bind_selected,
     )
 
 
