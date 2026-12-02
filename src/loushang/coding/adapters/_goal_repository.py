@@ -39,6 +39,7 @@ from loushang.harnesswork.integrations.agent_session import (
     first_agent_invocation_failure,
 )
 from loushang.harnesswork.integrations.planning import (
+    cold_planning_policy,
     read_planning_transcript,
     trusted_planning_material,
 )
@@ -322,34 +323,18 @@ class RepositoryProfile:
                 facts.unresolved,
                 {"status": "unknown", "reason": str(error)},
             )
-        policy = self.policy(
-            workspace=workspace,
+        with cold_planning_policy(
+            self.policy, workspace=workspace, history=history, blobs=blobs, event_log=log,
             session=SimpleNamespace(
                 session_id=session_id, session_manager=manager, pending_message_count=0
             ),
-            blobs=blobs,
-            event_log=log,
-            prepared={},
-            allowance=None,
-            tool_policy=None,
-            history=lambda: history,
-        )
-        reader = None
-        if manager is not None:
-            reader = open_goal_transcript_reader(manager.session_file, session_id)
-            policy.source_reader = reader
-        try:
+            source=(open_goal_transcript_reader, RepositorySourceCleanupError),
+        ) as policy:
             assessment = policy.assess_now(basis, facts)
             return replace(
                 _view(state, assessment, unresolved=facts.unresolved),
                 planning=policy.trace(basis, facts),
             )
-        finally:
-            if reader is not None:
-                try:
-                    reader.close()
-                except BaseException as error:
-                    raise RepositorySourceCleanupError(reader, error) from error
 
 
 class RepositorySourceCleanupError(RuntimeError):

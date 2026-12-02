@@ -1,7 +1,8 @@
 """Prepare Session planning batches and hand off their original reply evidence."""
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
 from types import MappingProxyType
@@ -19,6 +20,7 @@ from loushang.harness.transcript.jsonl_file import (
 )
 from loushang.harness.transcript.model_input import rebuild_model_input
 from loushang.harness.transcript.model_input_blobs import SessionModelInputBlobCodec
+from loushang.harness.transcript.source_reader import TranscriptSourceReader
 from loushang.harnesswork.goal.batch_planning import BatchPlanningPolicy
 from loushang.harnesswork.goal.contracts import WorkCandidate
 from loushang.harnesswork.goal.records import (
@@ -83,6 +85,35 @@ def read_planning_transcript(
     if any(batch.source.get("phase") == "planning" for batch in history.batches):
         return _PlanningTranscript(directory, session_id, blobs)
     return None
+
+
+@contextmanager
+def cold_planning_policy(
+    factory, *, session, workspace, history, blobs, event_log,
+    source: tuple[
+        Callable[[Path, str], TranscriptSourceReader],
+        Callable[[TranscriptSourceReader, BaseException], BaseException],
+    ] | None = None,
+) -> Iterator[Any]:
+    """Bind a detached policy to its original records for one observation."""
+    manager, session_id = session.session_manager, session.session_id
+    policy = factory(
+        workspace=workspace, session=session, blobs=blobs, event_log=event_log,
+        prepared={}, allowance=None, tool_policy=None, history=lambda: history,
+    )
+    if source is None or manager is None:
+        yield policy
+        return
+    open_reader, cleanup_error = source
+    reader = open_reader(manager.session_file, session_id)
+    policy.source_reader = reader
+    try:
+        yield policy
+    finally:
+        try:
+            reader.close()
+        except BaseException as error:
+            raise cleanup_error(reader, error) from error
 
 
 class PlanningWork:

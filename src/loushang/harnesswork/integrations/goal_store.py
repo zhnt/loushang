@@ -12,6 +12,7 @@ from os import stat_result
 from pathlib import Path
 from typing import Literal, TypeVar
 
+from loushang.harness.artifacts import SessionBlobStore
 from loushang.harness.journal import (
     FunctionalJournalHeaderCodec,
     FunctionalJournalRecordCodec,
@@ -40,6 +41,8 @@ from loushang.harnesswork.goal import GoalError, GoalHeader, GoalRecord
 from loushang.harnesswork.goal.contracts import (
     GOAL_LOCK_DIRECTORY,
     GOAL_WRITER_HASH_DOMAIN,
+    GoalBasis,
+    GoalFacts,
 )
 from loushang.harnesswork.goal.records import (
     GoalHistory,
@@ -162,6 +165,32 @@ class JsonlGoalRecordStore:
                 raise GoalError("missing Goal header")
             self._check_header(value.header)
             return value.header, value.records
+
+    def inspect_goal(
+        self, goal_id: str, data_root: Path, *,
+        reject: Callable[[GoalHeader, GoalState], _GoalSourceViewT | None],
+        project: Callable[
+            [GoalHistory, GoalBasis, GoalFacts, JsonlEventLogBackend, SessionBlobStore],
+            _GoalSourceViewT,
+        ],
+    ) -> _GoalSourceViewT:
+        """Hold the original journal through admission, Work replay and projection."""
+        if not self._read_only:
+            raise GoalError("cold Goal inspection requires read-only authority")
+        with _read_cold_goal_history(self) as history:
+            assert history is not None
+            header = history.header
+            state = history.goal(goal_id)
+            rejected = reject(header, state)
+            if rejected is not None:
+                return rejected
+            log, _, runs, unresolved = _read_goal_work_log(
+                goal_work_log_path(self.path), history, header.session_id,
+            )
+            blobs = SessionBlobStore(data_root.resolve(), header.session_id, read_only=True)
+            basis = GoalBasis(header, state, history.sequence)
+            facts = GoalFacts(history.batches, runs, unresolved=unresolved)
+            return project(history, basis, facts, log, blobs)
 
     def decode_detached(self, raw: str) -> GoalHistory:
         """Replay an authorized stable read without acquiring a Writer lease."""
