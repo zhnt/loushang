@@ -5,6 +5,7 @@ from __future__ import annotations
 import secrets
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import Field, dataclass, field, fields, replace
+from functools import partial
 from itertools import chain
 from pathlib import Path
 from typing import (
@@ -126,6 +127,7 @@ from loushang.harness.session.composition_evidence import (
     read_composition_receipt,
 )
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
+    _CleanupFlags,
     _PreparedCompositionCleanup,
     _PublishedCapabilityComposition,
 )
@@ -1464,6 +1466,12 @@ class _BaseSessionLease(Protocol[_BaseChangeT]):
     def evaluate_management_change(self) -> _BaseChangeT: ...
 
 
+class _BasePluginContributions(Protocol):
+    def owner_contributions(self, os_family: str) -> tuple[tuple[str, tuple[str, ...]], ...]: ...
+    def tool_names(self, environment: HostEnvironment) -> tuple[str, ...] | None: ...
+    def policy_revision(self, base: str) -> str: ...
+
+
 class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseChangeT]):
     """Single-revision base held from selection through startup retirement."""
 
@@ -1479,9 +1487,8 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         cls, runtime: PluginRuntimeResolution, *, policy: ProductBasePluginPolicy,
         session_id: str, host_environment: HostEnvironment,
         revision: PluginInstanceRevisionRef | None,
-        select_owners: Callable[[], tuple[tuple[str, tuple[str, ...]], ...]],
-        select_tools: Callable[[], tuple[str, ...] | None],
-        policy_revision: Callable[[], str], fingerprint: Callable[[], str],
+        selected: _BasePluginContributions, revision_base: Callable[[], str],
+        fingerprint: Callable[[], str],
         management_lease: _BaseSessionLease[_BaseChangeT] | None,
         state_cleanup: Callable[[], None] | None,
     ) -> Self:
@@ -1489,7 +1496,9 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         scope_id = f"session:{session_id}"
         seed, tool_id, tools = policy.compile_published(
             runtime, scope_id=scope_id, revision=revision,
-            select_owners=select_owners, select_tools=select_tools, policy_revision=policy_revision,
+            select_owners=lambda: selected.owner_contributions(host_environment.os_family),
+            select_tools=lambda: selected.tool_names(host_environment),
+            policy_revision=revision_base, specialize_revision=selected.policy_revision,
         )
         construct: Callable[..., Self] = cls
         return construct(
@@ -1510,7 +1519,8 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
     def _release_management_leases(self) -> None:
         if self.management_lease is not None:
             self.management_lease.close()
-        self._management_released = True
+        state: _CleanupFlags = self
+        state._management_released = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -1615,6 +1625,7 @@ class ProductBasePluginPolicy:
         select_owners: Callable[[], tuple[tuple[str, tuple[str, ...]], ...]],
         select_tools: Callable[[], tuple[str, ...] | None],
         policy_revision: Callable[[], str],
+        specialize_revision: Callable[[str], str] | None = None,
     ) -> tuple[ProductPluginPlanSeed, str | None, tuple[str, ...]]:
         """Use the exact published pair and managed revision, or the scope's initial one."""
         [package] = runtime.packages
@@ -1627,7 +1638,12 @@ class ProductBasePluginPolicy:
             ),
             revision or PluginInstanceRevisionRef.initial_for_scope(self.plugin_id, scope_id),
             scope_id=scope_id, selected_owners=owners,
-            select_tools=select_tools, policy_revision=policy_revision,
+            select_tools=select_tools,
+            # Capture the base revision after trust admission and before Tool discovery.
+            policy_revision=(
+                partial(specialize_revision, policy_revision())
+                if specialize_revision is not None else policy_revision
+            ),
         )
         seed = ProductPluginPlanSeed.from_package_bindings(
             plan, ((package, binding),), owner_bindings=self.bind_owners({owner for owner, _ in owners}),

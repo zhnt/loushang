@@ -558,11 +558,8 @@ def _assemble_base_runtime(
     return CodingBasePluginAssembly.from_published(
         runtime, policy=_BASE_PLUGIN, session_id=session_id,
         host_environment=host_environment, revision=instance_revision_ref,
-        select_owners=lambda: selected.owner_contributions(host_environment.os_family),
-        select_tools=lambda: selected.tool_names(host_environment),
-        policy_revision=lambda: selected.policy_revision(
-            f"coding-base-plc6-v1:{composition_set.set_id}:{composition_set.fingerprint}"
-        ),
+        selected=selected,
+        revision_base=lambda: f"coding-base-plc6-v1:{composition_set.set_id}:{composition_set.fingerprint}",
         fingerprint=lambda: composition_set.fingerprint,
         management_lease=management_lease, state_cleanup=state_cleanup,
     )
