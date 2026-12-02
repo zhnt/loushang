@@ -2705,3 +2705,9 @@ malformed Work log, missing Goal or Session, interruption, simultaneous
 assessment and close failures, and a second close on the original reader.
 The probes also compared StopIteration at construction, acquisition, trace
 and cleanup. Native platform evidence and full P1–P4 acceptance remain open.
+
+The same Linux non-live SDK and repository cases ran on fixed main and on
+the final production commit. Each run passed eight cases and skipped the
+host-runtime-only calculator scenario under the existing selector. The
+repository review case reopened its completed Goal. The final XML verifier
+confirmed nine collected cases and zero failures or errors.
