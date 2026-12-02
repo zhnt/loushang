@@ -1723,3 +1723,71 @@ The 46-line net Coding reduction measures the change in responsibility. The
 journal, lock and historical digest primitives already existed and contribute
 no new deletion credit. Measured Coding responsibility exceeds the limit by
 at least 43,566 lines.
+
+## Workspace Plugin approval, assembly and registration owners
+
+At `0fcd7540c`, ordinary and deferred Plugin startup reached Harness
+Session's prepared workspace binder. After binding the host Provider it called
+Coding's `_assemble_workspace`. Coding invoked activation approval and input
+binding, then sent the result back to Harness to build the Tool owners.
+Both the base-only and Store-selected Session routes also called Coding's
+`_build_coding_base_owners_from_admissions` to turn verified admissions into
+Tool and Command owners. The alternative Worker paths reviewed here already
+delegate ordinary preparation to Harness Session and Windows crash recovery to
+Package Product. Their nominal entry points remain in Coding.
+
+In `7b86ac1ca` and `5d4f2f772`, the existing Harness Session workspace
+binder takes a Product policy that supplies Plugin identifiers, journal names,
+the distribution-evidence resolver, the Tool specifications and the result type.
+During plan finalization that policy configures the declaration host. At
+workspace binding the prepared Session uses the compiled Plugin assembly to
+approve activation and bind inputs. Tool binding and
+delivery run inside the same original cleanup scope. Coding supplies its
+approval issuer, admission rules, initial Windows recovery policy and exact
+resume-parent checks. The Coding workspace override and the Product activation
+forwarder have exited production. The compatibility entry delegates to the same
+operation. The journal and graph retain their existing write and release duties.
+
+In `89fef7494`, the published base and Store selection both reach
+`ProductBasePluginPolicy.bind_registration_packs`. It checks the compiled
+admissions using the existing registration gate and supplies that same gate to
+both owners. The Coding helper's owner-construction body has exited. The Product
+still defines the named Tool and Command owners and their capabilities.
+
+The frozen pre-batch workspace binder and candidate matched on successful
+handoff, cancellation during approval, Tool binding failure and failed delivery.
+The comparison covered cleanup order, original handle identity, transfer flags,
+and the constructor signatures, dataclass fields, slots and serialized layout
+of the preparation and assembly. The base registration comparison used eight
+real compilations across Linux and Windows profiles, varying Tool and Command
+selection independently. Both implementations used the very same admission
+objects for each comparison. All 48 outcomes matched, including wrong scope or Tool contribution,
+invalid options and clock, expiry and empty selection. Windows profiles ran on Linux.
+
+| Physical source lines | Fixed main 5d88cb405 | Batch base 0fcd7540c | Candidate 89fef7494 |
+| --- | ---: | ---: | ---: |
+| Coding directory | 58,232 | 57,469 | 57,368 |
+| Previously identified Coding outside the directory | 1,235 | 1,097 | 1,097 |
+| Measured Coding responsibility subtotal | 59,467 | 58,566 | 58,465 |
+| Harness | 419,676 | 420,867 | 420,945 |
+| Four production roots | 675,208 | 675,498 | 675,475 |
+
+The workspace handoff removed 93 Coding lines and added 30 lines of policy and
+compatibility wiring. Harness gained 54 net lines and production shrank by nine.
+The base owner change removed 52 Coding lines and added 14 lines for binding
+and import compatibility. Harness gained 24 lines and production shrank by 14.
+Together the changes reduce Coding by 101 lines and production by 23. The
+existing definition journal, activation journal, admission verifier and graph
+cleanup already served these routes and receive no additional deletion credit.
+The measured subtotal is at least 43,465 lines above the target.
+
+A second comparison ran each revision independently, supplying the same
+preflight nonce sequence to the test fixture. The 48 serialized results,
+including the full admission documents on success, were byte-identical.
+The 66 focused approval, startup and rollback cases passed before and after
+the workspace handoff. The nine base registration and lease cases passed
+before and after the registration change. Focused Ruff and mypy passed.
+Five focused architecture cases passed. A sixth expects to find the owner
+projection call in the old Coding module. The same assertion failed on fixed
+main `5d88cb405`. Native Windows/macOS evidence, the full P1–P4 acceptance
+and the final ownership audit remain open.
