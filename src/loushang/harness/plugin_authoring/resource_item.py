@@ -21,8 +21,8 @@ from loushang.harness.resources.packages.product_legacy_source_wheel import (
 from loushang.harness.resources.plugins.declarations import (
     PluginContributionReservation,
     PluginDeclaration,
-    PluginDeclarationDocument,
     PluginDeclarationCodecError,
+    PluginDeclarationDocument,
     _document_digest,
     _require_identifier,
 )
@@ -459,7 +459,9 @@ def read_data_wheel_resource_declaration(
     reject: Callable[[], NoReturn],
 ) -> tuple[PluginContributionReservation, PluginDeclarationDocument]:
     """Read the sole inert resource reservation and its declaration from captured bytes."""
-    from loushang.harness.resources.plugins.declarations import PluginDeclarationDocumentCodec
+    from loushang.harness.resources.plugins.declarations import (
+        PluginDeclarationDocumentCodec,
+    )
     from loushang.harness.resources.plugins.manifest import PluginManifestParser
 
     manifest = PluginManifestParser().parse_file_set(
@@ -548,7 +550,10 @@ def _inspect_legacy_local_data_wheel(
     ):
         raise ValueError("Legacy Skill manifest is unsupported")
     reservation = manifest.contribution_index.items[0]
-    if reservation.owner != f"resources.{resource_kind}" or not _is_data_wheel_resource_reservation(reservation):
+    if (
+        reservation.owner != f"resources.{resource_kind}"
+        or not _is_data_wheel_resource_reservation(reservation)
+    ):
         raise ValueError("Legacy Skill contribution is unsupported")
     document = PluginDeclarationDocumentCodec.decode_bytes(
         files[f"{root}/declarations/resources.json"]

@@ -146,13 +146,16 @@ def _check_data_profile(
     }
     if not fixed | metadata <= files.keys() or len(files) != 6:
         raise _ProfileRefusal("coding_data_wheel_profile_unsupported")
+
     def reject() -> NoReturn:
         raise _ProfileRefusal("coding_data_wheel_profile_unsupported")
 
     reservation, document = read_data_wheel_resource_declaration(
         files, root=root, plugin_id=plugin_id, version=version, reject=reject,
     )
-    if len(document.declarations) != 1 or not document.matches_reservations(plugin_id, (reservation,)):
+    if len(document.declarations) != 1 or not document.matches_reservations(
+        plugin_id, (reservation,)
+    ):
         reject()
     declaration = document.declarations[0]
     payload = ResourceItemDeclarationPayload.from_dict(dict(declaration.payload))
