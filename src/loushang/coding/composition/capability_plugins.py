@@ -109,7 +109,7 @@ from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PublishedCapabilityComposition,
 )
 from loushang.harness.session.product_composition_assembly import (
-    CapabilityWorkspacePolicy,
+    CapabilityWorkspacePlanPolicy,
     ProductPluginPlanSeed,
     _PreparedCapabilityComposition,
 )
@@ -415,39 +415,6 @@ class CodingCapabilityPluginCompositionAssembly(_PublishedCapabilityComposition)
         }
 
 
-_CAPABILITY_WORKSPACE = CapabilityWorkspacePolicy(
-    product_id=CODING_PRODUCT_ID, product_label="Coding",
-    definition_journal=_DEFINITION_DECISIONS_FILENAME, definition_label="Coding Capability",
-    activation_journal=_ACTIVATION_DECISIONS_FILENAME, error_prefix="coding_capability_plugin",
-    error_factory=lambda message, code: CodingCapabilityPluginCompositionError(message, code=code),
-    distribution_evidence=lambda: coding_plugin_distribution_evidence_resolver(),
-    tool_owner_id=_TOOL_OWNER_ID, tool_label="Coding Tool owner",
-    tool_specs=lambda: (
-        (spec.plugin_id, spec.tool_contribution_id, spec.capability.capability_id, spec.tool_owner_factory)
-        for spec in CODING_CAPABILITY_PLUGIN_SPECS
-    ),
-    assembly_type=CodingCapabilityPluginCompositionAssembly,
-)
-_approve_activation_and_bind_inputs = _CAPABILITY_WORKSPACE.approve_inputs
-
-
-@dataclass(slots=True)
-class CodingCapabilityPluginCompositionPreparation(
-    _PreparedCapabilityComposition[CodingCapabilityPluginCompositionAssembly]
-):
-    """Definition-approved closure compiled before host Provider construction."""
-
-    _cleanup_label = "Coding Capability"
-
-    request: CodingCapabilityPluginCompositionRequest = field(repr=False)
-    management_leases: Mapping[str, CodingPluginSessionLease] = field(
-        default_factory=dict, repr=False
-    )
-    resume_parents: CodingResumePluginParents | None = field(default=None, repr=False)
-
-    _workspace_policy = _CAPABILITY_WORKSPACE
-
-
 _MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(
     facts={
         "management_selection_incomplete": (
@@ -565,43 +532,6 @@ def prepare_coding_capability_plugin_composition(
     resolved_state_root = Path(state_root).expanduser().resolve()
     scope_id = f"session:{session_id.strip()}"
 
-    def compile_selected(
-        runtime: PluginRuntimeResolution,
-        selected_configurations: Mapping[str, CodingCapabilityPluginConfig],
-        management_leases: Mapping[str, CodingPluginSessionLease],
-    ) -> CodingCapabilityPluginCompositionPreparation:
-        resolved_product_seed = coding_product_plan_seed or (
-            coding_base_plugin_assembly.plan_seed
-            if coding_base_plugin_assembly is not None
-            else None
-        )
-        tool_authority = _tool_owner_authority(
-            frozenset(selected_configurations)
-        )
-        plan_seed = ProductPluginPlanSeed.compile_published_capability_plan(
-            runtime,
-            product_id=CODING_PRODUCT_ID,
-            scope_id=scope_id,
-            policy_revision=_PRODUCT_POLICY_REVISION,
-            configured_plugin_ids=selected_configurations,
-            management_leases=management_leases,
-            source_trust_class=_SOURCE_TRUST_CLASS,
-            source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
-            configure_capability=lambda plugin_id: selected_configurations[plugin_id].to_dict(),
-            allowed_authority_ceiling=("filesystem", "process"),
-            tool_authority=tool_authority,
-            base=resolved_product_seed,
-        )
-        return _prepare_capability_plugin_plan(
-            request,
-            plan_seed,
-            runtime=runtime,
-            plugin_ids=frozenset(selected_configurations),
-            tool_authority=tool_authority,
-            state_root=resolved_state_root,
-            clock=clock,
-        )
-
     return CodingCapabilityPluginCleanupCustodian.prepare_managed_group(
         resolved_state_root,
         resolve=partial(
@@ -613,7 +543,14 @@ def prepare_coding_capability_plugin_composition(
             session_owner_id=session_owner_id,
             legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
         ),
-        compile_selected=compile_selected,
+        compile_selected=partial(
+            _CAPABILITY_WORKSPACE.prepare_published, request=request, scope_id=scope_id,
+            state_root=resolved_state_root, clock=clock, policy_revision=_PRODUCT_POLICY_REVISION,
+            source_trust_class=_SOURCE_TRUST_CLASS, source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
+            read_base=lambda: coding_product_plan_seed or (
+                coding_base_plugin_assembly.plan_seed if coding_base_plugin_assembly is not None else None
+            ),
+        ),
         no_selection=lambda: CodingCapabilityPluginCompositionError(
             "No requested Coding Capability Plugin is management-enabled.",
             code="coding_capability_plugins_management_disabled",
@@ -837,8 +774,21 @@ def _read_clock(clock: Callable[[], int]) -> int:
     return value
 
 
-_prepare_capability_plugin_plan = partial(
-    _CAPABILITY_WORKSPACE.prepare_plan,
+_CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
+    CodingCapabilityPluginCompositionAssembly, CodingCapabilityPluginCompositionRequest,
+    CodingResumePluginParents, CodingCapabilityPluginCompositionPreparation,
+] = CapabilityWorkspacePlanPolicy(
+    product_id=CODING_PRODUCT_ID, product_label="Coding",
+    definition_journal=_DEFINITION_DECISIONS_FILENAME, definition_label="Coding Capability",
+    activation_journal=_ACTIVATION_DECISIONS_FILENAME, error_prefix="coding_capability_plugin",
+    error_factory=lambda message, code: CodingCapabilityPluginCompositionError(message, code=code),
+    distribution_evidence=lambda: coding_plugin_distribution_evidence_resolver(),
+    tool_owner_id=_TOOL_OWNER_ID, tool_label="Coding Tool owner",
+    tool_specs=lambda: (
+        (spec.plugin_id, spec.tool_contribution_id, spec.capability.capability_id, spec.tool_owner_factory)
+        for spec in CODING_CAPABILITY_PLUGIN_SPECS
+    ),
+    assembly_type=CodingCapabilityPluginCompositionAssembly,
     make_request=CodingCapabilityPluginCompositionRequest,
     finalize_selection=_finalize_selection,
     catalog_policy=_CATALOG_OWNER_POLICY,
@@ -849,8 +799,30 @@ _prepare_capability_plugin_plan = partial(
         for spec in ordered_coding_capability_plugin_specs(selected_ids & _PLUGIN_IDS)
     ),
     read_clock=_read_clock,
-    preparation=CodingCapabilityPluginCompositionPreparation,
+    preparation=lambda **values: CodingCapabilityPluginCompositionPreparation(**values),
+    make_tool_authority=_tool_owner_authority, allowed_authority_ceiling=("filesystem", "process"),
 )
+_approve_activation_and_bind_inputs = _CAPABILITY_WORKSPACE.approve_inputs
+
+
+@dataclass(slots=True)
+class CodingCapabilityPluginCompositionPreparation(
+    _PreparedCapabilityComposition[CodingCapabilityPluginCompositionAssembly]
+):
+    """Definition-approved closure compiled before host Provider construction."""
+
+    _cleanup_label = "Coding Capability"
+
+    request: CodingCapabilityPluginCompositionRequest = field(repr=False)
+    management_leases: Mapping[str, CodingPluginSessionLease] = field(
+        default_factory=dict, repr=False
+    )
+    resume_parents: CodingResumePluginParents | None = field(default=None, repr=False)
+
+    _workspace_policy = _CAPABILITY_WORKSPACE
+
+
+_prepare_capability_plugin_plan = _CAPABILITY_WORKSPACE.prepare_plan
 
 
 __all__ = [

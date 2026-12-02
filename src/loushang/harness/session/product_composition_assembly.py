@@ -2217,51 +2217,6 @@ class CapabilityWorkspacePolicy(Generic[_CapabilityAssemblyT]):
     tool_specs: Callable[[], Iterable[tuple[str, str, str, Callable[..., _ReservedToolPackOwner]]]]
     assembly_type: type[_CapabilityAssemblyT]
 
-    def prepare_plan(
-        self,
-        request: _WorkspaceRequestT,
-        seed: ProductPluginPlanSeed,
-        *,
-        runtime: PluginRuntimeResolution,
-        plugin_ids: frozenset[str],
-        tool_authority: OwnerContributionAuthority,
-        state_root: Path,
-        clock: Callable[[], int],
-        resume_parents: _PlanParentsT | None = None,
-        fenced_owner_manifests: tuple[PackageProductSelectedPluginManifestV1, ...] | None = None,
-        make_request: Callable[..., _WorkspaceRequestT],
-        finalize_selection: _FinalizeWorkspaceSelection[_WorkspaceRequestT, _PlanParentsT],
-        catalog_policy: CatalogContributionOwnerPolicy,
-        reject_catalog: Callable[[Sequence[str]], Exception],
-        provider_authorities: Callable[[frozenset[str]], Mapping[str, CapabilityProviderOwnerAuthority]],
-        provider_definitions: Callable[[frozenset[str]], Iterable[CapabilityDefinition]],
-        read_clock: Callable[[Callable[[], int]], int],
-        preparation: Callable[..., _PreparationT],
-    ) -> _PreparationT:
-        """Deliver a prepared workspace from the approved plan and its exact owners."""
-        bind_instances = getattr(request.approval_owner, "bind_selected_instances", None)
-        if callable(bind_instances):
-            request = make_request(approval_owner=bind_instances(
-                selected_plugin_ids=frozenset(seed.plan.selected_plugin_ids),
-                instance_revision_refs=seed.plan.context.instance_revisions_by_plugin(),
-            ))
-        scope_id = seed.plan.context.scope_id
-        selection = finalize_selection(
-            seed, request=request, scope_id=scope_id, state_root=state_root,
-            clock=clock, resume_parents=resume_parents,
-        )
-        product, authorities = prepare_selected_agent_capabilities(
-            seed, selection, catalog_policy=catalog_policy, reject_catalog=reject_catalog,
-            product_label=self.product_label, provider_authorities=lambda: provider_authorities(plugin_ids),
-            provider_definitions=provider_definitions, evaluated_at=lambda: read_clock(clock),
-            fenced_owner_manifests=fenced_owner_manifests,
-        )
-        return preparation(
-            request=request, runtime=runtime, selection=selection, product=product,
-            provider_owner_authorities=authorities, tool_owner_authority=tool_authority,
-            scope_id=scope_id, state_root=state_root, resume_parents=resume_parents,
-        )
-
     def resolve_definitions(
         self, seed: ProductPluginPlanSeed, *, host: type[PluginDeclarationHost],
         approval_owner: PluginDefinitionApprovalIssuer, scope_id: str, state_root: Path,
@@ -2799,6 +2754,98 @@ _PreparationT = TypeVar("_PreparationT", bound=_PreparedCapabilityComposition[An
 _ApprovalRequestT = TypeVar("_ApprovalRequestT")
 _PreparationCo = TypeVar("_PreparationCo", covariant=True)
 _BuiltinT = TypeVar("_BuiltinT")
+
+
+class _SelectedPluginConfiguration(Protocol):
+    def to_dict(self) -> Mapping[str, object]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CapabilityWorkspacePlanPolicy(
+    CapabilityWorkspacePolicy[_CapabilityAssemblyT],
+    Generic[_CapabilityAssemblyT, _WorkspaceRequestT, _PlanParentsT, _PreparationT],
+):
+    """Product policy for preparing a workspace from published or Store-selected Plugins."""
+
+    make_request: Callable[..., _WorkspaceRequestT]
+    finalize_selection: _FinalizeWorkspaceSelection[_WorkspaceRequestT, _PlanParentsT]
+    catalog_policy: CatalogContributionOwnerPolicy
+    reject_catalog: Callable[[Sequence[str]], Exception]
+    provider_authorities: Callable[[frozenset[str]], Mapping[str, CapabilityProviderOwnerAuthority]]
+    provider_definitions: Callable[[frozenset[str]], Iterable[CapabilityDefinition]]
+    read_clock: Callable[[Callable[[], int]], int]
+    preparation: Callable[..., _PreparationT]
+    make_tool_authority: Callable[[frozenset[str]], OwnerContributionAuthority]
+    allowed_authority_ceiling: tuple[str, ...]
+
+    def prepare_plan(
+        self,
+        request: _WorkspaceRequestT,
+        seed: ProductPluginPlanSeed,
+        *,
+        runtime: PluginRuntimeResolution,
+        plugin_ids: frozenset[str],
+        tool_authority: OwnerContributionAuthority,
+        state_root: Path,
+        clock: Callable[[], int],
+        resume_parents: _PlanParentsT | None = None,
+        fenced_owner_manifests: tuple[PackageProductSelectedPluginManifestV1, ...] | None = None,
+    ) -> _PreparationT:
+        """Deliver a prepared workspace from the approved plan and its exact owners."""
+        bind_instances = getattr(request.approval_owner, "bind_selected_instances", None)
+        if callable(bind_instances):
+            request = self.make_request(
+                approval_owner=bind_instances(
+                    selected_plugin_ids=frozenset(seed.plan.selected_plugin_ids),
+                    instance_revision_refs=seed.plan.context.instance_revisions_by_plugin(),
+                )
+            )
+        scope_id = seed.plan.context.scope_id
+        selection = self.finalize_selection(
+            seed, request=request, scope_id=scope_id, state_root=state_root,
+            clock=clock, resume_parents=resume_parents,
+        )
+        product, authorities = prepare_selected_agent_capabilities(
+            seed, selection, catalog_policy=self.catalog_policy, reject_catalog=self.reject_catalog,
+            product_label=self.product_label, provider_authorities=lambda: self.provider_authorities(plugin_ids),
+            provider_definitions=self.provider_definitions, evaluated_at=lambda: self.read_clock(clock),
+            fenced_owner_manifests=fenced_owner_manifests,
+        )
+        return self.preparation(
+            request=request, runtime=runtime, selection=selection, product=product,
+            provider_owner_authorities=authorities, tool_owner_authority=tool_authority,
+            scope_id=scope_id, state_root=state_root, resume_parents=resume_parents,
+        )
+
+    def prepare_published(
+        self,
+        runtime: PluginRuntimeResolution,
+        selected: Mapping[str, _SelectedPluginConfiguration],
+        leases: Mapping[str, _PluginSessionLease],
+        *,
+        request: _WorkspaceRequestT,
+        read_base: Callable[[], ProductPluginPlanSeed | None],
+        scope_id: str,
+        state_root: Path,
+        clock: Callable[[], int],
+        policy_revision: str,
+        source_trust_class: str,
+        source_trust_policy_revision: str,
+    ) -> _PreparationT:
+        """Prepare the published selection while its original lease custodian holds it."""
+        base = read_base()
+        authority = self.make_tool_authority(frozenset(selected))
+        seed = ProductPluginPlanSeed.compile_published_capability_plan(
+            runtime, product_id=self.product_id, scope_id=scope_id, policy_revision=policy_revision,
+            configured_plugin_ids=selected, management_leases=leases, source_trust_class=source_trust_class,
+            source_trust_policy_revision=source_trust_policy_revision,
+            configure_capability=lambda plugin_id: selected[plugin_id].to_dict(),
+            allowed_authority_ceiling=self.allowed_authority_ceiling, tool_authority=authority, base=base,
+        )
+        return self.prepare_plan(
+            request, seed, runtime=runtime, plugin_ids=frozenset(selected), tool_authority=authority,
+            state_root=state_root, clock=clock,
+        )
 
 
 class FencedCapabilityPlanInputs(TypedDict):
