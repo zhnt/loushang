@@ -2757,3 +2757,47 @@ admission precede the first composition fingerprint, followed by Tool
 discovery, the contribution-specific revision and the final fingerprint.
 The Windows profile ran on Linux. Native Windows/macOS and full P1–P4
 acceptance remain open.
+
+### Passive diagnostic publication through runtime shutdown
+
+The LSP client forwards a server notification to the supervisor, which calls
+the existing Coding inbox. Coding checks the LSP envelope and document
+identity and supplies severity order, diagnostic identity, UTF-16 range
+conversion and character costs. At `d654eb4f9` Harness Diagnostics takes
+over the version check, bounded raw scan, replacement of a complete set,
+FIFO eviction, current-version reads and per-runtime release. Explicit stop
+and unexpected server exit both release through the original supervisor.
+The shared runtime-state owner accepts the existing document lookup and
+clock. The existing DiagnosticsService coalesces individual recurring
+events and cannot replace an entire document set or invalidate it when the
+document advances. The original Coding record class still constructs each
+entry, preserving its fields and serialized location.
+[Supervisor](../../../../src/loushang/coding/lsp/supervisor.py) and
+[retained publication owner](../../../../src/loushang/harness/diagnostics/publications.py).
+
+Against `b24ad3066`, the Coding diff removes 131 lines and adds 37 for
+wiring, the concrete return signature and compatibility. This includes
+the historical module import restored at `d61945464`. Coding LSP now has
+4,662 lines. Harness Diagnostics adds 186 lines. One retention execution
+body left Coding. No second pre-existing implementation was eliminated.
+The four production roots grew by 92 to 676,219. Coding totals 56,799
+directory lines plus the previously attributed 1,006 external lines,
+or 57,805. Fixed main totals 59,467. The remaining gap is 42,805 lines.
+
+On Linux, fixed main and the migrated implementation each passed seven
+non-live cases covering the inbox, the client and supervisor, server
+stdout closure, and a real Harness process launch and shutdown. A separate
+two-interpreter replay matched all 14 publication outcomes and their
+snapshots, including a clock interruption after raw-limit accounting,
+retry, version invalidation, malformed input and eviction. Each revision
+reopened the other's populated inbox and agreed at all four read, release
+and prune checkpoints. The two serialized fixtures were byte-identical.
+
+A separate compatibility survey across all 461 physical Coding modules
+also tried serializing module-level class and callable references. Comparing
+fixed main with the preceding migration revision found nine private helper
+references that failed to reopen on the branch, and six private helper
+references that failed in the reverse direction. These concerned Composition,
+Hosted, Session or Resume, outside the LSP change. No failing public name
+was observed in this probe. It covers callable references, not all persisted
+product data. Native Windows/macOS and full P1–P4 acceptance remain open.
