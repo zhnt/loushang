@@ -7,7 +7,16 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 from hashlib import sha256
-from typing import TYPE_CHECKING, Generic, Literal, NamedTuple, Protocol, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Generic,
+    Literal,
+    NamedTuple,
+    Protocol,
+    TypeAlias,
+    TypeVar,
+    cast,
+)
 
 from loushang.ai.types import ImagePart, UserMessage
 from loushang.foundation.json import JSONValue, dump_json_value, require_json_mapping
@@ -25,6 +34,10 @@ from loushang.harness.transcript.codecs import (
     create_agent_transcript_payload_registry,
 )
 from loushang.harness.transcript.kinds import AGENT_MESSAGE_KIND, EXTENSION_DATA_KIND
+from loushang.harness.transcript.model_call import (
+    ModelCallInvocationState,
+    find_initial_model_invocation,
+)
 from loushang.harness.transcript.types import (
     AgentTranscriptPayload,
     AgentTranscriptRecord,
@@ -201,6 +214,16 @@ _BindingT = TypeVar("_BindingT", bound=_HistoricalBinding)
 _LegacyBindingT = TypeVar("_LegacyBindingT", bound=_RuntimeBinding)
 _LegacyBindingCo = TypeVar("_LegacyBindingCo", bound=_RuntimeBinding, covariant=True)
 _ResultT = TypeVar("_ResultT")
+
+ResumeModelOutcomeStatus: TypeAlias = Literal[
+    "unknown", "conflict", "observed_completed", "observed_failed", "observed_cancelled",
+]
+
+_OBSERVED_STATUS: dict[ModelCallInvocationState, ResumeModelOutcomeStatus] = {
+    "completed": "observed_completed", "failed": "observed_failed",
+    "cancelled": "observed_cancelled", "unknown": "unknown",
+}
+
 _ProjectionT = TypeVar(
     "_ProjectionT", bound="_ResumeProjection[_ResumeIntentRead]", covariant=True,
 )
@@ -1023,6 +1046,27 @@ class _ResumeRecordCodec(Generic[_IntentT, _LegacyBindingT, _ProjectionT]):
         history = finish_history_scan(steps, matches)
         # A later unknown version invalidates even an earlier known input.
         return None if history.status == "unknown_version" else matches
+
+    def observe_legacy_model_outcome(
+        self, path: Sequence[AgentTranscriptRecord], *, session_id: str, product_id: str,
+        input_id: str, expected_digest: str, digest: Callable[[AgentTranscriptRecord], str],
+        observation: Callable[[str, str | None, str | None, tuple[str, ...], ResumeModelOutcomeStatus], _ResultT],
+    ) -> _ResultT:
+        """Correlate the exact V1 input and its first main invocation on the same path."""
+        selected = find_legacy_bound_input(
+            path, current_session_id=session_id, input_id=input_id, expected_digest=expected_digest,
+            digest=digest, inspect_binding=self.inspect_legacy_binding, payload_digest=self.payload_digest,
+        )
+        if isinstance(selected, str):
+            return observation(input_id, None, None, (), selected)
+        index, record = selected
+        invocation = find_initial_model_invocation(path, index=index, session_id=session_id, product_id=product_id)
+        if invocation is None or invocation == "conflict":
+            return observation(input_id, record.record_id, None, (), "unknown" if invocation is None else "conflict")
+        return observation(
+            input_id, record.record_id, invocation.invocation_id,
+            invocation.model_input_snapshot_ids, _OBSERVED_STATUS[invocation.state],
+        )
 
     def _project_history_steps(
         self,
