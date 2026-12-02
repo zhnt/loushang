@@ -498,6 +498,14 @@ def _configured_source_trust(
     )
 
 
+def _prepare_private_directory(root: Path, *, code: str) -> None:
+    CodingContinuityStateLayout.prepare_directory(root, code=code)
+
+
+def _prepare_private_runtime_roots(layout: CodingContinuityStateLayout) -> None:
+    layout.prepare_runtime_roots()
+
+
 def _prepare_private_state_layout(layout: CodingContinuityStateLayout) -> None:
     layout.prepare_private_state()
 

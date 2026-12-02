@@ -301,70 +301,6 @@ class _CodingDefaultCapabilityPluginApprovalOwner:
             instance_revision_refs=selected_refs,
         )
 
-    def _matches_approval_context(
-        self,
-        subject: PluginExecutionApprovalSubject | ContributionActivationApprovalSubject,
-    ) -> bool:
-        revision = subject.instance_revision_ref
-        return (
-            subject.product_id == CODING_PRODUCT_ID
-            and subject.scope_id.startswith("session:")
-            and subject.scope_id != "session:"
-            and subject.source_trust_class == _SOURCE_TRUST_CLASS
-            and subject.source_trust_policy_revision == self.source_trust_policy_revision
-            and revision.plugin_id == subject.plugin_id
-            and revision.revision >= 1
-            and (
-                self.instance_revision_refs is None
-                or revision == self.instance_revision_refs.get(subject.plugin_id)
-            )
-        )
-
-    def _validate_definition(
-        self,
-        subject: PluginExecutionApprovalSubject,
-    ) -> None:
-        spec = CODING_CAPABILITY_PLUGIN_SPEC_BY_ID.get(subject.plugin_id)
-        if (
-            spec is None
-            or subject.plugin_id not in self.plugin_ids
-            or subject.policy_revision != self.product_policy_revision
-            or subject.entrypoint != _DEFAULT_DEFINITION_ENTRYPOINT
-            or subject.requested_authorities != spec.requested_authorities
-            or subject.allowed_authority_ceiling != ("filesystem", "process")
-            or not self._matches_approval_context(subject)
-        ):
-            raise CodingCapabilityPluginCompositionError(
-                "Coding Capability Definition Subject is outside Product policy.",
-                code="coding_capability_definition_subject_rejected",
-            )
-
-    def _validate_activation(
-        self,
-        subject: ContributionActivationApprovalSubject,
-    ) -> None:
-        spec = CODING_CAPABILITY_PLUGIN_SPEC_BY_ID.get(subject.plugin_id)
-        if (
-            spec is None
-            or subject.plugin_id not in self.plugin_ids
-            or subject.capability_id != spec.capability.capability_id
-            or subject.owner_id != spec.capability.owner_id
-            or subject.provider_id != spec.provider_id
-            or subject.contribution_id != spec.provider_contribution_id
-            or subject.product_policy_revision != self.product_policy_revision
-            or subject.owner_policy_revision != spec.provider_owner_policy_revision
-            or subject.revocation_epoch != 0
-            or subject.effective_facets != tuple(sorted(spec.capability.facets))
-            or subject.effective_authorities
-            != tuple(sorted(spec.capability.authority_ceiling))
-            or subject.execution_model != "in_process"
-            or not self._matches_approval_context(subject)
-        ):
-            raise CodingCapabilityPluginCompositionError(
-                "Coding Capability Activation Subject is outside Product policy.",
-                code="coding_capability_activation_subject_rejected",
-            )
-
     def _approval_window(self) -> PluginApprovalWindow:
         return PluginApprovalWindow(
             _read_clock(self.clock),
@@ -378,7 +314,11 @@ class _CodingDefaultCapabilityPluginApprovalOwner:
         journal: PluginExecutionDecisionJournal,
         subject: PluginExecutionApprovalSubject,
     ) -> PluginApprovalDecisionRecordV1:
-        self._validate_definition(subject)
+        _validate_default_definition_subject(
+            subject, plugin_ids=self.plugin_ids, product_policy_revision=self.product_policy_revision,
+            source_trust_policy_revision=self.source_trust_policy_revision,
+            instance_revision_refs=self.instance_revision_refs,
+        )
         return self._approval_window().issue_definition(
             journal, subject, revocation_epoch=0
         )
@@ -389,7 +329,11 @@ class _CodingDefaultCapabilityPluginApprovalOwner:
         journal: PluginActivationDecisionJournal,
         subject: ContributionActivationApprovalSubject,
     ) -> PluginActivationDecisionRecordV1:
-        self._validate_activation(subject)
+        _validate_default_activation_subject(
+            subject, plugin_ids=self.plugin_ids, product_policy_revision=self.product_policy_revision,
+            source_trust_policy_revision=self.source_trust_policy_revision,
+            instance_revision_refs=self.instance_revision_refs,
+        )
         return self._approval_window().issue_activation(journal, subject)
 
 
@@ -684,6 +628,93 @@ def _tool_owner_authority(plugin_ids: frozenset[str]) -> OwnerContributionAuthor
             )
         ),
     )
+
+
+def _matches_default_approval_context(
+    subject: PluginExecutionApprovalSubject | ContributionActivationApprovalSubject,
+    source_trust_policy_revision: str,
+    instance_revision_refs: Mapping[str, PluginInstanceRevisionRef] | None,
+) -> bool:
+    revision = subject.instance_revision_ref
+    return (
+        subject.product_id == CODING_PRODUCT_ID
+        and subject.scope_id.startswith("session:")
+        and subject.scope_id != "session:"
+        and subject.source_trust_class == _SOURCE_TRUST_CLASS
+        and subject.source_trust_policy_revision == source_trust_policy_revision
+        and revision.plugin_id == subject.plugin_id
+        and revision.revision >= 1
+        and (
+            instance_revision_refs is None
+            or revision == instance_revision_refs.get(subject.plugin_id)
+        )
+    )
+
+
+def _validate_default_definition_subject(
+    subject: PluginExecutionApprovalSubject,
+    *,
+    plugin_ids: frozenset[str],
+    product_policy_revision: str,
+    source_trust_policy_revision: str,
+    instance_revision_refs: Mapping[str, PluginInstanceRevisionRef] | None,
+) -> None:
+    spec = CODING_CAPABILITY_PLUGIN_SPEC_BY_ID.get(subject.plugin_id)
+    if (
+        spec is None
+        or subject.plugin_id not in plugin_ids
+        or subject.policy_revision != product_policy_revision
+        or subject.entrypoint != _DEFAULT_DEFINITION_ENTRYPOINT
+        or subject.requested_authorities != spec.requested_authorities
+        or subject.allowed_authority_ceiling != ("filesystem", "process")
+        or not _matches_default_approval_context(
+            subject, source_trust_policy_revision, instance_revision_refs
+        )
+    ):
+        raise CodingCapabilityPluginCompositionError(
+            "Coding Capability Definition Subject is outside Product policy.",
+            code="coding_capability_definition_subject_rejected",
+        )
+
+
+def _validate_default_activation_subject(
+    subject: ContributionActivationApprovalSubject,
+    *,
+    plugin_ids: frozenset[str],
+    product_policy_revision: str,
+    source_trust_policy_revision: str,
+    instance_revision_refs: Mapping[str, PluginInstanceRevisionRef] | None,
+) -> None:
+    spec = CODING_CAPABILITY_PLUGIN_SPEC_BY_ID.get(subject.plugin_id)
+    if (
+        spec is None
+        or subject.plugin_id not in plugin_ids
+        or subject.capability_id != spec.capability.capability_id
+        or subject.owner_id != spec.capability.owner_id
+        or subject.provider_id != spec.provider_id
+        or subject.contribution_id != spec.provider_contribution_id
+        or subject.product_policy_revision != product_policy_revision
+        or subject.owner_policy_revision != spec.provider_owner_policy_revision
+        or subject.revocation_epoch != 0
+        or subject.effective_facets != tuple(sorted(spec.capability.facets))
+        or subject.effective_authorities
+        != tuple(sorted(spec.capability.authority_ceiling))
+        or subject.execution_model != "in_process"
+        or not _matches_default_approval_context(
+            subject, source_trust_policy_revision, instance_revision_refs
+        )
+    ):
+        raise CodingCapabilityPluginCompositionError(
+            "Coding Capability Activation Subject is outside Product policy.",
+            code="coding_capability_activation_subject_rejected",
+        )
+
+
+def _bind_default_approval_request_to_plan(
+    request: CodingCapabilityPluginCompositionRequest,
+    seed: ProductPluginPlanSeed,
+) -> CodingCapabilityPluginCompositionRequest:
+    return _CAPABILITY_WORKSPACE.bind_approval_request(request, seed)
 
 
 def _default_approval_authorization(source: str) -> PluginApprovalAuthorizationV1:

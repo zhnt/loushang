@@ -2873,6 +2873,19 @@ class CapabilityWorkspacePlanPolicy(
             state_root=state_root, clock=clock, resume_parents=resume_parents, initial_recovery=recovery,
         )
 
+    def bind_approval_request(
+        self, request: _WorkspaceRequestT, seed: ProductPluginPlanSeed,
+    ) -> _WorkspaceRequestT:
+        bind_instances = getattr(request.approval_owner, "bind_selected_instances", None)
+        if callable(bind_instances):
+            return self.make_request(
+                approval_owner=bind_instances(
+                    selected_plugin_ids=frozenset(seed.plan.selected_plugin_ids),
+                    instance_revision_refs=seed.plan.context.instance_revisions_by_plugin(),
+                )
+            )
+        return request
+
     def prepare_plan(
         self,
         request: _WorkspaceRequestT,
@@ -2887,14 +2900,7 @@ class CapabilityWorkspacePlanPolicy(
         fenced_owner_manifests: tuple[PackageProductSelectedPluginManifestV1, ...] | None = None,
     ) -> _PreparationT:
         """Deliver a prepared workspace from the approved plan and its exact owners."""
-        bind_instances = getattr(request.approval_owner, "bind_selected_instances", None)
-        if callable(bind_instances):
-            request = self.make_request(
-                approval_owner=bind_instances(
-                    selected_plugin_ids=frozenset(seed.plan.selected_plugin_ids),
-                    instance_revision_refs=seed.plan.context.instance_revisions_by_plugin(),
-                )
-            )
+        request = self.bind_approval_request(request, seed)
         scope_id = seed.plan.context.scope_id
         selection = self.finalize_selection(
             seed, request=request, scope_id=scope_id, state_root=state_root,

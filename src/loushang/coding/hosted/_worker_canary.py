@@ -249,7 +249,7 @@ def bind_coding_product_worker_canary(
     )
     if inactive is not None:
         reason, readiness = inactive
-        return CodingProductWorkerCanary._for_current_owner(
+        return _current_canary(
             code="coding_" + reason, policy=policy, readiness=readiness
         )
     assert policy is not None and receipt is not None
@@ -347,6 +347,15 @@ def _raise(code: str) -> NoReturn:
         "Coding Worker canary composition was rejected",
         code=code,
     )
+
+
+def _current_canary(
+    *,
+    code: str,
+    policy: ProductWorkerActivationPolicyV1 | None = None,
+    readiness: CodingWorkerCanaryReadiness = "current",
+) -> CodingProductWorkerCanary:
+    return CodingProductWorkerCanary._for_current_owner(code=code, policy=policy, readiness=readiness)
 
 
 __all__ = [

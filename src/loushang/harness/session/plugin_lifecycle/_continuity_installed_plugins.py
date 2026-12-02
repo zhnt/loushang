@@ -355,12 +355,18 @@ class InstalledContinuityStateLayout:
 
     def prepare_installation_roots(self) -> None:
         self.prepare_private_state()
-        roots = (self.runtime_root, self.temporary_base, self.temporary_root.parent, self.temporary_root)
-        for root in roots:
-            try:
-                prepare_private_directory(root)
-            except OSError:
-                raise self._public_error(code=self._temporary_error) from None
+        self.prepare_runtime_roots()
+
+    @classmethod
+    def prepare_directory(cls, root: Path, *, code: str) -> None:
+        try:
+            prepare_private_directory(root)
+        except OSError:
+            raise cls._public_error(code=code) from None
+
+    def prepare_runtime_roots(self) -> None:
+        for root in (self.runtime_root, self.temporary_base, self.temporary_root.parent, self.temporary_root):
+            self.prepare_directory(root, code=self._temporary_error)
 
 
 @dataclass(slots=True)

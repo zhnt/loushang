@@ -520,15 +520,36 @@ def prepare_coding_base_product_plan(
         f"coding-base-plc9b-v1:{composition_set.set_id}:{composition_set.fingerprint}:"
         f"{selected.snapshot.committed_record.committed_set.set_id}"
     )
+    return _build_selection_plan_from_evidence(
+        contributions=contributions, source_trust_snapshot=source_trust_snapshot,
+        instance_revision_ref=selected.snapshot.instance_revision_ref,
+        policy_revision_base=policy_revision, scope_id=scope_id,
+        selected_owners=selection.owner_contributions(host_environment.os_family),
+        host_environment=host_environment, selected=selection, require_complete=True,
+    )
+
+
+def _build_selection_plan_from_evidence(
+    *,
+    contributions: tuple[PluginContributionReservation, ...],
+    source_trust_snapshot: PluginSourceTrustSnapshotV1,
+    instance_revision_ref: PluginInstanceRevisionRef,
+    policy_revision_base: str,
+    scope_id: str,
+    selected_owners: tuple[tuple[str, tuple[str, ...]], ...],
+    host_environment: HostEnvironment,
+    selected: _BaseContributions,
+    require_complete: bool = False,
+) -> tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]:
     return _BASE_PLUGIN.compile_plan(
-        contributions, source_trust_snapshot, selected.snapshot.instance_revision_ref,
-        scope_id=scope_id, selected_owners=selection.owner_contributions(host_environment.os_family),
-        select_tools=lambda: selection.tool_names(host_environment),
-        policy_revision=lambda: selection.policy_revision(policy_revision),
-        incomplete=lambda: CodingBasePluginAssemblyError(
+        contributions, source_trust_snapshot, instance_revision_ref,
+        scope_id=scope_id, selected_owners=selected_owners,
+        select_tools=lambda: selected.tool_names(host_environment),
+        policy_revision=lambda: selected.policy_revision(policy_revision_base),
+        incomplete=(lambda: CodingBasePluginAssemblyError(
             "Selected Coding base Product contributions are incomplete",
             code="coding_base_product_selection_mismatch",
-        ),
+        )) if require_complete else None,
     )
 
 

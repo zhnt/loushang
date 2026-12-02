@@ -391,13 +391,19 @@ def bind_base_continuity(
         raise RuntimeError(f"{label} binding or cleanup is already pending")
 
     composition = build()
+    retain_base_continuity(runtime, composition, binding_attribute=binding_attribute)
+    return composition
+
+
+def retain_base_continuity(
+    runtime: object, composition: _ContinuityCompositionLifetime, *, binding_attribute: str,
+) -> None:
     try:
         setattr(runtime, binding_attribute, composition)
     except (AttributeError, TypeError):
         pass
     else:
         composition.runtime_owned = True
-    return composition
 
 
 async def bind_continuity_plugin_generation(

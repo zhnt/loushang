@@ -45,6 +45,7 @@ from loushang.harness.continuity._binding_lifetime import (
     _ContinuityCompositionLifetime,
     bind_base_continuity,
     bind_continuity_plugin_generation,
+    retain_base_continuity,
     shutdown_bound_continuity,
 )
 from loushang.harness.continuity._payload_staging import (
@@ -444,6 +445,13 @@ _remove_private_continuity_payload_atomic = _CONTINUITY_PAYLOAD_STAGING.remove_a
 _supports_continuity_directory_handles = (
     _CONTINUITY_PAYLOAD_STAGING.supports_directory_handles
 )
+
+
+def _retain_coding_continuity(
+    runtime: CodingContinuityRuntimePort,
+    result: CodingContinuityComposition,
+) -> None:
+    retain_base_continuity(runtime, result, binding_attribute=_RUNTIME_BINDING_ATTRIBUTE)
 
 
 async def shutdown_coding_continuity(runtime: object) -> None:
