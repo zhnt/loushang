@@ -13,7 +13,9 @@ if TYPE_CHECKING:
         PreparedDeferredCapability,
     )
     from loushang.harness.sandbox import SandboxExecutionRuntime
+    from loushang.harness.session.product_composition_assembly import _WorkerOrdinarySessionBindingMethods
     from loushang.harness.session.prompt_execution import PromptExecutionResult
+    from loushang.harness.tools.core import ToolDefinition
 
 from loushang.agent import Agent, ModelCallPreparation
 from loushang.ai.api_registry import (
@@ -293,6 +295,13 @@ class FooterDataPort(Protocol):
     def dispose(self) -> None: ...
 
 
+class _WorkerQueryTool(Protocol):
+    @property
+    def plugin_id(self) -> str: ...
+
+    def definition(self) -> ToolDefinition: ...
+
+
 class _SessionBasePluginEvidence(_Closeable, Protocol):
     @property
     def management_lease(self) -> _Closeable | None: ...
@@ -361,6 +370,8 @@ class AgentProductSession(AgentSessionAdapterMixin):
 
     resource_bundle: ResourceBundle | None
 
+    _worker_turn_tool_lease: RegistrationLease | None = None
+    _worker_query_tool_name: str
     _owner_publication_hooks: tuple[_OwnerPublicationHooks, ...] = ()
     _sandbox_runtime: SandboxExecutionRuntime | None
 
@@ -1510,11 +1521,39 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 f"{owner} task; request disposal from the Session host"
             )
 
+    def _stage_worker_query_tool(
+        self,
+        tool: _WorkerQueryTool | None,
+        worker: _WorkerOrdinarySessionBindingMethods | None,
+        *,
+        product_id: str,
+    ) -> None:
+        """Hold the selected generation until the Session publishes or retires it."""
+        if tool is None:
+            return
+        assert worker is not None
+        receipt = worker.activation_receipt
+        assert receipt is not None
+        self._worker_turn_tool_lease = self._composition.tool_controller.stage_runtime_tool(
+            tool.definition(),
+            owner=RegistrationOwner(
+                owner_kind="product",
+                owner_id=product_id,
+                runtime_id=f"{self.session_manager.get_header().conversation_id}:{tool.plugin_id}:query",
+                generation=receipt.policy.owner_selection_generation,
+            ),
+        )
+
+    def _activate_prepared_runtime_tools(self) -> None:
+        lease = self._worker_turn_tool_lease
+        if lease is not None and lease.state == "staged":
+            lease.activate()
+            self._composition.tool_controller.activate_tool_names([self._worker_query_tool_name])
+
     async def _retire_session_profile_owners(
         self,
         *,
         deferred_slot_attribute: str,
-        worker_tool_lease_attribute: str,
         base_plugin_assembly_attribute: str,
         base_owner_publication_attribute: str,
         capability_plugin_assembly_attribute: str,
@@ -1533,9 +1572,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
             deferred_cleanup = self._clear_deferred_profile_access()
             if deferred_cleanup is not None:
                 deferred_cleanup()
-        worker_tool_lease = cast(
-            "RegistrationLease | None", getattr(self, worker_tool_lease_attribute, None)
-        )
+        worker_tool_lease = self._worker_turn_tool_lease
         if worker_tool_lease is not None:
             try:
                 result = (
@@ -1548,12 +1585,7 @@ class AgentProductSession(AgentSessionAdapterMixin):
                         f"{diagnostic_prefix} Worker turn Tool retirement failed: {result.diagnostic_code or result.state}"
                     )
             except BaseException as exc:
-                if primary_error is None:
-                    primary_error = exc
-                else:
-                    primary_error.add_note(
-                        f"{diagnostic_prefix} Worker turn Tool retirement also failed: {exc}"
-                    )
+                primary_error = exc
         try:
             await AgentProductSession._dispose_session_runtime_profile(self)
         except BaseException as exc:

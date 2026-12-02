@@ -128,10 +128,6 @@ from loushang.harness.resources.packages.product_contract import (
     PackageProductLifecycleOperationPort,
 )
 from loushang.harness.resources.types import ResourceBundle
-from loushang.harness.runtime.registration import (
-    RegistrationLease,
-    RegistrationOwner,
-)
 from loushang.harness.sandbox import SandboxExecutionRuntime, SandboxStatus
 from loushang.harness.session import AgentProductSession as AgentProductSession
 from loushang.harness.session import CommandExecutionResult
@@ -217,6 +213,7 @@ def _copy_to_clipboard(text: str) -> object:
 class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     """Coding content and policy bound to the shared Agent Product session."""
 
+    _worker_query_tool_name = CODING_WORKER_QUERY_TOOL_NAME
     _coding_session_manager: SessionManager
     _coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None
     _lsp_access: CodingLspSessionAccess | None
@@ -466,7 +463,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         self._coding_product_worker_ordinary_binding = (
             coding_product_worker_ordinary_binding
         )
-        self._coding_worker_turn_tool_lease: RegistrationLease | None = None
         self._coding_product_desired_preflight_completed = False
         self.coding_product_workspace_witness = coding_product_workspace_witness
         product_base = (
@@ -506,7 +502,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             resolve_profile=(
                 lambda: resolve_coding_capability_profile(extension_runner.active_extensions)
             ) if extension_runner is not None else None,
-            worker_tool_lease=lambda: self._coding_worker_turn_tool_lease,
+            worker_tool_lease=lambda: self._worker_turn_tool_lease,
             capability=capability_plugin_assembly,
             base=coding_base_plugin_assembly,
             product_label="Coding",
@@ -634,24 +630,9 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
                 ),
             )
             registrations.bind_tool_slots(lambda: self._composition.tool_controller)
-            if coding_worker_turn_tool is not None:
-                assert coding_product_worker_ordinary_binding is not None
-                receipt = coding_product_worker_ordinary_binding.activation_receipt
-                assert receipt is not None
-                self._coding_worker_turn_tool_lease = (
-                    self._composition.tool_controller.stage_runtime_tool(
-                        coding_worker_turn_tool.definition(),
-                        owner=RegistrationOwner(
-                            owner_kind="product",
-                            owner_id="coding",
-                            runtime_id=(
-                                f"{session_manager.get_header().conversation_id}:"
-                                f"{coding_worker_turn_tool.plugin_id}:query"
-                            ),
-                            generation=receipt.policy.owner_selection_generation,
-                        ),
-                    )
-                )
+            self._stage_worker_query_tool(
+                coding_worker_turn_tool, coding_product_worker_ordinary_binding, product_id=CODING_PRODUCT_ID,
+            )
 
     async def _ensure_session_graph_prepared(
         self,
@@ -884,14 +865,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             prepared_catalog_snapshot=prepared_catalog_snapshot
         )
 
-    def _activate_prepared_runtime_tools(self) -> None:
-        worker_tool_lease = self._coding_worker_turn_tool_lease
-        if worker_tool_lease is not None and worker_tool_lease.state == "staged":
-            worker_tool_lease.activate()
-            self._composition.tool_controller.activate_tool_names(
-                [CODING_WORKER_QUERY_TOOL_NAME],
-            )
-
     def _mark_runtime_preflight_complete(self) -> None:
         self._coding_product_desired_preflight_completed = True
 
@@ -963,7 +936,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     async def _dispose_session_runtime_profile(self) -> None:
         await self._retire_session_profile_owners(
             deferred_slot_attribute="_deferred_lsp_slot",
-            worker_tool_lease_attribute="_coding_worker_turn_tool_lease",
             base_plugin_assembly_attribute="_coding_base_plugin_assembly",
             base_owner_publication_attribute="_coding_base_owner_publication",
             capability_plugin_assembly_attribute="_coding_capability_plugin_assembly",

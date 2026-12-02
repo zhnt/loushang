@@ -791,6 +791,7 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
 
     def _init_resume_runtime_state(self, transcript: ProductTranscriptSession) -> None:
         # Called at the Product's original construction point, before graph IO.
+        self._worker_turn_tool_lease = None
         self._composition_startup_lock = asyncio.Lock()
         self._resume_runtime_preparation_lock = asyncio.Lock()
         self._resume_graph_attempt_id: str | None = None
@@ -858,9 +859,6 @@ class _ResumeContinuationSession(AgentProductSession, Generic[IntentT]):
             )
 
     def _require_resume_worker_effect_settlement(self, attempt: IntentT) -> None:
-        raise NotImplementedError
-
-    def _activate_prepared_runtime_tools(self) -> None:
         raise NotImplementedError
 
     def _mark_runtime_preflight_complete(self) -> None:
