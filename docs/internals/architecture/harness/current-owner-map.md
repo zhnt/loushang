@@ -2303,3 +2303,59 @@ finder is counted in the Coding root. For each of the four retired C07 facade
 files, importing the two old paths and the Harness path in all six orders in
 fresh interpreters returned the same module object with the Harness module
 specification. Those 24 observations cover module identity only.
+
+## Live Goal admission and cold Goal history (P3)
+
+At `8aac39ed9`, `CodingGoal.open`, `CodingGoal.attach` and Hosted borrowed
+Goal initialization all reached `CodingGoal._assemble_session`. Coding chose
+the companion Work path, made the execution prompt and Goal header, supplied
+the journal for admission, and acquired the Transcript reader before binding
+its retention deadline. HarnessWork already selected or reused the Work backend,
+retained the writer before opening it and sequenced cleanup after a failure.
+
+At `a99776344`, the same three callers use
+[`_SessionGoalLifetime._open_goal_work_history` and `_open_goal_transcript`](../../../../src/loushang/harnesswork/integrations/session_goal.py).
+The lifetime owner now opens the original pair of histories and keeps the
+reader before the first retention await. The existing Work implementation
+checks backend compatibility. The existing cleanup releases delegated children
+and the reader before retiring the owned Session and closing the writer.
+Coding supplies its Work profile and factory, journal owner identity, reader
+location, prompt policy and stop actions. The independent synchronous repository
+inspector uses the same reader location and retains its own close-error contract.
+
+Interactive task status, cold Goal inspection and the borrowed-reader source
+query now use [one journal replay scope](../../../../src/loushang/harnesswork/integrations/goal_store.py).
+The hand-written open/load/replay/finally-close in `read_task_history` exited.
+Opt-in absence applies at open. The source query still validates supported
+headers before replay, and the journal stays open while its caller projects
+the result. The active and cold routes now share one Work filename derivation.
+
+| Physical production lines | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Coding adapters | 5,122 | 5,112 | −10 |
+| Coding directory | 57,003 | 56,993 | −10 |
+| Previously identified Coding outside the directory | 1,097 | 1,097 | 0 |
+| Measured Coding responsibility | 58,100 | 58,090 | −10 |
+| Harness | 421,512 | 421,512 | 0 |
+| HarnessWork | 10,640 | 10,685 | +45 |
+| Four production roots | 675,677 | 675,712 | +35 |
+
+Coding's diff removes 62 lines and adds 52, including factory wiring and
+re-exports. The final import-compatibility commit adds 17 net Coding lines.
+Separate interpreters loaded the frozen `main` and candidate. All 45 public
+module names and five entry signatures matched. The five re-exports still
+resolve to their original objects. Against fixed `main` at `5d88cb405`,
+measured Coding has fallen by 1,377 lines. The remaining gap is 43,090.
+
+On Linux, 12 real-entry tests passed before the live admission changes. The
+60-test candidate run included the same cases, source and writer close retries,
+a fresh-process historical read and frozen Work-source observations. The cold
+history change passed a separate 57-test run. For both values of `missing_ok`,
+24 controlled comparisons covered absence, other open failures, load failure,
+cancellation, replay failure and a subsequent close failure. The return values,
+call order, exceptions and exception contexts matched byte-for-byte. A real
+expired admission with an injected reader-close failure also retained the
+original reader and excluded a competing writer until the same owner retried.
+The 15-test final run repeated the comparison, expired admission, frozen public
+API and record checks, writer-last retry and failed ordinary attachment.
+These runs overlap. Full P1–P4 acceptance and native Windows evidence remain open.
