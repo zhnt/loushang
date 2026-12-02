@@ -43,7 +43,9 @@ from loushang.harness.plugin_management.assembly import (
     _prepare_managed_plugin_runtime,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
-from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
+from loushang.harness.resources.packages.roots import (
+    SelectedPluginPackageInput as SelectedPluginPackageInput,
+)
 from loushang.harness.resources.plugins.authority import (
     PluginResolutionAuthority,
     PluginRuntimeResolution,
@@ -70,7 +72,7 @@ from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityCompositionInputs,
 )
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
-    _PreparedCompositionCleanup,
+    _PreparedCompositionCleanup as _PreparedCompositionCleanup,
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductBasePluginPolicy,
@@ -79,6 +81,7 @@ from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionPreparation,
     ProductPluginPlanSeed,
     ProductPluginSelectionSeed,
+    _PreparedBasePluginComposition,
     prepare_product_plugin_composition,
 )
 from loushang.harness.session.product_composition_assembly import (
@@ -165,7 +168,7 @@ class CodingBasePluginAssemblyError(RuntimeError):
 
 
 @dataclass(slots=True)
-class CodingBasePluginAssembly(_PreparedCompositionCleanup):
+class CodingBasePluginAssembly(_PreparedBasePluginComposition[CodingPluginManagementChange]):
     """Inert base package plan retained until whole-Product finalization."""
 
     runtime: PluginRuntimeResolution = field(repr=False)
@@ -191,24 +194,6 @@ class CodingBasePluginAssembly(_PreparedCompositionCleanup):
     _closed: bool = field(default=False, init=False, repr=False)
 
     _cleanup_label = "Coding base"
-    _transferred = False
-    _private_state_cleaned = True  # Base has no separate private-state root.
-
-    def selected_package_inputs(self) -> tuple[SelectedPluginPackageInput, ...]:
-        """Project the selected base for discovery and Session mount configuration."""
-        return (SelectedPluginPackageInput(self.package, self.binding),)
-
-    def evaluate_management_change(self) -> CodingPluginManagementChange | None:
-        if self.management_lease is None:
-            return None
-        return self.management_lease.evaluate_management_change()
-
-    def _release_management_leases(self) -> None:
-        # A base has one lease. Keep its release fail-fast and retry it before
-        # removing the root that still holds its journals and lock files.
-        if self.management_lease is not None:
-            self.management_lease.close()
-        self._management_released = True
 
 
 @dataclass(frozen=True, slots=True)

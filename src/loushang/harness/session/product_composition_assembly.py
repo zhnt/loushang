@@ -83,6 +83,7 @@ from loushang.harness.plugin_authoring.resource_item import (
 from loushang.harness.resources._catalog_input_receipt import (
     ResourceCatalogInputReceipt,
 )
+from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
 from loushang.harness.resources.plugins.contribution_types import (
     PLUGIN_OWNER_CONTRIBUTION_KINDS,
 )
@@ -1452,6 +1453,38 @@ class ProductPluginPlanSeed:
         object.__setattr__(self, "packages", packages)
         object.__setattr__(self, "bindings", bindings)
         object.__setattr__(self, "owner_bindings", owners)
+
+
+_BaseChangeT = TypeVar("_BaseChangeT", covariant=True)
+
+
+class _BaseSessionLease(Protocol[_BaseChangeT]):
+    def close(self) -> None: ...
+    def evaluate_management_change(self) -> _BaseChangeT: ...
+
+
+class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseChangeT]):
+    """Single-revision base held from selection through startup retirement."""
+
+    __slots__ = ()
+    package: PublishedPluginPackage
+    binding: PluginSourceBinding
+    management_lease: _BaseSessionLease[_BaseChangeT] | None
+    _transferred = False
+    _private_state_cleaned = True
+
+    def selected_package_inputs(self) -> tuple[SelectedPluginPackageInput, ...]:
+        return (SelectedPluginPackageInput(self.package, self.binding),)
+
+    def evaluate_management_change(self) -> _BaseChangeT | None:
+        if self.management_lease is None:
+            return None
+        return self.management_lease.evaluate_management_change()
+
+    def _release_management_leases(self) -> None:
+        if self.management_lease is not None:
+            self.management_lease.close()
+        self._management_released = True
 
 
 @dataclass(frozen=True, slots=True)
