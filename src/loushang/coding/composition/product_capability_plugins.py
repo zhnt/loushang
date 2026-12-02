@@ -59,8 +59,11 @@ from loushang.harness.resources.packages._private_directory import (
 )
 from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
 from loushang.harness.session.product_composition_assembly import (
-    ProductPluginPlanSeed,
+    FencedCapabilityPlanInputs,
     prepare_fenced_agent_capabilities,
+)
+from loushang.harness.session.product_composition_assembly import (
+    ProductPluginPlanSeed as ProductPluginPlanSeed,
 )
 
 _MAX_FILES = 64
@@ -248,10 +251,8 @@ def _prepare_fenced_capabilities(
     )
     return prepare_fenced_agent_capabilities(
         capture, base_compilation, external_data_plugin_ids,
-        base_id="coding.base",
         session_id=session_id,
-        compile_plan=partial(
-            ProductPluginPlanSeed.compile_selected_capability_plan,
+        plan_inputs=FencedCapabilityPlanInputs(
             product_id="coding", product_label="Coding", policy_revision=product_policy_revision,
             configured_plugin_ids=configurations,
             configure_capability=lambda plugin_id: configurations[plugin_id].to_dict(),

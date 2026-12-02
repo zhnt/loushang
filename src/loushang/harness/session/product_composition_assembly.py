@@ -7,7 +7,17 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import Field, dataclass, field, fields, replace
 from itertools import chain
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, Self, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Generic,
+    Protocol,
+    Self,
+    TypedDict,
+    TypeVar,
+    cast,
+)
 
 from loushang.harness.capabilities import (
     MODEL_INPUT_CAPABILITY_DEFINITION,
@@ -2555,16 +2565,17 @@ _PreparationCo = TypeVar("_PreparationCo", covariant=True)
 _BuiltinT = TypeVar("_BuiltinT")
 
 
-class _CompileFencedPlan(Protocol):
-    def __call__(
-        self, runtime: PluginRuntimeResolution,
-        selected: tuple[PackageProductSelectedPluginManifestV1, ...], /, *,
-        scope_id: str, base: ProductDataBaseSelection | None,
-        base_resource_admissions: Iterable[OwnerContributionAdmissionRecord],
-    ) -> tuple[
-        ProductPluginPlanSeed, str, dict[str, PackageProductSelectedPluginManifestV1],
-        OwnerContributionAuthority, frozenset[str],
-    ]: ...
+class FencedCapabilityPlanInputs(TypedDict):
+    product_id: str
+    product_label: str
+    policy_revision: str
+    configured_plugin_ids: Collection[str]
+    configure_capability: Callable[[str], Mapping[str, object]]
+    allowed_authority_ceiling: tuple[str, ...]
+    make_tool_authority: Callable[[frozenset[str]], OwnerContributionAuthority]
+    base_plugin_id: str
+    resource_policy: ProductDataResourcePolicy
+    missing_trust: str
 
 
 class _PrepareFencedPlan(Protocol[_RequestContra, _PreparationCo]):
@@ -2582,8 +2593,7 @@ def prepare_fenced_agent_capabilities(
     external_ids: tuple[str, ...],
     *,
     session_id: str,
-    base_id: str,
-    compile_plan: _CompileFencedPlan,
+    plan_inputs: FencedCapabilityPlanInputs,
     approval_request: Callable[[frozenset[str], str, str], _ApprovalRequestT],
     prepare_plan: _PrepareFencedPlan[_ApprovalRequestT, _PreparationT],
     resource_bodies: _CaptureResourceBodies[CapturedProductResourceBody],
@@ -2595,15 +2605,17 @@ def prepare_fenced_agent_capabilities(
     )
 
     with capture as (runtime, selected):
-        seed, trust_revision, by_id, authority, plugin_ids = compile_plan(
+        seed, trust_revision, by_id, authority, plugin_ids = ProductPluginPlanSeed.compile_selected_capability_plan(
             runtime, selected, scope_id=f"session:{session_id.strip()}",
             base=base_compilation._data_base_selection() if base_compilation is not None else None,
             base_resource_admissions=(
-                base_compilation.product_composition.resource_admissions if base_compilation is not None else ()
+                base_compilation.product_composition.resource_admissions
+                if base_compilation is not None else ()
             ),
+            **plan_inputs,
         )
         request = approval_request(plugin_ids, seed.plan.context.policy_revision, trust_revision)
-        base = by_id[base_id] if base_compilation is not None else None
+        base = by_id[plan_inputs["base_plugin_id"]] if base_compilation is not None else None
         external = tuple(by_id[item] for item in external_ids) if base is not None else ()
         prepared = prepare_plan(
             request, seed, runtime=runtime, plugin_ids=plugin_ids, tool_authority=authority,
@@ -3145,7 +3157,7 @@ def _complete_product_base_compilation(
     changes = {"selected_capability_manifests": read_capabilities()} if read_capabilities is not None else {}
     return replace(
         base, plan=plan, product_composition=compilation, owner_bindings=owners,
-        resource_bodies=bodies, selected_external_data_manifests=external, **changes,
+        resource_bodies=bodies, **changes, selected_external_data_manifests=external,
     )
 
 
@@ -3183,7 +3195,9 @@ class ProductDataResourcePolicy:
             return base
         if base.plan.selected_plugin_ids != (base_id,):
             raise ValueError("External data extension requires the base-only plan")
-        if tuple(sorted(item.manifest.name for item in external)) != tuple(item.manifest.name for item in external):
+        if tuple(sorted(item.manifest.name for item in external)) != tuple(
+            item.manifest.name for item in external
+        ):
             raise ValueError("External data selections must be sorted and unique")
         plan, compilation, owners = self.compile(external, base._data_base_selection, evaluated_at=evaluated_at)
         return _complete_product_base_compilation(
