@@ -112,13 +112,15 @@ from loushang.harness.session.product_composition_assembly import (
     CapabilityWorkspacePolicy,
     ProductPluginPlanSeed,
     _PreparedCapabilityComposition,
-    prepare_selected_agent_capabilities as prepare_selected_agent_capabilities,
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionAssembly as ProductPluginCompositionAssembly,
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionPreparation as ProductPluginCompositionPreparation,
+)
+from loushang.harness.session.product_composition_assembly import (
+    prepare_selected_agent_capabilities as prepare_selected_agent_capabilities,
 )
 
 _BASE_PLUGIN_ID = "coding.base"
