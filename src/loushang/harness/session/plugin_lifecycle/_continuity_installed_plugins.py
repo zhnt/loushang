@@ -5,13 +5,18 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import ExitStack
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
-from typing import Protocol, TypeVar
+from typing import Generic, Protocol, TypeVar
 
 from loushang.harness.capabilities.owner_component_host import (
     CapabilityOwnerComponentHost,
 )
-from loushang.harness.continuity._binding_lifetime import _ContinuityCompositionLifetime
+from loushang.harness.continuity._binding_lifetime import (
+    _ContinuityBootstrapStatus,
+    _ContinuityCompositionLifetime,
+)
+from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.continuity.plugin_declaration import (
     CONTINUITY_PROVIDER_CONTRIBUTION_KIND,
 )
@@ -98,37 +103,116 @@ class _EnablementCompatibilityWriter(Protocol):
     def reconcile(self) -> None: ...
 
 
-def prepare_legacy_continuity_startup(
-    lease: ExitStack,
+_LayoutT = TypeVar("_LayoutT")
+_SourceSelection = tuple[tuple[str, ...], frozenset[str]]
+
+
+@dataclass(frozen=True, slots=True)
+class LegacyContinuityRegistration:
+    hold: Callable[[], bool]
+    release: Callable[[], None]
+    bind_compatibility: Callable[[], _EnablementCompatibilityWriter | None]
+
+    def reconcile_selection(
+        self,
+        lease: ExitStack,
+        *,
+        existing: _ContinuityCompositionLifetime | None,
+        registration_required: bool,
+        selection: _SourceSelection,
+        read_selection: Callable[[], _SourceSelection],
+    ) -> tuple[_EnablementCompatibilityWriter | None, _SourceSelection]:
+        """Retain startup registration and return selection after any compatibility write."""
+        from loushang.harness.package_product._legacy_runtime import (
+            claim_legacy_process_startup,
+        )
+
+        def published() -> bool:
+            return existing is not None and existing.plugin_publication is not None
+
+        rollback = claim_legacy_process_startup(
+            lambda: (registration_required or published()) and self.hold(), self.release,
+        )
+        if rollback is not None and not published():
+            lease.callback(rollback)
+
+        writer = self.bind_compatibility()
+        if writer is not None:
+            lease.pop_all()
+            writer.reconcile()
+            selection = read_selection()
+        return writer, selection
+
+
+@dataclass(frozen=True, slots=True)
+class ConfiguredContinuitySelection(Generic[_CompositionT]):
+    sources: tuple[str, ...]
+    disabled_plugins: frozenset[str]
+    request_fingerprint: str
+    compatibility: _EnablementCompatibilityWriter | None
+    bind_base: Callable[[], _CompositionT]
+    record_ready: Callable[[int, int, int], None]
+
+
+async def bind_configured_continuity(
+    runtime: object,
+    diagnostics: DiagnosticsService | None,
     *,
-    existing: _ContinuityCompositionLifetime | None,
-    registration_required: bool,
-    hold: Callable[[], bool],
-    release: Callable[[], None],
-    bind_compatibility: Callable[[], _EnablementCompatibilityWriter | None],
-    selection: tuple[tuple[str, ...], frozenset[str]],
-    read_selection: Callable[[], tuple[tuple[str, ...], frozenset[str]]],
-) -> tuple[_EnablementCompatibilityWriter | None, tuple[tuple[str, ...], frozenset[str]]]:
-    """Retain startup registration and return selection after any compatibility write."""
-    from loushang.harness.package_product._legacy_runtime import (
-        claim_legacy_process_startup,
-    )
+    status: type[_ContinuityBootstrapStatus],
+    cwd: str | Path,
+    all_sessions: bool,
+    read_selection: Callable[[], _SourceSelection],
+    resolve_workspace: Callable[[], tuple[_LayoutT, LegacyContinuityRegistration | None]],
+    current_composition: Callable[[], _CompositionT | None],
+    has_settings: bool,
+    fingerprint: Callable[[tuple[str, ...], frozenset[str]], str],
+    bind_base: Callable[[], _CompositionT],
+    open_installation: Callable[[_LayoutT, ConfiguredContinuitySelection[_CompositionT]], Awaitable[_CompositionT]],
+) -> _CompositionT:
+    """Carry one startup registration from selection to its original recovery owner."""
+    try:
+        sources, disabled = read_selection()
+    except BaseException as error:
+        status._raise_bootstrap_failure(runtime, diagnostics, error, configured_source_count=0)
 
-    def published() -> bool:
-        return existing is not None and existing.plugin_publication is not None
-
-    rollback = claim_legacy_process_startup(
-        lambda: (registration_required or published()) and hold(), release,
-    )
-    if rollback is not None and not published():
-        lease.callback(rollback)
-
-    writer = bind_compatibility()
-    if writer is not None:
+    source_count = len(sources)
+    lease = ExitStack()
+    installing = False
+    try:
+        layout, registration = resolve_workspace()
+        existing = current_composition()
+        writer = None
+        if registration is not None:
+            writer, (sources, disabled) = registration.reconcile_selection(
+                lease, existing=existing, registration_required=bool(sources) or has_settings,
+                selection=(sources, disabled), read_selection=read_selection,
+            )
+            source_count = len(sources)
+        request_fingerprint = fingerprint(sources, disabled)
+        ready = partial(status._record_ready_status, runtime, diagnostics, configured_source_count=source_count)
+        finish = partial(
+            status._finish_configured_startup, runtime, diagnostics,
+            lease=lease, existing=existing, bind_base=bind_base,
+            request_fingerprint=request_fingerprint, has_sources=bool(sources),
+            cwd=cwd, all_sessions=all_sessions, record_ready=ready,
+        )
+        if existing is not None or not sources:
+            return finish()
+        installing = True
+        selected = ConfiguredContinuitySelection(
+            sources, disabled, request_fingerprint, writer,
+            finish, ready,
+        )
+        # Opening is synchronous. Recovery takes over only after the lifecycle
+        # opens, before the first operation on that lifecycle can run.
+        installation = open_installation(layout, selected)
         lease.pop_all()
-        writer.reconcile()
-        selection = read_selection()
-    return writer, selection
+        return await installation
+    except BaseException as error:
+        status._raise_bootstrap_failure(
+            runtime, diagnostics, error, configured_source_count=source_count,
+            startup_lease=lease, preserve_ready_code=None if installing else status._already_bound_code,
+        )
 
 
 @dataclass(slots=True)

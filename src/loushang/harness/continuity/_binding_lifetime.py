@@ -82,12 +82,23 @@ def configured_continuity_request_fingerprint(
     return digest.hexdigest()
 
 
+class _ContinuityBootstrapError(RuntimeError):
+    _product_label: ClassVar[str]
+
+    def __init__(self, *, code: str, retryable: bool = True) -> None:
+        super().__init__(f"{self._product_label} Continuity bootstrap failed ({code}).")
+        self.code = code
+        self.retryable = retryable
+
+
 @dataclass(frozen=True)
 class _ContinuityBootstrapStatus:
     """Publish and recover a Product's diagnostic projection for startup."""
 
     __slots__ = ()
 
+    _public_error: ClassVar[type[_ContinuityBootstrapError]]
+    _already_bound_code: ClassVar[str]
     _status_attribute: ClassVar[str]
     _last_ready_attribute: ClassVar[str]
     _product_label: ClassVar[str]
@@ -173,7 +184,6 @@ class _ContinuityBootstrapStatus:
         has_sources: bool,
         cwd: str | Path,
         all_sessions: bool,
-        conflict: Callable[[], Exception],
         record_ready: Callable[[int, int, int], None],
     ) -> _ConfiguredCompositionT:
         """Complete a base binding or reuse a compatible published composition."""
@@ -185,7 +195,8 @@ class _ContinuityBootstrapStatus:
             composition = existing
             if existing.admit_configured_reentry(
                 request_fingerprint, has_sources=has_sources, cwd=cwd,
-                all_sessions=all_sessions, conflict=conflict,
+                all_sessions=all_sessions,
+                conflict=lambda: cls._public_error(code=cls._already_bound_code, retryable=False),
             ):
                 cls._restore_ready_status(runtime, diagnostics)
             else:
@@ -201,8 +212,6 @@ class _ContinuityBootstrapStatus:
         error: BaseException,
         *,
         configured_source_count: int,
-        public_error: type[Exception],
-        make_error: Callable[[str], Exception],
         startup_lease: ExitStack | None = None,
         preserve_ready_code: str | None = None,
     ) -> NoReturn:
@@ -210,7 +219,7 @@ class _ContinuityBootstrapStatus:
             startup_lease.close()
         if (
             preserve_ready_code is not None
-            and isinstance(error, public_error)
+            and isinstance(error, cls._public_error)
             and getattr(error, "code") == preserve_ready_code
         ):
             raise error
@@ -219,7 +228,7 @@ class _ContinuityBootstrapStatus:
         code = getattr(error, "code", None)
         if not isinstance(code, str) or not _STABLE_BOOTSTRAP_CODE.fullmatch(code):
             code = cls._failure_code
-        product_error = isinstance(error, public_error)
+        product_error = isinstance(error, cls._public_error)
         cls(
             state="failed",
             code=code,
@@ -228,7 +237,7 @@ class _ContinuityBootstrapStatus:
         )._publish(runtime, diagnostics)
         if product_error:
             raise error
-        raise make_error(code) from None
+        raise cls._public_error(code=code) from None
 
     def _publish(self, runtime: object, diagnostics: DiagnosticsService | None) -> None:
         ready = self.state == "ready"

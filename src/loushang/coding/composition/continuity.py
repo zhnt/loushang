@@ -10,8 +10,7 @@ from __future__ import annotations
 import os
 import secrets
 import sys as sys
-from collections.abc import Callable
-from contextlib import ExitStack
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -64,6 +63,7 @@ from loushang.harness.approval.plugin_execution import (
     PluginExecutionDecisionJournal,
 )
 from loushang.harness.continuity._binding_lifetime import (
+    _ContinuityBootstrapError,
     _ContinuityBootstrapStatus,
     configured_continuity_request_fingerprint,
 )
@@ -96,9 +96,11 @@ from loushang.harness.resources.plugins import (
     PublishedPluginPackage,
 )
 from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
+    ConfiguredContinuitySelection,
     InstalledContinuityLifecycle,
+    LegacyContinuityRegistration,
+    bind_configured_continuity,
     bind_installed_continuity,
-    prepare_legacy_continuity_startup,
     resolve_installed_continuity_definitions,
 )
 
@@ -109,7 +111,6 @@ _AUTHORITY_CEILING = ("continuity.delete", "network.read")
 _CONTINUITY_REVOCATION_EPOCH = 0
 _APPROVAL_TTL_MS = 300_000
 _BOOTSTRAP_STATUS_ATTRIBUTE = "_loushang_coding_continuity_bootstrap_status"
-_CONTINUITY_COMPOSITION_ATTRIBUTE = "_loushang_coding_continuity"
 _CONTINUITY_ACTIVATION_ID_PREFIX = "continuity-bootstrap-activate"
 _CONTINUITY_ALREADY_BOUND = "coding_continuity_composition_already_bound"
 _REVISION_CLEANUP_NOTE = "Coding Continuity revision cleanup failed: "
@@ -127,13 +128,10 @@ class CodingContinuitySettingsPort(Protocol):
     def get_settings(self) -> object: ...
 
 
-class CodingContinuityBootstrapError(RuntimeError):
+class CodingContinuityBootstrapError(_ContinuityBootstrapError):
     """Stable, redacted failure before a configured Hub is published."""
 
-    def __init__(self, *, code: str, retryable: bool = True) -> None:
-        super().__init__(f"Coding Continuity bootstrap failed ({code}).")
-        self.code = code
-        self.retryable = retryable
+    _product_label = "Coding"
 
 
 CodingContinuityBootstrapState = Literal["idle", "ready", "failed"]
@@ -143,6 +141,8 @@ CodingContinuityBootstrapState = Literal["idle", "ready", "failed"]
 class CodingContinuityBootstrapStatus(_ContinuityBootstrapStatus):
     """Finite operational projection; it intentionally contains no source path."""
 
+    _public_error = CodingContinuityBootstrapError
+    _already_bound_code = _CONTINUITY_ALREADY_BOUND
     _status_attribute = _BOOTSTRAP_STATUS_ATTRIBUTE
     _last_ready_attribute = _LAST_READY_STATUS_ATTRIBUTE
     _product_label = "Coding"
@@ -151,13 +151,6 @@ class CodingContinuityBootstrapStatus(_ContinuityBootstrapStatus):
 
     state: CodingContinuityBootstrapState = "idle"
     code: str = "coding_continuity_not_started"
-
-
-_raise_bootstrap_failure = partial(
-    CodingContinuityBootstrapStatus._raise_bootstrap_failure,
-    public_error=CodingContinuityBootstrapError,
-    make_error=lambda code: CodingContinuityBootstrapError(code=code),
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -272,75 +265,29 @@ async def bind_coding_configured_continuity(
         getattr(runtime, "_product_owner_selection", None),
         CodingFencedProductApplicationSelection,
     )
-    try:
-        sources, disabled_plugins = _configured_sources(settings_manager, cwd=cwd)
-        if product_route and (sources or disabled_plugins):
+    def read_selection() -> tuple[tuple[str, ...], frozenset[str]]:
+        sources, disabled = _configured_sources(settings_manager, cwd=cwd)
+        if product_route and (sources or disabled):
             raise CodingContinuityBootstrapError(
-                code="coding_product_legacy_plugin_configuration_unsupported",
-                retryable=False,
+                code="coding_product_legacy_plugin_configuration_unsupported", retryable=False,
             )
-    except BaseException as error:
-        _raise_bootstrap_failure(
-            runtime, diagnostics_service, error, configured_source_count=0
-        )
+        return sources, disabled
 
-    configured_count = len(sources)
-    startup_lease = ExitStack()
-    installing = False
-
-    try:
+    def resolve_workspace() -> tuple[CodingContinuityStateLayout, LegacyContinuityRegistration | None]:
         layout = state_layout or resolve_coding_continuity_state_layout(cwd)
-        common_layout = _common_lifecycle_layout(layout)
-        prior = getattr(runtime, _CONTINUITY_COMPOSITION_ATTRIBUTE, None)
-        existing = (
-            prior if isinstance(prior, CodingContinuityComposition) else None
-        )
-        compatibility = None
-        if not product_route:
-            compatibility, (sources, disabled_plugins) = prepare_legacy_continuity_startup(
-                startup_lease,
-                existing=existing,
-                registration_required=bool(sources) or settings_manager is not None,
-                hold=partial(_hold_process_startup_lease, common_layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
-                release=partial(_release_process_startup_lease, common_layout, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
-                bind_compatibility=partial(
-                    bind_coding_plugin_enablement_compatibility, common_layout, settings_manager,
-                ),
-                selection=(sources, disabled_plugins),
-                read_selection=lambda: _configured_sources(settings_manager, cwd=cwd),
-            )
-            configured_count = len(sources)
-        request_fingerprint = _bootstrap_request_fingerprint(
-            sources,
-            disabled_plugins=disabled_plugins,
-            cwd=cwd,
-            all_sessions=all_sessions,
-        )
-        record_ready = partial(
-            CodingContinuityBootstrapStatus._record_ready_status,
-            runtime, diagnostics_service, configured_source_count=configured_count,
+        common = _common_lifecycle_layout(layout)
+        if product_route:
+            return layout, None
+        return layout, LegacyContinuityRegistration(
+            hold=partial(_hold_process_startup_lease, common, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
+            release=partial(_release_process_startup_lease, common, startup_id=_CODING_PLUGIN_RUNTIME_BOOT_ID),
+            bind_compatibility=partial(bind_coding_plugin_enablement_compatibility, common, settings_manager),
         )
 
-        finish_binding = partial(
-            CodingContinuityBootstrapStatus._finish_configured_startup,
-            runtime, diagnostics_service,
-            lease=startup_lease,
-            bind_base=lambda: bind_coding_continuity(runtime, cwd=cwd, all_sessions=all_sessions),
-            existing=existing,
-            request_fingerprint=request_fingerprint,
-            has_sources=bool(sources),
-            cwd=cwd,
-            all_sessions=all_sessions,
-            conflict=lambda: CodingContinuityBootstrapError(
-                code=_CONTINUITY_ALREADY_BOUND, retryable=False
-            ),
-            record_ready=record_ready,
-        )
-
-        if existing is not None or not sources:
-            return finish_binding()
-
-        installing = True
+    def open_installation(
+        layout: CodingContinuityStateLayout,
+        selected: ConfiguredContinuitySelection[CodingContinuityComposition],
+    ) -> Awaitable[CodingContinuityComposition]:
         resolved_runtime_id = runtime_id or _new_runtime_id()
         if materializer is not None:
             _require_continuity_package_authority(layout, materializer)
@@ -350,21 +297,26 @@ async def bind_coding_configured_continuity(
         _prepare_private_state_layout(layout)
         _prepare_private_runtime_roots(layout)
         lifecycle = _build_lifecycle(layout)
-        # Installed lifecycle recovery owns the process startup lease now.
-        startup_lease.pop_all()
+        return bind_selected(layout, resolved_runtime_id, resolved_materializer, lifecycle, selected)
+
+    async def bind_selected(
+        layout: CodingContinuityStateLayout, selected_runtime_id: str,
+        selected_materializer: PackageMaterializer, lifecycle: InstalledContinuityLifecycle,
+        selected: ConfiguredContinuitySelection[CodingContinuityComposition],
+    ) -> CodingContinuityComposition:
         return await bind_installed_continuity(
-            sources,
+            selected.sources,
             lifecycle,
-            request_fingerprint=request_fingerprint,
-            materializer=resolved_materializer,
+            request_fingerprint=selected.request_fingerprint,
+            materializer=selected_materializer,
             product_id=CODING_EXPERIENCE_ID,
             scope_id=layout.scope_id,
             activation_id_prefix=_CONTINUITY_ACTIVATION_ID_PREFIX,
             direct_host_reference=f"coding-continuity-host:{layout.scope_id}",
             lifecycle_error=_continuity_lifecycle_error,
-            legacy_disabled_plugin_ids=disabled_plugins,
+            legacy_disabled_plugin_ids=selected.disabled_plugins,
             reconcile_compatibility=(
-                compatibility.reconcile if compatibility is not None else None
+                selected.compatibility.reconcile if selected.compatibility is not None else None
             ),
             supports_secure_staging=supports_coding_continuity_secure_staging,
             cleanup_note=_REVISION_CLEANUP_NOTE,
@@ -380,24 +332,30 @@ async def bind_coding_configured_continuity(
                 validate_subject=partial(_validate_activation_subject, layout=layout),
                 authorization=_approval_authorization,
             ),
-            bind_base=finish_binding,
+            bind_base=selected.bind_base,
             bind_generation=partial(
                 bind_coding_plugin_continuity,
                 runtime,
-                runtime_id=resolved_runtime_id,
+                runtime_id=selected_runtime_id,
                 cwd=cwd,
                 all_sessions=all_sessions,
                 temporary_root=layout.temporary_root,
                 fallback_cwd=cwd,
             ),
-            record_ready=record_ready,
+            record_ready=selected.record_ready,
         )
-    except BaseException as error:
-        _raise_bootstrap_failure(
-            runtime, diagnostics_service, error, configured_source_count=configured_count,
-            startup_lease=startup_lease,
-            preserve_ready_code=None if installing else _CONTINUITY_ALREADY_BOUND,
-        )
+
+    return await bind_configured_continuity(
+        runtime, diagnostics_service, status=CodingContinuityBootstrapStatus, cwd=cwd,
+        all_sessions=all_sessions, read_selection=read_selection, resolve_workspace=resolve_workspace,
+        current_composition=lambda: get_coding_continuity_composition(runtime),
+        has_settings=settings_manager is not None,
+        fingerprint=lambda sources, disabled: _bootstrap_request_fingerprint(
+            sources, disabled_plugins=disabled, cwd=cwd, all_sessions=all_sessions,
+        ),
+        bind_base=lambda: bind_coding_continuity(runtime, cwd=cwd, all_sessions=all_sessions),
+        open_installation=open_installation,
+    )
 
 
 @dataclass(frozen=True, slots=True)
