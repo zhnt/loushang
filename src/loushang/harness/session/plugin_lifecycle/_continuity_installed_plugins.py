@@ -11,10 +11,7 @@ from typing import Protocol, TypeVar
 from loushang.harness.capabilities.owner_component_host import (
     CapabilityOwnerComponentHost,
 )
-from loushang.harness.continuity._binding_lifetime import (
-    _ContinuityCompositionLifetime,
-    _EnablementCompatibilityWriter,
-)
+from loushang.harness.continuity._binding_lifetime import _ContinuityCompositionLifetime
 from loushang.harness.continuity.plugin_declaration import (
     CONTINUITY_PROVIDER_CONTRIBUTION_KIND,
 )
@@ -95,6 +92,10 @@ _CompositionCo = TypeVar(
 _PreparedActivation = tuple[
     ResolvedContinuityPluginSelection, CapabilityOwnerComponentHost, dict[str, str]
 ]
+
+
+class _EnablementCompatibilityWriter(Protocol):
+    def reconcile(self) -> None: ...
 
 
 def prepare_legacy_continuity_startup(
