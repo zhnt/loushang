@@ -6,7 +6,6 @@ import argparse
 import asyncio
 import json
 import os
-import stat
 import subprocess
 from collections.abc import Callable, Coroutine, Iterator, Sequence
 from contextlib import contextmanager
@@ -19,11 +18,8 @@ from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 from zipfile import BadZipFile, ZipFile
 
 from loushang.harness.capabilities.prompt import expand_prompt_template
+from loushang.harness.plugin_authoring.input_capture import capture_authoring_input
 from loushang.harness.resources.frontmatter import strip_frontmatter
-from loushang.harness.resources.packages._file_consumption import (
-    borrowed_binary_stream,
-    closing_descriptor,
-)
 
 if TYPE_CHECKING:
     from loushang.harness.resources.types import ResourceBundle
@@ -186,55 +182,6 @@ def require_authoring_tool_result(
     )
     if expected_text is not None and expected_text not in result_text:
         raise RuntimeError("Tool result did not contain the expected text")
-
-
-def capture_authoring_input(
-    path: Path,
-    *,
-    maximum_bytes: int,
-    invalid_input: str,
-    changed_before_read: str,
-    changed_during_read: str,
-    require_visible_source: bool = False,
-) -> bytes:
-    """Capture one bounded regular file before opening a disposable workspace."""
-    before = path.lstat()
-    if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= maximum_bytes:
-        raise ValueError(invalid_input)
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    with (
-        closing_descriptor(os.open(path, flags)) as descriptor,
-        borrowed_binary_stream(descriptor, "rb") as stream,
-    ):
-        opened = os.fstat(descriptor)
-        if not stat.S_ISREG(opened.st_mode) or (
-            opened.st_dev,
-            opened.st_ino,
-            opened.st_size,
-        ) != (before.st_dev, before.st_ino, before.st_size):
-            raise ValueError(changed_before_read)
-        body = stream.read(maximum_bytes + 1)
-        after = os.fstat(descriptor)
-    if (
-        not 0 < len(body) <= maximum_bytes
-        or _file_revision(opened) != _file_revision(after)
-    ):
-        raise ValueError(changed_during_read)
-    if require_visible_source and (
-        len(body) != before.st_size or path.stat().st_ino != before.st_ino
-    ):
-        raise ValueError(changed_during_read)
-    return body
-
-
-def _file_revision(metadata: os.stat_result) -> tuple[int, int, int, int, int]:
-    return (
-        metadata.st_dev,
-        metadata.st_ino,
-        metadata.st_size,
-        metadata.st_mtime_ns,
-        metadata.st_ctime_ns,
-    )
 
 
 @contextmanager

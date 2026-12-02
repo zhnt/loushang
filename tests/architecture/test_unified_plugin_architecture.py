@@ -116,7 +116,7 @@ EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS = {
         "PluginDeclarationCoordinator._read_and_decode_document",
     ): "plugin-declaration-coordinator",
     (
-        Path("src/loushang/harness/plugin_authoring/_offline_smoke.py"),
+        Path("src/loushang/harness/plugin_authoring/input_capture.py"),
         "capture_authoring_input",
     ): "plugin-authoring-smoke-input",
     (
@@ -194,7 +194,7 @@ EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_OWNERS = {
 }
 EXPECTED_PLUGIN_PACKAGE_BOUNDARY_SINK_CALL_COUNTS = {
     (
-        Path("src/loushang/harness/plugin_authoring/_offline_smoke.py"),
+        Path("src/loushang/harness/plugin_authoring/input_capture.py"),
         "capture_authoring_input",
         "path_read",
     ): 1,

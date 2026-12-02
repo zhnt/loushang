@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import io
-import os
 import re
-import stat
 import zipfile
 from hashlib import sha256
 from pathlib import Path
 from typing import NoReturn
 
+from loushang.harness.plugin_authoring.input_capture import (
+    VISIBLE_REVISION,
+    capture_authoring_input,
+)
 from loushang.harness.plugin_authoring.resource_item import (
     ResourceItemDeclarationPayload,
     read_data_wheel_resource_declaration,
@@ -104,35 +106,11 @@ def validate_coding_data_wheel(path: str | Path) -> dict[str, object]:
 
 
 def _read_regular_wheel(path: Path) -> bytes:
-    initial = path.lstat()
-    if not stat.S_ISREG(initial.st_mode) or not 0 < initial.st_size <= _MAX_WHEEL_BYTES:
-        raise _ProfileRefusal("coding_data_wheel_source_unsafe")
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    with os.fdopen(os.open(path, flags), "rb") as handle:
-        opened = os.fstat(handle.fileno())
-        if not stat.S_ISREG(opened.st_mode) or _identity(initial) != _identity(opened):
-            raise _ProfileRefusal("coding_data_wheel_source_unsafe")
-        body = handle.read(_MAX_WHEEL_BYTES + 1)
-        after = os.fstat(handle.fileno())
-    visible = path.lstat()
-    if (
-        not body
-        or len(body) > _MAX_WHEEL_BYTES
-        or _identity(opened) != _identity(after)
-        or _identity(opened) != _identity(visible)
-    ):
-        raise _ProfileRefusal("coding_data_wheel_source_unsafe")
-    return body
-
-
-def _identity(value: os.stat_result) -> tuple[int, ...]:
-    return (
-        value.st_dev,
-        value.st_ino,
-        value.st_mode,
-        value.st_size,
-        value.st_mtime_ns,
-        value.st_ctime_ns,
+    code = "coding_data_wheel_source_unsafe"
+    return capture_authoring_input(
+        path, maximum_bytes=_MAX_WHEEL_BYTES, checks=VISIBLE_REVISION,
+        invalid_input=code, changed_before_read=code, changed_during_read=code,
+        refusal=_ProfileRefusal,
     )
 
 

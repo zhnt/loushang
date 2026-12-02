@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
-import stat
 from collections.abc import Sequence
 from hashlib import sha256
 from pathlib import Path
 from typing import Literal
 
+from loushang.harness.plugin_authoring.input_capture import (
+    OPENED_DOCUMENT,
+    VISIBLE_FILE,
+    capture_authoring_input,
+)
 from loushang.plugin._coding_data_scaffold import create_coding_data_scaffold
 from loushang.plugin._coding_data_skill_wheel import (
     write_coding_data_prompt_wheel,
@@ -194,27 +197,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         kind = "Skill" if is_skill else "Prompt" if is_prompt else "Theme"
         try:
-            source_stat = source.lstat()
-            if (
-                not stat.S_ISREG(source_stat.st_mode)
-                or source_stat.st_size > 1024 * 1024
-            ):
-                raise ValueError(f"{kind} source must be a regular file within 1 MiB")
-            flags = (
-                os.O_RDONLY
-                | getattr(os, "O_NOFOLLOW", 0)
-                | getattr(os, "O_NONBLOCK", 0)
+            body = capture_authoring_input(
+                source, maximum_bytes=1024 * 1024, checks=OPENED_DOCUMENT,
+                invalid_input=f"{kind} source must be a regular file within 1 MiB",
+                changed_before_read=f"{kind} source must remain a regular file",
+                changed_during_read=f"{kind} source exceeds 1 MiB",
             )
-            with os.fdopen(os.open(source, flags), "rb") as input_file:
-                opened_stat = os.fstat(input_file.fileno())
-                if not stat.S_ISREG(opened_stat.st_mode) or (
-                    opened_stat.st_dev,
-                    opened_stat.st_ino,
-                ) != (source_stat.st_dev, source_stat.st_ino):
-                    raise ValueError(f"{kind} source must remain a regular file")
-                body = input_file.read(1024 * 1024 + 1)
-            if len(body) > 1024 * 1024:
-                raise ValueError(f"{kind} source exceeds 1 MiB")
             if is_skill:
                 skill_name = args.skill_name or source.parent.name
                 wheel_path = write_coding_data_skill_wheel(
@@ -348,50 +336,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 def _read_worker_candidate_source(source: Path) -> bytes:
     """Read one bounded, unchanged regular author file without executing it."""
 
-    maximum = 16 * 1024 * 1024
-    visible_before = source.lstat()
-    if (
-        not stat.S_ISREG(visible_before.st_mode)
-        or not 0 < visible_before.st_size <= maximum
-    ):
-        raise ValueError(
-            "Worker executable source must be a regular file within 16 MiB"
-        )
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    with os.fdopen(os.open(source, flags), "rb") as input_file:
-        opened = os.fstat(input_file.fileno())
-        if (
-            not stat.S_ISREG(opened.st_mode)
-            or (opened.st_dev, opened.st_ino)
-            != (visible_before.st_dev, visible_before.st_ino)
-            or opened.st_size != visible_before.st_size
-        ):
-            raise ValueError("Worker executable source changed during open")
-        body = input_file.read(maximum + 1)
-        after = os.fstat(input_file.fileno())
-    visible_after = source.lstat()
-    if (
-        not 0 < len(body) <= maximum
-        or len(body) != opened.st_size
-        or (
-            opened.st_dev,
-            opened.st_ino,
-            opened.st_size,
-            opened.st_mtime_ns,
-            opened.st_ctime_ns,
-        )
-        != (
-            after.st_dev,
-            after.st_ino,
-            after.st_size,
-            after.st_mtime_ns,
-            after.st_ctime_ns,
-        )
-        or (visible_after.st_dev, visible_after.st_ino)
-        != (opened.st_dev, opened.st_ino)
-    ):
-        raise ValueError("Worker executable source changed during read")
-    return body
+    return capture_authoring_input(
+        source, maximum_bytes=16 * 1024 * 1024, checks=VISIBLE_FILE,
+        invalid_input="Worker executable source must be a regular file within 16 MiB",
+        changed_before_read="Worker executable source changed during open",
+        changed_during_read="Worker executable source changed during read",
+    )
 
 
 if __name__ == "__main__":
