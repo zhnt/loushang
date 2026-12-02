@@ -1529,3 +1529,80 @@ of which 6,435 are in composition. The four external Coding author modules
 have 775 (−84), Harness has 420,640 (+964), and all four production roots
 have 675,489 (+281). The measured Coding subtotal is 58,408. Remaining
 responsibility attribution is open.
+
+## Worker query Tool registration across the ordinary Session lifetime
+
+On `305cc3e81`, the public Session constructor staged the query definition
+on its tool controller, constructed the Product registration identity, and
+stored its lease in Coding. Ordinary model preparation and Resume publication
+called Coding again to activate the lease and make the reserved name visible.
+At `04cb461e4`, those entry points use `AgentProductSession` for staging,
+lease custody, activation, rollback and disposal. Its original retirement
+sequence takes the lease directly. Coding supplies the admitted Worker
+binding, the query definition, the reserved name and the Product ID. The
+original registration controller and receipt generation are reused.
+Worker selection, history, recovery and C5 settlement remain with their
+existing owners. This batch counts only the registration operation.
+
+124 existing Linux cases passed before and after, including the non-native
+candidate route, CLI admission and the frozen Session retirement traces.
+26 additional construction and activation traces matched the original
+operation for absent inputs, receipt/definition/header reads, generation,
+staging, activation, visibility, exceptions and cancellation. The original
+publication probe also passed. Three observations with the real Workspace
+registry, Session controller, Agent Tool view and a supplied receipt
+generation verified staged rollback, active disposal, and retry after prompt
+rebuild failed. All 14 existing controller tests passed. These exercise
+registration inside the Session; an installed native Worker model turn and
+the complete P1–P4 routes still need their own evidence.
+
+Coding lost 28 lines (5 inserted, 33 removed), Harness Session gained 32,
+and production grew by 4. The five Coding lines select the reserved name,
+connect the existing construction rollback and submit the selected binding.
+Two controlled probes now observe the same lease on Harness. The recorded
+retirement fixture is intact.
+
+## Author Wheel publication and Coding attribution inside the public Plugin SDK
+
+The Skill, Prompt, Theme and local Worker author recipes now submit their
+completed Wheel to `resources.packages._wheel_archive.write_new_wheel`.
+The four exclusive creation and file-close sequences have one implementation.
+The recipes retain their pre-write validation, byte and filename ownership.
+The three Coding data build commands also share argument registration and
+retain their original per-profile help, defaults, option order and handlers.
+
+Forty Linux cases passed on the original and current author paths, including
+byte-for-byte CLI help and parser refusals, deterministic writes, and two
+authors racing for the same destination. Eight additional comparisons used
+all four old and new SDK functions with an interrupted write. Each kept
+the original exception, closed the file, retained the same partial bytes and
+refused a subsequent overwrite. The existing public SDK architecture check
+passed. Windows-format artifacts were exercised on Linux.
+
+From `04cb461e4` through `4702b31a1`, the four external Coding recipe files
+lost 11 lines, the Coding CLI lost 43, and Harness Packages gained 10. The
+four production roots lost 44. The new writer adds no second artifact format
+or persistent state. Across the registration and author batches together,
+Coding lost 82, Harness gained 42 and total production lost 40.
+
+The external-attribution audit now includes the **exclusively Coding portions**
+of two mixed Plugin files. On `4702b31a1`, `plugin/__main__.py` contributes
+307 physical lines across lines 14–23, 44–48, 54–115, 117–149, 177–326 and
+348–394. They implement the author subcommands, source capture and their
+specific imports. The nominal SDK imports and exported names in
+`plugin/__init__.py` contribute 26 lines across lines 20–35, 56, 69–73 and
+80–83. The same spans by responsibility contributed 350 and 26 on fixed
+main. Whole shared modules are not charged to Coding.
+
+| Measured source | Fixed main 5d88cb405 | Before these batches 305cc3e81 | Current 4702b31a1 |
+| --- | ---: | ---: | ---: |
+| Coding directory | 58,232 | 57,633 | 57,605 |
+| Four external Coding recipe and validation files | 859 | 775 | 764 |
+| Coding-only CLI and SDK spans | 376 | 376 | 333 |
+| Measured Coding responsibility subtotal | 59,467 | 58,784 | 58,702 |
+| Harness | 419,676 | 420,640 | 420,682 |
+| Four production roots | 675,208 | 675,489 | 675,449 |
+
+The 15,000-line target and P1–P4 acceptance remain open. Current measured
+Coding exceeds the limit by 43,702 lines. Other mixed-file attribution
+remains to be verified.
