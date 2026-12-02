@@ -2124,3 +2124,53 @@ are a larger review surface. Their bodies cover 276 and 414 lines respectively
 when nested definitions, docstrings and gaps between direct statements are
 excluded. Both include Product policy and argument wiring. These measurements
 identify where to trace ownership and do not establish removable line counts.
+
+## Initial tool selection in ordinary Session startup
+
+At `73f8beb7c`, the ordinary Coding bootstrap selected defaults from the base
+and registry before calling `AgentSession`. The constructor assembled a second
+view of that intent for its tool controller. At `5303154b1`, Coding supplies one
+revisioned `DefaultToolProfileSnapshot` with its original names, exclusions
+and fingerprint. It still chooses the selected base and implements its
+no-tools policy. The same two production entry points call
+`initial_workspace_tool_names` and `workspace_default_tool_profile` in Harness
+Session. These use the existing workspace selection code. An explicit list,
+including an empty list, passes through the initial selection by identity.
+The constructor probes the local host only when there is no selected base.
+
+The legacy composition constructor and `AgentProductSession` both used to
+enumerate enabled registry definitions and construct a fallback profile.
+Both now call `registry_default_tool_profile`; each supplies its original
+profile ID and automatic-selection fingerprint. The caller-supplied profile
+and conflict checks retain their respective entry-point behavior.
+
+| Production measure | 73f8beb7c | 5303154b1 | Change |
+| --- | ---: | ---: | ---: |
+| Coding composition | 6,115 | 6,106 | −9 |
+| Coding Session | 2,265 | 2,237 | −28 |
+| Coding resources | 837 | 847 | +10 |
+| Coding directory | 57,098 | 57,071 | −27 |
+| Measured Coding responsibility including 1,097 outside the directory | 58,195 | 58,168 | −27 |
+| Harness | 421,338 | 421,393 | +55 |
+| Four production roots | 675,598 | 675,626 | +28 |
+
+The diff removes 50 Coding lines and adds 23, including the Product profile
+and bindings. It removes 38 Harness lines and adds 93, including the common
+registry fallback and the two Session operations. The existing public
+compatibility helpers required zero new forwarding lines. The two former
+registry fallbacks account for one duplicate implementation eliminated.
+
+On Linux, the run started before the edit and the candidate run each passed
+the same 37 tests. They covered the public Session factory and direct
+constructor, allowed and disabled tools, ordered defaults, dynamic extensions,
+publication failure and rollback. An additional comparison used the four
+operation bodies from the batch base and candidate with identical inputs.
+All 384 pairs matched, including 111 cases returning an exception. This
+compared field values, list identity, errors and the order of base, registry
+and host reads. Windows tool aliases used a supplied host observation.
+The 235 pre-existing function and method parameter and return declarations
+in the six touched files matched. Focused Ruff and mypy passed.
+
+Relative to fixed main `5d88cb405`, measured Coding responsibility fell by
+1,299 lines. A further 43,168 lines separate this subtotal from 15,000. Native
+Windows/macOS, full P1–P4 acceptance and final attribution remain open.
