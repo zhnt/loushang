@@ -1798,3 +1798,79 @@ management, and Coding bootstrap and Plugin lifecycle. It finished with
 1,044 passed and three skipped in 29m44s. The Session contract tests emitted
 36 warnings about the default tool selection. This route excluded live,
 host-runtime, terminal and end-to-end smoke tests.
+
+## Capability plan preparation for published and Store-selected Plugins
+
+The batch starts at `c93d45aa4`. On ordinary startup,
+`prepare_coding_capability_plugin_composition` gave the acquired runtime and
+leases to its nested `compile_selected`. Coding compiled the published plan,
+narrowed the approval issuer, requested Definition resolution, joined the
+approved selection to Provider authorities and constructed the preparation.
+Store startup also entered `_prepare_capability_plugin_plan` after capturing
+its selected revisions. Both routes recrossed the Session boundary to deliver
+the same kind of preparation.
+
+At `729212705`, the existing Session workspace policy has a configured
+`CapabilityWorkspacePlanPolicy`. The managed group's lease custodian calls
+`prepare_published` with the acquired revisions. The Store preparation scope
+calls `prepare_plan` with its captured manifests. Both reach the same plan
+operation in `harness/session/product_composition_assembly.py`. It narrows
+an issuer that accepts exact instance bindings, opens the Definition host,
+uses the existing Catalog and Provider compiler, and returns the original
+typed preparation to its custodian. The Coding `compile_selected` closure,
+`_bind_default_approval_request_to_plan`, and the execution bodies behind
+`_prepare_capability_plugin_plan` and `_finalize_selection` have exited.
+Coding still defines which issuers, resume parents, Providers and Tools it
+accepts, and which Windows recovery authorization is valid. Store and
+published startup read the same authority ceiling and Tool authority factory.
+
+For the Worker comparison, ordinary binding already delegates to
+`_WORKER_SESSION_COMPOSITION.prepare_ordinary`. Linux history review and
+registered recovery delegate to `review_history` and
+`recover_registered_no_effect` in Package Product. Windows offline inventory
+and its retirement checks use `WindowsProductWorkerHistoryJournals`.
+These paths contributed no deletions to this batch.
+
+Thirty frozen-source versus candidate comparisons covered managed, capability-only
+Store and combined Store plans, including stage failures. Twenty-two additional
+comparisons called the public Coding preparation entry with instrumented
+runtime and journal dependencies. They checked issuer identity with and without
+instance binding, cancellation, empty selection and rejection during plan or
+Provider compilation. When compilation and the first runtime close both failed,
+the original custodian retained the failure. Retry closed the runtime before
+releasing the lease and cleaning management, state and private state. All 52
+traces matched. The 13 inspectable exported callables in the two composition
+modules kept their signatures, and the exported dataclasses kept their fields
+and slots.
+
+| Physical source lines | Fixed main 5d88cb405 | Batch base c93d45aa4 | Candidate 729212705 |
+| --- | ---: | ---: | ---: |
+| Coding composition component | 6,879 | 6,244 | 6,166 |
+| Coding directory | 58,232 | 57,368 | 57,290 |
+| Previously identified Coding outside the directory | 1,235 | 1,097 | 1,097 |
+| Measured Coding responsibility subtotal | 59,467 | 58,465 | 58,387 |
+| Harness | 419,676 | 420,945 | 421,055 |
+| Four production roots | 675,208 | 675,475 | 675,507 |
+
+The Coding diff removes 142 lines and adds 64, including the retained Product
+policy, compatibility bindings and relocated declarations. Harness adds 110
+net lines. The 32-line production increase covers the typed plan policy and
+its two startup routes. The older compilation, journal, Store capture and lease
+cleanup implementations already served production. Only the 78-line net
+Coding reduction counts toward this batch.
+
+The installed Store deferred-start/reopen and dual-capability construction
+rollback scenarios passed at the pre-batch worktree. A source-only archive
+could not satisfy installed distribution evidence for those two scenarios.
+The final installed candidate passed 61 Linux cases covering both of those
+routes, ordinary eager and deferred LSP use, cleanup retry order and 56
+archived approval outcomes including journal bytes. Focused Ruff and the
+repository's mypy mode passed on all three affected modules.
+
+The declaration-host and product-dependency architecture checks passed on
+fixed main and the candidate. The private composition importer inventory
+failed on both. Main lists four additional importers and the candidate lists
+six, including `agent_product.py` and `plugin_lifecycle/_composition_cleanup.py`.
+The inventory's AST reader found identical membership before and after this
+batch in all three changed production files. Native Windows/macOS evidence,
+the full P1–P4 routes and the final ownership audit remain open.
