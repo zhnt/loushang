@@ -2074,3 +2074,53 @@ Pairing the archive with a different checkout's editable installation had
 returned `session_unavailable` and was excluded from the baseline comparison.
 Native Windows and macOS, full P1–P4 and the final ownership audit remain open.
 The measured Coding responsibility subtotal is 43,205 lines above target.
+
+## Session workspace authority on Catalog refresh
+
+At `345bf347d`, the Coding constructor installed a closure on each AgentSession.
+On every refresh that closure applied current Skill settings and Host workspace
+roots, then selected the loader, working directory and legacy compiler for the
+next Catalog generation. At `9605a24ce`, the constructor binds a new method
+on the same startup owner, `SessionStartupCustody.prepare_resource_catalog_refresh`. It orders
+these reads before calling its existing `prepare_catalog_refresh` operation.
+The Product supplies its legacy-base selection and compiler. The compiler is
+bound after rediscovery and before validating the pinned Catalog. The ordinary
+Session refresh gate still controls generation publication and rollback.
+
+| Production measure | 345bf347d | 9605a24ce | Change |
+| --- | ---: | ---: | ---: |
+| Coding composition | 6,125 | 6,115 | −10 |
+| Coding directory | 57,108 | 57,098 | −10 |
+| Measured Coding responsibility including 1,097 outside the directory | 58,205 | 58,195 | −10 |
+| Harness | 421,319 | 421,338 | +19 |
+| Four production roots | 675,589 | 675,598 | +9 |
+
+Sixteen Coding lines exited and six lines bind the Product inputs. The Harness
+operation receives readers for the current working directory and workspace roots. The removed
+closure orchestrated one refresh per call. The existing Skill discovery,
+Catalog admission, publication and rollback implementations are reused.
+
+Nine Linux cases passed before and after the change. They cover exactly one
+successor generation, updated Skill depth and access, cancellation, refusal
+before publication and restoration after publication failure. Five controlled
+comparisons at the installed callback boundary also matched the calls, return
+values and exceptions for local, attached, private, revoked and failed reads.
+Both versions refused revoked roots before reading the Catalog. RCP54 fails at
+the same assertion on the frozen source and on this branch. It looks for
+`ResourceSkillStatusCatalogCapabilityConsumer` in the publication method,
+which constructs `ResourceSkillDiscoveryCatalogCapabilityConsumer`. Focused
+Ruff and mypy passed. With transitive dependency reporting enabled, mypy
+reported the same 250 errors in 16 dependency files on the frozen batch base
+and the migration checkout. Native Windows/macOS and full P1–P4 acceptance
+remain open.
+
+For the next batch, 110 Python files directly under Coding package whose
+filename contains `worker` account for 7,585 physical lines, including 2,092
+lines of import statements. Of 161 functions, 19 contain an explicit branch,
+loop, context manager or exception handler in their own body. The largest of
+these is the 32-line operator query. Its production call already runs through
+`_query_selected_worker_once`. The Session constructor and composition bootstrap
+are a larger review surface. Their bodies cover 276 and 414 lines respectively
+when nested definitions, docstrings and gaps between direct statements are
+excluded. Both include Product policy and argument wiring. These measurements
+identify where to trace ownership and do not establish removable line counts.
