@@ -2655,3 +2655,18 @@ fields written by the other. Two LSP opt-in layouts raised RecursionError
 for synthetic instances on both revisions. This measures pickle layout
 compatibility. Native platform coverage, remaining ownership attribution
 and full P1–P4 acceptance are still open.
+
+The author SDK, builtin Wheels and both offline Worker author recipes passed
+37 tests. Input capture, discovery and smoke passed 47 tests, with the two
+host-specific Worker smoke cases skipped. The extension author and SDK
+authority checks passed four more. These suites overlap. The architecture
+scan initially reported the same four site differences observed before this
+batch. Its inventory now follows the existing preview method after its move
+to Agent settings and the private directory open after its move to controlled
+source IO. It recognizes exclusive-create Wheel publication when present.
+
+Injected stream construction and read failures returned the original OS
+error on both revisions. In the Worker and Wheel validator probes, read
+failure and success closed the descriptor on both. Fixed main left the
+descriptor open if the stream factory itself raised before taking ownership.
+Harness closes it on that path through its existing descriptor owner.
