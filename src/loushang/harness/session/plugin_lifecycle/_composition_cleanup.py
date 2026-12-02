@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar, cast
+from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar
 
 from loushang.harness.session._cleanup import run_cleanup_steps
 
@@ -95,10 +96,27 @@ class _CompositionCleanup:
         self._clean_management_state()
 
 
+@dataclass(slots=True)
 class _PreparationFailureCleanup(_CompositionCleanup):
-    __slots__ = ()
-    _released_plugin_ids: set[str]
+    runtime: _Closeable = field(repr=False)
+    management_leases: Mapping[str, _Closeable] = field(repr=False)
+    management_state_cleanup: Callable[[], None] | None = field(default=None, repr=False)
+    state_cleanup: Callable[[], None] | None = field(default=None, repr=False)
+    private_state_cleanup: Callable[[], None] | None = field(default=None, repr=False)
+    _runtime_closed: bool = field(default=False, init=False, repr=False)
+    _released_plugin_ids: set[str] = field(default_factory=set, init=False, repr=False)
+    _management_released: bool = field(default=False, init=False, repr=False)
+    _state_cleaned: bool = field(default=False, init=False, repr=False)
+    _private_state_cleaned: bool = field(default=False, init=False, repr=False)
     _failure_attribute: ClassVar[str]
+
+    @classmethod
+    def retain_acquired(
+        cls, error: BaseException, runtime: PluginRuntimeResolution,
+        leases: Mapping[str, _Closeable],
+    ) -> None:
+        """Keep the acquired prefix available to failed preparation and retry."""
+        cls(runtime=runtime, management_leases=leases).retain_on(error)
 
     @classmethod
     def retained_on(cls, error: BaseException) -> Self | None:
@@ -136,7 +154,6 @@ class _PreparationFailureCleanup(_CompositionCleanup):
         """Acquire a managed group and transfer its cleanup to the compiled preparation."""
         from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
 
-        construct_custodian = cast(Callable[..., Self], cls)
         acquired: PluginRuntimeResolution | None = None
         try:
             state_root.mkdir(parents=True, exist_ok=True)
@@ -153,12 +170,12 @@ class _PreparationFailureCleanup(_CompositionCleanup):
             return result
         except BaseException as error:
             custodian = (
-                construct_custodian(runtime=acquired, management_leases=dict(leases))
+                cls(runtime=acquired, management_leases=dict(leases))
                 if acquired is not None
                 else cls.retained_on(error)
             )
             if custodian is None:
-                custodian = construct_custodian(
+                custodian = cls(
                     runtime=PluginRuntimeResolution((), (), ()), management_leases={},
                 )
             custodian.finish_failed_preparation(

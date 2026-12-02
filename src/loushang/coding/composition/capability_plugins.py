@@ -240,24 +240,6 @@ class CodingCapabilityPluginCleanupCustodian(_PreparationFailureCleanup):
 
     runtime: PluginRuntimeResolution = field(repr=False)
     management_leases: Mapping[str, CodingPluginSessionLease] = field(repr=False)
-    management_state_cleanup: Callable[[], None] | None = field(
-        default=None,
-        repr=False,
-    )
-    state_cleanup: Callable[[], None] | None = field(default=None, repr=False)
-    private_state_cleanup: Callable[[], None] | None = field(
-        default=None,
-        repr=False,
-    )
-    _runtime_closed: bool = field(default=False, init=False, repr=False)
-    _released_plugin_ids: set[str] = field(
-        default_factory=set,
-        init=False,
-        repr=False,
-    )
-    _management_released: bool = field(default=False, init=False, repr=False)
-    _state_cleaned: bool = field(default=False, init=False, repr=False)
-    _private_state_cleaned: bool = field(default=False, init=False, repr=False)
 
 
 def coding_capability_plugin_failure_custodian(
@@ -655,11 +637,7 @@ def _resolve_managed_capability_plugins(
             (f"tools.{spec.capability.capability_id}", (spec.tool_contribution_id,)),
         ),
         errors=_MANAGED_ASSEMBLY_ERRORS,
-        attach_failure=lambda error, runtime, leases: (
-            CodingCapabilityPluginCleanupCustodian(
-                runtime=runtime, management_leases=leases
-            ).retain_on(error)
-        ),
+        attach_failure=CodingCapabilityPluginCleanupCustodian.retain_acquired,
     )
 
 
