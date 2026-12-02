@@ -243,12 +243,16 @@ class AgentSessionRuntime(
         This entry neither dispatches a model nor resubmits the committed input.
         """
 
+        from loushang.coding.resume.activation_attempt import (
+            CodingResumeRecoveryRequired,
+        )
         from loushang.coding.resume.continuation import (
             prepare_coding_resume_continuation,
         )
 
         return await self._prepare_application_resume(
             session_file, plan=plan, require_current_admission=require_current_admission,
+            recovery_required=CodingResumeRecoveryRequired,
             transition_type=SessionLifecycleTransition,
             prepare=lambda factory, selection, admit: prepare_coding_resume_continuation(
                 manager_type=_bind_owned_session_manager(factory),

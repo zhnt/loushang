@@ -1055,6 +1055,7 @@ class AgentProductSessionRuntime(
         transition_type: Callable[..., SessionLifecycleTransition],
         plan: _ActivationSourcePlan,
         require_current_admission: Callable[[_EmbeddedAttemptT], None],
+        recovery_required: Callable[[str], RuntimeError],
         prepare: Callable[
             [
                 AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding],
@@ -1082,7 +1083,7 @@ class AgentProductSessionRuntime(
         self.lifecycle.require_retained_preparation_idle(error_prefix=prefix)
         admit_current = self._bind_embedded_resume_admission(
             selection, plan=plan, require_current_admission=require_current_admission,
-            recovery_required=self._resume_delivery_error,
+            recovery_required=recovery_required,
         )
         previous = self.current_session
         operation: PreparedSessionLifecycleOperation[SessionT, str] | None = None
