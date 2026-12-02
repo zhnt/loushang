@@ -66,7 +66,9 @@ from loushang.harness.approval.plugin_execution import (
 )
 from loushang.harness.capabilities.component_host import (
     CapabilityActivationApprovalIssuer,
-    CapabilityComponentHost,
+)
+from loushang.harness.capabilities.component_host import (
+    CapabilityComponentHost as CapabilityComponentHost,
 )
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAuthority,
@@ -75,7 +77,7 @@ from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderOwnerAuthority,
     CapabilityProviderOwnerPolicy,
 )
-from loushang.harness.config.agent import CapabilityMountMode
+from loushang.harness.config.agent import CapabilityMountMode as CapabilityMountMode
 from loushang.harness.plugin_authoring.host import (
     PluginDeclarationHost,
     PluginDefinitionApprovalIssuer,
@@ -100,17 +102,20 @@ from loushang.harness.resume_effects import (
     require_exact_native_resume_effect_owners,
 )
 from loushang.harness.session.capability_composition_inputs import (
-    SessionCapabilityCompositionInputs,
+    SessionCapabilityCompositionInputs as SessionCapabilityCompositionInputs,
 )
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PreparationFailureCleanup,
     _PublishedCapabilityComposition,
 )
 from loushang.harness.session.product_composition_assembly import (
-    ProductPluginCompositionAssembly,
+    CapabilityWorkspacePolicy,
     ProductPluginPlanSeed,
     _PreparedCapabilityComposition,
     prepare_selected_agent_capabilities,
+)
+from loushang.harness.session.product_composition_assembly import (
+    ProductPluginCompositionAssembly as ProductPluginCompositionAssembly,
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionPreparation as ProductPluginCompositionPreparation,
@@ -430,6 +435,21 @@ class CodingCapabilityPluginCompositionAssembly(_PublishedCapabilityComposition)
         }
 
 
+_CAPABILITY_WORKSPACE = CapabilityWorkspacePolicy(
+    product_id=CODING_PRODUCT_ID, product_label="Coding",
+    activation_journal=_ACTIVATION_DECISIONS_FILENAME, error_prefix="coding_capability_plugin",
+    error_factory=lambda message, code: CodingCapabilityPluginCompositionError(message, code=code),
+    distribution_evidence=lambda: coding_plugin_distribution_evidence_resolver(),
+    tool_owner_id=_TOOL_OWNER_ID, tool_label="Coding Tool owner",
+    tool_specs=lambda: (
+        (spec.plugin_id, spec.tool_contribution_id, spec.capability.capability_id, spec.tool_owner_factory)
+        for spec in CODING_CAPABILITY_PLUGIN_SPECS
+    ),
+    assembly_type=CodingCapabilityPluginCompositionAssembly,
+)
+_approve_activation_and_bind_inputs = _CAPABILITY_WORKSPACE.approve_inputs
+
+
 @dataclass(slots=True)
 class CodingCapabilityPluginCompositionPreparation(
     _PreparedCapabilityComposition[CodingCapabilityPluginCompositionAssembly]
@@ -444,36 +464,7 @@ class CodingCapabilityPluginCompositionPreparation(
     )
     resume_parents: CodingResumePluginParents | None = field(default=None, repr=False)
 
-    def _assemble_workspace(
-        self,
-        plugin_assembly: ProductPluginCompositionAssembly,
-        *,
-        host_boot_id: str,
-        tool_modes: Mapping[str, CapabilityMountMode],
-        clock: Callable[[], int],
-    ) -> CodingCapabilityPluginCompositionAssembly:
-        component_host, session_inputs = _approve_activation_and_bind_inputs(
-            self.selection,
-            plugin_assembly,
-            request=self.request,
-            provider_authorities=self.provider_owner_authorities,
-            scope_id=self.scope_id,
-            state_root=self.state_root,
-            host_boot_id=host_boot_id,
-            clock=clock,
-            resume_parents=self.resume_parents,
-        )
-        return self._publish_workspace(
-            CodingCapabilityPluginCompositionAssembly,
-            plugin_assembly, component_host, session_inputs,
-            tool_specs=(
-                (spec.plugin_id, spec.tool_contribution_id, spec.capability.capability_id,
-                 spec.tool_owner_factory)
-                for spec in CODING_CAPABILITY_PLUGIN_SPECS
-            ),
-            tool_owner_id=_TOOL_OWNER_ID, product_id=CODING_PRODUCT_ID,
-            tool_label="Coding Tool owner", tool_modes=tool_modes, clock=clock,
-        )
+    _workspace_policy = _CAPABILITY_WORKSPACE
 
 
 _MANAGED_ASSEMBLY_ERRORS = _ManagedPluginErrors(
@@ -698,39 +689,6 @@ def _prepare_capability_plugin_plan(
         tool_owner_authority=tool_authority,
         scope_id=scope_id,
         state_root=state_root,
-        resume_parents=resume_parents,
-    )
-
-
-def _approve_activation_and_bind_inputs(
-    selection: PluginSelection,
-    plugin_assembly: ProductPluginCompositionAssembly,
-    *,
-    request: CodingCapabilityPluginCompositionRequest,
-    provider_authorities: Mapping[str, CapabilityProviderOwnerAuthority],
-    scope_id: str,
-    state_root: Path,
-    host_boot_id: str,
-    clock: Callable[[], int],
-    resume_parents: CodingResumePluginParents | None = None,
-) -> tuple[CapabilityComponentHost, SessionCapabilityCompositionInputs]:
-    return plugin_assembly.approve_and_bind_session_inputs(
-        selection,
-        provider_authorities=provider_authorities,
-        journal_path=state_root / _ACTIVATION_DECISIONS_FILENAME,
-        scope_id=scope_id,
-        host_boot_id=host_boot_id,
-        clock=clock,
-        expected_product_id=CODING_PRODUCT_ID,
-        product_label="Coding",
-        approval_owner=lambda: request.approval_owner,
-        error_code_prefix="coding_capability_plugin",
-        error_factory=lambda message, code: CodingCapabilityPluginCompositionError(
-            message, code=code
-        ),
-        distribution_evidence_resolver=lambda: (
-            coding_plugin_distribution_evidence_resolver()
-        ),
         resume_parents=resume_parents,
     )
 

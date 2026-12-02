@@ -2155,6 +2155,43 @@ _WorkspaceBindingResultT = TypeVar("_WorkspaceBindingResultT")
 _CapabilityAssemblyT = TypeVar("_CapabilityAssemblyT", bound=_PublishedCapabilityComposition)
 
 
+class _WorkspaceApprovalRequest(Protocol):
+    @property
+    def approval_owner(self) -> CapabilityActivationApprovalIssuer: ...
+
+
+@dataclass(frozen=True, slots=True)
+class CapabilityWorkspacePolicy(Generic[_CapabilityAssemblyT]):
+    """Product inputs to activation and Tool binding for one prepared workspace."""
+
+    product_id: str
+    product_label: str
+    activation_journal: str
+    error_prefix: str
+    error_factory: Callable[[str, str], RuntimeError]
+    distribution_evidence: Callable[[], InstalledPythonDistributionEvidenceResolver]
+    tool_owner_id: str
+    tool_label: str
+    tool_specs: Callable[[], Iterable[tuple[str, str, str, Callable[..., _ReservedToolPackOwner]]]]
+    assembly_type: type[_CapabilityAssemblyT]
+
+    def approve_inputs(
+        self, selection: PluginSelection, plugin_assembly: ProductPluginCompositionAssembly, *,
+        request: _WorkspaceApprovalRequest,
+        provider_authorities: Mapping[str, CapabilityProviderOwnerAuthority],
+        scope_id: str, state_root: Path, host_boot_id: str, clock: Callable[[], int],
+        resume_parents: _PluginResumeParentMethods | None = None,
+    ) -> tuple[CapabilityComponentHost, SessionCapabilityCompositionInputs]:
+        return plugin_assembly.approve_and_bind_session_inputs(
+            selection, provider_authorities=provider_authorities,
+            journal_path=state_root / self.activation_journal, scope_id=scope_id,
+            host_boot_id=host_boot_id, clock=clock, expected_product_id=self.product_id,
+            product_label=self.product_label, approval_owner=lambda: request.approval_owner,
+            error_code_prefix=self.error_prefix, error_factory=self.error_factory,
+            distribution_evidence_resolver=self.distribution_evidence, resume_parents=resume_parents,
+        )
+
+
 @dataclass(init=False)
 class _PreparedCapabilityComposition(
     _PreparedCompositionCleanup, Generic[_CapabilityAssemblyT]
@@ -2163,7 +2200,7 @@ class _PreparedCapabilityComposition(
 
     # The concrete dataclass allocates these slots in its historical field order.
     __slots__ = ()
-    request: object = field(repr=False)
+    request: _WorkspaceApprovalRequest = field(repr=False)
     runtime: PluginRuntimeResolution = field(repr=False)
     selection: PluginSelection
     product: ProductPluginCompositionPreparation
@@ -2209,37 +2246,28 @@ class _PreparedCapabilityComposition(
             complete=lambda assembly: assembly,
         )
 
-    def _assemble_workspace(
-        self,
-        plugin_assembly: ProductPluginCompositionAssembly,
-        *,
-        host_boot_id: str,
-        tool_modes: Mapping[str, CapabilityMountMode],
-        clock: Callable[[], int],
-    ) -> _CapabilityAssemblyT:
+    @property
+    def _workspace_policy(self) -> CapabilityWorkspacePolicy[_CapabilityAssemblyT]:
         raise NotImplementedError
 
-    def _publish_workspace(
-        self,
-        assembly_type: type[_CapabilityAssemblyT],
-        plugin_assembly: ProductPluginCompositionAssembly,
-        component_host: CapabilityComponentHost,
-        session_inputs: SessionCapabilityCompositionInputs,
-        *,
-        tool_specs: Iterable[tuple[str, str, str, Callable[..., _ReservedToolPackOwner]]],
-        tool_owner_id: str,
-        product_id: str,
-        tool_label: str,
-        tool_modes: Mapping[str, CapabilityMountMode],
-        clock: Callable[[], int],
+    def _assemble_workspace(
+        self, plugin_assembly: ProductPluginCompositionAssembly, *,
+        host_boot_id: str, tool_modes: Mapping[str, CapabilityMountMode], clock: Callable[[], int],
     ) -> _CapabilityAssemblyT:
-        """Bind the Tool owners and deliver the preparation's original cleanup obligations."""
-        tool_owners = plugin_assembly.bind_tool_pack_owners(
-            self.selection, tool_specs, authority=self.tool_owner_authority,
-            owner_id=tool_owner_id, product_id=product_id, scope_id=self.scope_id,
-            clock=clock, tool_modes=tool_modes, label=tool_label,
+        """Approve Providers, bind Tool owners, and hand off this preparation's cleanup."""
+        policy = self._workspace_policy
+        component_host, session_inputs = policy.approve_inputs(
+            self.selection, plugin_assembly, request=self.request,
+            provider_authorities=self.provider_owner_authorities, scope_id=self.scope_id,
+            state_root=self.state_root, host_boot_id=host_boot_id, clock=clock,
+            resume_parents=self.resume_parents,
         )
-        return assembly_type(
+        tool_owners = plugin_assembly.bind_tool_pack_owners(
+            self.selection, policy.tool_specs(), authority=self.tool_owner_authority,
+            owner_id=policy.tool_owner_id, product_id=policy.product_id, scope_id=self.scope_id,
+            clock=clock, tool_modes=tool_modes, label=policy.tool_label,
+        )
+        return policy.assembly_type(
             runtime=self.runtime, selection=self.selection, plugin_assembly=plugin_assembly,
             component_host=component_host, session_inputs=session_inputs, tool_owners=tool_owners,
             provider_owner_authorities=self.provider_owner_authorities,
