@@ -280,9 +280,12 @@ def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
     binding = _source(CODING_BINDING)
     bootstrap = _source(CODING_BOOTSTRAP)
     continuity = _source(CODING_CONTINUITY)
+    managed = _source(CODING_BOOTSTRAP.with_name("managed_plugin_preparation.py"))
+    lifetime = _source(Path("src/loushang/harness/continuity/_binding_lifetime.py"))
 
     assert "bind_coding_plugin_enablement_compatibility(" in binding
-    assert "resolve_coding_plugin_lifecycle_state_layout(" in bootstrap
+    assert "session_plugin_lifecycle_layout(session_manager)" in bootstrap
+    assert "resolve_coding_plugin_lifecycle_state_layout(" in managed
     assert "bind_coding_plugin_enablement_compatibility(" in bootstrap
     assert "await bind_installed_continuity(" in continuity
     assert "hold_installed_continuity_runtime(" not in continuity
@@ -294,15 +297,16 @@ def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
         "await bind_generation("
     ) < startup.index("record_ready(")
     assert "_close_runtime_after_failure(runtime, error, cleanup_note)" in startup
-    assert continuity.count("bind_coding_plugin_enablement_compatibility(") == 1
-    assert continuity.count("compatibility.reconcile()") == 1
-    assert "compatibility.reconcile if compatibility is not None else None" in continuity
+    assert continuity.count("partial(bind_coding_plugin_enablement_compatibility,") == 1
+    assert installed.count("writer.reconcile()") == 1
+    assert "writer.reconcile if writer is not None else None" in startup
     assert installed.count("reconcile_compatibility()") == 2
     # PLC9B reads an existing composition early to hold the startup lease;
     # compatibility still reconciles before any cached composition can return.
-    assert continuity.index(
-        "compatibility.reconcile()"
-    ) < continuity.index("if existing is not None:")
+    configured = installed.split("async def bind_configured_continuity(", 1)[1]
+    assert configured.index("registration.reconcile_selection(") < configured.index(
+        "if existing is not None or not sources:"
+    )
     compatibility = _source(CODING_COMPATIBILITY)
     registry = SETTINGS_MANAGER.with_name("_legacy_compatibility.py")
     assert "coding_plugin_compatibility_fence_unavailable" in compatibility or (
@@ -311,7 +315,7 @@ def test_plc9a1_all_durable_coding_callers_bind_the_fence() -> None:
         and 'f"{error_prefix}_fence_unavailable"' in _source(registry)
     )
     assert "_LAST_READY_STATUS_ATTRIBUTE" in continuity
-    assert "_restore_ready_status(runtime, diagnostics_service)" in continuity
+    assert "_restore_ready_status(runtime, diagnostics)" in lifetime
 
 
 def test_plc9a1_preserves_source_aliases_and_package_command_boundary() -> None:
