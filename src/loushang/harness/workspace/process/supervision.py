@@ -10,7 +10,15 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Hashable
 from contextlib import suppress
-from typing import TYPE_CHECKING, ClassVar, Generic, Literal, NamedTuple, Protocol, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    ClassVar,
+    Generic,
+    Literal,
+    NamedTuple,
+    Protocol,
+    TypeVar,
+)
 
 from .types import AuthorizedProcessLauncher, ProcessHandle, ProcessLaunchRequest
 
@@ -102,21 +110,24 @@ class ProcessClientSupervisor(Generic[KeyT, RuntimeT, InputsT, ClientT]):
         while len(self._states) > self._status_history_limit:
             for candidate in self._states:
                 if (
-                    candidate != key and candidate not in self._starts
-                    and candidate not in self._stops and candidate not in self._runtimes
+                    candidate != key
+                    and candidate not in self._starts
+                    and candidate not in self._stops
+                    and candidate not in self._runtimes
                 ):
-                    self._forget_process_status(candidate)
                     break
             else:
                 break
+            del self._states[candidate]
+            self._last_errors.pop(candidate, None)
+            self._start_counts.pop(candidate, None)
+            self._request_counts.pop(candidate, None)
+            self._timeout_counts.pop(candidate, None)
+            self._last_request_durations.pop(candidate, None)
+            self._forget_protocol_statistics(candidate)
 
-    def _forget_process_status(self, key: KeyT) -> None:
-        self._states.pop(key, None)
-        self._last_errors.pop(key, None)
-        self._start_counts.pop(key, None)
-        self._request_counts.pop(key, None)
-        self._timeout_counts.pop(key, None)
-        self._last_request_durations.pop(key, None)
+    def _forget_protocol_statistics(self, key: KeyT) -> None:
+        """Drop any protocol-specific observations retained for an evicted key."""
 
     def _known_process_keys(self) -> set[KeyT]:
         return set(self._states) | set(self._starts) | set(self._runtimes)
@@ -147,7 +158,9 @@ class ProcessClientSupervisor(Generic[KeyT, RuntimeT, InputsT, ClientT]):
                 duration = client.last_request_duration_ms
         return requests, timeouts, duration
 
-    def _retain_client_requests(self, key: KeyT, client: ContentLengthJsonRpcProcessTransport) -> None:
+    def _retain_client_requests(
+        self, key: KeyT, client: ContentLengthJsonRpcProcessTransport
+    ) -> None:
         requests, timeouts, duration = self._request_totals(key, client)
         self._request_counts[key] = requests
         self._timeout_counts[key] = timeouts

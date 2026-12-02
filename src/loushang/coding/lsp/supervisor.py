@@ -262,8 +262,7 @@ class LspServerSupervisor(
             + client.accepted_diagnostic_publications
         )
 
-    def _forget_process_status(self, key: LspServerKey) -> None:
-        super()._forget_process_status(key)
+    def _forget_protocol_statistics(self, key: LspServerKey) -> None:
         self._accepted_diagnostic_counts.pop(key, None)
         self._diagnostic_counts.pop(key, None)
 
