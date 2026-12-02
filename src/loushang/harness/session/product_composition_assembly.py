@@ -135,6 +135,7 @@ if TYPE_CHECKING:
     from loushang.harness.approval._plugin_resume_parents import (
         _PluginResumeParentMethods,
     )
+    from loushang.harness.approval.plugin_execution import PluginApprovalAuthorizationV1
     from loushang.harness.config.agent import CapabilityMountMode
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductBaseSelectionEvidence,
@@ -151,6 +152,7 @@ if TYPE_CHECKING:
         PackageProductPluginDesiredSelectionV1,
         PackageProductRuntimeBindingV1,
     )
+    from loushang.harness.plugin_authoring.host import PluginDefinitionApprovalIssuer
     from loushang.harness.resource_catalog.product_snapshot_source import (
         CapturedProductResourceBody,
     )
@@ -2166,6 +2168,8 @@ class CapabilityWorkspacePolicy(Generic[_CapabilityAssemblyT]):
 
     product_id: str
     product_label: str
+    definition_journal: str
+    definition_label: str
     activation_journal: str
     error_prefix: str
     error_factory: Callable[[str, str], RuntimeError]
@@ -2174,6 +2178,28 @@ class CapabilityWorkspacePolicy(Generic[_CapabilityAssemblyT]):
     tool_label: str
     tool_specs: Callable[[], Iterable[tuple[str, str, str, Callable[..., _ReservedToolPackOwner]]]]
     assembly_type: type[_CapabilityAssemblyT]
+
+    def resolve_definitions(
+        self, seed: ProductPluginPlanSeed, *, host: type[PluginDeclarationHost],
+        approval_owner: PluginDefinitionApprovalIssuer, scope_id: str, state_root: Path,
+        clock: Callable[[], int], resume_parents: _PluginResumeParentMethods | None,
+        initial_recovery: tuple[PluginApprovalAuthorizationV1, frozenset[str]] | None,
+    ) -> PluginSelection:
+        """Resolve the workspace declarations against the selected approval journal."""
+        return host.resolve_for_product(
+            seed.packages, bindings=seed.bindings, plan=seed.plan,
+            journal_path=state_root / self.definition_journal, scope_kind="workspace",
+            scope_id=scope_id, clock=clock,
+            required_writer_capabilities=(
+                frozenset({"harness.plugin-execution.resume-context/v1"})
+                if resume_parents is not None else frozenset()
+            ),
+            approval_owner=lambda: approval_owner,
+            distribution_evidence_resolver=self.distribution_evidence,
+            resume_parent_context=lambda: resume_parents.definition if resume_parents is not None else None,
+            approval_label=self.definition_label, error_code_prefix=self.error_prefix,
+            error_factory=self.error_factory, windows_initial_approval_recovery=initial_recovery,
+        )
 
     def approve_inputs(
         self, selection: PluginSelection, plugin_assembly: ProductPluginCompositionAssembly, *,

@@ -437,6 +437,7 @@ class CodingCapabilityPluginCompositionAssembly(_PublishedCapabilityComposition)
 
 _CAPABILITY_WORKSPACE = CapabilityWorkspacePolicy(
     product_id=CODING_PRODUCT_ID, product_label="Coding",
+    definition_journal=_DEFINITION_DECISIONS_FILENAME, definition_label="Coding Capability",
     activation_journal=_ACTIVATION_DECISIONS_FILENAME, error_prefix="coding_capability_plugin",
     error_factory=lambda message, code: CodingCapabilityPluginCompositionError(message, code=code),
     distribution_evidence=lambda: coding_plugin_distribution_evidence_resolver(),
@@ -721,32 +722,10 @@ def _finalize_selection(
             _default_approval_authorization(_DEFAULT_APPROVAL_SOURCE),
             approval_owner.plugin_ids,
         )
-    return PluginDeclarationHost.resolve_for_product(
-        seed.packages,
-        bindings=seed.bindings,
-        plan=seed.plan,
-        journal_path=state_root / _DEFINITION_DECISIONS_FILENAME,
-        scope_kind="workspace",
-        scope_id=scope_id,
-        clock=clock,
-        required_writer_capabilities=frozenset(
-            {"harness.plugin-execution.resume-context/v1"}
-        )
-        if resume_parents is not None
-        else frozenset(),
-        approval_owner=lambda: approval_owner,
-        distribution_evidence_resolver=lambda: (
-            coding_plugin_distribution_evidence_resolver()
-        ),
-        resume_parent_context=lambda: (
-            resume_parents.definition if resume_parents is not None else None
-        ),
-        approval_label="Coding Capability",
-        error_code_prefix="coding_capability_plugin",
-        error_factory=lambda message, code: CodingCapabilityPluginCompositionError(
-            message, code=code
-        ),
-        windows_initial_approval_recovery=windows_initial_approval_recovery,
+    return _CAPABILITY_WORKSPACE.resolve_definitions(
+        seed, host=PluginDeclarationHost, approval_owner=approval_owner, scope_id=scope_id,
+        state_root=state_root, clock=clock, resume_parents=resume_parents,
+        initial_recovery=windows_initial_approval_recovery,
     )
 
 
