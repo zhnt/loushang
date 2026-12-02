@@ -1606,3 +1606,63 @@ main. Whole shared modules are not charged to Coding.
 The 15,000-line target and P1–P4 acceptance remain open. Current measured
 Coding exceeds the limit by 43,702 lines. Other mixed-file attribution
 remains to be verified.
+
+## Base Plugin selection from publication and the Product Store
+
+At `abbd55fed`, both the checked-in source and managed replay entered
+`_assemble_base_runtime` in Coding. The fenced Session entered
+`compile_coding_base_product_selection` through bootstrap's catalog projection.
+Coding built selected contribution IDs, bound the source and instance evidence,
+constructed Session owner authorities, and joined the verified Store declarations
+to admissions and captured bodies.
+
+At `26368a5c6`, the first two routes pass the published package and binding
+to Harness Session's `ProductBasePluginPolicy.compile_published`. The fenced
+route supplies the source trust and instance revision verified by Package Product
+to the same plan compiler. At `d0de5b6b0`, Session's `compile_store_resources`
+also owns the sequence from a second declaration check through exact owner
+admission to immutable body capture. This calls the existing Agent data
+composition compiler and Resource Catalog capture operation. The original
+Coding plan builder and owner-construction loop have exited. The per-candidate
+forwarder is now a configuration of the existing Harness projector. Coding
+retains platform and contribution choices, trust and revision policy, error
+codes, and the nominal compilation returned to callers. Published handle
+cleanup and managed lease replay still use their original owners.
+
+On Linux, the eight existing source-package, native Store startup and native
+Store Session cases passed immediately before and after the Store admission
+handoff. The earlier ten-case comparison covered the published-plan change,
+including managed replay and the ephemeral startup failure path. A separate
+comparison against the pre-batch implementations used all sixteen combinations
+of the Tool pack, Tool-claim Prompt, Skill and Command flags on each of the Linux
+and Windows profiles. All 32 source-publication comparisons matched, including
+owner snapshots, admission TTLs, bindings, tool names, closed handles and empty
+selection refusal. The same 32 comparisons from the live local Store Session
+matched on plan, complete composition, owners, resource provenance and bytes
+or refusal. Six injected publication failures matched on cancellation or error,
+close count, and precedence when close also failed. Windows profiles used a
+Linux host. Native Windows/macOS and full P1–P4 remain open.
+
+The two existing RCP2/RCP4 and PLC9 architecture test files reported 18 passes
+and five failures on both fixed main and this branch. The five assertions also
+failed on the pre-batch snapshot. They track Catalog imports, Session bootstrap
+and Product input importers, the Plugin assembly importer inventory and legacy
+enablement token sites. The pre-batch branch already had additional observed
+paths compared with fixed main, including the Session cleanup type import and
+Continuity's installed-plugin reader. These inventories remain open.
+
+| Physical source lines | Fixed main 5d88cb405 | Before abbd55fed | Current d0de5b6b0 |
+| --- | ---: | ---: | ---: |
+| Coding directory | 58,232 | 57,605 | 57,515 |
+| Previously identified Coding outside the directory | 1,235 | 1,097 | 1,097 |
+| Measured Coding responsibility subtotal | 59,467 | 58,702 | 58,612 |
+| Harness | 419,676 | 420,682 | 420,782 |
+| Four production roots | 675,208 | 675,449 | 675,459 |
+
+The publication and plan step removed 110 Coding lines and added 41 lines of
+Product profile and adapter code. Harness gained 78 lines and production grew
+by nine. The Store admission step removed 37 Coding lines and added 16 lines
+of Product configuration and result adaptation. Harness gained 22 lines and
+production grew by one. The resulting 90-line Coding decrease includes the
+transfer of execution responsibility and the retired forwarding code. The
+measured subtotal is still at least 43,612 lines above the limit.
