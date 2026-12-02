@@ -13,6 +13,10 @@ from loushang.harness.session.tool_owner_binding import (
     PreparedOwnerBindings,
     prepare_catalog_owner_bindings,
 )
+from loushang.harness.session.tool_owner_binding import (
+    prepare_session_owner_bindings as prepare_session_owner_bindings,
+)
+from loushang.harness.tools.workspace.factory import ToolsOptions as ToolsOptions
 
 if TYPE_CHECKING:
     from loushang.coding.arch._plugin_tool_owner import CodingArchToolOwner
@@ -28,7 +32,6 @@ if TYPE_CHECKING:
     from loushang.coding.lsp._plugin_tool_owner import CodingLspToolOwner
     from loushang.harness.config.agent import SettingsManager
     from loushang.harness.diagnostics.service import DiagnosticsService
-    from loushang.harness.tools.workspace.factory import ToolsOptions
 
 
 def prepare_owner_bindings(

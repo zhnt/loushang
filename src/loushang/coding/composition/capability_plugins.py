@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING as TYPE_CHECKING
 from typing import Protocol
 
 from loushang.coding.composition.base_plugin import CodingBasePluginAssembly
@@ -97,7 +98,16 @@ from loushang.harness.resources.plugins.selection import (
 from loushang.harness.resources.plugins.selection import (
     PluginSelection as PluginSelection,
 )
+from loushang.harness.resume_effects import (
+    PLUGIN_RESUME_EFFECT_OWNER_IDS as PLUGIN_RESUME_EFFECT_OWNER_IDS,
+)
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
+from loushang.harness.resume_effects import (
+    bind_native_plugin_resume_parents as bind_native_plugin_resume_parents,
+)
+from loushang.harness.resume_effects import (
+    require_exact_native_resume_effect_owners as require_exact_native_resume_effect_owners,
+)
 from loushang.harness.session.capability_composition_inputs import (
     SessionCapabilityCompositionInputs as SessionCapabilityCompositionInputs,
 )

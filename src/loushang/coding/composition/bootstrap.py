@@ -150,6 +150,9 @@ from loushang.coding.resources.tool_authority import (
     CODING_LSP_EXACT_OWNER_TOOL_NAMES,
 )
 from loushang.coding.resources.tool_pack import CODING_SESSION_TOOL_DEFAULTS
+from loushang.coding.resources.tool_pack import (
+    coding_default_active_tool_names as coding_default_active_tool_names,
+)
 from loushang.coding.resume._cleanup import CodingResumeContinuationCleanupFailure
 from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
 from loushang.coding.runtime import AgentSessionRuntime
@@ -158,6 +161,9 @@ from loushang.coding.session.manager import SessionManager
 from loushang.coding.workspace.operations import CodingWorkspaceOperations
 from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.approval import InteractiveApprovalResolver
+from loushang.harness.bootstrap import (
+    create_standard_resource_bootstrap_runtime as create_standard_resource_bootstrap_runtime,
+)
 from loushang.harness.capabilities import (
     StagedResourceCompositionCandidate,
 )
@@ -212,6 +218,9 @@ from loushang.harness.session import (
 from loushang.harness.session import (
     audit_cwd_bound_services as _audit_cwd_bound_services,
 )
+from loushang.harness.session import (
+    prepare_agent_session_services as prepare_standard_agent_session_services,  # noqa: F401 -- historical export
+)
 from loushang.harness.session._cleanup import (
     ExplicitTemporaryDirectory as _ExplicitTemporaryDirectory,
 )
@@ -233,6 +242,9 @@ from loushang.harness.session.bootstrap_construction import (
     require_delegated_startup_authority,
     require_package_product_catalog_route,
 )
+from loushang.harness.session.bootstrap_construction import (
+    prepare_services_catalog_preview as prepare_services_catalog_preview,
+)
 from loushang.harness.session.bootstrap_utils import initial_workspace_tool_names
 from loushang.harness.session.extension_profiles import (
     prepare_session_resource_candidate,
@@ -244,6 +256,9 @@ from loushang.harness.session.product_composition_assembly import (
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+from loushang.harness.tools.workspace.selection import (
+    initial_tool_names as initial_tool_names,
+)
 from loushang.harness.tools.workspace.selection import registered_tool_names
 from loushang.harness.transcript import context_items_to_model_messages
 from loushang.harness.workspace.exec import ExecService

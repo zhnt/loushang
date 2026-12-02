@@ -34,6 +34,9 @@ from loushang.coding.resume.activation_plan import (
     require_current_resume_plan_inputs,
     require_current_resume_plan_source,
 )
+from loushang.coding.resume.activation_plan import (
+    build_session_activation_plan as build_session_activation_plan,
+)
 from loushang.coding.resume.activation_projection_v2 import _RESUME_RECORDS
 from loushang.coding.resume.binding import (
     CodingRuntimeBindingV1,

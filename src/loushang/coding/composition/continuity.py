@@ -11,6 +11,7 @@ import os
 import secrets
 import sys as sys
 from collections.abc import Callable
+from contextlib import ExitStack as ExitStack
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -78,6 +79,12 @@ from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.plugin_management.configured_sources import (
     read_configured_plugin_selection,
 )
+from loushang.harness.resources.packages._private_directory import (
+    prepare_private_directory as prepare_private_directory,
+)
+from loushang.harness.resources.packages._private_directory import (
+    prepare_private_directory_tree as prepare_private_directory_tree,
+)
 from loushang.harness.resources.packages.materializer import (
     PackageMaterializer,
 )
@@ -99,6 +106,12 @@ from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins imp
     OpenedContinuityInstallation,
     bind_configured_continuity,
     resolve_installed_continuity_definitions,
+)
+from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
+    bind_installed_continuity as bind_installed_continuity,
+)
+from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
+    prepare_legacy_continuity_startup as prepare_legacy_continuity_startup,
 )
 
 _PRODUCT_POLICY_REVISION = "coding-continuity-production-1"

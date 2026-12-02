@@ -20,6 +20,9 @@ from loushang.coding.resume.history import (
 from loushang.coding.resume.history import (
     read_coding_resume_snapshot as read_coding_resume_snapshot,
 )
+from loushang.foundation.platform_paths import (
+    resolve_platform_paths as resolve_platform_paths,
+)
 from loushang.harness.capabilities.owner_component_host import (
     CapabilityOwnerComponentHost,
 )

@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from dataclasses import replace as replace
 from functools import partial
+from hashlib import sha256 as sha256
 from typing import TYPE_CHECKING, Literal
 
 from loushang.coding.composition.base_plugin import (
@@ -34,6 +35,9 @@ from loushang.coding.package.legacy_data_trust import (
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation,
 )
+from loushang.harness.capabilities.contribution_admission import (
+    OwnerContributionCandidateEnvelope as OwnerContributionCandidateEnvelope,
+)
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
 )
@@ -45,6 +49,15 @@ from loushang.harness.resource_catalog.product_snapshot_source import (
     project_selected_resource_inputs,
     read_captured_resource_body,
     validate_product_resource_compilation,
+)
+from loushang.harness.resource_catalog.product_snapshot_source import (
+    capture_selected_resource_bodies as capture_selected_resource_bodies,
+)
+from loushang.harness.resources.plugins.declarations import (
+    PluginContributionReservation as PluginContributionReservation,
+)
+from loushang.harness.resources.plugins.declarations import (
+    PluginDeclaration as PluginDeclaration,
 )
 from loushang.harness.resources.plugins.selection import (
     PluginContributionRef as PluginContributionRef,
@@ -64,6 +77,12 @@ from loushang.harness.session.product_composition_assembly import (
     bind_agent_host_session_inputs,
     prepare_product_selected_contribution_candidate,
     require_session_workspace_provider,
+)
+from loushang.harness.session.product_composition_assembly import (
+    assemble_agent_data_composition as assemble_agent_data_composition,
+)
+from loushang.harness.session.product_composition_assembly import (
+    selected_data_declarations as selected_data_declarations,
 )
 from loushang.harness.tools.workspace.factory import ToolsOptions
 

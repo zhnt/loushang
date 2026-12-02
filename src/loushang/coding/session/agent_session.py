@@ -78,7 +78,16 @@ from loushang.coding.resources.runtime import (
 )
 from loushang.coding.resources.runtime import summarize_coding_package_root
 from loushang.coding.resources.tool_authority import CODING_LSP_EXACT_OWNER_TOOL_NAMES
+from loushang.coding.resources.tool_pack import (
+    CODING_BUILTIN_TOOL_NAMES as CODING_BUILTIN_TOOL_NAMES,
+)
 from loushang.coding.resources.tool_pack import CODING_SESSION_TOOL_DEFAULTS
+from loushang.coding.resources.tool_pack import (
+    coding_default_active_tool_names as coding_default_active_tool_names,
+)
+from loushang.coding.resources.tool_pack import (
+    coding_platform_tool_names as coding_platform_tool_names,
+)
 from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
     CodingResumeRecoveryRequired,
@@ -92,11 +101,17 @@ from loushang.harness.capabilities import (
 )
 from loushang.harness.capabilities.deferred_slot import DeferredCapabilitySlot
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
+from loushang.harness.capabilities.tool_intent import (
+    DefaultToolProfileSnapshot as DefaultToolProfileSnapshot,
+)
 from loushang.harness.capabilities.tools import ToolSelection
 from loushang.harness.commands import normalize_command_name
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.diagnostics.types import DiagnosticDraft
+from loushang.harness.environment import (
+    LocalHostEnvironmentProbe as LocalHostEnvironmentProbe,
+)
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
@@ -105,6 +120,9 @@ from loushang.harness.multiagent import DelegatedExecutionProfile
 from loushang.harness.package_product._selected_plugin_revisions import (
     SelectionError,
     SelectionPhase,
+)
+from loushang.harness.package_product._selected_plugin_revisions import (
+    translate_selection_failure as translate_selection_failure,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
@@ -121,6 +139,8 @@ from loushang.harness.resources.packages.product_contract import (
     PackageProductLifecycleOperationPort,
 )
 from loushang.harness.resources.types import ResourceBundle
+from loushang.harness.runtime.registration import RegistrationLease as RegistrationLease
+from loushang.harness.runtime.registration import RegistrationOwner as RegistrationOwner
 from loushang.harness.sandbox import SandboxExecutionRuntime, SandboxStatus
 from loushang.harness.session import AgentProductSession as AgentProductSession
 from loushang.harness.session import CommandExecutionResult
@@ -161,6 +181,9 @@ from loushang.harness.session.resource_refresh_gate import (
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+from loushang.harness.tools.workspace.selection import (
+    default_tool_names as default_tool_names,
+)
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 

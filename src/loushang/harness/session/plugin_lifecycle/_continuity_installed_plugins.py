@@ -118,6 +118,36 @@ _LayoutT = TypeVar("_LayoutT")
 _SourceSelection = tuple[tuple[str, ...], frozenset[str]]
 
 
+def prepare_legacy_continuity_startup(
+    lease: ExitStack,
+    *,
+    existing: _ContinuityCompositionLifetime | None,
+    registration_required: bool,
+    hold: Callable[[], bool],
+    release: Callable[[], None],
+    bind_compatibility: Callable[[], _EnablementCompatibilityWriter | None],
+) -> _EnablementCompatibilityWriter | None:
+    """Retain a new registration until the existing publication or writer owns it."""
+    from loushang.harness.package_product._legacy_runtime import (
+        claim_legacy_process_startup,
+    )
+
+    def published() -> bool:
+        return existing is not None and existing.plugin_publication is not None
+
+    rollback = claim_legacy_process_startup(
+        lambda: (registration_required or published()) and hold(), release,
+    )
+    if rollback is not None and not published():
+        lease.callback(rollback)
+
+    writer = bind_compatibility()
+    if writer is not None:
+        lease.pop_all()
+        writer.reconcile()
+    return writer
+
+
 @dataclass(frozen=True, slots=True)
 class LegacyContinuityRegistration:
     hold: Callable[[], bool]
@@ -134,23 +164,11 @@ class LegacyContinuityRegistration:
         read_selection: Callable[[], _SourceSelection],
     ) -> tuple[_EnablementCompatibilityWriter | None, _SourceSelection]:
         """Retain startup registration and return selection after any compatibility write."""
-        from loushang.harness.package_product._legacy_runtime import (
-            claim_legacy_process_startup,
+        writer = prepare_legacy_continuity_startup(
+            lease, existing=existing, registration_required=registration_required,
+            hold=self.hold, release=self.release, bind_compatibility=self.bind_compatibility,
         )
-
-        def published() -> bool:
-            return existing is not None and existing.plugin_publication is not None
-
-        rollback = claim_legacy_process_startup(
-            lambda: (registration_required or published()) and self.hold(), self.release,
-        )
-        if rollback is not None and not published():
-            lease.callback(rollback)
-
-        writer = self.bind_compatibility()
         if writer is not None:
-            lease.pop_all()
-            writer.reconcile()
             selection = read_selection()
         return writer, selection
 

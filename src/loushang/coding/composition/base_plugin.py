@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from collections.abc import Set as Set
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -25,6 +26,9 @@ from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation as ProductCompositionCompilation,
 )
 from loushang.harness.capabilities.contribution_admission import (
+    OwnerContributionAuthority as OwnerContributionAuthority,
+)
+from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionKind,
 )
 from loushang.harness.capabilities.provider_binding import (
@@ -44,9 +48,18 @@ from loushang.harness.resources.plugins.authority import (
     PluginResolutionAuthority,
     PluginRuntimeResolution,
 )
+from loushang.harness.resources.plugins.declarations import (
+    PluginContributionReservation as PluginContributionReservation,
+)
 from loushang.harness.resources.plugins.selection import (
     PluginInstanceRevisionRef,
     PluginSelectionPlanV2,
+)
+from loushang.harness.resources.plugins.selection import (
+    PluginSourceTrustSnapshotV1 as PluginSourceTrustSnapshotV1,
+)
+from loushang.harness.resources.plugins.selection import (
+    build_product_data_selection_plan as build_product_data_selection_plan,
 )
 from loushang.harness.resources.plugins.types import (
     PluginSource,
