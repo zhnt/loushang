@@ -14,7 +14,6 @@ from typing import (
     Generic,
     Protocol,
     Self,
-    TypedDict,
     TypeVar,
     cast,
 )
@@ -140,7 +139,6 @@ if TYPE_CHECKING:
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductBaseSelectionEvidence,
         ProductSessionSelection,
-        SelectedProductPreparationScope,
     )
     from loushang.harness.package_product._worker_product_authority import (
         _ProductWorkerBasePolicyGuard,
@@ -2187,7 +2185,6 @@ class _WorkspaceApprovalRequest(Protocol):
 
 
 _WorkspaceRequestT = TypeVar("_WorkspaceRequestT", bound=_WorkspaceApprovalRequest)
-_RequestContra = TypeVar("_RequestContra", contravariant=True)
 _PlanParentsT = TypeVar("_PlanParentsT", bound="_PluginResumeParentMethods")
 
 
@@ -2742,8 +2739,6 @@ class _FencedBaseCompilation(Protocol):
 
 _FencedBaseT = TypeVar("_FencedBaseT", bound=_FencedBaseCompilation)
 _PreparationT = TypeVar("_PreparationT", bound=_PreparedCapabilityComposition[Any])
-_ApprovalRequestT = TypeVar("_ApprovalRequestT")
-_PreparationCo = TypeVar("_PreparationCo", covariant=True)
 _BuiltinT = TypeVar("_BuiltinT")
 
 
@@ -2852,76 +2847,78 @@ class CapabilityWorkspacePlanPolicy(
             state_root=state_root, clock=clock,
         )
 
-
-class FencedCapabilityPlanInputs(TypedDict):
-    product_id: str
-    product_label: str
-    policy_revision: str
-    configured_plugin_ids: Collection[str]
-    configure_capability: Callable[[str], Mapping[str, object]]
-    allowed_authority_ceiling: tuple[str, ...]
-    make_tool_authority: Callable[[frozenset[str]], OwnerContributionAuthority]
-    base_plugin_id: str
-    resource_policy: ProductDataResourcePolicy
-    missing_trust: str
-
-
-class _PrepareFencedPlan(Protocol[_RequestContra, _PreparationCo]):
-    def __call__(
-        self, request: _RequestContra, seed: ProductPluginPlanSeed, /, *,
-        runtime: PluginRuntimeResolution, plugin_ids: frozenset[str],
-        tool_authority: OwnerContributionAuthority,
-        fenced_owner_manifests: tuple[PackageProductSelectedPluginManifestV1, ...],
-    ) -> _PreparationCo: ...
-
-
-def prepare_fenced_agent_capabilities(
-    capture: SelectedProductPreparationScope,
-    base_compilation: _FencedBaseT | None,
-    external_ids: tuple[str, ...],
-    *,
-    session_id: str,
-    plan_inputs: FencedCapabilityPlanInputs,
-    approval_request: Callable[[frozenset[str], str, str], _ApprovalRequestT],
-    prepare_plan: _PrepareFencedPlan[_ApprovalRequestT, _PreparationT],
-    resource_bodies: _CaptureResourceBodies[CapturedProductResourceBody],
-    combine: Callable[[_FencedBaseT, _PreparationT], _BuiltinT],
-) -> tuple[_FencedBaseT | None, _PreparationT, _BuiltinT | None]:
-    """Keep selected revisions in custody until the complete preparation can be delivered."""
-    from loushang.harness.package_product._selected_plugin_revisions import (
-        selected_runtime_recheck,
-    )
-
-    with capture as (runtime, selected):
-        seed, trust_revision, by_id, authority, plugin_ids = ProductPluginPlanSeed.compile_selected_capability_plan(
-            runtime, selected, scope_id=f"session:{session_id.strip()}",
-            base=base_compilation._data_base_selection() if base_compilation is not None else None,
-            base_resource_admissions=(
-                base_compilation.product_composition.resource_admissions
-                if base_compilation is not None else ()
-            ),
-            **plan_inputs,
+    def prepare_store(
+        self,
+        product_runtime: PackageProductRuntimeBindingV1,
+        base_compilation: _FencedBaseT | None,
+        *,
+        ordered_ids: tuple[str, ...],
+        external_ids: tuple[str, ...],
+        configurations: Mapping[str, _SelectedPluginConfiguration],
+        session_id: str,
+        state_root: Path,
+        clock: Callable[[], int],
+        resume_parents: _PlanParentsT | None,
+        policy_revision: str,
+        open_capabilities: Callable[[], PluginRuntimeResolution],
+        open_builtin: Callable[[], PluginRuntimeResolution],
+        maximum_files: Callable[[], int],
+        maximum_bytes: Callable[[], int],
+        base_plugin_id: str,
+        resource_policy: ProductDataResourcePolicy,
+        missing_trust: str,
+        approval_request: Callable[[frozenset[str], str, str], _WorkspaceRequestT],
+        resource_bodies: _CaptureResourceBodies[CapturedProductResourceBody],
+        combine: Callable[[_FencedBaseT, _PreparationT], _BuiltinT],
+    ) -> tuple[_FencedBaseT | None, _PreparationT, _BuiltinT | None]:
+        """Keep selected revisions in custody until the complete preparation can be delivered."""
+        from loushang.harness.package_product._selected_plugin_revisions import (
+            SelectedProductPreparationScope,
+            selected_runtime_recheck,
         )
-        request = approval_request(plugin_ids, seed.plan.context.policy_revision, trust_revision)
-        base = by_id[plan_inputs["base_plugin_id"]] if base_compilation is not None else None
-        external = tuple(by_id[item] for item in external_ids) if base is not None else ()
-        prepared = prepare_plan(
-            request, seed, runtime=runtime, plugin_ids=plugin_ids, tool_authority=authority,
-            fenced_owner_manifests=() if base is None else (base, *external),
-        )
-        prepared.selection_recheck = selected_runtime_recheck(runtime)
-        if base_compilation is None:
-            return None, prepared, None
-        assert base is not None
-        product = prepared.product
-        combined_base = _complete_product_base_compilation(
-            base_compilation, base, external, plan=prepared.selection.plan,
-            compilation=product.product_composition,
-            owners=product.request.contribution_request.owner_bindings,
-            capture_bodies=resource_bodies,
-            read_capabilities=lambda: tuple(by_id[plugin_id] for plugin_id in sorted(plugin_ids)),
-        )
-        return combined_base, prepared, combine(combined_base, prepared)
+
+        with SelectedProductPreparationScope(
+            product_runtime=product_runtime,
+            open_runtime=open_capabilities if base_compilation is None else open_builtin,
+            plugin_ids=ordered_ids if base_compilation is None else None,
+            maximum_files=maximum_files, maximum_bytes=maximum_bytes,
+            label=f"{self.product_label} Product Capability",
+        ) as (runtime, selected):
+            seed, trust_revision, by_id, authority, plugin_ids = ProductPluginPlanSeed.compile_selected_capability_plan(
+                runtime, selected, scope_id=f"session:{session_id.strip()}",
+                base=base_compilation._data_base_selection() if base_compilation is not None else None,
+                base_resource_admissions=(
+                    base_compilation.product_composition.resource_admissions
+                    if base_compilation is not None else ()
+                ),
+                product_id=self.product_id, product_label=self.product_label,
+                policy_revision=policy_revision, configured_plugin_ids=configurations,
+                configure_capability=lambda plugin_id: configurations[plugin_id].to_dict(),
+                allowed_authority_ceiling=self.allowed_authority_ceiling,
+                make_tool_authority=self.make_tool_authority, base_plugin_id=base_plugin_id,
+                resource_policy=resource_policy, missing_trust=missing_trust,
+            )
+            request = approval_request(plugin_ids, seed.plan.context.policy_revision, trust_revision)
+            base = by_id[base_plugin_id] if base_compilation is not None else None
+            external = tuple(by_id[item] for item in external_ids) if base is not None else ()
+            prepared = self.prepare_plan(
+                request, seed, runtime=runtime, plugin_ids=plugin_ids, tool_authority=authority,
+                state_root=state_root, clock=clock, resume_parents=resume_parents,
+                fenced_owner_manifests=() if base is None else (base, *external),
+            )
+            prepared.selection_recheck = selected_runtime_recheck(runtime)
+            if base_compilation is None:
+                return None, prepared, None
+            assert base is not None
+            product = prepared.product
+            combined_base = _complete_product_base_compilation(
+                base_compilation, base, external, plan=prepared.selection.plan,
+                compilation=product.product_composition,
+                owners=product.request.contribution_request.owner_bindings,
+                capture_bodies=resource_bodies,
+                read_capabilities=lambda: tuple(by_id[plugin_id] for plugin_id in sorted(plugin_ids)),
+            )
+            return combined_base, prepared, combine(combined_base, prepared)
 
 
 def prepare_selected_agent_capabilities(

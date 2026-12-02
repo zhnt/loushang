@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from functools import partial
 from pathlib import Path
 
 from loushang.coding.composition.base_product import (
@@ -22,7 +21,9 @@ from loushang.coding.composition.capability_plugins import (
     CodingCapabilityPluginCompositionAssembly,
     CodingCapabilityPluginCompositionPreparation,
     CodingResumePluginParents,
-    _prepare_capability_plugin_plan,
+)
+from loushang.coding.composition.capability_plugins import (
+    _prepare_capability_plugin_plan as _prepare_capability_plugin_plan,
 )
 from loushang.coding.composition.capability_plugins import (
     _read_clock as _read_clock,
@@ -58,10 +59,8 @@ from loushang.harness.package_product.product_runtime import (
 from loushang.harness.resources.packages._private_directory import (
     prepare_product_approval_state_root,
 )
-from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
-from loushang.harness.session.product_composition_assembly import (
-    FencedCapabilityPlanInputs,
-    prepare_fenced_agent_capabilities,
+from loushang.harness.resources.plugins.authority import (
+    PluginRuntimeResolution as PluginRuntimeResolution,
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductPluginPlanSeed as ProductPluginPlanSeed,
@@ -231,44 +230,24 @@ def _prepare_fenced_capabilities(
 
     selected_capability_ids = tuple(spec.plugin_id for spec in specs)
 
-    def open_runtime() -> PluginRuntimeResolution:
-        if base_compilation is None:
-            return open_coding_product_capability_resolution(
-                product_runtime, plugin_ids=selected_capability_ids
-            )
-        return open_coding_product_builtin_resolution(
-            product_runtime,
-            capability_plugin_ids=selected_capability_ids,
-            external_data_plugin_ids=external_data_plugin_ids,
-        )
-
-    capture = SelectedProductPreparationScope(
-        product_runtime=product_runtime,
-        open_runtime=open_runtime,
-        plugin_ids=selected_capability_ids if base_compilation is None else None,
-        maximum_files=lambda: _MAX_FILES,
-        maximum_bytes=lambda: _MAX_BYTES,
-        label="Coding Product Capability",
-    )
-    return prepare_fenced_agent_capabilities(
-        capture, base_compilation, external_data_plugin_ids,
-        session_id=session_id,
-        plan_inputs=FencedCapabilityPlanInputs(
-            product_id=_CAPABILITY_WORKSPACE.product_id, product_label=_CAPABILITY_WORKSPACE.product_label,
-            policy_revision=product_policy_revision,
-            configured_plugin_ids=configurations,
-            configure_capability=lambda plugin_id: configurations[plugin_id].to_dict(),
-            allowed_authority_ceiling=_CAPABILITY_WORKSPACE.allowed_authority_ceiling,
-            make_tool_authority=_CAPABILITY_WORKSPACE.make_tool_authority, base_plugin_id="coding.base",
-            resource_policy=_EXTERNAL_DATA_RESOURCES, missing_trust=_MISSING_SOURCE_TRUST,
+    return _CAPABILITY_WORKSPACE.prepare_store(
+        product_runtime, base_compilation, ordered_ids=selected_capability_ids,
+        external_ids=external_data_plugin_ids, configurations=configurations,
+        session_id=session_id, state_root=root, clock=clock, resume_parents=resume_parents,
+        policy_revision=product_policy_revision,
+        open_capabilities=lambda: open_coding_product_capability_resolution(
+            product_runtime, plugin_ids=selected_capability_ids,
         ),
+        open_builtin=lambda: open_coding_product_builtin_resolution(
+            product_runtime, capability_plugin_ids=selected_capability_ids,
+            external_data_plugin_ids=external_data_plugin_ids,
+        ),
+        maximum_files=lambda: _MAX_FILES, maximum_bytes=lambda: _MAX_BYTES,
+        base_plugin_id="coding.base", resource_policy=_EXTERNAL_DATA_RESOURCES,
+        missing_trust=_MISSING_SOURCE_TRUST,
         approval_request=lambda ids, revision, trust: create_coding_capability_plugin_composition_request(
             clock=clock, plugin_ids=ids, product_policy_revision=revision,
             source_trust_policy_revision=trust,
-        ),
-        prepare_plan=partial(
-            _prepare_capability_plugin_plan,
-            state_root=root, clock=clock, resume_parents=resume_parents,
         ),
         resource_bodies=_resource_bodies,
         combine=CodingBuiltinProductCompositionPreparation,
