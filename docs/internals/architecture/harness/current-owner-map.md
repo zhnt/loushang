@@ -1916,3 +1916,49 @@ rollback, capability-only startup and deferred LSP reopen. With the existing
 resume-parent tests the candidate run passed 13 cases. Focused Ruff, mypy and
 the restored import identity check passed. These results cover the Store part
 of P2. Native Windows/macOS, full P1–P4 and the final attribution audit are open.
+
+### Embedded resume admission and delivery to the original session
+
+The public Coding runtime's `prepare_resume_continuation` is called by the
+embedded first-input coordinator. At `aa349da2f` it checked the history view,
+borrowed the Writer factory and Product selection, checked the lifecycle slot,
+bound current approval and epoch checks, and handed those pieces back to
+Harness. At `61409f938`, the existing `AgentProductSessionRuntime` owns that
+sequence through `_prepare_application_resume`. It captures both owners
+after history validation and before checking the idle slot. The existing
+`SessionLifecycleRuntime.prepare_retained_candidate` retains the resulting
+candidate, closes it on rejection and owns delivery, cancellation and cleanup
+retry. Coding supplies its native continuation, recovery error and public result.
+The Coding preflight and intermediate coroutine returning a session/continuation
+pair have exited. No second lifecycle slot, journal or cleanup queue was added.
+
+| Physical source lines | Fixed main 5d88cb405 | Batch base aa349da2f | Candidate 61409f938 |
+| --- | ---: | ---: | ---: |
+| Coding runtime component | 492 | 492 | 471 |
+| Coding directory | 58,232 | 57,272 | 57,251 |
+| Previously identified Coding outside the directory | 1,235 | 1,097 | 1,097 |
+| Measured Coding responsibility subtotal | 59,467 | 58,369 | 58,348 |
+| Harness | 419,676 | 421,052 | 421,070 |
+| Four production roots | 675,208 | 675,486 | 675,483 |
+
+The Coding diff removes 29 lines and adds eight lines of Product binding,
+including the adapter that keeps its concrete selection and result types.
+Harness adds 26 lines and removes eight. Net production cost is −3 lines for
+this batch and +275 since fixed main.
+
+Eight direct comparisons invoked the same public entry in the batch base
+and candidate with instrumented owners. A view check that replaced the owners
+selected the new pair. Replacing the pair during the idle check still delivered
+the previously captured pair to the native constructor. Rejections covered
+missing owners, a busy slot, denied view or approval and a stale epoch with a
+custom delivery-error implementation. All event and error traces matched.
+Seven callable signatures and the public result's fields and slots matched.
+
+On Linux the same 53 cases passed at the batch base and the candidate:
+16 persisted-session preparation/delivery cases and 37 archived lifecycle
+traces covering failures, cancellation and retry. The final run passed 57
+cases including that set, the eight-scenario comparison in one test, and three
+first-input tests for successful execution, approval revoked at the final
+barrier and replacement of the delivered session. Ruff, focused mypy and the
+lightweight documentation check passed. Native Windows/macOS execution and
+full P1–P4 acceptance remain open.
