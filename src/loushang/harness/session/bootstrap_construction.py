@@ -28,6 +28,7 @@ from loushang.harness.authorization import (
 from loushang.harness.authorization.execution_profile import WorkspaceExecutionSelection
 from loushang.harness.bootstrap import (
     StandardExtensionRuntime,
+    create_standard_resource_bootstrap_runtime,
     register_resource_extension_tools,
 )
 from loushang.harness.capabilities import StagedResourceCompositionCandidate
@@ -108,7 +109,12 @@ from loushang.harness.session.bootstrap_configuration import (
     StandardAgentSessionConfigurationResult,
     StandardAgentSessionConfigurationRuntime,
 )
-from loushang.harness.session.bootstrap_services import BootstrapServices
+from loushang.harness.session.bootstrap_services import (
+    AgentSessionServices,
+    BootstrapServices,
+    create_standard_agent_bootstrap_services,
+    prepare_agent_session_services,
+)
 from loushang.harness.session.bootstrap_utils import (
     NoToolsMode,
     normalize_no_tools,
@@ -140,6 +146,8 @@ from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.operations import LOCAL_TOOL_OPERATIONS
 
 if TYPE_CHECKING:
+    from loushang.agent.types import ThinkingLevel
+    from loushang.ai.model.registry import ModelRegistry
     from loushang.harness.approval import InteractiveApprovalResolver
     from loushang.harness.authorization import ExecutionProfileProvider
     from loushang.harness.capabilities.provider_binding import (
@@ -676,6 +684,65 @@ class AgentProductConstructionBinding(Generic[AgentT, SessionT, StandardExtensio
         ] | None
     ) = None
 
+    def prepare_standard_agent_session_services(
+        self,
+        *,
+        cwd: str | Path,
+        services: BootstrapServices | None,
+        resource_loader_factory: Callable[[], ResourceLoader],
+        open_workspace_settings: Callable[[Path], SettingsManager],
+        ai_model_registry: ModelRegistry | None,
+        resource_loader: ResourceLoader | None,
+        settings_manager: SettingsManager | None,
+        exec_service: ExecService | None,
+        default_model: ModelSelection | None,
+        thinking_level: ThinkingLevel | None,
+        system_prompt: str,
+        resource_loader_options: Mapping[str, object] | None,
+        extension_flag_values: ExtensionFlagValues | None,
+        resources_admitted: bool,
+        admission_failure: ProductAdmissionFailure,
+        prepare_catalog: Callable[..., tuple[object, ResourceCatalogBootstrapResult]],
+    ) -> AgentSessionServices:
+        """Prepare cwd-bound services and preview the admitted Catalog for Extensions."""
+        def create(resolved_cwd: Path) -> BootstrapServices:
+            created = create_standard_agent_bootstrap_services(
+                resource_loader_factory=resource_loader_factory,
+                ai_model_registry=ai_model_registry,
+                resource_loader=resource_loader,
+                settings_manager=settings_manager or open_workspace_settings(resolved_cwd),
+                exec_service=exec_service,
+                default_model=default_model,
+                thinking_level=thinking_level,
+                system_prompt=system_prompt,
+            )
+            _apply_service_skill_discovery_depth(created)
+            return created
+
+        if services is not None:
+            # Existing callers observe the depth update even on a rejected override.
+            _apply_service_skill_discovery_depth(services)
+        return prepare_agent_session_services(
+            cwd=cwd, services=services, create_services=create,
+            service_overrides={
+                "ai_model_registry": ai_model_registry, "resource_loader": resource_loader,
+                "settings_manager": settings_manager, "exec_service": exec_service,
+                "default_model": default_model,
+            },
+            build_resource_bootstrap=lambda bound: create_standard_resource_bootstrap_runtime(
+                create_extension_runtime=self.create_extension_runtime,
+                diagnostics_service=bound.diagnostics_service,
+            ),
+            get_resource_loader=lambda bound: bound.resource_loader,
+            resource_loader_options=resource_loader_options,
+            configure_resource_loader=lambda loader, options: loader.set_runtime_options(**dict(options)),
+            prepare_catalog_projection=partial(
+                prepare_services_catalog_preview, resources_admitted=resources_admitted,
+                admission_failure=admission_failure, prepare_catalog=prepare_catalog,
+            ),
+            extension_flag_values=extension_flag_values,
+        )
+
     def construct(
         self,
         *,
@@ -1165,14 +1232,19 @@ class _AttachedWorkspaceExecutionRoots(Protocol):
     def current_roots(self) -> Callable[[], tuple[Path, ...]]: ...
 
 
+def _apply_service_skill_discovery_depth(services: BootstrapServices) -> ResourceLoader:
+    loader: ResourceLoader = services.resource_loader
+    loader.configure_skill_discovery(services.settings_manager.get_skill_discovery_max_depth())
+    return loader
+
+
 def configure_session_skill_discovery(
     services: BootstrapServices,
     get_cwd: Callable[[], str],
     hosted_workspace: _AttachedWorkspaceExecutionRoots | None,
 ) -> None:
     """Apply Skill discovery settings within the current Host workspace roots."""
-    loader = services.resource_loader
-    loader.configure_skill_discovery(services.settings_manager.get_skill_discovery_max_depth())
+    loader = _apply_service_skill_discovery_depth(services)
     if hosted_workspace is None:
         loader.set_skill_workspace_boundary(None)
         return

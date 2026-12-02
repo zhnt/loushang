@@ -158,9 +158,6 @@ from loushang.coding.session.manager import SessionManager
 from loushang.coding.workspace.operations import CodingWorkspaceOperations
 from loushang.foundation.platform_paths import resolve_platform_home
 from loushang.harness.approval import InteractiveApprovalResolver
-from loushang.harness.bootstrap import (
-    create_standard_resource_bootstrap_runtime,
-)
 from loushang.harness.capabilities import (
     StagedResourceCompositionCandidate,
 )
@@ -215,9 +212,6 @@ from loushang.harness.session import (
 from loushang.harness.session import (
     audit_cwd_bound_services as _audit_cwd_bound_services,
 )
-from loushang.harness.session import (
-    prepare_agent_session_services as prepare_standard_agent_session_services,
-)
 from loushang.harness.session._cleanup import (
     ExplicitTemporaryDirectory as _ExplicitTemporaryDirectory,
 )
@@ -234,7 +228,6 @@ from loushang.harness.session.bootstrap_construction import (
     AgentProductSessionCompletion,
     bind_workspace_execution,
     configure_session_skill_discovery,
-    prepare_services_catalog_preview,
     prepare_startup_tool_registry,
     read_startup_legacy_disabled_plugins,
     require_delegated_startup_authority,
@@ -316,67 +309,31 @@ def _create_agent_session_services(
         resource_catalog_source_policy
     )
 
-
-    def create_cwd_services(resolved_cwd: Path) -> BootstrapServices:
-        resolved_services = create_services(
-            ai_model_registry=ai_model_registry,
-            resource_loader=resource_loader,
-            settings_manager=settings_manager
-            or open_coding_workspace_settings(
-                resolved_cwd,
-                global_settings_path=global_settings_path,
-                project_settings_path=project_settings_path,
-            ),
-            exec_service=exec_service,
-            default_model=default_model,
-            thinking_level=thinking_level,
-            system_prompt=system_prompt,
-        )
-        resolved_services.resource_loader.configure_skill_discovery(
-            resolved_services.settings_manager.get_skill_discovery_max_depth()
-        )
-        return resolved_services
-
-    if services is not None:
-        services.resource_loader.configure_skill_discovery(
-            services.settings_manager.get_skill_discovery_max_depth()
-        )
-
-    return prepare_standard_agent_session_services(
+    return _CODING_AGENT_PRODUCT_CONSTRUCTION.prepare_standard_agent_session_services(
         cwd=cwd,
         services=services,
-        create_services=create_cwd_services,
-        service_overrides={
-            "ai_model_registry": ai_model_registry,
-            "resource_loader": resource_loader,
-            "settings_manager": settings_manager,
-            "exec_service": exec_service,
-            "default_model": default_model,
-        },
-        build_resource_bootstrap=lambda resolved_services: (
-            create_standard_resource_bootstrap_runtime(
-                create_extension_runtime=_CODING_AGENT_PRODUCT_CONSTRUCTION.create_extension_runtime,
-                diagnostics_service=resolved_services.diagnostics_service,
-            )
+        resource_loader_factory=DefaultResourceLoader,
+        open_workspace_settings=partial(
+            open_coding_workspace_settings,
+            global_settings_path=global_settings_path,
+            project_settings_path=project_settings_path,
         ),
-        get_resource_loader=lambda resolved_services: resolved_services.resource_loader,
+        ai_model_registry=ai_model_registry,
+        resource_loader=resource_loader,
+        settings_manager=settings_manager,
+        exec_service=exec_service,
+        default_model=default_model,
+        thinking_level=thinking_level,
+        system_prompt=system_prompt,
         resource_loader_options=resource_loader_options,
-        configure_resource_loader=lambda loader, options: loader.set_runtime_options(
-            **dict(options)
-        ),
-        prepare_catalog_projection=partial(
-            prepare_services_catalog_preview,
-            resources_admitted=(
-                resolved_source_policy.include_native_resources
-                or resolved_source_policy.include_package_resources
-                or resolved_source_policy.include_embedded_resources
-            ),
-            admission_failure=CodingResourceCatalogAdmissionError,
-            prepare_catalog=partial(
-                prepare_coding_catalog_projection, source_policy=resolved_source_policy,
-            ),
-        ),
         extension_flag_values=extension_flag_values,
+        resources_admitted=(
+            resolved_source_policy.include_native_resources
+            or resolved_source_policy.include_package_resources
+            or resolved_source_policy.include_embedded_resources
+        ),
+        admission_failure=CodingResourceCatalogAdmissionError,
+        prepare_catalog=partial(prepare_coding_catalog_projection, source_policy=resolved_source_policy),
     )
 
 
