@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import Protocol
 
 from loushang.coding.composition.base_plugin import CodingBasePluginAssembly
 from loushang.coding.composition.capability_specs import (
@@ -112,7 +112,7 @@ from loushang.harness.session.product_composition_assembly import (
     CapabilityWorkspacePolicy,
     ProductPluginPlanSeed,
     _PreparedCapabilityComposition,
-    prepare_selected_agent_capabilities,
+    prepare_selected_agent_capabilities as prepare_selected_agent_capabilities,
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionAssembly as ProductPluginCompositionAssembly,
@@ -120,11 +120,6 @@ from loushang.harness.session.product_composition_assembly import (
 from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionPreparation as ProductPluginCompositionPreparation,
 )
-
-if TYPE_CHECKING:
-    from loushang.harness.package_product.product_local_wheel_runtime import (
-        PackageProductSelectedPluginManifestV1,
-    )
 
 _BASE_PLUGIN_ID = "coding.base"
 _TOOL_OWNER_ID = "coding.tools"
@@ -645,53 +640,20 @@ def prepare_coding_capability_plugin_composition(
     )
 
 
-def _prepare_capability_plugin_plan(
+def _approve_capability_selection(
     request: CodingCapabilityPluginCompositionRequest,
     seed: ProductPluginPlanSeed,
-    *,
-    runtime: PluginRuntimeResolution,
-    plugin_ids: frozenset[str],
-    tool_authority: OwnerContributionAuthority,
     state_root: Path,
     clock: Callable[[], int],
-    resume_parents: CodingResumePluginParents | None = None,
-    fenced_owner_manifests: tuple[PackageProductSelectedPluginManifestV1, ...] | None = None,
-) -> CodingCapabilityPluginCompositionPreparation:
+    resume_parents: CodingResumePluginParents | None,
+) -> tuple[CodingCapabilityPluginCompositionRequest, str, PluginSelection]:
     request = _bind_default_approval_request_to_plan(request, seed)
     scope_id = seed.plan.context.scope_id
     selection = _finalize_selection(
-        seed,
-        request=request,
-        scope_id=scope_id,
-        state_root=state_root,
-        clock=clock,
-        resume_parents=resume_parents,
+        seed, request=request, scope_id=scope_id, state_root=state_root,
+        clock=clock, resume_parents=resume_parents,
     )
-    product, provider_authorities = prepare_selected_agent_capabilities(
-        seed,
-        selection,
-        catalog_policy=_CATALOG_OWNER_POLICY,
-        reject_catalog=CodingResourceCatalogAdmissionError,
-        product_label="Coding",
-        provider_authorities=lambda: _provider_owner_authorities(plugin_ids),
-        provider_definitions=lambda selected_ids: (
-            spec.capability
-            for spec in ordered_coding_capability_plugin_specs(selected_ids & _PLUGIN_IDS)
-        ),
-        evaluated_at=lambda: _read_clock(clock),
-        fenced_owner_manifests=fenced_owner_manifests,
-    )
-    return CodingCapabilityPluginCompositionPreparation(
-        request=request,
-        runtime=runtime,
-        selection=selection,
-        product=product,
-        provider_owner_authorities=provider_authorities,
-        tool_owner_authority=tool_authority,
-        scope_id=scope_id,
-        state_root=state_root,
-        resume_parents=resume_parents,
-    )
+    return request, scope_id, selection
 
 
 def _finalize_selection(
@@ -904,6 +866,21 @@ def _read_clock(clock: Callable[[], int]) -> int:
     if value < 0:
         raise ValueError("Coding Capability Plugin time cannot be negative")
     return value
+
+
+_prepare_capability_plugin_plan = partial(
+    _CAPABILITY_WORKSPACE.prepare_plan,
+    approve_selection=_approve_capability_selection,
+    catalog_policy=_CATALOG_OWNER_POLICY,
+    reject_catalog=CodingResourceCatalogAdmissionError,
+    provider_authorities=_provider_owner_authorities,
+    provider_definitions=lambda selected_ids: (
+        spec.capability
+        for spec in ordered_coding_capability_plugin_specs(selected_ids & _PLUGIN_IDS)
+    ),
+    read_clock=_read_clock,
+    preparation=CodingCapabilityPluginCompositionPreparation,
+)
 
 
 __all__ = [

@@ -2203,6 +2203,43 @@ class CapabilityWorkspacePolicy(Generic[_CapabilityAssemblyT]):
     tool_specs: Callable[[], Iterable[tuple[str, str, str, Callable[..., _ReservedToolPackOwner]]]]
     assembly_type: type[_CapabilityAssemblyT]
 
+    def prepare_plan(
+        self,
+        request: _ApprovalRequestT,
+        seed: ProductPluginPlanSeed,
+        *,
+        runtime: PluginRuntimeResolution,
+        plugin_ids: frozenset[str],
+        tool_authority: OwnerContributionAuthority,
+        state_root: Path,
+        clock: Callable[[], int],
+        resume_parents: _PlanParentsT | None = None,
+        fenced_owner_manifests: tuple[PackageProductSelectedPluginManifestV1, ...] | None = None,
+        approve_selection: Callable[
+            [_ApprovalRequestT, ProductPluginPlanSeed, Path, Callable[[], int], _PlanParentsT | None],
+            tuple[_ApprovalRequestT, str, PluginSelection],
+        ],
+        catalog_policy: CatalogContributionOwnerPolicy,
+        reject_catalog: Callable[[Sequence[str]], Exception],
+        provider_authorities: Callable[[frozenset[str]], Mapping[str, CapabilityProviderOwnerAuthority]],
+        provider_definitions: Callable[[frozenset[str]], Iterable[CapabilityDefinition]],
+        read_clock: Callable[[Callable[[], int]], int],
+        preparation: Callable[..., _PreparationT],
+    ) -> _PreparationT:
+        """Deliver a prepared workspace from the approved plan and its exact owners."""
+        request, scope_id, selection = approve_selection(request, seed, state_root, clock, resume_parents)
+        product, authorities = prepare_selected_agent_capabilities(
+            seed, selection, catalog_policy=catalog_policy, reject_catalog=reject_catalog,
+            product_label=self.product_label, provider_authorities=lambda: provider_authorities(plugin_ids),
+            provider_definitions=provider_definitions, evaluated_at=lambda: read_clock(clock),
+            fenced_owner_manifests=fenced_owner_manifests,
+        )
+        return preparation(
+            request=request, runtime=runtime, selection=selection, product=product,
+            provider_owner_authorities=authorities, tool_owner_authority=tool_authority,
+            scope_id=scope_id, state_root=state_root, resume_parents=resume_parents,
+        )
+
     def resolve_definitions(
         self, seed: ProductPluginPlanSeed, *, host: type[PluginDeclarationHost],
         approval_owner: PluginDefinitionApprovalIssuer, scope_id: str, state_root: Path,
@@ -2738,6 +2775,7 @@ class _FencedBaseCompilation(Protocol):
 _FencedBaseT = TypeVar("_FencedBaseT", bound=_FencedBaseCompilation)
 _PreparationT = TypeVar("_PreparationT", bound=_PreparedCapabilityComposition[Any])
 _ApprovalRequestT = TypeVar("_ApprovalRequestT")
+_PlanParentsT = TypeVar("_PlanParentsT", bound="_PluginResumeParentMethods")
 _RequestContra = TypeVar("_RequestContra", contravariant=True)
 _PreparationCo = TypeVar("_PreparationCo", covariant=True)
 _BuiltinT = TypeVar("_BuiltinT")
