@@ -582,15 +582,13 @@ def prepare_coding_capability_plugin_composition(
     )
 
 
-def _finalize_selection(
+def _admit_capability_definitions(
     seed: ProductPluginPlanSeed,
-    *,
     request: CodingCapabilityPluginCompositionRequest,
-    scope_id: str,
     state_root: Path,
     clock: Callable[[], int],
-    resume_parents: CodingResumePluginParents | None = None,
-) -> PluginSelection:
+    resume_parents: CodingResumePluginParents | None,
+) -> tuple[CodingCapabilityPluginApprovalOwner, tuple[PluginApprovalAuthorizationV1, frozenset[str]] | None]:
     if resume_parents is not None:
         if type(resume_parents) is not CodingResumePluginParents:
             raise TypeError("Coding Resume requires original Plugin parent lookups")
@@ -610,11 +608,7 @@ def _finalize_selection(
             _default_approval_authorization(_DEFAULT_APPROVAL_SOURCE),
             approval_owner.plugin_ids,
         )
-    return _CAPABILITY_WORKSPACE.resolve_definitions(
-        seed, host=PluginDeclarationHost, approval_owner=approval_owner, scope_id=scope_id,
-        state_root=state_root, clock=clock, resume_parents=resume_parents,
-        initial_recovery=windows_initial_approval_recovery,
-    )
+    return approval_owner, windows_initial_approval_recovery
 
 
 def _provider_owner_authorities(
@@ -810,7 +804,8 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     ),
     assembly_type=CodingCapabilityPluginCompositionAssembly,
     make_request=CodingCapabilityPluginCompositionRequest,
-    finalize_selection=_finalize_selection,
+    declaration_host=lambda: PluginDeclarationHost,
+    admit_definitions=_admit_capability_definitions,
     catalog_policy=_CATALOG_OWNER_POLICY,
     reject_catalog=CodingResourceCatalogAdmissionError,
     provider_authorities=_provider_owner_authorities,
@@ -825,6 +820,7 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
 _approve_activation_and_bind_inputs = _CAPABILITY_WORKSPACE.approve_inputs
 
 
+_finalize_selection = _CAPABILITY_WORKSPACE.finalize_selection
 _prepare_capability_plugin_plan = _CAPABILITY_WORKSPACE.prepare_plan
 
 

@@ -2188,16 +2188,7 @@ class _WorkspaceApprovalRequest(Protocol):
 
 _WorkspaceRequestT = TypeVar("_WorkspaceRequestT", bound=_WorkspaceApprovalRequest)
 _RequestContra = TypeVar("_RequestContra", contravariant=True)
-_ParentsContra = TypeVar("_ParentsContra", contravariant=True)
 _PlanParentsT = TypeVar("_PlanParentsT", bound="_PluginResumeParentMethods")
-
-
-class _FinalizeWorkspaceSelection(Protocol[_RequestContra, _ParentsContra]):
-    def __call__(
-        self, seed: ProductPluginPlanSeed, /, *, request: _RequestContra,
-        scope_id: str, state_root: Path, clock: Callable[[], int],
-        resume_parents: _ParentsContra | None,
-    ) -> PluginSelection: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -2768,7 +2759,11 @@ class CapabilityWorkspacePlanPolicy(
     """Product policy for preparing a workspace from published or Store-selected Plugins."""
 
     make_request: Callable[..., _WorkspaceRequestT]
-    finalize_selection: _FinalizeWorkspaceSelection[_WorkspaceRequestT, _PlanParentsT]
+    declaration_host: Callable[[], type[PluginDeclarationHost]]
+    admit_definitions: Callable[
+        [ProductPluginPlanSeed, _WorkspaceRequestT, Path, Callable[[], int], _PlanParentsT | None],
+        tuple[PluginDefinitionApprovalIssuer, tuple[PluginApprovalAuthorizationV1, frozenset[str]] | None],
+    ]
     catalog_policy: CatalogContributionOwnerPolicy
     reject_catalog: Callable[[Sequence[str]], Exception]
     provider_authorities: Callable[[frozenset[str]], Mapping[str, CapabilityProviderOwnerAuthority]]
@@ -2777,6 +2772,16 @@ class CapabilityWorkspacePlanPolicy(
     preparation: Callable[..., _PreparationT]
     make_tool_authority: Callable[[frozenset[str]], OwnerContributionAuthority]
     allowed_authority_ceiling: tuple[str, ...]
+
+    def finalize_selection(
+        self, seed: ProductPluginPlanSeed, *, request: _WorkspaceRequestT,
+        scope_id: str, state_root: Path, clock: Callable[[], int], resume_parents: _PlanParentsT | None = None,
+    ) -> PluginSelection:
+        issuer, recovery = self.admit_definitions(seed, request, state_root, clock, resume_parents)
+        return self.resolve_definitions(
+            seed, host=self.declaration_host(), approval_owner=issuer, scope_id=scope_id,
+            state_root=state_root, clock=clock, resume_parents=resume_parents, initial_recovery=recovery,
+        )
 
     def prepare_plan(
         self,
