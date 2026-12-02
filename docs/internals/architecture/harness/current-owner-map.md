@@ -1666,3 +1666,60 @@ of Product configuration and result adaptation. Harness gained 22 lines and
 production grew by one. The resulting 90-line Coding decrease includes the
 transfer of execution responsibility and the retired forwarding code. The
 measured subtotal is still at least 43,612 lines above the limit.
+
+## First-input intent and message records during Resume
+
+At `7ed0fd618`, both the embedded runtime and Hosted Resume reached
+`prepare_coding_resume_continuation` and the Harness Transcript Writer. While
+holding the first-input lock, the Writer called back into Coding to construct
+the selected version of the message record. Its history reader also returned
+to Coding to verify V2 intent correspondence. The Worker comparison showed
+that `prepare_coding_product_worker_ordinary_binding` already hands assembly to
+Harness Session's `prepare_ordinary`, with platform receipt owners and policy
+supplied by Coding.
+
+At `1f1372ebd`, the Writer and history reader select the same Transcript
+format for each intent version. Transcript prepares each first message,
+checks resource metadata collisions, and checks the stored identity and payload
+digest on reread. V2 also checks its exact intent and parent. Coding supplies
+the nominal types, wire keys, digest domains and owner decoder. The original
+V1/V2 intent construction and read callbacks, both first-message builders,
+and the Coding-side V2 correspondence check have exited the Writer route.
+The eight public prepare/validate entry points delegate to the same formats.
+The existing first-input lock, journal commit and unknown-outcome reconciliation
+continue to run in the original Writer.
+
+A frozen pre-batch source archive and the candidate produced identical results
+in 46 comparisons (13 successes and 33 refusals). Each implementation read
+the other's intent and first-message JSONL bytes for both versions, projected
+the recovered Binding and reproduced the exact original bytes. The eight public
+signatures matched. The comparisons included caller mutation, reserved keys,
+digest and parent changes, malformed payload and metadata together, cross-version
+use, and subclasses. V1 observes the apparent type during admission and can
+accept a subclass. V2 rejects a non-exact type before inspecting that value.
+
+Six existing Linux suites passed 147 cases before the handoff, after both
+message formats moved, and after intent dispatch moved. These exercise the
+embedded first input, cancellation, permission revocation, partial writes,
+lost acknowledgement, retry and selected history. Following the final exact-type
+adjustment, 17 focused cases passed across intent validation and the Hosted
+discovery, activation, lookup and recovery paths. Ruff and focused mypy passed.
+Native Windows/macOS evidence and the full P1–P4 routes remain open.
+
+| Physical source lines | Fixed main 5d88cb405 | Batch base 7ed0fd618 | Candidate 1f1372ebd |
+| --- | ---: | ---: | ---: |
+| Coding Resume component | 2,419 | 2,419 | 2,373 |
+| Coding directory | 58,232 | 57,515 | 57,469 |
+| Previously identified Coding outside the directory | 1,235 | 1,097 | 1,097 |
+| Measured Coding responsibility subtotal | 59,467 | 58,612 | 58,566 |
+| Harness | 419,676 | 420,782 | 420,867 |
+| Four production roots | 675,208 | 675,459 | 675,498 |
+
+The batch removed 111 lines from Coding and added 65 for format configuration,
+delegation, signatures and import compatibility. Harness gained 85 net lines
+and production grew by 39. The shared intent format replaces four separately
+registered prepare/validate callbacks and keeps their type and wire tag together.
+The 46-line net Coding reduction measures the change in responsibility. The
+journal, lock and historical digest primitives already existed and contribute
+no new deletion credit. Measured Coding responsibility exceeds the limit by
+at least 43,566 lines.
