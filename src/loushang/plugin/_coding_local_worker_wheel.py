@@ -11,7 +11,10 @@ import re
 from pathlib import Path
 from zipfile import ZIP_DEFLATED
 
-from loushang.harness.resources.packages._wheel_archive import pack_wheel_archive, write_new_wheel
+from loushang.harness.resources.packages._wheel_archive import (
+    pack_wheel_archive,
+    write_new_wheel,
+)
 from loushang.harness.resources.plugins.declarations import (
     PLUGIN_LOCAL_WORKER_CONTRIBUTION_INDEX_VERSION,
     PLUGIN_LOCAL_WORKER_DECLARATION_DOCUMENT_VERSION,

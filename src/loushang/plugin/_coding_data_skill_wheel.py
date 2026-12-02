@@ -9,7 +9,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from loushang.harness.resources.packages._wheel_archive import pack_wheel_archive, write_new_wheel
+from loushang.harness.resources.packages._wheel_archive import (
+    pack_wheel_archive,
+    write_new_wheel,
+)
 from loushang.harness.resources.theme_document import parse_theme_document_v1
 from loushang.plugin._authoring import ResourceItemSpec, resource
 from loushang.plugin._package import package
