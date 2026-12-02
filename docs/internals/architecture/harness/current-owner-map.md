@@ -2230,3 +2230,76 @@ revocation, close retry and reopening from history with the original checks.
 Measured Coding responsibility is 1,354 lines below fixed main `5d88cb405`
 and 43,113 above the target. Native Windows/macOS evidence, complete P1–P4
 acceptance and final ownership review remain open.
+
+## Selection preflight for ordinary and resumed Sessions
+
+At `ae30ac59c`, a model call or resumed graph entered Harness Session, then
+Coding's AgentSession checked the workspace, checked pinned PackageProduct
+selections, and read the active deferred generation. Coding also set the flag
+that skips Desired State checks after the first successful preparation.
+At `20ad8198b`, the same entries use
+[Session's preflight](../../../../src/loushang/harness/session/_resume_continuation.py).
+It checks the original workspace witness first, calls the existing
+[PackageProduct selection owner](../../../../src/loushang/harness/package_product/_selected_plugin_revisions.py),
+then reads the current slot and checks its active generation. Looking up the
+slot after the package check preserves a generation change during that check.
+Session sets the completed flag at the original ordinary-startup and resume
+publication points. A failed preparation before that point keeps the Desired
+State check eligible for retry.
+
+Coding's remaining binding passes its workspace witness, a reader for its
+deferred LSP slot, and its existing diagnostic policy. The ordered checks
+and preflight flag writer have exited Coding. The four added lines in Coding
+connect the existing owner and are included in the net figures. This batch
+moves one execution body and reuses the existing manifest checks and error
+translation. It removes no second manifest-checking implementation.
+
+| Physical production lines | Before | After | Change |
+| --- | ---: | ---: | ---: |
+| Coding Session | 2,237 | 2,224 | −13 |
+| Coding directory | 57,016 | 57,003 | −13 |
+| Previously identified Coding outside the directory | 1,097 | 1,097 | 0 |
+| Measured Coding responsibility | 58,113 | 58,100 | −13 |
+| Harness | 421,475 | 421,512 | +37 |
+| Four production roots | 675,653 | 675,677 | +24 |
+
+On Linux, the same 32 controlled inputs produced byte-identical observations
+on the old and new paths. They cover the workspace, Worker, Desired State,
+base, capability, external manifest and deferred generation, with and without
+a selected base and before and after completed preflight. The comparison
+includes the order of reads, the deferred slot installed during a manifest
+read, diagnostics, error types, codes and causes. Ruff, targeted mypy and
+four existing Session architecture checks passed. Follow-up `e5c6a6f37`
+keeps the exception translator import inside the active-generation check.
+A cold standalone Harness Session import now leaves the selected-revisions
+module unloaded, matching the batch base. The cost table includes this change.
+
+The focused candidate run passed 51 tests, including the comparison probe,
+ordinary Session startup, resumed publication, deferred activation, revocation,
+close retry and history reopen. A separate lifecycle run started before the
+source change and finished after it. It had 100 passes and two 20-second child
+handshake timeouts while the candidate route was also running. On the final
+commit, both cross-process identity and orphan-recovery cases passed serially
+with the original deadline. The final five-case run also repeated the
+32-input comparison, a real deferred revocation, and committed-input dispatch.
+The final comparison output again matched the frozen original byte-for-byte.
+Native platform coverage and end-to-end P1–P4 acceptance remain open.
+
+Of the 461 current Coding production files, 66 (4,834 lines) match the
+12-digit content fingerprints in the historical file inventory, 370
+(50,771 lines) have changed, and 25 (1,398 lines) have no corresponding
+Coding source link there. The 15,000-line target still requires 43,100
+lines of attributable reduction. Package, composition and Session together
+contain 24,546 physical lines. Even removing every line in all three would
+leave 33,554 measured Coding lines. The remaining Hosted, adapter, domain,
+entry and compatibility responsibilities still require review across P1–P4.
+
+Two small components have concrete retention evidence. In Coding compaction
+(440 lines), 266 lines define the summary Profiles. Its public adapters call
+Transcript's existing compaction and branch-summary executors with those
+Profiles and Coding's file-operation decoration. Coding's `_compat` directory
+(122 lines) supplies historical module-name mappings. The 181-line import
+finder is counted in the Coding root. For each of the four retired C07 facade
+files, importing the two old paths and the Harness path in all six orders in
+fresh interpreters returned the same module object with the Harness module
+specification. Those 24 observations cover module identity only.
