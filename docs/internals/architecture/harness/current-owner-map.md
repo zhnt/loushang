@@ -1259,3 +1259,33 @@ From `96e2bef5b` to `f49896a8f`, Coding's directory lost 25 lines, Harness
 gained 42 and the Coding authoring implementation in `loushang.plugin` lost
 30. Production across all measured roots fell by 13 lines. These figures include
 the concrete Coding record and lookup adapters. Validation ran on Linux.
+
+## Workspace binding of prepared Capability plugins
+
+Ordinary Arch and LSP startup and deferred LSP activation reach the same
+Session workspace binding. At `1533399aa`, the Coding preparation bound Tool
+owners and constructed the published assembly, copying the runtime, leases,
+and management, composition and private-state cleanup callbacks. At
+`af4c214ee`, Session's `_PreparedCapabilityComposition._publish_workspace`
+binds those Tools through the existing Plugin assembly and hands the original
+objects to the concrete assembly. Its caller `_bind_workspace_provider` marks
+the transfer complete after the caller accepts the result. An exception up to
+that point leaves cleanup with the preparation. Harness defines the state for
+both lifetimes. Coding supplies its approval request, allowed Tool owners and
+concrete result types.
+
+Four Linux regression cases passed on both sides of the change. They exercised
+Arch and LSP sharing a Session graph, native and portable revision reads with
+LSP retirement, and graph rollback on the second Tool staging failure.
+Five additional cases passed for deferred close, preparation cleanup retry
+and the existing Plugin architecture checks. A controlled comparison also
+matched successful delivery, activation cancellation, Tool binding failure
+and a rejecting recipient. It checked resource identity, release order and
+both final flags. The two Coding dataclasses retained their constructor
+signatures, field metadata and order, concrete slots and pickle bytes on
+the same representative inputs.
+
+Coding lost 95 lines and Harness gained 89 across the two code commits.
+Production fell by six lines. These counts include the Coding subclasses
+and their product-specific field types. The 95 lines include declarations
+for moved state as well as the handoff that left Coding.
