@@ -146,9 +146,9 @@ class PreparedOwnerBindings:
     command_registry: SessionCommandGenerationRegistry | None
     tool_slots: tuple[DeferredToolRegistrationSlot, ...]
 
-    def bind_tool_controller(self, port: SessionToolRegistrationPort) -> None:
+    def bind_session(self, session: AgentProductSession) -> None:
         for slot in self.tool_slots:
-            slot.bind(port)
+            slot.bind(session._composition.tool_controller)
 
 
 _ToolOwnerBinding = tuple[
@@ -233,9 +233,13 @@ def prepare_catalog_owner_bindings(
         owners = build_base(clock=clock, tool_options=options)
     return prepare_session_owner_bindings(
         require_command_registry=has_catalog_bootstrap or owners is not None,
-        base_tool=(owners.tool.bind, base_slot) if owners is not None and owners.tool is not None else None,
+        base_tool=(
+            (owners.tool.bind, base_slot) if owners is not None and owners.tool is not None else None
+        ),
         base_command=owners.command.bind if owners is not None and owners.command is not None else None,
-        capability_tools=tuple((owner.bind, slot) for owner, slot in capability_packs if owner is not None),
+        capability_tools=tuple(
+            (owner.bind, slot) for owner, slot in capability_packs if owner is not None
+        ),
     )
 
 
