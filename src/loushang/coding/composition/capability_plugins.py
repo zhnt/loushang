@@ -93,7 +93,9 @@ from loushang.harness.resources.plugins.authority import (
 from loushang.harness.resources.plugins.selection import (
     PluginExecutionApprovalSubject,
     PluginInstanceRevisionRef,
-    PluginSelection,
+)
+from loushang.harness.resources.plugins.selection import (
+    PluginSelection as PluginSelection,
 )
 from loushang.harness.resume_effects import (
     PLUGIN_RESUME_EFFECT_OWNER_IDS,
