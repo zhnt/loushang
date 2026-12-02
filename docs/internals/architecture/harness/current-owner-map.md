@@ -1326,3 +1326,38 @@ including adapters, factories and the three retained public types. The directory
 delta includes transferred declarations and execution. The duplicate runtime
 attribute lookup and approval filename literals were eliminated. There is
 one durable layout and the installed lifecycle uses the existing journals.
+
+Five additional CLI and screen tests passed at both `35bc7011d` and
+`f260e5e7b`. The bare resume cancellation and interactive screen startup
+tests use the real configured binder with controlled runtime and UI endpoints.
+The other three exercise the caller's reference release, reentry after a cwd
+change and the distinction between direct base and configured composition.
+
+## Continuity publication and cleanup state
+
+At `d3186d4ca`, the Harness lifetimes that publish and close the composition
+declare its binding, generation, cleanup handles and completion flags. When a
+Coding caller requests a generation, Harness creates the generation authority
+and the concrete reservation before storing the reservation on the runtime.
+The existing cleanup and retry procedures continue to use that same object.
+The Coding dataclasses keep their concrete identities and constructor defaults.
+
+On Linux, 42 targeted cases passed together, including configured startup and
+restart, shutdown failure and retry, cancellation and the CLI and screen
+callers. All 26 selected frozen composition/reservation observations passed.
+One of the 26 failed on the pre-batch snapshot because the historical Coding
+module no longer exposed the thrown cleanup error. Restoring the original
+exception import also restored the old observation. Neither test expectations
+nor the original exception type changed. For both records the before/after
+comparison matched constructors, own annotations, dataclass field order,
+representations, instance attributes and pickle bytes. Iteration over resolved
+type hints on the private reservation now lists its class-level cleanup code
+first. The resolved types and positional construction order match.
+
+Relative to `ffa1566db`, Coding lost five physical lines, Harness gained six
+and the four production roots gained one. The Coding cost includes the
+nominal record declarations, retained annotation names and the restored error
+lookup. Duplicate field declarations were removed from the product. Relative
+to the fixed main `5d88cb405`, the branch measures 57,780 Coding directory
+lines (−452), 420,331 Harness lines (+655) and 675,381 production lines
+(+173). Native Windows/macOS and full P1–P4 verification remain outstanding.
