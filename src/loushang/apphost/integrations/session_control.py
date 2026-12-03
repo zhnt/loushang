@@ -11,7 +11,7 @@ import inspect
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -37,14 +37,20 @@ from loushang.ai.model import (
 from loushang.ai.model.reasoning import available_thinking_levels
 from loushang.ai.model.selection import is_usable_model_selection
 from loushang.ai.types import AssistantMessage, ImagePart
-from loushang.apphost._ownership import _method_descriptor
+from loushang.apphost._ownership import _method_descriptor, _settle_owned_closes
 from loushang.apphost.contracts import (
     SessionBindingKeyV1,
     SessionCandidateMode,
     SessionCandidateRefV1,
+    SessionCreateRequestV1,
     SessionDiscoveryScope,
+    SessionIdentityCatalogPortV1,
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
+)
+from loushang.apphost.integrations._canonical_transcript_catalog import (
+    canonical_discovery_scope,
+    session_identity_matches_open,
 )
 from loushang.apphost.integrations._session_projection import (
     _EventProjection as _EventProjection,
@@ -106,6 +112,7 @@ from loushang.appserver.protocol import (
 )
 from loushang.appservice import HostedSessionEventListenerV1
 from loushang.appservice.client_scope import ScopedAppServicePortV1
+from loushang.appservice.discovery_ports import HostedSessionDiscoveryScopeV1
 from loushang.appservice.execution_contract import (
     ExecutionContentEventV1,
     ExecutionObservationV1,
@@ -131,6 +138,7 @@ from loushang.foundation.reasoning import ThinkingLevel
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.events import RuntimeEvent
 from loushang.harness.journal._owned_io import settled_io
+from loushang.harness.runtime import await_owned_task
 from loushang.harness.runtime._owned_tasks import _get_close_task
 from loushang.harness.runtime.execution_deadline import ExecutionDeadline
 from loushang.harness.session import (
@@ -155,6 +163,10 @@ if TYPE_CHECKING:
         CanonicalTranscriptRecord,
     )
     from loushang.apphost.integrations._session_commands import HostedSessionCommands
+    from loushang.apphost.integrations.session_product import (
+        _LeasedForegroundBindingMethods,
+    )
+    from loushang.apphost.runtime import AppHostRuntimeV1
     from loushang.appservice.execution_guard import ExecutionWorkV1
     from loushang.harness.model_catalog import ModelCatalog
     from loushang.harness.session._resume_continuation import (
@@ -1167,6 +1179,186 @@ def _validate_foreground_binding(
     ):
         if not callable(getattr(control, name, None)):
             raise TypeError(f"{label} hosted Session control is invalid")
+
+
+def _foreground_selection_identity(
+    original: SessionIdentityV1, request: SessionOpenSpecV1,
+) -> SessionIdentityV1:
+    """Keep the canonical Session identity and project only the admitted scope."""
+    return replace(original, scope=request.scope, scope_fingerprint=request.scope_fingerprint)
+
+
+LeasedBindingT = TypeVar(
+    "LeasedBindingT", bound="_LeasedForegroundBindingMethods[Any, Any]"
+)
+
+
+class _ForegroundWorkspaceCatalog(Protocol):
+    def admits(self, scope: HostedSessionDiscoveryScopeV1) -> bool: ...
+
+    async def workspace_identities(
+        self, fingerprint: str, scope: SessionDiscoveryScope, *, limit: int
+    ) -> tuple[SessionIdentityProjectionV1, ...]: ...
+
+
+class _ForegroundSessionResolver(Generic[LeasedBindingT]):
+    """Admit, attach and publish a foreground binding under one AppHost owner."""
+
+    __slots__ = (
+        "_runtime", "_sessions", "_profile_id", "_operation_id", "_scopes",
+        "_managed_selection", "_open_consumed",
+    )
+
+    _product_id: str
+    _product_label: str
+    _candidate_limit: int
+    _cleanup_error: str
+    _lease_owner_type: type[LeasedBindingT]
+
+    def __init__(
+        self,
+        *,
+        runtime: AppHostRuntimeV1,
+        sessions: SessionIdentityCatalogPortV1,
+        profile_id: str,
+        operation_id_factory: Callable[[], str],
+        admitted_scopes: tuple[HostedSessionDiscoveryScopeV1, ...] | None,
+        managed_selection: bool,
+    ) -> None:
+        self._runtime = runtime
+        self._sessions = sessions
+        self._profile_id = profile_id
+        self._operation_id = operation_id_factory
+        self._scopes = admitted_scopes
+        self._managed_selection = managed_selection
+        self._open_consumed = False
+
+    def _workspace_catalog(self) -> _ForegroundWorkspaceCatalog | None:
+        return None
+
+    @staticmethod
+    def _execution_claimed(binding: object) -> bool:
+        raise NotImplementedError
+
+    def _exclusive_open(self) -> bool:
+        return False
+
+    def admits(self, request: SessionOpenSpecV1) -> bool:
+        scope = HostedSessionDiscoveryScopeV1(
+            request.product_id, request.scope, request.scope_fingerprint,
+        )
+        workspace_catalog = self._workspace_catalog()
+        if workspace_catalog is not None:
+            return workspace_catalog.admits(scope)
+        return self._scopes is None or scope in self._scopes
+
+    def _seal_managed_execution(
+        self,
+        owner: LeasedBindingT,
+        request: SessionOpenSpecV1,
+        *,
+        resolver_type: type[_ForegroundSessionResolver[LeasedBindingT]],
+        execution: bool,
+    ) -> None:
+        if type(owner) is not self._lease_owner_type:
+            raise ValueError("invalid managed execution owner")
+        original = owner._binding.identity
+        if type(self) is not resolver_type or not self._managed_selection or not execution:
+            raise ValueError("invalid managed execution projection")
+        owner._seal_execution_projection(
+            request, original=original, runtime=self._runtime,
+            profile_id=self._profile_id, admits=self.admits,
+        )
+
+    @asynccontextmanager
+    async def _open_binding(
+        self, request: SessionOpenSpecV1
+    ) -> AsyncIterator[LeasedBindingT]:
+        if type(request) is not SessionOpenSpecV1 or request.product_id != self._product_id:
+            raise ValueError(f"{self._product_label} hosted open request is invalid")
+        if not self.admits(request):
+            raise HostedSessionResolutionErrorV1(HostedSessionResolutionFailureV1.UNAVAILABLE)
+        if self._exclusive_open():
+            if request.session_id is not None or self._open_consumed:
+                raise HostedSessionResolutionErrorV1(HostedSessionResolutionFailureV1.UNAVAILABLE)
+            self._open_consumed = True
+        workspace_catalog = self._workspace_catalog()
+        try:
+            if request.session_id is None:
+                operation_id = self._operation_id()
+                lease = await self._runtime.attach_create(
+                    SessionCreateRequestV1(
+                        product_id=request.product_id,
+                        creator_scope_id=request.scope_fingerprint,
+                        operation_id=operation_id,
+                        requested_continuity_id=request.continuity_id,
+                        requested_scope=canonical_discovery_scope(request.scope),
+                    ),
+                    profile_id=self._profile_id,
+                )
+            else:
+                scope = canonical_discovery_scope(request.scope)
+                if workspace_catalog is None:
+                    projections = await self._sessions.list_identities((scope,), limit=self._candidate_limit)
+                else:
+                    projections = await workspace_catalog.workspace_identities(
+                        request.scope_fingerprint, scope, limit=self._candidate_limit,
+                    )
+                reference = canonical_resume_reference(
+                    request,
+                    projections,
+                    scope=scope,
+                    limit=self._candidate_limit,
+                    missing_is_authoritative=self._scopes is not None,
+                    label=self._product_label,
+                )
+                lease = await self._runtime.attach_resume(
+                    product_id=request.product_id, reference=reference, profile_id=self._profile_id,
+                )
+        except BaseException:
+            self._open_consumed = False
+            raise
+        if self._execution_claimed(lease.profile_binding):
+            # The original execution owner retains the Session.
+            await lease.close()
+            raise ValueError(f"{self._product_label} Session already has an execution owner")
+        owner: LeasedBindingT | None = None
+        try:
+            binding = lease.profile_binding
+            _validate_foreground_binding(binding, lease.binding_key, label=self._product_label)
+            binding = cast(_HostedBinding[Any, Any], binding)
+            original = binding.identity
+            identity = None
+            if self._managed_selection:
+                if (
+                    original.product_id != request.product_id
+                    or original.continuity_id != request.continuity_id
+                    or (
+                        request.session_id is not None
+                        and original.session_id != request.session_id
+                    )
+                ):
+                    raise ValueError("managed canonical identity mismatch")
+                identity = _foreground_selection_identity(original, request)
+            owner = self._lease_owner_type(
+                runtime=self._runtime, lease=lease, binding=binding, identity=identity
+            )
+            if not session_identity_matches_open(request, owner.identity):
+                raise ValueError(f"{self._product_label} hosted binding identity mismatch")
+            yield owner
+        except BaseException:
+            if owner is None:
+                await _settle_owned_closes(
+                    lambda: lease.close(),
+                    lambda: self._runtime.close_session(lease.binding_key),
+                    failure=RuntimeError(self._cleanup_error),
+                    join_owned=await_owned_task,
+                )
+            else:
+                await owner.close()
+            self._open_consumed = False
+            raise
+
 
 
 def project_session_models(

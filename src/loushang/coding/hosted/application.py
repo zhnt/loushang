@@ -41,10 +41,10 @@ from loushang.apphost.application import (
     create_hosted_application_runtime,
 )
 from loushang.apphost.contracts import _OPAQUE_TOKEN, _STABLE_ID
+from loushang.apphost.integrations.session_control import _ForegroundSessionResolver
 from loushang.apphost.integrations.session_product import (
     _BorrowedProfileLease,
     _ForegroundProductFactory,
-    _ForegroundSessionResolver,
     _LeasedForegroundBindingMethods,
 )
 from loushang.appserver.protocol import SessionOpenSpecV1

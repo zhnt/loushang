@@ -231,7 +231,7 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     }
     assert {tuple(alias.name for alias in node.names) for node in execution_imports} == {
         ("_select_coding_execution_port",),
-        ("_admit_execution_projection", "create_leased_coding_execution_session"),
+        ("create_leased_coding_execution_session",),
     }
     assert len(execution_imports) == 2
     assert execution_imports == guarded_imports
