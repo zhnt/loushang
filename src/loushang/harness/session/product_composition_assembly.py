@@ -1585,8 +1585,8 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
         if host_environment is not None and not isinstance(host_environment, HostEnvironment):
             raise TypeError(f"{label} host environment is invalid")
         policy.require_boolean_flags(
-            ("Tool", selected.tools), ("Tool-claim Prompt", selected.tool_claim_prompt),
-            ("Skill", selected.skills), ("Command", selected.commands),
+            ("Tool selection", selected.tools), ("Tool-claim Prompt", selected.tool_claim_prompt),
+            ("Skill selection", selected.skills), ("Command selection", selected.commands),
         )
         normalized = policy.require_session_id(session_id)
         environment = host_environment or detect_host()
@@ -1637,7 +1637,9 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             raise TypeError(f"{label} state cleanup must be callable")
         if not isinstance(legacy_disabled, bool):
             raise TypeError(f"{label} legacy selection must be boolean")
-        policy.require_boolean_flags(("Skill", selected.skills), ("Command", selected.commands))
+        policy.require_boolean_flags(
+            ("Skill selection", selected.skills), ("Command selection", selected.commands),
+        )
         require_requested_base()
         normalized = policy.require_session_id(session_id)
         environment = host_environment or detect_host()
@@ -1704,7 +1706,7 @@ class ProductBasePluginPolicy:
     def require_boolean_flags(self, *flags: tuple[str, bool]) -> None:
         for name, value in flags:
             if not isinstance(value, bool):
-                raise TypeError(f"{self.product_label} base {name} selection flag must be a boolean")
+                raise TypeError(f"{self.product_label} base {name} flag must be a boolean")
 
     def compile_store_plan(
         self,
