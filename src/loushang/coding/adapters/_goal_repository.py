@@ -53,6 +53,10 @@ from loushang.harnesswork.integrations.session_goal import (
     settle_goal_report_work,
 )
 from loushang.harnesswork.integrations.transcript import CONTRACT_KEY
+from loushang.harnesswork.integrations.verification import (
+    prepare_repository_check,
+    read_repository_check_result,
+)
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.method.loader import MethodLoader
 from loushang.method.runtime import (
@@ -150,48 +154,6 @@ EVIDENCE = {
     "verify_all": frozenset({"report", "validation"}),
     "stop": frozenset(),
 }
-
-
-def validate_check_result(result, check):
-    if (
-        not isinstance(result, dict)
-        or type(result.get("version")) is not int
-        or result["version"] != 1
-    ):
-        raise GoalError("unsupported repository result version")
-    rows = result.get("results")
-    names = ["contract", "regression" if check == "all" else check]
-    if (
-        not isinstance(rows, list)
-        or len(rows) != 2
-        or [r.get("name") for r in rows if isinstance(r, dict)] != names
-    ):
-        raise GoalError("incomplete repository check coverage")
-    for row in rows:
-        if (
-            set(row)
-            != {
-                "name",
-                "exit_code",
-                "collected",
-                "skipped",
-                "failed",
-                "errors",
-                "output",
-            }
-            or any(
-                type(row[k]) is not int for k in ("exit_code", "collected", "skipped")
-            )
-            or row["exit_code"] not in {0, 1}
-            or not 0 <= row["skipped"] < row["collected"]
-            or not isinstance(row["failed"], list)
-            or any(not isinstance(n, str) for n in row["failed"])
-            or (row["exit_code"] == 1) != bool(row["failed"])
-            or row["errors"] != []
-            or not isinstance(row["output"], str)
-            or (row["name"] == "contract" and row["skipped"] != 0)
-        ):
-            raise GoalError("repository check environment or collection unknown")
 
 
 class RepositoryAction(Action):
@@ -506,25 +468,9 @@ class RepositoryDomain:
         evidence = inspect_verification(
             self.log.query(), run_id=run.run_id, blobs=self.blobs
         )
-        if evidence.passed is None:
-            raise GoalError("repository verification evidence unknown")
-        _, outputs = evidence.reopen_report_outputs(
-            self.blobs, decode_report=json.loads, invalid=GoalError,
+        return read_repository_check_result(
+            evidence, self.blobs, batch, package_digest=self.task.digest, run_id=run.run_id,
         )
-        result = json.loads("".join(self.blobs.read_bytes(ref).decode() for ref in outputs))
-        validate_check_result(result, batch.source["check"])
-        if (
-            result["identity"] != batch.work_identity
-            or result["package_sha256"] != self.task.digest
-            or result["inventory"] != plain(batch.source["inventory"])
-            or result["current"] is not True
-            or result["check"] != batch.source["check"]
-        ):
-            raise GoalError("repository check identity mismatch")
-        passed = not any(row["failed"] for row in result["results"])
-        if passed != evidence.passed:
-            raise GoalError("repository check outcome mismatch")
-        return {**result, "passed": passed, "run_id": run.run_id}
 
     async def assess(self, basis, facts):
         return self.assess_now(basis, facts)
@@ -622,31 +568,11 @@ class RepositoryDomain:
             return False
 
     def _verification_candidate(self, basis, snapshot, check, op_id):
-        request = {
-            "package": str(self.task.path),
-            "package_sha256": self.task.digest,
-            "inventory": snapshot,
-            "check": check,
-            "identity": basis.work_identity(op_id),
-        }
-        operation, spec = prepare_coding_python_verification(
-            operation_id=op_id,
-            session_id=basis.header.session_id,
-            python=self.task.config["python"],
-            script=str(self.task.path.parent / "driver.py"),
-            stdin=canonical(request),
-            cwd=str(self.root),
-        )
-        return WorkCandidate(
-            basis,
-            operation,
-            spec,
-            {
-                "inventory": snapshot,
-                "basis": basis.identity,
-                "phase": "verification" if check == "all" else "check",
-                "check": check,
-            },
+        return prepare_repository_check(
+            basis, snapshot, operation_id=op_id, check=check,
+            package=self.task.path, package_digest=self.task.digest, workspace=self.root,
+            read_python=lambda: self.task.config["python"],
+            prepare_script=prepare_coding_python_verification,
         )
 
     def _implementation(self, basis, proposal, snapshot, source, tests, code, evidence):
