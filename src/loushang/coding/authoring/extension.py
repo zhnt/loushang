@@ -13,12 +13,14 @@ from loushang.coding.package.pre_b_snapshot import (
 )
 from loushang.coding.resources.runtime import CodingResourceLoader
 from loushang.coding.session.manager import SessionManager
+from loushang.harness.cli.application import (
+    create_authoring_extension_source,
+    run_authoring_extension_cli,
+)
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_authoring._offline_smoke import (
     OfflineAuthoringModel,
-    create_authoring_extension_source,
     prove_offline_authoring_extension,
-    run_authoring_extension_cli,
     smoke_authoring_extension,
 )
 

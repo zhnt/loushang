@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import inspect
 import json
@@ -11,6 +12,7 @@ from contextlib import AbstractContextManager, redirect_stderr
 from dataclasses import dataclass, replace
 from io import StringIO
 from pathlib import Path
+from re import Pattern
 from typing import TYPE_CHECKING, Generic, Protocol, TextIO, TypeAlias, TypeVar, cast
 
 from loushang.foundation._owned_tasks import _join_failure_first
@@ -56,6 +58,7 @@ from loushang.harness.plugin_management.desired_command import (
     PluginDesiredRepairResultV1,
 )
 from loushang.harness.session.model_preferences import apply_session_model_preference
+from loushang.harness.tools.authoring import write_echo_extension_scaffold
 from loushang.harness.tools.workspace import (
     ToolPolicyEvaluator,
     WorkspaceToolRuntimeSettings,
@@ -366,6 +369,87 @@ def run_standalone_plugin_management(
     output.write(json.dumps(receipt.to_dict(), sort_keys=True) + "\n")
     operation = None if receipt.result is None else receipt.result.operation.result
     return 0 if operation is not None and operation.disposition == "succeeded" else 1
+
+
+class _ExtensionSmoke(Protocol):
+    def __call__(
+        self, source_file: str, /, *, tool_name: str, arguments: dict[str, object],
+        expected_text: str | None,
+    ) -> dict[str, object]: ...
+
+
+def run_authoring_extension_cli(
+    argv: Sequence[str] | None,
+    *,
+    program: str,
+    description: str,
+    destination_help: str,
+    smoke_help: str,
+    create_source: Callable[[str], dict[str, object]],
+    smoke_source: _ExtensionSmoke,
+) -> int:
+    """Run the authoring command and emit its original report."""
+    parser = argparse.ArgumentParser(prog=program, description=description)
+    commands = parser.add_subparsers(dest="command", required=True)
+    init = commands.add_parser("init", help="create one no-replace Extension file")
+    init.add_argument("destination", help=destination_help)
+    smoke = commands.add_parser("smoke", help=smoke_help)
+    smoke.add_argument("source_file")
+    smoke.add_argument("--tool", required=True)
+    smoke.add_argument(
+        "--arguments", default="{}", help="JSON object of tool arguments"
+    )
+    smoke.add_argument("--expect", help="text expected in the tool result")
+    args = parser.parse_args(argv)
+    if args.command == "init":
+        try:
+            report = create_source(args.destination)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+        return 0
+    try:
+        arguments = json.loads(args.arguments)
+    except json.JSONDecodeError as exc:
+        parser.error(f"--arguments must be a JSON object: {exc}")
+    if not isinstance(arguments, dict) or any(
+        not isinstance(key, str) for key in arguments
+    ):
+        parser.error("--arguments must be a JSON object")
+    report = smoke_source(
+        args.source_file,
+        tool_name=args.tool,
+        arguments=arguments,
+        expected_text=args.expect,
+    )
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+    return 0 if report["status"] == "passed" else 1
+
+
+def create_authoring_extension_source(
+    destination: str | Path, *, name_pattern: Pattern[str], program: str, profile_id: str,
+) -> dict[str, object]:
+    """Create a trusted single-file Extension without replacing existing source."""
+
+    source, tool_name = write_echo_extension_scaffold(destination, name_pattern=name_pattern)
+    return {
+        "sourcePath": str(source),
+        "profile": profile_id,
+        "sourceLoad": "not_checked",
+        "sessionSelection": "not_checked",
+        "toolUse": "not_checked",
+        "smokeCommand": [
+            program,
+            "smoke",
+            str(source),
+            "--tool",
+            tool_name,
+            "--arguments",
+            '{"message":"hello"}',
+            "--expect",
+            f"{source.stem}: hello",
+        ],
+    }
 
 
 @dataclass(frozen=True, slots=True)
