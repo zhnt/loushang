@@ -4753,3 +4753,32 @@ code grew by 35 lines. The component script reports 6,346 Hosted lines and
 53,510 lines under Coding, with 109 internal edges. The 1,006 attributed
 external lines give 54,516, down 4,951 from fixed main and 39,516 above
 the goal. Native platform and full P1–P4 acceptance remain open.
+
+### Installed builtin Wheel publication and verification
+
+In `689352651`, ten superseded internal Coding entry points for POSIX and
+Windows Wheel publication, inspection, and local policy composition exited.
+The fenced Package Product application already routes policy composition to
+[`FencedProductSourceCatalogs.compose_policy`](../../../../src/loushang/harness/package_product/_application_runtime.py)
+and uses
+[`InstalledProductWheelInventory`](../../../../src/loushang/harness/resources/packages/plugin_lifecycle/_exact_product_source.py)
+for installation and verification. The inventory lost its unused alternative
+capability binding method. Tests exercise the same owner directly. The recipe,
+accepted native Wheel digests, persisted records, and retained Wheel readers
+keep their established representation.
+
+The fixed-main selection passed eight cases. The candidate passed ten cases,
+including the same integrated session routes, retained Wheel reopening and the
+remaining frozen reflection values. Each selection skipped the Windows-native
+case. The reflection comparison excludes the ten retired entry points.
+The POSIX live-epoch Session composition case passed on fixed main and the
+candidate, including configured Source, CLI installation and retained
+Capability revisions. In `aee687966`, its assertions consume native inventory
+pairs directly. Scoped Ruff, mypy and documentation checks passed.
+
+Compared with `6c8d1f618`, production code shrank by 145 Coding lines and 22
+Harness lines, including zero new compatibility lines. System production code
+shrank by 167 lines. Package now has 14,852 physical lines. The component
+script counted 53,365 Coding directory lines with 109 directed internal
+edges. Including 1,006 externally attributed lines gives 54,371, down
+5,096 from fixed main and 39,371 above the goal.
