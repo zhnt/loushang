@@ -1587,19 +1587,14 @@ _AcceptedT = TypeVar("_AcceptedT", bound=_AcceptedSource)
 _ReplayRoute = tuple[
     Callable[..., _FirstAcceptanceRecord[Any] | None], Callable[..., object]
 ]
-_ReplayLayoutT = TypeVar("_ReplayLayoutT")
-
-
 @dataclass(frozen=True, slots=True)
-class PosixLegacyProductReplay(Generic[_ReplayLayoutT]):
+class PosixLegacyProductReplay(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]):
     """Replay the Product's accepted first-cutover routes after releasing the reader."""
 
+    local_adoptions: PosixLegacyLocalAdoptions[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]
     read_inventory: Callable[
-        [_ReplayLayoutT, PackageProductPosixFencedRuntimeOwner], LegacyInventoryEvidence,
+        [_LayoutT, PackageProductPosixFencedRuntimeOwner], LegacyInventoryEvidence,
     ]
-    read_local_acceptance: Callable[..., LegacyLocalAcceptanceRecord[Any] | None]
-    local_adoption_settled: Callable[..., bool]
-    policy_revision: str
     disabled: _ReplayRoute
     builtin: _ReplayRoute
     removed: _ReplayRoute
@@ -1609,9 +1604,33 @@ class PosixLegacyProductReplay(Generic[_ReplayLayoutT]):
     pre_adoption_removals_pending: str
     sources_pending: str
 
+    def adopt_local(
+        self,
+        layout: _LayoutT,
+        *,
+        workspace: Path,
+        plugin_id: str,
+        accepted_review_id: str,
+        runtime_version: str,
+        runtime_protocol_epoch: int,
+        resource_kind: _LegacyResourceKind,
+    ) -> tuple[_LocalReceiptT, _LegacyLocalInstallationResult, _LegacyLocalInstallationResult | None]:
+        """Replay prerequisite removals and settle the reviewed local adoption."""
+        require_legacy_local_resource_kind(resource_kind)
+        binding = self.local_adoptions.bind(layout, workspace, plugin_id)
+        self.replay(
+            layout, binding._open_settings, roots=binding._resolve_roots(),
+            workspace=workspace, before_local_adoption=True,
+            runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
+        )
+        return binding.adopt(
+            accepted_review_id=accepted_review_id, runtime_version=runtime_version,
+            runtime_protocol_epoch=runtime_protocol_epoch, resource_kind=resource_kind,
+        )
+
     def replay(
         self,
-        layout: _ReplayLayoutT,
+        layout: _LayoutT,
         open_settings: Callable[[], SettingsManager],
         *,
         roots: FencedRuntimeOpenKwargs,
@@ -1639,8 +1658,9 @@ class PosixLegacyProductReplay(Generic[_ReplayLayoutT]):
                 plugin_id: accepted.resource_kind
                 for plugin_id in local_ids
                 if (
-                    accepted := self.read_local_acceptance(
-                        layout, owner, plugin_id=plugin_id, policy_revision=self.policy_revision
+                    accepted := self.local_adoptions.acceptance.reopen_acceptance(
+                        layout, owner, plugin_id=plugin_id,
+                        policy_revision=self.local_adoptions.policy_revision,
                     )
                 )
                 is not None
@@ -1669,10 +1689,7 @@ class PosixLegacyProductReplay(Generic[_ReplayLayoutT]):
             )
         if local_ids:
             if not all(
-                self.local_adoption_settled(
-                    layout,
-                    plugin_id=plugin_id,
-                    workspace=workspace,
+                self.local_adoptions.bind(layout, workspace, plugin_id).settled(
                     resource_kind=accepted_kinds.get(plugin_id, self.default_local_kind),
                 )
                 for plugin_id in local_ids
@@ -1696,6 +1713,21 @@ class PosixLegacyProductReplay(Generic[_ReplayLayoutT]):
         self.bootstrap(layout, settings, **replay_options)
 
 
+_SourceLayoutT = TypeVar("_SourceLayoutT", contravariant=True)
+
+
+class _LegacySourceAdmission(Protocol[_SourceLayoutT]):
+    def require_frozen_sources(
+        self, lifecycle: _SourceLayoutT, epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        *, plugin_id: str,
+    ) -> None: ...
+
+    def require_live_source(
+        self, lifecycle: _SourceLayoutT, epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        *, plugin_id: str, resource_kind: _LegacyResourceKind,
+    ) -> None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class PosixLegacyLocalAdoptions(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]):
     """Own each local migration from accepted Source through settled Product state."""
@@ -1707,9 +1739,8 @@ class PosixLegacyLocalAdoptions(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalR
         [_LayoutT, PackageProductPosixFencedRuntimeOwner, _LocalReceiptT, SettingsManager],
         _SourceConsumptionProtocol,
     ]
-    require_frozen_source: Callable[..., None]
-    require_live_source: Callable[..., None]
-    publish_source: Callable[..., object]
+    source_admission: _LegacySourceAdmission[_LayoutT]
+    source_catalog: type[_LegacyLocalSourceCatalog[Any, Any, _LocalReceiptT]]
     install_policy: _LegacyLocalInstallPolicy
     reviewed_choices: Callable[[_LocalReceiptT], ReviewedPluginChoices]
     bootstrap_policy: _PluginBootstrapPolicy
@@ -1763,12 +1794,14 @@ class _BoundLegacyLocalAdoption(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalR
         return self.product.consume_source(self.layout, epoch, accepted, self._open_settings())
 
     def _require_frozen_source(self, epoch: PackageProductPosixFencedRuntimeOwner) -> None:
-        self.product.require_frozen_source(self.layout, epoch, plugin_id=self.plugin_id)
+        self.product.source_admission.require_frozen_sources(
+            self.layout, epoch, plugin_id=self.plugin_id,
+        )
 
     def _require_live_source(
         self, epoch: PackageProductPosixFencedRuntimeOwner, resource_kind: _LegacyResourceKind,
     ) -> None:
-        self.product.require_live_source(
+        self.product.source_admission.require_live_source(
             self.layout, epoch, plugin_id=self.plugin_id, resource_kind=resource_kind,
         )
 
@@ -1797,19 +1830,12 @@ class _BoundLegacyLocalAdoption(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalR
     def adopt(
         self,
         *,
-        replay_prior_choices: Callable[..., None],
         runtime_version: str,
         runtime_protocol_epoch: int,
         accepted_review_id: str,
         resource_kind: _LegacyResourceKind,
     ) -> tuple[_LocalReceiptT, _LegacyLocalInstallationResult, _LegacyLocalInstallationResult | None]:
         """Complete the replayable Source, installation and builtin adoption chain."""
-        require_legacy_local_resource_kind(resource_kind)
-        replay_prior_choices(
-            self.layout, self._open_settings, roots=self._resolve_roots(),
-            workspace=self.workspace, before_local_adoption=True,
-            runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
-        )
         open_epoch = partial(PackageProductPosixFencedRuntimeOwner.open, **self._resolve_roots())
         open_application = partial(
             self._open_application, runtime_version=runtime_version,
@@ -1857,9 +1883,10 @@ class _BoundLegacyLocalAdoption(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalR
             with closing(open_epoch()) as epoch:
                 if not first_acceptance:
                     self._require_live_source(epoch, resource_kind)
-                self.product.publish_source(
+                self.product.acceptance.publish_accepted_source(
                     self.layout, epoch, plugin_id=self.plugin_id,
                     policy_revision=self.product.policy_revision,
+                    catalog=self.product.source_catalog,
                 )
         replay = partial(
             self.replay_installation, scope_id=scope_id,

@@ -17,6 +17,7 @@ from loushang.harness.plugin_management.records import (
 )
 
 from ..control.settings_store import open_coding_workspace_settings
+from .legacy_binding_catalog import CodingLegacyLocalBindingCatalog
 from .legacy_data_trust import (
     LEGACY_LOCAL_DATA_TRUST_CLASSES,
     trust_class_for_legacy_data_resource,
@@ -24,12 +25,8 @@ from .legacy_data_trust import (
 from .legacy_local_acceptance import (
     _acceptance,
 )
-from .legacy_local_binding_owner import bind_coding_accepted_legacy_local_source
 from .legacy_review import _reviewed_local_builtin_choices
-from .legacy_skill_cutover_admission import (
-    require_coding_fenced_single_legacy_data,
-    require_coding_fenced_single_legacy_skill_snapshot,
-)
+from .legacy_skill_cutover_admission import _DATA_ADMISSION
 from .legacy_source_consumption import _consumption_protocol
 from .product_preview import CodingFencedProductReadOnlyPreviewOwner
 from .product_runtime import (
@@ -58,9 +55,8 @@ _LOCAL_ADOPTIONS = PosixLegacyLocalAdoptions(
     open_settings=open_coding_workspace_settings,
     open_application=open_coding_fenced_product_application_owner,
     consume_source=_consumption_protocol,
-    require_frozen_source=require_coding_fenced_single_legacy_skill_snapshot,
-    require_live_source=require_coding_fenced_single_legacy_data,
-    publish_source=bind_coding_accepted_legacy_local_source,
+    source_admission=_DATA_ADMISSION,
+    source_catalog=CodingLegacyLocalBindingCatalog,
     install_policy=_INSTALL_POLICY,
     reviewed_choices=lambda accepted: _reviewed_local_builtin_choices(accepted.review),
     bootstrap_policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,

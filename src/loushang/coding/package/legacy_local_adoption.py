@@ -15,11 +15,7 @@ from .legacy_builtin_acceptance import read_coding_first_b_builtin_only_acceptan
 from .legacy_builtin_adoption import adopt_coding_first_b_builtin_only
 from .legacy_disabled_acceptance import read_coding_first_b_disabled_only_acceptance
 from .legacy_installation_inventory import _read_legacy_inventory
-from .legacy_local_acceptance import (
-    CodingLegacyLocalAcceptanceV1,
-    reopen_coding_legacy_installed_local_acceptance,
-)
-from .legacy_local_adoption_read import coding_legacy_local_data_adoption_settled
+from .legacy_local_acceptance import CodingLegacyLocalAcceptanceV1
 from .legacy_local_installation import (
     _LOCAL_ADOPTIONS,
     CodingLegacyLocalEnablementReceiptV1,
@@ -28,7 +24,6 @@ from .legacy_local_installation import (
 from .legacy_removed_acceptance import read_coding_first_b_removed_local_acceptance
 from .legacy_removed_adoption import adopt_coding_first_b_removed_local
 from .product_runtime import (
-    CODING_PACKAGE_PRODUCT_POLICY_REVISION,
     bootstrap_coding_accepted_disabled_only_product_plugins,
     bootstrap_coding_builtin_product_plugins,
 )
@@ -82,10 +77,10 @@ def adopt_coding_legacy_local_data_review(
 ) -> CodingLegacyLocalDataAdoptionV1:
     """Finish one type-selected, reviewed local data Resource adoption."""
 
-    acceptance, installation, enablement = _LOCAL_ADOPTIONS.bind(lifecycle, workspace, plugin_id).adopt(
+    acceptance, installation, enablement = _PRODUCT_REPLAY.adopt_local(
+        lifecycle, workspace=workspace, plugin_id=plugin_id,
         accepted_review_id=accepted_review_id, runtime_version=runtime_version,
         runtime_protocol_epoch=runtime_protocol_epoch, resource_kind=resource_kind,
-        replay_prior_choices=replay_coding_posix_legacy_product_cutover,
     )
     return CodingLegacyLocalSkillAdoptionV1(
         acceptance=acceptance,
@@ -97,11 +92,9 @@ def adopt_coding_legacy_local_data_review(
     )
 
 
-replay_coding_posix_legacy_product_cutover = PosixLegacyProductReplay(
+_PRODUCT_REPLAY = PosixLegacyProductReplay(
+    local_adoptions=_LOCAL_ADOPTIONS,
     read_inventory=_read_legacy_inventory,
-    read_local_acceptance=reopen_coding_legacy_installed_local_acceptance,
-    local_adoption_settled=coding_legacy_local_data_adoption_settled,
-    policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
     disabled=(
         read_coding_first_b_disabled_only_acceptance,
         bootstrap_coding_accepted_disabled_only_product_plugins,
@@ -121,7 +114,8 @@ replay_coding_posix_legacy_product_cutover = PosixLegacyProductReplay(
         "Coding old local removals need explicit adoption before active locals"
     ),
     sources_pending="Coding old local Skills need explicit adoption or retry",
-).replay
+)
+replay_coding_posix_legacy_product_cutover = _PRODUCT_REPLAY.replay
 
 
 __all__ = [
