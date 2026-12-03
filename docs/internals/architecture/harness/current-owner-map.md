@@ -5801,3 +5801,35 @@ entry. Package has 14,807 lines. Coding has 49,631 directory lines and 109
 internal component edges. With the 1,006 externally attributed lines,
 Coding has 50,637 lines, down 8,830 from fixed main and 35,637 above target.
 Full P1–P4 acceptance remains open.
+
+### Interactive Goal task admission and Work
+
+In `60f719278` and `a5ecf2183`, the existing local and Hosted Interactive Goal entries use
+[HarnessWork Session Goal](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+to reserve the borrowed Session, prepare the workspace inventory, and publish
+the task contract. HarnessWork also prepares the inspect, execute,
+verification, and review Work, associates each with its original executor
+and cancellation authority, and publishes or reads the existing evidence.
+It reuses the Session reservation, scoped Work, report publication, and
+verification routes. Coding supplies the Method selection and turns, proposal
+vocabulary and prompts, workspace limits, and Coding Work and evidence
+profiles. The old task publication, Work staging, and report execution
+bodies exited Coding.
+
+The same 25 local and Hosted cases passed on Linux at batch base `1c3ebd399`
+and on `60f719278`. They cover original tool use, independent verification,
+policy refusal, stale review, cancellation, failed publication, close
+retry, disconnect, and cold reopening of the original journals. Six
+controlled task action comparisons matched the Work operations, specs,
+source facts and retained report bindings. Seven public signatures also
+matched. After the typed admission follow-up, the two focused Hosted
+publication and admission-race cases passed again. Scoped Ruff and mypy
+passed.
+
+Coding removed 220 lines and added 35. HarnessWork gained a net 223 lines,
+for 185 fewer Coding lines and 38 additional production Python
+lines overall. No new compatibility entry was added. Adapters has 3,718
+lines. Coding has 49,446 directory lines and 109 internal component edges.
+With 1,006 externally attributed lines, Coding has 50,452 lines, down
+9,015 from fixed main and 35,452 above target. Full P1–P4 acceptance remains
+open.
