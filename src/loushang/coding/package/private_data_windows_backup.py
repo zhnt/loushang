@@ -80,18 +80,12 @@ class CodingWindowsArchPrivateDataBackupOwner(
             CodingWindowsArchBackupExpiryTransaction,
         )
 
-        key = coding_arch_workspace_installation_key(self.layout.scope_id)
         return _RETENTION.read_windows(
-            self.product,
-            key,
-            tree_io=self._archive_io.io,
+            self.product, self.layout,
+            installation_key=coding_arch_workspace_installation_key,
+            parent_for=self._backup_parent,
+            archive=self._archive_io,
             read_expiry=CodingWindowsArchBackupExpiryTransaction.read_history,
-            retained_receipts=lambda tombstone, pending: self._archive_io.retained_receipts(
-                self._backup_parent(key), key,
-                package_root=lambda: self.layout.package_root,
-                allowed_tombstone=tombstone,
-                pending_backup_id=pending,
-            ),
             label="Windows Coding Arch",
         )
 

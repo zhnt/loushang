@@ -24,9 +24,6 @@ from loushang.harness.package_product.product_local_wheel_runtime import (
 from loushang.harness.plugin_management.application import (
     PluginBackupRetentionSnapshotV1,
 )
-from loushang.harness.plugin_management.private_data_backup import (
-    enumerate_private_archives,
-)
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._private_tree_posix import PrivatePosixTreeIO
 from loushang.harness.resources.packages.product_epoch_guard import (
@@ -117,22 +114,13 @@ class CodingArchPrivateDataBackupReadSource:
         )
         from .private_data_backup_expiry_records import _RETENTION
 
-        self.epoch_runtime.assert_current()
-        key = coding_arch_workspace_installation_key(self.layout.scope_id)
         return _RETENTION.read_posix(
-            self.epoch_runtime,
-            key,
-            read_expiry=lambda: CodingArchPrivateDataBackupExpiryJournal(
-                self.epoch_runtime.control_root / "product-state"
-            ).events(),
-            retained_receipts=lambda tombstone: enumerate_private_archives(
-                parent=_backup_parent(self.layout, key),
-                private_base=self.layout.private_data_base,
-                key=key,
-                io=_private_io,
-                codec=_archive_codec,
-                allowed_tombstone=tombstone,
-            ),
+            self.epoch_runtime, self.layout,
+            installation_key=coding_arch_workspace_installation_key,
+            parent_for=partial(_backup_parent, self.layout),
+            read_expiry=lambda root: CodingArchPrivateDataBackupExpiryJournal(root).events(),
+            io=_private_io,
+            codec=_archive_codec,
             label="Coding Arch",
         )
 
