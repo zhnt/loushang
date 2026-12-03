@@ -4,14 +4,32 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from hmac import compare_digest
-from typing import Protocol
+from typing import Protocol, TypeVar, cast
 from uuid import uuid4
 
 from loushang.harness.runtime.execution_deadline import ExecutionDeadline
 from loushang.harnesswork.goal import GoalError, GoalState
 from loushang.harnesswork.goal.tasks import review_identity_digest
+
+
+_OwnerT = TypeVar("_OwnerT")
+
+
+async def attach_goal_owner(
+    open_owner: Callable[[], Awaitable[_OwnerT]],
+    retain: Callable[[_OwnerT], None],
+    construction_error: type[RuntimeError],
+) -> _OwnerT:
+    """Keep the same owner for close after successful or partial construction."""
+    try:
+        owner = await open_owner()
+    except construction_error as error:
+        retain(cast(_OwnerT, getattr(error, "owner")))
+        raise
+    retain(owner)
+    return owner
 
 
 def control_observed_goal(owner, goal_id: str, state: GoalState, action: str, *, command_id: str, reason: str) -> None:
@@ -45,7 +63,32 @@ class _ForegroundGoalCommands:
     """Keep one foreground invocation active through result presentation."""
 
     def __init__(self) -> None:
-        self.running = False
+        self.running = self.opening = False
+        self.owner = self.goal_id = None
+
+    def _retain_goal_owner(self, owner):
+        self.owner = owner
+
+    def _attachment_inputs(self):
+        raise NotImplementedError
+
+    async def _create_foreground_task(self, make_task):
+        if self.opening or self.running:
+            raise GoalError("Goal command already in progress")
+        self.opening = True
+        try:
+            task = make_task()
+            if self.owner is None:
+                open_owner, construction_error = self._attachment_inputs()
+                await attach_goal_owner(open_owner, self._retain_goal_owner, construction_error)
+            self.goal_id = await self.owner.create_task(task)
+            return self.status()
+        finally:
+            self.opening = False
+
+    async def _close_foreground_goal(self):
+        if self.owner is not None:
+            await self.owner.close()
 
     def require_owner(self):
         raise NotImplementedError

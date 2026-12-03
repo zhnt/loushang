@@ -150,10 +150,11 @@ class HostedGoalCommands(Generic[OwnerT]):
 
     @staticmethod
     def _change_state(owner: OwnerT, goal_id: str, action: str, reason: str) -> None:
+        from loushang.harnesswork.integrations.goal_run import control_observed_goal
+
         state = owner.controller.query(goal_id)
-        owner.controller.control(
-            goal_id, action, command_id=f"hosted-{uuid4().hex}",
-            revision=state.revision, epoch=state.epoch, reason=reason,
+        control_observed_goal(
+            owner, goal_id, state, action, command_id=f"hosted-{uuid4().hex}", reason=reason,
         )
 
     async def _run(
@@ -249,15 +250,11 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT]):
                 check_current()
             if self._interactive_goal_owner is not None:
                 raise self._goal_commands._error("Hosted Session already owns an interactive Goal")
-            try:
-                owner = await open_owner()
-            except construction_error as error:
-                # The construction error carries the original owner for a close retry.
-                self._interactive_goal_owner = cast(
-                    AttachedOwnerT, getattr(error, "owner")
-                )
-                raise
-            self._interactive_goal_owner = owner
+            from loushang.harnesswork.integrations.goal_run import attach_goal_owner
+
+            owner = await attach_goal_owner(
+                open_owner, self._retain_interactive_goal_owner, construction_error
+            )
 
             def check_publication() -> None:
                 self._require_interactive_goal_admission()
@@ -274,6 +271,9 @@ class _HostedGoalAttachment(Generic[AttachedOwnerT]):
                 raise
             self._interactive_goal_id = goal_id
             return self._interactive_goal_status(owner, goal_id)
+
+    def _retain_interactive_goal_owner(self, owner: AttachedOwnerT) -> None:
+        self._interactive_goal_owner = owner
 
     def _review_available(self, owner: _GoalOwner, goal_id: str) -> bool:
         state = owner.controller.query(goal_id)

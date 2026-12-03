@@ -44,9 +44,8 @@ def is_goal_control(text):
 
 class _SessionCommands(_ForegroundGoalCommands):
     def __init__(self, session):
-        self.session, self.owner, self.goal_id = session, None, None
+        self.session = session
         self.review_identity = self.review_token = None
-        self.opening = False
         super().__init__()
 
     def status(self):
@@ -83,8 +82,7 @@ class _SessionCommands(_ForegroundGoalCommands):
         if not args or args in {"help", "status", "new"}:
             return self.status()
         if args == "close":
-            if self.owner is not None:
-                await self.owner.close()
+            await self._close_foreground_goal()
             return "Goal resources closed; parent Session remains available."
         if args in {"pause", "cancel", "abandon"}:
             owner, gid = self.require_owner()
@@ -161,27 +159,14 @@ class _SessionCommands(_ForegroundGoalCommands):
             )
         if args.split()[0] in {"accept", "reject", "run", "step", "resume", *CONTROLS}:
             raise GoalError(HELP)
-        if self.opening or self.running:
-            raise GoalError("Goal command already in progress")
-        self.opening = True
-        try:
-            task = parse_task(args)
-            if self.owner is None:
-                from loushang.coding.adapters.goal import GoalConstructionError
-                from loushang.coding.adapters.interactive_goal import InteractiveGoal
+        status = await self._create_foreground_task(lambda: parse_task(args))
+        return status + "\nCreated without running. /goal run starts execution; /goal abandon declines."
 
-                try:
-                    self.owner = await InteractiveGoal.attach(session=self.session)
-                except GoalConstructionError as error:
-                    self.owner = error.owner
-                    raise
-            self.goal_id = await self.owner.create_task(task)
-            return (
-                self.status()
-                + "\nCreated without running. /goal run starts execution; /goal abandon declines."
-            )
-        finally:
-            self.opening = False
+    def _attachment_inputs(self):
+        from loushang.coding.adapters.goal import GoalConstructionError
+        from loushang.coding.adapters.interactive_goal import InteractiveGoal
+
+        return lambda: InteractiveGoal.attach(session=self.session), GoalConstructionError
 
     def require_owner(self):
         if self.owner is None or self.goal_id is None:
