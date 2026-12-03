@@ -6,9 +6,9 @@ does not activate Product state, create a Session, or grant command authority.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.package.management_binding import (
@@ -30,9 +30,13 @@ from loushang.coding.plugin_manager.lifecycle import (
 from loushang.coding.plugin_manager.preview import (
     bind_coding_current_preview_query,
 )
+from loushang.harness.cli.plugin_management import (
+    PluginManagementCliBinding,
+    WorkspacePluginManagementReadClient,
+    open_workspace_plugin_management_read_client,
+)
 from loushang.harness.plugin_management.application import (
-    PluginManagementProjectionV1,
-    PluginManagementQueryV1,
+    PluginManagementApplicationPorts,
 )
 from loushang.harness.plugin_management.current_preview import (
     PluginCurrentPreviewRequestV1,
@@ -45,13 +49,7 @@ from loushang.harness.plugin_management.operation_explanation import (
 from loushang.harness.plugin_management.support_evidence import (
     read_plugin_support_evidence,
 )
-from loushang.harness.workspace.paths import (
-    WorkspaceOperationGuard,
-    _BoundWorkspaceDirectory,
-    capture_workspace_directory_identity,
-    is_workspace_directory_identity,
-    require_workspace_directory,
-)
+from loushang.harness.workspace.paths import is_workspace_directory_identity
 
 
 class CodingPluginManagementReadSdkError(RuntimeError):
@@ -67,7 +65,7 @@ def _workspace_changed() -> CodingPluginManagementReadSdkError:
 
 
 @dataclass(frozen=True, slots=True)
-class CodingPluginManagementReadClientV1(_BoundWorkspaceDirectory):
+class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient):
     workspace: Path
     layout: CodingPluginLifecycleStateLayout
     workspace_identity: tuple[int, int]
@@ -78,52 +76,19 @@ class CodingPluginManagementReadClientV1(_BoundWorkspaceDirectory):
         ) or not is_workspace_directory_identity(self.workspace_identity):
             raise ValueError("Coding management read workspace is invalid")
 
-    @property
-    def product_id(self) -> str:
-        return CODING_PRODUCT_ID
+    _product_id = CODING_PRODUCT_ID
 
-    @property
-    def installation_scope(self) -> Literal["workspace"]:
-        return "workspace"
+    def _open_fenced_read_ports(
+        self, require_current: Callable[[], None],
+    ) -> PluginManagementApplicationPorts:
+        return build_coding_fenced_product_management_cli_ports(
+            self.layout, workspace_guard=require_current,
+        )
 
-    @property
-    def scope_id(self) -> str:
-        return self.layout.scope_id
-
-    def snapshot(self, query: PluginManagementQueryV1) -> PluginManagementProjectionV1:
-        if (
-            not isinstance(query, PluginManagementQueryV1)
-            or query.product_id != CODING_PRODUCT_ID
-            or query.installation_scope != "workspace"
-            or query.scope_id != self.layout.scope_id
-        ):
-            raise ValueError("Plugin management read changed workspace scope")
-        with WorkspaceOperationGuard(self._assert_workspace_identity):
-            return build_coding_fenced_product_management_cli_ports(
-                self.layout, workspace_guard=self._assert_workspace_identity
-            ).queries.snapshot(query)
-
-    def management_snapshot(
-        self,
-        *,
-        correlation_id: str,
-        settings_manager: object | None = None,
-        plugin_ids: tuple[str, ...] = (),
-    ) -> dict[str, object]:
-        """Read the management owner projection without startup or repair."""
-
-        with WorkspaceOperationGuard(self._assert_workspace_identity):
-            binding = build_coding_plugin_management_cli_read_binding(
-                self.workspace,
-                settings_manager,
-                workspace_identity=self.workspace_identity,
-            )
-            if binding.scope_id != self.layout.scope_id:
-                raise ValueError("Plugin management read changed workspace scope")
-            return binding.query(
-                correlation_id=correlation_id,
-                plugin_ids=plugin_ids,
-            ).to_dict()
+    def _bind_cli_read(self, settings_manager: object | None) -> PluginManagementCliBinding:
+        return build_coding_plugin_management_cli_read_binding(
+            self.workspace, settings_manager, workspace_identity=self.workspace_identity,
+        )
 
     def preview_current(
         self,
@@ -181,33 +146,17 @@ class CodingPluginManagementReadClientV1(_BoundWorkspaceDirectory):
 
     _workspace_change_error = staticmethod(_workspace_changed)
 
-    def assert_workspace_current(self) -> None:
-        """Keep the original workspace identity across a CLI or RPC operation."""
-
-        self._assert_workspace_identity()
-
 
 def open_coding_plugin_management_read_client(
     workspace: str | Path,
     *,
     expected_workspace_identity: tuple[int, int] | None = None,
 ) -> CodingPluginManagementReadClientV1:
-    root = require_workspace_directory(workspace, unavailable="Plugin management workspace is unavailable")
-    identity = capture_workspace_directory_identity(
-        root, unavailable="Plugin management workspace is unavailable"
+    return open_workspace_plugin_management_read_client(
+        workspace, expected_workspace_identity=expected_workspace_identity,
+        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+        make_client=CodingPluginManagementReadClientV1, changed=_workspace_changed,
     )
-    if (
-        expected_workspace_identity is not None
-        and identity != expected_workspace_identity
-    ):
-        raise _workspace_changed()
-    client = CodingPluginManagementReadClientV1(
-        workspace=root,
-        layout=resolve_coding_plugin_lifecycle_state_layout(root),
-        workspace_identity=identity,
-    )
-    client.assert_workspace_current()
-    return client
 
 
 def bind_coding_plugin_management_rpc_query(

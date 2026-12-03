@@ -11,6 +11,7 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import (
+    ClassVar,
     Generic,
     Literal,
     Protocol,
@@ -29,7 +30,13 @@ from loushang.harness.plugin_management import (
 from loushang.harness.plugin_management.application import (
     PluginSourceProjectionSourcePort,
 )
-from loushang.harness.plugin_management.desired_command import PluginDesiredActionV1
+from loushang.harness.plugin_management.desired_command import (
+    PluginDesiredActionV1,
+    PluginDesiredCommandAuthorityV1,
+    PluginDesiredRepairResultV1,
+    _PluginDesiredCommandClient,
+    resume_plugin_desired_operation,
+)
 from loushang.harness.plugin_management.operations import (
     PLUGIN_DESIRED_ACTIONS,
     desired_state_for_action,
@@ -39,8 +46,13 @@ from loushang.harness.plugin_management.read_binding import (
     read_only_management_ports,
 )
 from loushang.harness.workspace.paths import (
+    WorkspaceOperationGuard,
+    _BoundWorkspaceDirectory,
     assert_workspace_directory_identity,
+    bind_workspace_directory_guard,
+    capture_workspace_directory_identity,
     read_workspace_directory_identity,
+    require_workspace_directory,
 )
 
 
@@ -341,6 +353,144 @@ class _WorkspacePluginManagementOwner(Generic[_WorkspaceLayoutT]):
 
     def bind_legacy_compatibility(self) -> Callable[[], None] | None:
         return self.operations.bind_legacy_compatibility(self.layout, self.settings)
+
+
+class _WorkspaceManagementScope(Protocol):
+    @property
+    def scope_id(self) -> str: ...
+
+
+class WorkspacePluginManagementReadClient(_BoundWorkspaceDirectory):
+    """Keep the pinned workspace through the complete management query."""
+
+    __slots__ = ()
+    _product_id: ClassVar[str]
+    layout: _WorkspaceManagementScope
+
+    @property
+    def product_id(self) -> str:
+        return self._product_id
+
+    @property
+    def installation_scope(self) -> Literal["workspace"]:
+        return "workspace"
+
+    @property
+    def scope_id(self) -> str:
+        return self.layout.scope_id
+
+    def _open_fenced_read_ports(
+        self, require_current: Callable[[], None],
+    ) -> PluginManagementApplicationPorts:
+        raise NotImplementedError
+
+    def _bind_cli_read(self, settings_manager: object | None) -> PluginManagementCliBinding:
+        raise NotImplementedError
+
+    def snapshot(self, query: PluginManagementQueryV1) -> PluginManagementProjectionV1:
+        if (
+            not isinstance(query, PluginManagementQueryV1)
+            or query.product_id != self._product_id
+            or query.installation_scope != "workspace"
+            or query.scope_id != self.layout.scope_id
+        ):
+            raise ValueError("Plugin management read changed workspace scope")
+        with WorkspaceOperationGuard(self._assert_workspace_identity):
+            return self._open_fenced_read_ports(self._assert_workspace_identity).queries.snapshot(query)
+
+    def management_snapshot(
+        self,
+        *,
+        correlation_id: str,
+        settings_manager: object | None = None,
+        plugin_ids: tuple[str, ...] = (),
+    ) -> dict[str, object]:
+        """Read the management owner projection without startup or repair."""
+
+        with WorkspaceOperationGuard(self._assert_workspace_identity):
+            binding = self._bind_cli_read(settings_manager)
+            if binding.scope_id != self.layout.scope_id:
+                raise ValueError("Plugin management read changed workspace scope")
+            return binding.query(
+                correlation_id=correlation_id, plugin_ids=plugin_ids,
+            ).to_dict()
+
+    def assert_workspace_current(self) -> None:
+        """Keep the original workspace identity across a CLI or RPC operation."""
+
+        self._assert_workspace_identity()
+
+
+class WorkspacePluginManagementCommandClient(_PluginDesiredCommandClient, _BoundWorkspaceDirectory):
+    """Bind the original Desired State ports under their existing directory guard."""
+
+    __slots__ = ()
+
+    def _bind_command_ports(self, require_current: Callable[[], None]) -> PluginManagementApplicationPorts:
+        raise NotImplementedError
+
+    def _ports(self) -> PluginManagementApplicationPorts:
+        with WorkspaceOperationGuard(self._assert_workspace_identity):
+            return self._bind_command_ports(self._assert_workspace_identity)
+
+
+_ReadClientT = TypeVar("_ReadClientT", bound=WorkspacePluginManagementReadClient)
+_CommandClientT = TypeVar("_CommandClientT", bound=WorkspacePluginManagementCommandClient)
+_MANAGEMENT_DIRECTORY_UNAVAILABLE = "Plugin management workspace is unavailable"
+
+
+def open_workspace_plugin_management_read_client(
+    workspace: str | Path,
+    *,
+    expected_workspace_identity: tuple[int, int] | None,
+    resolve_layout: Callable[[Path], _WorkspaceLayoutT],
+    make_client: Callable[[Path, _WorkspaceLayoutT, tuple[int, int]], _ReadClientT],
+    changed: Callable[[], Exception],
+) -> _ReadClientT:
+    root = require_workspace_directory(workspace, unavailable=_MANAGEMENT_DIRECTORY_UNAVAILABLE)
+    identity = capture_workspace_directory_identity(root, unavailable=_MANAGEMENT_DIRECTORY_UNAVAILABLE)
+    if expected_workspace_identity is not None and identity != expected_workspace_identity:
+        raise changed()
+    client = make_client(root, resolve_layout(root), identity)
+    client.assert_workspace_current()
+    return client
+
+
+def open_workspace_plugin_management_command_client(
+    workspace: str | Path,
+    *,
+    resolve_layout: Callable[[Path], _WorkspaceLayoutT],
+    require_fenced: Callable[[_WorkspaceLayoutT], None],
+    make_client: Callable[[Path, _WorkspaceLayoutT, tuple[int, int]], _CommandClientT],
+) -> _CommandClientT:
+    root = require_workspace_directory(workspace, unavailable=_MANAGEMENT_DIRECTORY_UNAVAILABLE)
+    layout = resolve_layout(root)
+    require_fenced(layout)
+    identity = capture_workspace_directory_identity(root, unavailable=_MANAGEMENT_DIRECTORY_UNAVAILABLE)
+    return make_client(root, layout, identity)
+
+
+def repair_fenced_workspace_desired(
+    workspace: Path, operation_id: str, *, correlation_id: str,
+    workspace_guard: Callable[[], None] | None,
+    fenced_exists: Callable[[], bool],
+    open_ports: Callable[[Callable[[], None]], PluginManagementApplicationPorts],
+    authority: Callable[[], PluginDesiredCommandAuthorityV1],
+    not_fenced: str,
+    workspace_changed: str,
+) -> PluginDesiredRepairResultV1:
+    """Replay only the original admitted Desired operation in the same workspace."""
+    if workspace_guard is not None:
+        workspace_guard()
+    if not fenced_exists():
+        raise ValueError(not_fenced)
+    require_current = bind_workspace_directory_guard(
+        workspace, workspace_guard=workspace_guard, changed=workspace_changed,
+    )
+    return resume_plugin_desired_operation(
+        open_ports(require_current), authority(),
+        operation_id=operation_id, correlation_id=correlation_id,
+    )
 
 
 _SAFE_CODE = re.compile(r"[a-z0-9_]{1,96}\Z")

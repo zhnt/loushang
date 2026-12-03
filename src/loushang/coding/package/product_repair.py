@@ -7,7 +7,6 @@ Product runtime and closes its lease after the selected owner action.
 from __future__ import annotations
 
 import asyncio
-import os
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -17,6 +16,7 @@ from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._application_runtime import (
+    open_workspace_package_repair_client,
     run_fenced_package_repair,
 )
 from loushang.harness.package_product.product_runtime import (
@@ -34,7 +34,6 @@ from loushang.harness.resources.packages.product_contract import (
 from loushang.harness.resources.packages.product_contract import (
     package_repair_result_document,
 )
-from loushang.harness.workspace.paths import resolve_workspace_directory_identity
 
 from .product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH as CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
@@ -111,18 +110,10 @@ class CodingPackageRepairClientV1:
 def open_coding_package_repair_client(
     workspace: str | Path, *, runtime_version: str | None = None
 ) -> CodingPackageRepairClientV1:
-    if os.name != "posix":
-        raise CodingPackageRepairError("package_repair_posix_only")
-    root, identity = resolve_workspace_directory_identity(
-        workspace, unavailable=lambda: CodingPackageRepairError("package_repair_workspace_not_directory")
-    )
-    return CodingPackageRepairClientV1(
-        workspace=root,
-        layout=resolve_coding_plugin_lifecycle_state_layout(root),
-        workspace_identity=identity,
-        runtime_version=runtime_version
-        if runtime_version is not None
-        else version("loushang"),
+    return open_workspace_package_repair_client(
+        workspace, resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+        make_client=CodingPackageRepairClientV1, runtime_version=runtime_version,
+        installed_version=lambda: version("loushang"), error_type=CodingPackageRepairError,
     )
 
 

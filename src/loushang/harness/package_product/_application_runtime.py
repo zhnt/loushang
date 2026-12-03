@@ -104,6 +104,7 @@ from loushang.harness.worker.package_candidate import WorkerPackageCandidateV1
 from loushang.harness.workspace.paths import (
     WorkspaceOperationGuard,
     assert_workspace_directory_identity,
+    resolve_workspace_directory_identity,
 )
 
 from ._legacy_runtime import (
@@ -1446,6 +1447,29 @@ def hold_fenced_application_product(
         yield cast(_NativeProductT, product)
         if check_completed is not None:
             check_completed()
+
+
+_RepairClientT = TypeVar("_RepairClientT")
+
+
+def open_workspace_package_repair_client(
+    workspace: str | Path, *,
+    resolve_layout: Callable[[Path], _SourceLayoutT],
+    make_client: Callable[[Path, _SourceLayoutT, tuple[int, int], str], _RepairClientT],
+    runtime_version: str | None,
+    installed_version: Callable[[], str],
+    error_type: type[RuntimeError],
+) -> _RepairClientT:
+    """Bind the offline repair client to an exact POSIX workspace."""
+    if os.name != "posix":
+        raise error_type("package_repair_posix_only")
+    root, identity = resolve_workspace_directory_identity(
+        workspace, unavailable=lambda: error_type("package_repair_workspace_not_directory"),
+    )
+    return make_client(
+        root, resolve_layout(root), identity,
+        runtime_version if runtime_version is not None else installed_version(),
+    )
 
 
 async def run_fenced_package_repair(

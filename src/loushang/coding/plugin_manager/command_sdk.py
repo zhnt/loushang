@@ -7,7 +7,9 @@ replayable operation id for each command.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
@@ -23,22 +25,17 @@ from loushang.coding.plugin_manager.lifecycle import (
 from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout as resolve_coding_plugin_lifecycle_state_layout,
 )
+from loushang.harness.cli.plugin_management import (
+    WorkspacePluginManagementCommandClient,
+    open_workspace_plugin_management_command_client,
+)
 from loushang.harness.plugin_management.application import (
     PluginManagementApplicationPorts,
 )
 from loushang.harness.plugin_management.desired_command import (
     PluginDesiredCommandAuthorityV1,
-    _PluginDesiredCommandClient,
 )
-from loushang.harness.workspace.paths import (
-    WorkspaceOperationGuard,
-    _BoundWorkspaceDirectory,
-    capture_workspace_directory_identity,
-    is_workspace_directory_identity,
-    require_workspace_directory,
-)
-
-_WORKSPACE_UNAVAILABLE = "Plugin management workspace is unavailable"
+from loushang.harness.workspace.paths import is_workspace_directory_identity
 
 
 class CodingPluginManagementCommandSdkError(RuntimeError):
@@ -48,7 +45,7 @@ class CodingPluginManagementCommandSdkError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingPluginManagementCommandClientV1(_PluginDesiredCommandClient, _BoundWorkspaceDirectory):
+class CodingPluginManagementCommandClientV1(WorkspacePluginManagementCommandClient):
     workspace: Path
     layout: CodingPluginLifecycleStateLayout
     workspace_identity: tuple[int, int]
@@ -73,12 +70,11 @@ class CodingPluginManagementCommandClientV1(_PluginDesiredCommandClient, _BoundW
     def _scope_id(self) -> str:
         return self.layout.scope_id
 
-    def _ports(self) -> PluginManagementApplicationPorts:
-        with WorkspaceOperationGuard(self._assert_workspace_identity):
-            _require_fenced_product(self.layout)
-            return build_coding_fenced_product_management_cli_ports(
-                self.layout, workspace_guard=self._assert_workspace_identity
-            )
+    def _bind_command_ports(self, require_current: Callable[[], None]) -> PluginManagementApplicationPorts:
+        _require_fenced_product(self.layout)
+        return build_coding_fenced_product_management_cli_ports(
+            self.layout, workspace_guard=require_current,
+        )
 
     @staticmethod
     def _workspace_change_error() -> CodingPluginManagementCommandSdkError:
@@ -117,17 +113,10 @@ def _open_command_client(
     *,
     owner_profile: Literal["sdk", "tui"],
 ) -> CodingPluginManagementCommandClientV1:
-    root = require_workspace_directory(workspace, unavailable=_WORKSPACE_UNAVAILABLE)
-    layout = resolve_coding_plugin_lifecycle_state_layout(root)
-    _require_fenced_product(layout)
-    identity = capture_workspace_directory_identity(
-        root, unavailable=_WORKSPACE_UNAVAILABLE
-    )
-    return CodingPluginManagementCommandClientV1(
-        workspace=root,
-        layout=layout,
-        workspace_identity=identity,
-        owner_profile=owner_profile,
+    return open_workspace_plugin_management_command_client(
+        workspace, resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+        require_fenced=_require_fenced_product,
+        make_client=partial(CodingPluginManagementCommandClientV1, owner_profile=owner_profile),
     )
 
 

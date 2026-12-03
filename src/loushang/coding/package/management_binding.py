@@ -10,6 +10,7 @@ from typing import Literal
 
 from loushang.coding import _CODING_PRODUCT_ID as CODING_PRODUCT_ID
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.harness.cli.plugin_management import repair_fenced_workspace_desired
 from loushang.harness.package_product._application_runtime import (
     FencedProductManagementApplication,
 )
@@ -64,7 +65,6 @@ from loushang.harness.resources.packages.plugin_lifecycle.retention_handoff impo
 from loushang.harness.resources.packages.product_epoch_guard import (
     PackageProductPosixFencedRuntimeOwner,
 )
-from loushang.harness.workspace.paths import bind_workspace_directory_guard
 
 from .epoch_layout import CodingPackageEpochLayoutV1
 from .epoch_layout import (
@@ -202,21 +202,15 @@ def repair_coding_fenced_cli_desired_operation(
 ) -> PluginDesiredRepairResultV1:
     """Resume only a pending Desired State command issued by this CLI owner."""
 
-    if workspace_guard is not None:
-        workspace_guard()
-    if not coding_fenced_product_exists(layout):
-        raise ValueError("coding_product_not_fenced")
-    assert_workspace_current = bind_workspace_directory_guard(
-        workspace, workspace_guard=workspace_guard,
-        changed="coding_management_workspace_changed",
-    )
-    return resume_plugin_desired_operation(
-        build_coding_fenced_product_management_cli_ports(
-            layout, workspace_guard=assert_workspace_current
+    return repair_fenced_workspace_desired(
+        workspace, operation_id, correlation_id=correlation_id, workspace_guard=workspace_guard,
+        fenced_exists=lambda: coding_fenced_product_exists(layout),
+        open_ports=lambda guard: build_coding_fenced_product_management_cli_ports(
+            layout, workspace_guard=guard,
         ),
-        _coding_cli_desired_authority(scope_id=layout.scope_id),
-        operation_id=operation_id,
-        correlation_id=correlation_id,
+        authority=lambda: _coding_cli_desired_authority(scope_id=layout.scope_id),
+        not_fenced="coding_product_not_fenced",
+        workspace_changed="coding_management_workspace_changed",
     )
 
 
