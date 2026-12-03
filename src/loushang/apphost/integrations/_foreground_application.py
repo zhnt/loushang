@@ -6,9 +6,8 @@ import inspect
 from collections.abc import Awaitable, Callable, Sequence
 from functools import partial
 from hashlib import sha256
-from typing import Protocol, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypeVar
 
-from loushang.appserver.protocol import SessionScopeV1
 from loushang.appservice import HostedSessionResolverV1
 from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,
@@ -53,20 +52,15 @@ from ..contracts import (
 )
 from ..runtime import AppHostRuntimeV1
 
-
-class _InstalledSessionScope(Protocol):
-    @property
-    def scope(self) -> SessionScopeV1: ...
-
-    @property
-    def fingerprint(self) -> str: ...
+if TYPE_CHECKING:
+    from ._canonical_transcript_catalog import CanonicalTranscriptScope
 
 
 class _InstalledForegroundCatalog(
     SessionIdentityCatalogPortV1, HostedSessionDiscoveryPortV1, Protocol
 ):
     @property
-    def scopes(self) -> Sequence[_InstalledSessionScope]: ...
+    def scopes(self) -> Sequence[CanonicalTranscriptScope]: ...
 
 
 _InstalledRequestT = TypeVar("_InstalledRequestT", bound="_ForegroundApplicationInput")
