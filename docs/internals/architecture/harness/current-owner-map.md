@@ -5194,3 +5194,33 @@ scan counted 4,495 Adapters lines, 52,737 Coding directory lines and 109
 directed internal edges. With 1,006 lines externally attributed, Coding
 has 53,743 lines, down 5,724 from fixed main and 38,743 above the goal.
 P1–P4 and native-platform acceptance remain open.
+
+### Local and Hosted Repository Goal task inputs
+
+In `a55baa167`, the original local `RepositoryTask` and Hosted
+`HostedRepositoryTask` entry points use
+[HarnessWork repository task admission](../../../../src/loushang/harnesswork/integrations/repository_task.py).
+It admits the digest-checked manifest and file scope, then uses the
+existing Workspace inventory and protected input checks. The Hosted task
+uses the existing Workspace frozen reader for physical aliases, protected
+members, selector paths, and checked reads. HarnessWork checks the Hosted
+task's storage separation and trusted interpreter before Coding compiles
+the requested repair Method. Coding provides the local policy identifier,
+the required Hosted review criteria, and the bounded closeout budget.
+
+All 39 observations matched between the original and migrated revisions.
+They include both constructor signatures, Hosted's inheritance and policy
+identity, admitted snapshots and materials, and the error class and message
+for refused manifests, protected files, paths, and stale reads. Both
+revisions passed the same 20 selected cases. They include rejection before
+AppHost acquires resources, local cold journal read, and real Hosted Work
+with file tools, independent verification and review. Scoped Ruff and mypy
+passed.
+
+The previous manifest, snapshot and material-read bodies exited Coding.
+Coding removed 210 lines and added 31. HarnessWork added 213 lines, for
+a net increase of 34 production Python lines. The component scan counted
+4,330 Adapters lines, 6,195 Hosted lines and 109 directed Coding edges.
+Coding has 52,558 directory lines and 1,006 externally attributed lines,
+or 53,564 in total. This is 5,903 below fixed main and 38,564 above the
+target. Full P1–P4 and native-platform acceptance remain open.
