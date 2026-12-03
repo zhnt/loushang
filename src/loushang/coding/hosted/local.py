@@ -20,7 +20,6 @@ from loushang.apphost.local_application import (
     _LocalLaunchFacts as _LocalLaunchFacts,
 )
 from loushang.appserver.local_record import (
-    LocalConnectionDirectoryV1,
     LocalRecordScopeV1,
 )
 from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
@@ -98,18 +97,16 @@ class CodingLocalCommandV1(_LocalApplicationStartup):
             CodingHostedProductRuntimeFactoryForSession | None
         ) = None,
     ) -> None:
-        self._validate_launch(launch)
-        for timeout in (startup_timeout, settlement_timeout):
-            _require_budget(timeout)
-        self._launch = launch
         self._package_product_runtime_factory_for_session = (
             package_product_runtime_factory_for_session
         )
-        self._directory = LocalConnectionDirectoryV1(launch.connection_root)
-        self._attempt = self._create_attempt(
-            launch, model=model, stream_fn=stream_fn, tools=tools
+        super().__init__(
+            launch, startup_timeout=startup_timeout, settlement_timeout=settlement_timeout,
+            validate_launch=self._validate_launch, require_budget=_require_budget,
+            make_attempt=lambda: self._create_attempt(
+                launch, model=model, stream_fn=stream_fn, tools=tools,
+            ),
         )
-        super().__init__(startup_timeout, settlement_timeout)
 
     def _validate_launch(self, launch: _LocalLaunchFacts) -> None:
         if type(launch) is not CodingLocalLaunchV1:

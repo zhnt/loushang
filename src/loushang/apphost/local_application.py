@@ -10,12 +10,13 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, TypeVar
 
 from loushang.appserver.local_record import (
     LocalConnectionDirectoryV1,
     LocalConnectionRecordV1,
     LocalRecordScopeV1,
+    read_app_tunnel_record,
 )
 from loushang.appserver.managed_mux import ManagedMuxCreatedV1, ManagedMuxCreateV1
 from loushang.appservice.continuity import ApplicationContinuityRecordV1
@@ -29,7 +30,16 @@ from .application import HostedApplicationError
 from .continuity import HostedApplicationContinuityRuntimeV1
 from .local import _LocalStartup, _require_budget, _wait
 from .managed._files import ManagedStorageError
-from .managed.paths import _overlaps
+from .managed.contracts import ManagedContractError
+from .managed.invocation import (
+    ManagedChildInvocationV1,
+    _require_managed_product_invocation,
+)
+from .managed.paths import (
+    _overlaps,
+    _resolve_managed_invocation_paths,
+    require_separate_managed_session_storage,
+)
 
 if TYPE_CHECKING:
     from .managed.output_capture import ManagedOutputCaptureFactory
@@ -157,6 +167,47 @@ class _LocalLaunchFacts(Protocol):
     def scopes(self) -> tuple[LocalRecordScopeV1, ...]: ...
 
 
+class _ManagedApplicationLaunch(Protocol):
+    @property
+    def store_state_root(self) -> Path | None: ...
+
+
+_ManagedApplicationT = TypeVar("_ManagedApplicationT", bound=_ManagedApplicationLaunch)
+_ManagedLocalLaunchT = TypeVar("_ManagedLocalLaunchT", bound=_LocalLaunchFacts)
+
+
+def _prepare_managed_local_launch(
+    invocation: ManagedChildInvocationV1, *, product_id: str, application_id: str,
+    endpoint: str, session_root: Path, session_discovery: bool, store_state_root: Path | None,
+    managed_mux: ManagedMuxServiceBindingV1 | None,
+    make_application: Callable[..., _ManagedApplicationT],
+    make_local_launch: Callable[..., _ManagedLocalLaunchT],
+) -> _ManagedLocalLaunchT:
+    """Admit the original invocation before deriving local Session and tunnel facts."""
+    _require_managed_product_invocation(invocation, product_id)
+    if managed_mux is not None and (
+        type(managed_mux) is not ManagedMuxServiceBindingV1
+        or managed_mux.service_id != invocation.service.service_id
+        or managed_mux.instance_id != invocation.instance.instance_id
+        or managed_mux.application_id != application_id
+    ):
+        raise ManagedContractError()
+    paths = _resolve_managed_invocation_paths(invocation)
+    application = make_application(
+        Path(invocation.service.host_root), Path(paths.application), application_id, session_root,
+        store_state_root=store_state_root,
+    )
+    require_separate_managed_session_storage(
+        invocation, session_root, store_state_root=application.store_state_root,
+    )
+    home = Path(invocation.namespace.platform_home)
+    tunnel = read_app_tunnel_record(home) if invocation.service.host_root == str(home) else None
+    return make_local_launch(
+        application, Path(paths.connection), endpoint, session_discovery=session_discovery,
+        instance_id=invocation.instance.instance_id, managed_mux=managed_mux, app_tunnel=tunnel,
+    )
+
+
 def _validate_local_launch(
     launch: _LocalLaunchFacts,
     *,
@@ -208,7 +259,18 @@ class _LocalApplicationStartup(_LocalStartup):
     _attempt: _ApplicationAttempt
     _output_capture_factory: ManagedOutputCaptureFactory | None = None
 
-    def __init__(self, startup_timeout: float, settlement_timeout: float) -> None:
+    def __init__(
+        self, launch: _LocalLaunchFacts, *, startup_timeout: float, settlement_timeout: float,
+        validate_launch: Callable[[_LocalLaunchFacts], None],
+        require_budget: Callable[[float], None],
+        make_attempt: Callable[[], _ApplicationAttempt],
+    ) -> None:
+        validate_launch(launch)
+        for timeout in (startup_timeout, settlement_timeout):
+            require_budget(timeout)
+        self._launch = launch
+        self._directory = LocalConnectionDirectoryV1(launch.connection_root)
+        self._attempt = make_attempt()
         super().__init__(startup_timeout, settlement_timeout)
         self._application: HostedApplicationContinuityRuntimeV1 | None = None
         self._local: local.HostedLocalRuntimeV1 | None = None

@@ -13,23 +13,15 @@ from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.local_application import (
     _LocalLaunchFacts,
+    _prepare_managed_local_launch,
     _validate_local_launch,
 )
-from loushang.apphost.managed.contracts import ManagedContractError
-from loushang.apphost.managed.invocation import (
-    ManagedChildInvocationV1,
-    _require_managed_product_invocation,
-)
+from loushang.apphost.managed.invocation import ManagedChildInvocationV1
 from loushang.apphost.managed.output_capture import ManagedOutputCaptureFactory
-from loushang.apphost.managed.paths import (
-    _resolve_managed_invocation_paths,
-    _session_storage_roots,
-    require_separate_managed_session_storage,
-)
+from loushang.apphost.managed.paths import _session_storage_roots
 from loushang.appserver.local_record import (
     LocalConnectionRecordV1,
     LocalRecordScopeV1,
-    read_app_tunnel_record,
 )
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.coding.hosted.continuity import CodingHostedContinuityAttemptV1
@@ -140,27 +132,13 @@ def create_coding_managed_local_launch(
     managed_mux: ManagedMuxServiceBindingV1 | None = None,
 ) -> CodingManagedLocalLaunchV1:
     """Derive neutral deployment paths; keep canonical Session selection Coding-owned."""
-    _require_managed_product_invocation(invocation, "coding")
-    if managed_mux is not None and (type(managed_mux) is not ManagedMuxServiceBindingV1
-                                    or managed_mux.service_id != invocation.service.service_id
-                                    or managed_mux.instance_id != invocation.instance.instance_id
-                                    or managed_mux.application_id != application_id):
-        raise ManagedContractError()
-    paths = _resolve_managed_invocation_paths(invocation)
-    application = CodingManagedApplicationLaunchV1(
-        Path(invocation.service.host_root), Path(paths.application), application_id, session_root,
+    return _prepare_managed_local_launch(
+        invocation, product_id="coding", application_id=application_id, endpoint=endpoint,
+        session_root=session_root, session_discovery=session_discovery,
         store_state_root=store_state_root,
-    )
-    require_separate_managed_session_storage(
-        invocation, session_root, store_state_root=application.store_state_root,
-    )
-    home = Path(invocation.namespace.platform_home)
-    tunnel = read_app_tunnel_record(home) if invocation.service.host_root == str(home) else None
-    return CodingManagedLocalLaunchV1(
-        application, Path(paths.connection), endpoint, session_discovery=session_discovery,
-        instance_id=invocation.instance.instance_id,
         managed_mux=managed_mux,
-        app_tunnel=tunnel,
+        make_application=CodingManagedApplicationLaunchV1,
+        make_local_launch=CodingManagedLocalLaunchV1,
     )
 
 
