@@ -79,6 +79,7 @@ from loushang.harness.transcript._resume_records import (
     _ResumeCompositionOrigin,
     canonical_binding_bytes,
 )
+from loushang.harness.transcript.jsonl_file import load_agent_transcript_header
 from loushang.harness.transcript.kinds import (
     MODEL_SELECTION_KIND,
     THINKING_SELECTION_KIND,
@@ -87,6 +88,7 @@ from loushang.harness.transcript.product_session import ProductTranscriptSession
 from loushang.harness.transcript.profile import create_transcript_branch_repository
 from loushang.harness.transcript.session_catalog import (
     capture_transcript_history_snapshot,
+    read_agent_transcript_bounded_preview,
 )
 from loushang.harness.transcript.types import AgentTranscriptRecord
 
@@ -112,10 +114,35 @@ _HistoryHeaderT = TypeVar("_HistoryHeaderT", bound=_ResumeHistoryHeader)
 _HistoryPreviewT = TypeVar("_HistoryPreviewT")
 
 
+def read_resume_history_header(
+    path: str | Path, *,
+    inspect_header: Callable[[ConversationHeader], _HistoryHeaderT],
+) -> _HistoryHeaderT:
+    """Project the original Header with read-only transcript access."""
+    return inspect_header(load_agent_transcript_header(Path(path), read_only=True))
+
+
+def read_resume_recent_page(
+    path: str | Path, *, segment_bytes: int,
+    inspect_header: Callable[[ConversationHeader], _HistoryHeaderT],
+    construct: Callable[..., _HistoryPreviewT],
+) -> _HistoryPreviewT:
+    """Project a bounded transcript tail without selecting its ancestry."""
+    bounded = read_agent_transcript_bounded_preview(path, segment_bytes=segment_bytes)
+    return construct(
+        header_preview=inspect_header(bounded.header),
+        records=bounded.tail_records,
+        source_fingerprint=bounded.source_fingerprint,
+        bytes_read=bounded.bytes_read,
+    )
+
+
 def read_resume_history_preview(
     path: str | Path,
     *,
     max_bytes: int,
+    maximum_budget: int,
+    invalid_budget: str,
     selected_leaf_id: str | None,
     expected_source_fingerprint: str | None,
     label: str,
@@ -126,6 +153,8 @@ def read_resume_history_preview(
     construct: Callable[..., _HistoryPreviewT],
 ) -> _HistoryPreviewT:
     """Read one read-only branch preview with its original Product codecs."""
+    if type(max_bytes) is not int or not 1 <= max_bytes <= maximum_budget:
+        raise ValueError(invalid_budget)
     header, records, content_digest, fingerprint = capture_transcript_history_snapshot(
         path, max_bytes=max_bytes, expected_source_fingerprint=expected_source_fingerprint,
         label=label,

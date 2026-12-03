@@ -31,9 +31,9 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalHistoryCandidateBinding,
     _CanonicalHostedIdentityPolicy,
     _CanonicalOpenedCandidate,
+    _CanonicalResumeHistoryCatalog,
     _CanonicalResumeSource,
     _CanonicalTranscriptCandidateMethods,
-    _CanonicalTranscriptCatalogMethods,
     _CanonicalWritableCandidateBinding,
     canonical_discovery_scope,
     canonical_transcript_scope_fingerprint,
@@ -351,14 +351,19 @@ class CodingHostedCandidateValidatorV1:
 
 
 class CodingHostedSessionCatalogV1(
-    _CanonicalTranscriptCatalogMethods[
-        _Record, _Candidate, ResolvedRuntimeProfile, RuntimeProfileBinding
+    _CanonicalResumeHistoryCatalog[
+        _Record, _Candidate, ResolvedRuntimeProfile, RuntimeProfileBinding,
+        CodingResumeHeaderPreview, CodingResumeHistoryPreview,
+        CodingHostedSessionBindingV1, CodingHostedHistoryCandidateBindingV1,
     ]
 ):
     """Canonical create/resume owner over exact injected transcript directories."""
 
     _hosted_identity = _HOSTED_IDENTITY
     _make_hosted_record = staticmethod(_coding_hosted_record)
+    _history_header = staticmethod(inspect_coding_resume_header)
+    _history_candidate_type = _Candidate
+    _history_candidate_binding_type = CodingHostedHistoryCandidateBindingV1
 
     def _catalog_error_class(self) -> type[RuntimeError]:
         return CodingHostedCatalogError
@@ -426,47 +431,17 @@ class CodingHostedSessionCatalogV1(
     async def delete_session_history(self, identity: SessionIdentityV1) -> None:
         await self._delete_canonical_history(identity, _hosted_session_path)
 
-    async def preview_history_header(
-        self, reference: SessionCandidateRefV1,
-    ) -> CodingResumeHeaderPreview:
-        """Inspect a discovered Header without claiming its writable candidate."""
-
-        return await self._preview_discovered_header(reference, inspect_coding_resume_header)
-
-    async def preview_history_snapshot(
-        self, reference: SessionCandidateRefV1, *, max_bytes: int,
-        selected_leaf_id: str | None = None,
+    def _read_history_snapshot(
+        self, path: Path, *, max_bytes: int, selected_leaf_id: str | None,
     ) -> CodingResumeHistoryPreview:
-        """Read bounded history from a discovered candidate without claiming it."""
-
-        return await self._read_discovered_history(
-            reference,
-            partial(
-                read_coding_resume_snapshot,
-                max_bytes=max_bytes,
-                selected_leaf_id=selected_leaf_id,
-            ),
+        return read_coding_resume_snapshot(
+            path, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
         )
 
-    async def open_history_binding(
-        self, reference: SessionCandidateRefV1, *, max_bytes: int,
-        selected_leaf_id: str | None = None,
-    ) -> CodingHostedSessionBindingV1:
-        """Open detached Hosted history without claiming a writable candidate.
-
-        Current execution compatibility is not a historical display requirement.
-        The discovered canonical identity and source revision remain required.
-        This separate entry does not change idempotent create or writable open.
-        """
-
+    def _history_display_factory(self) -> type[CodingHostedHistoryBindingV1]:
         from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
 
-        return await self._bind_discovered_history(
-            reference,
-            partial(self.preview_history_snapshot, reference, max_bytes=max_bytes,
-                    selected_leaf_id=selected_leaf_id),
-            CodingHostedHistoryBindingV1,
-        )
+        return CodingHostedHistoryBindingV1
 
     async def preview_resume_model_outcome(
         self, reference: SessionCandidateRefV1, query: CodingResumeInputLookupQueryV1,
@@ -484,22 +459,6 @@ class CodingHostedSessionCatalogV1(
             reference, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
         )
         return observe_coding_resume_model_outcome(history, query)
-
-    async def open_history_candidate(
-        self, reference: SessionCandidateRefV1, *, max_bytes: int,
-        selected_leaf_id: str | None = None,
-    ) -> _Candidate:
-        """Use the existing AppHost claim and factory chain for detached history."""
-
-        return await self._open_discovered_history_candidate(
-            reference,
-            partial(
-                self.open_history_binding, reference, max_bytes=max_bytes,
-                selected_leaf_id=selected_leaf_id,
-            ),
-            CodingHostedHistoryCandidateBindingV1,
-            _Candidate,
-        )
 
 
 class _NativeResumeCatalog(CodingHostedSessionCatalogV1):

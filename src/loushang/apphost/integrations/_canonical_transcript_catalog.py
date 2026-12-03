@@ -1102,70 +1102,6 @@ class _CanonicalTranscriptCatalogMethods(
             self._require_source_revision(record.path, reference.revision)
             yield record
 
-    async def _read_discovered_history(
-        self,
-        reference: SessionCandidateRefV1,
-        read: Callable[[Path], HistoryT],
-    ) -> HistoryT:
-        """Observe the exact discovered history without acquiring a Writer."""
-        self._accepting()
-        async with self._current_discovered_record(reference) as record:
-            path = record.path
-        history = await settled_io(read, path)
-        self._accepting()
-        self._require_source_revision(record.path, reference.revision)
-        revision, header = reference.revision, record.header
-        if (
-            transcript_fingerprint_revision(history.source_fingerprint) != revision
-            or history.header_preview.header != header
-        ):
-            raise self._catalog_error()
-        return history
-
-    async def _preview_discovered_header(
-        self,
-        reference: SessionCandidateRefV1,
-        project: Callable[[ConversationHeader], HeaderProjectionT],
-    ) -> HeaderProjectionT:
-        self._accepting()
-        async with self._current_discovered_record(reference) as record:
-            preview = project(record.header)
-            self._require_source_revision(record.path, reference.revision)
-            return preview
-
-    async def _bind_discovered_history(
-        self,
-        reference: SessionCandidateRefV1,
-        read: Callable[[], Awaitable[HistoryT]],
-        bind: Callable[[SessionIdentityV1, HistoryT], BindingT],
-    ) -> BindingT:
-        history = await read()
-        async with self._current_discovered_record(reference) as record:
-            identity = record.identity
-        return bind(identity, history)
-
-    async def _open_discovered_history_candidate(
-        self,
-        reference: SessionCandidateRefV1,
-        open_binding: Callable[[], Awaitable[BindingT]],
-        make_history_binding: Callable[..., RecordBindingT],
-        make_candidate: Callable[[RecordT, RecordBindingT], CandidateT],
-    ) -> CandidateT:
-        """Reopen the detached display and assign its original Writer under the catalog fence."""
-        binding = await open_binding()
-        async with close_unpublished_candidate(binding.close):
-            async with self._current_discovered_record(reference) as record:
-                owned = self._owned_factory
-                return make_candidate(
-                    record,
-                    make_history_binding(
-                        record, binding, self._accepting,
-                        manager_type=(self._owned_transcript_type if owned is not None
-                                      else self._legacy_transcript_type),
-                        writer_factory=owned or self._legacy_transcript_factory,
-                    ),
-                )
-
     def _admitted_scope(self, scope: SessionScopeV1, fingerprint: str) -> CanonicalTranscriptScope | None:
         return next(
             (item for item in self.scopes if item.scope is scope and item.fingerprint == fingerprint),
@@ -1600,6 +1536,93 @@ class _CanonicalTranscriptCatalogMethods(
                 if record is None:
                     raise self._catalog_error_class()()
                 return self._candidate_from_manager(record, manager, created=True)
+
+
+class _CanonicalResumeHistoryCatalog(
+    _CanonicalTranscriptCatalogMethods[RecordT, CandidateT, BindingInputT, ProductBindingT],
+    Generic[
+        RecordT, CandidateT, BindingInputT, ProductBindingT,
+        HeaderProjectionT, HistoryT, BindingT, RecordBindingT,
+    ],
+):
+    """Open detached history and transfer the original Writer through its Catalog."""
+
+    _history_header: Callable[[ConversationHeader], HeaderProjectionT]
+    _history_candidate_type: Callable[[RecordT, RecordBindingT], CandidateT]
+    _history_candidate_binding_type: Callable[..., RecordBindingT]
+
+    def _read_history_snapshot(
+        self, path: Path, *, max_bytes: int, selected_leaf_id: str | None,
+    ) -> HistoryT:
+        raise NotImplementedError
+
+    def _history_display_factory(self) -> Callable[[SessionIdentityV1, HistoryT], BindingT]:
+        raise NotImplementedError
+
+    async def preview_history_header(
+        self, reference: SessionCandidateRefV1,
+    ) -> HeaderProjectionT:
+        """Inspect a discovered Header without claiming its writable candidate."""
+        self._accepting()
+        async with self._current_discovered_record(reference) as record:
+            preview = self._history_header(record.header)
+            self._require_source_revision(record.path, reference.revision)
+            return preview
+
+    async def preview_history_snapshot(
+        self, reference: SessionCandidateRefV1, *, max_bytes: int,
+        selected_leaf_id: str | None = None,
+    ) -> HistoryT:
+        """Read bounded history from a discovered candidate without acquiring a Writer."""
+        self._accepting()
+        async with self._current_discovered_record(reference) as record:
+            path = record.path
+        history = await settled_io(
+            self._read_history_snapshot, path,
+            max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
+        )
+        self._accepting()
+        self._require_source_revision(record.path, reference.revision)
+        if (
+            transcript_fingerprint_revision(history.source_fingerprint) != reference.revision
+            or history.header_preview.header != record.header
+        ):
+            raise self._catalog_error()
+        return history
+
+    async def open_history_binding(
+        self, reference: SessionCandidateRefV1, *, max_bytes: int,
+        selected_leaf_id: str | None = None,
+    ) -> BindingT:
+        """Bind the display to the exact discovered identity and source revision."""
+        bind = self._history_display_factory()
+        history = await self.preview_history_snapshot(
+            reference, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
+        )
+        async with self._current_discovered_record(reference) as record:
+            identity = record.identity
+        return bind(identity, history)
+
+    async def open_history_candidate(
+        self, reference: SessionCandidateRefV1, *, max_bytes: int,
+        selected_leaf_id: str | None = None,
+    ) -> CandidateT:
+        """Open detached history through the original claim and Writer factory."""
+        binding = await self.open_history_binding(
+            reference, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
+        )
+        async with close_unpublished_candidate(binding.close):
+            async with self._current_discovered_record(reference) as record:
+                owned = self._owned_factory
+                return self._history_candidate_type(
+                    record,
+                    self._history_candidate_binding_type(
+                        record, binding, self._accepting,
+                        manager_type=(self._owned_transcript_type if owned is not None
+                                      else self._legacy_transcript_type),
+                        writer_factory=owned or self._legacy_transcript_factory,
+                    ),
+                )
 
 
 class _ManagedCanonicalTranscriptCatalogMethods(
