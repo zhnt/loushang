@@ -9,6 +9,8 @@ from __future__ import annotations
 import asyncio
 import inspect
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from secrets import token_hex
 from typing import Any, Generic, Protocol, TypeVar, cast
 
 from loushang.apphost._ownership import (
@@ -21,12 +23,17 @@ from loushang.apphost._ownership import (
     _read_product_binding,
     _settle_owned_closes,
 )
+from loushang.apphost.catalog import _InstalledAdmissionSource
 from loushang.apphost.contracts import (
+    AdmissionIdentityV1,
+    AppHostAdmissionSubjectKind,
     AppHostSessionLeaseV1,
     OpenedProductCandidateV1,
     ProductProfileBindingV1,
+    ProfileRegistrationV1,
     ScopedProductRuntimeV1,
     SessionBindingKeyV1,
+    SessionCandidateMode,
     SessionCandidateRefV1,
     SessionCreateIntentV1,
     SessionCreateRequestV1,
@@ -79,25 +86,65 @@ _ProbeResultT = TypeVar("_ProbeResultT")
 
 
 async def _run_ephemeral_resume(
-    open_candidate: Callable[
-        [],
-        Awaitable[tuple[_ExplicitProductAppHostLifecycle[_ProbeLatchT, _ProbeCloseReportT], SessionCandidateRefV1]],
+    compose: Callable[
+        [str, _StaticSessionCatalog, _InstalledAdmissionSource, ProfileRegistrationV1],
+        Awaitable[_ExplicitProductAppHostLifecycle[_ProbeLatchT, _ProbeCloseReportT]],
     ],
     *,
+    product_id: str,
+    compatibility_id: str,
+    provider_id: str,
+    locator_revision: str,
+    generation_prefix: str,
     profile_id: str,
-    read_binding: Callable[[object], _ProbeBindingT],
+    profile_version: str,
+    candidate_error: Callable[[str], Exception],
+    binding_type: type[_ProbeBindingT],
+    invalid_binding: Callable[[], RuntimeError],
     complete: Callable[[_ProbeBindingT], _ProbeResultT],
     failed: Callable[[BaseException, bool], _ProbeResultT],
     cleanup_failure: Callable[[], RuntimeError],
 ) -> _ProbeResultT:
-    """Attach temporarily and settle the lease, Session and composition in order."""
+    """Own one static resume candidate through profile attachment and settlement."""
 
     composition: _ExplicitProductAppHostLifecycle[_ProbeLatchT, _ProbeCloseReportT] | None = None
     lease: AppHostSessionLeaseV1 | None = None
     try:
-        composition, reference = await open_candidate()
+        session_id = token_hex(16)
+        generation_id = f"{generation_prefix}{token_hex(16)}"
+        envelope = SessionIdentityEnvelopeV1(
+            product_id=product_id,
+            product_compatibility_id=compatibility_id,
+            continuity_id=f"continuity-{session_id}",
+            session_id=session_id,
+            provider_id=provider_id,
+            locator_token=token_hex(16),
+        )
+        reference = SessionCandidateRefV1(provider_id, session_id, locator_revision)
+        sessions = _StaticSessionCatalog(
+            SessionIdentityProjectionV1(
+                reference=reference,
+                scope=SessionDiscoveryScope.USER_GLOBAL_CANONICAL,
+                mode=SessionCandidateMode.CANONICAL,
+                envelope=envelope,
+            ),
+            error=candidate_error,
+        )
+        product_admission = _InstalledAdmissionSource(
+            AdmissionIdentityV1(generation_id, AppHostAdmissionSubjectKind.PRODUCT, product_id)
+        )
+        profile = ProfileRegistrationV1.for_generation(
+            generation_id=generation_id, profile_id=profile_id, profile_version=profile_version,
+            factory=_StaticResumeProfileFactory(profile_id),
+            admission_source=_InstalledAdmissionSource(
+                AdmissionIdentityV1(generation_id, AppHostAdmissionSubjectKind.PROFILE, profile_id)
+            ),
+        )
+        composition = await compose(generation_id, sessions, product_admission, profile)
         lease = await composition.attach_resume(reference=reference, profile_id=profile_id)
-        binding = read_binding(lease.profile_binding)
+        binding = getattr(lease.profile_binding, "opaque_binding", None)
+        if type(binding) is not binding_type:
+            raise invalid_binding()
         key = lease.binding_key
         await lease.close()
         lease = None
@@ -154,6 +201,14 @@ class _BorrowedProfileLease:
 
     async def close(self) -> None:
         self._closed = True
+
+
+@dataclass(frozen=True, slots=True)
+class _StaticResumeProfileFactory:
+    profile_id: str
+
+    async def bind_profile(self, binding: object) -> _BorrowedProfileLease:
+        return _BorrowedProfileLease(self.profile_id, binding)
 
 
 class _StaticClaimedCandidate(_ClaimedCandidateView[object]):

@@ -10,20 +10,12 @@ from secrets import token_hex
 from typing import Literal, cast
 
 from loushang.apphost import (
-    AdmissionIdentityV1,
-    AppHostAdmissionSubjectKind,
     AppHostShutdownBudgetV1,
     ProfileRegistrationV1,
     SessionBindingKeyV1,
-    SessionCandidateMode,
-    SessionCandidateRefV1,
-    SessionDiscoveryScope,
-    SessionIdentityEnvelopeV1,
-    SessionIdentityProjectionV1,
 )
 from loushang.apphost.catalog import _InstalledAdmissionSource
 from loushang.apphost.integrations.session_product import (
-    _BorrowedProfileLease,
     _run_ephemeral_resume,
     _StaticOpenedCandidate,
     _StaticSessionCatalog,
@@ -236,11 +228,6 @@ class _AttemptFactory(_NativeWorkerProbeRun[_NativeCanaryAttempt, CodingAppHostC
         )
 
 
-class _ProfileFactory:
-    async def bind_profile(self, binding: object) -> _BorrowedProfileLease:
-        return _BorrowedProfileLease(_PROFILE_ID, binding)
-
-
 class _RollbackControl:
     __slots__ = ("_journal",)
 
@@ -293,82 +280,48 @@ async def _run_native_canary(
         max_transitions=CODING_APPHOST_CANARY_MAX_TRANSITIONS,
     )
 
-    def read_binding(profile_binding: object) -> CodingAppHostProductBindingV1:
-        binding = getattr(profile_binding, "opaque_binding", None)
-        if type(binding) is not CodingAppHostProductBindingV1:
-            raise CodingAppHostCanaryError(code="coding_apphost_canary_binding_invalid")
-        return binding
+    async def compose(
+        generation_id: str,
+        sessions: _StaticSessionCatalog,
+        admission: _InstalledAdmissionSource,
+        profile: ProfileRegistrationV1,
+    ) -> CodingAppHostCompositionV1:
+        return await create_coding_apphost_composition(
+            CodingAppHostCompositionRequestV1(
+                activation=CodingAppHostCompositionActivationV1(),
+                generation_id=generation_id,
+                product_version="g10-canary-v1",
+                compatibility_id=_COMPATIBILITY_ID,
+                product_admission_source=admission,
+                candidate_validator=sessions,
+                attempt_factory=attempts,
+                profiles=(profile,),
+                sessions=sessions,
+                rollback_control=_RollbackControl(journal),
+                shutdown_budget=AppHostShutdownBudgetV1(5.0, 2.0),
+            )
+        )
 
     return await _run_ephemeral_resume(
-        lambda: _create_canary_composition(journal=journal, attempts=attempts),
+        compose,
+        product_id=CODING_PRODUCT_ID,
+        compatibility_id=_COMPATIBILITY_ID,
+        provider_id="g10-ephemeral",
+        locator_revision=_DIGESTS["locator"],
+        generation_prefix="g10-",
         profile_id=_PROFILE_ID,
-        read_binding=read_binding,
+        profile_version="1.0",
+        candidate_error=lambda reason: CodingAppHostCanaryError(
+            code=f"coding_apphost_canary_{reason}"
+        ),
+        binding_type=CodingAppHostProductBindingV1,
+        invalid_binding=lambda: CodingAppHostCanaryError(
+            code="coding_apphost_canary_binding_invalid"
+        ),
         complete=attempts.complete,
         failed=attempts.failed,
         cleanup_failure=attempts.cleanup_failure,
     )
-
-
-async def _create_canary_composition(
-    *,
-    journal: CodingAppHostCanaryControlJournal,
-    attempts: _AttemptFactory,
-) -> tuple[CodingAppHostCompositionV1, SessionCandidateRefV1]:
-    session_id = token_hex(16)
-    generation_id = f"g10-{token_hex(16)}"
-    envelope = SessionIdentityEnvelopeV1(
-        product_id=CODING_PRODUCT_ID,
-        product_compatibility_id=_COMPATIBILITY_ID,
-        continuity_id=f"continuity-{session_id}",
-        session_id=session_id,
-        provider_id="g10-ephemeral",
-        locator_token=token_hex(16),
-    )
-    sessions = _StaticSessionCatalog(
-        SessionIdentityProjectionV1(
-            reference=SessionCandidateRefV1(
-                envelope.provider_id, envelope.session_id, _DIGESTS["locator"]
-            ),
-            scope=SessionDiscoveryScope.USER_GLOBAL_CANONICAL,
-            mode=SessionCandidateMode.CANONICAL,
-            envelope=envelope,
-        ),
-        error=lambda reason: CodingAppHostCanaryError(
-            code=f"coding_apphost_canary_{reason}"
-        ),
-    )
-    product_identity = AdmissionIdentityV1(
-        generation_id,
-        AppHostAdmissionSubjectKind.PRODUCT,
-        CODING_PRODUCT_ID,
-    )
-    profile_identity = AdmissionIdentityV1(
-        generation_id,
-        AppHostAdmissionSubjectKind.PROFILE,
-        _PROFILE_ID,
-    )
-    composition = await create_coding_apphost_composition(
-        CodingAppHostCompositionRequestV1(
-            activation=CodingAppHostCompositionActivationV1(),
-            generation_id=generation_id,
-            product_version="g10-canary-v1",
-            compatibility_id=_COMPATIBILITY_ID,
-            product_admission_source=_InstalledAdmissionSource(product_identity),
-            candidate_validator=sessions,
-            attempt_factory=attempts,
-            profiles=(
-                ProfileRegistrationV1.for_generation(
-                    generation_id=generation_id, profile_id=_PROFILE_ID, profile_version="1.0",
-                    factory=_ProfileFactory(),
-                    admission_source=_InstalledAdmissionSource(profile_identity),
-                ),
-            ),
-            sessions=sessions,
-            rollback_control=_RollbackControl(journal),
-            shutdown_budget=AppHostShutdownBudgetV1(5.0, 2.0),
-        )
-    )
-    return composition, sessions.projection.reference
 
 
 def _worker_policy(
