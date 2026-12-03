@@ -611,6 +611,9 @@ class RepositoryCloseoutPolicy:
         self.pending_review: Mapping[str, object] | None = None
         self.pending_verification: dict[str, object] | None = None
 
+    def assess_now(self, basis: GoalBasis, facts: GoalFacts) -> GoalAssessment:
+        raise NotImplementedError
+
     def _current_inputs(self, basis):
         if (
             self.allowance is not None
