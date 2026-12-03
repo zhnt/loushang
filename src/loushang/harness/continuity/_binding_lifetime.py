@@ -212,6 +212,8 @@ class _ContinuityBootstrapStatus:
         error: BaseException,
         *,
         configured_source_count: int,
+        public_error: type[Exception] | None = None,
+        make_error: Callable[[str], Exception] | None = None,
         startup_lease: ExitStack | None = None,
         preserve_ready_code: str | None = None,
     ) -> NoReturn:
@@ -219,7 +221,7 @@ class _ContinuityBootstrapStatus:
             startup_lease.close()
         if (
             preserve_ready_code is not None
-            and isinstance(error, cls._public_error)
+            and isinstance(error, cls._public_error if public_error is None else public_error)
             and getattr(error, "code") == preserve_ready_code
         ):
             raise error
@@ -228,7 +230,7 @@ class _ContinuityBootstrapStatus:
         code = getattr(error, "code", None)
         if not isinstance(code, str) or not _STABLE_BOOTSTRAP_CODE.fullmatch(code):
             code = cls._failure_code
-        product_error = isinstance(error, cls._public_error)
+        product_error = isinstance(error, cls._public_error if public_error is None else public_error)
         cls(
             state="failed",
             code=code,
@@ -237,6 +239,8 @@ class _ContinuityBootstrapStatus:
         )._publish(runtime, diagnostics)
         if product_error:
             raise error
+        if make_error is not None:
+            raise make_error(code) from None
         raise cls._public_error(code=code) from None
 
     def _publish(self, runtime: object, diagnostics: DiagnosticsService | None) -> None:
