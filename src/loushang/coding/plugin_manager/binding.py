@@ -29,6 +29,9 @@ from loushang.harness.cli.plugin_management import (
     PluginManagementCliProfile,
     WorkspacePluginManagementCli,
 )
+from loushang.harness.cli.plugin_management import (
+    _observe_management_workspace as _capture_workspace_identity,
+)
 from loushang.harness.plugin_management import (
     PluginManagementApplicationPorts,
     PluginSourceProjectionSourcePort,
@@ -116,6 +119,7 @@ _WORKSPACE_MANAGEMENT = WorkspacePluginManagementCli(
     workspace_changed=lambda: CodingPluginManagementCliError(
         "Coding management workspace changed", code="coding_management_workspace_changed",
     ),
+    observe_workspace=lambda workspace: _capture_workspace_identity(workspace),
 )
 
 

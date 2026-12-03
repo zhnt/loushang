@@ -241,6 +241,13 @@ _WorkspaceLayoutT = TypeVar("_WorkspaceLayoutT", bound=_PluginManagementWorkspac
 _LegacyCliFinish = Callable[[PluginManagementApplicationPorts], PluginManagementCliBinding]
 
 
+def _observe_management_workspace(workspace: Path) -> tuple[int, int] | None:
+    try:
+        return read_workspace_directory_identity(workspace)
+    except OSError:
+        return None
+
+
 @dataclass(frozen=True, slots=True)
 class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
     """Bind the existing read or command route to one observed workspace."""
@@ -260,6 +267,7 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
     ]
     bind_legacy_compatibility: Callable[[_WorkspaceLayoutT, object | None], Callable[[], None] | None]
     workspace_changed: Callable[[], Exception]
+    observe_workspace: Callable[[Path], tuple[int, int] | None] = _observe_management_workspace
 
     def bind(
         self,
@@ -272,7 +280,7 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
         workspace = Path(cwd).expanduser().resolve(strict=False)
         layout = self.resolve_layout(workspace)
         source = self.make_source(layout, workspace, settings)
-        identity = _observe_management_workspace(workspace)
+        identity = self.observe_workspace(workspace)
         if expected_workspace_identity is not None:
             self._require_workspace(workspace, expected_workspace_identity)
             identity = expected_workspace_identity
@@ -288,15 +296,8 @@ class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
     def _require_workspace(self, workspace: Path, identity: tuple[int, int] | None) -> None:
         assert_workspace_directory_identity(
             workspace, identity, changed=self.workspace_changed,
-            read_identity=_observe_management_workspace,
+            read_identity=self.observe_workspace,
         )
-
-
-def _observe_management_workspace(workspace: Path) -> tuple[int, int] | None:
-    try:
-        return read_workspace_directory_identity(workspace)
-    except OSError:
-        return None
 
 
 @dataclass(frozen=True, slots=True)
