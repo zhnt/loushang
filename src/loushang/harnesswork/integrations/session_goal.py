@@ -11,7 +11,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar, cast
@@ -64,6 +64,11 @@ from loushang.harnesswork.types import (
 )
 
 if TYPE_CHECKING:
+    from loushang.agent import Agent
+    from loushang.agent.types import StreamFn
+    from loushang.harness.extensions.runner import ExtensionRunner
+    from loushang.harness.policy import PolicyEvaluator
+    from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.session.runtime import SessionRuntime
     from loushang.harness.transcript.source_reader import TranscriptSourceReader
     from loushang.harnesswork.goal.tasks import TaskPolicy, TrustedReviewRecord
@@ -422,6 +427,75 @@ class SessionGoalController(GoalController):
             self, goal_id, advance=super().advance, command_id=command_id,
             revision=revision, epoch=epoch,
         )
+
+
+@dataclass(frozen=True, slots=True)
+class SessionGoalExecutionProfile:
+    """Admit the original Session and scope each Goal Work prompt."""
+
+    label: str
+    file_tools: tuple[str, ...]
+    command_tool: str
+
+    def require_session(
+        self, session: AgentProductSession, workspace: Path, model_planning: bool, *,
+        ordinary: bool = False,
+    ) -> None:
+        if Path(session.session_manager.get_cwd()).resolve() != workspace:
+            raise GoalError("restored Session workspace mismatch")
+        runner = cast("ExtensionRunner | None", session.extension_runner)
+        hooks = (
+            "user_bash", *(("input", "context") if model_planning else ()),
+            "tool_call", "tool_result", "before_agent_start",
+        )
+        if runner is not None and any(runner.has_handlers(name) for name in hooks):
+            raise GoalError(f"{self.label} does not support execution-replacing hooks")
+        selected = set(session.get_active_tool_names())
+        required = set(self.file_tools)
+        if (ordinary and not required <= selected) or (not ordinary and selected != required):
+            raise GoalError(f"{self.label} requires original file tools")
+        if runner is not None and any(
+            runner.get_tool_extension_name(name) is not None
+            for name in (*self.file_tools, self.command_tool)
+        ):
+            raise GoalError(f"{self.label} does not support replacement tool providers")
+        if ordinary and cast("Agent", session.runtime.agent).state.provider_window is not None:
+            raise GoalError("current Session Goal requires an available invocation tool prompt")
+        if model_planning and not ordinary:
+            session.set_auto_retry_enabled(False)
+            session.set_auto_compaction_enabled(False)
+            if session.auto_retry_enabled or session.auto_compaction_enabled:
+                raise GoalError("model planning requires Session retry and compaction disabled")
+
+    @staticmethod
+    def ordinary_transport(session: AgentProductSession) -> StreamFn:
+        from loushang.agent.model_transport import is_prepared_request_conformant
+        from loushang.ai.api import stream
+
+        delegate = cast("Agent", session.runtime.agent).stream_fn
+        if delegate is not stream and not is_prepared_request_conformant(delegate):
+            raise GoalError("current Session planning requires a prepared-request transport")
+        return delegate
+
+    def configure_prompt(
+        self, session: AgentProductSession, execution: ExecutionReservation, *,
+        model_planning: bool, planning_tool_policy: PolicyEvaluator | None,
+    ) -> Callable[[], None] | None:
+        configuration = session.runtime.execution_configuration
+        if configuration.is_configured(execution):
+            configuration.require(execution)
+            return None
+        handle = session.configure_execution(
+            execution, tool_names=self.file_tools, suppress_recovery=model_planning,
+            additional_policy=planning_tool_policy,
+        )
+        return handle.release
+
+    @staticmethod
+    def stop(session: AgentProductSession) -> None:
+        session.abort_retry()
+        session.abort_command()
+        session.abort_compaction()
 
 
 class SessionGoalPrompt:

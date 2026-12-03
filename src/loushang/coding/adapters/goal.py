@@ -70,9 +70,12 @@ from loushang.harnesswork.integrations.goal_store import (
 )
 from loushang.harnesswork.integrations.session import SessionWorkRuntime
 from loushang.harnesswork.integrations.session_goal import (
+    SessionGoalExecutionProfile,
+    _SessionGoalLifetime,
+)
+from loushang.harnesswork.integrations.session_goal import (
     SessionGoalPrompt as SessionGoalPrompt,
 )
-from loushang.harnesswork.integrations.session_goal import _SessionGoalLifetime
 from loushang.harnesswork.integrations.transcript import (
     WorkTranscriptSource as WorkTranscriptSource,
 )
@@ -118,49 +121,11 @@ class GoalConstructionError(RuntimeError):
         self.owner, self.error = owner, error
 
 
-def _validate_goal_session(session, workspace, model_planning, *, ordinary=False):
-    if Path(session.session_manager.get_cwd()).resolve() != workspace:
-        raise GoalError("restored Session workspace mismatch")
-    runner = session.extension_runner
-    if runner is not None and any(
-        runner.has_handlers(name)
-        for name in [
-            "user_bash",
-            *(["input", "context"] if model_planning else []),
-            "tool_call",
-            "tool_result",
-            "before_agent_start",
-        ]
-    ):
-        raise GoalError("calculator Goal does not support execution-replacing hooks")
-    selected = set(session.get_active_tool_names())
-    required = {"read", "edit", "write"}
-    if (not required <= selected if ordinary else selected != required):
-        raise GoalError("calculator Goal requires original file tools")
-    if runner is not None and any(
-        runner.get_tool_extension_name(name) is not None
-        for name in ["read", "edit", "write", "bash"]
-    ):
-        raise GoalError("calculator Goal does not support replacement tool providers")
-    if ordinary and session.runtime.agent.state.provider_window is not None:
-        raise GoalError("current Session Goal requires an available invocation tool prompt")
-    if model_planning and not ordinary:
-        session.set_auto_retry_enabled(False)
-        session.set_auto_compaction_enabled(False)
-        if session.auto_retry_enabled or session.auto_compaction_enabled:
-            raise GoalError(
-                "model planning requires Session retry and compaction disabled"
-            )
-
-
-def _ordinary_goal_transport(session):
-    from loushang.agent.model_transport import is_prepared_request_conformant
-    from loushang.ai.api import stream
-
-    delegate = session.runtime.agent.stream_fn
-    if delegate is not stream and not is_prepared_request_conformant(delegate):
-        raise GoalError("current Session planning requires a prepared-request transport")
-    return delegate
+_GOAL_EXECUTION_PROFILE = SessionGoalExecutionProfile(
+    label="calculator Goal", file_tools=("read", "edit", "write"), command_tool="bash",
+)
+_validate_goal_session = _GOAL_EXECUTION_PROFILE.require_session
+_ordinary_goal_transport = _GOAL_EXECUTION_PROFILE.ordinary_transport
 
 
 class CodingGoal(_SessionGoalLifetime):
@@ -556,21 +521,13 @@ class CodingGoal(_SessionGoalLifetime):
 
     def _before_goal_prompt(self, execution):
         self._check_current_transport()
-        configuration = self._session.runtime.execution_configuration
-        if configuration.is_configured(execution):
-            configuration.require(execution)
-            return None
-        handle = self._session.configure_execution(
-            execution, tool_names=("read", "edit", "write"),
-            suppress_recovery=self._model_planning,
-            additional_policy=self._planning_tool_policy,
+        return _GOAL_EXECUTION_PROFILE.configure_prompt(
+            self._session, execution, model_planning=self._model_planning,
+            planning_tool_policy=self._planning_tool_policy,
         )
-        return handle.release
 
     def _stop_goal_session(self):
-        self._session.abort_retry()
-        self._session.abort_command()
-        self._session.abort_compaction()
+        _GOAL_EXECUTION_PROFILE.stop(self._session)
 
     async def _dispose_bound_goal_session(self) -> None:
         await self._sdk.dispose_bound_session(self._session)
