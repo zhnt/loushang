@@ -35,11 +35,9 @@ from loushang.harnesswork.integrations.session import (
     project_prepared_session_work_turns,
 )
 from loushang.harnesswork.integrations.session_goal import (
-    FinalInventoryReportWork,
     prepare_goal_report_work,
-)
-from loushang.harnesswork.integrations.session_goal import (
-    settle_goal_report_work as settle_goal_report_work,
+    publish_final_inventory_report,
+    settle_goal_report_work,
 )
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.method.runtime import (
@@ -133,12 +131,19 @@ def _prompt(operation_id, content):
     )
 
 
-class _ReportWork(FinalInventoryReportWork):
-    async def _snapshot(self):
-        return await settled_io(workspace_snapshot, self.policy.root)
+class _ReportWork:
+    def __init__(self, policy, *, delegate=None, value=None, final_step=None):
+        self.policy, self.delegate, self.value = policy, delegate, value
+        self.final_step = final_step
 
-    def _publish(self, operation, context, value):
-        publish_report(self.policy.blobs, operation, context, value, role="task_report")
+    async def execute(self, operation, context):
+        await publish_final_inventory_report(
+            self, operation, context, observe=lambda: settled_io(workspace_snapshot, self.policy.root),
+            publish=lambda value: publish_report(self.policy.blobs, operation, context, value, role="task_report"),
+        )
+
+    async def cancel_and_wait(self, operation, context):
+        return await settle_goal_report_work(self.delegate, operation, context)
 
 
 class _Domain:

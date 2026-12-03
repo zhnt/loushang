@@ -50,11 +50,9 @@ from loushang.harnesswork.integrations.session import (
     project_prepared_session_work_turns,
 )
 from loushang.harnesswork.integrations.session_goal import (
-    WorkspaceChangeReportWork,
     prepare_goal_report_work,
-)
-from loushang.harnesswork.integrations.session_goal import (
-    settle_goal_report_work as settle_goal_report_work,
+    publish_workspace_change_report,
+    settle_goal_report_work,
 )
 from loushang.harnesswork.integrations.transcript import CONTRACT_KEY
 from loushang.harnesswork.ports import WorkExecutionBinding
@@ -891,20 +889,29 @@ class RepositoryPolicy(BatchPlanningPolicy, RepositoryDomain):
         return await super().prepare(basis, work_facts)
 
 
-class RepositoryReport(WorkspaceChangeReportWork):
-    def _snapshot(self):
-        return self.policy.task.snapshot()
+class RepositoryReport:
+    def __init__(self, policy, before, delegate=None, targets=()):
+        self.policy, self.before, self.delegate = policy, before, delegate
+        self.targets = targets
 
-    def _files(self, after):
-        names = {
-            name
-            for target in self.targets
-            for name in self.policy.task.config["inspect_files"][target]
-        }
-        return self.policy.task.read_files(sorted(names), after)
+    async def execute(self, operation, context):
+        def read_targets(after):
+            names = {
+                name for target in self.targets
+                for name in self.policy.task.config["inspect_files"][target]
+            }
+            return self.policy.task.read_files(sorted(names), after)
 
-    def _publish(self, operation, context, value):
-        publish_report(self.policy.blobs, operation, context, value, role="repository_report")
+        await publish_workspace_change_report(
+            self, operation, context, observe=lambda: self.policy.task.snapshot(),
+            read_targets=read_targets,
+            publish=lambda report: publish_report(
+                self.policy.blobs, operation, context, report, role="repository_report",
+            ),
+        )
+
+    async def cancel_and_wait(self, operation, context):
+        return await settle_goal_report_work(self.delegate, operation, context)
 
 
 class _RepositoryGoal(CodingGoal):
