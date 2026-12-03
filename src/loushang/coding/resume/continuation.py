@@ -45,7 +45,6 @@ from loushang.coding.resume._cleanup import (
     retain_resume_cleanup_failure as retain_resume_cleanup_failure,
 )
 from loushang.coding.resume.activation_attempt import (
-    _V1_ATTEMPT_RECORDS,
     CodingActivationAttemptV1,
 )
 from loushang.coding.resume.activation_attempt import (
@@ -55,7 +54,6 @@ from loushang.coding.resume.activation_attempt import (
     prepare_coding_activation_attempt_record as prepare_coding_activation_attempt_record,
 )
 from loushang.coding.resume.activation_attempt_v2 import (
-    _V2_ATTEMPT_RECORDS,
     CodingActivationAttemptV2,
 )
 from loushang.coding.resume.activation_attempt_v2 import (
@@ -146,7 +144,6 @@ class CodingResumePreparedContinuation:
 
 _WRITER_ADMISSION = ResumeWriterAdmission(
     label="Coding Resume", writer_type=SessionManager, plan_type=SessionActivationPlanV1,
-    legacy_records=_V1_ATTEMPT_RECORDS, native_records=_V2_ATTEMPT_RECORDS,
     plugin_parents=CodingResumePluginParents, required_capabilities=_RESUME_WRITER_CAPABILITIES,
     recovery_error=CodingResumeRecoveryRequired,
 )

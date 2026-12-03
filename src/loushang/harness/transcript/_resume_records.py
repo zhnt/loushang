@@ -917,14 +917,21 @@ class _ResumeRecordCodec(Generic[_IntentT, _LegacyBindingT, _ProjectionT]):
             binding = self.decode_versioned_binding(metadata)
         return None if binding is None else (binding.session_id, binding.input_id)
 
+    def writer_for(self, attempt: object) -> _ResumeAttemptRecords[_IntentT] | None:
+        """Return the exact writer admitted for both live startup and record creation."""
+        if type(attempt) is self.versioned_attempts.intent_type:
+            return self.versioned_attempts
+        if type(attempt) is self.legacy_attempts.intent_type:
+            return self.legacy_attempts
+        return None
+
     def prepare_attempt(
         self, attempt: _IntentT, *, created_at: datetime
     ) -> AgentTranscriptRecord:
-        if type(attempt) is self.versioned_attempts.intent_type:
-            return self.versioned_attempts.prepare(attempt, created_at=created_at)
-        if type(attempt) is self.legacy_attempts.intent_type:
-            return self.legacy_attempts.prepare(attempt, created_at=created_at)
-        raise TypeError(f"{self.product_label} Resume requires an exact supported intent version")
+        writer = self.writer_for(attempt)
+        if writer is None:
+            raise TypeError(f"{self.product_label} Resume requires an exact supported intent version")
+        return writer.prepare(attempt, created_at=created_at)
 
     def bind_first_input(
         self,

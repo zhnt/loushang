@@ -73,7 +73,6 @@ from loushang.harness.transcript._resume_continuation import (
     resume_intent_matches_plan,
 )
 from loushang.harness.transcript._resume_records import (
-    _ResumeAttemptRecords,
     _ResumeCompositionFacts,
     _ResumeCompositionOrigin,
     canonical_binding_bytes,
@@ -254,25 +253,22 @@ class _NativeResumeIntent(_ResumeIntentRead, Protocol):
     def parent_context(self, owner: Any) -> ResumeEffectParentContextV1: ...
 
 
-_NativeIntentT = TypeVar("_NativeIntentT", bound=_NativeResumeIntent)
 _PluginParentsT = TypeVar("_PluginParentsT", bound=_PluginResumeParentMethods)
 
 
 @dataclass(frozen=True, slots=True)
-class ResumeWriterAdmission(Generic[_NativeIntentT, _PluginParentsT]):
+class ResumeWriterAdmission(Generic[_PluginParentsT]):
     """Negotiate the exact record writers and native participants before opening a transcript."""
 
     label: str
     writer_type: type[_ResumeContinuationTranscript]
     plan_type: type[_ResumePlanRead]
-    legacy_records: _ResumeAttemptRecords[_ResumeIntentRead]
-    native_records: _ResumeAttemptRecords[_NativeIntentT]
     plugin_parents: Callable[[ResumeEffectParentContextV1, ResumeEffectParentContextV1], _PluginParentsT]
     required_capabilities: frozenset[str]
     recovery_error: Callable[[str], Exception]
 
     def native_parents(
-        self, attempt: _NativeIntentT, worker_plugin_id: str | None,
+        self, attempt: _NativeResumeIntent, worker_plugin_id: str | None,
     ) -> tuple[_PluginParentsT | None, ResumeEffectParentContextV1 | None]:
         pair, worker = select_native_resume_parents(
             attempt.effect_owners, effect_classes=attempt.effect_classes,
@@ -293,24 +289,25 @@ class ResumeWriterAdmission(Generic[_NativeIntentT, _PluginParentsT]):
     ) -> tuple[_PluginParentsT | None, ResumeEffectParentContextV1 | None, frozenset[str] | None]:
         if not isinstance(writer, type) or not issubclass(writer, self.writer_type):
             raise TypeError(f"{self.label} requires its original {self.writer_type.__name__} type")
-        legacy_type = self.legacy_records.intent_type
-        native_type = self.native_records.intent_type
-        if isinstance(attempt, legacy_type) and type(attempt) not in (legacy_type, native_type):
+        records = self.writer_type._resume_records
+        attempt_writer = records.writer_for(attempt)
+        if isinstance(attempt, records.legacy_attempts.intent_type) and attempt_writer is None:
             raise self.recovery_error("writer.resume_protocol_unsupported")
         require_selection()
         parents: _PluginParentsT | None = None
         worker: ResumeEffectParentContextV1 | None = None
         owners: frozenset[str] | None = None
-        if type(attempt) is native_type:
+        if attempt_writer is records.versioned_attempts:
+            native = cast(_NativeResumeIntent, attempt)
             if worker_candidates and worker_plugin_id is None:
                 raise self.recovery_error("input.effect_owner_set_unsupported")
-            parents, worker = self.native_parents(attempt, worker_plugin_id)
+            parents, worker = self.native_parents(native, worker_plugin_id)
             self.require_native_writers(writer)
-            owners = frozenset(owner.owner_id for owner in attempt.effect_owners)
+            owners = frozenset(owner.owner_id for owner in native.effect_owners)
         elif worker_plugin_id is not None:
             raise self.recovery_error("input.effect_owner_set_unsupported")
         if (
-            not isinstance(plan, self.plan_type) or not isinstance(attempt, legacy_type)
+            not isinstance(plan, self.plan_type) or not isinstance(attempt, records.legacy_attempts.intent_type)
             or plan.status != "needs_final_validation" or not resume_intent_matches_plan(attempt, plan)
         ):
             raise ValueError(f"{self.label} attempt differs from its activation Plan")
