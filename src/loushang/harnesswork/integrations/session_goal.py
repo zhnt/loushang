@@ -20,11 +20,13 @@ from collections.abc import (
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Protocol, Self, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, Self, TypeVar, cast
 from uuid import uuid4
 
 from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
+from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.session.execution_admission import (
     ExecutionReservation,
     SessionExecutionAdmission,
@@ -37,7 +39,7 @@ from loushang.harness.session.execution_scope import (
 )
 from loushang.harness.workspace.inspection import workspace_digest
 from loushang.harnesswork.event_log import JsonlEventLogBackend
-from loushang.harnesswork.goal import GoalError, GoalHeader, GoalState
+from loushang.harnesswork.goal import GoalError, GoalHeader, GoalState, Requirement
 from loushang.harnesswork.goal.contracts import (
     GoalAcceptancePolicy,
     GoalAssessment,
@@ -55,7 +57,9 @@ from loushang.harnesswork.goal.records import (
     plain,
 )
 from loushang.harnesswork.goal.tasks import (
+    TASK_LIMITS,
     GoalPhaseBudget,
+    GoalTask,
     host_verification_has_capacity,
     host_verification_request,
     is_host_verification_replay,
@@ -64,6 +68,7 @@ from loushang.harnesswork.integrations.goal_run import control_observed_goal
 from loushang.harnesswork.integrations.session import (
     SessionWorkProfile,
     SessionWorkRuntime,
+    project_prepared_session_work_turns,
 )
 from loushang.harnesswork.integrations.transcript import CONTRACT_KEY
 from loushang.harnesswork.integrations.verification import (
@@ -196,6 +201,175 @@ async def publish_workspace_change_report(
     if work.targets:
         report["files"] = read_targets(report["after"])
     publish(report)
+
+
+class _InteractiveTaskReportWork:
+    def __init__(self, policy, *, delegate=None, value=None, final_step=None):
+        self.policy, self.delegate, self.value = policy, delegate, value
+        self.final_step = final_step
+
+    async def execute(self, operation, context):
+        await publish_final_inventory_report(
+            self, operation, context, observe=self.policy._observe_inventory,
+            publish=lambda value: self.policy._publish_task_report(
+                self.policy.blobs, operation, context, value, role="task_report",
+            ),
+        )
+
+    async def cancel_and_wait(self, operation, context):
+        return await settle_goal_report_work(self.delegate, operation, context)
+
+
+class InteractiveTaskWork:
+    """Build and retain Work for the existing interactive-task contract."""
+
+    _task_domain: str
+
+    def __init__(
+        self,
+        *,
+        workspace,
+        session,
+        blobs,
+        event_log,
+        prepared,
+        allowance,
+        tool_policy,
+        history,
+        execution_session,
+        execution,
+        **unused,
+    ):
+        self.root, self.session, self.blobs, self.log = (
+            workspace,
+            session,
+            blobs,
+            event_log,
+        )
+        self.prepared, self.allowance, self.tool_policy, self.history = (
+            prepared,
+            allowance,
+            tool_policy,
+            history,
+        )
+        self.execution_session, self.execution = execution_session, execution
+        self.pending_review = None
+        self.current_contract = {}
+        self._snapshot = None
+
+    async def _observe_inventory(self):
+        return await settled_io(self._workspace_snapshot, self.root)
+
+    async def refresh(self):
+        self._snapshot = await self._observe_inventory()
+
+    def planning_context(self, basis):
+        self.current_contract = self.contract(basis)
+        self.parse_proposal = cast(
+            Any, partial(self.task_proposal, contract=self.current_contract)
+        )
+        expected = self.current_contract.get("method_identity")
+        if expected != self.method_identity(self.current_contract.get("method")):
+            raise GoalError("selected Method changed")
+        if basis.goal.limit != TASK_LIMITS["work_intents"]:
+            raise GoalError("task Work limit changed")
+        if self._snapshot is None:
+            raise GoalError("task snapshot not prepared")
+        return dict(self._snapshot), None
+
+    def confirm_candidate(self, candidate):
+        try:
+            return self.planning_context(candidate.basis)[0] == plain(
+                candidate.source["inventory"]
+            )
+        except (ValueError, OSError):
+            return False
+
+    def action_result(self, batch, run):
+        if batch.source["phase"] == "verification":
+            proof = self._inspect_task_verification(
+                self.log.query(run_id=run.run_id), run_id=run.run_id, blobs=self.blobs
+            )
+            return {
+                "passed": proof.passed,
+                "check": batch.source["check"],
+                "inventory": plain(batch.source["inventory"]),
+                "issues": list(proof.issues),
+            }
+        return self._report(batch, run, "task_report")
+
+    def bind_planned_action(self, basis, proposal, snapshot, context, evidence):
+        name, opid = proposal.action.name, f"goal-op-{uuid4().hex}"
+        if name in {"request_review", "stop"}:
+            return PolicyStop(
+                "review_required" if name == "request_review" else proposal.rationale
+            )
+        if name == "verify":
+            check = proposal.action.targets[0]
+            command = self.contract(basis)["checks"][int(check.split("-")[1]) - 1]
+            operation, spec = self._prepare_task_verification(
+                operation_id=opid,
+                session_id=basis.header.session_id,
+                command=command,
+                execution={"cwd": str(self.root)},
+                plan_id=f"task:{opid}",
+            )
+            return WorkCandidate(
+                basis,
+                operation,
+                spec,
+                {"phase": "verification", "check": check, "inventory": snapshot},
+            )
+        if name == "inspect":
+            return self._bind_report(
+                basis, opid, "inspect", "InspectGoalTask", snapshot, {"files": list(snapshot)}
+            )
+        turns = self._prepare_task_turns(basis, proposal)
+        prepared = tuple(
+            replace(
+                t,
+                plan_id=t.plan_id or f"task:{opid}",
+                step_id=t.step_id or "repair",
+            )
+            for t in project_prepared_session_work_turns(
+                turns, images=None, follow_up_messages=()
+            )
+        )
+        original = self._create_task_turn_executor(self.execution_session, turns=prepared)
+        scoped = self._scope_session_work(
+            original,
+            phase="repair",
+            step_aliases={
+                t.step_id: "inspect" if t.step_id == "inspect" else "repair"
+                for t in prepared
+            },
+        )
+        executor = _InteractiveTaskReportWork(
+            self, delegate=scoped, final_step=prepared[-1].step_id
+        )
+        operation, spec, _ = original.prepare_submission(
+            session_id=basis.header.session_id, operation_id=opid,
+            planned=True, include_initial_scope=False,
+        )
+        self.prepared[opid] = WorkExecutionBinding(executor, executor)
+        return WorkCandidate(
+            basis, operation, spec, {"phase": "repair", "inventory": snapshot}
+        )
+
+    def review_candidate(self, basis, snapshot):
+        value = self.review_report(basis, snapshot)
+        return self._bind_report(
+            basis, f"goal-op-{uuid4().hex}", "review", "ReviewGoalTask", snapshot, value
+        )
+
+    def _bind_report(self, basis, opid, phase, kind, snapshot, value):
+        executor = _InteractiveTaskReportWork(self, value=value)
+        return prepare_goal_report_work(
+            basis, prepared=self.prepared, operation_id=opid,
+            operation_kind=kind, domain=self._task_domain, plan_id=f"task:{opid}",
+            step_id=phase, binding=WorkExecutionBinding(executor, cancellation=executor),
+            source={"phase": phase, "inventory": snapshot},
+        )
 
 
 class _ReviewWorkspaceInputs(Protocol):
@@ -761,6 +935,7 @@ class _SessionGoalPolicy(NextWorkPolicy, GoalAcceptancePolicy, Protocol):
 
 
 _GoalResultT = TypeVar("_GoalResultT")
+_TaskAllowanceT = TypeVar("_TaskAllowanceT")
 
 
 class _SessionGoalLifetime:
@@ -863,6 +1038,40 @@ class _SessionGoalLifetime:
                 reservation.release()
 
         return await self._scope.invoke(bind)
+
+    async def _create_interactive_task(
+        self, task: GoalTask, *,
+        check_current: Callable[[], None] | None,
+        resolve_method: Callable[[], str | None],
+        new_allowance: Callable[[], _TaskAllowanceT],
+        retain_allowance: Callable[[str, _TaskAllowanceT], None],
+    ) -> str:
+        """Publish the task contract and install its allowance under Session admission."""
+        def publish() -> str:
+            if check_current is not None:
+                check_current()
+            if self._closing or self._closed or self.controller.fenced:
+                raise GoalError("Goal binding closing or fenced")
+            if any(
+                goal.status in {"active", "paused"}
+                for goal in self.controller.history.goals.values()
+            ):
+                raise GoalError("finish or abandon the current Goal before creating another")
+            contract = task.data()
+            contract["method"] = resolve_method()
+            contract["method_identity"] = self._policy.method_identity(contract["method"])
+            snapshot = dict(self._policy._snapshot)
+            allowance = new_allowance()
+            goal_id = f"goal-{uuid4().hex[:12]}"
+            self.controller.create(
+                goal_id, (Requirement("R1", task.text),),
+                command_id=f"{goal_id}:create", limit=TASK_LIMITS["work_intents"],
+                metadata={"task_contract": contract, "initial_inventory": snapshot},
+            )
+            retain_allowance(goal_id, allowance)
+            return goal_id
+
+        return await self._admit_goal_candidate(self._policy.refresh, publish=publish)
 
     async def _initialize_goal_session(
         self,

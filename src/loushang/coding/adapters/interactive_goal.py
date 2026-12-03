@@ -5,24 +5,16 @@ from __future__ import annotations
 import hashlib
 import json as json
 from collections.abc import Callable
-from dataclasses import replace
-from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, cast
-from uuid import uuid4
 
-from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.policy import ToolPolicySubject
 from loushang.harness.workspace.git import observe_workspace_inventory
 from loushang.harnesswork.goal import (
     GoalBasis,
     GoalError,
-    PolicyStop,
-    Requirement,
-    WorkCandidate,
 )
-from loushang.harnesswork.goal.records import canonical, plain
+from loushang.harnesswork.goal.records import canonical
 from loushang.harnesswork.goal.tasks import (
     TASK_LIMITS,
     TASK_POLICY,
@@ -30,15 +22,7 @@ from loushang.harnesswork.goal.tasks import (
     TaskPolicy,
 )
 from loushang.harnesswork.integrations.planning import trusted_planning_material
-from loushang.harnesswork.integrations.session import (
-    project_prepared_session_work_turns,
-)
-from loushang.harnesswork.integrations.session_goal import (
-    prepare_goal_report_work,
-    publish_final_inventory_report,
-    settle_goal_report_work,
-)
-from loushang.harnesswork.ports import WorkExecutionBinding
+from loushang.harnesswork.integrations.session_goal import InteractiveTaskWork
 from loushang.method.runtime import (
     MethodDomainProfile,
     MethodDomainRequest,
@@ -119,73 +103,16 @@ def _prompt(operation_id, content):
     )
 
 
-class _ReportWork:
-    def __init__(self, policy, *, delegate=None, value=None, final_step=None):
-        self.policy, self.delegate, self.value = policy, delegate, value
-        self.final_step = final_step
+class _Domain(InteractiveTaskWork):
+    _task_domain = "coding"
+    _prepare_task_verification = staticmethod(prepare_coding_verification_command)
+    _inspect_task_verification = staticmethod(inspect_verification)
+    _create_task_turn_executor = staticmethod(_create_coding_turn_executor)
+    _publish_task_report = staticmethod(publish_report)
 
-    async def execute(self, operation, context):
-        await publish_final_inventory_report(
-            self, operation, context, observe=lambda: settled_io(workspace_snapshot, self.policy.root),
-            publish=lambda value: publish_report(self.policy.blobs, operation, context, value, role="task_report"),
-        )
-
-    async def cancel_and_wait(self, operation, context):
-        return await settle_goal_report_work(self.delegate, operation, context)
-
-
-class _Domain:
-    def review_dependencies(self, basis, snapshot):
-        return TaskPolicy.review_dependencies(self, basis, snapshot)
-
-    def __init__(
-        self,
-        *,
-        workspace,
-        session,
-        blobs,
-        event_log,
-        prepared,
-        allowance,
-        tool_policy,
-        history,
-        execution_session,
-        execution,
-        **unused,
-    ):
-        self.root, self.session, self.blobs, self.log = (
-            workspace,
-            session,
-            blobs,
-            event_log,
-        )
-        self.prepared, self.allowance, self.tool_policy, self.history = (
-            prepared,
-            allowance,
-            tool_policy,
-            history,
-        )
-        self.execution_session, self.execution = execution_session, execution
-        self.pending_review = None
-        self.current_contract = {}
-        self._snapshot = None
-
-    async def refresh(self):
-        self._snapshot = await settled_io(workspace_snapshot, self.root)
-
-    def planning_context(self, basis):
-        self.current_contract = self.contract(basis)
-        self.parse_proposal = cast(
-            Any, partial(self.task_proposal, contract=self.current_contract)
-        )
-        expected = self.current_contract.get("method_identity")
-        if expected != self.method_identity(self.current_contract.get("method")):
-            raise GoalError("selected Method changed")
-        if basis.goal.limit != TASK_LIMITS["work_intents"]:
-            raise GoalError("task Work limit changed")
-        if self._snapshot is None:
-            raise GoalError("task snapshot not prepared")
-        return dict(self._snapshot), None
+    @staticmethod
+    def _workspace_snapshot(root):
+        return workspace_snapshot(root)
 
     def method_identity(self, name):
         if name is None:
@@ -229,53 +156,7 @@ class _Domain:
             expected_evidence=ACTION_EVIDENCE,
         )
 
-    def confirm_candidate(self, candidate):
-        try:
-            return self.planning_context(candidate.basis)[0] == plain(
-                candidate.source["inventory"]
-            )
-        except (ValueError, OSError):
-            return False
-
-    def action_result(self, batch, run):
-        if batch.source["phase"] == "verification":
-            proof = inspect_verification(
-                self.log.query(run_id=run.run_id), run_id=run.run_id, blobs=self.blobs
-            )
-            return {
-                "passed": proof.passed,
-                "check": batch.source["check"],
-                "inventory": plain(batch.source["inventory"]),
-                "issues": list(proof.issues),
-            }
-        return self._report(batch, run, "task_report")
-
-    def bind_planned_action(self, basis, proposal, snapshot, context, evidence):
-        name, opid = proposal.action.name, f"goal-op-{uuid4().hex}"
-        if name in {"request_review", "stop"}:
-            return PolicyStop(
-                "review_required" if name == "request_review" else proposal.rationale
-            )
-        if name == "verify":
-            check = proposal.action.targets[0]
-            command = self.contract(basis)["checks"][int(check.split("-")[1]) - 1]
-            operation, spec = prepare_coding_verification_command(
-                operation_id=opid,
-                session_id=basis.header.session_id,
-                command=command,
-                execution={"cwd": str(self.root)},
-                plan_id=f"task:{opid}",
-            )
-            return WorkCandidate(
-                basis,
-                operation,
-                spec,
-                {"phase": "verification", "check": check, "inventory": snapshot},
-            )
-        if name == "inspect":
-            return self._bind_report(
-                basis, opid, "inspect", "InspectGoalTask", snapshot, {"files": list(snapshot)}
-            )
+    def _prepare_task_turns(self, basis, proposal):
         request = (
             "Implement this development goal using the existing file tools. "
             "Do not alter the accepted goal/checks/Method, do not claim completion.\n"
@@ -284,7 +165,7 @@ class _Domain:
             + proposal.rationale
         )
         method = self.contract(basis)["method"]
-        turns = MethodDomainRuntime(
+        return MethodDomainRuntime(
             profile=MethodDomainProfile("coding")
         ).prepare_turns(
             MethodDomainRequest(
@@ -294,51 +175,6 @@ class _Domain:
                 if method
                 else MethodPolicy.off(),
             )
-        )
-        prepared = tuple(
-            replace(
-                t,
-                plan_id=t.plan_id or f"task:{opid}",
-                step_id=t.step_id or "repair",
-            )
-            for t in project_prepared_session_work_turns(
-                turns, images=None, follow_up_messages=()
-            )
-        )
-        original = _create_coding_turn_executor(self.execution_session, turns=prepared)
-        scoped = self._scope_session_work(
-            original,
-            phase="repair",
-            step_aliases={
-                t.step_id: "inspect" if t.step_id == "inspect" else "repair"
-                for t in prepared
-            },
-        )
-        executor = _ReportWork(
-            self, delegate=scoped, final_step=prepared[-1].step_id
-        )
-        operation, spec, _ = original.prepare_submission(
-            session_id=basis.header.session_id, operation_id=opid,
-            planned=True, include_initial_scope=False,
-        )
-        self.prepared[opid] = WorkExecutionBinding(executor, executor)
-        return WorkCandidate(
-            basis, operation, spec, {"phase": "repair", "inventory": snapshot}
-        )
-
-    def review_candidate(self, basis, snapshot):
-        value = self.review_report(basis, snapshot)
-        return self._bind_report(
-            basis, f"goal-op-{uuid4().hex}", "review", "ReviewGoalTask", snapshot, value
-        )
-
-    def _bind_report(self, basis, opid, phase, kind, snapshot, value):
-        executor = _ReportWork(self, value=value)
-        return prepare_goal_report_work(
-            basis, prepared=self.prepared, operation_id=opid,
-            operation_kind=kind, domain="coding", plan_id=f"task:{opid}",
-            step_id=phase, binding=WorkExecutionBinding(executor, cancellation=executor),
-            source={"phase": phase, "inventory": snapshot},
         )
 
 
@@ -383,51 +219,30 @@ class InteractiveGoal(CodingGoal):
     async def create_task(
         self, task: GoalTask, *, check_current: Callable[[], None] | None = None,
     ) -> str:
-        def publish() -> str:
-            if check_current is not None:
-                check_current()
-            return self._create_task(task)
-
-        return await self._admit_goal_candidate(
-            lambda: self._policy.refresh(), publish=publish
-        )
-
-    def _create_task(self, task: GoalTask):
-        if self._closing or self._closed or self.controller.fenced:
-            raise GoalError("Goal binding closing or fenced")
-        if any(
-            g.status in {"active", "paused"}
-            for g in self.controller.history.goals.values()
-        ):
-            raise GoalError(
-                "finish or abandon the current Goal before creating another"
+        def resolve_method() -> str | None:
+            policy = resolve_method_policy(
+                explicit_method=task.method,
+                disabled=False,
+                settings_manager=self._session.settings_manager,
             )
-        contract = task.data()
-        policy = resolve_method_policy(
-            explicit_method=task.method,
-            disabled=False,
-            settings_manager=self._session.settings_manager,
+            return policy.selected_method if policy.mode != "off" else None
+
+        def retain_allowance(goal_id: str, allowance: _TaskAllowance) -> None:
+            self._allowances[goal_id] = allowance
+            self._allowance = self._policy.allowance = allowance
+
+        return await self._create_interactive_task(
+            task,
+            check_current=check_current,
+            resolve_method=resolve_method,
+            new_allowance=lambda: _TaskAllowance.from_stream(
+                self._ordinary_transport,
+                total_limit=task.max_model_calls,
+                max_output_tokens=4096,
+                checkpoint=self._check_current_transport,
+            ),
+            retain_allowance=retain_allowance,
         )
-        contract["method"] = policy.selected_method if policy.mode != "off" else None
-        contract["method_identity"] = self._policy.method_identity(contract["method"])
-        snapshot = dict(self._policy._snapshot)
-        allowance = _TaskAllowance.from_stream(
-            self._ordinary_transport,
-            total_limit=task.max_model_calls,
-            max_output_tokens=4096,
-            checkpoint=self._check_current_transport,
-        )
-        goal_id = f"goal-{uuid4().hex[:12]}"
-        self.controller.create(
-            goal_id,
-            (Requirement("R1", task.text),),
-            command_id=f"{goal_id}:create",
-            limit=TASK_LIMITS["work_intents"],
-            metadata={"task_contract": contract, "initial_inventory": snapshot},
-        )
-        self._allowances[goal_id] = allowance
-        self._allowance = self._policy.allowance = allowance
-        return goal_id
 
     def _open_for_commands(self):
         if self._policy is not None and self._policy.pending_review is not None:
