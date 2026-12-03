@@ -9,7 +9,11 @@ from uuid import uuid4
 
 from loushang.harness.host.types import HostActionResult
 from loushang.harnesswork.goal import GoalError
-from loushang.harnesswork.goal.tasks import GoalTask, changed_review_paths, review_identity_digest
+from loushang.harnesswork.goal.tasks import (
+    GoalTask,
+    changed_review_paths,
+    review_identity_digest,
+)
 from loushang.harnesswork.integrations.goal_run import run_goal
 
 HELP = (
