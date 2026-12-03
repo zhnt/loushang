@@ -3143,3 +3143,39 @@ It provides no requirement to keep all current files or imports. A proposed
 replacement needs one authoritative record family, a one-way dependency from
 the product, matching populated V1/V2 bytes and error/rollback evidence.
 The 698 physical lines are a review scope, with no new reduction credited.
+
+### POSIX Worker journal opening for launches and recovery
+
+At `3857494b8`, the Coding Supervisor entry used by payload and recovery calls
+`PosixProductSupervisorJournal.open_current`. The Harness Package Product
+component checks the owner type and current GC authority before binding the
+existing rooted Supervisor. For a Start Gate append, Coding supplies candidate
+admission and the concrete record family. The same component opens the gate
+and its C5 activation journal against the selected Product root. The existing
+Worker stores retain their locking, replay, append and failure handling.
+All five journals obtain the retained reader through the existing lazy
+snapshot reader. Opening the gate and Supervisor modules can still occur
+before importing Linux retention proof or native release.
+
+Relative to `2b92ea99a`, six Coding files dropped 63 lines and added 24,
+including the product bindings and the retained callable entry. The old
+Coding gate constructor, gate-to-C5 journal lookup, Supervisor constructor
+and Supervisor opener's authority check exited. Five separate local imports
+of the V2 reader now share the snapshot lookup. Harness added 73 lines for
+Product-bound opening over the existing stores. Across the four production
+roots this batch added 34 lines. Package has 16,180 physical Python lines.
+Coding has 56,782 directory lines plus the previously attributed 1,006
+outside, or 57,788. Reduction from fixed main is 1,679.
+
+The same 43 Linux cases ran on fixed main and on the candidate. Both had
+41 passes and two failures against historical access traces. When scope
+changes after construction, both revisions also read the store identity
+before rejecting, while the old gate and Supervisor fixtures expect only
+the scope read. Exceptions, guard release and the other projected fields
+matched those fixtures. Coverage included five-stream V2 routing, snapshot
+and checkpoint, partial stage and rollback, owner commit, reopening and
+Supervisor cleanup debt. Six public signatures and serialized class or
+function references matched fixed main byte-for-byte for the pickle
+references. Three constructor refusals matched, including simulated
+non-POSIX Supervisor access. Focused Ruff and repository-mode mypy passed
+on all seven changed sources. This batch has Linux execution evidence only.
