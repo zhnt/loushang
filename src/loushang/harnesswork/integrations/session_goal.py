@@ -934,6 +934,15 @@ class _SessionGoalPolicy(NextWorkPolicy, GoalAcceptancePolicy, Protocol):
     source_reader: TranscriptSourceReader | None
 
 
+class _InteractiveTaskAdmissionPolicy(Protocol):
+    @property
+    def _snapshot(self) -> Mapping[str, object]: ...
+
+    def method_identity(self, name: str | None) -> str | None: ...
+
+    async def refresh(self) -> None: ...
+
+
 _GoalResultT = TypeVar("_GoalResultT")
 _TaskAllowanceT = TypeVar("_TaskAllowanceT")
 
@@ -1058,9 +1067,11 @@ class _SessionGoalLifetime:
             ):
                 raise GoalError("finish or abandon the current Goal before creating another")
             contract = task.data()
-            contract["method"] = resolve_method()
-            contract["method_identity"] = self._policy.method_identity(contract["method"])
-            snapshot = dict(self._policy._snapshot)
+            method = resolve_method()
+            contract["method"] = method
+            policy = cast(_InteractiveTaskAdmissionPolicy, self._policy)
+            contract["method_identity"] = policy.method_identity(method)
+            snapshot = dict(policy._snapshot)
             allowance = new_allowance()
             goal_id = f"goal-{uuid4().hex[:12]}"
             self.controller.create(
@@ -1071,7 +1082,10 @@ class _SessionGoalLifetime:
             retain_allowance(goal_id, allowance)
             return goal_id
 
-        return await self._admit_goal_candidate(self._policy.refresh, publish=publish)
+        return await self._admit_goal_candidate(
+            lambda: cast(_InteractiveTaskAdmissionPolicy, self._policy).refresh(),
+            publish=publish,
+        )
 
     async def _initialize_goal_session(
         self,
