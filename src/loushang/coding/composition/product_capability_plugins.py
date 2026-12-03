@@ -115,7 +115,10 @@ class CodingBuiltinProductCompositionPreparation:
         return CodingBaseProductSessionAssembly.bind_with_capabilities(
             self.capability_preparation, workspace_binding,
             read_base=lambda: self.base_compilation, host_boot_id=host_boot_id,
-            tool_modes=tool_modes, clock=clock, combine=CodingBuiltinProductSessionAssembly,
+            tool_modes=tool_modes, clock=clock,
+            combine=lambda base, capability: CodingBuiltinProductSessionAssembly(
+                base_session=base, capability_assembly=capability
+            ),
         )
 
     def close(self) -> None:
