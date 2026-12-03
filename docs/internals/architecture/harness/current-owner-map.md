@@ -5256,3 +5256,34 @@ lines and 1,006 externally attributed lines, or 53,446 in total. This is
 6,021 below fixed main and 38,446 above the target. The component scan
 found 109 directed internal edges. Full P1–P4 and native-platform
 acceptance remain open.
+
+### Repository Goal command staging and rechecks
+
+In `aed7df217`, the original local and Hosted Repository Goal commands
+use [HarnessWork Session Goal](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+to stage trusted verification and review. Session Goal reopens the accepted
+task inputs, checks the current inventory, phase budget, command identity
+and available Work slots, and prepares the original Work through the
+existing controller. It clears staged input before releasing the command
+scope on success, refusal or cancellation. Coding supplies the task
+profile, phase budget, admitted verification and review builders, and
+delegated candidate policy. The original Coding staging, host command
+routing and dynamic task recheck bodies exited.
+
+The 612 controlled comparisons matched, including the public command
+signatures, phase refusal, foreign delegation, revoked Transcript source
+and pending review and verification inputs. Scoped Ruff and mypy passed.
+The baseline passed all 16 selected production-path cases. The migrated
+revision passed 15 in its concurrent comparison. The pause and resume
+case reported `CodingVerificationFailed` during initial verification in
+that run and passed on a separate rerun. The selected cases cover command
+replay, cancelled waiters, recording failures, and local and Hosted review.
+
+Coding removed 223 lines and added 21. HarnessWork added 243 lines,
+including the assessment hook declared in `4904c6f1d`. The result is a
+202-line reduction in Coding and 41 lines of production Python growth.
+No new compatibility entry points were added. The component scan counted
+4,010 Adapters lines, 52,238 Coding directory lines and 109 directed internal
+edges. Adding 1,006 externally attributed lines gives 53,244, down 6,223
+from fixed main and 38,244 above the goal. Full P1–P4 and native-platform
+acceptance remain open.
