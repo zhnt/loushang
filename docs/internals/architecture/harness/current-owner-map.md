@@ -3865,3 +3865,33 @@ backup and deletion with CLI/SDK restore and expiry replay, rejection after
 workspace replacement, and refusal to repair an incomplete epoch from
 read-only SDK and CLI operations. Each checkout used its own CLI and child
 process installation. Full P1–P4 remain open.
+
+### Catalog startup and Worker query attachment at 177af9d3a
+
+Ordinary Coding startup now passes the explicitly selected Worker identity
+and factories to [Session Startup Custody](../../../../src/loushang/harness/session/bootstrap_construction.py).
+That owner binds the Catalog workspace, checks for the required base and
+runtime, stages the existing Worker compilation and optional query Tool,
+and attaches the Tool after the Session adopts its runtime and finishes
+product wiring. It retains the existing Catalog rollback and unpublished
+Plugin cleanup. The public Coding query forwards to the prepared
+[Harness Agent Product Session](../../../../src/loushang/harness/session/agent_product.py).
+Coding supplies the receipt and Provider policy, error codes, and exact
+Tool and Consumer. Its three Tool forwarding methods were removed.
+
+Against `8368de00f`, Coding removed 67 lines and added 59, for a net
+reduction of eight. Harness gained 39 and production grew by 31.
+The existing Worker plan, native launch, registration and graph cleanup
+remain the execution path. The component script counted 16,075 Package
+lines, 55,924 Coding directory lines and 110 internal dependency edges.
+The 1,006 externally attributed lines give 56,930, down 2,537 from fixed
+main and 41,930 above target.
+
+Five existing Session and Tool cases passed on fixed main `5d88cb405` and
+the candidate. They exercised ordinary and minimal Catalog startup,
+failed initial publication, and the selected Tool's query and CLI
+admission. Another 112 controlled comparisons matched outcomes and order
+for missing and selected Workers, Tool conflicts, cancellation,
+construction rollback and finish failure. Scoped Ruff, mypy and two
+import-boundary checks passed. This batch has portable Worker evidence.
+Native Worker startup and the full P1–P4 acceptance remain open.
