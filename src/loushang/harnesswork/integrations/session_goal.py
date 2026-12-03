@@ -27,6 +27,7 @@ from uuid import uuid4
 
 from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
 from loushang.harness.journal._owned_io import settled_io
+from loushang.harness.multiagent import MultiAgentError
 from loushang.harness.session.execution_admission import (
     ExecutionReservation,
     SessionExecutionAdmission,
@@ -61,8 +62,12 @@ from loushang.harnesswork.goal.tasks import (
     GoalPhaseBudget,
     GoalTask,
     host_verification_has_capacity,
+    host_verification_intent,
     host_verification_request,
     is_host_verification_replay,
+)
+from loushang.harnesswork.integrations.agent_session import (
+    first_agent_invocation_failure,
 )
 from loushang.harnesswork.integrations.goal_run import control_observed_goal
 from loushang.harnesswork.integrations.session import (
@@ -74,6 +79,7 @@ from loushang.harnesswork.integrations.transcript import CONTRACT_KEY
 from loushang.harnesswork.integrations.verification import (
     ScopedVerificationWork,
     VerificationExecutor,
+    read_repository_check_result,
 )
 from loushang.harnesswork.ports import (
     WorkDomainCancellation,
@@ -774,19 +780,231 @@ class SessionGoalPrompt:
         self._interrupted = False
 
 
+class _RepositoryWorkReport:
+    def __init__(self, policy, before, delegate=None, targets=()):
+        self.policy, self.before, self.delegate = policy, before, delegate
+        self.targets = targets
+
+    async def execute(self, operation, context):
+        def read_targets(after):
+            names = {
+                name for target in self.targets
+                for name in self.policy.task.config["inspect_files"][target]
+            }
+            return self.policy.task.read_files(sorted(names), after)
+
+        await publish_workspace_change_report(
+            self, operation, context, observe=lambda: self.policy.task.snapshot(),
+            read_targets=read_targets,
+            publish=lambda report: self.policy._publish_repository_report(
+                self.policy.blobs, operation, context, report, role="repository_report",
+            ),
+        )
+
+    async def cancel_and_wait(self, operation, context):
+        return await settle_goal_report_work(self.delegate, operation, context)
+
+
+class _RepositoryReviewWork(SnapshotReviewWork):
+    _scope_label = "repository"
+    _report_role = "repository_review"
+
+    def __init__(self, policy, value):
+        self._record = policy._repository_review
+        super().__init__(policy, value)
+
+    def _snapshot(self):
+        return self.policy.task.snapshot()
+
+    def _publish_report(self, operation, context, value, *, role):
+        self.policy._publish_repository_report(
+            self.policy.blobs, operation, context, value, role=role,
+        )
+
+
 class RepositoryCloseoutPolicy:
-    """Own the staged review, trusted verification and exact candidate recheck."""
+    """Prepare, retain and verify repository Work under the original Goal admission."""
 
     _repository_phase_budget: ClassVar[GoalPhaseBudget]
     _repository_review: ClassVar[TrustedReviewRecord]
     _read_repository_blob: Callable[[SessionBlobStore, object], bytes]
+    _repository_domain: ClassVar[str]
+    pending_review: Mapping[str, object] | None
+    pending_verification: dict[str, object] | None
 
-    def __init__(self) -> None:
-        self.pending_review: Mapping[str, object] | None = None
-        self.pending_verification: dict[str, object] | None = None
+    def __init__(
+        self,
+        *,
+        task,
+        workspace,
+        session,
+        blobs,
+        event_log,
+        prepared,
+        allowance,
+        tool_policy,
+        history,
+        transcript_source=None,
+        execution_session=None, execution=None,
+    ):
+        self.task, self.root, self.session, self.blobs = task, workspace, session, blobs
+        self.limits = self._repository_limits_for_task(task)
+        self.log, self.prepared = event_log, prepared
+        self.allowance, self.tool_policy, self.history = allowance, tool_policy, history
+        self.pending_review = None
+        self.pending_verification = None
+        self.transcript_source = transcript_source
+        self.execution_session = execution_session or session
+        self.execution = execution
+        self.delegation = None
+        self.source_reader = None
 
-    def assess_now(self, basis: GoalBasis, facts: GoalFacts) -> GoalAssessment:
-        raise NotImplementedError
+    def _confirm_repository_delegation(self, candidate):
+        key = self._repository_delegation_key()
+        return key not in candidate.source or (
+            self.delegation is not None
+            and plain(candidate.source[key]) == plain(candidate.operation.payload.get(key))
+            and self.delegation.confirm(plain(candidate.source[key]))
+        )
+
+    def _verification(self, batch, run):
+        evidence = self._inspect_repository_verification(
+            self.log.query(), run_id=run.run_id, blobs=self.blobs
+        )
+        return read_repository_check_result(
+            evidence, self.blobs, batch, package_digest=self.task.digest, run_id=run.run_id,
+        )
+
+    async def assess(self, basis, facts):
+        return self.assess_now(basis, facts)
+
+    def assess_now(self, basis, facts):
+        return self._repository_review.assess_repository(
+            basis, facts,
+            read_inputs=partial(self._current_inputs, basis),
+            read_observations=lambda: self._observations(basis, facts),
+            read_review_identity=partial(self._review_identity, basis),
+            read_coverage=lambda: tuple(r.id for r in self.task.requirements),
+            invalid_limit=3,
+            stalled_limit=2,
+        )
+
+    def confirm_current(self, assessment):
+        try:
+            return self._current_inputs(assessment.basis)[0] == plain(
+                assessment.proof["inventory"]
+            )
+        except (ValueError, OSError, KeyError):
+            return False
+
+    def _verification_candidate(self, basis, snapshot, check, op_id):
+        return self._prepare_repository_verification(
+            basis, snapshot, operation_id=op_id, check=check,
+            package=self.task.path, package_digest=self.task.digest, workspace=self.root,
+            read_python=lambda: self.task.config["python"],
+        )
+
+    def _implementation(self, basis, proposal, snapshot, source, tests, code, evidence):
+        action = proposal.action
+        if action.name == "stop":
+            return PolicyStop("model_requested_stop:" + proposal.rationale)
+        if "inspect_intents" in self.limits and (
+            action.name not in {"inspect", "implement"}
+            or not self._closeout_admits(
+                basis, "repair" if action.name == "implement" else "inspect"
+            )
+        ):
+            return PolicyStop("repository_closeout_budget")
+        op_id = "goal-op-" + uuid4().hex
+        common = {"inventory": snapshot, "basis": basis.identity}
+        if action.name in {"check", "verify_all"}:
+            check = "all" if action.name == "verify_all" else action.targets[0]
+            return self._verification_candidate(basis, snapshot, check, op_id)
+        if action.name == "inspect":
+            executor = _RepositoryWorkReport(self, snapshot, targets=action.targets)
+            return prepare_goal_report_work(
+                basis, prepared=self.prepared, operation_id=op_id,
+                operation_kind="InspectRepository", domain=self._repository_domain,
+                plan_id="inspect:" + op_id,
+                step_id="inspect", binding=WorkExecutionBinding(executor, cancellation=executor),
+                source={**common, "phase": "inspect"},
+            )
+        repair_turn = self._repository_repair_turn(proposal, evidence)
+        if repair_turn is None:
+            raise GoalError("protected repository Method changed")
+        operation, spec, original = self._new_repository_turn_executor(
+            self.execution_session, turns=(repair_turn,),
+        ).prepare_submission(
+            session_id=basis.header.session_id, operation_id=op_id,
+            source=self.transcript_source if self.delegation is None else None,
+        )
+        if self.delegation is not None:
+            try:
+                operation, scoped, selection = self.delegation.prepare(
+                    basis, operation, spec, repair_turn
+                )
+            except MultiAgentError as error:
+                return PolicyStop("child_session_admission:" + error.code)
+            common[self._repository_delegation_key()] = selection
+        else:
+            scoped = self._scope_session_work(original, phase="repair")
+        executor = _RepositoryWorkReport(self, snapshot, scoped)
+        self.prepared[op_id] = WorkExecutionBinding(executor, cancellation=executor)
+        return WorkCandidate(
+            basis,
+            operation,
+            spec,
+            {**common, "phase": "repair" if action.name == "implement" else "inspect"},
+        )
+
+    def _planning_call_failure(self, batch, run):
+        """Read existing Work facts; a failed call is not an invalid model plan."""
+        return first_agent_invocation_failure(
+            self.log.query(operation_id=batch.operation_id),
+            run_id=run.run_id,
+            session_id=self.session.session_id,
+        )
+
+    def _observation_runs(self, basis, facts):
+        history = self.history()
+        if "inspect_intents" in self.limits:
+            remaining = self._repository_phase_budget.remaining(self._goal_batches(basis, history), self.limits)
+            if any(slots < 0 for slots in remaining.values()):
+                raise GoalError("repository closeout history exceeds budget")
+
+        delegated_reports = {}
+        for batch in self._goal_batches(basis, facts):
+            host_verification_intent(batch, history)
+            run = self._run(batch, facts)
+            delegated = (
+                self._observe_repository_delegation(batch, run, delegated_reports)
+                if run is not None
+                else None
+            )
+            yield batch, run, delegated
+
+    def _observed_work(self, basis, batch, run, evidence, knowledge, context):
+        return self._project_repository_work(
+            batch, run, knowledge, context,
+            read_verification=self._verification,
+            require_review=lambda value: self._repository_review.require_work_report(
+                basis, batch, value, evidence,
+                policy_id=self.task.policy_id, task_digest=self.task.digest,
+            ),
+        )
+
+    def _prepare_repository_review(self, basis, value):
+        inventory = self._current_inputs(basis)[0]
+        self._repository_review.require_work_basis(basis, value, inventory)
+        op_id = "goal-review-" + uuid4().hex
+        executor = _RepositoryReviewWork(self, value)
+        return prepare_goal_report_work(
+            basis, prepared=self.prepared, operation_id=op_id,
+            operation_kind="ReportRepositoryReview", domain=self._repository_domain,
+            plan_id="review:" + op_id,
+            step_id="review", binding=WorkExecutionBinding(executor, cancellation=executor),
+            source=self._repository_review.work_source(basis, value, inventory),
+        )
 
     def _current_inputs(self, basis):
         if (
@@ -895,11 +1113,11 @@ class RepositoryCloseoutPolicy:
             raise GoalError("repository closeout review budget exhausted")
         self.pending_review = value
 
-    async def _prepare_repository_command(self, basis, work_facts, *, prepare_review, prepare_planning):
+    async def _prepare_repository_command(self, basis, work_facts, *, prepare_planning):
         if self.pending_review is not None:
             if not self._closeout_admits(basis, "review"):
                 raise GoalError("repository closeout review budget exhausted")
-            return prepare_review(basis, self.pending_review)
+            return self._prepare_repository_review(basis, self.pending_review)
         if self.pending_verification is not None:
             if not self._closeout_admits(basis, "verification"):
                 raise GoalError("repository closeout verification budget exhausted")
@@ -924,10 +1142,6 @@ class RepositoryCloseoutPolicy:
         if reason.startswith("planning_model_call_failed:"):
             return PolicyStop(reason)
         return await prepare_planning(basis, work_facts)
-
-    def _confirm_repository_delegation(self, candidate) -> bool:
-        return True
-
 
 class _SessionGoalPolicy(NextWorkPolicy, GoalAcceptancePolicy, Protocol):
     delegation: SessionGoalDelegation
@@ -1133,6 +1347,7 @@ class _SessionGoalLifetime:
         new_verification: Callable[
             [SessionBlobStore, JsonlEventLogBackend, Callable[[], Awaitable[None]]],
             VerificationExecutor,
+    read_repository_check_result,
         ],
         verification_policy: PolicyEvaluator | None,
         new_policy: Callable[..., _SessionGoalPolicy],

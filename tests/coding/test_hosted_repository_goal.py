@@ -572,7 +572,7 @@ def test_frozen_task_config_and_checked_read_boundary(tmp_path):
 
 
 def test_cancellation_during_original_review_work(tmp_path, monkeypatch):
-    from loushang.coding.adapters._goal_repository_review import ReviewWork
+    from loushang.harnesswork.integrations.session_goal import _RepositoryReviewWork
 
     async def scenario():
         entered = asyncio.Event()
@@ -584,7 +584,7 @@ def test_cancellation_during_original_review_work(tmp_path, monkeypatch):
             entered.set()
             await asyncio.Event().wait()
 
-        monkeypatch.setattr(ReviewWork, "execute", execute)
+        monkeypatch.setattr(_RepositoryReviewWork, "execute", execute)
         launch, config, task = package(tmp_path)
         app, scope, control = await application(
             launch, config, implementation_adapter(task, "VALUE = 1\n")

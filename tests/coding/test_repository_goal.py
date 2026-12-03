@@ -980,8 +980,8 @@ def test_rejected_review_reaches_next_plan_and_survives_cold_read(
 
 @pytest.mark.parametrize("fault", ["publish_failed", "busy", "missing_blob"])
 def test_review_failure_never_becomes_approval(tmp_path, monkeypatch, fault):
-    from loushang.coding.adapters import _goal_repository_review as reviews
     from loushang.coding.adapters._work_evidence import project_work_evidence
+    from loushang.harnesswork.integrations.session_goal import _RepositoryReviewWork
 
     monkeypatch.setenv("LOUSHANG_HOME", str(tmp_path / "platform"))
     task, adapter = task_package(tmp_path), Adapter()
@@ -1006,26 +1006,26 @@ def test_review_failure_never_becomes_approval(tmp_path, monkeypatch, fault):
                 findings=[],
             )
             if fault == "publish_failed":
-                original = reviews.publish_report
+                original = owner._policy._publish_repository_report
 
                 def failed(*a, **kw):
                     original(*a, **kw)
                     raise OSError("append acknowledgement unknown")
 
-                monkeypatch.setattr(reviews, "publish_report", failed)
+                monkeypatch.setattr(type(owner._policy), "_publish_repository_report", staticmethod(failed))
                 await owner.submit_review("g", **args)
                 assert owner.controller.query("g").status != "completed"
                 assert (await owner.query("g")).validity == "unknown"
             elif fault == "busy":
                 entered, release = asyncio.Event(), asyncio.Event()
-                original = reviews.ReviewWork.execute
+                original = _RepositoryReviewWork.execute
 
                 async def slow(executor, operation, context):
                     entered.set()
                     await release.wait()
                     return await original(executor, operation, context)
 
-                monkeypatch.setattr(reviews.ReviewWork, "execute", slow)
+                monkeypatch.setattr(_RepositoryReviewWork, "execute", slow)
                 pending = asyncio.create_task(owner.submit_review("g", **args))
                 await entered.wait()
                 try:
@@ -2090,10 +2090,10 @@ def test_host_verification_failures_never_complete_or_replay(
 def test_host_verification_capacity_and_source_contract():
     from types import SimpleNamespace as NS
 
-    from loushang.coding.adapters._goal_repository import (
-        RepositoryDomain,
-        _host_intent,
-        _host_request,
+    from loushang.coding.adapters._goal_repository import RepositoryDomain
+    from loushang.harnesswork.goal.tasks import host_verification_intent as _host_intent
+    from loushang.harnesswork.goal.tasks import (
+        host_verification_request as _host_request,
     )
 
     request = _host_request("g", "v", 1, 1, {"target.py": "digest"})
