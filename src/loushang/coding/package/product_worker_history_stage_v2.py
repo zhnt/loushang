@@ -17,14 +17,15 @@ from .product_worker_history_preflight_v2 import _PRODUCT_HISTORY_CUTOVER
 from .product_worker_history_prepared_v2 import (
     _PREPARATION_HISTORY,
     CodingWorkerPreparedProductCutoverV2,
-    CodingWorkerV2PreparationError,
-    CodingWorkerV2PreparationIntent,
+)
+from .product_worker_history_prepared_v2 import (
+    CodingWorkerV2PreparationIntent as _PreparationIntent,
 )
 
 
 def stage_coding_worker_v2_preparation(
     rooted: RootedFile, *, prepared: CodingWorkerPreparedProductCutoverV2
-) -> CodingWorkerV2PreparationIntent:
+) -> _PreparationIntent:
     """Durably stage exact bytes; retries complete only the same intent."""
     return _PREPARATION_HISTORY.stage(rooted, prepared=prepared)
 
@@ -45,11 +46,11 @@ def stage_coding_product_worker_v2_preparation(
     product: PosixLocalWheelProductSessionOwner,
     *,
     first_retained_generations: tuple[int, ...],
-) -> CodingWorkerV2PreparationIntent:
+) -> _PreparationIntent:
     """Prepare and stage under the same Product runtime and GC custody."""
 
     return cast(
-        CodingWorkerV2PreparationIntent,
+        _PreparationIntent,
         _PRODUCT_HISTORY_CUTOVER.stage(
             product, first_retained_generations=first_retained_generations
         ),
@@ -60,8 +61,6 @@ rollback_coding_product_worker_v2_preparation = _PRODUCT_HISTORY_CUTOVER.rollbac
 
 
 __all__ = [
-    "CodingWorkerV2PreparationError",
-    "CodingWorkerV2PreparationIntent",
     "read_coding_worker_v2_preparation",
     "rollback_coding_product_worker_v2_preparation",
     "rollback_coding_worker_v2_preparation",

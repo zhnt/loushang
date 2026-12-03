@@ -68,10 +68,6 @@ class CodingWorkerV2PreparationIntent(_PreparationIntentMethods):
     _prepared_type = CodingWorkerPreparedProductCutoverV2
 
 
-# The historical command module re-exports these values for old pickle data.
-for _record in (CodingWorkerV2PreparationIntent, CodingWorkerV2PreparationError):
-    _record.__module__ = "loushang.coding.package_product_worker_history_stage_v2"
-
 _PREPARATION_HISTORY = PreparationHistory(
     CodingWorkerPreparedProductCutoverV2,
     CodingWorkerV2PreparationIntent,
