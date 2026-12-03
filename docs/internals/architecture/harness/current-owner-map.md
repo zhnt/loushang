@@ -6186,3 +6186,34 @@ has 48,670 lines and 109 internal component edges. With 1,006 externally
 attributed lines, Coding totals 49,676, down 9,791 from fixed main and
 34,676 above target. Full P1–P4 acceptance, remaining native platform
 evidence and the final attribution review remain open.
+
+### Owned, attached and staged Goal Session entry
+
+Commits `ac4e96414` and `ea6d8fd65` move Goal Session acquisition to the
+original [HarnessWork Session Goal lifetime](../../../../src/loushang/harnesswork/integrations/session_goal.py).
+`CodingGoal.open` and the Repository Goal entry use it to open or restore the
+original SDK Session and retire it on failed startup. `CodingGoal.attach`
+and Interactive Goal use it to identify the persistent Transcript, bind the
+current transport, and enter the existing Session execution scope. Hosted
+Goal uses the same lifetime's staged entry with the AppHost-owned Session
+and its current allowance. The existing initialization, publication guard,
+writer-last cleanup and retained-owner retry handle these paths. The former
+Coding acquisition, attachment, staged initialization and SDK disposal
+sequences have exited. The [Coding adapter](../../../../src/loushang/coding/adapters/goal.py)
+keeps its public calls, SDK factory inputs, prompts, planning policy, and
+domain evidence. Goal and Work records retain their existing formats.
+
+The same eight checks passed on Linux at branch base `e409ed765` and the
+migration candidate. They cover failed construction retaining the cleanup
+owner, early Session context rejection and the model-call architecture
+inventory. Two targeted cases passed on `ea6d8fd65`, covering transport
+replacement and the owned Session planning allowance. Scoped Ruff and mypy
+passed.
+
+Coding removed 127 lines and added 33, including the product factory and
+policy bindings. HarnessWork gained 162 net lines, for 68 additional
+production Python lines overall. Adapters has 3,408 lines, in-degree 4 and
+out-degree 3. Coding contains 48,576 directory lines and 109 internal edges.
+With 1,006 externally attributed lines, Coding totals 49,582 lines, down
+9,885 from fixed main and 34,582 above target. Full P1–P4 acceptance and the
+final attribution review remain open.
