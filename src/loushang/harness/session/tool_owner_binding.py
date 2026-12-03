@@ -94,6 +94,9 @@ if TYPE_CHECKING:
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeBindingV1,
     )
+    from loushang.harness.session.product_composition_assembly import (
+        ProductPluginCompositionAssembly,
+    )
 
     from .agent_product import AgentProductSession
 
@@ -139,6 +142,27 @@ class DeferredToolRegistrationSlot:
         return port.stage_runtime_tool(
             tool, owner=owner, enabled=enabled, source_info=source_info
         )
+
+
+_SelectedToolOwnerT = TypeVar("_SelectedToolOwnerT")
+
+
+class _PreparedCapabilityToolOwners(Protocol):
+    def tool_owner_for(self, plugin_id: str) -> object | None: ...
+
+
+def select_prepared_capability_tool_owner(
+    assembly: _PreparedCapabilityToolOwners | None,
+    plugin_id: str,
+    *,
+    owner_type: type[_SelectedToolOwnerT],
+    plugin_label: str,
+) -> _SelectedToolOwnerT | None:
+    """Take the admitted Tool owner for the exact installed Plugin."""
+    owner = assembly.tool_owner_for(plugin_id) if assembly is not None else None
+    if owner is not None and not isinstance(owner, owner_type):
+        raise TypeError(f"{plugin_label} Plugin selected an invalid Tool owner")
+    return owner
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,17 +227,38 @@ class _BaseOwnerPacks(Protocol):
     def command(self) -> _StandardCommandPackOwner | None: ...
 
 
-class _BuildBasePacks(Protocol):
-    def __call__(
+class _ProductRegistrationBase(_RegistrationBase, Protocol):
+    def build_owners(
         self, *, clock: Callable[[], int], tool_options: ToolsOptions,
+    ) -> _BaseOwnerPacks: ...
+
+
+class _RegistrationPluginAssembly(Protocol):
+    @property
+    def plugin_assembly(self) -> ProductPluginCompositionAssembly: ...
+
+
+_LegacyRegistrationBaseT = TypeVar("_LegacyRegistrationBaseT", bound=_RegistrationBase)
+_LegacyRegistrationBaseContra = TypeVar(
+    "_LegacyRegistrationBaseContra", bound=_RegistrationBase, contravariant=True,
+)
+
+
+class _BuildLegacyBasePacks(Protocol[_LegacyRegistrationBaseContra]):
+    def __call__(
+        self, base: _LegacyRegistrationBaseContra, assembly: ProductPluginCompositionAssembly,
+        /, *, clock: Callable[[], int], tool_options: ToolsOptions,
     ) -> _BaseOwnerPacks: ...
 
 
 def prepare_catalog_owner_bindings(
     *,
     has_catalog_bootstrap: bool,
-    base: _RegistrationBase | None,
-    build_base: _BuildBasePacks | None,
+    legacy_base: _LegacyRegistrationBaseT | None,
+    legacy_session: _RegistrationPluginAssembly | None,
+    capabilities: _RegistrationPluginAssembly | None,
+    product_base: _ProductRegistrationBase | None,
+    build_legacy_base: _BuildLegacyBasePacks[_LegacyRegistrationBaseT],
     base_slot: type[DeferredToolRegistrationSlot],
     capability_packs: tuple[
         tuple[_ReservedToolPackOwner | None, type[DeferredToolRegistrationSlot]], ...
@@ -224,14 +269,25 @@ def prepare_catalog_owner_bindings(
     product_label: str,
 ) -> PreparedOwnerBindings:
     """Prepare the selected base and Capability registrations for one Session."""
+    plugin_assembly = (
+        capabilities.plugin_assembly if capabilities is not None
+        else legacy_session.plugin_assembly if legacy_session is not None else None
+    )
+    base = product_base if product_base is not None else legacy_base
     owners = None
     if base is not None:
-        if clock is None or build_base is None:
+        if clock is None or (product_base is None and plugin_assembly is None):
             raise ValueError(f"{product_label} base owner inputs are unavailable")
         options = ToolsOptions.for_session_owner(
             settings, diagnostics_service=diagnostics, host_environment=base.host_environment,
         )
-        owners = build_base(clock=clock, tool_options=options)
+        if product_base is not None:
+            owners = product_base.build_owners(clock=clock, tool_options=options)
+        else:
+            assert legacy_base is not None and plugin_assembly is not None
+            owners = build_legacy_base(
+                legacy_base, plugin_assembly, clock=clock, tool_options=options,
+            )
     return prepare_session_owner_bindings(
         require_command_registry=has_catalog_bootstrap or owners is not None,
         base_tool=(

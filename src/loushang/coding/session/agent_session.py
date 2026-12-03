@@ -148,6 +148,7 @@ from loushang.harness.session._resume_continuation import (
 )
 from loushang.harness.session.bootstrap_construction import (
     hold_session_construction_resources,
+    select_startup_tool_exec_service,
 )
 from loushang.harness.session.bootstrap_utils import workspace_default_tool_profile
 from loushang.harness.session.changelog import read_changelog_for_cwd
@@ -173,6 +174,8 @@ from loushang.harness.session.plugin_lifecycle._session_lease import (
 )
 from loushang.harness.session.product_composition_assembly import (
     admit_prepared_product_session,
+    admit_session_assembly_types,
+    claim_prepared_session_owners,
     select_prepared_session_inputs,
 )
 from loushang.harness.session.resource_refresh_gate import (
@@ -181,6 +184,7 @@ from loushang.harness.session.resource_refresh_gate import (
 from loushang.harness.session.tool_owner_binding import (
     activate_requested_deferred_tools,
     include_dormant_tool_infos,
+    select_prepared_capability_tool_owner,
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
@@ -365,39 +369,18 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         resource_catalog_refresh_bootstrap_factory: Any | None = None,
         resource_catalog_refresh_lock: ResourceCatalogRefreshGatePort | None = None,
     ) -> None:
-        if (
-            coding_capability_plugin_assembly is not None
-            and coding_lsp_plugin_assembly is not None
-        ):
-            raise ValueError("Coding Capability Plugin assembly was supplied twice")
-        capability_plugin_assembly = coding_capability_plugin_assembly or coding_lsp_plugin_assembly
-        if capability_plugin_assembly is not None and not isinstance(
-            capability_plugin_assembly,
-            CodingCapabilityPluginCompositionAssembly,
-        ):
-            raise TypeError("Coding Capability Plugin assembly is invalid")
-        if coding_base_plugin_assembly is not None and not isinstance(
-            coding_base_plugin_assembly,
-            CodingBasePluginAssembly,
-        ):
-            raise TypeError("Coding base Plugin assembly is invalid")
-        if coding_base_plugin_session_assembly is not None and not isinstance(
-            coding_base_plugin_session_assembly,
-            CodingBasePluginSessionAssembly,
-        ):
-            raise TypeError("Coding base Plugin Session assembly is invalid")
-        if coding_base_product_session_assembly is not None and not isinstance(
-            coding_base_product_session_assembly,
-            CodingBaseProductSessionAssembly,
-        ):
-            raise TypeError("Coding base Product Session assembly is invalid")
-        if coding_base_product_session_assembly is not None and any(
-            (
-                coding_base_plugin_assembly,
-                coding_base_plugin_session_assembly,
-            )
-        ):
-            raise ValueError("Coding base Product cannot mix Plugin session routes")
+        capability_plugin_assembly = admit_session_assembly_types(
+            capabilities=coding_capability_plugin_assembly,
+            legacy_capabilities=coding_lsp_plugin_assembly,
+            legacy_base=coding_base_plugin_assembly,
+            legacy_session=coding_base_plugin_session_assembly,
+            product_base=coding_base_product_session_assembly,
+            capability_type=CodingCapabilityPluginCompositionAssembly,
+            legacy_base_type=CodingBasePluginAssembly,
+            legacy_session_type=CodingBasePluginSessionAssembly,
+            product_base_type=CodingBaseProductSessionAssembly,
+            product_label="Coding",
+        )
         worker = coding_product_worker_ordinary_binding
         product_selection = admit_prepared_product_session(
             base=coding_base_product_session_assembly,
@@ -419,40 +402,28 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             workspace_witness_type=CodingProductWorkspaceWitnessV1,
             has_peer_materializer=package_materializer is not None,
             has_catalog_bootstrap=initial_resource_catalog_bootstrap is not None,
+            has_uncomposed_legacy_base=(
+                coding_base_plugin_assembly is not None
+                and coding_base_plugin_session_assembly is None
+            ),
+            plugin_clock=coding_plugin_clock,
             get_session_id=lambda: session_manager.get_header().conversation_id,
             product_id=CODING_PRODUCT_ID,
             product_label="Coding",
         )
-        if coding_base_plugin_assembly is not None and (
-            capability_plugin_assembly is None
-            and coding_base_plugin_session_assembly is None
-        ):
-            raise ValueError("Coding base Plugin requires one Session composition")
-        if coding_plugin_clock is not None and not callable(coding_plugin_clock):
-            raise TypeError("Coding Plugin clock is invalid")
         self._sandbox_runtime = sandbox_runtime
         self._lsp_access = None
         self._deferred_lsp_slot = None
         self._deferred_lsp_management_cleanup = None
         self._coding_capability_plugin_assembly = capability_plugin_assembly
-        lsp_tool_owner = (
-            capability_plugin_assembly.tool_owner_for("coding.lsp.default")
-            if capability_plugin_assembly is not None
-            else None
+        lsp_tool_owner = select_prepared_capability_tool_owner(
+            capability_plugin_assembly, "coding.lsp.default", owner_type=CodingLspToolOwner,
+            plugin_label="Coding LSP",
         )
-        if lsp_tool_owner is not None and not isinstance(
-            lsp_tool_owner, CodingLspToolOwner
-        ):
-            raise TypeError("Coding LSP Plugin selected an invalid Tool owner")
-        arch_tool_owner = (
-            capability_plugin_assembly.tool_owner_for("coding.arch.default")
-            if capability_plugin_assembly is not None
-            else None
+        arch_tool_owner = select_prepared_capability_tool_owner(
+            capability_plugin_assembly, "coding.arch.default", owner_type=CodingArchToolOwner,
+            plugin_label="Coding Arch",
         )
-        if arch_tool_owner is not None and not isinstance(
-            arch_tool_owner, CodingArchToolOwner
-        ):
-            raise TypeError("Coding Arch Plugin selected an invalid Tool owner")
         self._coding_lsp_plugin_assembly = (
             capability_plugin_assembly if lsp_tool_owner is not None else None
         )
@@ -557,21 +528,15 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
                 api_registry=api_registry,
                 exec_service=exec_service,
                 output_capture_factory=output_capture_factory,
-                tool_exec_service=(
-                    None
-                    if (
+                tool_exec_service=select_startup_tool_exec_service(
+                    exec_service,
+                    has_bound_base_session=(
                         coding_base_plugin_session_assembly is not None
                         or coding_base_product_session_assembly is not None
-                    )
-                    else (
-                        exec_service
-                        if (
-                            sandbox_runtime is not None
-                            and sandbox_runtime.status().state != "disabled"
-                        )
-                        or getattr(exec_service, "execution_profile", None) is not None
-                        else None
-                    )
+                    ),
+                    sandbox_active=lambda: (
+                        sandbox_runtime is not None and sandbox_runtime.status().state != "disabled"
+                    ),
                 ),
                 approval_resolver=approval_resolver,
                 tool_policy_evaluator=tool_policy_evaluator,
@@ -784,20 +749,12 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         )
 
     def _claim_runtime_owners(self) -> None:
-        capability_plugins = self._coding_capability_plugin_assembly
-        runtime_claim_id = (
-            "coding-session-runtime:"
-            f"{self.session_manager.get_header().conversation_id}"
+        claim_prepared_session_owners(
+            capabilities=self._coding_capability_plugin_assembly,
+            runtime_claim_id=f"coding-session-runtime:{self.session_manager.get_header().conversation_id}",
+            read_legacy_base=lambda: self._coding_base_plugin_assembly,
+            has_deferred_capability=lambda: self._deferred_lsp_slot is not None,
         )
-        if capability_plugins is not None:
-            capability_plugins.claim_runtime(runtime_claim_id)
-        assembly = self._coding_base_plugin_assembly
-        if assembly is not None and assembly.management_lease is not None:
-            assembly.management_lease.claim_runtime(
-                runtime_claim_id
-                if capability_plugins is not None or self._deferred_lsp_slot is not None
-                else None
-            )
 
     _resume_label = "Coding Resume"
     _resume_recovery_error = CodingResumeRecoveryRequired

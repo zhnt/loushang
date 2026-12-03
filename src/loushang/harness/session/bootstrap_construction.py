@@ -266,6 +266,20 @@ def read_startup_legacy_disabled_plugins(
     return frozenset()
 
 
+def select_startup_tool_exec_service(
+    exec_service: ExecService | None,
+    *,
+    has_bound_base_session: bool,
+    sandbox_active: Callable[[], bool],
+) -> ExecService | None:
+    """Use ambient Tool execution only until the selected base pack owns it."""
+    if has_bound_base_session:
+        return None
+    if sandbox_active() or getattr(exec_service, "execution_profile", None) is not None:
+        return exec_service
+    return None
+
+
 def prepare_startup_tool_registry(
     registry: RegistryT | None,
     tools: Sequence[ToolDefinition] | None,

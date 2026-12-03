@@ -22,7 +22,6 @@ if TYPE_CHECKING:
     from loushang.coding.arch._plugin_tool_owner import CodingArchToolOwner
     from loushang.coding.composition.base_plugin import (
         CodingBasePluginAssembly,
-        CodingBasePluginOwners,
         CodingBasePluginSessionAssembly,
     )
     from loushang.coding.composition.base_product import CodingBaseProductCompilation
@@ -49,23 +48,15 @@ def prepare_owner_bindings(
     product_label: str,
 ) -> PreparedOwnerBindings:
     """Select Coding owners and hand their registration to Harness Session."""
-    plugin_assembly = (
-        capability_assembly.plugin_assembly if capability_assembly is not None
-        else base_session_assembly.plugin_assembly if base_session_assembly is not None else None
-    )
-
-    def build_base(*, clock: Callable[[], int], tool_options: ToolsOptions) -> CodingBasePluginOwners:
-        if product_base is not None:
-            return product_base.build_owners(clock=clock, tool_options=tool_options)
-        assert base_assembly is not None and plugin_assembly is not None
-        return build_coding_base_plugin_owners(
-            base_assembly, plugin_assembly, clock=clock, tool_options=tool_options,
-        )
-
     return prepare_catalog_owner_bindings(
         has_catalog_bootstrap=has_catalog_bootstrap,
-        base=product_base if product_base is not None else base_assembly,
-        build_base=build_base if product_base is not None or plugin_assembly is not None else None,
+        legacy_base=base_assembly,
+        legacy_session=base_session_assembly,
+        capabilities=capability_assembly,
+        product_base=product_base,
+        build_legacy_base=lambda base, assembly, *, clock, tool_options: build_coding_base_plugin_owners(
+            base, assembly, clock=clock, tool_options=tool_options,
+        ),
         base_slot=CodingBaseToolRegistrationSlot,
         capability_packs=(
             (lsp_tool_owner, CodingLspToolRegistrationSlot),

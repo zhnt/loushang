@@ -241,6 +241,39 @@ class _SessionWorkspaceWitness(Protocol):
     def assert_current(self) -> None: ...
 
 
+_PreparedCapabilityT = TypeVar("_PreparedCapabilityT", bound=_PreparedCapabilitySession)
+
+
+def admit_session_assembly_types(
+    *,
+    capabilities: _PreparedCapabilityT | None,
+    legacy_capabilities: _PreparedCapabilityT | None,
+    legacy_base: object | None,
+    legacy_session: object | None,
+    product_base: object | None,
+    capability_type: type[_PreparedCapabilityT],
+    legacy_base_type: type[object],
+    legacy_session_type: type[object],
+    product_base_type: type[object],
+    product_label: str,
+) -> _PreparedCapabilityT | None:
+    """Choose one admitted assembly before observing any Product owners."""
+    if capabilities is not None and legacy_capabilities is not None:
+        raise ValueError(f"{product_label} Capability Plugin assembly was supplied twice")
+    selected = capabilities or legacy_capabilities
+    for value, expected, label in (
+        (selected, capability_type, "Capability Plugin assembly"),
+        (legacy_base, legacy_base_type, "base Plugin assembly"),
+        (legacy_session, legacy_session_type, "base Plugin Session assembly"),
+        (product_base, product_base_type, "base Product Session assembly"),
+    ):
+        if value is not None and not isinstance(value, expected):
+            raise TypeError(f"{product_label} {label} is invalid")
+    if product_base is not None and any((legacy_base, legacy_session)):
+        raise ValueError(f"{product_label} base Product cannot mix Plugin session routes")
+    return selected
+
+
 def admit_prepared_product_session(
     *,
     base: _PreparedBaseSession | None,
@@ -257,6 +290,8 @@ def admit_prepared_product_session(
     workspace_witness_type: type[_SessionWorkspaceWitness],
     has_peer_materializer: bool,
     has_catalog_bootstrap: bool,
+    has_uncomposed_legacy_base: bool,
+    plugin_clock: Callable[[], int] | None,
     get_session_id: Callable[[], str],
     product_id: str,
     product_label: str,
@@ -342,7 +377,31 @@ def admit_prepared_product_session(
         ):
             raise ValueError(f"{product_label} Product workspace witness changed Session")
         workspace_witness.assert_current()
+    if has_uncomposed_legacy_base and capabilities is None:
+        raise ValueError(f"{product_label} base Plugin requires one Session composition")
+    if plugin_clock is not None and not callable(plugin_clock):
+        raise TypeError(f"{product_label} Plugin clock is invalid")
     return pinned
+
+
+def claim_prepared_session_owners(
+    *,
+    runtime_claim_id: str,
+    capabilities: _PublishedCapabilityComposition | None,
+    read_legacy_base: Callable[[], _PreparedBasePluginComposition[object] | None],
+    has_deferred_capability: Callable[[], bool],
+) -> None:
+    """Claim eager capability owners before the retained base Session lease."""
+    if capabilities is not None:
+        capabilities.claim_runtime(runtime_claim_id)
+    legacy_base = read_legacy_base()
+    if legacy_base is not None and legacy_base.management_lease is not None:
+        legacy_base.management_lease.claim_runtime(
+            runtime_claim_id
+            if capabilities is not None or has_deferred_capability()
+            else None
+        )
+
 
 def select_prepared_session_inputs(
     *,
@@ -1484,6 +1543,7 @@ class _BaseSessionLease(Protocol[_BaseChangeT]):
     @property
     def instance_revision_ref(self) -> PluginInstanceRevisionRef: ...
 
+    def claim_runtime(self, runtime_claim_id: str | None = None) -> None: ...
     def close(self) -> None: ...
     def evaluate_management_change(self) -> _BaseChangeT: ...
 
