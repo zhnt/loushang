@@ -3525,3 +3525,46 @@ fresh Session after the cutover. Both subsequently hit the same 90-second
 deadline in the first independent crash child. Each child had reported
 imports, transcript creation and Session creation. The original deadline
 was used. Native crash settlement and P1–P4 acceptance remain open.
+
+### SDK compatibility imports at 395ec356e
+
+The first Coding component import reaches the original deferred hook on the
+Coding facade. It registers the frozen Product routes with
+[Harness SDK](../../../../src/loushang/harness/sdk_surface.py).
+Harness selects the original implementation finder, preserves its loader
+and module specification, and resolves the historical Python identities
+used by pickle. It also owns registration of the compatibility finder.
+The Coding hook still defers registration until the first component import.
+Coding supplies the historical path table and the names whose serialized
+identities must be retained.
+
+Against `779763cd2`, Coding removed 155 lines and added nine, for −146.
+Harness added 188 and removed one, for +187. The four production roots
+grew by 41 lines. The two test lines allow the Harness SDK implementation
+in the existing isolated product import probe. No duplicate loader was
+removed. The production switch retires the original Coding finder, two
+loaders and callable identity restoration implementation.
+
+The package metrics script counted 228 lines at the Coding root and
+56,402 in the Coding directory. With the 1,006 externally attributed
+lines the total is 57,408, down 2,059 from fixed main and 42,408 over the
+target. Harness has 423,192 lines. The four production roots have
+677,200 lines. Coding still has 110 internal static dependency edges.
+
+The original loader and the candidate were each exercised in fresh
+interpreters with both orders of importing the historical and implementation
+names. All 303 resolvable aliases returned their implementation module with
+its original specification. The existing missing private Work observation
+alias failed on both. In each order, 948 class and function observations had
+identical serialized references and each reference restored the same object.
+The scoped Ruff and mypy checks passed.
+
+The first parallel local runs ended with 25 passes and five child-process
+timeouts on fixed main, and 48 passes and three child-process timeouts on
+the candidate. The candidate run also included the Harness SDK, Worker
+history and architecture probes. Its lazy facade cases passed, including
+the custom implementation finder and error propagation checks.
+All three candidate cases and all five fixed-main cases passed when run
+serially with their original deadlines. These checks cover local Python
+imports and serialization. Full P1–P4 and native platform acceptance
+remain open.
