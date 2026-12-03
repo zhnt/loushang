@@ -28,9 +28,6 @@ from typing import (
 
 from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
 from loushang.harness.journal import JournalLockUnavailable, journal_file_lock
-from loushang.harness.plugin_management.assembly import (
-    assemble_legacy_plugin_management,
-)
 from loushang.harness.resources.packages._private_directory import (
     prepare_private_directory_tree,
 )
@@ -85,16 +82,6 @@ from loushang.harness.resources.packages.product_windows_pre_b_snapshot import (
 
 if TYPE_CHECKING:
     from loushang.harness.config.agent import SettingsManager
-    from loushang.harness.plugin_management.application import (
-        PluginManagementApplicationPorts,
-        PluginSourceProjectionSourcePort,
-    )
-    from loushang.harness.plugin_management.assembly import (
-        LegacyPluginLifecycleBindings,
-    )
-    from loushang.harness.plugin_management.security_acceptance import (
-        PluginInstanceSecurityRetirementJournal,
-    )
     from loushang.harness.resources.packages.materializer import PackageMaterializer
 
     from ._legacy_local_migration import FreshProductInputs
@@ -1275,7 +1262,6 @@ def legacy_plugin_management_startup(
 
 
 _LegacyStartupLayoutT = TypeVar("_LegacyStartupLayoutT", bound=LegacyPluginLifecycleLayout)
-_LegacyManagementResultT = TypeVar("_LegacyManagementResultT")
 
 
 @dataclass(frozen=True, slots=True)
@@ -1295,28 +1281,14 @@ class LegacyPluginManagementStartup(Generic[_LegacyStartupLayoutT]):
     def release(self, layout: _LegacyStartupLayoutT, *, startup_id: str) -> None:
         _release_process_startup_lease(self.lease_path(layout, startup_id))
 
-    def open(
-        self,
-        layout: _LegacyStartupLayoutT,
-        *,
-        startup_id: str,
-        runtime_version: Callable[[], str],
-        read_only: bool,
-        source: PluginSourceProjectionSourcePort | None,
-        security_acceptances: PluginInstanceSecurityRetirementJournal | None,
-        build_lifecycle: Callable[[LegacyPluginLifecycleBindings], _LegacyManagementResultT] | None,
-        finish_ports: Callable[[PluginManagementApplicationPorts], _LegacyManagementResultT] | None,
-    ) -> PluginManagementApplicationPorts | _LegacyManagementResultT:
-        return assemble_legacy_plugin_management(
-            layout, startup_id=startup_id,
-            startup=partial(
-                legacy_plugin_management_startup, layout, policy=self.policy,
-                hold_startup=partial(self.hold, layout, startup_id=startup_id),
-                release_startup=partial(self.release, layout, startup_id=startup_id),
-            ),
-            runtime_version=runtime_version, read_only=read_only, source=source,
-            security_acceptances=security_acceptances, build_lifecycle=build_lifecycle,
-            finish_ports=finish_ports,
+    def bind(
+        self, layout: _LegacyStartupLayoutT, *, startup_id: str,
+    ) -> Callable[[bool, bool, bool], AbstractContextManager[bool]]:
+        """Hold the pre-fence registration across the existing ledger assembly."""
+        return partial(
+            legacy_plugin_management_startup, layout, policy=self.policy,
+            hold_startup=partial(self.hold, layout, startup_id=startup_id),
+            release_startup=partial(self.release, layout, startup_id=startup_id),
         )
 
 

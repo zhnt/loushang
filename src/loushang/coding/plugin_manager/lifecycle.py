@@ -62,6 +62,7 @@ from loushang.harness.plugin_management.assembly import (
     _LegacyPluginManagementLifecycle,
     _LegacyPluginManagementPolicy,
     _SettledHostRetirementPolicy,
+    assemble_legacy_plugin_management,
 )
 from loushang.harness.plugin_management.package_gc_reservation import (
     PluginPackageGcReservationJournal,
@@ -455,9 +456,10 @@ def _assemble_legacy_plugin_management(
             **bindings,
         )
 
-    return _MANAGEMENT_STARTUP.open(
+    return assemble_legacy_plugin_management(
         layout,
         startup_id=startup_id,
+        startup=_MANAGEMENT_STARTUP.bind(layout, startup_id=startup_id),
         runtime_version=lambda: version("loushang"),
         read_only=mode == "queries",
         source=source,
