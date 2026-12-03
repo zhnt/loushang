@@ -3834,3 +3834,30 @@ result and operation order across the five commands, including stale
 acceptance, input failure, GC refusal, and failure inside the Product fence.
 Scoped Ruff and mypy passed. Installed POSIX parity and full P1–P4 remain
 pending.
+
+### POSIX private-data SDK scope at 8dbb5bec1
+
+The installed CLI's backup access, restore confirmation, and confirmation
+verification enter the same Coding SDK used by Python callers. The SDK
+now submits its read and write operations through
+[the Harness Package Product custody](../../../../src/loushang/harness/package_product/_private_data_custody.py).
+It admits the original route, opens the original read-only owner or
+fenced application, executes the operation, and runs workspace checks
+and cleanup in the original order. Coding supplies the route admission,
+workspace and installation binding, command owners, and records. The
+status projection continues through the existing management reader.
+
+Against `649fcd03c`, Coding removed 62 lines and added 45 lines of
+binding and callback invocation. Harness added 32 lines and production
+grew by 15. Ten SDK method bodies relinquished direct scope management.
+The held Product and read-only epoch implementations are reused. The
+component script counted 16,092 Package lines and 55,932 Coding directory
+lines, with 110 internal dependency edges. With the 1,006 attributed
+outside the directory, Coding totals 56,938 lines, down 2,529 from fixed
+main and 41,938 above target.
+
+The previous and current SDK matched all 12 inspected public method
+signatures and 144 comparisons of result, error, and operation order,
+including route refusal, workspace change, operation failure, and
+cleanup failure. Scoped Ruff and mypy passed. The installed Linux
+comparison and full P1–P4 remain pending.
