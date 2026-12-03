@@ -25,6 +25,8 @@ from typing import (
     cast,
 )
 
+from loushang.harness.transcript._attached_discovery import _read_worker_session_locator
+from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
 from loushang.hosting.contracts import ChildSessionHostingPort
 from loushang.hosting.process_probe import (
     ProcessHostFactory,
@@ -689,19 +691,56 @@ def _classify_worker_attempt_route(
     return None
 
 
-def _bind_selected_worker_components(
+def _validate_worker_attempt_session(
+    policy: ProductWorkerActivationPolicyV1,
+    *,
+    session_discovery: SessionDiscoveryMetadata | None,
+    validate_product_session: Callable[[], None] | None,
+    session_fingerprint: Callable[[SessionDiscoveryMetadata], str],
+    invalid_validator: str,
+    failure: Callable[[str, str], RuntimeError],
+    reject: Callable[[str], NoReturn],
+) -> None:
+    if policy.session_route == "selected" and not callable(validate_product_session):
+        reject("session_product_evidence_missing")
+    if validate_product_session is not None:
+        if not callable(validate_product_session):
+            raise TypeError(invalid_validator)
+        try:
+            validate_product_session()
+        except BaseException as exc:
+            raise failure(
+                "Worker Session Product profile was rejected", "worker_session_product_mismatch"
+            ) from exc
+    if policy.session_route == "new":
+        if session_discovery is not None:
+            reject("new_session_has_locator")
+        return
+    _read_worker_session_locator(
+        session_discovery,
+        policy.session_id,
+        fingerprint=session_fingerprint,
+        reject=reject,
+        expected=(policy.selected_locator_revision, policy.selected_locator_fingerprint),
+    )
+
+
+def _bind_product_worker_attempt(
     *,
     attempt_type: type[_AttemptT],
-    selected_code: str,
-    policy: ProductWorkerActivationPolicyV1,
+    product_id: str,
+    product_label: str,
+    policy: ProductWorkerActivationPolicyV1 | None,
+    receipt: ProductWorkerActivationReceiptV1 | None,
+    session_discovery: SessionDiscoveryMetadata | None,
+    validate_product_session: Callable[[], None] | None,
+    session_fingerprint: Callable[[SessionDiscoveryMetadata], str],
     posix_profile_id: str,
     windows_profile_id: str,
     failure: Callable[[str, str], RuntimeError],
     error_code_prefix: str,
-    receipt: ProductWorkerActivationReceiptV1,
     start_gate: _StartGatePort | None,
-    start_gate_type: type[_StartGatePort],
-    start_gate_error: type[RuntimeError],
+    start_gate_types: Callable[[], tuple[type[_StartGatePort], type[RuntimeError]]],
     authority: ProductWorkerActivationAuthorityPort | None,
     evidence_authority: object | None,
     trusted_evidence_authority_id: str | None,
@@ -726,13 +765,36 @@ def _bind_selected_worker_components(
     host_identity: str | None,
     boot_identity: str | None,
 ) -> _AttemptT:
-    """Bind the authorized route directly to the lifecycle that will operate it."""
+    """Classify, verify and bind one attempt to its original lifecycle owner."""
 
     def binding_failure(message: str, reason: str) -> RuntimeError:
         return failure(message, error_code_prefix + reason)
 
     def reject(reason: str) -> NoReturn:
         raise binding_failure("Worker canary composition was rejected", reason)
+
+    def reject_session(reason: str) -> NoReturn:
+        reject("worker_" + reason)
+
+    inactive = _classify_worker_attempt_route(
+        policy, receipt, product_id=product_id, has_start_gate=start_gate is not None,
+        reject=reject_session,
+        invalid_policy=f"{product_label} Worker canary requires typed Product policy",
+    )
+    if inactive is not None:
+        reason, readiness = inactive
+        return attempt_type._for_current_owner(
+            code=error_code_prefix + reason, policy=policy, readiness=readiness,
+        )
+
+    assert policy is not None and receipt is not None
+    _validate_worker_attempt_session(
+        policy, session_discovery=session_discovery,
+        validate_product_session=validate_product_session, session_fingerprint=session_fingerprint,
+        invalid_validator=f"{product_label} Worker Session validator is invalid",
+        failure=binding_failure, reject=reject_session,
+    )
+    start_gate_type, start_gate_error = start_gate_types()
 
     if policy.native_profile_id not in (posix_profile_id, windows_profile_id):
         reject("worker_native_profile_unsupported")
@@ -959,7 +1021,7 @@ def _bind_selected_worker_components(
         boot_identity=boot_identity,
         status=_project_worker_attempt_status(
             attempt_type._status_type,
-            code=selected_code,
+            code=error_code_prefix + "worker_selected",
             readiness="selected",
             policy=policy,
             receipt=receipt,

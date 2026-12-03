@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, NoReturn, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.package.product_worker_policy import (
@@ -18,7 +18,6 @@ from loushang.coding.package.product_worker_policy import (
     CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
     coding_product_worker_session_fingerprint,
 )
-from loushang.harness.transcript._attached_discovery import _read_worker_session_locator
 from loushang.harness.transcript.discovery import SessionDiscoveryMetadata
 from loushang.harness.worker import (
     CapabilityWorkerAuthorityV1,
@@ -31,8 +30,7 @@ from loushang.harness.worker._native_profile_bridge import (
     _WindowsLpacProductWorkerProfilePlan,
 )
 from loushang.harness.worker._product_attempt_lifecycle import (
-    _bind_selected_worker_components,
-    _classify_worker_attempt_route,
+    _bind_product_worker_attempt,
     _ProductWorkerAttemptLifecycle,
     _WorkerCleanupPort,
     _WorkerDomainPort,
@@ -242,42 +240,21 @@ def bind_coding_product_worker_canary(
 ) -> CodingProductWorkerCanary:
     """Bind the sole explicit Coding Product canary; omission remains Current."""
 
-    inactive = _classify_worker_attempt_route(
-        policy,
-        receipt,
+    return _bind_product_worker_attempt(
+        attempt_type=CodingProductWorkerCanary,
         product_id=CODING_PRODUCT_ID,
-        has_start_gate=start_gate is not None,
-        reject=lambda reason: _raise("coding_worker_" + reason),
-        invalid_policy="Coding Worker canary requires typed Product policy",
-    )
-    if inactive is not None:
-        reason, readiness = inactive
-        return _current_canary(
-            code="coding_" + reason, policy=policy, readiness=readiness
-        )
-    assert policy is not None and receipt is not None
-    _validate_session(
-        policy,
+        product_label="Coding",
+        policy=policy,
         session_discovery=session_discovery,
         validate_product_session=validate_product_session,
-    )
-    from loushang.coding.package.product_worker_start_gate import (
-        CodingProductWorkerStartGate,
-        CodingWorkerStartGateError,
-    )
-
-    return _bind_selected_worker_components(
-        attempt_type=CodingProductWorkerCanary,
-        selected_code="coding_worker_selected",
-        policy=policy,
+        session_fingerprint=coding_product_worker_session_fingerprint,
         posix_profile_id=CODING_PRODUCT_WORKER_NATIVE_PROFILE_ID,
         windows_profile_id=CODING_PRODUCT_WORKER_WINDOWS_NATIVE_PROFILE_ID,
         failure=_canary_native_failure,
         error_code_prefix="coding_",
         receipt=receipt,
         start_gate=start_gate,
-        start_gate_type=CodingProductWorkerStartGate,
-        start_gate_error=CodingWorkerStartGateError,
+        start_gate_types=_coding_start_gate_types,
         authority=authority,
         evidence_authority=evidence_authority,
         trusted_evidence_authority_id=trusted_evidence_authority_id,
@@ -304,35 +281,13 @@ def bind_coding_product_worker_canary(
     )
 
 
-def _validate_session(
-    policy: ProductWorkerActivationPolicyV1,
-    *,
-    session_discovery: SessionDiscoveryMetadata | None,
-    validate_product_session: Callable[[], None] | None,
-) -> None:
-    if policy.session_route == "selected" and not callable(validate_product_session):
-        _raise("coding_worker_session_product_evidence_missing")
-    if validate_product_session is not None:
-        if not callable(validate_product_session):
-            raise TypeError("Coding Worker Session validator is invalid")
-        try:
-            validate_product_session()
-        except BaseException as exc:
-            raise CodingProductWorkerCanaryError(
-                "Coding Worker Session Product profile was rejected",
-                code="coding_worker_session_product_mismatch",
-            ) from exc
-    if policy.session_route == "new":
-        if session_discovery is not None:
-            _raise("coding_worker_new_session_has_locator")
-        return
-    _read_worker_session_locator(
-        session_discovery,
-        policy.session_id,
-        fingerprint=coding_product_worker_session_fingerprint,
-        reject=lambda reason: _raise("coding_worker_" + reason),
-        expected=(policy.selected_locator_revision, policy.selected_locator_fingerprint),
+def _coding_start_gate_types() -> tuple[type[CodingProductWorkerStartGate], type[RuntimeError]]:
+    from loushang.coding.package.product_worker_start_gate import (
+        CodingProductWorkerStartGate,
+        CodingWorkerStartGateError,
     )
+
+    return CodingProductWorkerStartGate, CodingWorkerStartGateError
 
 
 def _stable_reason(value: object) -> str:
@@ -343,22 +298,6 @@ def _stable_reason(value: object) -> str:
 
 def _canary_native_failure(message: str, code: str) -> CodingProductWorkerCanaryError:
     return CodingProductWorkerCanaryError(f"Coding {message}", code=code)
-
-
-def _raise(code: str) -> NoReturn:
-    raise CodingProductWorkerCanaryError(
-        "Coding Worker canary composition was rejected",
-        code=code,
-    )
-
-
-def _current_canary(
-    *,
-    code: str,
-    policy: ProductWorkerActivationPolicyV1 | None = None,
-    readiness: CodingWorkerCanaryReadiness = "current",
-) -> CodingProductWorkerCanary:
-    return CodingProductWorkerCanary._for_current_owner(code=code, policy=policy, readiness=readiness)
 
 
 __all__ = [

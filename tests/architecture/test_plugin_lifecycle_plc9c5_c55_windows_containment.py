@@ -220,7 +220,7 @@ def test_c55c_has_one_friend_bridge_and_one_product_dispatch() -> None:
     }
     assert profile_consumers == {PRODUCT_ACTIVATION}
     coding = _read(CODING_CANARY)
-    assert "_bind_selected_worker_components(" in coding
+    assert "_bind_product_worker_attempt(" in coding
     assert "loushang.hosting" not in "\n".join(sorted(_imports(CODING_CANARY)))
     assert "_WindowsLpacProvisioner" not in coding
     assert "windows-restricted-direct-import-pe-v1" in production
