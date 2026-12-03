@@ -45,6 +45,7 @@ from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resource_catalog.product_snapshot_source import (
     CapturedProductResourceBody,
     ProductSelectedResourceInput,
+    read_captured_resource_body,
 )
 from loushang.harness.resource_catalog.product_snapshot_source import (
     capture_selected_resource_bodies as capture_selected_resource_bodies,
@@ -65,7 +66,7 @@ from loushang.harness.resources.plugins.selection import (
     PluginSelectionPlanV2,
 )
 from loushang.harness.session.capability_composition_inputs import (
-    SessionCapabilityCompositionInputs,
+    SessionCapabilityCompositionInputs as SessionCapabilityCompositionInputs,
 )
 from loushang.harness.session.product_composition_assembly import (
     ProductContributionOwnerBinding as ProductContributionOwnerBinding,
@@ -100,24 +101,21 @@ class CodingBaseProductResourceBody(CapturedProductResourceBody):
 class CodingBaseProductCompilation(StoreBaseSessionCompilation[CodingBaseProductResourceBody]):
     resource_bodies: tuple[CodingBaseProductResourceBody, ...] = field(repr=False)
 
-    _base_plugin_id = CODING_BASE_PLUGIN_ID
-    _authority_changed = "Product Coding base changed owner authority facts"
-    _maximum_body_bytes = 16 * 1024 * 1024
-
-    @staticmethod
-    def _unavailable_body() -> CodingBasePluginAssemblyError:
-        return CodingBasePluginAssemblyError(
-            "Product Resource body is unavailable under this owner admission",
-            code="coding_base_product_resource_unavailable",
-        )
-
     def __post_init__(self) -> None:
-        StoreBaseSessionCompilation.__post_init__(self)
+        self.validate_store_selection(
+            base_plugin_id=CODING_BASE_PLUGIN_ID,
+            changed_authority="Product Coding base changed owner authority facts",
+        )
 
     def read_resource_body(self, admission_fingerprint: str, *, max_bytes: int) -> bytes:
         """Read only one admitted body from the immutable Product root capture."""
-        return StoreBaseSessionCompilation.read_resource_body(
-            self, admission_fingerprint, max_bytes=max_bytes
+        return read_captured_resource_body(
+            self.resource_bodies, admission_fingerprint, max_bytes=max_bytes,
+            maximum_bytes=16 * 1024 * 1024,
+            unavailable=lambda: CodingBasePluginAssemblyError(
+                "Product Resource body is unavailable under this owner admission",
+                code="coding_base_product_resource_unavailable",
+            ),
         )
 
     def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
@@ -157,11 +155,9 @@ class CodingBaseProductCompilation(StoreBaseSessionCompilation[CodingBaseProduct
         )
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingBaseProductSessionAssembly(ProductWorkspaceBaseSession[CodingBaseProductCompilation]):
     compilation: CodingBaseProductCompilation = field(repr=False)
-    workspace_binding: CapabilityBundleProviderBinding = field(repr=False)
-    session_inputs: SessionCapabilityCompositionInputs
 
 
 def compile_coding_base_product_selection(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import Field, dataclass, field, fields, replace
 from functools import partial
@@ -2858,8 +2859,9 @@ _BodyCo = TypeVar("_BodyCo", bound="CapturedProductResourceBody", covariant=True
 _BodyT = TypeVar("_BodyT", bound="CapturedProductResourceBody")
 _DataCompilationT = TypeVar("_DataCompilationT")
 
+
 @dataclass(frozen=True, repr=False, eq=False)
-class StoreBaseSessionCompilation(Generic[_BodyT]):
+class StoreBaseSessionCompilation(ABC, Generic[_BodyT]):
     """The compiled Store base, its host selection and its admitted Tool and Resource inputs."""
 
     __slots__ = ()
@@ -2882,11 +2884,6 @@ class StoreBaseSessionCompilation(Generic[_BodyT]):
         PackageProductSelectedPluginManifestV1, ...
     ] = field(default=(), repr=False, compare=False)
 
-    _base_plugin_id: ClassVar[str]
-    _authority_changed: ClassVar[str]
-    _maximum_body_bytes: ClassVar[int]
-    _unavailable_body: ClassVar[Callable[[], Exception]]
-
     @classmethod
     def from_selected_store(
         cls, policy: ProductBasePluginPolicy, selected: PackageProductSelectedPluginManifestV1,
@@ -2905,27 +2902,21 @@ class StoreBaseSessionCompilation(Generic[_BodyT]):
             tool_contribution_id=tool_contribution_id, tool_names=tool_names, resource_bodies=bodies,
         )
 
+    @abstractmethod
     def __post_init__(self) -> None:
+        """Apply the Product's admission policy to the completed Store selection."""
+
+    def validate_store_selection(self, *, base_plugin_id: str, changed_authority: str) -> None:
         from loushang.harness.resource_catalog.product_snapshot_source import (
             validate_product_resource_compilation,
         )
 
         validate_product_resource_compilation(
             self.plan, self.product_composition, (binding.authority for binding in self.owner_bindings),
-            base_plugin_id=self._base_plugin_id, selected_base=self.selected_manifest,
+            base_plugin_id=base_plugin_id, selected_base=self.selected_manifest,
             selected_capabilities=self.selected_capability_manifests,
             selected_resources=self.selected_external_data_manifests, bodies=self.resource_bodies,
-            changed_authority=self._authority_changed,
-        )
-
-    def read_resource_body(self, admission_fingerprint: str, *, max_bytes: int) -> bytes:
-        from loushang.harness.resource_catalog.product_snapshot_source import (
-            read_captured_resource_body,
-        )
-
-        return read_captured_resource_body(
-            self.resource_bodies, admission_fingerprint, max_bytes=max_bytes,
-            maximum_bytes=self._maximum_body_bytes, unavailable=self._unavailable_body,
+            changed_authority=changed_authority,
         )
 
     def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
