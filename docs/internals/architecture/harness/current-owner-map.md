@@ -6492,3 +6492,35 @@ The Coding directory has 47,881 lines and 109 internal edges. With 1,006
 externally attributed lines, Coding totals 48,887 lines, down 10,580
 from fixed main and 33,887 above target. Full P1–P4 acceptance and final
 attribution review remain open.
+
+### Prepared Session assembly, registration and runtime lease claims
+
+In `4e69f03ea`, ordinary and Hosted Agent Sessions use the existing
+[Harness Product composition owner](../../../../src/loushang/harness/session/product_composition_assembly.py)
+to admit the supplied assemblies before reading Worker or Workspace
+evidence. It enforces the mutually exclusive base routes, requires a
+composed legacy base after Product evidence has been checked, and
+claims eager capability owners before the original base Session lease.
+The [Session registration owner](../../../../src/loushang/harness/session/tool_owner_binding.py)
+resolves exact capability Tool owners and selects the managed or fenced
+base pack for registration. The startup owner chooses when an ambient
+execution provider is available to Tools. Coding binds the nominal
+assembly and pack types, Plugin IDs, nominal error label, and runtime
+claim identity.
+
+The same six Linux cases passed at branch base `d8603021e` and the
+candidate, covering Worker and capability admission rejection,
+dual-capability startup rollback, dormant LSP activation, ephemeral
+lease/root cleanup, and Hosted first input. The late construction
+rollback case and three additional registration and shared-lease cases
+passed on the candidate. The existing exact Tool and Command publisher
+architecture assertion, scoped Ruff and mypy passed. The AgentSession
+constructor signature matches the base.
+
+Coding removed 98 lines and added 46, including the Product bindings.
+Harness gained 130 net lines, for 78 additional production Python
+lines overall. Session has 2,106 lines and Composition has 5,437.
+The Coding directory has 47,829 lines and 109 internal edges. With
+1,006 externally attributed lines, Coding totals 48,835 lines, down
+10,632 from fixed main and 33,835 above target. Full P1–P4 acceptance
+and final attribution review remain open.
