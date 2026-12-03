@@ -5421,3 +5421,35 @@ directory lines with 109 internal directed component edges. Including the
 1,006 lines attributed outside the directory gives 52,892 Coding lines,
 6,575 below fixed main and 37,892 above the target. Full P1–P4 and native
 platform acceptance remain open.
+
+### Language server diagnostic publication and wire coordinates
+
+In `45c36d416`, the Coding Provider forwards server publications to
+[Harness Diagnostics](../../../../src/loushang/harness/diagnostics/language_server.py).
+That inbox admits the report against its current document, normalizes the
+diagnostic values, and supplies identity, order and measured size to the
+existing versioned replacement and budget operation. Coding supplies the
+configured limits, the document lookup, and its public diagnostic types.
+[Workspace Process](../../../../src/loushang/harness/workspace/process/lsp_positions.py)
+now validates and converts the UTF-16 coordinates used by both active
+queries and passive diagnostics. Coding still projects the public position
+and range records and supplies the original error classes.
+
+The same 39 cases passed at batch base `402624fc5` and at the source commit.
+They cover the Provider API, diagnostic publication and release, document
+rollback, cancellation, and a real local language server on Linux. All 706
+controlled observations matched, including malformed publications, stale
+and future versions, duplicate reports, UTF-16 boundaries, 11 inspected
+signatures, and protocol 2 through 5 pickle bytes for the original public
+records. Scoped Ruff and mypy passed. Each new Harness module imports only
+within its existing component or the standard library. The preceding
+repository-wide import and cycle findings remain open.
+
+Coding removed 347 lines and added 33. Harness added 460 lines, for 146
+additional production Python lines overall. The original Coding position,
+diagnostic and snapshot entry points bind the shared implementation. This
+batch added zero compatibility entry points. LSP has 3,782 lines and Coding
+has 51,572 directory lines with 109 internal directed edges. The 1,006
+previously attributed external lines give 52,578 total, down 6,889 from
+fixed main and 37,578 above the target. Full P1–P4 and native-platform
+acceptance remain open.
