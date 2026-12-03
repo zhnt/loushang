@@ -4817,3 +4817,30 @@ adapter. The package metrics script counted 5,809 Composition lines,
 53,332 Coding directory lines and 109 internal edges. The 1,006 externally
 attributed lines give 54,338 Coding lines, down 5,129 from fixed main and
 39,338 above the goal.
+
+### Legacy Plugin enablement publication and mutation guard
+
+In `71b2c46da`, the workspace Plugin management CLI and compatible startup
+still bind the same Coding writer type and settings cache. The writer inherits
+the complete publish and mutation-guard operation from
+[Harness Plugin Management](../../../../src/loushang/harness/plugin_management/_enablement_capture.py).
+Plugin Management constructs the installation key and evaluates the original
+permit from the captured migration journal. The existing
+[Config registry](../../../../src/loushang/harness/config/agent/_legacy_compatibility.py)
+publishes after releasing those journal locks and acknowledges each
+publication before notifying settings listeners. Coding supplies the native
+layout, existing projection and Product error mapping.
+
+The starting revision passed 33 selected cases. The committed candidate passed
+37, including frozen publication and cache behavior, concurrent mutations,
+restart repair, root replacement, corrupt records and the existing
+owner-store architecture assertion. Each selection skipped one Windows-native
+root replacement case. Scoped Ruff and mypy passed.
+
+Compared with `86b82ec21`, Coding removed 32 lines and added 18. Harness
+removed three and added 61, a net system increase of 44 lines. The product
+compatibility type remains as a thin binding, with zero new compatibility
+routes. The package metrics script counted 1,890 Plugin Manager lines,
+53,318 Coding directory lines and 109 directed internal edges. Including
+1,006 externally attributed lines gives 54,324, down 5,143 from fixed main
+and 39,324 above the goal.
