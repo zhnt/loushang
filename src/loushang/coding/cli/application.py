@@ -157,7 +157,6 @@ from loushang.harness.cli.agent_args import (
 )
 from loushang.harness.cli.application import (
     AgentCliEntryLaunch,
-    AgentCliScreenStartup,
     cli_options_match_defaults,
     configure_bound_agent_cli_session,
     run_agent_cli_continuity_bootstrap,
@@ -549,29 +548,11 @@ async def run_cli(
             ),
         )
 
-        if _prepared_screen_runner is not None:
-            return AgentCliEntryLaunch(
-                binding, run_prepared=partial(_prepared_screen_runner, binding, host_binding, host_runners),
-            )
-        if tui_runner is not run_coding_tui:
-            return AgentCliEntryLaunch(binding)
-
-        async def run_screen(raw_argv: tuple[str, ...], project_root: Path) -> int:
-            from loushang.coding.cli.screen_startup import run_screen_first_cli
-
-            return await run_screen_first_cli(
-                raw_argv, binding=binding, host_binding=host_binding, host_runners=host_runners,
-                project_root=project_root, cwd=cwd,
-            )
-
-        return AgentCliEntryLaunch(
-            binding, screen=AgentCliScreenStartup(
-                workspace=partial(
-                    early_screen_project_root, stdin=host_lifecycle.streams.stdin,
-                    stdout=host_lifecycle.streams.stdout, cwd=cwd,
-                ),
-                run=run_screen,
-            ),
+        return host_binding.bind_entry_launch(
+            binding, host_runners, cwd=cwd,
+            prepared_screen_runner=_prepared_screen_runner,
+            screen_workspace=early_screen_project_root if tui_runner is run_coding_tui else None,
+            load_screen_runner=_load_screen_runner,
         )
 
     return await run_agent_cli_entry(
@@ -598,6 +579,12 @@ async def run_cli(
         ),
         root_commands=root_commands, build_launch=build_launch,
     )
+
+
+def _load_screen_runner():
+    from loushang.coding.cli.screen_startup import run_screen_first_cli
+
+    return run_screen_first_cli
 
 
 def _parse_application_args(

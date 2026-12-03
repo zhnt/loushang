@@ -6,11 +6,19 @@ import inspect
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any, Generic, TextIO, TypeVar, cast
 
 from loushang.harness.cli.agent_args import AgentCliArgs
-from loushang.harness.cli.application import CliPhaseResult, CliSessionContext
+from loushang.harness.cli.application import (
+    AgentCliApplicationBinding,
+    AgentCliApplicationState,
+    AgentCliEntryLaunch,
+    AgentCliScreenStartup,
+    CliPhaseResult,
+    CliSessionContext,
+)
 from loushang.harness.cli.launch import (
     CliLaunchPlan,
     cli_observability_mode,
@@ -124,6 +132,38 @@ class AgentCliSessionHostBinding(Generic[ArgsT, StateT]):
             context,
             binding=self,
             runners=runners,
+        )
+
+    def bind_entry_launch(
+        self: AgentCliSessionHostBinding[ArgsT, AgentCliApplicationState[ArgsT]],
+        application: AgentCliApplicationBinding[ArgsT],
+        runners: AgentCliHostRunners,
+        *,
+        cwd: str | Path | None,
+        prepared_screen_runner: Callable[..., Awaitable[int]] | None,
+        screen_workspace: Callable[..., Path | None] | None,
+        load_screen_runner: Callable[[], Callable[..., Awaitable[int]]],
+    ) -> AgentCliEntryLaunch[ArgsT]:
+        """Keep the first screen on the same application and host binding."""
+        if prepared_screen_runner is not None:
+            return AgentCliEntryLaunch(
+                application, run_prepared=partial(prepared_screen_runner, application, self, runners),
+            )
+        if screen_workspace is None:
+            return AgentCliEntryLaunch(application)
+
+        async def run_screen(raw_argv: tuple[str, ...], workspace: Path) -> int:
+            return await load_screen_runner()(
+                raw_argv, binding=application, host_binding=self, host_runners=runners,
+                project_root=workspace, cwd=cwd,
+            )
+
+        streams = application.host_lifecycle.streams
+        return AgentCliEntryLaunch(
+            application, screen=AgentCliScreenStartup(
+                workspace=partial(screen_workspace, stdin=streams.stdin, stdout=streams.stdout, cwd=cwd),
+                run=run_screen,
+            ),
         )
 
 
