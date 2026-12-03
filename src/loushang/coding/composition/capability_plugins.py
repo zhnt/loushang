@@ -435,58 +435,24 @@ def prepare_coding_capability_plugin_composition(
 ) -> CodingCapabilityPluginCompositionPreparation:
     """Resolve, approve and compile once without constructing host Providers."""
 
-
-    _validate_preparation_inputs(
-        request,
-        session_id=session_id,
-        configurations=configurations,
-        package_materializer=package_materializer,
-        clock=clock,
-        coding_base_plugin_assembly=coding_base_plugin_assembly,
-        coding_product_plan_seed=coding_product_plan_seed,
-    )
-    _read_clock(clock)
-    if state_cleanup is not None and not callable(state_cleanup):
-        raise TypeError('Coding Capability Plugin state cleanup is invalid')
-    if private_state_cleanup is not None and not callable(private_state_cleanup):
-        raise TypeError('Coding Capability Plugin private-state cleanup is invalid')
-    if management_state_cleanup is not None and not callable(management_state_cleanup):
-        raise TypeError('Coding Capability Plugin management cleanup is invalid')
-    if not isinstance(legacy_disabled_plugin_ids, frozenset) or any(
-        not isinstance(item, str) or not item for item in legacy_disabled_plugin_ids
-    ):
-        raise TypeError('Coding Capability Plugin legacy selection is invalid')
-    if lifecycle is not None and not isinstance(
-        lifecycle, CodingPluginLifecycle
-    ):
-        raise TypeError('Coding Capability Plugins require a common lifecycle')
-    resolved_state_root = Path(state_root).expanduser().resolve()
-    scope_id = f"session:{session_id.strip()}"
-
-    return CodingCapabilityPluginCleanupCustodian.prepare_managed_group(
-        resolved_state_root,
+    return _CAPABILITY_WORKSPACE.prepare_managed(
+        request, request_type=CodingCapabilityPluginCompositionRequest,
+        session_id=session_id, configurations=configurations,
+        materializer=package_materializer, materializer_type=CodingPackageMaterializer,
+        lifecycle=lifecycle, lifecycle_type=CodingPluginLifecycle,
+        base=coding_base_plugin_assembly, base_type=CodingBasePluginAssembly,
+        base_plugin_id=_BASE_PLUGIN_ID, plan_seed=coding_product_plan_seed,
+        state_root=state_root, clock=clock, policy_revision=_PRODUCT_POLICY_REVISION,
+        source_trust_class=_SOURCE_TRUST_CLASS,
+        source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
+        legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
         resolve=partial(
-            _resolve_managed_capability_plugins,
-            configurations,
-            session_id=session_id,
-            package_materializer=package_materializer,
-            lifecycle=lifecycle,
-            session_owner_id=session_owner_id,
+            _resolve_managed_capability_plugins, configurations,
+            session_id=session_id, package_materializer=package_materializer,
+            lifecycle=lifecycle, session_owner_id=session_owner_id,
             legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
         ),
-        compile_selected=partial(
-            _CAPABILITY_WORKSPACE.prepare_published, request=request, scope_id=scope_id,
-            state_root=resolved_state_root, clock=clock, policy_revision=_PRODUCT_POLICY_REVISION,
-            source_trust_class=_SOURCE_TRUST_CLASS, source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
-            read_base=lambda: coding_product_plan_seed or (
-                coding_base_plugin_assembly.plan_seed if coding_base_plugin_assembly is not None else None
-            ),
-        ),
-        no_selection=lambda: CodingCapabilityPluginCompositionError(
-            "No requested Coding Capability Plugin is management-enabled.",
-            code="coding_capability_plugins_management_disabled",
-        ),
-        cleanup_note_prefix="Coding Capability Plugin preparation cleanup also failed: ",
+        cleanup_custodian=CodingCapabilityPluginCleanupCustodian,
         management_state_cleanup=management_state_cleanup,
         state_cleanup=state_cleanup,
         private_state_cleanup=private_state_cleanup,
@@ -564,52 +530,6 @@ def _default_approval_authorization(source: str) -> PluginApprovalAuthorizationV
     )
 
 
-def _validate_preparation_inputs(
-    request: CodingCapabilityPluginCompositionRequest,
-    *,
-    session_id: str,
-    configurations: Mapping[str, CodingCapabilityPluginConfig],
-    package_materializer: CodingPackageMaterializer,
-    clock: Callable[[], int],
-    coding_base_plugin_assembly: CodingBasePluginAssembly | None,
-    coding_product_plan_seed: ProductPluginPlanSeed | None,
-) -> None:
-    if not isinstance(request, CodingCapabilityPluginCompositionRequest):
-        raise TypeError("Coding Capability Plugin composition request is invalid")
-    if not isinstance(session_id, str) or not session_id.strip():
-        raise ValueError("Coding Capability Plugin Session id must not be empty")
-    if not isinstance(configurations, Mapping):
-        raise TypeError("Coding Capability Plugin configurations are invalid")
-    plugin_ids = frozenset(configurations)
-    if not plugin_ids or not plugin_ids.issubset(_PLUGIN_IDS):
-        raise ValueError("Coding Capability Plugin configurations are invalid")
-    if any(
-        not isinstance(configurations[spec.plugin_id], spec.configuration_type)
-        for spec in ordered_coding_capability_plugin_specs(plugin_ids)
-    ):
-        raise TypeError("Coding Capability Plugin configuration type is invalid")
-    if not isinstance(package_materializer, CodingPackageMaterializer):
-        raise TypeError("Coding Capability Plugins require Coding materialization")
-    if coding_base_plugin_assembly is not None:
-        if not isinstance(coding_base_plugin_assembly, CodingBasePluginAssembly):
-            raise TypeError("Coding Capability Plugin base assembly is invalid")
-        expected_scope = f"session:{session_id.strip()}"
-        if coding_base_plugin_assembly.scope_id != expected_scope:
-            raise ValueError("Coding base and Capability Plugin scopes do not match")
-        if coding_base_plugin_assembly.package.revision_handle.closed:
-            raise RuntimeError("Coding base Plugin revision is unavailable")
-    if coding_product_plan_seed is not None:
-        if not isinstance(coding_product_plan_seed, ProductPluginPlanSeed):
-            raise TypeError("Coding Capability Product plan seed is invalid")
-        if (
-            coding_base_plugin_assembly is not None
-            and _BASE_PLUGIN_ID not in coding_product_plan_seed.plan.selected_plugin_ids
-        ):
-            raise ValueError("Coding Capability Product seed omits coding.base")
-    if not callable(clock):
-        raise TypeError("Coding Capability Plugin clock is invalid")
-
-
 def _read_clock(clock: Callable[[], int]) -> int:
     value = clock()
     if isinstance(value, bool) or not isinstance(value, int):
@@ -634,6 +554,9 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
         for spec in CODING_CAPABILITY_PLUGIN_SPECS
     ),
     assembly_type=CodingCapabilityPluginCompositionAssembly,
+    configuration_types={
+        spec.plugin_id: spec.configuration_type for spec in CODING_CAPABILITY_PLUGIN_SPECS
+    },
     make_request=CodingCapabilityPluginCompositionRequest,
     declaration_host=lambda: PluginDeclarationHost,
     admit_definitions=_admit_capability_definitions,

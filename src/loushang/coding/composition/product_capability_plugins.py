@@ -195,40 +195,16 @@ def _prepare_fenced_capabilities(
     CodingCapabilityPluginCompositionPreparation,
     CodingBuiltinProductCompositionPreparation | None,
 ]:
-    if base_compilation is not None and not isinstance(
-        base_compilation, CodingBaseProductCompilation
-    ):
-        raise TypeError("Coding Product base compilation is invalid")
-    if not isinstance(session_id, str) or not session_id.strip():
-        if base_compilation is None:
-            raise ValueError("Coding Product Capability Session id is invalid")
-        raise ValueError("Coding Product Session id is invalid")
-    if not isinstance(configurations, Mapping) or not configurations:
-        raise ValueError("Coding Product Capability configuration is invalid")
-    specs = ordered_coding_capability_plugin_specs(configurations)
-    if any(
-        not isinstance(configurations[spec.plugin_id], spec.configuration_type)
-        for spec in specs
-    ):
-        raise TypeError("Coding Product Capability configuration type is invalid")
-    if base_compilation is None and (
-        not isinstance(product_policy_revision, str) or not product_policy_revision
-    ):
-        raise ValueError("Coding Product Capability policy revision is invalid")
-    _read_clock(clock)
-    root = _prepare_product_approval_state_root(state_root)
-
-    selected_capability_ids = tuple(spec.plugin_id for spec in specs)
-
     return _CAPABILITY_WORKSPACE.prepare_store(
-        product_runtime, base_compilation, ordered_ids=selected_capability_ids,
+        product_runtime, base_compilation, base_type=CodingBaseProductCompilation,
+        prepare_state_root=lambda root: _prepare_product_approval_state_root(root),
         external_ids=external_data_plugin_ids, configurations=configurations,
-        session_id=session_id, state_root=root, clock=clock, resume_parents=resume_parents,
+        session_id=session_id, state_root=state_root, clock=clock, resume_parents=resume_parents,
         policy_revision=product_policy_revision,
-        open_capabilities=lambda: open_coding_product_capability_resolution(
+        open_capabilities=lambda selected_capability_ids: open_coding_product_capability_resolution(
             product_runtime, plugin_ids=selected_capability_ids,
         ),
-        open_builtin=lambda: open_coding_product_builtin_resolution(
+        open_builtin=lambda selected_capability_ids: open_coding_product_builtin_resolution(
             product_runtime, capability_plugin_ids=selected_capability_ids,
             external_data_plugin_ids=external_data_plugin_ids,
         ),

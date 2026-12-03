@@ -131,6 +131,7 @@ from loushang.harness.session.composition_evidence import (
 )
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _CleanupFlags,
+    _PreparationFailureCleanup,
     _PreparedCompositionCleanup,
     _PublishedCapabilityComposition,
 )
@@ -3004,6 +3005,7 @@ class CapabilityWorkspacePlanPolicy(
 ):
     """Product policy for preparing a workspace from published or Store-selected Plugins."""
 
+    configuration_types: Mapping[str, type[object]]
     make_request: Callable[..., _WorkspaceRequestT]
     declaration_host: Callable[[], type[PluginDeclarationHost]]
     admit_definitions: Callable[
@@ -3074,6 +3076,134 @@ class CapabilityWorkspacePlanPolicy(
             scope_id=scope_id, state_root=state_root, resume_parents=resume_parents,
         )
 
+    def _configured_capability_ids(
+        self, configurations: Mapping[str, _SelectedPluginConfiguration], *, published: bool,
+    ) -> tuple[str, ...]:
+        if published:
+            label = f"{self.product_label} Capability Plugin"
+            invalid = f"{label} configurations are invalid"
+        else:
+            label = f"{self.product_label} Product Capability"
+            invalid = f"{label} configuration is invalid"
+        if not isinstance(configurations, Mapping):
+            if published:
+                raise TypeError(invalid)
+            raise ValueError(invalid)
+        if not published and not configurations:
+            raise ValueError(invalid)
+        plugin_ids = frozenset(configurations)
+        unknown = plugin_ids - self.configuration_types.keys()
+        if published and (not plugin_ids or unknown):
+            raise ValueError(invalid)
+        if unknown:
+            raise ValueError(
+                f"Unknown {self.product_label} Capability Plugin ids: " + ", ".join(sorted(unknown))
+            )
+        ordered_ids = tuple(
+            plugin_id for plugin_id in self.configuration_types if plugin_id in plugin_ids
+        )
+        if any(
+            not isinstance(configurations[item], self.configuration_types[item])
+            for item in ordered_ids
+        ):
+            raise TypeError(f"{label} configuration type is invalid")
+        return ordered_ids
+
+    def prepare_managed(
+        self,
+        request: _WorkspaceRequestT,
+        *,
+        request_type: type[_WorkspaceRequestT],
+        session_id: str,
+        configurations: Mapping[str, _SelectedPluginConfiguration],
+        materializer: object,
+        materializer_type: type[object],
+        lifecycle: object | None,
+        lifecycle_type: type[object],
+        base: _PreparedBasePluginComposition[Any] | None,
+        base_type: type[_PreparedBasePluginComposition[Any]],
+        base_plugin_id: str,
+        plan_seed: ProductPluginPlanSeed | None,
+        state_root: str | Path,
+        clock: Callable[[], int],
+        policy_revision: str,
+        source_trust_class: str,
+        source_trust_policy_revision: str,
+        legacy_disabled_plugin_ids: frozenset[str],
+        resolve: Callable[
+            [],
+            tuple[
+                PluginRuntimeResolution,
+                Mapping[str, _SelectedPluginConfiguration],
+                Mapping[str, _PluginSessionLease],
+            ],
+        ],
+        cleanup_custodian: type[_PreparationFailureCleanup],
+        management_state_cleanup: Callable[[], None] | None,
+        state_cleanup: Callable[[], None] | None,
+        private_state_cleanup: Callable[[], None] | None,
+    ) -> _PreparationT:
+        """Admit the published group before taking its lease and cleanup custody."""
+        label = f"{self.product_label} Capability Plugin"
+        if not isinstance(request, request_type):
+            raise TypeError(f"{label} composition request is invalid")
+        if not isinstance(session_id, str) or not session_id.strip():
+            raise ValueError(f"{label} Session id must not be empty")
+        self._configured_capability_ids(configurations, published=True)
+        if not isinstance(materializer, materializer_type):
+            raise TypeError(f"{label}s require {self.product_label} materialization")
+        if base is not None:
+            if not isinstance(base, base_type):
+                raise TypeError(f"{label} base assembly is invalid")
+            if base.scope_id != f"session:{session_id.strip()}":
+                raise ValueError(f"{self.product_label} base and Capability Plugin scopes do not match")
+            if base.package.revision_handle.closed:
+                raise RuntimeError(f"{self.product_label} base Plugin revision is unavailable")
+        if plan_seed is not None:
+            if not isinstance(plan_seed, ProductPluginPlanSeed):
+                raise TypeError(f"{self.product_label} Capability Product plan seed is invalid")
+            if base is not None and base_plugin_id not in plan_seed.plan.selected_plugin_ids:
+                raise ValueError(f"{self.product_label} Capability Product seed omits {base_plugin_id}")
+        if not callable(clock):
+            raise TypeError(f"{label} clock is invalid")
+
+        self.read_clock(clock)
+        for name, cleanup in (
+            ("state", state_cleanup),
+            ("private-state", private_state_cleanup),
+            ("management", management_state_cleanup),
+        ):
+            if cleanup is not None and not callable(cleanup):
+                raise TypeError(f"{label} {name} cleanup is invalid")
+        if not isinstance(legacy_disabled_plugin_ids, frozenset) or any(
+            not isinstance(item, str) or not item for item in legacy_disabled_plugin_ids
+        ):
+            raise TypeError(f"{label} legacy selection is invalid")
+        if lifecycle is not None and not isinstance(lifecycle, lifecycle_type):
+            raise TypeError(f"{label}s require a common lifecycle")
+        root = Path(state_root).expanduser().resolve()
+        scope_id = f"session:{session_id.strip()}"
+
+        return cleanup_custodian.prepare_managed_group(
+            root,
+            resolve=resolve,
+            compile_selected=partial(
+                self.prepare_published, request=request, scope_id=scope_id,
+                state_root=root, clock=clock, policy_revision=policy_revision,
+                source_trust_class=source_trust_class,
+                source_trust_policy_revision=source_trust_policy_revision,
+                read_base=lambda: plan_seed or (base.plan_seed if base is not None else None),
+            ),
+            no_selection=lambda: self.error_factory(
+                f"No requested {label} is management-enabled.",
+                f"{self.error_prefix}s_management_disabled",
+            ),
+            cleanup_note_prefix=f"{label} preparation cleanup also failed: ",
+            management_state_cleanup=management_state_cleanup,
+            state_cleanup=state_cleanup,
+            private_state_cleanup=private_state_cleanup,
+        )
+
     def prepare_published(
         self,
         runtime: PluginRuntimeResolution,
@@ -3109,7 +3239,8 @@ class CapabilityWorkspacePlanPolicy(
         product_runtime: PackageProductRuntimeBindingV1,
         base_compilation: _FencedBaseT | None,
         *,
-        ordered_ids: tuple[str, ...],
+        base_type: type[_FencedBaseT],
+        prepare_state_root: Callable[[Path], Path],
         external_ids: tuple[str, ...],
         configurations: Mapping[str, _SelectedPluginConfiguration],
         session_id: str,
@@ -3117,8 +3248,8 @@ class CapabilityWorkspacePlanPolicy(
         clock: Callable[[], int],
         resume_parents: _PlanParentsT | None,
         policy_revision: str,
-        open_capabilities: Callable[[], PluginRuntimeResolution],
-        open_builtin: Callable[[], PluginRuntimeResolution],
+        open_capabilities: Callable[[tuple[str, ...]], PluginRuntimeResolution],
+        open_builtin: Callable[[tuple[str, ...]], PluginRuntimeResolution],
         maximum_files: Callable[[], int],
         maximum_bytes: Callable[[], int],
         base_plugin_id: str,
@@ -3134,9 +3265,23 @@ class CapabilityWorkspacePlanPolicy(
             selected_runtime_recheck,
         )
 
+        label = f"{self.product_label} Product"
+        if base_compilation is not None and not isinstance(base_compilation, base_type):
+            raise TypeError(f"{label} base compilation is invalid")
+        if not isinstance(session_id, str) or not session_id.strip():
+            capability = " Capability" if base_compilation is None else ""
+            raise ValueError(f"{label}{capability} Session id is invalid")
+        ordered_ids = self._configured_capability_ids(configurations, published=False)
+        if base_compilation is None and (
+            not isinstance(policy_revision, str) or not policy_revision
+        ):
+            raise ValueError(f"{label} Capability policy revision is invalid")
+        self.read_clock(clock)
+        prepared_state_root = prepare_state_root(state_root)
+
         with SelectedProductPreparationScope(
             product_runtime=product_runtime,
-            open_runtime=open_capabilities if base_compilation is None else open_builtin,
+            open_runtime=partial(open_capabilities if base_compilation is None else open_builtin, ordered_ids),
             plugin_ids=ordered_ids if base_compilation is None else None,
             maximum_files=maximum_files, maximum_bytes=maximum_bytes,
             label=f"{self.product_label} Product Capability",
@@ -3160,7 +3305,7 @@ class CapabilityWorkspacePlanPolicy(
             external = tuple(by_id[item] for item in external_ids) if base is not None else ()
             prepared = self.prepare_plan(
                 request, seed, runtime=runtime, plugin_ids=plugin_ids, tool_authority=authority,
-                state_root=state_root, clock=clock, resume_parents=resume_parents,
+                state_root=prepared_state_root, clock=clock, resume_parents=resume_parents,
                 fenced_owner_manifests=() if base is None else (base, *external),
             )
             prepared.selection_recheck = selected_runtime_recheck(runtime)
