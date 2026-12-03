@@ -6158,3 +6158,31 @@ The Coding directory has 48,760 lines and 109 internal component edges.
 With 1,006 externally attributed lines, Coding totals 49,766, down
 9,701 from fixed main and 34,766 above target. Full P1–P4 acceptance and
 the final attribution review remain open.
+
+### Base and installed Continuity binding
+
+Commits `6337c493a` and `6455b2119` route the existing configured startup
+through the same Coding base and installed binding entry points. The
+[Continuity binding lifetime](../../../../src/loushang/harness/continuity/_binding_lifetime.py)
+applies the existing Profile binder and Hub factory for both routes. It
+retains the base composition, reserves the runtime slot before activating
+an installed generation, and releases it through the existing settlement
+and retry logic. The [Coding bindings](../../../../src/loushang/coding/session/continuity.py)
+supply the nominal composition and reservation types, Provider, activation
+bridge and product policy. The product-local base composition constructor,
+installed publication callback and unused retention helper have exited.
+The public entry points and persisted formats retain their definitions.
+
+The same 35 cases passed on Linux at branch base `6f50accf2` and final
+production commit `6455b2119`. They cover configured startup, real plugin
+restart, scope and policy rejection, explicit retry, shutdown and
+cancellation, and one process-level Hub construction authority. Scoped
+Ruff and mypy passed.
+
+Coding removed 122 lines and added 32, including the product bindings.
+Harness gained 63 lines, for 27 fewer production Python lines overall.
+Session has 2,155 lines, in-degree 9 and out-degree 10. The Coding directory
+has 48,670 lines and 109 internal component edges. With 1,006 externally
+attributed lines, Coding totals 49,676, down 9,791 from fixed main and
+34,676 above target. Full P1–P4 acceptance, remaining native platform
+evidence and the final attribution review remain open.
