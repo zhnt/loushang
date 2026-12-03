@@ -21,6 +21,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 import loushang.apphost.integrations._continuity_preparation as _continuity_owner
+import loushang.apphost.integrations._foreground_application as _apphost_foreground_owner
 import loushang.coding.hosted.application as _foreground_owner
 import loushang.coding.hosted.continuity as _coding_owner
 from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
@@ -308,13 +309,14 @@ async def observe(case, monkeypatch):
     monkeypatch.setattr(code, "AppHostRuntimeV1", Runtime)
     monkeypatch.setattr(_foreground_owner, "CodingAppHostHostedSessionResolverV1", resolver)
     monkeypatch.setattr(code, "_coding_hosted_catalog_input", registrations)
-    monkeypatch.setattr(_foreground_owner, "HostedApplicationRequestV1", application)
+    monkeypatch.setattr(_apphost_foreground_owner, "HostedApplicationRequestV1", application)
     monkeypatch.setattr(code, "HostedApplicationContinuityRequestV1", child_request)
     monkeypatch.setattr(
         code, "create_hosted_application_continuity_attempt", construct_child
     )
     monkeypatch.setattr(CodingWorkspaceCatalog, "load", load)
-    foreground = NS(
+    foreground = object.__new__(_foreground_owner.CodingForegroundHostedApplicationRequestV1)
+    for key, value in dict(
         activation="foreground-activation",
         session_factory="session-factory",
         session_owner="session-owner",
@@ -332,7 +334,8 @@ async def observe(case, monkeypatch):
         discovery=None,
         managed_mux=None,
         workspaces=None,
-    )
+    ).items():
+        object.__setattr__(foreground, key, value)
     request = object.__new__(code.CodingHostedContinuityRequestV1)
     for key, value in dict(
         activation="activation",
