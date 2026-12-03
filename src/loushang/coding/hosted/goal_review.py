@@ -43,7 +43,4 @@ async def summarize_review(owner: InteractiveGoal, goal_id: str) -> InteractiveG
 
 
 async def execute_review(owner: InteractiveGoal, command: InteractiveGoalReviewSubmissionV1) -> None:
-    await submit_goal_review(
-        owner, command.goal_id, token=command.review_token,
-        approved=command.decision == "accept", reason=command.reason,
-    )
+    await submit_goal_review(owner, command)

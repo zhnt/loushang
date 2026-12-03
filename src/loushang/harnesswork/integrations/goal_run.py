@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 from hmac import compare_digest
+from typing import Protocol
 from uuid import uuid4
 
 from loushang.harness.runtime.execution_deadline import ExecutionDeadline
@@ -52,16 +53,31 @@ async def run_goal(owner, goal_id: str, *, steps: int = 24, seconds: float = 600
     return owner.controller.query(goal_id)
 
 
-async def submit_goal_review(owner, goal_id: str, *, token: str, approved: bool, reason: str | None) -> None:
+class _GoalReviewDecision(Protocol):
+    @property
+    def goal_id(self) -> str: ...
+
+    @property
+    def review_token(self) -> str: ...
+
+    @property
+    def decision(self) -> str: ...
+
+    @property
+    def reason(self) -> str | None: ...
+
+
+async def submit_goal_review(owner, command: _GoalReviewDecision) -> None:
     """Submit a decision for the current basis and verify its Work reached completion."""
+    goal_id = command.goal_id
     try:
         identity = await owner.review_basis(goal_id)
-        if not compare_digest(review_identity_digest(identity), token):
+        if not compare_digest(review_identity_digest(identity), command.review_token):
             raise GoalError("review candidate changed; review again")
-        if approved:
+        if command.decision == "accept":
             receipt = await owner.accept(goal_id, identity)
         else:
-            receipt = await owner.review(goal_id, identity, approved=False, reason=reason)
+            receipt = await owner.review(goal_id, identity, approved=False, reason=command.reason)
     except asyncio.CancelledError:
         await owner.controller.request_cancel(goal_id)
         raise
