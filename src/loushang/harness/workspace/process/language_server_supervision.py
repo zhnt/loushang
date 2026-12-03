@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Generic, Literal, Protocol, TypeVar
 
 from .language_server import LanguageServerJsonRpcClient
+from .language_server_config import LanguageServerDefinition
 from .supervision import ProcessClientSupervisor
 from .types import AuthorizedProcessLauncher, ProcessHandle, ProcessLaunchRequest
 
@@ -59,29 +60,6 @@ class LanguageServerSessionStatus(Generic[_StatusT]):
         return sum(server.state == "failed" for server in self.servers)
 
 
-class _ServerDefinition(Protocol):
-    @property
-    def command(self) -> tuple[str, ...]: ...
-
-    @property
-    def environment(self) -> Mapping[str, str]: ...
-
-    @property
-    def request_timeout_seconds(self) -> float: ...
-
-    @property
-    def shutdown_timeout_seconds(self) -> float: ...
-
-    @property
-    def startup_timeout_seconds(self) -> float: ...
-
-    @property
-    def settings(self) -> Mapping[str, object]: ...
-
-    @property
-    def initialization_options(self) -> Mapping[str, object]: ...
-
-
 class _ServerKey(Protocol):
     def __hash__(self) -> int: ...
 
@@ -122,7 +100,7 @@ class _ServerRuntime(Protocol[_KeyCo, _ClientCo]):
 
 
 _RuntimeT = TypeVar("_RuntimeT", bound=_ServerRuntime[Any, Any])
-_StartupInputs = tuple[_ServerDefinition, dict[str, str]]
+_StartupInputs = tuple[LanguageServerDefinition, dict[str, str]]
 
 
 class LanguageServerSupervisor(
@@ -133,7 +111,7 @@ class LanguageServerSupervisor(
     def __init__(
         self,
         *,
-        definition_for: Callable[[str], _ServerDefinition],
+        definition_for: Callable[[str], LanguageServerDefinition],
         client_type: Callable[[], type[_ClientT]],
         make_runtime: Callable[[_KeyT, int, _ClientT], _RuntimeT],
         launcher: AuthorizedProcessLauncher,
