@@ -6649,3 +6649,31 @@ Hosted has 5,700 lines, in-degree 1 and out-degree 10. The Coding directory
 has 47,649 lines and 109 internal edges. With 1,006 externally attributed
 lines, Coding totals 48,655 lines, down 10,812 since fixed main and 33,655
 above target. Full P1–P4 acceptance and final attribution review remain open.
+
+### Managed Plugin startup custody
+
+In `cb4ed49e6`, the
+[Harness Session construction owner](../../../../src/loushang/harness/session/bootstrap_construction.py)
+keeps the original lifecycle and materializer, the admitted primary assembly,
+and the separate eager and deferred cleanup leases. Eager preparation passes
+the admitted base and plan seed to the existing compiler. First use of the
+deferred capability creates a request from the selected Plugin IDs with its
+own cleanup lease. Both routes keep the same workspace authority and process
+startup owner. Coding supplies its lifecycle layout, product compiler, request
+policy and diagnostics. The ephemeral and durable paths keep their existing
+startup recovery and cleanup order.
+
+The same 17 Linux cases passed at base `b3cf19c3b` and candidate
+`cb4ed49e6`. They cover real eager and demand-driven LSP, reopening after
+first use, retryable close, admission refusal, preservation of the recorded
+legacy disable, and failed startup diagnostics. The two existing Session
+construction and Capability dependency assertions passed. Eight bootstrap
+callable declarations match the base. Scoped Ruff and mypy passed.
+
+Coding removed 128 Python lines and added 61, for a net reduction of 67 lines.
+Harness added 94 and removed six, for a production Python increase of 21
+lines overall. Composition has 5,370 lines, in-degree 13 and out-degree 14.
+The Coding directory has 47,582 lines and 109 internal edges. With 1,006
+externally attributed lines, Coding totals 48,588 lines, down 10,879 from fixed
+main and 33,588 above target. Full P1–P4 acceptance, native platform evidence
+and final attribution review remain open.
