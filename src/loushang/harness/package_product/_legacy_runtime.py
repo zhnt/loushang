@@ -158,6 +158,20 @@ class LegacyPluginLifecycleLayout:
         return sha256(cls._workspace_digest_domain + os.fsencode(str(workspace))).hexdigest()
 
     @classmethod
+    def matches_workspace(
+        cls, workspace: object, layout: object,
+        *, resolve_layout: Callable[[Path], Self],
+    ) -> bool:
+        """Check the canonical directory against the deployed Product layout."""
+        return (
+            isinstance(workspace, Path)
+            and workspace.is_absolute()
+            and workspace == workspace.resolve(strict=True)
+            and isinstance(layout, cls)
+            and layout == resolve_layout(workspace)
+        )
+
+    @classmethod
     def _for_workspace(
         cls,
         cwd: str | Path,
