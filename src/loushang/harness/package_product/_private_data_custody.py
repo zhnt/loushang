@@ -82,6 +82,7 @@ from loushang.harness.resources.packages.product_windows_epoch_guard import (
 from loushang.harness.workspace.paths import assert_workspace_directory_identity
 
 from ._application_runtime import (
+    FencedOrdinaryProductApplication,
     FencedProductSourceCatalogs,
     _SourceLayoutT,
     bind_read_only_product_management,
@@ -552,6 +553,39 @@ def hold_windows_private_data_read_product(
         if check_completed is not None:
             check_completed()
         product.assert_private_data_read_authority_current()
+
+
+_CommandOwnerT = TypeVar("_CommandOwnerT")
+
+
+@contextmanager
+def hold_windows_private_data_write_owner(
+    layout: _SessionLayoutT, construct: Callable[[_SessionLayoutT, WindowsLocalWheelProductSessionOwner], _CommandOwnerT],
+    *, require_route: Callable[[], None], open_application: Callable[[], FencedOrdinaryProductApplication],
+    backup_owner: Callable[[_SessionLayoutT, WindowsLocalWheelProductSessionOwner], object],
+    check_completed: Callable[[], None], error: str,
+) -> Iterator[_CommandOwnerT]:
+    """Keep the admitted backup authority and the command inside the same fenced application."""
+    require_route()
+    with hold_windows_private_data_product(
+        open_application(), error=error, check_completed=check_completed,
+    ) as product:
+        if construct is not backup_owner:
+            backup_owner(layout, product)
+        yield construct(layout, product)
+
+
+@contextmanager
+def hold_windows_private_data_read_owner(
+    layout: _SessionLayoutT, construct: Callable[[_SessionLayoutT, WindowsPrivateDataReadProduct], _CommandOwnerT],
+    *, require_route: Callable[[], None], read_product: Callable[[], AbstractContextManager[WindowsPrivateDataReadProduct]],
+    require_kind: Callable[[], None],
+) -> Iterator[_CommandOwnerT]:
+    """Admit the backup kind inside the existing read-only Product scope."""
+    require_route()
+    with read_product() as product:
+        require_kind()
+        yield construct(layout, product)
 
 
 @dataclass(frozen=True, slots=True)

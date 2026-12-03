@@ -9,8 +9,8 @@ remain candidates until native Windows proof is accepted.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -26,8 +26,9 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.harness.package_product._private_data_custody import (
     _WindowsPrivateDataProduct,
-    hold_windows_private_data_product,
+    hold_windows_private_data_read_owner,
     hold_windows_private_data_read_product,
+    hold_windows_private_data_write_owner,
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
@@ -258,43 +259,32 @@ class CodingWindowsArchBackupCandidateClientV1(_BoundWorkspaceDirectory):
             invalid="Windows Coding Arch restore plan is foreign",
         )
 
-    @contextmanager
     def _owner(
-        self,
-        construct: Callable[
-            [CodingPluginLifecycleStateLayout, WindowsLocalWheelProductSessionOwner], _OwnerT
-        ],
-    ) -> Iterator[_OwnerT]:
-        self._require_fenced_workspace()
-        application = open_coding_fenced_product_application_owner(
-            self.layout,
-            workspace=self.workspace,
-            runtime_version=self.runtime_version,
-            runtime_protocol_epoch=self.runtime_protocol_epoch,
-            windows_candidate=True,
+        self, construct: Callable[[CodingPluginLifecycleStateLayout, WindowsLocalWheelProductSessionOwner], _OwnerT],
+    ) -> AbstractContextManager[_OwnerT]:
+        return hold_windows_private_data_write_owner(
+            self.layout, construct, require_route=self._require_fenced_workspace,
+            open_application=lambda: open_coding_fenced_product_application_owner(
+                self.layout, workspace=self.workspace, runtime_version=self.runtime_version,
+                runtime_protocol_epoch=self.runtime_protocol_epoch, windows_candidate=True,
+            ),
+            backup_owner=CodingWindowsArchPrivateDataBackupOwner,
+            check_completed=self._assert_workspace_identity,
+            error="Windows Coding Arch backup Product owner changed",
         )
-        with hold_windows_private_data_product(
-            application, error="Windows Coding Arch backup Product owner changed",
-            check_completed=self._assert_workspace_identity,
-        ) as product:
-            if construct is not CodingWindowsArchPrivateDataBackupOwner:
-                # All candidate commands still enter through the original backup authority.
-                CodingWindowsArchPrivateDataBackupOwner(self.layout, product)
-            yield construct(self.layout, product)
 
-    @contextmanager
     def _read_owner(
-        self,
-        construct: Callable[[CodingPluginLifecycleStateLayout, _WindowsPrivateDataProduct], _OwnerT],
-    ) -> Iterator[_OwnerT]:
-        self._require_fenced_workspace()
-        with hold_windows_private_data_read_product(
-            self.layout, workspace=self.workspace, workspace_scope=_workspace_scope_id,
-            source_catalogs=_SOURCE_CATALOGS, topology=_TOPOLOGY,
-            check_completed=self._assert_workspace_identity,
-        ) as product:
-            _require_arch_backup_kind()
-            yield construct(self.layout, product)
+        self, construct: Callable[[CodingPluginLifecycleStateLayout, _WindowsPrivateDataProduct], _OwnerT],
+    ) -> AbstractContextManager[_OwnerT]:
+        return hold_windows_private_data_read_owner(
+            self.layout, construct, require_route=self._require_fenced_workspace,
+            read_product=lambda: hold_windows_private_data_read_product(
+                self.layout, workspace=self.workspace, workspace_scope=_workspace_scope_id,
+                source_catalogs=_SOURCE_CATALOGS, topology=_TOPOLOGY,
+                check_completed=self._assert_workspace_identity,
+            ),
+            require_kind=_require_arch_backup_kind,
+        )
 
     def _require_fenced_workspace(self) -> None:
         self._assert_workspace_identity()
