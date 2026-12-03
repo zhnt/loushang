@@ -35,8 +35,11 @@ from loushang.harnesswork.integrations.session import (
     project_prepared_session_work_turns,
 )
 from loushang.harnesswork.integrations.session_goal import (
+    FinalInventoryReportWork,
     prepare_goal_report_work,
-    settle_goal_report_work,
+)
+from loushang.harnesswork.integrations.session_goal import (
+    settle_goal_report_work as settle_goal_report_work,
 )
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.method.runtime import (
@@ -130,37 +133,12 @@ def _prompt(operation_id, content):
     )
 
 
-class _ReportWork:
-    def __init__(self, policy, *, delegate=None, value=None, final_step=None):
-        self.policy, self.delegate, self.value = policy, delegate, value
-        self.final_step = final_step
+class _ReportWork(FinalInventoryReportWork):
+    async def _snapshot(self):
+        return await settled_io(workspace_snapshot, self.policy.root)
 
-    async def execute(self, operation, context):
-        failure = None
-        if self.delegate is not None:
-            try:
-                await self.delegate.execute(operation, context)
-            except Exception as error:
-                failure = error
-        if (
-            failure is None
-            and self.final_step is not None
-            and context.step_id != self.final_step
-        ):
-            return
-        value = dict(self.value or {})
-        if failure is not None:
-            value["execution_error"] = str(failure)[:2048]
-        inventory = await settled_io(workspace_snapshot, self.policy.root)
-        if "inventory" in value and value["inventory"] != inventory:
-            raise GoalError("review candidate changed after admission")
-        value["inventory"] = inventory
+    def _publish(self, operation, context, value):
         publish_report(self.policy.blobs, operation, context, value, role="task_report")
-        if failure is not None:
-            raise failure
-
-    async def cancel_and_wait(self, operation, context):
-        return await settle_goal_report_work(self.delegate, operation, context)
 
 
 class _Domain:

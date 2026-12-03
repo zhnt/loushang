@@ -136,6 +136,101 @@ def prepare_goal_report_work(
     )
 
 
+class _ReportDelegate(WorkDomainCancellation, Protocol):
+    async def execute(self, operation: WorkOperation, context: WorkExecutionContext) -> object: ...
+
+
+class DelegatedGoalReportWork:
+    """Run and settle the original Work delegate before reporting its outcome."""
+
+    delegate: _ReportDelegate | None
+    _publish_failures = False
+
+    def _admit(self) -> None:
+        pass
+
+    def _should_publish(self, context) -> bool:
+        return True
+
+    async def _report(self, operation, context, failure) -> None:
+        raise NotImplementedError
+
+    async def execute(self, operation, context):
+        self._admit()
+        failure = None
+        if self.delegate is not None:
+            try:
+                await self.delegate.execute(operation, context)
+            except Exception as error:
+                if not self._publish_failures:
+                    raise
+                failure = error
+        if failure is None and not self._should_publish(context):
+            return
+        await self._report(operation, context, failure)
+        if failure is not None:
+            raise failure
+
+    async def cancel_and_wait(self, operation, context):
+        return await settle_goal_report_work(self.delegate, operation, context)
+
+
+class FinalInventoryReportWork(DelegatedGoalReportWork):
+    """Record a failed step or the final successful step against the current inventory."""
+
+    _publish_failures = True
+
+    def __init__(self, policy, *, delegate=None, value=None, final_step=None):
+        self.policy, self.delegate, self.value = policy, delegate, value
+        self.final_step = final_step
+
+    def _should_publish(self, context) -> bool:
+        return self.final_step is None or context.step_id == self.final_step
+
+    async def _snapshot(self):
+        raise NotImplementedError
+
+    def _publish(self, operation, context, value):
+        raise NotImplementedError
+
+    async def _report(self, operation, context, failure) -> None:
+        value = dict(self.value or {})
+        if failure is not None:
+            value["execution_error"] = str(failure)[:2048]
+        inventory = await self._snapshot()
+        if "inventory" in value and value["inventory"] != inventory:
+            raise GoalError("review candidate changed after admission")
+        value["inventory"] = inventory
+        self._publish(operation, context, value)
+
+
+class WorkspaceChangeReportWork(DelegatedGoalReportWork):
+    """Bracket admitted Work with snapshots and publish only on success."""
+
+    def __init__(self, policy, before, delegate=None, targets=()):
+        self.policy, self.before, self.delegate = policy, before, delegate
+        self.targets = targets
+
+    def _snapshot(self):
+        raise NotImplementedError
+
+    def _files(self, after):
+        raise NotImplementedError
+
+    def _publish(self, operation, context, value):
+        raise NotImplementedError
+
+    def _admit(self) -> None:
+        if self._snapshot() != self.before:
+            raise GoalError("repository changed after admission")
+
+    async def _report(self, operation, context, failure) -> None:
+        report = {"before": self.before, "after": self._snapshot()}
+        if self.targets:
+            report["files"] = self._files(report["after"])
+        self._publish(operation, context, report)
+
+
 class SnapshotReviewWork:
     """Publish immutable review evidence bracketed by the original inventory."""
 
