@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from typing import Literal
+from typing import ClassVar, Literal
 
+from loushang.harness.capabilities.contracts import CapabilityRequirement
+from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
 from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleVisibilityError,
     CapabilityBundleVisibilityGate,
@@ -173,6 +175,38 @@ class CapabilityWorkerReadOnlyFacetProxy:
                 "worker_capability_facet_proxy_grant_invalid"
             )
         return grant, decoder
+
+
+class _WorkerSymbolFacetConsumer:
+    """Query one admitted, generation-scoped read-only Worker facet."""
+
+    __slots__ = ()
+    facets: CapabilityFacetSet
+    _query_requirement: ClassVar[CapabilityRequirement]
+    _query_facet_id: ClassVar[str]
+    _query_label: ClassVar[str]
+
+    def __post_init__(self) -> None:
+        if self.facets.requirement != self._query_requirement:
+            raise ValueError(f"{self._query_label} Consumer received wrong facets")
+        if not isinstance(
+            self.facets.require(self._query_facet_id),
+            CapabilityWorkerReadOnlyFacetProxy,
+        ):
+            raise TypeError(f"{self._query_label} requires a Worker facet proxy")
+
+    @staticmethod
+    def _validate_symbol(symbol: str) -> str:
+        raise NotImplementedError
+
+    async def query(self, *, symbol: str) -> str:
+        symbol = self._validate_symbol(symbol)
+        facet = self.facets.require(self._query_facet_id)
+        assert isinstance(facet, CapabilityWorkerReadOnlyFacetProxy)
+        result = await facet.invoke({"symbol": symbol})
+        if not isinstance(result, str):
+            raise TypeError(f"{self._query_label} decoder returned wrong type")
+        return result
 
 
 __all__ = [

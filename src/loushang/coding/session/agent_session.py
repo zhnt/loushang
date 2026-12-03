@@ -689,10 +689,6 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             commands.append(lsp_session_command_descriptor())
         return commands
 
-    async def query_worker_symbol(self, symbol: str) -> str:
-        """Use the explicitly selected, read-only Coding Worker query facet."""
-        return await super().query_worker_symbol(symbol)
-
     def _bind_worker_symbol_consumer(self) -> CodingWorkerQueryCapabilityConsumer:
         from loushang.coding.package.product_worker_query_consumer import (
             bind_coding_worker_query_consumer,

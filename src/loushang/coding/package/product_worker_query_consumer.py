@@ -25,7 +25,7 @@ from loushang.harness.capabilities.provider_admission import (
 from loushang.harness.session.agent_product import AgentProductSession
 from loushang.harness.worker.capability_query import CapabilityWorkerBindingV1
 from loushang.harness.worker.facet_owner import CapabilityWorkerFacetOwnerPolicy
-from loushang.harness.worker.facet_proxy import CapabilityWorkerReadOnlyFacetProxy
+from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
 
 CODING_WORKER_QUERY_CAPABILITY_ID = "coding.worker.query"
 CODING_WORKER_QUERY_FACET_ID = "query"
@@ -107,28 +107,15 @@ def bind_coding_worker_query_facet_owner(
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWorkerQueryCapabilityConsumer:
+class CodingWorkerQueryCapabilityConsumer(_WorkerSymbolFacetConsumer):
     """One generation-scoped Product view of the admitted query facet."""
 
     facets: CapabilityFacetSet
 
-    def __post_init__(self) -> None:
-        if self.facets.requirement != CODING_WORKER_QUERY_REQUIREMENT:
-            raise ValueError("Coding Worker query Consumer received wrong facets")
-        if not isinstance(
-            self.facets.require(CODING_WORKER_QUERY_FACET_ID),
-            CapabilityWorkerReadOnlyFacetProxy,
-        ):
-            raise TypeError("Coding Worker query requires a Worker facet proxy")
-
-    async def query(self, *, symbol: str) -> str:
-        symbol = validate_coding_worker_query_symbol(symbol)
-        facet = self.facets.require(CODING_WORKER_QUERY_FACET_ID)
-        assert isinstance(facet, CapabilityWorkerReadOnlyFacetProxy)
-        result = await facet.invoke({"symbol": symbol})
-        if not isinstance(result, str):
-            raise TypeError("Coding Worker query decoder returned wrong type")
-        return result
+    _query_requirement = CODING_WORKER_QUERY_REQUIREMENT
+    _query_facet_id = CODING_WORKER_QUERY_FACET_ID
+    _query_label = "Coding Worker query"
+    _validate_symbol = staticmethod(lambda symbol: validate_coding_worker_query_symbol(symbol))
 
 
 def bind_coding_worker_query_consumer(
