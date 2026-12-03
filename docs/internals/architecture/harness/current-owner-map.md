@@ -3741,3 +3741,37 @@ comparisons matched exact receipt and attempt fingerprints, readiness,
 protocol and Hosting errors, cancellation propagation and close retries.
 The candidate also passed two import-boundary checks, scoped Ruff and mypy.
 Native Windows execution and full P1–P4 acceptance remain open.
+
+### Detached Hosted Resume planning at 78150eb1d
+
+The Hosted Session factory starts planning when it takes a detached history
+source. The [Harness Session planning owner](../../../../src/loushang/harness/session/agent_product_runtime.py)
+now holds the optional planning slot. It rechecks the source around workspace
+model loading, starts background work through the existing slot, checks
+fresh foreground inputs before promoting its result, and closes the slot on
+promotion or Session shutdown. A failed close leaves the original slot
+available for the close retry. Coding retains its model loader, source and
+policy reads, planning configuration, and the requirement for an activatable
+Plan. Input activation and detached model changes reach the owner through
+the same Hosted current-plan entry.
+
+Against `10b216d3c`, Coding removed 27 lines and added 19, for a net
+reduction of eight. Harness added a net 56, and production grew by 48.
+The existing Resource planning, promotion and waiter settlement remain the
+execution path. The trial transfers of the Resume confirmation API and the
+Embedded first-input coordinator were reverted after inspecting their
+repository callers. Their source has zero net change in this batch.
+
+The component script counted 6,873 Hosted lines and 56,111 Coding directory
+lines, with 110 Coding dependency edges. The 1,006 attributed lines outside
+the directory give 57,117, down 2,350 from fixed main and 42,117 above target.
+
+The installed-source Linux comparison covered the Hosted first-input flow
+and the detached model-selection flow. Both passed on the candidate. The
+first-input flow passed on fixed main. The model-selection test first hit
+its existing 60-second deadline on fixed main, then passed when rerun alone
+with the same configuration and deadline. Eleven additional controlled
+comparisons matched outcomes and call order, including source rejection,
+cancellation, promotion failure and close retry. The candidate also passed
+two import-boundary checks, scoped Ruff and mypy. Full P1–P4 and native
+platform acceptance remain open.
