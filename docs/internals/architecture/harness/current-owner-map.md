@@ -4869,3 +4869,40 @@ zero new compatibility entry points. Package now has 14,836 physical lines.
 The component script counted 53,302 Coding directory lines and 109 directed
 internal edges. Including 1,006 externally attributed lines gives 54,308,
 down 5,159 from fixed main and 39,308 above the goal.
+
+### Repository Goal phase budget and command lifetime
+
+In `a51f43b0f`, the original Repository Goal open, advance, verification and
+review entry points pass the closeout phase rules and limits to
+[HarnessWork Goal tasks](../../../../src/loushang/harnesswork/goal/tasks.py).
+The shared task code decodes the frozen version-one budget, counts admitted
+history and reserves the required follow-up phases. The same decoder serves
+local and Hosted Repository Goal. The existing
+[HarnessWork Session Goal lifetime](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+holds exclusive command admission across preflight and Work and clears pending
+inputs before releasing that admission. Coding supplies the phase graph,
+the limits, the pending-input assignments and the existing product errors.
+The former Coding budget decoder, history counting and reservation logic,
+and per-operation busy flag and cleanup blocks exited.
+
+The differential comparison of the previous Coding predicates against
+HarnessWork matched all 244,944 phase-budget and pending-intent decisions.
+Focused Ruff and mypy passed. The comparison also matched 17 selected
+entry point and task method signatures. The original and migrated revisions
+each passed the same 34 local cases. They cover successful closeout, exhausted
+budgets, frozen manifest reads, host verification replay and refusal,
+cancellation, and pending command cleanup. The ordinary scratch layout
+produced the same 18 passes and 15 failures on both revisions, including the
+existing `transcript_writer:unsafe` ancestor-directory rejection. The green
+comparison uses a private disk-backed `tmp_path` and `TMPDIR` under a trusted
+sticky directory. Both runs use the existing managed test wrapper, its
+disk-backed runtime and the non-live and host-runtime selectors.
+
+The Coding source delta is −49 lines, comprising 99 removed and 50 added
+across the three Adapters files. HarnessWork grew by 84 lines and total
+production Python grew by 35. The new Coding lines bind the existing entry
+points and policy. The component scan counted 4,729 Adapters lines and
+53,253 Coding directory lines with 109 directed internal edges. Including
+1,006 externally attributed lines gives 54,259, down 5,208 from fixed
+main and 39,259 above the goal. Full P1–P4 and native-platform acceptance
+remain open.
