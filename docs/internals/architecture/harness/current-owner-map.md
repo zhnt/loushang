@@ -4681,3 +4681,39 @@ and added 18. Harness added a net 145. System production code shrank by
 1,006 external lines gives 54,916 Coding-attributed lines, down 4,551
 from fixed main and 39,916 above the goal. Native platform and full
 P1–P4 acceptance remain open.
+
+### Accepted local data Source admission and replay
+
+In `a1d2d0410`, the first-B CLI's exact live Source admission calls
+[Harness Package Product's snapshot admission](../../../../src/loushang/harness/package_product/_legacy_data_admission.py)
+directly. The pre-fence callback retains Coding's lifecycle and preparation
+type checks. The existing verified snapshot still supplies the workspace's
+original lock and Desired State, and the Resource Item authoring owner
+inspects the reacquired Wheel.
+
+The [existing POSIX local adoption owner](../../../../src/loushang/harness/package_product/_legacy_local_migration.py)
+continues to verify a frozen acceptance, consume the original configured
+Source, publish the approved Wheel, replay install and enablement, and
+test settlement. The bound adoption closes the frozen reader before
+examining handoffs and Desired history. The typed Skill, Prompt and Theme
+CLI actions keep their established output receipts. In `545e1d908`, two
+obsolete internal modules and redundant per-step helper entry points exited. Their
+verification cases call the real owners and assert the original evidence
+and failure contracts. The remaining Coding record bindings supply the
+product-specific requirements and error identities.
+
+Fixed main passed the 12 admission and seven adoption cases. The candidate
+passed 43 admission, exact Wheel, retained evidence and cleanup cases
+and ten adoption and CLI cases, with overlapping selectors. Two frozen
+fresh Arch and LSP Wheel hash assertions failed with exactly the same
+sizes and digests on fixed main and the candidate. The retained Wheels
+reopened successfully. The frozen fixture remains unchanged. Scoped Ruff,
+mypy and documentation checks passed.
+
+Production code removed 339 lines and added seven in Coding. Harness
+source and compatibility adapter growth were zero. System production code
+fell 332 lines. Package now has 14,997 physical lines. The component script
+counted 53,578 Coding directory lines with 109 directed internal edges.
+Including 1,006 externally attributed lines gives 54,584 Coding lines,
+4,883 below fixed main and 39,584 above the 15,000-line goal. Native
+platform and full P1–P4 acceptance remain open.
