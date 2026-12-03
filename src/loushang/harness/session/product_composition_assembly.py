@@ -2472,6 +2472,53 @@ class _PreparedCapabilityComposition(
         return result
 
 
+_WorkspaceBaseT = TypeVar("_WorkspaceBaseT", bound="ProductBaseSelectionEvidence")
+
+
+@dataclass(frozen=True)
+class ProductWorkspaceBaseSession(Generic[_WorkspaceBaseT]):
+    """Bind a Store base to the standalone host graph or the prepared Plugin graph."""
+
+    __slots__ = ()
+    compilation: _WorkspaceBaseT = field(repr=False)
+    workspace_binding: CapabilityBundleProviderBinding = field(repr=False)
+    session_inputs: SessionCapabilityCompositionInputs
+
+    @classmethod
+    def bind_base(
+        cls, compilation: _WorkspaceBaseT, workspace_binding: CapabilityBundleProviderBinding,
+        *, label: str,
+    ) -> Self:
+        provider = require_session_workspace_provider(
+            workspace_binding, invalid_binding=f"{label} requires a workspace binding",
+            wrong_provider=f"{label} host Provider is not workspace",
+        )
+        return cls(
+            compilation=compilation, workspace_binding=workspace_binding,
+            session_inputs=bind_agent_host_session_inputs(compilation.product_composition, provider),
+        )
+
+    @classmethod
+    def bind_with_capabilities(
+        cls, capability: _PreparedCapabilityComposition[_CapabilityAssemblyT],
+        workspace_binding: CapabilityBundleProviderBinding, *,
+        read_base: Callable[[], _WorkspaceBaseT], host_boot_id: str,
+        tool_modes: Mapping[str, CapabilityMountMode], clock: Callable[[], int],
+        combine: Callable[[Self, _CapabilityAssemblyT], _WorkspaceBindingResultT],
+    ) -> _WorkspaceBindingResultT:
+        def complete(assembly: _CapabilityAssemblyT) -> _WorkspaceBindingResultT:
+            base_session = cls(
+                compilation=read_base(), workspace_binding=workspace_binding,
+                session_inputs=assembly.session_inputs,
+            )
+            return combine(base_session, assembly)
+
+        return capability._bind_workspace_provider(
+            workspace_binding, host_boot_id=host_boot_id, tool_modes=tool_modes,
+            clock=clock, complete=complete,
+        )
+
+
 def project_product_owner_candidates(
     selection: PluginSelection,
     *,

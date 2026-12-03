@@ -112,24 +112,10 @@ class CodingBuiltinProductCompositionPreparation:
         tool_modes: Mapping[str, CapabilityMountMode],
         clock: Callable[[], int],
     ) -> CodingBuiltinProductSessionAssembly:
-        def complete(
-            capability_assembly: CodingCapabilityPluginCompositionAssembly,
-        ) -> CodingBuiltinProductSessionAssembly:
-            return CodingBuiltinProductSessionAssembly(
-                base_session=CodingBaseProductSessionAssembly(
-                    compilation=self.base_compilation,
-                    workspace_binding=workspace_binding,
-                    session_inputs=capability_assembly.session_inputs,
-                ),
-                capability_assembly=capability_assembly,
-            )
-
-        return self.capability_preparation._bind_workspace_provider(
-            workspace_binding,
-            host_boot_id=host_boot_id,
-            tool_modes=tool_modes,
-            clock=clock,
-            complete=complete,
+        return CodingBaseProductSessionAssembly.bind_with_capabilities(
+            self.capability_preparation, workspace_binding,
+            read_base=lambda: self.base_compilation, host_boot_id=host_boot_id,
+            tool_modes=tool_modes, clock=clock, combine=CodingBuiltinProductSessionAssembly,
         )
 
     def close(self) -> None:

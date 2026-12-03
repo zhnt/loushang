@@ -70,9 +70,8 @@ from loushang.harness.session.product_composition_assembly import (
 from loushang.harness.session.product_composition_assembly import (
     ProductDataBaseSelection,
     ProductDataResourcePolicy,
-    bind_agent_host_session_inputs,
+    ProductWorkspaceBaseSession,
     prepare_product_selected_contribution_candidate,
-    require_session_workspace_provider,
 )
 from loushang.harness.session.product_composition_assembly import (
     assemble_agent_data_composition as assemble_agent_data_composition,
@@ -153,22 +152,13 @@ class CodingBaseProductCompilation(SelectedBaseResourceCompilation[CodingBasePro
     ) -> CodingBaseProductSessionAssembly:
         """Close the data-only Product base over the Session's host Provider."""
 
-        workspace = require_session_workspace_provider(
-            workspace_binding,
-            invalid_binding="Coding base Product requires a workspace binding",
-            wrong_provider="Coding base Product host Provider is not workspace",
-        )
-        return CodingBaseProductSessionAssembly(
-            compilation=self,
-            workspace_binding=workspace_binding,
-            session_inputs=bind_agent_host_session_inputs(
-                self.product_composition, workspace
-            ),
+        return CodingBaseProductSessionAssembly.bind_base(
+            self, workspace_binding, label="Coding base Product",
         )
 
 
 @dataclass(frozen=True, slots=True)
-class CodingBaseProductSessionAssembly:
+class CodingBaseProductSessionAssembly(ProductWorkspaceBaseSession[CodingBaseProductCompilation]):
     compilation: CodingBaseProductCompilation = field(repr=False)
     workspace_binding: CapabilityBundleProviderBinding = field(repr=False)
     session_inputs: SessionCapabilityCompositionInputs
