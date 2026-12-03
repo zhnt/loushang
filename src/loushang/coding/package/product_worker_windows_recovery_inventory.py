@@ -14,9 +14,6 @@ from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerHistoryJournals,
     WindowsWorkerRetirementProofs,
 )
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    WindowsLocalWheelProductSessionOwner,
-)
 from loushang.harness.plugin_management.records import PluginPackageRevisionRefV1
 from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
     compatibility_record,
@@ -59,6 +56,10 @@ from .product_worker_windows_supervisor_journal import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.package_product._windows_worker_recovery import (
+        _CompleteWindowsRetirement,
+    )
+
     from .product_worker_windows_orphan_review import (
         CodingWindowsWorkerOrphanRuntimeReviewV1,
     )
@@ -132,33 +133,27 @@ class CodingWindowsWorkerRecoveryAdmissionError(WorkerOperationError):
 
 
 def _load_retirement_proofs() -> WindowsWorkerRetirementProofs:
-    from .product_worker_windows_crash_stage_retirement import (
-        _operations as crash_retirement,
+    from . import (
+        product_worker_windows_crash_stage_retirement as crash,
     )
-    from .product_worker_windows_partial_stage_retirement import (
-        _operations as partial_retirement,
+    from . import (
+        product_worker_windows_partial_stage_retirement as partial,
     )
-    from .product_worker_windows_stage_retirement import (
-        _operations as complete_retirement,
-    )
-    from .product_worker_windows_unlaunched_stage_retirement import (
-        _operations as unlaunched_retirement,
+    from . import (
+        product_worker_windows_unlaunched_stage_retirement as unlaunched,
     )
 
     return WindowsWorkerRetirementProofs(
-        partial=partial_retirement.require_completed,
-        crash=crash_retirement.require_completed,
-        unlaunched=unlaunched_retirement.require_completed,
-        complete=complete_retirement.require_completed,
+        partial=partial._operations,
+        crash=crash._operations,
+        unlaunched=unlaunched._operations,
     )
 
 
-def _recovery_retirement_attempt_ids(
-    product: WindowsLocalWheelProductSessionOwner,
-) -> frozenset[str]:
+def _complete_retirement() -> _CompleteWindowsRetirement:
     from .product_worker_windows_stage_retirement import _operations
 
-    return _operations.inspect_attempt_ids(product)
+    return _operations
 
 
 __all__ = [
@@ -208,7 +203,7 @@ _HISTORY_INVENTORY: WindowsProductWorkerHistoryJournals[
     snapshot_type=CodingWindowsWorkerOfflineRecoverySnapshotV1,
     reference_type=CodingWindowsWorkerAttemptReferenceV1,
     observation_type=CodingWindowsWorkerAttemptGcObservationV1,
-    inspect_retirements=_recovery_retirement_attempt_ids,
+    complete_retirement=_complete_retirement,
     inspect_payload_stages=inspect_windows_worker_payload_stages,
     intent_records=_INTENT_RECORDS,
     observe_backup=observe_coding_worker_backup_references_under_gc_guard,

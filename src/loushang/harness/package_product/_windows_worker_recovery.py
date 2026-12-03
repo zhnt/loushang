@@ -221,9 +221,7 @@ class WindowsProductWorkerHistoryJournals(
     snapshot_type: Callable[..., _SnapshotT]
     reference_type: Callable[..., _ReferenceFactT]
     observation_type: Callable[..., _ObservationT]
-    inspect_retirements: Callable[
-        [WindowsLocalWheelProductSessionOwner], frozenset[str]
-    ]
+    complete_retirement: Callable[[], _CompleteWindowsRetirement]
     inspect_payload_stages: _WindowsInventoryReader[_AttemptFact]
     intent_records: WindowsProductWorkerIntentRecords[WindowsLaunchIntentMethods]
     observe_backup: ObserveWindowsWorkerBackup
@@ -382,6 +380,11 @@ class WindowsProductWorkerHistoryJournals(
             inspect_attempts=self.inspect_payload_stages,
         )
 
+    def inspect_retirements(
+        self, product: WindowsLocalWheelProductSessionOwner
+    ) -> frozenset[str]:
+        return self.complete_retirement().inspect_attempt_ids(product)
+
     def inspect_inventory_under_guard(
         self,
         product: WindowsLocalWheelProductSessionOwner,
@@ -420,6 +423,7 @@ class WindowsProductWorkerHistoryJournals(
         """Verify completed retirements before treating an attempt as historical."""
         product.assert_root_gc_authority_current()
         proofs = self.load_retirement_proofs()
+        complete = self.complete_retirement()
         current: list[_AttemptT] = []
         for attempt in inventory:
             if attempt.attempt_id == attempt_id:
@@ -431,17 +435,17 @@ class WindowsProductWorkerHistoryJournals(
                     and attempt.native_phase is None
                     and attempt.supervisor_phase is None
                 ):
-                    proofs.partial(product, attempt)
+                    proofs.partial.require_completed(product, attempt)
                 elif (
                     attempt.native_phase == "settled"
                     and attempt.supervisor_phase in {None, "process_settled"}
                     and _valid_crash_effect_history(attempt, settled=True)
                 ):
-                    proofs.crash(product, attempt)
+                    proofs.crash.require_completed(product, attempt)
                 elif attempt.native_phase == "settled" and attempt.supervisor_phase is None:
-                    proofs.unlaunched(product, attempt)
+                    proofs.unlaunched.require_completed(product, attempt)
                 else:
-                    proofs.complete(product, attempt)
+                    complete.require_completed(product, attempt)
             except (OSError, RuntimeError, ValueError) as exc:
                 raise self.admission.error_type(self.admission.required_code) from exc
         product.assert_root_gc_authority_current()
@@ -707,16 +711,22 @@ class WindowsProductWorkerGcHistoryAuthority:
         product.assert_root_gc_authority_current()
 
 
-_RequireCompleted = Callable[
-    [WindowsLocalWheelProductSessionOwner, WindowsRecoveryAttemptV1], None
-]
+class _WindowsRetirementProof(Protocol):
+    def require_completed(
+        self, product: WindowsLocalWheelProductSessionOwner, attempt: WindowsRecoveryAttemptV1
+    ) -> None: ...
+
+
+class _CompleteWindowsRetirement(_WindowsRetirementProof, Protocol):
+    def inspect_attempt_ids(
+        self, product: WindowsLocalWheelProductSessionOwner
+    ) -> frozenset[str]: ...
 
 
 class WindowsWorkerRetirementProofs(NamedTuple):
-    partial: _RequireCompleted
-    crash: _RequireCompleted
-    unlaunched: _RequireCompleted
-    complete: _RequireCompleted
+    partial: _WindowsRetirementProof
+    crash: _WindowsRetirementProof
+    unlaunched: _WindowsRetirementProof
 
 
 _FullReviewT = TypeVar(
