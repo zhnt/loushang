@@ -4540,3 +4540,36 @@ net. Production grew by 44 lines. The component script counted 6,064
 Composition lines and 54,788 Coding directory lines with 109 internal
 directed edges. The attributed subtotal is 55,794, or 40,794 lines above
 the goal.
+
+### Writable Hosted candidate publication
+
+In `06b299a3d`, the Coding hosted factory gives the ordinary writable
+candidate to the
+[AppHost canonical catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py).
+The candidate keeps its original Writer across resource-tool selection,
+approval resolver creation, Package Product factory selection, model
+resolution, Session construction and publication. It transfers the Writer
+after projection succeeds. The existing failed-candidate path keeps the
+original disposal callback when a retry is required. Coding binds the
+workspace and supplies its composition, runtime factory and presentation.
+
+Fixed main and the candidate each passed four existing cases. They cover
+the real create, turn, resume and close route, both factory refusal paths,
+and a construction failure with retained cleanup. Scoped Ruff and mypy
+passed. The candidate passed another 12 cases covering the detached history
+route, cleanup failure following restore rejection and the existing
+AppHost dependency boundaries. The hosted factory constructor,
+`create_session` and `close` signatures matched the batch base.
+
+The POSIX private-data SDK was considered for the same batch. Its offline
+fence, archive, restore and expiry transactions already use the Harness
+Package Product owners. An implementation that also moved the SDK facade
+reduced Coding by 27 lines and added 209 lines to Harness, a net increase
+of 182. The experiment was withdrawn and is excluded from the source
+counts.
+
+For the retained Hosted change, Coding removed 54 lines and added 30.
+AppHost added 98 lines net. Production grew by 74 lines. The script counted
+6,414 Hosted lines and 54,764 Coding directory lines, with 109 internal
+edges. Including 1,006 attributed external lines gives 55,770, or 40,770
+above the goal. Native platform and full P1–P4 acceptance remain open.
