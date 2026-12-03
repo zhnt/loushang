@@ -6524,3 +6524,33 @@ The Coding directory has 47,829 lines and 109 internal edges. With
 1,006 externally attributed lines, Coding totals 48,835 lines, down
 10,632 from fixed main and 33,835 above target. Full P1–P4 acceptance
 and final attribution review remain open.
+
+### Fenced Package state, preview and Session opening
+
+In `b418971c7`, the
+[Harness Package Product owner](../../../../src/loushang/harness/package_product/_application_runtime.py)
+admits the lifecycle layout and native epoch before recovering management
+state. It feeds the selected scope, epoch and current-admission checks
+to the backup topology owner, and publishes the recovered journal set.
+It also admits the layout before opening a read-only manifest preview
+and binds both native Session routes to the selected state and workspace
+scope. The original workspace witness calls the admitting factory from
+Harness. Coding retains the concrete state and witness types, installed
+Source and journal policies, and the public opening functions.
+
+The same seven Linux cases passed at base `3129c7bf1` and
+`b418971c7`. They cover Resume revocation before state recovery and
+after the backup GC gate, confirmation ownership, a shared Session
+runtime lease, Hosted first input, and an inert preview that preserves
+the persisted files. Seven public signatures, both record layouts and
+three refusal messages matched the base. The existing single
+Desired State writer assertion, scoped Ruff and mypy passed. Native
+Windows execution remains to be verified.
+
+Coding removed 95 lines and added 25, including the Product bindings.
+Harness gained 88 net lines, for 18 additional production Python lines
+overall. Package has 14,334 lines, in-degree 12 and out-degree 7. The
+Coding directory has 47,759 lines and 109 internal edges. With 1,006
+externally attributed lines, Coding totals 48,765 lines, down 10,702
+from fixed main and 33,765 above target. Full P1–P4 acceptance and
+final attribution review remain open.
