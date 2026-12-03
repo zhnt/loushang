@@ -55,6 +55,8 @@ from loushang.harnesswork.goal.records import (
     plain,
 )
 from loushang.harnesswork.goal.tasks import (
+    GoalPhaseBudget,
+    host_verification_has_capacity,
     host_verification_request,
     is_host_verification_replay,
 )
@@ -63,6 +65,7 @@ from loushang.harnesswork.integrations.session import (
     SessionWorkProfile,
     SessionWorkRuntime,
 )
+from loushang.harnesswork.integrations.transcript import CONTRACT_KEY
 from loushang.harnesswork.integrations.verification import (
     ScopedVerificationWork,
     VerificationExecutor,
@@ -595,6 +598,158 @@ class SessionGoalPrompt:
     async def wait_for_idle(self):
         await self._session.settle_execution(interrupted=self._interrupted)
         self._interrupted = False
+
+
+class RepositoryCloseoutPolicy:
+    """Own the staged review, trusted verification and exact candidate recheck."""
+
+    _repository_phase_budget: ClassVar[GoalPhaseBudget]
+    _repository_review: ClassVar[TrustedReviewRecord]
+    _read_repository_blob: Callable[[SessionBlobStore, object], bytes]
+
+    def __init__(self) -> None:
+        self.pending_review: Mapping[str, object] | None = None
+        self.pending_verification: dict[str, object] | None = None
+
+    def _current_inputs(self, basis):
+        if (
+            self.allowance is not None
+            and self.allowance.hosted_limits is not None
+            and canonical(plain(basis.goal.metadata.get("hosted_execution_limits"))) != canonical(dict(self.allowance.hosted_limits))
+        ):
+            raise GoalError("hosted execution limits changed")
+        if self.delegation is not None:
+            self.delegation._available()
+        if (
+            basis.header.policy_id != self.task.policy_id
+            or basis.goal.limit != self.limits["work_intents"]
+            or basis.goal.metadata.get("task_sha256") != self.task.digest
+            or plain(basis.goal.metadata.get("planning_limits")) != self.limits
+            or tuple(basis.goal.requirements) != self.task.requirements
+            or (self.allowance is not None and self.allowance.fenced)
+        ):
+            raise GoalError("repository task or limits changed")
+        if (
+            self._read_repository_blob(self.blobs, basis.goal.metadata["task_ref"])
+            != self.task.path.read_bytes()
+        ):
+            raise GoalError("repository task evidence changed")
+        return self.task.snapshot(), None, None, None
+
+    def confirm_candidate(self, candidate):
+        try:
+            if not self._closeout_admits(
+                candidate.basis,
+                candidate.source.get("phase"),
+                own_operation=candidate.operation.operation_id,
+            ):
+                return False
+            if "host_verification" in candidate.source:
+                value = candidate.source["host_verification"]
+                if (
+                    self.session.pending_message_count
+                    or self.pending_verification is None
+                    or plain(value) != self.pending_verification
+                    or value["expected_inventory"] != candidate.source["inventory"]
+                    or not self._host_capacity(
+                        candidate.basis, candidate.operation.operation_id
+                    )
+                ):
+                    return False
+            if not self._confirm_repository_delegation(candidate):
+                return False
+            if CONTRACT_KEY in candidate.operation.payload:
+                if self.transcript_source is None:
+                    return False
+                self.transcript_source.check()
+            return self._current_inputs(candidate.basis)[0] == plain(
+                candidate.source["inventory"]
+            )
+        except (ValueError, OSError, KeyError):
+            return False
+
+    def _host_capacity(self, basis, own_operation=None):
+        return host_verification_has_capacity(
+            basis, self.history(), self.pending_verification,
+            own_operation=own_operation, minimum_slots=2,
+        )
+
+    def confirm_resume(self, basis, work_facts):
+        try:
+            self._current_inputs(basis)
+            _, _, _, count, invalid, stalled = self._observations(basis, work_facts)
+            if invalid >= 3 or stalled >= 2:
+                return False
+            if "inspect_intents" in self.limits:
+                # Resume changes epoch: host closeout needs a fresh verification,
+                # but need not spend another planning intent after implementation.
+                return self._closeout_admits(
+                    basis, "planning"
+                ) or self._closeout_admits(basis, "verification")
+            return count < self.limits["planning_intents"]
+        except (ValueError, OSError, KeyError):
+            return False
+
+    def _closeout_admits(self, basis, phase, own_operation=None):
+        if "inspect_intents" not in self.limits:
+            return True
+        return self._repository_phase_budget.admits(
+            basis, self.history(), self.limits, phase, own_operation,
+        )
+
+    def _review_identity(self, basis, result):
+        return self._repository_review.verification_identity(
+            basis, result, policy_id=self.task.policy_id, task_digest=self.task.digest
+        )
+
+    def _stage_verification(self, basis: GoalBasis, facts: GoalFacts, value: dict[str, object]) -> None:
+        if self._current_inputs(basis)[0] != value["expected_inventory"]:
+            raise GoalError("host verification inventory changed")
+        if not self._host_capacity(basis):
+            raise GoalError("host verification requires two Work slots")
+        if not self._closeout_admits(basis, "verification"):
+            raise GoalError("repository closeout verification budget exhausted")
+        if self.assess_now(basis, facts).reason == "review_required":
+            raise GoalError("review_required: supply a trusted review")
+        self.pending_verification = value
+
+    def _stage_review(self, basis: GoalBasis, value: Mapping[str, object]) -> None:
+        if not self._closeout_admits(basis, "review"):
+            raise GoalError("repository closeout review budget exhausted")
+        self.pending_review = value
+
+    async def _prepare_repository_command(self, basis, work_facts, *, prepare_review, prepare_planning):
+        if self.pending_review is not None:
+            if not self._closeout_admits(basis, "review"):
+                raise GoalError("repository closeout review budget exhausted")
+            return prepare_review(basis, self.pending_review)
+        if self.pending_verification is not None:
+            if not self._closeout_admits(basis, "verification"):
+                raise GoalError("repository closeout verification budget exhausted")
+            snapshot = self._current_inputs(basis)[0]
+            if snapshot != self.pending_verification[
+                "expected_inventory"
+            ] or not self._host_capacity(basis):
+                raise GoalError("host verification basis or capacity changed")
+            candidate = self._verification_candidate(
+                basis, snapshot, "all", "goal-op-" + uuid4().hex
+            )
+            return replace(
+                candidate,
+                source={
+                    **candidate.source,
+                    "host_verification": self.pending_verification,
+                },
+            )
+        reason = self.assess_now(basis, work_facts).reason
+        if reason == "review_required":
+            raise GoalError("review_required")
+        if reason.startswith("planning_model_call_failed:"):
+            return PolicyStop(reason)
+        return await prepare_planning(basis, work_facts)
+
+    def _confirm_repository_delegation(self, candidate) -> bool:
+        return True
 
 
 class _SessionGoalPolicy(NextWorkPolicy, GoalAcceptancePolicy, Protocol):
@@ -1187,3 +1342,88 @@ class _SessionGoalLifetime:
             self._writer_closed = True
         self._prepared.clear()
         self._closed = True
+
+
+class _RepositoryGoalLifetime(_SessionGoalLifetime):
+    """Use the original Session command scope for Repository verification and review."""
+
+    def review_basis(self, goal_id):
+        identity, verification = self._review_evidence(goal_id)
+        return identity, verification["passed"]
+
+    def _review_evidence(self, goal_id):
+        self._open_for_commands()
+        basis, facts = self._read_review_basis(
+            self.controller, goal_id, busy_error="review execution unresolved",
+        )
+        policy = cast(RepositoryCloseoutPolicy, self._policy)
+        snapshot = policy._current_inputs(basis)[0]
+        evidence, *_ = policy._observations(basis, facts)
+        result = policy._repository_review.current_verification(basis, evidence, snapshot)
+        if result is None:
+            raise GoalError("no current full verification")
+        return policy._review_identity(basis, result), result
+
+    async def advance(self, goal_id, **kwargs):
+        with self._hold_goal_command(busy_error="repository Goal busy"):
+            if self._new_ordinary_command(kwargs.get("command_id")):
+                view = await self.query(goal_id)
+                if view.reason == "review_required":
+                    raise GoalError("review_required: supply a trusted review")
+            return await super().advance(goal_id, **kwargs)
+
+    async def verify_current(
+        self,
+        goal_id,
+        *,
+        command_id,
+        revision,
+        epoch,
+        expected_inventory,
+    ):
+        """Trusted host selection of original full verification; never plans."""
+        with self._hold_goal_command(
+            busy_error="repository Goal busy",
+            clear_pending=lambda: setattr(self._policy, "pending_verification", None),
+        ):
+            return await self._advance_host_verification(
+                goal_id, command_id=command_id, revision=revision, epoch=epoch,
+                expected_inventory=expected_inventory,
+                stage=cast(RepositoryCloseoutPolicy, self._policy)._stage_verification,
+            )
+
+    async def submit_review(
+        self,
+        goal_id,
+        *,
+        command_id,
+        review_id,
+        expected_identity,
+        decision,
+        reviewer,
+        reason,
+        coverage,
+        findings,
+    ):
+        """Trusted host only; one original Work, no background queue or model call."""
+        with self._hold_goal_command(
+            busy_error="repository Goal busy",
+            clear_pending=lambda: setattr(self._policy, "pending_review", None),
+        ):
+            policy = cast(RepositoryCloseoutPolicy, self._policy)
+            record = policy._repository_review
+            value = record.value(
+                command_id=command_id,
+                review_id=review_id,
+                identity=expected_identity,
+                decision=decision,
+                reviewer=reviewer,
+                reason=reason,
+                coverage=coverage,
+                findings=findings,
+            )
+            return await self._advance_trusted_review(
+                goal_id, command_id=command_id, decision=decision,
+                record=record, value=value, read_basis=self.review_basis,
+                stage=policy._stage_review,
+            )
