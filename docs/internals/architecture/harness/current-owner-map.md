@@ -4642,3 +4642,42 @@ directory lines with 109 internal directed edges. Including 1,006
 attributed external lines gives 55,138 Coding-attributed lines, down 4,329
 from fixed main and 40,138 above the goal. Native platform and full P1–P4
 acceptance remain open.
+
+### Built-in Capability approval issuance
+
+In `5f74a34c1`, ordinary, managed and fenced Capability composition use
+the [Harness session Capability approval issuer](../../../../src/loushang/harness/approval/_plugin_issuance.py)
+for exact instance binding, Definition and Activation subject checks and
+issuance through the original Approval journals. The workspace plan binds
+the selected instance revisions before issuing decisions. Coding supplies
+the first-party Arch and LSP specifications, Product trust and revision
+policy, exact authority limits, clock validation, actor and source.
+The Windows first-approval recovery still checks the nominal Coding issuer
+and original default source. Resume continues to use its enrolled parent
+journals.
+
+The same 60 issuer comparisons on fixed main and the candidate matched on
+refusal codes, instance rebinding, clock checks, returned decisions and
+the full Definition and Activation JSONL bytes. They used deterministic
+decision identities and actual journal owners for both Arch and LSP.
+In `14c899bb6`, three unused or probe-only Coding plan and approval
+forwarders exited. The existing compatibility probe now reaches the
+shared workspace policy directly and retains its frozen observations.
+The existing canonical contribution-route assertion follows the
+Harness projector. Its CI route and scope stay the same.
+
+Fixed main passed five production startup, lazy activation, Resume and
+construction-cleanup cases. The candidate passed those five with its
+opt-in and frozen approval probes, 75 cases in total. After the old
+forwarders exited, 62 focused cases passed against the shared workspace
+entry, including original Resume journals, refusal before Definition use,
+and contribution-type ownership. The two candidate selections overlap.
+Scoped Ruff, mypy and documentation checks passed.
+
+Compared with `ca720134c`, Coding Composition removed 240 physical lines
+and added 18. Harness added a net 145. System production code shrank by
+77 lines. The component script counted 5,842 Composition lines and
+53,910 Coding directory lines with 109 directed internal edges. Adding
+1,006 external lines gives 54,916 Coding-attributed lines, down 4,551
+from fixed main and 39,916 above the goal. Native platform and full
+P1–P4 acceptance remain open.
