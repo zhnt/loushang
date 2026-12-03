@@ -124,6 +124,17 @@ def require_provider_configuration(
     return cast(Mapping[str, object], value)
 
 
+def require_product_provider_context(
+    context: object, *, product_id: str, product_label: str, label: str,
+) -> CapabilityProviderContext:
+    """Validate the declared Product before reading inputs or capabilities."""
+    if not isinstance(context, CapabilityProviderContext):
+        raise TypeError(f"{label} requires a Provider context")
+    if context.product_id != product_id:
+        raise ValueError(f"{label} is restricted to the {product_label} Product")
+    return context
+
+
 def require_provider_facet_members(
     value: object, members: tuple[str, ...], *, label: str
 ) -> None:

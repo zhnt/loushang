@@ -23,6 +23,7 @@ from .provider_binding import (
     _OwnedFacetView,
     bind_owned_bundle_facets,
     require_owned_bundle_runtime,
+    require_product_provider_context,
     require_provider_configuration,
     require_provider_dependency_facets,
 )
@@ -216,10 +217,9 @@ def bind_language_server_provider_bundle(
 ) -> CapabilityBundleValue:
     """Create a lazy runtime from the admitted read and process facets only."""
     label = f"{product_label} LSP Provider"
-    if not isinstance(context, CapabilityProviderContext):
-        raise TypeError(f"{label} requires a Provider context")
-    if context.product_id != product_id:
-        raise ValueError(f"{label} is restricted to the {product_label} Product")
+    context = require_product_provider_context(
+        context, product_id=product_id, product_label=product_label, label=label,
+    )
     config = read_config(context.binding_inputs)
     read_value, launcher = require_provider_dependency_facets(
         context,
