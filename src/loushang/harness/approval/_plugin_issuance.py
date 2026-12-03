@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, ClassVar, Protocol, Self
 
 from loushang.harness.approval.plugin_activation import (
+    ContributionActivationApprovalSubject,
     PluginActivationApprovalSubject,
     PluginActivationDecisionJournal,
     PluginActivationDecisionRecordV1,
@@ -16,7 +18,13 @@ from loushang.harness.approval.plugin_execution import (
     PluginApprovalDecisionRecordV1,
     PluginExecutionDecisionJournal,
 )
-from loushang.harness.resources.plugins.selection import PluginExecutionApprovalSubject
+from loushang.harness.resources.plugins.selection import (
+    PluginExecutionApprovalSubject,
+    PluginInstanceRevisionRef,
+)
+
+if TYPE_CHECKING:
+    from loushang.harness.capabilities.contracts import CapabilityDefinition
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,3 +83,173 @@ class PluginApprovalWindow:
             ):
                 return decision
         return self.issue_activation(journal, subject, observed=snapshot)
+
+
+def bind_selected_approval_instances(
+    selected: frozenset[str],
+    instance_revision_refs: Mapping[str, PluginInstanceRevisionRef],
+    *,
+    bound: Mapping[str, PluginInstanceRevisionRef] | None,
+    label: str,
+    error_prefix: str,
+    reject: Callable[[str, str], RuntimeError],
+) -> dict[str, PluginInstanceRevisionRef] | None:
+    """Capture the issuer's permitted instances. Return None for an exact rebind."""
+    if not selected:
+        raise reject(
+            f"{label} approval has no selected managed instance.",
+            f"{error_prefix}_approval_selection_empty",
+        )
+    refs = {
+        plugin_id: instance_revision_refs[plugin_id]
+        for plugin_id in selected
+        if plugin_id in instance_revision_refs
+    }
+    if frozenset(refs) != selected:
+        raise reject(
+            f"{label} approval lacks an exact managed instance.",
+            f"{error_prefix}_approval_instance_missing",
+        )
+    if bound is None:
+        return refs
+    if dict(bound) != refs:
+        raise reject(
+            f"{label} approval instance changed after binding.",
+            f"{error_prefix}_approval_instance_changed",
+        )
+    return None
+
+
+class _CapabilityApprovalSpec(Protocol):
+    @property
+    def capability(self) -> CapabilityDefinition: ...
+    @property
+    def provider_id(self) -> str: ...
+    @property
+    def provider_contribution_id(self) -> str: ...
+    @property
+    def provider_owner_policy_revision(self) -> str: ...
+    @property
+    def requested_authorities(self) -> tuple[str, ...]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class SessionCapabilityApprovalIssuer:
+    """Bind selected instances and issue exact approvals for admitted Product policy."""
+
+    clock: Callable[[], int] = field(repr=False, compare=False)
+    plugin_ids: frozenset[str]
+    instance_revision_refs: Mapping[str, PluginInstanceRevisionRef] | None = field(
+        default=None, repr=False, compare=False,
+    )
+    approval_source: str = field(kw_only=True)
+    product_policy_revision: str = field(kw_only=True)
+    source_trust_policy_revision: str = field(kw_only=True)
+
+    _specs: ClassVar[Mapping[str, _CapabilityApprovalSpec]]
+    _product_id: ClassVar[str]
+    _source_trust_class: ClassVar[str]
+    _definition_entrypoint: ClassVar[str]
+    _allowed_authority_ceiling: ClassVar[tuple[str, ...]]
+    _label: ClassVar[str]
+    _error_prefix: ClassVar[str]
+    _ttl_ms: ClassVar[int]
+
+    def _read_clock(self) -> int:
+        raise NotImplementedError
+
+    def _authorization(self) -> PluginApprovalAuthorizationV1:
+        raise NotImplementedError
+
+    def _reject(self, message: str, code: str) -> RuntimeError:
+        raise NotImplementedError
+
+    def bind_selected_instances(
+        self,
+        *,
+        selected_plugin_ids: frozenset[str],
+        instance_revision_refs: Mapping[str, PluginInstanceRevisionRef],
+    ) -> Self:
+        selected_refs = bind_selected_approval_instances(
+            selected_plugin_ids & self.plugin_ids,
+            instance_revision_refs,
+            bound=self.instance_revision_refs,
+            label=self._label,
+            error_prefix=self._error_prefix,
+            reject=self._reject,
+        )
+        if selected_refs is None:
+            return self
+        return replace(self, plugin_ids=frozenset(selected_refs), instance_revision_refs=selected_refs)
+
+    def _matches_context(
+        self,
+        subject: PluginExecutionApprovalSubject | ContributionActivationApprovalSubject,
+    ) -> bool:
+        revision = subject.instance_revision_ref
+        return (
+            subject.product_id == self._product_id
+            and subject.scope_id.startswith("session:")
+            and subject.scope_id != "session:"
+            and subject.source_trust_class == self._source_trust_class
+            and subject.source_trust_policy_revision == self.source_trust_policy_revision
+            and revision.plugin_id == subject.plugin_id
+            and revision.revision >= 1
+            and (
+                self.instance_revision_refs is None
+                or revision == self.instance_revision_refs.get(subject.plugin_id)
+            )
+        )
+
+    def _approval_window(self) -> PluginApprovalWindow:
+        return PluginApprovalWindow(self._read_clock(), self._ttl_ms, self._authorization)
+
+    def approve_definition(
+        self,
+        *,
+        journal: PluginExecutionDecisionJournal,
+        subject: PluginExecutionApprovalSubject,
+    ) -> PluginApprovalDecisionRecordV1:
+        spec = self._specs.get(subject.plugin_id)
+        if (
+            spec is None
+            or subject.plugin_id not in self.plugin_ids
+            or subject.policy_revision != self.product_policy_revision
+            or subject.entrypoint != self._definition_entrypoint
+            or subject.requested_authorities != spec.requested_authorities
+            or subject.allowed_authority_ceiling != self._allowed_authority_ceiling
+            or not self._matches_context(subject)
+        ):
+            raise self._reject(
+                f"{self._label} Definition Subject is outside Product policy.",
+                f"{self._error_prefix}_definition_subject_rejected",
+            )
+        return self._approval_window().issue_definition(journal, subject, revocation_epoch=0)
+
+    def approve_activation(
+        self,
+        *,
+        journal: PluginActivationDecisionJournal,
+        subject: ContributionActivationApprovalSubject,
+    ) -> PluginActivationDecisionRecordV1:
+        spec = self._specs.get(subject.plugin_id)
+        if (
+            spec is None
+            or subject.plugin_id not in self.plugin_ids
+            or subject.capability_id != spec.capability.capability_id
+            or subject.owner_id != spec.capability.owner_id
+            or subject.provider_id != spec.provider_id
+            or subject.contribution_id != spec.provider_contribution_id
+            or subject.product_policy_revision != self.product_policy_revision
+            or subject.owner_policy_revision != spec.provider_owner_policy_revision
+            or subject.revocation_epoch != 0
+            or subject.effective_facets != tuple(sorted(spec.capability.facets))
+            or subject.effective_authorities != tuple(sorted(spec.capability.authority_ceiling))
+            or subject.execution_model != "in_process"
+            or not self._matches_context(subject)
+        ):
+            raise self._reject(
+                f"{self._label} Activation Subject is outside Product policy.",
+                f"{self._error_prefix}_activation_subject_rejected",
+            )
+        return self._approval_window().issue_activation(journal, subject)
