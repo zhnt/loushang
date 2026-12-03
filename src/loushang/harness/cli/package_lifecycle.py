@@ -68,11 +68,20 @@ if TYPE_CHECKING:
         _CutoverReview,
         _FreshCutoverT,
     )
+    from loushang.harness.package_product.product_local_wheel_runtime import (
+        PosixLocalWheelProductSessionOwner,
+    )
     from loushang.harness.plugin_management.application import (
         PluginManagementInstallationViewV1,
     )
     from loushang.harness.plugin_management.desired_command import (
         PluginDesiredCommandAuthorityV1,
+    )
+    from loushang.harness.plugin_management.private_data_confirmation import (
+        PluginPrivateDataConfirmationJournal,
+    )
+    from loushang.harness.plugin_management.private_data_deletion import (
+        PluginPrivateDataDeletionOwnerPort,
     )
     from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
@@ -350,6 +359,36 @@ class _PrivateDataRestoreOutcome(Protocol):
     def restore_id(self) -> str: ...
 
 
+class _PosixPrivateDataRestorePlan(_PrivateDataPlan, Protocol):
+    @property
+    def backup_id(self) -> str: ...
+
+
+_PosixRestorePlanT = TypeVar("_PosixRestorePlanT", bound=_PosixPrivateDataRestorePlan)
+_DeletionJournalT = TypeVar("_DeletionJournalT")
+
+
+class _PosixPrivateDataRestoreCommands(Protocol[_RestorePlanContra]):
+    def _restore(
+        self,
+        key: PluginInstallationKeyV1,
+        backup_id: str,
+        *,
+        expected_plan: _RestorePlanContra,
+        operator_submission: bool,
+    ) -> _PrivateDataRestoreOutcome: ...
+
+
+class _PosixPrivateDataExpiryCommands(Protocol[_ExpiryPlanContra, _ExpiryConfirmationContra]):
+    def confirm(
+        self, plan: _ExpiryPlanContra, /, *, actor_id: str, policy_revision: str,
+    ) -> _PrivateDataRecord: ...
+
+    def expire(
+        self, plan: _ExpiryPlanContra, confirmation: _ExpiryConfirmationContra, /,
+    ) -> _PrivateDataRecord: ...
+
+
 class _PrivateDataAccess(Protocol):
     def status(self) -> _PrivateDataRecord: ...
     def retain(self) -> _PrivateDataRecord: ...
@@ -455,6 +494,94 @@ def run_private_data_operator(
         refused=f"{label} command refused",
         failure_reason="operation_refused",
     )
+
+
+def run_posix_private_data_action(
+    args: Namespace,
+    *,
+    product_label: str,
+    open_application: Callable[[], FencedOrdinaryProductApplication],
+    installation_key: Callable[[], PluginInstallationKeyV1],
+    restore_owner: Callable[
+        [PosixLocalWheelProductSessionOwner], _PosixPrivateDataRestoreCommands[_PosixRestorePlanT]
+    ],
+    read_restore: Callable[[str | Path], _PosixRestorePlanT],
+    require_restore: Callable[[_PosixRestorePlanT, PluginInstallationKeyV1], object],
+    restore_refused: str,
+    expiry_owner: Callable[
+        [PosixLocalWheelProductSessionOwner], _PosixPrivateDataExpiryCommands[_ExpiryPlanT, _RecordT]
+    ],
+    read_expiry: Callable[[str | Path], _ExpiryPlanT],
+    require_expiry: Callable[[_ExpiryPlanT, PluginInstallationKeyV1], None],
+    read_expiry_confirmation: Callable[[Path], _RecordT],
+    expiry_refused: str,
+    expiry_policy_revision: str,
+    deletion_owner: Callable[
+        [PosixLocalWheelProductSessionOwner, PluginPrivateDataConfirmationJournal, _DeletionJournalT],
+        PluginPrivateDataDeletionOwnerPort,
+    ],
+    deletion_journal: Callable[[Path], _DeletionJournalT],
+    deletion_policy_revision: str,
+    deletion_confirmation_prefix: str,
+    records: PackageOperatorRecordInput,
+    actor_id: Callable[[], str],
+) -> dict[str, object]:
+    """Execute a submitted mutation under its original POSIX Product fence."""
+    from loushang.harness.package_product._private_data_custody import (
+        hold_posix_private_data_product,
+    )
+    from loushang.harness.plugin_management.private_data_deletion import (
+        PluginPrivateDataDeletionCoordinator,
+    )
+    from loushang.harness.plugin_management.private_data_deletion_journal import (
+        bind_private_data_journals,
+    )
+
+    label = f"{product_label} private-data"
+    with hold_posix_private_data_product(
+        open_application(), error=f"{label} Product owner is unsupported",
+    ) as product:
+        if args.action == "restore":
+            key = installation_key()
+            owner = restore_owner(product)
+            plan = read_restore(args.plan_file)
+            require_restore(plan, key)
+            return run_private_data_restore(
+                args, plan,
+                restore=lambda accepted: owner._restore(
+                    key, accepted.backup_id, expected_plan=accepted, operator_submission=True,
+                ),
+                refused=restore_refused,
+            )
+        if args.action in {"backup-expiry-confirm", "backup-expire"}:
+            key = installation_key()
+            expiry_plan = read_expiry(args.plan_file)
+            require_expiry(expiry_plan, key)
+            expiry = expiry_owner(product)
+            return run_private_data_expiry(
+                args, expiry_plan, confirm=expiry.confirm, expire=expiry.expire,
+                read_confirmation=read_expiry_confirmation, actor_id=actor_id,
+                policy_revision=expiry_policy_revision, refused=expiry_refused,
+            )
+
+        product.assert_root_gc_authority_current()
+        confirmations, deletion = bind_private_data_journals(product.state_root, deletion_journal)
+        coordinator = PluginPrivateDataDeletionCoordinator(
+            deletion_owner(product, confirmations, deletion), confirmation_authority=confirmations,
+        )
+        key = installation_key()
+        return run_private_data_deletion(
+            args, records,
+            preview=lambda: coordinator.preview(key),
+            record=lambda plan, confirmation: confirmations.record_confirmation(
+                plan, confirmation, actor_id=actor_id(), policy_revision=deletion_policy_revision,
+            ),
+            delete=coordinator.delete,
+            confirmation_prefix=deletion_confirmation_prefix,
+            label=label,
+            preview_first=True,
+            installation_key=key,
+        )
 
 
 def run_windows_private_data_action(

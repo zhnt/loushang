@@ -51,23 +51,9 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.harness.cli.package_lifecycle import (
     PackageOperatorRecordInput,
-    run_private_data_deletion,
-    run_private_data_expiry,
+    run_posix_private_data_action,
     run_private_data_operator,
-    run_private_data_restore,
     run_windows_private_data_action,
-)
-from loushang.harness.package_product._private_data_custody import (
-    hold_posix_private_data_product,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
-)
-from loushang.harness.plugin_management.private_data_deletion import (
-    PluginPrivateDataDeletionCoordinator,
-)
-from loushang.harness.plugin_management.private_data_deletion_journal import (
-    bind_private_data_journals,
 )
 
 _POLICY_REVISION = "coding-arch-private-data-cli:1"
@@ -113,34 +99,30 @@ def _run_posix_product_action(
     layout: CodingPluginLifecycleStateLayout,
     args: argparse.Namespace,
 ) -> dict[str, object]:
-    with hold_posix_private_data_product(
-        _open_installed_product(layout, workspace=workspace),
-        error="Coding private-data Product owner is unsupported",
-    ) as product:
-        if args.action == "restore":
-            key = coding_arch_workspace_installation_key(layout.scope_id)
-            restore_owner = CodingArchPrivateDataRestoreOwner(layout, product)
-            plan = _read_restore_plan(args.plan_file)
-            CodingArchPrivateDataRestorePlanV1._require_binding(
-                plan, key=lambda: key, invalid=_RESTORE_REFUSED,
-            )
-            return run_private_data_restore(
-                args, plan,
-                restore=lambda accepted: restore_owner._restore(
-                    key, accepted.backup_id, expected_plan=accepted, operator_submission=True
-                ),
-                refused=_RESTORE_REFUSED,
-            )
-        if args.action in {"backup-expiry-confirm", "backup-expire"}:
-            key = coding_arch_workspace_installation_key(layout.scope_id)
-            expiry_plan = _read_expiry_plan(args.plan_file)
-            require_expiry_plan_installation(expiry_plan, key)
-            expiry_owner = CodingArchPrivateDataBackupExpiryOwner(layout, product)
-            return _run_expiry_command(
-                args, expiry_plan, confirm=expiry_owner.confirm, expire=expiry_owner.expire,
-                actor_id=lambda: f"local-uid:{os.geteuid()}",
-            )
-        return _run_deletion(layout, product, args)
+    return run_posix_private_data_action(
+        args,
+        product_label="Coding",
+        open_application=partial(_open_installed_product, layout, workspace=workspace),
+        installation_key=lambda: coding_arch_workspace_installation_key(layout.scope_id),
+        restore_owner=partial(CodingArchPrivateDataRestoreOwner, layout),
+        read_restore=_read_restore_plan,
+        require_restore=lambda plan, key: CodingArchPrivateDataRestorePlanV1._require_binding(
+            plan, key=lambda: key, invalid=_RESTORE_REFUSED,
+        ),
+        restore_refused=_RESTORE_REFUSED,
+        expiry_owner=partial(CodingArchPrivateDataBackupExpiryOwner, layout),
+        read_expiry=_read_expiry_plan,
+        require_expiry=require_expiry_plan_installation,
+        read_expiry_confirmation=_read_expiry_confirmation,
+        expiry_refused=_EXPIRY_REFUSED,
+        expiry_policy_revision=_EXPIRY_POLICY_REVISION,
+        deletion_owner=partial(CodingArchPrivateDataDeletionOwner, layout),
+        deletion_journal=CodingArchPrivateDataDeletionJournal,
+        deletion_policy_revision=_POLICY_REVISION,
+        deletion_confirmation_prefix=_DELETION_CONFIRMATION_PREFIX,
+        records=_RECORD_INPUT,
+        actor_id=lambda: f"local-uid:{os.geteuid()}",
+    )
 
 
 def _run_windows_action(
@@ -175,37 +157,6 @@ def _read_windows_restore_plan(
     )
 
 
-def _run_deletion(
-    layout: CodingPluginLifecycleStateLayout,
-    product: PosixLocalWheelProductSessionOwner,
-    args: argparse.Namespace,
-) -> dict[str, object]:
-    product.assert_root_gc_authority_current()
-    confirmations, deletion = bind_private_data_journals(
-        product.state_root, CodingArchPrivateDataDeletionJournal,
-    )
-    domain_owner = CodingArchPrivateDataDeletionOwner(layout, product, confirmations, deletion)
-    coordinator = PluginPrivateDataDeletionCoordinator(
-        domain_owner, confirmation_authority=confirmations
-    )
-    key = coding_arch_workspace_installation_key(layout.scope_id)
-    return run_private_data_deletion(
-        args, _RECORD_INPUT,
-        preview=lambda: coordinator.preview(key),
-        record=lambda plan, confirmation: confirmations.record_confirmation(
-            plan,
-            confirmation,
-            actor_id=f"local-uid:{os.geteuid()}",
-            policy_revision=_POLICY_REVISION,
-        ),
-        delete=coordinator.delete,
-        confirmation_prefix=_DELETION_CONFIRMATION_PREFIX,
-        label=_DELETION_LABEL,
-        preview_first=True,
-        installation_key=key,
-    )
-
-
 _read_restore_plan = partial(
     _RECORD_INPUT.read_plan, field="restorePlan",
     decode=CodingArchPrivateDataRestorePlanV1.from_dict, label="Coding Arch restore preview",
@@ -219,14 +170,6 @@ _read_expiry_confirmation = partial(
     _RECORD_INPUT.read, field="expiryConfirmation",
     decode=CodingArchPrivateDataBackupExpiryConfirmationV1.from_dict,
     label="Coding Arch backup expiry confirmation",
-)
-
-
-_run_expiry_command = partial(
-    run_private_data_expiry,
-    read_confirmation=_read_expiry_confirmation,
-    policy_revision=_EXPIRY_POLICY_REVISION,
-    refused=_EXPIRY_REFUSED,
 )
 
 
