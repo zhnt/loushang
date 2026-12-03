@@ -28,8 +28,7 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
 from loushang.harness.resource_catalog.product_snapshot_source import (
-    ProductSelectedResourceInput,
-    project_selected_resource_inputs,
+    SelectedResourceCompilation,
 )
 from loushang.harness.session.product_composition_assembly import (
     StandaloneProductDataSelection,
@@ -37,17 +36,13 @@ from loushang.harness.session.product_composition_assembly import (
 
 
 @dataclass(frozen=True, slots=True)
-class CodingExternalDataProductCompilation:
+class CodingExternalDataProductCompilation(SelectedResourceCompilation[CodingBaseProductResourceBody]):
     product_composition: ProductCompositionCompilation
     selected_manifests: tuple[PackageProductSelectedPluginManifestV1, ...]
     resource_bodies: tuple[CodingBaseProductResourceBody, ...]
 
-    def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
-        return project_selected_resource_inputs(
-            self.product_composition.resource_admissions,
-            self.selected_manifests,
-            self.resource_bodies,
-        )
+    def _resource_manifests(self) -> tuple[PackageProductSelectedPluginManifestV1, ...]:
+        return self.selected_manifests
 
     def assert_current(self, runtime: PackageProductRuntimeBindingV1) -> None:
         require_current_manifests(runtime, self.selected_manifests)

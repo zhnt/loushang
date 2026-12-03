@@ -44,10 +44,7 @@ from loushang.harness.environment import HostEnvironment
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resource_catalog.product_snapshot_source import (
     CapturedProductResourceBody,
-    ProductSelectedResourceInput,
-    project_selected_resource_inputs,
-    read_captured_resource_body,
-    validate_product_resource_compilation,
+    SelectedBaseResourceCompilation,
 )
 from loushang.harness.resource_catalog.product_snapshot_source import (
     capture_selected_resource_bodies as capture_selected_resource_bodies,
@@ -97,7 +94,7 @@ class CodingBaseProductResourceBody(CapturedProductResourceBody):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingBaseProductCompilation:
+class CodingBaseProductCompilation(SelectedBaseResourceCompilation[CodingBaseProductResourceBody]):
     plan: PluginSelectionPlanV2
     product_composition: ProductCompositionCompilation
     owner_bindings: tuple[ProductContributionOwnerBinding, ...] = field(
@@ -117,40 +114,15 @@ class CodingBaseProductCompilation:
         PackageProductSelectedPluginManifestV1, ...
     ] = field(default=(), repr=False, compare=False)
 
-    def __post_init__(self) -> None:
-        validate_product_resource_compilation(
-            self.plan,
-            self.product_composition,
-            (binding.authority for binding in self.owner_bindings),
-            base_plugin_id=CODING_BASE_PLUGIN_ID,
-            selected_base=self.selected_manifest,
-            selected_capabilities=self.selected_capability_manifests,
-            selected_resources=self.selected_external_data_manifests,
-            bodies=self.resource_bodies,
-            changed_authority="Product Coding base changed owner authority facts",
-        )
+    _base_plugin_id = CODING_BASE_PLUGIN_ID
+    _authority_changed = "Product Coding base changed owner authority facts"
+    _maximum_body_bytes = 16 * 1024 * 1024
 
-    def read_resource_body(
-        self, admission_fingerprint: str, *, max_bytes: int
-    ) -> bytes:
-        """Read only one admitted body from the immutable Product root capture."""
-
-        return read_captured_resource_body(
-            self.resource_bodies, admission_fingerprint,
-            max_bytes=max_bytes, maximum_bytes=16 * 1024 * 1024,
-            unavailable=lambda: CodingBasePluginAssemblyError(
-                "Product Resource body is unavailable under this owner admission",
-                code="coding_base_product_resource_unavailable",
-            ),
-        )
-
-    def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
-        """Pair captured bytes with their exact Product owner admissions."""
-
-        return project_selected_resource_inputs(
-            self.product_composition.resource_admissions,
-            (self.selected_manifest, *self.selected_external_data_manifests),
-            self.resource_bodies,
+    @staticmethod
+    def _unavailable_body() -> CodingBasePluginAssemblyError:
+        return CodingBasePluginAssemblyError(
+            "Product Resource body is unavailable under this owner admission",
+            code="coding_base_product_resource_unavailable",
         )
 
     def build_owners(
