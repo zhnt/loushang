@@ -7,7 +7,8 @@ delete a payload, release a Package lease, or admit a fresh Worker attempt.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
+from typing import Literal as Literal
 
 from loushang.harness.package_product._windows_worker_recovery import (
     WindowsProductWorkerHistoryJournals,
@@ -25,10 +26,10 @@ from loushang.harness.worker._windows_provisioning_journal import (
 )
 from loushang.harness.worker.activation_state_journal import _StateRecord
 from loushang.harness.worker.contracts import WorkerOperationError
-from loushang.harness.worker.history._retention import _AttemptReferenceFields
 from loushang.harness.worker.history._windows_recovery import (
     WindowsRecoveryAdmission,
     WindowsRecoveryAttemptV1,
+    WindowsWorkerAttemptReferenceFields,
     _WindowsOfflineRecoveryMethods,
 )
 from loushang.harness.worker.journal import WorkerAttemptPhase as WorkerAttemptPhase
@@ -103,15 +104,12 @@ class CodingWindowsWorkerOfflineRecoverySnapshotV1(_WindowsOfflineRecoveryMethod
 
 
 @compatibility_record
-class CodingWindowsWorkerAttemptReferenceV1(_AttemptReferenceFields):
+class CodingWindowsWorkerAttemptReferenceV1(WindowsWorkerAttemptReferenceFields):
     """One retained launch intent joined to its exact Windows Product receipt.
 
     This is read-only evidence. It does not certify native cleanup or permit
     receipt retirement, backup expiry, Package GC, or history pruning.
     """
-
-    native_platform: Literal["windows"]
-    launch_request_fingerprint: str
 
 
 @dataclass(frozen=True, slots=True)
