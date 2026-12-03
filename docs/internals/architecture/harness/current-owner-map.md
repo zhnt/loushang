@@ -5989,8 +5989,11 @@ The same 38 fault-injection cases matched the frozen traces at branch base
 release, interrupted restore and expiry, reopening, replay, error
 precedence, journal transitions, remaining files and descriptor release.
 The probe changes redirect their injected ports to the current owners.
-The two real-archive lifecycle cases and 16 record, journal and confirmation
-binding cases also passed on both independent checkouts on Linux.
+The same two real-archive lifecycle cases, three fenced CLI and SDK
+lifecycle cases, and 16 record, journal and confirmation binding cases
+passed on both independent checkouts on Linux. The CLI cases reopen the
+retained archive in child processes and compare refusal, restoration,
+independent confirmation, expiry, and replay through the original entries.
 Scoped Ruff and mypy passed. The repository-wide import-boundary and
 Harness cycle checks failed on both branch base and candidate, reporting
 six boundary offenders and two cycles on each.
