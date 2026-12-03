@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, TypeVar
 
 if TYPE_CHECKING:
     from loushang.harness.plugin_management._private_data_expiry import (
@@ -64,6 +64,20 @@ from ._legacy_runtime import _FencedRuntime
 from .product_local_wheel_runtime import WindowsLocalWheelProductSessionOwner
 
 _ATTEMPT_ID = re.compile(r"[0-9a-f]{32}\Z")
+
+
+@dataclass(frozen=True, init=False, repr=False, eq=False)
+class WorkerBackupAbsenceFields:
+    """Read-only evidence from a topology that admits no Worker backup writer."""
+
+    __slots__ = ()
+    attempt_id: str
+    owner_revision: str
+    worker_backup_supported: Literal[False]
+    references: tuple[()]
+
+
+_ObservationT = TypeVar("_ObservationT", bound=WorkerBackupAbsenceFields)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -218,6 +232,25 @@ class ProductBackupTopology:
             raise ValueError(f"{self.product_label} Worker backup attempt is invalid")
         product.assert_root_gc_authority_current()
         return self._read_product(product)
+
+    def observe_worker_backup_absence(
+        self, product: _ProductSessionOwner, *, attempt_id: str, worker_kind: str,
+        observation: Callable[[str, str, Literal[False], tuple[()]], _ObservationT],
+    ) -> _ObservationT:
+        """Attest absence only after reading the topology under the caller's GC guard."""
+        revision = self.read_for_worker(product, attempt_id=attempt_id)
+        if worker_kind in self.supported_kinds():
+            raise ValueError(f"{self.product_label} Worker backup references need an owner inventory")
+        return observation(attempt_id, revision, False, ())
+
+    def validate_worker_backup_absence(self, evidence: WorkerBackupAbsenceFields) -> None:
+        if (
+            type(evidence.attempt_id) is not str or _ATTEMPT_ID.fullmatch(evidence.attempt_id) is None
+            or type(evidence.owner_revision) is not str
+            or re.fullmatch(re.escape(self.revision_prefix) + r"[0-9a-f]{64}", evidence.owner_revision) is None
+            or evidence.worker_backup_supported is not False or evidence.references != ()
+        ):
+            raise ValueError(f"{self.product_label} Worker backup observation is invalid")
 
     def _read_product(
         self,
