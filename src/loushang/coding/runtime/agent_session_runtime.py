@@ -112,6 +112,8 @@ class AgentSessionRuntime(
 ):
     """Coding type binding for the shared Agent Product runtime."""
 
+    _product_owner_selection: CodingFencedProductApplicationSelection | None
+
     _resume_shutdown_error_prefix = "coding_resume"
     _resume_view_label = "Coding Resume"
     _embedded_resume_label = "Coding Embedded Resume"
@@ -159,21 +161,14 @@ class AgentSessionRuntime(
             product_owner_selection, CodingFencedProductApplicationSelection
         ):
             raise TypeError("Coding Product owner selection is invalid")
-        self._owned_transcript_factory = (
-            _create_owned_session_factory(
-                store_state_root=store_state_root,
-                enroll_legacy_shared_store=enroll_legacy_shared_store,
-            ) if owned_transcripts else None
-        )
-        self._product_owner_selection: CodingFencedProductApplicationSelection | None = (
-            product_owner_selection
-        )
-        self._initialize_session_history_reads()
-        self._resume_planning: ResumePlanningSlot = ResumePlanningSlot()
-        self._configured_resume_planning: ResumePlanningConfiguration | None = None
-        transcript_type = (
-            _bind_owned_session_manager(self._owned_transcript_factory)
-            if self._owned_transcript_factory is not None else SessionManager
+        transcript_type = self._bind_application_transcript(
+            legacy_manager=SessionManager,
+            create_owned_factory=(lambda: _create_owned_session_factory(
+                store_state_root=store_state_root, enroll_legacy_shared_store=enroll_legacy_shared_store,
+            )) if owned_transcripts else None,
+            bind_owned_manager=_bind_owned_session_manager,
+            product_selection=product_owner_selection,
+            start_planning=lambda: self._initialize_application_planning(ResumePlanningSlot()),
         )
         super().__init__(
             transcript_session_type=transcript_type,

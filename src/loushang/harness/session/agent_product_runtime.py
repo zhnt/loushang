@@ -359,6 +359,12 @@ class _ConfiguredSessionResumePlanning(
         _PlanningHistoryT, _PlanningCompositionT, PlanningT
     ] | None
 
+    def _initialize_application_planning(
+        self, slot: _SessionPlanningSlot[PlanningT, _PlanningHistoryT, _PlanningCompositionT, _PlanningInputT],
+    ) -> None:
+        self._resume_planning = slot
+        self._configured_resume_planning = None
+
     @property
     def _resume_planning_composition_type(self) -> type[_PlanningCompositionT]:
         raise NotImplementedError
@@ -790,6 +796,23 @@ class AgentProductSessionRuntime(
         )
         if current_session is not None:
             prepare_current_agent_session(current_session, self)
+
+    def _bind_application_transcript(
+        self,
+        *,
+        legacy_manager: type[TranscriptT],
+        create_owned_factory: Callable[[], AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]] | None,
+        bind_owned_manager: Callable[[AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding]], type[TranscriptT]],
+        product_selection: _SessionRuntimeSelectionOwner | None,
+        start_planning: Callable[[], None],
+    ) -> type[TranscriptT]:
+        """Bind the owners used by Resume and by this runtime's ordered shutdown."""
+        factory = create_owned_factory() if create_owned_factory is not None else None
+        self._owned_transcript_factory = factory
+        self._product_owner_selection = product_selection
+        self._initialize_session_history_reads()
+        start_planning()
+        return bind_owned_manager(factory) if factory is not None else legacy_manager
 
     async def _dispose_session_runtime_dependencies(
         self,
