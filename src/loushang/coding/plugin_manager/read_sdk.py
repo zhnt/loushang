@@ -38,18 +38,9 @@ from loushang.harness.cli.plugin_management import (
 from loushang.harness.plugin_management.application import (
     PluginManagementApplicationPorts,
 )
-from loushang.harness.plugin_management.current_preview import (
-    PluginCurrentPreviewRequestV1,
-    project_plugin_current_preview,
-)
-from loushang.harness.plugin_management.operation_explanation import (
-    PluginOperationExplanationRequestV1,
-    project_plugin_operation_explanation,
-)
 from loushang.harness.plugin_management.support_evidence import (
-    read_plugin_support_evidence,
+    read_workspace_plugin_support_status,
 )
-from loushang.harness.workspace.paths import is_workspace_directory_identity
 
 
 class CodingPluginManagementReadSdkError(RuntimeError):
@@ -70,13 +61,11 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient):
     layout: CodingPluginLifecycleStateLayout
     workspace_identity: tuple[int, int]
 
-    def __post_init__(self) -> None:
-        if not matches_coding_workspace_layout(
-            self.workspace, self.layout
-        ) or not is_workspace_directory_identity(self.workspace_identity):
-            raise ValueError("Coding management read workspace is invalid")
-
     _product_id = CODING_PRODUCT_ID
+    _product_label = "Coding"
+
+    def _workspace_matches_layout(self) -> bool:
+        return matches_coding_workspace_layout(self.workspace, self.layout)
 
     def _open_fenced_read_ports(
         self, require_current: Callable[[], None],
@@ -96,12 +85,9 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient):
         correlation_id: str,
         composition_set_id: str = "coding-standard",
     ) -> dict[str, object]:
-        return self._project_workspace_query(
-            bind_coding_current_preview_query,
-            lambda: PluginCurrentPreviewRequestV1(
-                correlation_id, CODING_PRODUCT_ID, self.layout.scope_id, composition_set_id,
-            ),
-            project_plugin_current_preview,
+        return self._read_current_preview(
+            correlation_id=correlation_id, composition_set_id=composition_set_id,
+            bind=bind_coding_current_preview_query,
         )
 
     def support_status(
@@ -116,18 +102,12 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient):
             project_coding_plugin_support_status,
         )
 
-        management, preview = read_plugin_support_evidence(
+        return read_workspace_plugin_support_status(
+            self,
             correlation_id=correlation_id,
-            management_snapshot=lambda key: self.management_snapshot(correlation_id=key),
-            preview_current=lambda key: self.preview_current(
-                correlation_id=key, composition_set_id=composition_set_id
-            ),
-            owner_revisions=lambda: bind_coding_current_preview_query(
-                self.workspace, workspace_guard=self._assert_workspace_identity
-            ).owner_revisions(),
-        )
-        return project_coding_plugin_support_status(
-            management, preview, correlation_id=correlation_id
+            composition_set_id=composition_set_id,
+            bind_preview=bind_coding_current_preview_query,
+            project=project_coding_plugin_support_status,
         )
 
     def explain_operation(
@@ -136,12 +116,9 @@ class CodingPluginManagementReadClientV1(WorkspacePluginManagementReadClient):
         *,
         correlation_id: str,
     ) -> dict[str, object]:
-        return self._project_workspace_query(
-            bind_coding_plugin_operation_explanation_query,
-            lambda: PluginOperationExplanationRequestV1(
-                correlation_id, CODING_PRODUCT_ID, self.layout.scope_id, operation_id,
-            ),
-            project_plugin_operation_explanation,
+        return self._read_operation_explanation(
+            operation_id, correlation_id=correlation_id,
+            bind=bind_coding_plugin_operation_explanation_query,
         )
 
     _workspace_change_error = staticmethod(_workspace_changed)

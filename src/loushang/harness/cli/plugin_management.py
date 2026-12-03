@@ -11,6 +11,7 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import (
+    TYPE_CHECKING,
     ClassVar,
     Generic,
     Literal,
@@ -46,6 +47,7 @@ from loushang.harness.plugin_management.read_binding import (
     read_only_management_ports,
 )
 from loushang.harness.workspace.paths import (
+    OpenWorkspaceQuery,
     WorkspaceOperationGuard,
     _BoundWorkspaceDirectory,
     assert_workspace_directory_identity,
@@ -55,6 +57,14 @@ from loushang.harness.workspace.paths import (
     read_workspace_directory_identity,
     require_workspace_directory,
 )
+
+if TYPE_CHECKING:
+    from loushang.harness.plugin_management.current_preview import (
+        PluginCurrentPreviewQueryPort,
+    )
+    from loushang.harness.plugin_management.operation_explanation import (
+        PluginOperationExplanationQueryPort,
+    )
 
 
 def _validate_profile_identity(
@@ -366,7 +376,17 @@ class WorkspacePluginManagementReadClient(_BoundWorkspaceDirectory):
 
     __slots__ = ()
     _product_id: ClassVar[str]
+    _product_label: ClassVar[str]
     layout: _WorkspaceManagementScope
+
+    def _workspace_matches_layout(self) -> bool:
+        raise NotImplementedError
+
+    def __post_init__(self) -> None:
+        if not self._workspace_matches_layout() or not is_workspace_directory_identity(
+            self.workspace_identity
+        ):
+            raise ValueError(f"{self._product_label} management read workspace is invalid")
 
     @property
     def product_id(self) -> str:
@@ -420,6 +440,44 @@ class WorkspacePluginManagementReadClient(_BoundWorkspaceDirectory):
         """Keep the original workspace identity across a CLI or RPC operation."""
 
         self._assert_workspace_identity()
+
+    def _read_current_preview(
+        self,
+        *,
+        correlation_id: str,
+        composition_set_id: str,
+        bind: OpenWorkspaceQuery[PluginCurrentPreviewQueryPort],
+    ) -> dict[str, object]:
+        from loushang.harness.plugin_management.current_preview import (
+            PluginCurrentPreviewRequestV1,
+            project_plugin_current_preview,
+        )
+
+        return self._project_workspace_query(
+            bind,
+            lambda: PluginCurrentPreviewRequestV1(
+                correlation_id, self.product_id, self.scope_id, composition_set_id,
+            ),
+            project_plugin_current_preview,
+        )
+
+    def _read_operation_explanation(
+        self, operation_id: str, *,
+        correlation_id: str,
+        bind: OpenWorkspaceQuery[PluginOperationExplanationQueryPort],
+    ) -> dict[str, object]:
+        from loushang.harness.plugin_management.operation_explanation import (
+            PluginOperationExplanationRequestV1,
+            project_plugin_operation_explanation,
+        )
+
+        return self._project_workspace_query(
+            bind,
+            lambda: PluginOperationExplanationRequestV1(
+                correlation_id, self.product_id, self.scope_id, operation_id,
+            ),
+            project_plugin_operation_explanation,
+        )
 
 
 _WorkspaceCommandScopeT = TypeVar("_WorkspaceCommandScopeT", bound=_WorkspaceManagementScope)

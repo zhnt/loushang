@@ -9,7 +9,7 @@ import stat
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing, contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from pathlib import Path
 from threading import RLock
@@ -648,6 +648,7 @@ def read_scoped_fenced_plugin_operation(
     fence_exists: Callable[[], bool],
     bind_owner: Callable[[Callable[[], None] | None], FencedProductManagementApplication],
     error: Callable[[str], RuntimeError],
+    repair_command: Callable[[dict[str, object]], str | None],
 ) -> PluginOperationExplanationV1:
     """Read the existing operation and partial handoff under the workspace guard."""
     with WorkspaceOperationGuard(workspace_guard):
@@ -659,11 +660,12 @@ def read_scoped_fenced_plugin_operation(
             raise error("plugin_explanation_platform_unsupported")
         if not fence_exists():
             raise error("plugin_explanation_product_not_fenced")
-        return bind_owner(workspace_guard).explain_plugin_operation(
+        explanation = bind_owner(workspace_guard).explain_plugin_operation(
             operation_id=request.operation_id,
             correlation_id=request.correlation_id,
             partial_handoff_from=bind_owner(None),
         )
+    return replace(explanation, repair_command=repair_command(explanation.to_dict()))
 
 
 class FencedProductManagementApplication(ABC):

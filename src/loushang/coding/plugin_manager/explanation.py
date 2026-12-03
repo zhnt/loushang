@@ -48,7 +48,7 @@ class CodingPluginOperationExplanationQuery:
     def explain_plugin_operation(
         self, request: PluginOperationExplanationRequestV1
     ) -> PluginOperationExplanationV1:
-        explanation = read_scoped_fenced_plugin_operation(
+        return read_scoped_fenced_plugin_operation(
             request,
             layout=self.layout,
             product_id=CODING_PRODUCT_ID,
@@ -56,10 +56,7 @@ class CodingPluginOperationExplanationQuery:
             fence_exists=partial(coding_fenced_product_exists, self.layout),
             bind_owner=partial(_ProductCliOwner, self.layout),
             error=lambda code: CodingPluginOperationExplanationError(code=code),
-        )
-        return replace(
-            explanation,
-            repair_command=_coding_operation_repair_command(explanation.to_dict()),
+            repair_command=_coding_operation_repair_command,
         )
 
 
