@@ -9,13 +9,14 @@ import stat
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import closing, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
 from threading import RLock
 from types import TracebackType
 from typing import (
     Any,
+    ClassVar,
     Generic,
     Literal,
     NamedTuple,
@@ -66,6 +67,7 @@ from loushang.harness.plugin_management.package_operation_explanation import (
 )
 from loushang.harness.plugin_management.private_data_confirmation import (
     PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME,
+    PluginPrivateDataConfirmationJournal,
 )
 from loushang.harness.plugin_management.private_data_deletion_journal import (
     PRIVATE_DATA_DELETION_JOURNAL_NAME,
@@ -486,7 +488,29 @@ class _ManagementDataSourceProjection:
 
 
 class _ValidateProductTopology(Protocol):
-    def __call__(self, *, state_root: Path, gc_gate: PluginPackageGcReservationJournal) -> None: ...
+    def __call__(
+        self, *, state_root: Path, scope_id: str, epoch_runtime: _FencedRuntime,
+        gc_gate: PluginPackageGcReservationJournal, before_load: Callable[[], None] | None,
+        require_current_admission: Callable[[], None] | None,
+    ) -> None: ...
+
+
+def _require_product_layout(
+    lifecycle: object, *, layout_type: type[LegacyPluginLifecycleLayout], label: str,
+) -> None:
+    if not isinstance(lifecycle, layout_type):
+        raise TypeError(f"{label} lifecycle layout is required")
+
+
+def _require_product_open_inputs(
+    lifecycle: object, epoch_runtime: object, *,
+    layout_type: type[LegacyPluginLifecycleLayout], product_label: str,
+) -> None:
+    _require_product_layout(lifecycle, layout_type=layout_type, label=f"{product_label} Package")
+    if not isinstance(
+        epoch_runtime, (PackageProductPosixFencedRuntimeOwner, PackageProductWindowsFencedRuntimeOwner),
+    ):
+        raise TypeError(f"{product_label} Package Product epoch owner is required")
 
 
 def _require_fenced_workspace_authority(
@@ -498,9 +522,10 @@ def _require_fenced_workspace_authority(
 
 def open_fenced_product_management_state(
     epoch: _FencedRuntime,
-    layout: LegacyProductEpochLayout,
+    lifecycle: _SourceLayoutT,
     *,
-    scope_id: str,
+    layout_type: type[_SourceLayoutT],
+    resolve_layout: Callable[[_SourceLayoutT], LegacyProductEpochLayout],
     worker_opt_in_journal: Callable[..., object],
     deletion_journal: Callable[[Path], object],
     state_type: Callable[..., _ApplicationStateT],
@@ -510,6 +535,9 @@ def open_fenced_product_management_state(
     product_label: str,
 ) -> _ApplicationStateT:
     """Recover fenced management state and bind its private Product journals."""
+    _require_product_open_inputs(lifecycle, epoch, layout_type=layout_type, product_label=product_label)
+    layout = resolve_layout(lifecycle)
+    scope_id = lifecycle.scope_id
     _require_fenced_workspace_authority(epoch, layout, product_label=product_label)
     label = f"{product_label} Product"
     require_current_product_admission(require_current_admission, label=label)
@@ -526,7 +554,10 @@ def open_fenced_product_management_state(
         parent_identity=(metadata.st_dev, metadata.st_ino),
     )
     require_current_product_admission(require_current_admission, label=label)
-    validate_topology(state_root=state_root, gc_gate=gate)
+    validate_topology(
+        state_root=state_root, scope_id=scope_id, epoch_runtime=epoch, gc_gate=gate,
+        before_load=before_recovery, require_current_admission=require_current_admission,
+    )
     desired = PluginDesiredStateLedger(state_root / _DESIRED_NAME, gc_gate=gate)
     management = PluginManagementService(
         desired_state=desired, operation_journal_path=state_root / _MANAGEMENT_NAME
@@ -983,6 +1014,24 @@ class _JournalPath(Protocol):
     def path(self) -> Path: ...
 
 
+_WorkerOptInJournalT = TypeVar("_WorkerOptInJournalT", bound=_JournalPath)
+_DeletionJournalT = TypeVar("_DeletionJournalT", bound=_JournalPath)
+
+
+@dataclass(frozen=True, slots=True)
+class FencedProductStateOwners(Generic[_WorkerOptInJournalT, _DeletionJournalT]):
+    """The journals recovered and pinned by one fenced Product epoch."""
+
+    state_root: Path
+    gc_gate: PluginPackageGcReservationJournal
+    desired_state: PluginDesiredStateLedger
+    management: PluginManagementService
+    gc_bindings: PluginPackageGcBindingJournal
+    worker_opt_in: _WorkerOptInJournalT
+    private_data_confirmation: PluginPrivateDataConfirmationJournal
+    private_data_deletion: _DeletionJournalT
+
+
 class _SessionOwnerFields(TypedDict):
     workspace: Path
     management: PluginManagementService
@@ -1083,12 +1132,18 @@ _ManifestPreviewT = TypeVar("_ManifestPreviewT", bound=FencedProductManifestPrev
 def open_fenced_product_manifest_reader(
     lifecycle: _SourceLayoutT,
     *,
+    layout_type: type[_SourceLayoutT],
     workspace_guard: Callable[[], None] | None,
     source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT],
     include_worker_candidates: bool,
     preview_type: Callable[..., _ManifestPreviewT],
 ) -> _ManifestPreviewT:
     """Transfer an admitted read-only epoch with its exact selected manifests."""
+    if workspace_guard is not None:
+        workspace_guard()
+    _require_product_layout(
+        lifecycle, layout_type=layout_type, label=f"{source_catalogs.product_label} Plugin",
+    )
     epoch = source_catalogs.resolve_epoch(lifecycle)
     scope_id = lifecycle.scope_id
     with open_read_only_fenced_product(**epoch.fenced_runtime_open_kwargs()) as runtime:
@@ -1119,10 +1174,13 @@ def open_fenced_product_manifest_reader(
 
 
 def bind_fenced_product_session_owner(
-    epoch_runtime: _FencedRuntime,
-    *,
     lifecycle: _SourceLayoutT,
+    epoch_runtime: _FencedRuntime,
     state: _FencedSessionState,
+    *,
+    layout_type: type[_SourceLayoutT],
+    state_type: type[_FencedSessionState],
+    bind_owner: Callable[[_ProductSessionOwner], _ApplicationRuntimeT],
     workspace: Path,
     runtime_version: str,
     runtime_protocol_epoch: int,
@@ -1132,10 +1190,15 @@ def bind_fenced_product_session_owner(
     source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, WindowsRecordT, LegacyAcceptanceT],
     include_capabilities: bool,
     include_worker_candidates: bool,
-) -> _ProductSessionOwner:
-    """Validate one fenced workspace before publishing and binding its Sources."""
-    scope_id = lifecycle.scope_id
+) -> _ApplicationRuntimeT:
+    """Validate one fenced workspace and transfer its admitted Session owner."""
     product_label = source_catalogs.product_label
+    _require_product_open_inputs(
+        lifecycle, epoch_runtime, layout_type=layout_type, product_label=product_label,
+    )
+    if not isinstance(state, state_type):
+        raise TypeError(f"{product_label} Package Product state owners are required")
+    scope_id = lifecycle.scope_id
     label = f"{product_label} Product"
     package_label = f"{product_label} Package Product"
     state_root = state.state_root
@@ -1157,7 +1220,7 @@ def bind_fenced_product_session_owner(
         or workspace != workspace.resolve(strict=True)
     ):
         raise ValueError(f"{label} workspace is not canonical")
-    if workspace_scope(workspace) != scope_id:
+    if workspace_scope(lifecycle.historical_origin or workspace) != scope_id:
         raise ValueError(f"{label} workspace scope changed")
     if not isinstance(runtime_version, str) or not runtime_version:
         raise ValueError(f"{label} runtime version is required")
@@ -1189,7 +1252,7 @@ def bind_fenced_product_session_owner(
     dependency_store_identity = f"{source_catalogs.identity_prefix}-dependency-store:{epoch.store_id}"
     recovery_identity = f"{source_catalogs.identity_prefix}-recovery:{epoch.store_id}"
     if isinstance(epoch_runtime, PackageProductWindowsFencedRuntimeOwner):
-        return WindowsLocalWheelProductSessionOwner(
+        owner: _ProductSessionOwner = WindowsLocalWheelProductSessionOwner(
             epoch_runtime=epoch_runtime,
             host_inputs=host_inputs,
             policy=policy,
@@ -1198,20 +1261,22 @@ def bind_fenced_product_session_owner(
             recovery_identity=recovery_identity,
             **fields,
         )
-    return PosixLocalWheelProductSessionOwner(
-        epoch_runtime=epoch_runtime,
-        state_root=state_root,
-        plugin_store_root=epoch.epoch_root(roots.identity["namespace_id"]),
-        policy=policy,
-        environment=host_inputs.environment,
-        acquisition_budgets=host_inputs.acquisition_budgets,
-        inspection_budgets=host_inputs.inspection_budgets,
-        closure_budgets=host_inputs.closure_budgets,
-        root_store_identity=root_store_identity,
-        dependency_store_identity=dependency_store_identity,
-        recovery_identity=recovery_identity,
-        **fields,
-    )
+    else:
+        owner = PosixLocalWheelProductSessionOwner(
+            epoch_runtime=epoch_runtime,
+            state_root=state_root,
+            plugin_store_root=epoch.epoch_root(roots.identity["namespace_id"]),
+            policy=policy,
+            environment=host_inputs.environment,
+            acquisition_budgets=host_inputs.acquisition_budgets,
+            inspection_budgets=host_inputs.inspection_budgets,
+            closure_budgets=host_inputs.closure_budgets,
+            root_store_identity=root_store_identity,
+            dependency_store_identity=dependency_store_identity,
+            recovery_identity=recovery_identity,
+            **fields,
+        )
+    return bind_owner(owner)
 
 
 def fingerprint_product_resume_epoch(
@@ -1287,6 +1352,29 @@ def require_product_owner_for_factory(
     factory.assert_workspace_current()
     matching[0].assert_root_gc_authority_current()
     return matching[0]
+
+
+@dataclass(frozen=True, slots=True)
+class ProductWorkspaceWitness:
+    """Recheck the original Session workspace through its admitting factory."""
+
+    session_id: str
+    workspace: Path
+    _assert_current: Callable[[], None] = field(repr=False, compare=False)
+    _product_label: ClassVar[str]
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.session_id, str)
+            or not self.session_id
+            or not isinstance(self.workspace, Path)
+            or not self.workspace.is_absolute()
+            or not callable(self._assert_current)
+        ):
+            raise ValueError(f"{self._product_label} Product workspace witness is invalid")
+
+    def assert_current(self) -> None:
+        self._assert_current()
 
 
 _WorkspaceWitnessT = TypeVar("_WorkspaceWitnessT")

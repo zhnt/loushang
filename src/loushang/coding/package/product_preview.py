@@ -172,12 +172,9 @@ class CodingFencedProductReadOnlyPreviewOwner(
         workspace_guard: Callable[[], None] | None = None,
         worker_candidates: bool = False,
     ) -> CodingFencedProductReadOnlyPreviewOwner:
-        if workspace_guard is not None:
-            workspace_guard()
-        if not isinstance(layout, CodingPluginLifecycleStateLayout):
-            raise TypeError("Coding Plugin lifecycle layout is required")
         return open_fenced_product_manifest_reader(
             layout,
+            layout_type=CodingPluginLifecycleStateLayout,
             workspace_guard=workspace_guard,
             source_catalogs=_SOURCE_CATALOGS,
             include_worker_candidates=worker_candidates,
