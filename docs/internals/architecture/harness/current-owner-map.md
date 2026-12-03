@@ -3061,3 +3061,42 @@ frozen budgets and the review size bound. A separate comparison matched all
 revisions, including linked ancestors, bounded and oversized files, failure
 on the second check, snapshot drift and UTF-8 decoding errors. Focused Ruff
 and mypy passed. Native Windows/macOS and full P1–P4 remain open.
+
+### Goal Work report execution and remaining volume
+
+At `1fd53d799`, interactive Task inspection, repair and review call
+[HarnessWork's final inventory report](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+and Repository Goal inspection and repair call its workspace change report.
+The first executor publishes evidence on a failed delegate step before
+propagating that error. The second checks the admitted workspace before the
+delegate and publishes only after success. Both retain the original cancellation
+authority. Coding supplies the existing inventory operation, repository target
+groups and evidence publisher. Constructors, state attributes and the historic
+execute and settlement callables still resolve at their original locations.
+
+Against fixed main, 144 Linux comparisons matched on returned results, raised
+exceptions and their identity, observed callback order, publication payloads
+and cancellation settlement. They covered intermediate and final steps, absent
+and failing delegates, cancellation, read errors, inventory drift, publication
+failure and both forms of target selection. Eight serialized callable references
+were byte-identical. Relative to batch base `52108239b`, Coding added 17 and
+removed 35 lines including the retained adapters. HarnessWork added 38, Harness
+itself added zero and all production roots grew by 20 to 676,777. Coding
+attribution is 56,821 directory lines plus 1,006 outside, or 57,827.
+
+A source census on this revision gives an upper limit for a strategy that only
+moves function bodies. Across 461 Coding files, the union of the line spans of
+statements inside function bodies (excluding a leading docstring) is 19,817.
+Even if every such span exited, and the existing external attribution stayed
+fixed, 38,010 attributed lines would remain. A further 23,010 would have to
+exit elsewhere. Package alone has 16,219 lines, of which 4,064 are import
+statements and 2,385 lie in function-body spans. These categories overlap.
+Neither figure proves any individual import or declaration can be dropped.
+
+For the next large candidate, compare ordinary-session construction, plugin
+publication and cleanup with the existing Harness Session construction and
+catalog guards. Count the old execution, adapters, declarations and imports
+that the same production switch would retire. Assess the historical imports
+and populated rollback fixtures before counting a facade removal. Keep the
+existing target and record a contract-specific cost if no sufficiently large
+group can retire. Full P1–P4 and native platform acceptance remain open.
