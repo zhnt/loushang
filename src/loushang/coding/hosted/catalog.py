@@ -29,17 +29,15 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     CanonicalTranscriptScope,
     _CanonicalClaimedCandidate,
     _CanonicalHistoryCandidateBinding,
+    _CanonicalHostedIdentityPolicy,
     _CanonicalOpenedCandidate,
     _CanonicalResumeSource,
     _CanonicalTranscriptCandidateMethods,
     _CanonicalTranscriptCatalogMethods,
     _CanonicalWritableCandidateBinding,
-    canonical_create_metadata,
-    canonical_create_session_id,
     canonical_discovery_scope,
     canonical_transcript_scope_fingerprint,
     project_canonical_transcript_identity,
-    read_canonical_create_identity,
     require_canonical_candidate_binding,
     validate_canonical_transcript_scope,
 )
@@ -95,6 +93,13 @@ _MAX_CANDIDATES = 256
 _MAX_TRANSCRIPT_BYTES = MAX_CODING_RESUME_HISTORY_BYTES
 _DISCOVERY_BYTES = 32 * 1024 * 1024
 _coding_hosted_identity_from_envelope = coding_hosted_identity_from_envelope
+_HOSTED_IDENTITY = _CanonicalHostedIdentityPolicy(
+    product_id=CODING_PRODUCT_ID,
+    compatibility_id=CODING_HOSTED_COMPATIBILITY_ID,
+    metadata_key=_METADATA_KEY,
+    create_namespace="coding.hosted.create/v1",
+    filename_prefix="hosted-",
+)
 
 
 class CodingHostedCatalogError(RuntimeError):
@@ -142,11 +147,8 @@ def _session_path(root: Path, header: ConversationHeader) -> Path:
 
 
 def _hosted_session_path(root: Path, session_id: str) -> Path:
-    if len(session_id) != 64 or any(
-        char not in "0123456789abcdef" for char in session_id
-    ):
-        raise CodingHostedCatalogError()
-    return root / f"hosted-{session_id}.jsonl"
+    return _HOSTED_IDENTITY.session_path(root, session_id, error=CodingHostedCatalogError)
+
 
 
 _HOSTED_FACTORY = CODING_SESSION_TRANSCRIPT_FACTORY._for_layout(
@@ -355,17 +357,14 @@ class CodingHostedSessionCatalogV1(
 ):
     """Canonical create/resume owner over exact injected transcript directories."""
 
+    _hosted_identity = _HOSTED_IDENTITY
+    _make_hosted_record = staticmethod(_coding_hosted_record)
+
     def _catalog_error_class(self) -> type[RuntimeError]:
         return CodingHostedCatalogError
 
     def _maximum_transcript_bytes(self) -> int:
         return _MAX_TRANSCRIPT_BYTES
-
-    def _product_id(self) -> str:
-        return "coding"
-
-    def _compatibility_id(self) -> str:
-        return CODING_HOSTED_COMPATIBILITY_ID
 
     def _candidate_layout(self, directory: Path) -> AgentTranscriptFileLayout:
         return AgentTranscriptFileLayout(directory, excluded_candidate_name=is_goal_journal_filename)
@@ -375,12 +374,6 @@ class CodingHostedSessionCatalogV1(
 
     def _discovery_bytes(self) -> int:
         return _DISCOVERY_BYTES
-
-    def _create_identity(self, request: SessionCreateRequestV1) -> str:
-        return _create_identity(request)
-
-    def _session_name(self, request: SessionCreateRequestV1) -> str:
-        return f"hosted-{_create_identity(request)}.jsonl"
 
     def _candidate_from_manager(
         self,
@@ -396,24 +389,6 @@ class CodingHostedSessionCatalogV1(
             CodingHostedCandidateBindingV1(record, cast(SessionManager, manager), created=created),
         )
 
-    def _project_catalog_record(
-        self,
-        scope: CanonicalTranscriptScope,
-        path: Path,
-        revision: str,
-        header: ConversationHeader,
-    ) -> _Record | None:
-        scope = cast(CodingHostedScopeV1, scope)
-        raw = header.metadata.get(_METADATA_KEY)
-        if raw is None:
-            return None
-        identity, compatibility, operation = _hosted_header_identity(
-            header, scope=scope.scope, fingerprint=scope.fingerprint
-        )
-        return _coding_hosted_record(
-            scope, path, revision, header, identity, compatibility, operation
-        )
-
     def _new_header_metadata(
         self,
         intent: SessionCreateIntentV1,
@@ -421,9 +396,7 @@ class CodingHostedSessionCatalogV1(
         session_id: str,
     ) -> dict[str, JSONValue]:
         return {
-            _METADATA_KEY: canonical_create_metadata(
-                intent, scope, session_id, compatibility_id=CODING_HOSTED_COMPATIBILITY_ID
-            ),
+            **self._hosted_identity.header_metadata(intent, scope, session_id),
             **composition_header_metadata(
                 resolve_coding_composition_set("coding-standard")
             ),
@@ -518,25 +491,14 @@ class CodingHostedSessionCatalogV1(
     ) -> _Candidate:
         """Use the existing AppHost claim and factory chain for detached history."""
 
-        def project(
-            record: _Record,
-            binding: CodingHostedSessionBindingV1,
-            manager_type: type[ProductTranscriptSession[ResolvedRuntimeProfile, RuntimeProfileBinding]],
-            writer_factory: AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding],
-        ) -> _Candidate:
-            return _Candidate(record, CodingHostedHistoryCandidateBindingV1(
-                record, binding, self._accepting,
-                manager_type=cast(type[SessionManager], manager_type),
-                writer_factory=writer_factory,
-            ))
-
         return await self._open_discovered_history_candidate(
             reference,
             partial(
                 self.open_history_binding, reference, max_bytes=max_bytes,
                 selected_leaf_id=selected_leaf_id,
             ),
-            project,
+            CodingHostedHistoryCandidateBindingV1,
+            _Candidate,
         )
 
 
@@ -618,7 +580,7 @@ class CodingHostedResumeCatalogV1:
 
 
 def _create_identity(request: SessionCreateRequestV1) -> str:
-    return canonical_create_session_id(request, namespace="coding.hosted.create/v1")
+    return _HOSTED_IDENTITY.create_identity(request)
 
 
 
@@ -637,14 +599,8 @@ def _hosted_header_identity(
     header: ConversationHeader, *, scope: SessionScopeV1, fingerprint: str,
 ) -> tuple[SessionIdentityV1, str, str]:
     """Validate the original v1 identity independently of a selection view."""
-    return read_canonical_create_identity(
-        header,
-        scope=scope,
-        fingerprint=fingerprint,
-        product_id=CODING_PRODUCT_ID,
-        metadata_key=_METADATA_KEY,
-        create_identity=_create_identity,
-        error=CodingHostedCatalogError,
+    return _HOSTED_IDENTITY.header_identity(
+        header, scope=scope, fingerprint=fingerprint, error=CodingHostedCatalogError,
     )
 
 

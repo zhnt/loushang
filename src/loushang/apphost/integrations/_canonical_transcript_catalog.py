@@ -303,6 +303,45 @@ def read_canonical_create_identity(
     return identity, cast(str, raw["compatibilityId"]), operation_id
 
 
+@dataclass(frozen=True, slots=True)
+class _CanonicalHostedIdentityPolicy:
+    product_id: str
+    compatibility_id: str
+    metadata_key: str
+    create_namespace: str
+    filename_prefix: str
+
+    def create_identity(self, request: SessionCreateRequestV1) -> str:
+        return canonical_create_session_id(request, namespace=self.create_namespace)
+
+    def filename(self, session_id: str) -> str:
+        return f"{self.filename_prefix}{session_id}.jsonl"
+
+    def session_path(
+        self, root: Path, session_id: str, *, error: type[RuntimeError],
+    ) -> Path:
+        if len(session_id) != 64 or any(char not in "0123456789abcdef" for char in session_id):
+            raise error()
+        return root / self.filename(session_id)
+
+    def header_identity(
+        self, header: ConversationHeader, *, scope: SessionScopeV1,
+        fingerprint: str, error: type[RuntimeError],
+    ) -> tuple[SessionIdentityV1, str, str]:
+        return read_canonical_create_identity(
+            header, scope=scope, fingerprint=fingerprint,
+            product_id=self.product_id, metadata_key=self.metadata_key,
+            create_identity=self.create_identity, error=error,
+        )
+
+    def header_metadata(
+        self, intent: SessionCreateIntentV1, scope: CanonicalTranscriptScope, session_id: str,
+    ) -> dict[str, JSONValue]:
+        return {self.metadata_key: canonical_create_metadata(
+            intent, scope, session_id, compatibility_id=self.compatibility_id,
+        )}
+
+
 @asynccontextmanager
 async def close_unpublished_candidate(
     close: Callable[[], Awaitable[None]],
@@ -866,6 +905,8 @@ class _CanonicalTranscriptCatalogMethods(
     Generic[RecordT, CandidateT, BindingInputT, ProductBindingT],
 ):
     _shared_store_views: ClassVar[bool] = False
+    _hosted_identity: ClassVar[_CanonicalHostedIdentityPolicy]
+    _make_hosted_record: Callable[..., RecordT]
 
     scopes: tuple[CanonicalTranscriptScope, ...]
     _records: dict[SessionCandidateRefV1, RecordT]
@@ -927,10 +968,10 @@ class _CanonicalTranscriptCatalogMethods(
         return tuple(self._pending_sessions.values())
 
     def _product_id(self) -> str:
-        raise NotImplementedError
+        return self._hosted_identity.product_id
 
     def _compatibility_id(self) -> str:
-        raise NotImplementedError
+        return self._hosted_identity.compatibility_id
 
     def _maximum_candidates(self) -> int:
         raise NotImplementedError
@@ -939,10 +980,10 @@ class _CanonicalTranscriptCatalogMethods(
         raise NotImplementedError
 
     def _create_identity(self, request: SessionCreateRequestV1) -> str:
-        raise NotImplementedError
+        return self._hosted_identity.create_identity(request)
 
     def _session_name(self, request: SessionCreateRequestV1) -> str:
-        raise NotImplementedError
+        return self._hosted_identity.filename(self._create_identity(request))
 
     def _candidate_from_manager(
         self,
@@ -1020,7 +1061,13 @@ class _CanonicalTranscriptCatalogMethods(
         revision: str,
         header: ConversationHeader,
     ) -> RecordT | None:
-        raise NotImplementedError
+        if header.metadata.get(self._hosted_identity.metadata_key) is None:
+            return None
+        identity, compatibility, operation = self._hosted_identity.header_identity(
+            header, scope=scope.scope, fingerprint=scope.fingerprint,
+            error=self._catalog_error_class(),
+        )
+        return self._make_hosted_record(scope, path, revision, header, identity, compatibility, operation)
 
     def _candidate_layout(self, directory: Path) -> AgentTranscriptFileLayout:
         return AgentTranscriptFileLayout(directory)
@@ -1101,24 +1148,22 @@ class _CanonicalTranscriptCatalogMethods(
         self,
         reference: SessionCandidateRefV1,
         open_binding: Callable[[], Awaitable[BindingT]],
-        project: Callable[
-            [
-                RecordT, BindingT,
-                type[ProductTranscriptSession[BindingInputT, ProductBindingT]],
-                AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
-            ],
-            CandidateT,
-        ],
+        make_history_binding: Callable[..., RecordBindingT],
+        make_candidate: Callable[[RecordT, RecordBindingT], CandidateT],
     ) -> CandidateT:
         """Reopen the detached display and assign its original Writer under the catalog fence."""
         binding = await open_binding()
         async with close_unpublished_candidate(binding.close):
             async with self._current_discovered_record(reference) as record:
                 owned = self._owned_factory
-                return project(
-                    record, binding,
-                    self._owned_transcript_type if owned is not None else self._legacy_transcript_type,
-                    owned or self._legacy_transcript_factory,
+                return make_candidate(
+                    record,
+                    make_history_binding(
+                        record, binding, self._accepting,
+                        manager_type=(self._owned_transcript_type if owned is not None
+                                      else self._legacy_transcript_type),
+                        writer_factory=owned or self._legacy_transcript_factory,
+                    ),
                 )
 
     def _admitted_scope(self, scope: SessionScopeV1, fingerprint: str) -> CanonicalTranscriptScope | None:
@@ -1564,6 +1609,8 @@ class _ManagedCanonicalTranscriptCatalogMethods(
     ],
 ):
     _shared_store_views = True
+    _managed_continuity_domain: ClassVar[str]
+    _managed_legacy_fingerprint: Callable[[SessionScopeV1, Path, str], str]
 
     _root_initialization: bool
     _root_observed: threading.Event
@@ -1571,6 +1618,34 @@ class _ManagedCanonicalTranscriptCatalogMethods(
     def _validate_scope_roots(self, scopes: tuple[CanonicalTranscriptScope, ...]) -> None:
         if len({scope.session_dir for scope in scopes}) != 1 or len({scope.cwd for scope in scopes}) != 1:
             raise ValueError("managed views require one canonical root and workspace")
+
+    def _registered_managed_fingerprint(
+        self, scope: CanonicalTranscriptScope, original: SessionScopeV1,
+    ) -> str:
+        raise NotImplementedError
+
+    def _validate_managed_header(self, header: ConversationHeader) -> None:
+        raise NotImplementedError
+
+    def _project_catalog_record(
+        self, scope: CanonicalTranscriptScope, path: Path, revision: str,
+        header: ConversationHeader,
+    ) -> RecordT | None:
+        identity, compatibility, operation = self._managed_record_identity(
+            scope, header, metadata_key=self._hosted_identity.metadata_key,
+            continuity_domain=self._managed_continuity_domain,
+            legacy_fingerprint=self._managed_legacy_fingerprint,
+            registered_fingerprint=(lambda original: self._registered_managed_fingerprint(scope, original))
+            if scope.workspace_id is not None else None,
+        )
+        compatible = True
+        try:
+            self._validate_managed_header(header)
+        except (TypeError, ValueError):
+            compatible = False
+        return self._make_hosted_record(
+            scope, path, revision, header, identity, compatibility, operation, compatible=compatible,
+        )
 
     def _managed_record_identity(
         self,
