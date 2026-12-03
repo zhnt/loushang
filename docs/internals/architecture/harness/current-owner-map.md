@@ -4107,3 +4107,49 @@ unbound factory failure. The two existing Harness direction checks and
 scoped Ruff and mypy passed. Platform refusal was exercised with a
 controlled platform observation. Native Windows evidence and full P1–P4
 acceptance remain open.
+
+### Hosted Worker handoff and symbol query at 50773ff09
+
+The admitted Coding Product factory used by AppHost and the explicit
+Linux canary now enters
+[the existing Harness Worker attempt owner](../../../../src/loushang/harness/worker/_product_attempt_lifecycle.py)
+before reading the candidate. The owner settles prior cleanup debt,
+checks the exact Product key, acquires and adopts the attempt, then
+validates the receipt and recovery before start. It publishes the
+same attempt and returns its settled binding. This preserves
+cleanup and retry for a failed or cancelled unpublished attempt.
+Coding supplies the nominal Product registration, expected Product id,
+error type and frozen, non-owning profile projection. The existing G8
+architecture guard follows the lifecycle source for its unchanged
+custody assertions.
+
+Both the explicitly selected Worker command and the ordinary Session
+Tool now query through
+[the Harness Worker facet consumer](../../../../src/loushang/harness/worker/facet_proxy.py).
+The consumer checks the exact declared facet view and proxy, invokes it
+while the original graph lease is current and checks the typed result.
+Coding supplies its symbol rule, text decoder, peer policy and Tool
+declaration. The ordinary route enters
+[the shared Session query method](../../../../src/loushang/harness/session/agent_product.py)
+directly through inheritance and prepares the same Session before
+capturing the Consumer. Existing proxy revocation and grant validation
+remain the effect authority.
+
+Against `c1832afbe`, Coding removed 101 lines and added 27 Product binding
+lines, reducing Coding by 74. Harness grew by 151 lines and production
+grew by 77. Package has 16,041 lines, Hosted 6,613 and Coding Session
+2,261. The component script counted 55,581 Coding directory lines and
+110 internal dependency edges. The 1,006 previously attributed
+external lines bring Coding to 56,587, down 2,880 from fixed main
+`5d88cb405` and 41,587 above the target.
+The local architecture method was `0f9bd3ff51afabeaaf76cc38dff1ceb279b7d37e`.
+
+The same 20 G8 and canary cases passed on fixed main and on the handoff
+candidate, including an explicit native Linux child, receipt rejection,
+cancellation, compensation and close retry. The same 14 selected query,
+Tool and original selection facts tests passed on fixed main and the
+final candidate. Eleven existing architecture checks passed across the
+two changes. Seven inspected signatures and old callable references
+matched, along with eight controlled Consumer outcomes and the original
+Session preparation order. Native Windows and the installed native
+Worker symbol-entry route remain open, as does full P1–P4 acceptance.
