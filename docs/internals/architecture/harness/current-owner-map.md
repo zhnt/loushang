@@ -3895,3 +3895,35 @@ for missing and selected Workers, Tool conflicts, cancellation,
 construction rollback and finish failure. Scoped Ruff, mypy and two
 import-boundary checks passed. This batch has portable Worker evidence.
 Native Worker startup and the full P1–P4 acceptance remain open.
+
+### Plugin management workspace binding at 144a762c0
+
+The Coding management CLI and the SDK's management snapshot now call
+[Harness CLI workspace binding](../../../../src/loushang/harness/cli/plugin_management.py).
+It canonicalizes the directory, captures and checks its identity, selects
+the original fenced, pre-fence or empty read route, and completes legacy
+command publication in the existing startup scope. Coding supplies the
+layout resolver, Source and policy, error codes, and compatibility writer.
+The canonical path and layout comparison is shared by the Coding
+management and backup SDK clients through the existing
+[Harness Package Product layout](../../../../src/loushang/harness/package_product/_legacy_runtime.py).
+
+Against `43168b14e`, Coding removed 113 production lines and added 40
+lines of binding, for a net reduction of 73. Harness added 132 and
+production grew by 59. The three Coding management owner bodies and
+directory probe and check helpers exited. The original epoch,
+management-ledger and lease implementations remain in use. The component
+script counted 1,981 Plugin Manager lines, 16,075 Package lines, and
+55,851 Coding directory lines with 110 internal dependency edges.
+Including 1,006 lines attributed outside that directory gives 56,857
+Coding lines, down 2,610 from fixed main and 41,857 above target.
+
+The working-directory replacement test now injects the same swap and
+restore through the Harness observer and the same read-binding port.
+The legacy Coding observer used by the previous test was removed. The
+fixed baseline and candidate passed the same 18 existing Linux cases for
+legacy startup and Resume, management read/write and rollback, workspace
+replacement, and unfenced SDK denial. Another 132 controlled comparisons
+matched results and order across the three routes, expected identities,
+failures and cancellation. Scoped Ruff, mypy and the candidate's Product
+import-boundary check passed. Full P1–P4 remain open.
