@@ -51,6 +51,7 @@ from loushang.harness.workspace.paths import (
     assert_workspace_directory_identity,
     bind_workspace_directory_guard,
     capture_workspace_directory_identity,
+    is_workspace_directory_identity,
     read_workspace_directory_identity,
     require_workspace_directory,
 )
@@ -421,21 +422,71 @@ class WorkspacePluginManagementReadClient(_BoundWorkspaceDirectory):
         self._assert_workspace_identity()
 
 
-class WorkspacePluginManagementCommandClient(_PluginDesiredCommandClient, _BoundWorkspaceDirectory):
+_WorkspaceCommandScopeT = TypeVar("_WorkspaceCommandScopeT", bound=_WorkspaceManagementScope)
+
+
+class WorkspacePluginManagementCommandClient(
+    _PluginDesiredCommandClient, _BoundWorkspaceDirectory, Generic[_WorkspaceCommandScopeT],
+):
     """Bind the original Desired State ports under their existing directory guard."""
 
     __slots__ = ()
+    layout: _WorkspaceCommandScopeT
+    owner_profile: str
+    _installation_scope = "workspace"
+    _actor_profiles: ClassVar[Mapping[str, tuple[str, str]]]
 
-    def _bind_command_ports(self, require_current: Callable[[], None]) -> PluginManagementApplicationPorts:
+    def _workspace_matches_layout(self) -> bool:
         raise NotImplementedError
+
+    @staticmethod
+    def _fence_exists(layout: _WorkspaceCommandScopeT) -> bool:
+        raise NotImplementedError
+
+    @classmethod
+    def _unfenced_error(cls) -> Exception:
+        raise NotImplementedError
+
+    def _open_fenced_command_ports(
+        self, require_current: Callable[[], None],
+    ) -> PluginManagementApplicationPorts:
+        raise NotImplementedError
+
+    def __post_init__(self) -> None:
+        if not self._workspace_matches_layout():
+            raise ValueError(f"{self._product_label} management workspace scope is invalid")
+        if not is_workspace_directory_identity(self.workspace_identity):
+            raise ValueError(f"{self._product_label} management workspace identity is invalid")
+        if not isinstance(self.owner_profile, str) or self.owner_profile not in self._actor_profiles:
+            raise ValueError(f"{self._product_label} management owner profile is invalid")
+
+    @property
+    def _scope_id(self) -> str:
+        return self.layout.scope_id
+
+    @classmethod
+    def _require_fenced(cls, layout: _WorkspaceCommandScopeT) -> None:
+        if not cls._fence_exists(layout):
+            raise cls._unfenced_error()
 
     def _ports(self) -> PluginManagementApplicationPorts:
         with WorkspaceOperationGuard(self._assert_workspace_identity):
-            return self._bind_command_ports(self._assert_workspace_identity)
+            self._require_fenced(self.layout)
+            return self._open_fenced_command_ports(self._assert_workspace_identity)
+
+    def _authority(self) -> PluginDesiredCommandAuthorityV1:
+        actor_id, policy_revision = self._actor_profiles[self.owner_profile]
+        return PluginDesiredCommandAuthorityV1(
+            product_id=self._product_id,
+            installation_scope=self._installation_scope,
+            scope_id=self._scope_id,
+            actor_id=actor_id,
+            policy_revision=policy_revision,
+        )
 
 
 _ReadClientT = TypeVar("_ReadClientT", bound=WorkspacePluginManagementReadClient)
-_CommandClientT = TypeVar("_CommandClientT", bound=WorkspacePluginManagementCommandClient)
+_CommandClientT = TypeVar("_CommandClientT", bound=_PluginDesiredCommandClient)
 _MANAGEMENT_DIRECTORY_UNAVAILABLE = "Plugin management workspace is unavailable"
 
 

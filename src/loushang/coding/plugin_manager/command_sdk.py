@@ -32,10 +32,6 @@ from loushang.harness.cli.plugin_management import (
 from loushang.harness.plugin_management.application import (
     PluginManagementApplicationPorts,
 )
-from loushang.harness.plugin_management.desired_command import (
-    PluginDesiredCommandAuthorityV1,
-)
-from loushang.harness.workspace.paths import is_workspace_directory_identity
 
 
 class CodingPluginManagementCommandSdkError(RuntimeError):
@@ -45,33 +41,31 @@ class CodingPluginManagementCommandSdkError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingPluginManagementCommandClientV1(WorkspacePluginManagementCommandClient):
+class CodingPluginManagementCommandClientV1(
+    WorkspacePluginManagementCommandClient[CodingPluginLifecycleStateLayout],
+):
     workspace: Path
     layout: CodingPluginLifecycleStateLayout
     workspace_identity: tuple[int, int]
     owner_profile: Literal["sdk", "tui"] = "sdk"
 
-    def __post_init__(self) -> None:
-        if not matches_coding_workspace_layout(self.workspace, self.layout):
-            raise ValueError("Coding management workspace scope is invalid")
-        if not is_workspace_directory_identity(self.workspace_identity):
-            raise ValueError("Coding management workspace identity is invalid")
-        if not isinstance(self.owner_profile, str) or self.owner_profile not in {
-            "sdk",
-            "tui",
-        }:
-            raise ValueError("Coding management owner profile is invalid")
-
     _product_id = CODING_PRODUCT_ID
     _product_label = "Coding"
-    _installation_scope = "workspace"
+    _actor_profiles = {
+        "sdk": ("coding:sdk", "coding-plugin-management-sdk-v1"),
+        "tui": ("coding:tui", "coding-plugin-management-tui-v1"),
+    }
 
-    @property
-    def _scope_id(self) -> str:
-        return self.layout.scope_id
+    def _workspace_matches_layout(self) -> bool:
+        return matches_coding_workspace_layout(self.workspace, self.layout)
 
-    def _bind_command_ports(self, require_current: Callable[[], None]) -> PluginManagementApplicationPorts:
-        _require_fenced_product(self.layout)
+    @staticmethod
+    def _fence_exists(layout: CodingPluginLifecycleStateLayout) -> bool:
+        return coding_fenced_product_exists(layout)
+
+    def _open_fenced_command_ports(
+        self, require_current: Callable[[], None],
+    ) -> PluginManagementApplicationPorts:
         return build_coding_fenced_product_management_cli_ports(
             self.layout, workspace_guard=require_current,
         )
@@ -80,17 +74,11 @@ class CodingPluginManagementCommandClientV1(WorkspacePluginManagementCommandClie
     def _workspace_change_error() -> CodingPluginManagementCommandSdkError:
         return CodingPluginManagementCommandSdkError("Coding management workspace changed", code="coding_management_workspace_changed")
 
-    def _authority(self) -> PluginDesiredCommandAuthorityV1:
-        actor_id, policy_revision = {
-            "sdk": ("coding:sdk", "coding-plugin-management-sdk-v1"),
-            "tui": ("coding:tui", "coding-plugin-management-tui-v1"),
-        }[self.owner_profile]
-        return PluginDesiredCommandAuthorityV1(
-            product_id=CODING_PRODUCT_ID,
-            installation_scope="workspace",
-            scope_id=self.layout.scope_id,
-            actor_id=actor_id,
-            policy_revision=policy_revision,
+    @classmethod
+    def _unfenced_error(cls) -> CodingPluginManagementCommandSdkError:
+        return CodingPluginManagementCommandSdkError(
+            "Coding Plugin Product is not fenced",
+            code="coding_product_not_fenced",
         )
 
 
@@ -115,17 +103,9 @@ def _open_command_client(
 ) -> CodingPluginManagementCommandClientV1:
     return open_workspace_plugin_management_command_client(
         workspace, resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
-        require_fenced=_require_fenced_product,
+        require_fenced=CodingPluginManagementCommandClientV1._require_fenced,
         make_client=partial(CodingPluginManagementCommandClientV1, owner_profile=owner_profile),
     )
-
-
-def _require_fenced_product(layout: CodingPluginLifecycleStateLayout) -> None:
-    if not coding_fenced_product_exists(layout):
-        raise CodingPluginManagementCommandSdkError(
-            "Coding Plugin Product is not fenced",
-            code="coding_product_not_fenced",
-        )
 
 
 __all__ = [
