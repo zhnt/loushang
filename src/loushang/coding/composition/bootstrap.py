@@ -96,7 +96,6 @@ from loushang.coding.lsp._provider_api import (
     CodingLspPluginConfigV1,
 )
 from loushang.coding.lsp.discovery import (
-    ConfigPath,
     coding_lsp_config_paths,
     default_lsp_environment,
     discover_lsp_catalog,
@@ -264,6 +263,9 @@ from loushang.harness.tools.workspace.selection import (
 from loushang.harness.transcript import context_items_to_model_messages
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
+from loushang.harness.workspace.process.language_server_discovery import (
+    SessionLanguageServerDiscovery,
+)
 
 if TYPE_CHECKING:
     from loushang.coding.composition.base_product import (
@@ -644,12 +646,16 @@ def _create_agent_session(
         services.settings_manager,
         CODING_ARCH_CAPABILITY,
     )
-    resolved_lsp_environment = (
-        dict(lsp_baseline_environment)
-        if lsp_baseline_environment is not None
-        else default_lsp_environment()
+    lsp_discovery: SessionLanguageServerDiscovery[LspServerDefinition] = SessionLanguageServerDiscovery(
+        workspace=session_manager.get_cwd,
+        config_paths=lambda: coding_lsp_config_paths(
+            services.settings_manager, workspace_root=session_manager.get_cwd(),
+        ),
+        discover=lambda **options: discover_lsp_catalog(**options).definitions,
+        baseline_environment=lsp_baseline_environment,
+        explicit_definitions=lsp_definitions,
+        default_environment=default_lsp_environment,
     )
-    explicit_lsp_definitions = tuple(lsp_definitions)
     has_workspace_tools = session_manager._hosted_workspace is None or bool(
         session_manager._hosted_workspace.roots
     )
@@ -701,38 +707,16 @@ def _create_agent_session(
     if lsp_enabled_for_session and lsp_read_text is not None:
         raise ValueError("Coding LSP reads only through harness.workspace")
 
-    def read_lsp_definitions(
-        global_config: ConfigPath,
-        project_config: ConfigPath,
-    ) -> tuple[LspServerDefinition, ...]:
-        return discover_lsp_catalog(
-            workspace_root=session_manager.get_cwd(),
-            baseline_environment=resolved_lsp_environment,
-            explicit_definitions=explicit_lsp_definitions,
-            global_config_path=global_config,
-            project_config_path=project_config,
-        ).definitions
-
     def lsp_configuration(
         definitions: tuple[LspServerDefinition, ...],
     ) -> CodingLspPluginConfigV1:
         return CodingLspPluginConfigV1.from_runtime_inputs(
             workspace_root=session_manager.get_cwd(),
             definitions=definitions,
-            baseline_environment=resolved_lsp_environment,
+            baseline_environment=lsp_discovery.baseline_environment,
         )
 
-    def current_lsp_config_paths() -> tuple[ConfigPath, ConfigPath]:
-        return coding_lsp_config_paths(
-            services.settings_manager, workspace_root=session_manager.get_cwd()
-        )
-
-    initial_lsp_paths = current_lsp_config_paths()
-    resolved_lsp_definitions = (
-        read_lsp_definitions(*initial_lsp_paths)
-        if eager_lsp_enabled_for_session
-        else ()
-    )
+    resolved_lsp_definitions = lsp_discovery.startup(eager=eager_lsp_enabled_for_session)
     multiagent_types = None
     resolved_append_system_prompt = tuple(append_system_prompt or ())
     if enable_multiagent:
@@ -1156,9 +1140,7 @@ def _create_agent_session(
                         workspace_binding=workspace_binding,
                         host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
                         tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
-                        configure=lambda: lsp_configuration(
-                            read_lsp_definitions(*current_lsp_config_paths())
-                        ),
+                        configure=lambda: lsp_configuration(lsp_discovery.current()),
                         state_prefix=lambda: (
                             None
                             if session_manager.persist

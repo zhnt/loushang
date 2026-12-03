@@ -41,6 +41,57 @@ class _AdmissionRecord(Protocol):
 _RecordT = TypeVar("_RecordT", bound=_AdmissionRecord)
 
 
+class _DiscoverSessionDefinitions(Protocol[_DefinitionT]):
+    def __call__(
+        self,
+        *,
+        workspace_root: str | Path,
+        baseline_environment: Mapping[str, str],
+        explicit_definitions: Iterable[_DefinitionT],
+        global_config_path: ConfigPath,
+        project_config_path: ConfigPath,
+    ) -> tuple[_DefinitionT, ...]: ...
+
+
+class SessionLanguageServerDiscovery(Generic[_DefinitionT]):
+    """Keep the startup inputs and reopen settings for an on-demand generation."""
+
+    def __init__(
+        self,
+        *,
+        workspace: Callable[[], str | Path],
+        config_paths: Callable[[], tuple[ConfigPath, ConfigPath]],
+        discover: _DiscoverSessionDefinitions[_DefinitionT],
+        baseline_environment: Mapping[str, str] | None,
+        explicit_definitions: Iterable[_DefinitionT],
+        default_environment: Callable[[], dict[str, str]],
+    ) -> None:
+        self.baseline_environment = (
+            dict(baseline_environment) if baseline_environment is not None else default_environment()
+        )
+        self._explicit_definitions = tuple(explicit_definitions)
+        self._workspace = workspace
+        self._config_paths = config_paths
+        self._discover = discover
+
+    def startup(self, *, eager: bool) -> tuple[_DefinitionT, ...]:
+        paths = self._config_paths()
+        return self._read(paths) if eager else ()
+
+    def current(self) -> tuple[_DefinitionT, ...]:
+        return self._read(self._config_paths())
+
+    def _read(self, paths: tuple[ConfigPath, ConfigPath]) -> tuple[_DefinitionT, ...]:
+        global_config, project_config = paths
+        return self._discover(
+            workspace_root=self._workspace(),
+            baseline_environment=self.baseline_environment,
+            explicit_definitions=self._explicit_definitions,
+            global_config_path=global_config,
+            project_config_path=project_config,
+        )
+
+
 _MAX_CONFIG_BYTES = 256 * 1024
 _MAX_SERVER_DECLARATIONS = 64
 _ALLOWED_SERVER_FIELDS = (LSP_SERVER_DEFINITION_FIELDS - {"source"}) | {"enabled"}

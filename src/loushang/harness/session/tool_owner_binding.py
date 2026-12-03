@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, Self, TypeVar, cast
@@ -20,6 +20,7 @@ from loushang.harness.capabilities.contribution_admission import (
 from loushang.harness.capabilities.deferred_slot import (
     DeferredCapabilityDeclaration,
     DeferredCapabilitySlot,
+    PreparedDeferredCapability,
 )
 from loushang.harness.capabilities.graph_binding import RuntimeCapabilityGraphBinder
 from loushang.harness.capabilities.graph_planning import (
@@ -685,6 +686,43 @@ _DeferredAssemblyT = TypeVar(
     "_DeferredAssemblyT", bound=_PublishedCapabilityComposition
 )
 _DeferredAccessT = TypeVar("_DeferredAccessT")
+_DeferredCandidateT = TypeVar("_DeferredCandidateT", bound=PreparedDeferredCapability)
+
+
+async def activate_requested_deferred_tools(
+    slot: DeferredCapabilitySlot[_DeferredCandidateT] | None,
+    *,
+    requested_tools: Iterable[str],
+    capability_tools: Iterable[str],
+    is_allowed: Callable[[str], bool],
+    prepare_session: Callable[[], Awaitable[None]],
+    denied: str,
+) -> _DeferredCandidateT | None:
+    """Admit the requested capability tools before starting the retained slot."""
+    requested = set(requested_tools).intersection(capability_tools)
+    if slot is None or not requested:
+        return None
+    if any(not is_allowed(name) for name in requested):
+        raise ValueError(denied)
+    await prepare_session()
+    return await slot.activate(retry=slot.state == "failed")
+
+
+def include_dormant_tool_infos(
+    slot: DeferredCapabilitySlot[_DeferredCandidateT] | None,
+    infos: list[dict[str, object]],
+    *,
+    describe: Callable[[], Iterable[dict[str, object]]],
+    is_allowed: Callable[[str], bool],
+) -> list[dict[str, object]]:
+    """Describe advertised tools during dormancy without creating a generation."""
+    if slot is None or slot.active is not None:
+        return infos
+    known = {item.get("name") for item in infos}
+    return [
+        *infos,
+        *(item for item in describe() if item["name"] not in known and is_allowed(str(item["name"]))),
+    ]
 
 
 @dataclass(slots=True)

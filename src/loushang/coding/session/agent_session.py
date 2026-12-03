@@ -178,6 +178,10 @@ from loushang.harness.session.product_composition_assembly import (
 from loushang.harness.session.resource_refresh_gate import (
     ResourceCatalogRefreshGatePort,
 )
+from loushang.harness.session.tool_owner_binding import (
+    activate_requested_deferred_tools,
+    include_dormant_tool_infos,
+)
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.tools.workspace.selection import (
@@ -252,16 +256,15 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         return self._reject_peer_worker_tool
 
     async def set_active_tools(self, tool_names: list[str]) -> None:
-        slot = self._deferred_lsp_slot
-        requested_lsp = set(tool_names).intersection(CODING_LSP_EXACT_OWNER_TOOL_NAMES)
-        if slot is not None and requested_lsp:
-            if any(
-                not self._composition.tool_controller.is_tool_allowed(name)
-                for name in requested_lsp
-            ):
-                raise ValueError("LSP Tool is not allowed in this Session")
-            await self.prepare_model_call_runtime()
-            generation = await slot.activate(retry=slot.state == "failed")
+        generation = await activate_requested_deferred_tools(
+            self._deferred_lsp_slot,
+            requested_tools=tool_names,
+            capability_tools=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
+            is_allowed=lambda name: self._composition.tool_controller.is_tool_allowed(name),
+            prepare_session=self.prepare_model_call_runtime,
+            denied="LSP Tool is not allowed in this Session",
+        )
+        if generation is not None:
             self._lsp_access = generation.access
         await super().set_active_tools(tool_names)
 
@@ -274,19 +277,10 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
     def _with_dormant_lsp_tools(
         self, infos: list[dict[str, object]],
     ) -> list[dict[str, object]]:
-        slot = self._deferred_lsp_slot
-        if slot is None or slot.active is not None:
-            return infos
-        known = {item.get("name") for item in infos}
-        return [
-            *infos,
-            *(
-                item
-                for item in dormant_lsp_tool_infos()
-                if item["name"] not in known
-                and self._composition.tool_controller.is_tool_allowed(str(item["name"]))
-            ),
-        ]
+        return include_dormant_tool_infos(
+            self._deferred_lsp_slot, infos, describe=dormant_lsp_tool_infos,
+            is_allowed=lambda name: self._composition.tool_controller.is_tool_allowed(name),
+        )
 
     def install_deferred_lsp_slot(
         self,
