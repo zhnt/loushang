@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
+from loushang.apphost import AppHostShutdownBudgetV1
 from loushang.apphost.integrations._continuity_preparation import (
     _create_installed_continuity_attempt,
 )
@@ -222,6 +223,7 @@ def _coding_foreground_request(
         ),
         load_default_execution=_load_coding_execution_factory,
         execution_factory=execution_factory,
+        make_shutdown_budget=lambda: AppHostShutdownBudgetV1(10.0, 5.0),
         make_request=partial(
             CodingForegroundHostedApplicationRequestV1, method=method, goal=goal,
             managed_selection=managed_selection, managed_mux=managed_mux,

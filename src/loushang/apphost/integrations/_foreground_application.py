@@ -77,6 +77,7 @@ def _prepare_installed_foreground_request(
     make_session_factory: Callable[[], object],
     load_default_execution: Callable[[], _ExecutionFactory],
     execution_factory: _ExecutionFactory | None,
+    make_shutdown_budget: Callable[[], AppHostShutdownBudgetV1],
     make_request: Callable[..., _InstalledRequestT],
 ) -> _InstalledRequestT:
     """Bind installed Product identities and optional capabilities before activation."""
@@ -113,7 +114,7 @@ def _prepare_installed_foreground_request(
         admitted_scopes=admitted_scopes,
         session_factory=make_session_factory(),
         execution=execution if execution_factory is None else execution_factory(application_id),
-        shutdown_budget=AppHostShutdownBudgetV1(10.0, 5.0),
+        shutdown_budget=make_shutdown_budget(),
         session_owner=session_owner,
         profile_id=profile_id,
     )
