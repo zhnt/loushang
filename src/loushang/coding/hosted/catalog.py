@@ -7,7 +7,6 @@ in a parallel Session index. Candidate tokens never supply filesystem paths.
 from __future__ import annotations
 
 import hashlib
-import os
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -18,7 +17,6 @@ from typing import TYPE_CHECKING, cast
 from loushang.apphost import (
     ClaimedSessionCandidateV1,
     OpenedProductCandidateV1,
-    SessionCandidateMode,
     SessionCandidateRefV1,
     SessionCreateIntentV1,
     SessionCreateRequestV1,
@@ -36,9 +34,13 @@ from loushang.apphost.integrations._canonical_transcript_catalog import (
     _CanonicalTranscriptCatalogMethods,
     _CanonicalWritableCandidateBinding,
     canonical_create_metadata,
+    canonical_create_session_id,
     canonical_discovery_scope,
+    canonical_transcript_scope_fingerprint,
+    project_canonical_transcript_identity,
     read_canonical_create_identity,
     require_canonical_candidate_binding,
+    validate_canonical_transcript_scope,
 )
 from loushang.appserver.protocol import (
     SessionIdentityV1,
@@ -109,15 +111,9 @@ class CodingHostedScopeV1:
     historical_origin: bool = field(default=False, kw_only=True)
 
     def __post_init__(self) -> None:
-        if type(self.scope) is not SessionScopeV1:
-            raise ValueError("invalid hosted scope")
-        for value in (self.session_dir, self.cwd):
-            if not isinstance(value, Path) or not value.is_absolute():
-                raise ValueError("hosted scope requires admitted absolute paths")
-            if (value != self.cwd or not self.historical_origin) and value != value.resolve():
-                raise ValueError("hosted scope paths must already be canonical")
-        if not self.historical_origin and not self.cwd.is_dir():
-            raise ValueError("hosted workspace must exist")
+        validate_canonical_transcript_scope(
+            self.scope, self.session_dir, self.cwd, historical_origin=self.historical_origin,
+        )
 
     @property
     def fingerprint(self) -> str:
@@ -135,10 +131,9 @@ class CodingHostedScopeV1:
 
 
 def _scope_fingerprint(scope: SessionScopeV1, root: Path, cwd: str) -> str:
-    parts = ["coding.hosted.scope/v1", scope.value, os.path.normcase(str(root))]
-    if scope is SessionScopeV1.CWD:
-        parts.append(os.path.normcase(cwd))
-    return hashlib.sha256("\0".join(parts).encode()).hexdigest()
+    return canonical_transcript_scope_fingerprint(
+        scope, root, cwd, namespace="coding.hosted.scope/v1",
+    )
 
 
 def _session_path(root: Path, header: ConversationHeader) -> Path:
@@ -202,13 +197,9 @@ def _coding_hosted_record(
     *,
     compatible: bool = True,
 ) -> _Record:
-    envelope = SessionIdentityEnvelopeV1(
-        "coding", compatibility, identity.continuity_id, identity.session_id,
-        "coding.jsonl", identity.session_id,
-    )
-    projection = SessionIdentityProjectionV1(
-        SessionCandidateRefV1(scope.source_id, identity.session_id, revision),
-        scope.discovery_scope, SessionCandidateMode.CANONICAL, envelope,
+    projection = project_canonical_transcript_identity(
+        scope, identity, revision, product_id=CODING_PRODUCT_ID,
+        compatibility_id=compatibility, format_id="coding.jsonl",
     )
     return _Record(projection, identity, scope, path, operation, header, compatible)
 
@@ -439,15 +430,9 @@ class CodingHostedSessionCatalogV1(
 
     def __init__(self, scopes: tuple[CodingHostedScopeV1, ...], *, owned_transcripts: bool = False,
                  store_state_root: Path | None = None, store_root_observed: threading.Event | None = None) -> None:
-        AgentTranscriptSessionFactory.require_ownership_flags(owned_transcripts)
-        AgentTranscriptSessionFactory.require_application_store(owned_transcripts, store_state_root)
-        if not scopes or any(type(item) is not CodingHostedScopeV1 for item in scopes):
-            raise ValueError("invalid hosted scope bindings")
-        if len({item.scope for item in scopes}) != len(scopes):
-            raise ValueError("duplicate hosted scope")
-        self._validate_scope_roots(scopes)
         self._initialize_catalog(
-            scopes,
+            scopes, scope_type=CodingHostedScopeV1,
+            owned_transcripts=owned_transcripts, store_state_root=store_state_root,
             legacy_factory=_HOSTED_FACTORY,
             legacy_type=_HostedTranscript,
             owned_type=_OwnedHostedTranscript,
@@ -456,12 +441,8 @@ class CodingHostedSessionCatalogV1(
                 session_file_factory=_session_path,
                 store_state_root=store_state_root,
                 store_root_observed=store_root_observed,
-            ) if owned_transcripts else None,
+            ),
         )
-
-    def _validate_scope_roots(self, scopes: tuple[CodingHostedScopeV1, ...]) -> None:
-        if len({item.session_dir for item in scopes}) != len(scopes):
-            raise ValueError("hosted scopes require distinct Session roots")
 
     def _validate_open_record(self, record: _Record) -> None:
         # Legacy v1 compatibility remains the Product validator's decision.
@@ -636,16 +617,7 @@ class CodingHostedResumeCatalogV1:
 
 
 def _create_identity(request: SessionCreateRequestV1) -> str:
-    return hashlib.sha256(
-        "\0".join(
-            (
-                "coding.hosted.create/v1",
-                request.product_id,
-                request.creator_scope_id,
-                request.operation_id,
-            )
-        ).encode()
-    ).hexdigest()
+    return canonical_create_session_id(request, namespace="coding.hosted.create/v1")
 
 
 

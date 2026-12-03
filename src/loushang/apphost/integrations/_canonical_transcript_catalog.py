@@ -34,6 +34,7 @@ from loushang.apphost.contracts import (
     ClaimedSessionCandidateV1,
     SessionBindingKeyV1,
     SessionCandidateLeaseV1,
+    SessionCandidateMode,
     SessionCandidateRefV1,
     SessionCreateIntentV1,
     SessionCreateRequestV1,
@@ -190,6 +191,48 @@ def canonical_discovery_scope(scope: SessionScopeV1) -> SessionDiscoveryScope:
         SessionDiscoveryScope.CURRENT_DIRECTORY
         if scope is SessionScopeV1.CWD
         else SessionDiscoveryScope.USER_GLOBAL_CANONICAL
+    )
+
+
+def validate_canonical_transcript_scope(
+    scope: SessionScopeV1, session_dir: Path, cwd: Path, *, historical_origin: bool,
+) -> None:
+    if type(scope) is not SessionScopeV1:
+        raise ValueError("invalid hosted scope")
+    for path in (session_dir, cwd):
+        if not isinstance(path, Path) or not path.is_absolute():
+            raise ValueError("hosted scope requires admitted absolute paths")
+        if (path != cwd or not historical_origin) and path != path.resolve():
+            raise ValueError("hosted scope paths must already be canonical")
+    if not historical_origin and not cwd.is_dir():
+        raise ValueError("hosted workspace must exist")
+
+
+def canonical_transcript_scope_fingerprint(
+    scope: SessionScopeV1, root: Path, cwd: str, *, namespace: str,
+) -> str:
+    parts = [namespace, scope.value, os.path.normcase(str(root))]
+    if scope is SessionScopeV1.CWD:
+        parts.append(os.path.normcase(cwd))
+    return sha256("\0".join(parts).encode()).hexdigest()
+
+
+def canonical_create_session_id(request: SessionCreateRequestV1, *, namespace: str) -> str:
+    parts = (namespace, request.product_id, request.creator_scope_id, request.operation_id)
+    return sha256("\0".join(parts).encode()).hexdigest()
+
+
+def project_canonical_transcript_identity(
+    scope: CanonicalTranscriptScope, identity: SessionIdentityV1, revision: str, *,
+    product_id: str, compatibility_id: str, format_id: str,
+) -> SessionIdentityProjectionV1:
+    envelope = SessionIdentityEnvelopeV1(
+        product_id, compatibility_id, identity.continuity_id, identity.session_id,
+        format_id, identity.session_id,
+    )
+    return SessionIdentityProjectionV1(
+        SessionCandidateRefV1(scope.source_id, identity.session_id, revision),
+        scope.discovery_scope, SessionCandidateMode.CANONICAL, envelope,
     )
 
 
@@ -758,14 +801,21 @@ class _CanonicalTranscriptCatalogMethods(
         self,
         scopes: tuple[CanonicalTranscriptScope, ...],
         *,
+        scope_type: type[CanonicalTranscriptScope],
+        owned_transcripts: bool,
+        store_state_root: Path | None,
         legacy_factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
         legacy_type: type[ProductTranscriptSession[BindingInputT, ProductBindingT]],
         owned_type: type[ProductTranscriptSession[BindingInputT, ProductBindingT]],
-        make_owned_factory: (
-            Callable[[], AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]]
-            | None
-        ),
+        make_owned_factory: Callable[[], AgentTranscriptSessionFactory[BindingInputT, ProductBindingT]],
     ) -> None:
+        AgentTranscriptSessionFactory.require_ownership_flags(owned_transcripts)
+        AgentTranscriptSessionFactory.require_application_store(owned_transcripts, store_state_root)
+        if not scopes or any(type(item) is not scope_type for item in scopes):
+            raise ValueError("invalid hosted scope bindings")
+        if len({item.scope for item in scopes}) != len(scopes):
+            raise ValueError("duplicate hosted scope")
+        self._validate_scope_roots(scopes)
         self.scopes = scopes
         self._legacy_transcript_factory = legacy_factory
         self._legacy_transcript_type = legacy_type
@@ -773,11 +823,15 @@ class _CanonicalTranscriptCatalogMethods(
         self._records = {}
         self._lock = asyncio.Lock()
         self._owned_factory = (
-            make_owned_factory() if make_owned_factory is not None else None
+            make_owned_factory() if owned_transcripts else None
         )
         self._pending_sessions = {}
         self._closing = False
         self._loop = None
+
+    def _validate_scope_roots(self, scopes: tuple[CanonicalTranscriptScope, ...]) -> None:
+        if len({item.session_dir for item in scopes}) != len(scopes):
+            raise ValueError("hosted scopes require distinct Session roots")
 
     @property
     def pending_sessions(
