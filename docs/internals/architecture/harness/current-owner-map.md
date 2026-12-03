@@ -4573,3 +4573,34 @@ AppHost added 98 lines net. Production grew by 74 lines. The script counted
 6,414 Hosted lines and 54,764 Coding directory lines, with 109 internal
 edges. Including 1,006 attributed external lines gives 55,770, or 40,770
 above the goal. Native platform and full P1–P4 acceptance remain open.
+
+### Frozen Package evidence and local Source reacquisition
+
+First-B cutover already reads authenticated lock, desired state, operation
+and retirement evidence through the
+[Harness Package Product inventory](../../../../src/loushang/harness/package_product/_legacy_inventory.py).
+Installed and removed local Source adoption and replay use the
+[Harness local review owner](../../../../src/loushang/harness/package_product/_legacy_local_review.py)
+to resolve the exact accepted revision and controlled Wheel. The production
+CLI keeps its current review and adoption contract. The owner continues to
+read the authenticated on-disk evidence under the original admission rules.
+
+In `b1e245c28` and `b2dc2b1e4`, Coding dropped the test-only inventory and
+reacquisition projections and four duplicate frozen-evidence facades. The
+existing cases now exercise the inventory, decoders and local review that
+the production path uses. The nominal product errors remain the same.
+The two commits removed 527 Coding source lines and added one. No Harness
+source or compatibility adapter lines were added. The full production
+change was minus 526 lines.
+
+Fixed main passed ten representative Linux cases. The first candidate
+selection passed 13 cases. The second passed 16, including the real CLI
+adoption of a mixed active and removed local installation set, ambiguity
+refusal, binding downgrade refusal, and preserved desired state without
+reading the changed legacy roots. The two candidate selections overlap.
+Scoped Ruff and mypy passed. The test scope for this batch was focused.
+
+Package now has 15,329 physical lines. The component script counted 54,238
+lines inside Coding and 109 internal directed edges. Adding 1,006 attributed
+external lines gives 55,244, down 4,223 from fixed main `5d88cb405` and
+40,244 above the goal. Native platform and full P1–P4 acceptance remain open.

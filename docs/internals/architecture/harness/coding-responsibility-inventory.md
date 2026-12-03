@@ -131,7 +131,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [_product_capability_plugin_composition.py](../../../../src/loushang/coding/composition/product_capability_plugins.py) | C01 | 781 | M | A213两preparation完整中性capture/lineage/失败close/recheck归原PackageProduct；保领域体/3root入口 | d6b4d65c94c5 | 700 | 036256ea579d |
 | [_product_worker_canary.py](../../../../src/loushang/coding/hosted/_worker_canary.py) | C05 | 1,323 | V | C05 显式 canary 与作者验证入口 | eab63edf23d0 | 854 | f47c7d90b1c9 |
 | [_resource_catalog_adapter.py](../../../../src/loushang/coding/resources/catalog.py) | C01 | 1,094 | M | C01 启动、Plugin 与资源装配 | 2b8769dc3b26 | 445 | f18b7d57d369 |
-| [_resource_catalog_shadow.py](../../../../src/loushang/coding/resources/catalog_compatibility.py) | C01 | 52 | C | C01 启动、Plugin 与资源装配 | e859f501846e | 52 | e859f501846e |
+| `_resource_catalog_shadow.py` | C01 | 52 | C | C01 启动、Plugin 与资源装配 | e859f501846e | 52 | e859f501846e |
 | [_resume_cleanup.py](../../../../src/loushang/coding/resume/_cleanup.py) | C03 | 54 | M | C03 Resume 与 SessionManager | 03dd4945aceb | 54 | 03dd4945aceb |
 | [_tool_authority.py](../../../../src/loushang/coding/resources/tool_authority.py) | C01 | 42 | K | C01 启动、Plugin 与资源装配 | 47847151bc24 | 42 | 47847151bc24 |
 | [_worker_tool_identity.py](../../../../src/loushang/coding/package/worker_tool_identity.py) | C06 | 5 | K | C06 其余根目录入口与策略 | c1b1add5e98b | 5 | c1b1add5e98b |
@@ -242,7 +242,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [interaction/settings_profile.py](../../../../src/loushang/coding/interaction/settings_profile.py) | C18 | 67 | K | C18 交互命令与预热 | 2ec5e1e25f9b | 67 | 2ec5e1e25f9b |
 | [lsp/__init__.py](../../../../src/loushang/coding/lsp/__init__.py) | C13 | 119 | K/M | C13 LSP Capability | e3447984912e | 119 | e3447984912e |
 | [lsp/_deferred_generation.py](../../../../src/loushang/coding/lsp/_deferred_generation.py) | C13 | 331 | K/M | C13 LSP Capability | 1eb9c229a6c2 | 331 | 1eb9c229a6c2 |
-| [lsp/_plugin_opt_in.py](../../../../src/loushang/coding/lsp/_plugin_opt_in.py) | C13 | 315 | K/M | C13 LSP Capability | 9c48ade1a4bb | 315 | 9c48ade1a4bb |
+| `lsp/_plugin_opt_in.py` | C13 | 315 | K/M | C13 LSP Capability | 9c48ade1a4bb | 315 | 9c48ade1a4bb |
 | [lsp/_plugin_tool_owner.py](../../../../src/loushang/coding/lsp/_plugin_tool_owner.py) | C13 | 292 | K/M | A208完整reserved准入/绑定/capture共用原Session；保LSP工具内容/typed facade | cf2683d4d40d | 118 | 51ceab9e7509 |
 | [lsp/_provider_api.py](../../../../src/loushang/coding/lsp/_provider_api.py) | C13 | 528 | K/M | C13 LSP Capability | 3c4dd6977507 | 502 | 80ec8935588f |
 | [lsp/binding.py](../../../../src/loushang/coding/lsp/binding.py) | C13 | 157 | K/M | C13 LSP Capability | b55f56930d77 | 157 | b55f56930d77 |
@@ -298,7 +298,7 @@ A72的[全量剩余职责与保留账](coding-responsibility-remaining-audit.md)
 | [package_legacy_local_wheel.py](../../../../src/loushang/coding/package/legacy_local_wheel.py) | C09 | 273 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | e77caeeccbc1 | 95 | 526e3854b036 |
 | [package_legacy_lock_evidence.py](../../../../src/loushang/coding/package/legacy_lock_evidence.py) | C09 | 186 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 78bfb61a21c1 | 183 | eb3f3a2ed5e5 |
 | [package_legacy_operation_evidence.py](../../../../src/loushang/coding/package/legacy_operation_evidence.py) | C09 | 271 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 4e5551fa7c06 | 149 | 0642973de715 |
-| [package_legacy_reacquisition.py](../../../../src/loushang/coding/package/legacy_reacquisition.py) | C09 | 90 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | e7c83f8bf878 | 90 | e7c83f8bf878 |
+| `package_legacy_reacquisition.py` | C09 | 90 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | e7c83f8bf878 | 90 | e7c83f8bf878 |
 | [package_legacy_removed_acceptance.py](../../../../src/loushang/coding/package/legacy_removed_acceptance.py) | C09 | 239 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 0b5a3f8f3390 | 153 | b4731a67c951 |
 | [package_legacy_removed_adoption.py](../../../../src/loushang/coding/package/legacy_removed_adoption.py) | C09 | 157 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 15d2f1b31525 | 127 | 8eb8cb2adcfe |
 | [package_legacy_removed_review.py](../../../../src/loushang/coding/package/legacy_removed_review.py) | C09 | 800 | E | C09明确保留/共享边界见c09-legacy-convergence.md逐文件结论 | 4a989c4b6081 | 788 | 1bd5ab770d13 |
