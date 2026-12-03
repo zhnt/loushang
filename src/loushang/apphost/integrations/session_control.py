@@ -99,6 +99,7 @@ from loushang.appserver.protocol import (
     SessionModelChoiceV1,
     SessionModelsV1,
     SessionOpenSpecV1,
+    SessionSnapshotRequestV1,
     SessionSnapshotV1,
     SessionSubmissionModeV1,
     SessionThinkingV1,
@@ -161,7 +162,10 @@ if TYPE_CHECKING:
         _ResumeContinuationSession,
     )
     from loushang.harness.session.agent_product import AgentProductSession
-    from loushang.harness.transcript._resume_continuation import _ResumeWriterHistory
+    from loushang.harness.transcript._resume_continuation import (
+        _ResumePlanRead,
+        _ResumeWriterHistory,
+    )
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.transcript.types import AgentTranscriptContext
     from loushang.harnesswork.goal.controller import GoalController
@@ -2050,6 +2054,22 @@ def read_hosted_interactive_goal_recovery(
 _HostedWriterT = TypeVar("_HostedWriterT", bound="ProductTranscriptSession")
 
 
+_HostedResumePlanT = TypeVar("_HostedResumePlanT", bound="_ResumePlanRead")
+_HostedResumePolicyT = TypeVar("_HostedResumePolicyT")
+_HostedCommittedResumeT = TypeVar("_HostedCommittedResumeT", bound="_PublishedResumeInput")
+
+
+@dataclass(frozen=True, slots=True)
+class _HostedResumePreparationInput(Generic[_HostedResumePlanT, _HostedResumePolicyT]):
+    plan: _HostedResumePlanT
+    policy: _HostedResumePolicyT
+    model: Model
+    workspace: Path
+    require_subject: Callable[[], None]
+    require_current_admission: Callable[[], None]
+    input_ids: Callable[[], tuple[str, str]]
+
+
 class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
     """Keep one control identity across deferred subscription and activation."""
 
@@ -2143,6 +2163,57 @@ class _DeferredSessionControl(Generic[_HostedBindingT, _HostedWriterT]):
             if not self.execution_available or self.resume_binding is not None:
                 raise self._invalid_activation()
             yield
+
+    async def activate_resume_input(
+        self,
+        identity: SessionIdentityV1,
+        text: str,
+        *,
+        scope: ScopedAppServicePortV1,
+        subject_control: SessionSnapshotRequestV1,
+        subject_digest: str,
+        submission_id: str,
+        read_policy: Callable[[], _HostedResumePolicyT],
+        read_plan: Callable[[], Awaitable[_HostedResumePlanT]],
+        prepare: Callable[
+            [_HostedResumePreparationInput[_HostedResumePlanT, _HostedResumePolicyT]],
+            Awaitable[_HostedCommittedResumeT],
+        ],
+        close_history: Callable[[], Awaitable[None]],
+        bind: Callable[[_HostedCommittedResumeT], _HostedBindingT],
+    ) -> _HostedCommittedResumeT:
+        """Fence preparation and delivery of the original first-input Session."""
+        async with self.hold_resume_activation():
+            self._require_source()
+            policy = read_policy()
+            model = self._current_model()
+            if model is None:
+                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+            plan = await read_plan()
+            self._require_source()
+            assert plan.ancestry_digest is not None
+            workspace = Path(plan.workspace_root)
+            require_subject = partial(
+                scope.require_current_resume_subject, subject_control, subject_digest,
+                expected_session_id=plan.session_id,
+            )
+            require_subject()
+
+            def require_current_admission() -> None:
+                require_subject()
+                self.require_resume_not_closing()
+
+            continuation = await prepare(_HostedResumePreparationInput(
+                plan, policy, model, workspace, require_subject, require_current_admission,
+                partial(_HostedResumeInputExecutionWork.durable_input_ids, identity, submission_id),
+            ))
+            await self.complete_resume_handoff(
+                continuation.session,
+                close_history=close_history,
+                bind=lambda: bind(continuation),
+                text=text,
+            )
+            return continuation
 
     async def _change_resume_setting(self, value: ModelSelection | str) -> None:
         """Serialize display-side changes with activation and Session closing."""

@@ -8,7 +8,6 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
-from pathlib import Path
 from secrets import token_hex
 from typing import cast
 
@@ -25,13 +24,10 @@ from loushang.apphost.integrations.resource_tools import (
 from loushang.apphost.integrations.session_control import (
     _DeferredSessionControl,
     _HostedResumeInputExecutionWork,
+    _HostedResumePreparationInput,
 )
 from loushang.appserver.execution.model import InteractiveGoalRecoveryV1
-from loushang.appserver.protocol import (
-    AppErrorCodeV1,
-    AppServiceError,
-    SessionSnapshotRequestV1,
-)
+from loushang.appserver.protocol import SessionSnapshotRequestV1
 from loushang.appservice.client_scope import ScopedAppServicePortV1
 from loushang.appservice.execution_guard import ExecutionWorkV1
 from loushang.coding.composition.bootstrap import BootstrapServices
@@ -317,6 +313,7 @@ class CodingDeferredHostedSessionV1(
 
         from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
         from loushang.coding.resume.continuation import (
+            CodingResumePreparedContinuation,
             prepare_coding_resume_continuation,
         )
         from loushang.coding.resume.first_input import (
@@ -324,25 +321,13 @@ class CodingDeferredHostedSessionV1(
             require_first_input_attempt,
         )
 
-        async with self._control.hold_resume_activation():
-            self._source.require_current_source()
-            policy_engine = self._resume_policy()
-            model = self.current_model
-            if model is None:
-                raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-            plan = await self._current_plan()
-            self._source.require_current_source()
-            assert plan.ancestry_digest is not None
-            workspace = Path(plan.workspace_root)
-
-            require_subject = partial(
-                scope.require_current_resume_subject, subject_control, subject_digest,
-                expected_session_id=plan.session_id,
-            )
-            require_subject()
+        async def prepare(
+            admitted: _HostedResumePreparationInput[SessionActivationPlanV1, NativeResumePolicy],
+        ) -> CodingResumePreparedContinuation:
+            plan = admitted.plan
             epoch_fingerprint = self._product_owner_selection.prepare_resume_epoch(
-                self._hosted_workspace.anchor if self._hosted_workspace is not None else workspace,
-                require_current_admission=require_subject,
+                self._hosted_workspace.anchor if self._hosted_workspace is not None else admitted.workspace,
+                require_current_admission=admitted.require_subject,
                 settings_manager=self._services.settings_manager,
                 historical_origin=self._hosted_workspace.legacy_plugin_origin if self._hosted_workspace is not None else None,
                 recheck_caller_after_selection=True,
@@ -354,9 +339,7 @@ class CodingDeferredHostedSessionV1(
                 session_dir=self._source.record.scope.session_dir,
                 settings_manager=self._services.settings_manager,
             )
-            request_id, record_id = _HostedResumeInputExecutionWork.durable_input_ids(
-                self.identity, submission_id,
-            )
+            request_id, record_id = admitted.input_ids()
             attempt, settle = effects.bind(
                 attempt_id=f"resume-attempt:{token_hex(16)}",
                 request_id=request_id,
@@ -367,10 +350,9 @@ class CodingDeferredHostedSessionV1(
 
             def admit(observed: CodingActivationAttemptV1) -> None:
                 require_first_input_attempt(observed)
-                require_subject()
-                self._control.require_resume_not_closing()
+                admitted.require_current_admission()
 
-            continuation = await prepare_coding_resume_continuation(
+            return await prepare_coding_resume_continuation(
                 manager_type=self._source.manager_type,
                 session_file=self._source.record.path,
                 plan=plan,
@@ -384,7 +366,7 @@ class CodingDeferredHostedSessionV1(
                 require_current_admission=admit,
                 require_current_epoch_settlement=settle,
                 services=self._services,
-                model=model,
+                model=admitted.model,
                 stream_fn=self._stream_fn,
                 tools=self._tools,
                 output_capture_factory=self._output_capture_factory,
@@ -392,30 +374,29 @@ class CodingDeferredHostedSessionV1(
                 no_tools=self._no_tools,
                 allowed_tool_names=self._allowed_tool_names,
                 tool_policy_evaluator=HostReferencePolicy.bind_workspace(
-                    policy_engine, self._workspace_policy,
+                    admitted.policy, self._workspace_policy,
                 ),
                 _hosted_workspace=self._hosted_workspace,
                 observe_input_identity=self._observe_input_identity,
                 product_owner_selection=self._product_owner_selection,
                 resume_writer_factory=self._source.writer_factory,
             )
-            def bind() -> CodingRealHostedSessionV1:
-                return CodingRealHostedSessionV1(
-                    continuation.session, self.identity, self._approval, workspace=self._workspace,
-                    resource_access=self._resource_access, user_choice_enabled=self._user_choice_enabled,
-                )
 
-            await self._control.complete_resume_handoff(
-                continuation.session,
-                close_history=self._source.close,
-                bind=bind,
-                text=text,
+        def bind(continuation: CodingResumePreparedContinuation) -> CodingRealHostedSessionV1:
+            return CodingRealHostedSessionV1(
+                continuation.session, self.identity, self._approval, workspace=self._workspace,
+                resource_access=self._resource_access, user_choice_enabled=self._user_choice_enabled,
             )
-            return _ActivatedHostedResumeV1(
-                continuation.session,
-                continuation.attempt_id,
-                continuation.input_record_id,
-            )
+
+        continuation = await self._control.activate_resume_input(
+            self.identity, text,
+            scope=scope, subject_control=subject_control, subject_digest=subject_digest,
+            submission_id=submission_id, read_policy=self._resume_policy, read_plan=self._current_plan,
+            prepare=prepare, close_history=lambda: self._source.close(), bind=bind,
+        )
+        return _ActivatedHostedResumeV1(
+            continuation.session, continuation.attempt_id, continuation.input_record_id,
+        )
 
     def _observe_input_identity(self, query: CodingResumeInputLookupQueryV1) -> None:
         self._latest_input_query = query
