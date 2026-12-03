@@ -62,25 +62,11 @@ class CodingHostedGoalSessionV1(CodingHostedExecutionSessionV1):
 
     async def _observe_goal(self, execution_id: str, *, progress: bool) -> GoalObservationV1:
         self._require_open()
-        invocation, owner = self._invocation, self._goal
-        if invocation is None:
-            return GoalObservationV1("not_started", "not_started")
-        if invocation.execution_id != execution_id:
-            raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
-        advances, model_calls = invocation.advances, self._setup.allowance.total_calls
-        if not invocation.initialized:
-            return GoalObservationV1("initializing" if invocation.initializing else
-                                     "unavailable" if invocation.initialization_failed else "not_started",
-                                     invocation.reason, advances=advances, model_calls=model_calls)
-        result = await self._observe_goal_details(
-            owner, invocation, self._setup.goal_id,
-            progress=progress, max_batches=self._setup.config.max_advances,
+        return await self._observe_goal_details(
+            self._goal, self._invocation, execution_id,
+            progress=progress, require_open=self._require_open,
             project_work=_repository_observation if self._setup.repository is not None else None,
-            advances=advances, model_calls=model_calls,
         )
-        if not progress:
-            self._require_open()
-        return result
 
     async def snapshot(self):
         snapshot = await super().snapshot()

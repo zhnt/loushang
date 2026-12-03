@@ -11,6 +11,7 @@ import inspect
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
+from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
@@ -19,6 +20,7 @@ from typing import (
     Any,
     ClassVar,
     Generic,
+    Literal,
     Protocol,
     Self,
     TypeVar,
@@ -159,7 +161,6 @@ if TYPE_CHECKING:
         _ResumeContinuationSession,
     )
     from loushang.harness.session.agent_product import AgentProductSession
-    from loushang.harness.session.call_allowance import ModelCallAllowance
     from loushang.harness.transcript._resume_continuation import _ResumeWriterHistory
     from loushang.harness.transcript.product_session import ProductTranscriptSession
     from loushang.harness.transcript.types import AgentTranscriptContext
@@ -591,11 +592,27 @@ class _HostedGoalReadOwner(Protocol):
 
 
 async def observe_hosted_goal_details(
-    owner: _HostedGoalReadOwner | None, invocation: ExecutionDeadline, goal_id: str,
-    *, progress: bool, max_batches: int, advances: int, model_calls: int,
+    owner: _HostedGoalReadOwner | None,
+    invocation: _HostedGoalInvocation | None,
+    execution_id: str,
+    *,
+    progress: bool,
+    require_open: Callable[[], None],
     project_work: Callable[[MethodWorkObservationV1], MethodWorkObservationV1] | None = None,
 ) -> GoalObservationV1:
     """Read acknowledged progress or a full Goal assessment from the same owner."""
+    if invocation is None:
+        return GoalObservationV1("not_started", "not_started")
+    if invocation.execution_id != execution_id:
+        raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
+    advances, model_calls = invocation.advances, invocation._allowance.total_calls
+    if not invocation.initialized:
+        phase: Literal["initializing", "unavailable", "not_started"] = (
+            "initializing" if invocation.initializing else
+            "unavailable" if invocation.initialization_failed else "not_started"
+        )
+        return GoalObservationV1(phase, invocation.reason, advances=advances, model_calls=model_calls)
+    goal_id = invocation._goal_id
     if not progress:
         assert owner is not None
     try:
@@ -604,7 +621,7 @@ async def observe_hosted_goal_details(
         core = owner.controller
         if progress:
             state = core.query(goal_id)
-            if len(core.history.batches) > max_batches:
+            if len(core.history.batches) > invocation._limits.max_advances:
                 raise ValueError("unexpected Goal batch count")
         batches, unresolved = observe_hosted_goal_batches(
             core, owner._work, progress=progress, project_work=project_work,
@@ -622,14 +639,18 @@ async def observe_hosted_goal_details(
                 else view.validity
             )
             unresolved = view.execution_unresolved or core.fenced
-        return GoalObservationV1(
+        result = GoalObservationV1(
             "present", reason, state.id, state.status, state.revision, state.epoch,
             core.history.sequence, validity, unresolved, advances, model_calls, batches,
         )
     except Exception:
-        return GoalObservationV1(
+        result = GoalObservationV1(
             "unavailable", "goal_observation_unavailable", advances=advances, model_calls=model_calls,
         )
+
+    if not progress:
+        require_open()
+    return result
 
 
 class _LiveHostedGoal(Protocol):
@@ -1373,6 +1394,38 @@ class _HostedPromptExecutionWork(_HostedAgentExecutionWork):
             start_title()
 
 
+class _HostedGoalRunLimits(Protocol):
+    @property
+    def deadline_seconds(self) -> float: ...
+    @property
+    def max_advances(self) -> int: ...
+    @property
+    def max_model_calls(self) -> int: ...
+    @property
+    def max_output_tokens(self) -> int: ...
+
+
+class _HostedGoalAllowance(Protocol):
+    @property
+    def total_calls(self) -> int: ...
+    @property
+    def fenced(self) -> bool: ...
+    def bind_hosted_budget(
+        self,
+        limits: dict[str, JSONValue],
+        snapshot: Callable[[], dict[str, int]],
+        checkpoint: Callable[[], None],
+    ) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class _HostedGoalCloseout:
+    read_initial_material: Callable[[], object]
+    current_inventory: Callable[[], object]
+    verify_current: Callable[..., Awaitable[object]]
+    request_review: Callable[[], Awaitable[ExecutionOutcomeV1 | None]]
+
+
 _GoalOwnerT = TypeVar("_GoalOwnerT", bound="_SessionGoalLifetime")
 
 
@@ -1381,15 +1434,28 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
 
     def __init__(
         self, owner: _GoalOwnerT, session: AgentProductSession, execution_id: str,
-        *, clock: Callable[[], float], cancel_requested: Callable[[], bool], phase_active: bool,
+        *, clock: Callable[[], float], cancel_requested: Callable[[], bool],
+        goal_id: str, profile_id: str, limits: _HostedGoalRunLimits, allowance: _HostedGoalAllowance,
+        initialize: Callable[[], Awaitable[None]], create: Callable[..., object],
+        query: Callable[[str], Awaitable[_GoalCloseoutView]], provider_attempts: int,
+        closeout: _HostedGoalCloseout | None,
     ) -> None:
         super().__init__(
-            clock=clock, cancel_requested=cancel_requested, phase_active=phase_active,
+            clock=clock, cancel_requested=cancel_requested, phase_active=closeout is not None,
             total_reason="goal_deadline_exceeded", phase_reason="goal_model_stage_deadline_exceeded",
         )
         self.owner = owner
         self.session = session
         self.execution_id = execution_id
+        self._goal_id = goal_id
+        self._profile_id = profile_id
+        self._limits = limits
+        self._allowance = allowance
+        self._initialize_product_goal = initialize
+        self._create_product_goal = create
+        self._query_goal = query
+        self._provider_attempts = provider_attempts
+        self._closeout = closeout
         self.task: asyncio.Task[ExecutionOutcomeV1] | None = None
         self.initialized = False
         self.initializing = False
@@ -1397,15 +1463,74 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
         self.advances = 0
         self.pause_attempted = False
 
-    def _bind_budget(self) -> None:
-        pass
+    @property
+    def model_deadline(self) -> float | None:
+        return self.phase_deadline
+
+    @model_deadline.setter
+    def model_deadline(self, value: float | None) -> None:
+        self.phase_deadline = value
 
     @property
-    def _goal_id(self) -> str:
-        raise NotImplementedError
+    def model_stage(self) -> bool:
+        return self.phase_active
+
+    @model_stage.setter
+    def model_stage(self, value: bool) -> None:
+        self.phase_active = value
+
+    def budget_snapshot(self) -> dict[str, int]:
+        now = self._clock()
+        return dict(
+            advances_including_current_command=self.advances,
+            model_seconds_remaining=max(0, int(cast(float, self.model_deadline) - now)),
+            business_seconds_remaining=max(0, int(cast(float, self.deadline) - now)),
+        )
+
+    def _bind_budget(self) -> None:
+        if self._closeout is not None:
+            limits = self._limits
+            self._allowance.bind_hosted_budget(
+                dict(
+                    version=1, profile=self._profile_id, deadline_seconds=limits.deadline_seconds,
+                    closeout_reserve_seconds=getattr(limits, "closeout_reserve_seconds", 0),
+                    max_model_calls=limits.max_model_calls, max_output_tokens=limits.max_output_tokens,
+                    max_advances=limits.max_advances, provider_attempts=self._provider_attempts,
+                ),
+                self.budget_snapshot, self.checkpoint,
+            )
 
     async def _drive(self) -> ExecutionOutcomeV1:
-        raise NotImplementedError
+        self.checkpoint()
+        self.initializing = True
+        self.reason = "initializing"
+        closeout = self._closeout
+        try:
+            if closeout is not None:
+                closeout.read_initial_material()
+                self.checkpoint()
+            await self._initialize_product_goal()
+            self.checkpoint()
+            self._create_product_goal(self._goal_id, command_id=f"{self.execution_id}:create")
+            self.initialized = True
+        finally:
+            self.initializing = False
+            self.initialization_failed = not self.initialized
+        if closeout is not None:
+            return await self._drive_verification_closeout(
+                self._limits.max_advances, query=self._query_goal, allowance=self._allowance,
+                current_inventory=closeout.current_inventory, verify_current=closeout.verify_current,
+                request_review=closeout.request_review,
+            )
+        return await self._drive_bounded_advances(
+            self._limits.max_advances, self._query_goal, self._allowance,
+        )
+
+    async def run(self, control: ExecutionControlV1) -> ExecutionOutcomeV1:
+        return await self._run_with_deadline(
+            self._limits.deadline_seconds,
+            getattr(self._limits, "closeout_reserve_seconds", 0),
+        )
 
     def _recording_available(self) -> bool:
         try:
@@ -1497,7 +1622,7 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
         max_advances: int,
         *,
         query: Callable[[str], Awaitable[_GoalCloseoutView]],
-        allowance: ModelCallAllowance,
+        allowance: _HostedGoalAllowance,
         current_inventory: Callable[[], object],
         verify_current: Callable[..., Awaitable[object]],
         request_review: Callable[[], Awaitable[ExecutionOutcomeV1 | None]],
@@ -1592,7 +1717,7 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
 
     async def _drive_bounded_advances(
         self, max_advances: int, query: Callable[[str], Awaitable[_GoalAssessmentView]],
-        allowance: ModelCallAllowance,
+        allowance: _HostedGoalAllowance,
     ) -> ExecutionOutcomeV1:
         """Advance a Goal with no external phase between its bounded commands."""
         goal_id = self._goal_id
