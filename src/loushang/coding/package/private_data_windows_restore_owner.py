@@ -6,7 +6,9 @@ place for review or exact retry and never replaces an existing root.
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from functools import partial
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -24,6 +26,7 @@ from .private_data_restore_records import (
 from .private_data_windows_preview import _bind_arch_private_data_product
 from .private_data_windows_restore_journal import (
     CodingWindowsArchPrivateDataRestoreJournal,
+    CodingWindowsArchPrivateDataRestoreTransaction,
 )
 from .private_data_windows_restore_preview import (
     CodingWindowsArchPrivateDataRestorePreview,
@@ -43,28 +46,21 @@ class CodingWindowsArchPrivateDataRestoreOwner:
     ) -> CodingArchPrivateDataRestoreResultV1:
         """Copy a verified archive and atomically publish an absent root."""
 
-        if not isinstance(plan, CodingArchPrivateDataRestorePlanV1):
-            raise ValueError("Windows Coding Arch restore plan is invalid")
-        coding_arch_installation_private_data_root(self.layout, plan.installation_key)
-        with CodingWindowsArchPrivateDataRestoreJournal(
-            self.layout, self.product
-        ).transaction() as transaction:
-            disposition, restore_id = transaction.execute_restore(plan)
-            return CodingArchPrivateDataRestoreResultV1(
-                backup_id=plan.backup_id,
-                disposition=disposition,
-                restore_id=restore_id,
-            )
+        return CodingWindowsArchPrivateDataRestoreTransaction.restore_from_plan(
+            plan, plan_type=CodingArchPrivateDataRestorePlanV1,
+            root_for=partial(coding_arch_installation_private_data_root, self.layout),
+            transaction=self._transaction, result=CodingArchPrivateDataRestoreResultV1,
+        )
 
     def confirm(
         self, plan: CodingArchPrivateDataRestorePlanV1
     ) -> CodingArchPrivateDataRestoreConfirmationV1:
         """Explicitly attest to current restored bytes after completion."""
 
-        with CodingWindowsArchPrivateDataRestoreJournal(
-            self.layout, self.product
-        ).transaction() as transaction:
-            return transaction.confirm_restore(plan)
+        return CodingWindowsArchPrivateDataRestoreTransaction.confirm_from_plan(plan, transaction=self._transaction)
+
+    def _transaction(self) -> AbstractContextManager[CodingWindowsArchPrivateDataRestoreTransaction]:
+        return CodingWindowsArchPrivateDataRestoreJournal(self.layout, self.product).transaction()
 
     def verify_confirmation(
         self, plan: CodingArchPrivateDataRestorePlanV1, confirmation_id: str
