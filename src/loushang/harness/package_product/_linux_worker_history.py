@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import Generic, Protocol, TypeVar, cast
+from typing import Generic, Protocol, Self, TypeVar, cast
 
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
 from loushang.harness.package_product._linux_worker_native_release import (
@@ -59,6 +59,7 @@ from loushang.harness.worker.history._opt_in_store import OptInJournal
 from loushang.harness.worker.history._preparation import _PreparationIntentMethods
 from loushang.harness.worker.history._prepared import _PreparedMethods
 from loushang.harness.worker.history._publication import HistoryPublication
+from loushang.harness.worker.history._read_v2 import RetainedHistoryReader
 from loushang.harness.worker.history._receipt_store import ReceiptHistory
 from loushang.harness.worker.history._receipts import (
     first_receipt_record,
@@ -98,6 +99,59 @@ from loushang.harness.worker.payload._storage import (
     REGISTERED_REPAIR_PREFIX,
     PayloadStorage,
 )
+
+_GateRecordT = TypeVar("_GateRecordT", bound=_StartGateRecordMethods)
+
+
+class PosixProductStartGateJournal(StartGateHistory[_GateRecordT]):
+    """Open the gate and its C5 journal against the same Product state root."""
+
+    _product_id: str
+    _product_label: str
+    _gate_error: type[RuntimeError]
+    _reader_for_product: Callable[[], RetainedHistoryReader]
+    _activation_type: Callable[[Path], SegmentedActivationJournal]
+
+    def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
+        access = PosixProductWorkerHistoryAccess.require(
+            product, product_id=self._product_id, allow_subclasses=True,
+            unavailable=f"{self._product_label} Product owner is required",
+        )
+        self._product = product
+        super().__init__(
+            access.state_root / "worker-start-gates.jsonl", access=access,
+            history_reader=self._reader_for_product(), error_type=self._gate_error,
+        )
+
+    def _activation_journal(self) -> SegmentedActivationJournal:
+        return self._activation_type(posix_worker_activation_journal_path(self._product))
+
+
+class PosixProductSupervisorJournal(RootedSupervisorJournal):
+    """Bind the Supervisor stream to the selected Product and its retained reader."""
+
+    _product_id: str
+    _product_label: str
+    _reader_for_product: Callable[[], RetainedHistoryReader]
+
+    def __init__(self, product: PosixLocalWheelProductSessionOwner) -> None:
+        if os.name != "posix":
+            raise RuntimeError(f"{self._product_label} Worker POSIX Supervisor journal is unavailable")
+        access = PosixProductWorkerHistoryAccess.require(
+            product, product_id=self._product_id, allow_subclasses=True, error_type=TypeError,
+            unavailable=f"{self._product_label} Worker Product owner is required",
+        )
+        super().__init__(
+            access.state_root / "worker-supervisor.jsonl", access=access,
+            history_reader=self._reader_for_product(),
+        )
+
+    @classmethod
+    def open_current(cls, product: PosixLocalWheelProductSessionOwner) -> Self:
+        if not isinstance(product, PosixLocalWheelProductSessionOwner):
+            raise TypeError(f"{cls._product_label} Worker Product owner is required")
+        product.assert_root_gc_authority_current()
+        return cls(product)
 
 
 class GatedReview(Protocol):

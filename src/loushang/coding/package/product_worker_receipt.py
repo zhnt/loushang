@@ -49,6 +49,7 @@ from loushang.harness.worker.product_activation import (
 )
 
 from .product_worker_discovery import CodingWorkerTranscriptDiscoveryReader
+from .product_worker_history_stream_snapshot import _retained_snapshot_reader
 from .product_worker_installed_native import (
     CodingProductInstalledWorkerReleaseReader,
     CodingWorkerNativeLaunchMaterialV1,
@@ -102,12 +103,10 @@ class _CodingReceiptHistory(ReceiptHistory[CodingWorkerReceiptRecordV1]):
     _record_codec = _CODEC
 
     def __init__(self, path: Path, *, access: _CodingHistoryAccess) -> None:
-        from .product_worker_history_read_v2 import _HISTORY_READER
-
         super().__init__(
             path,
             access=access,
-            history_reader=_HISTORY_READER,
+            history_reader=_retained_snapshot_reader(),
             error_type=CodingWorkerReceiptError,
         )
 

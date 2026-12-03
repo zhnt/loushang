@@ -88,10 +88,7 @@ def open_coding_product_worker_supervisor_journal(
 ) -> CodingProductWorkerSupervisorJournal:
     """Bind every Coding Worker attempt to this Product's durable state root."""
 
-    if not isinstance(product, PosixLocalWheelProductSessionOwner):
-        raise TypeError("Coding Worker Product owner is required")
-    product.assert_root_gc_authority_current()
-    return CodingProductWorkerSupervisorJournal(product)
+    return CodingProductWorkerSupervisorJournal.open_current(product)
 
 
 @dataclass(frozen=True, slots=True)
