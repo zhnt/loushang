@@ -51,7 +51,7 @@ def coding_managed_process_request(
 
 
 def _load_application() -> ManagedChildApplicationPreparation:
-    from loushang.coding.hosted.managed.bootstrap import import_foreground_continuity
+    from loushang.apphost.local_application import import_foreground_continuity
     from loushang.coding.hosted.managed.local import (
         CodingManagedLocalCommandV1,
         create_coding_managed_local_launch,

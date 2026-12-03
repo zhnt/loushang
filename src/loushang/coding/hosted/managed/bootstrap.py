@@ -6,7 +6,10 @@ returned application attempt retains admission before its explicit open.
 
 from __future__ import annotations
 
+import asyncio as asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from hashlib import sha256 as sha256
 from pathlib import Path
 from secrets import token_hex
 
@@ -16,8 +19,9 @@ from loushang.apphost.integrations._foreground_launch import (
     validate_managed_application_launch,
 )
 from loushang.apphost.local_application import (
-    import_foreground_continuity as import_foreground_continuity,
+    import_foreground_continuity as _import_foreground_continuity,
 )
+from loushang.apphost.managed._files import ManagedStorageError as ManagedStorageError
 from loushang.apphost.managed.invocation import (
     ManagedChildInvocationV1,
     _require_managed_product_invocation,
@@ -25,6 +29,10 @@ from loushang.apphost.managed.invocation import (
 from loushang.apphost.managed.paths import (
     _resolve_managed_invocation_paths,
     require_separate_managed_session_storage,
+)
+from loushang.appservice.continuity import ApplicationContinuityRecordV1
+from loushang.appservice.continuity_file import (
+    JsonFileApplicationContinuityStoreV1 as JsonFileApplicationContinuityStoreV1,
 )
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
 from loushang.coding.hosted.application import CODING_MANAGED_APPLICATION_PROFILE_ID
@@ -54,6 +62,16 @@ class CodingManagedApplicationLaunchV1:
             self.application_id, self.host_root, self.application_root, self.session_root,
             self.store_state_root,
         )
+
+
+async def import_foreground_continuity(
+    root: Path, import_record: Callable[[ApplicationContinuityRecordV1], ApplicationContinuityRecordV1], *,
+    application_id: str, service_id: str, attempt_id: str,
+) -> None:
+    """Transfer receipts under the same lease used by the Coding application."""
+    await _import_foreground_continuity(
+        root, import_record, application_id=application_id, service_id=service_id, attempt_id=attempt_id,
+    )
 
 
 def create_coding_managed_attempt(
