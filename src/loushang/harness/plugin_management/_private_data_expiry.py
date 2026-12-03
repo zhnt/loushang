@@ -619,12 +619,12 @@ class PrivateDataExpiryJournal(
         with self._read_lock():
             return self._load(self._read_policy)
 
-    @classmethod
+    @staticmethod
     def confirm_current(
-        cls, plan: _PlanT, *,
+        plan: _PlanT, *,
         plan_type: type[_PlanT],
         preview: Callable[[PluginInstallationKeyV1, str, str], _PlanT],
-        open_journal: Callable[[], Self],
+        open_journal: Callable[[], PrivateDataExpiryJournal[_PlanT, _ConfirmationT, _ArchiveT, _EventT]],
         actor_id: str, policy_revision: str,
     ) -> _ConfirmationT:
         if not isinstance(plan, plan_type):

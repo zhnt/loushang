@@ -915,7 +915,9 @@ class PosixProductBackupExpiryOwner(
 
     __slots__ = ()
     _plan_type: type[_ExpiryPlanT]
-    _journal: type[PrivateDataExpiryJournal[_ExpiryPlanT, _ConfirmationT, _RestoreSourceT, _ExpiryEventT]]
+    _journal: Callable[
+        [Path], PrivateDataExpiryJournal[_ExpiryPlanT, _ConfirmationT, _RestoreSourceT, _ExpiryEventT],
+    ]
     _require_acceptance: Callable[[_ExpiryPlanT, _ConfirmationT], None]
     _tombstone_name: Callable[[_ExpiryPlanT, _ConfirmationT], str]
 
@@ -931,7 +933,7 @@ class PosixProductBackupExpiryOwner(
 
     def confirm(self, plan: _ExpiryPlanT, *, actor_id: str, policy_revision: str) -> _ConfirmationT:
         """Record independent operator acceptance of one current exact plan."""
-        return self._journal.confirm_current(
+        return PrivateDataExpiryJournal.confirm_current(
             plan, plan_type=self._plan_type, preview=self.preview,
             open_journal=lambda: self._journal(self.product.state_root),
             actor_id=actor_id, policy_revision=policy_revision,
