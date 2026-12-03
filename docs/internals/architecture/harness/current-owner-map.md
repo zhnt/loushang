@@ -4906,3 +4906,42 @@ points and policy. The component scan counted 4,729 Adapters lines and
 1,006 externally attributed lines gives 54,259, down 5,208 from fixed
 main and 39,259 above the goal. Full P1–P4 and native-platform acceptance
 remain open.
+
+### Frozen Hosted Repository Goal inputs and review material
+
+In `e48c8c97e`, the existing Hosted application factory still admits the task
+against its digest before following any manifest members. The task then gives
+the exact admitted bytes, file sets and file predicate to
+[Harness Workspace](../../../../src/loushang/harness/workspace/inspection.py).
+Workspace reuses its existing path resolver, protected-input verification
+and checked text reader. It owns the manifest comparison, physical-file
+uniqueness check, selector path check and revalidation around material reads.
+Local Repository Goal uses its existing digest-checked manifest reader for
+budget loading. Coding retains its task schema, required input names, limits,
+interpreter and root admission, and protected Method choice.
+
+The existing Hosted reviewer receives material captured by
+[HarnessWork Session Goal](../../../../src/loushang/harnesswork/integrations/session_goal.py).
+HarnessWork requires successful verification, reads the candidate through the
+checked Workspace reader, matches the initial material to the frozen digests,
+and enforces the Coding size bound before returning immutable evidence.
+The former Coding protected-file verification body, checked-read assembly
+and review material capture body exited. The Hosted task and review bindings
+keep their existing signatures.
+
+The same 20 selected local and Hosted cases passed on both revisions,
+including changed manifests, protected input and file topology refusals,
+checked and bounded review material, a real Session through tools and
+verification, and refusal when the candidate changes during review. Both
+runs used the repository test wrapper with the existing selectors and a
+private disk-backed fixture directory. Six selected task and reviewer
+signatures match by source comparison. Focused Ruff and mypy passed.
+
+Compared with `c561778b3`, Coding removed 69 lines and added 17, a net
+reduction of 52. Harness Workspace and HarnessWork grew by 64 and 55 lines
+respectively, for 67 lines of system production growth. The product bindings
+include the task and review handoffs, with no new compatibility entry point.
+The component scan counted 4,696 Adapters lines, 6,327 Hosted lines and
+109 directed internal edges. Coding has 53,201 directory lines and 54,207
+attributed lines, down 5,260 from fixed main and 39,207 above the goal.
+Full P1–P4 and native-platform acceptance remain open.
