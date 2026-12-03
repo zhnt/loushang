@@ -13,7 +13,7 @@ from contextlib import ExitStack, suppress
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import ClassVar, Generic, Literal, NoReturn, Self, TypeVar
+from typing import ClassVar, Generic, Literal, NoReturn, Protocol, Self, TypeVar
 
 from loushang.harness.capabilities.owner_component_host import (
     CapabilityOwnerComponentHost,
@@ -383,6 +383,21 @@ class _ContinuityBindingReservationLifetime:
 
 
 _CompositionT = TypeVar("_CompositionT", bound=_ContinuityCompositionLifetime)
+_CompositionCo = TypeVar("_CompositionCo", bound=_ContinuityCompositionLifetime, covariant=True)
+
+
+class _CompositionFactory(Protocol[_CompositionCo]):
+    def __call__(
+        self,
+        *,
+        binding: RuntimeProfileBinding,
+        binder: RuntimeProfileBinder,
+        hub: ContinuityHub,
+        binding_cwd: str | None,
+        all_sessions: bool,
+        plugin_publication: ContinuityPluginPublication | None = None,
+        owned_cleanup: Callable[[], None] | None = None,
+    ) -> _CompositionCo: ...
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -396,6 +411,7 @@ class ContinuityBindingProfile(Generic[_CompositionT]):
     create_provider: Callable[[object | None, str | Path | None, bool], ContinuityProvider]
     binding_attribute: str
     composition_type: type[_CompositionT]
+    create_composition: _CompositionFactory[_CompositionT]
     reservation_type: type[_ContinuityBindingReservationLifetime]
     label: str
     cleanup_error_code: str
@@ -449,7 +465,7 @@ class ContinuityBindingProfile(Generic[_CompositionT]):
             runtime, cwd=cwd, all_sessions=all_sessions, layers=layer_values,
             grants=grant_values, implementations=implementation_values,
         )
-        composition = self.composition_type(
+        composition = self.create_composition(
             binding=binding, binder=binder, hub=build_continuity_hub(base),
             binding_cwd=canonical_session_directory(cwd), all_sessions=all_sessions,
         )
@@ -535,7 +551,7 @@ class ContinuityBindingProfile(Generic[_CompositionT]):
                 ) from error
             raise
 
-        composition = self.composition_type(
+        composition = self.create_composition(
             binding=binding, binder=binder, hub=publication.hub,
             plugin_publication=publication, owned_cleanup=owned_cleanup,
             binding_cwd=canonical_session_directory(cwd), all_sessions=all_sessions,

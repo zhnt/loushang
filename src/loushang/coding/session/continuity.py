@@ -299,6 +299,7 @@ _CONTINUITY_BINDING = ContinuityBindingProfile(
     ),
     binding_attribute=_RUNTIME_BINDING_ATTRIBUTE,
     composition_type=CodingContinuityComposition,
+    create_composition=CodingContinuityComposition,
     reservation_type=_CodingContinuityBindingReservation,
     label="Coding continuity",
     cleanup_error_code="coding_continuity_binding_cleanup_retryable",
