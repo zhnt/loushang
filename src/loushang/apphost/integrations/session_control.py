@@ -2327,9 +2327,7 @@ class _HostedFixedMethodExecution:
 
     if TYPE_CHECKING:
         _guard: ExecutionGuardV1
-
-        @property
-        def identity(self) -> SessionIdentityV1: ...
+        identity: SessionIdentityV1
 
         def _require_open(self) -> None: ...
 

@@ -1,4 +1,4 @@
-"""Fixed Hosted Method selection and Work ownership on one original Session."""
+"""Verify a fixed Hosted Method selection before admitting Work."""
 
 from __future__ import annotations
 
