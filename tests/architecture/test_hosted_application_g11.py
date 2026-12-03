@@ -121,6 +121,8 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     # Admit this consumer without requiring the optional module to exist.
     optional_shared = {
         Path("src/loushang/apphost/integrations/_continuity_preparation.py"),
+        # The existing installed foreground factory binds AppService options.
+        Path("src/loushang/apphost/integrations/_foreground_application.py"),
     }
     assert consumers - optional_shared == {
         CODING_ADAPTER,
