@@ -24,6 +24,7 @@ from loushang.apphost import (
     SessionIdentityEnvelopeV1,
     SessionIdentityProjectionV1,
 )
+from loushang.apphost import SessionCandidateMode as SessionCandidateMode
 from loushang.apphost.integrations._canonical_transcript_catalog import (
     CanonicalTranscriptScope,
     _CanonicalClaimedCandidate,
