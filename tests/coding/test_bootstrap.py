@@ -341,7 +341,7 @@ def test_create_agent_session_activates_and_reuses_package_product_runtime(
     import loushang.coding.composition.bootstrap as coding_bootstrap
     from loushang.coding.composition.bootstrap import create_agent_session
     from loushang.coding.composition.plan import CODING_PRODUCT_ID
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
         CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
     )
@@ -493,7 +493,7 @@ def test_package_product_runtime_rejects_incompatible_resource_policy_before_eff
 ) -> None:
     import loushang.coding.composition.bootstrap as coding_bootstrap
     from loushang.coding.composition.bootstrap import create_agent_session
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
     )
     from loushang.coding.session.manager import SessionManager
@@ -584,7 +584,7 @@ def test_package_product_runtime_rejects_supplied_peer_materializer(
     from typing import Any, cast
 
     from loushang.coding.composition.bootstrap import create_agent_session
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
     )
     from loushang.coding.session.manager import SessionManager
@@ -624,7 +624,7 @@ def test_package_product_runtime_rejects_configured_legacy_sources_before_effect
         create_services,
     )
     from loushang.coding.control import ControlConfig, SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
     )
     from loushang.coding.session.manager import SessionManager
@@ -3173,7 +3173,7 @@ def test_create_agent_session_rejects_unverified_package_roots(
         create_services,
     )
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -3293,7 +3293,7 @@ def test_create_agent_session_rejects_unverified_package_sources_with_filters(
         create_services,
     )
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -3358,7 +3358,7 @@ def test_manifest_only_plugin_source_with_legacy_resources_fails_closed(
         create_services,
     )
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -3563,7 +3563,7 @@ def test_create_agent_session_rejects_configured_remote_legacy_package_sources(
         create_services,
     )
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.session.manager import SessionManager
@@ -3736,7 +3736,7 @@ def test_create_agent_session_rejects_peer_exact_tool_publishers(
         create_agent_session,
         create_services,
     )
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.resources.tool_pack import create_coding_tool_definition
@@ -5079,7 +5079,7 @@ def test_create_agent_session_records_startup_package_root_diagnostics(
         create_services,
     )
     from loushang.coding.control import SettingsManager
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CodingResourceCatalogAdmissionError,
     )
     from loushang.coding.session.manager import SessionManager

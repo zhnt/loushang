@@ -52,7 +52,7 @@ from loushang.coding.package.product_runtime import (
 from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.resources.catalog_compatibility import (
+from loushang.coding.resources.catalog import (
     CodingResourceCatalogAdmissionError,
 )
 from loushang.coding.session.manager import SessionManager

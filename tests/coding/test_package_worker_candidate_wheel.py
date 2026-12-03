@@ -243,7 +243,7 @@ from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
     resolve_ephemeral_coding_plugin_lifecycle_state_layout,
 )
-from loushang.coding.resources.catalog_compatibility import (
+from loushang.coding.resources.catalog import (
     build_coding_initial_resource_catalog_adapter,
 )
 from loushang.coding.session.agent_session import AgentSession
