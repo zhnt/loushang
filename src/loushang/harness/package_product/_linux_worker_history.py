@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Generic, Protocol, TypeVar, cast
 
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
+from loushang.harness.package_product._posix_worker_journals import PosixProductWorkerSnapshots
 from loushang.harness.package_product._linux_worker_native_release import (
     _LinuxWorkerNativeReleaseCustody,
 )
@@ -80,9 +81,7 @@ from loushang.harness.worker.history._retention import (
 from loushang.harness.worker.history._rooted_supervisor import RootedSupervisorJournal
 from loushang.harness.worker.history._snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
-    _SnapshotMethods,
 )
-from loushang.harness.worker.history._snapshot_io import SnapshotHistory
 from loushang.harness.worker.history._start_gate import _StartGateRecordMethods
 from loushang.harness.worker.history._start_gate_store import StartGateHistory
 from loushang.harness.worker.history._v2_names import (
@@ -125,7 +124,7 @@ class HistoryProofBindings(Generic[_ReviewCo]):
     opt_in_type: Callable[..., OptInJournal]
     admitted_opt_in: Callable[[PosixLocalWheelProductSessionOwner], CurrentOptIn]
     activation_type: Callable[..., SegmentedActivationJournal]
-    snapshots: SnapshotHistory
+    snapshots: PosixProductWorkerSnapshots
     checkpoints: Callable[[], CheckpointCommands]
     registered: RepairJournal
     payload: PayloadStorage
@@ -145,14 +144,6 @@ class HistoryProofBindings(Generic[_ReviewCo]):
     ) -> SegmentedActivationJournal:
         return bind_posix_product_worker_activation_journal(
             self.activation_type, product, store_id=store_id
-        )
-
-    def require_stream_access(
-        self, product: PosixLocalWheelProductSessionOwner
-    ) -> PosixProductWorkerHistoryAccess:
-        return PosixProductWorkerHistoryAccess.require(
-            product, product_id=self.product_id,
-            unavailable=f"{self.product_label} Worker history streams require their Product",
         )
 
 
@@ -544,7 +535,7 @@ def review_history_under_guard(
         product_id=bindings.product_id,
         reference_type=bindings.reference,
     )
-    history_stream_snapshots = _capture_history_snapshots(bindings, product)
+    history_stream_snapshots = bindings.snapshots.capture_product(product)
     receipt_history_revision = (
         next(
             snapshot.total_revision
@@ -896,12 +887,6 @@ def require_settled_history(
     product.assert_root_gc_authority_current()
 
 
-def _capture_history_snapshots(
-    bindings: HistoryProofBindings[ReviewT], product: PosixLocalWheelProductSessionOwner
-) -> tuple[_SnapshotMethods, ...]:
-    return bindings.snapshots.capture(bindings.require_stream_access(product))
-
-
 def _read_checkpoints(
     bindings: HistoryProofBindings[ReviewT], product: PosixLocalWheelProductSessionOwner
 ) -> tuple[_CheckpointMethods, ...]:
@@ -977,7 +962,7 @@ def prepare_history_cutover_under_guard(
             raise error_type("coding_worker_v2_product_closure_unproven")
         if review.no_effect_closure:
             no_effect_reviews.append(review)
-    histories = bindings.snapshots.read_histories(bindings.require_stream_access(product))
+    histories = bindings.snapshots.read_product_histories(product)
     no_effect_archive = None
     if no_effect_reviews:
         opt_in_projection = bindings.open_opt_in_journal(product).retention_projection_under_gc_guard()
