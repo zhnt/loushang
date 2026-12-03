@@ -112,7 +112,10 @@ def ancestor_marker_paths(
 def nearest_matching_marker(
     paths: Iterable[tuple[Path, Path]], matches: Callable[[Path], bool],
 ) -> tuple[Path, Path] | None:
-    return next((item for item in paths if matches(item[1])), None)
+    for directory, path in paths:
+        if matches(path):
+            return directory, path
+    return None
 
 
 class WorkspaceMarkerSearch:

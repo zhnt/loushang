@@ -13,7 +13,6 @@ from loushang.harness.runtime.execution_deadline import ExecutionDeadline
 from loushang.harnesswork.goal import GoalError, GoalState
 from loushang.harnesswork.goal.tasks import review_identity_digest
 
-
 _OwnerT = TypeVar("_OwnerT")
 
 
@@ -32,7 +31,9 @@ async def attach_goal_owner(
     return owner
 
 
-def control_observed_goal(owner, goal_id: str, state: GoalState, action: str, *, command_id: str, reason: str) -> None:
+def control_observed_goal(
+    owner, goal_id: str, state: GoalState, action: str, *, command_id: str, reason: str,
+) -> None:
     """Apply the command to the revision and epoch seen by its caller."""
     owner.controller.control(
         goal_id, action, command_id=command_id, revision=state.revision,
@@ -42,6 +43,8 @@ def control_observed_goal(owner, goal_id: str, state: GoalState, action: str, *,
 
 async def control_foreground_goal(owner, goal_id: str, action: str, *, command_id: Callable[[], str]):
     """Pause, or attempt the control record and then cancel the original Work."""
+    if action not in {"pause", "cancel", "abandon"}:
+        raise GoalError("unknown Goal control")
     state = owner.controller.query(goal_id)
     control_error = None
     try:

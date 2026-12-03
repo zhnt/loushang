@@ -16,7 +16,9 @@ from loushang.coding.lsp.model import (
     LspUnavailableError,
 )
 from loushang.coding.lsp.ports import PathExists
-from loushang.harness.workspace.paths import WorkspaceMarkerSearch as _WorkspaceMarkerSearch
+from loushang.harness.workspace.paths import (
+    WorkspaceMarkerSearch as _WorkspaceMarkerSearch,
+)
 from loushang.harness.workspace.paths import resolve_path_inside_workspace
 
 
