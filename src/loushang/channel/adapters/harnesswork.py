@@ -47,7 +47,11 @@ class SessionWorkChannelSession(SessionPromptPort, Protocol):
 
 class _SessionWorkFactory(Protocol):
     def __call__(
-        self, *, session: SessionPromptPort, event_log: EventLogBackend, session_id: SessionIdReader
+        self,
+        *,
+        session: SessionPromptPort,
+        event_log: EventLogBackend,
+        session_id: SessionIdReader,
     ) -> SessionWorkRuntime: ...
 
 
@@ -321,7 +325,9 @@ async def run_active_session_work_channel(
     session = cast(SessionWorkChannelSession, require_active_session_control(runtime))
     event_log = work_event_log or InMemoryEventLogBackend()
     resolved_runtime = work_runtime or build_work_runtime(
-        session=session, event_log=event_log, session_id=lambda: session.session_id,
+        session=session,
+        event_log=event_log,
+        session_id=lambda: session.session_id,
     )
     return await run_session_work_channel_host(
         session=session,

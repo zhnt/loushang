@@ -25,7 +25,7 @@ from loushang.harness.scenario.schema import WorkflowResult
 from loushang.harness.workspace.exec import ExecRequest, ExecService
 
 WorkflowCliRunner = Callable[..., Awaitable[int]]
-AgentSessionPreparer = Callable[[object], Awaitable[None]]
+AgentSessionPreparer = Callable[[object], Awaitable[object]]
 
 
 def bind_workflow_command_runner(
@@ -35,7 +35,9 @@ def bind_workflow_command_runner(
 ) -> CommandRunner:
     """Bind scenario commands to the Session's workspace execution policy."""
     get_exec_service = getattr(session, "get_exec_service", None)
-    exec_service = cast(ExecService, get_exec_service()) if callable(get_exec_service) else None
+    exec_service = (
+        cast(ExecService, get_exec_service()) if callable(get_exec_service) else None
+    )
 
     async def run_command(
         command: str,
