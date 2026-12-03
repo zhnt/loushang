@@ -79,6 +79,7 @@ from loushang.harness.plugin_management.private_data_backup import (
 from loushang.harness.plugin_management.private_data_confirmation import (
     PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME,
     PluginPrivateDataConfirmationJournal,
+    PluginPrivateDataConfirmationRecordV1,
     WindowsPrivateDataConfirmationCustody,
 )
 from loushang.harness.plugin_management.private_data_deletion import (
@@ -89,6 +90,7 @@ from loushang.harness.plugin_management.private_data_deletion import (
     PrivateDataDeletionTarget,
     _DeletionHistoryView,
     read_windows_deletion_history,
+    require_confirmed_deletion_command,
 )
 from loushang.harness.plugin_management.private_data_deletion_journal import (
     PRIVATE_DATA_DELETION_JOURNAL_NAME,
@@ -1432,6 +1434,231 @@ class WindowsPrivateDataSdkAccess(Generic[_SourceLayoutT]):
         ) as product:
             self.require_kind()
             return operation(construct(self.layout, product))
+
+
+_BackupReceiptCo = TypeVar("_BackupReceiptCo", covariant=True)
+_SdkRestorePlanT = TypeVar("_SdkRestorePlanT", bound=PrivateDataRestorePlanWire)
+_RestorePreviewPlanT = TypeVar("_RestorePreviewPlanT", bound=_RestorePlan)
+_ExpiryPreviewPlanCo = TypeVar("_ExpiryPreviewPlanCo", covariant=True)
+_SdkExpiryReceiptT = TypeVar("_SdkExpiryReceiptT")
+
+
+class _WindowsBackupSdkOwner(Protocol[_BackupReceiptCo]):
+    def retain(self, key: PluginInstallationKeyV1) -> _BackupReceiptCo: ...
+
+    def verify(self, key: PluginInstallationKeyV1, backup_id: str) -> _BackupReceiptCo: ...
+
+    def snapshot(self) -> PluginBackupRetentionSnapshotV1: ...
+
+
+class _WindowsRestoreSdkPreview(
+    _WindowsRestoreConfirmationReader[_RestorePreviewPlanT, _RestoreConfirmationCo],
+    Protocol[_RestorePreviewPlanT, _RestoreConfirmationCo],
+):
+    def preview(self, key: PluginInstallationKeyV1, backup_id: str) -> _RestorePreviewPlanT: ...
+
+
+class _WindowsExpirySdkPreview(Protocol[_ExpiryPreviewPlanCo]):
+    def preview(
+        self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str,
+    ) -> _ExpiryPreviewPlanCo: ...
+
+
+class WindowsPrivateDataSdkOperations(
+    Generic[
+        _SourceLayoutT, _BackupReceiptCo, _SdkRestorePlanT, _RestoreConfirmationT,
+        _RestoreResultT, _ExpiryPlanT, _ConfirmationT, _SdkExpiryReceiptT,
+    ],
+):
+    """Run one Installation's offline SDK commands through the fenced Product owners."""
+
+    __slots__ = ()
+
+    _label: ClassVar[str]
+    _deletion_owner_id: ClassVar[str]
+    _backup_owner: Callable[
+        [_SourceLayoutT, WindowsLocalWheelProductSessionOwner], _WindowsBackupSdkOwner[_BackupReceiptCo],
+    ]
+    _deletion_confirmation_owner: type[WindowsProductDeletionConfirmation[_SourceLayoutT, Any]]
+    _deletion_owner: type[WindowsProductDeletionOwner[_SourceLayoutT, Any, Any]]
+    _restore_plan_type: type[_SdkRestorePlanT]
+    _restore_owner: type[
+        WindowsProductRestoreOwner[_SourceLayoutT, _SdkRestorePlanT, _RestoreConfirmationT, _RestoreResultT]
+    ]
+    _restore_preview_owner: Callable[
+        [_SourceLayoutT, WindowsPrivateDataReadProduct], _WindowsRestoreSdkPreview[_SdkRestorePlanT, _RestoreConfirmationT],
+    ]
+    _expiry_plan_type: type[_ExpiryPlanT]
+    _expiry_owner: type[
+        WindowsProductBackupExpiryOwner[_SourceLayoutT, _ExpiryPlanT, _ConfirmationT, _SdkExpiryReceiptT]
+    ]
+    _expiry_preview_owner: Callable[
+        [_SourceLayoutT, WindowsPrivateDataReadProduct], _WindowsExpirySdkPreview[_ExpiryPlanT],
+    ]
+
+    @property
+    def installation_key(self) -> PluginInstallationKeyV1:
+        raise NotImplementedError
+
+    def _access(self) -> WindowsPrivateDataSdkAccess[_SourceLayoutT]:
+        raise NotImplementedError
+
+    def retain(self) -> _BackupReceiptCo:
+        """Retain the current exact source under the Product offline gate."""
+
+        return self._access().write(
+            self._backup_owner,
+            lambda owner: owner.retain(self.installation_key),
+        )
+
+    def verify(self, backup_id: str) -> _BackupReceiptCo:
+        """Reopen and verify one exact archive, even if source bytes are absent."""
+
+        return self._access().write(
+            self._backup_owner,
+            lambda owner: owner.verify(self.installation_key, backup_id),
+        )
+
+    def status(self) -> PluginBackupRetentionRecordV1:
+        """Read the conservative Product backup projection."""
+
+        return self._access().write(
+            self._backup_owner,
+            lambda owner: owner.snapshot().require_only_installation(
+                self.installation_key, foreign=f"{self._label} backup status changed",
+            ),
+        )
+
+    def deletion_preview(self) -> PluginPrivateDataDeletionPlanV1:
+        """Read one exact Installation deletion target through the fenced Product."""
+
+        return self._access().write(
+            self._deletion_confirmation_owner,
+            lambda owner: owner.plan_for(self.installation_key),
+        )
+
+    def deletion_confirm(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+        *,
+        actor_id: str,
+        policy_revision: str,
+    ) -> PluginPrivateDataConfirmationRecordV1:
+        """Record separate operator acceptance of an unchanged target."""
+
+        self._require_deletion_command(plan, confirmation)
+        return self._access().write(
+            self._deletion_confirmation_owner,
+            lambda owner: owner.record_confirmation(
+                plan, confirmation, actor_id=actor_id, policy_revision=policy_revision,
+            ),
+        )
+
+    def delete_confirmed(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+    ) -> PluginPrivateDataDeletionReceiptV1:
+        """Resume or finish only the separately confirmed removed Installation."""
+
+        self._require_deletion_command(plan, confirmation)
+        return self._access().write(
+            self._deletion_owner,
+            lambda owner: owner.delete_confirmed(plan, confirmation),
+        )
+
+    def restore_preview(self, backup_id: str) -> _SdkRestorePlanT:
+        """Reopen Product and verify deletion, archive, and absent target."""
+
+        return self._access().read(
+            self._restore_preview_owner,
+            lambda owner: owner.preview(self.installation_key, backup_id),
+        )
+
+    def restore(self, plan: _SdkRestorePlanT) -> _RestoreResultT:
+        """Write only the exact offline backup selected by a prior preview."""
+
+        self._require_restore_plan(plan)
+        return self._access().write(
+            self._restore_owner,
+            lambda owner: owner.restore(plan),
+        )
+
+    def restore_confirm(self, plan: _SdkRestorePlanT) -> _RestoreConfirmationT:
+        """Independently confirm completed restore and current exact bytes."""
+
+        self._require_restore_plan(plan)
+        return self._access().write(
+            self._restore_owner,
+            lambda owner: owner.confirm(plan),
+        )
+
+    def restore_confirm_verify(
+        self, plan: _SdkRestorePlanT, confirmation_id: str
+    ) -> _RestoreConfirmationT:
+        self._require_restore_plan(plan)
+        return self._access().read(
+            self._restore_preview_owner,
+            lambda owner: owner.verify_confirmation(plan, confirmation_id),
+        )
+
+    def backup_expiry_preview(
+        self, backup_id: str, confirmation_id: str
+    ) -> _ExpiryPlanT:
+        """Read the exact archive and independent restore confirmation."""
+
+        return self._access().read(
+            self._expiry_preview_owner,
+            lambda owner: owner.preview(self.installation_key, backup_id, confirmation_id),
+        )
+
+    def backup_expiry_confirm(
+        self,
+        plan: _ExpiryPlanT,
+        *,
+        actor_id: str,
+        policy_revision: str,
+    ) -> _ConfirmationT:
+        """Record separate operator acceptance of the exact current archive."""
+
+        self._expiry_plan_type.require_installation(plan, self.installation_key, label=self._label)
+        return self._access().write(
+            self._expiry_owner,
+            lambda owner: owner.confirm(plan, actor_id=actor_id, policy_revision=policy_revision),
+        )
+
+    def backup_expire(
+        self,
+        plan: _ExpiryPlanT,
+        confirmation: _ConfirmationT,
+    ) -> _SdkExpiryReceiptT:
+        """Resume or complete one independently confirmed archive expiry."""
+
+        self._expiry_plan_type.require_installation(plan, self.installation_key, label=self._label)
+        return self._access().write(
+            self._expiry_owner,
+            lambda owner: owner.expire(plan, confirmation),
+        )
+
+    def _require_deletion_command(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+    ) -> None:
+        require_confirmed_deletion_command(
+            plan,
+            confirmation,
+            owner_id=self._deletion_owner_id,
+            invalid=f"{self._label} deletion command is foreign",
+            expected_installation=lambda: self.installation_key,
+        )
+
+    def _require_restore_plan(self, plan: _SdkRestorePlanT) -> None:
+        self._restore_plan_type._require_binding(
+            plan, key=lambda: self.installation_key, require_absent=True,
+            invalid=f"{self._label} restore plan is foreign",
+        )
 
 
 @dataclass(frozen=True, slots=True)

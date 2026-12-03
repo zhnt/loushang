@@ -23,17 +23,8 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.harness.package_product._private_data_custody import (
     WindowsPrivateDataSdkAccess,
+    WindowsPrivateDataSdkOperations,
     require_windows_private_data_sdk_binding,
-)
-from loushang.harness.plugin_management.application import PluginBackupRetentionRecordV1
-from loushang.harness.plugin_management.private_data_confirmation import (
-    PluginPrivateDataConfirmationRecordV1,
-)
-from loushang.harness.plugin_management.private_data_deletion import (
-    PluginPrivateDataDeletionConfirmationV1,
-    PluginPrivateDataDeletionPlanV1,
-    PluginPrivateDataDeletionReceiptV1,
-    require_confirmed_deletion_command,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.workspace.paths import (
@@ -46,7 +37,6 @@ from .private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
     CodingArchPrivateDataBackupExpiryPlanV1,
     CodingArchPrivateDataBackupExpiryReceiptV1,
-    require_expiry_plan_installation,
 )
 from .private_data_backup_records import CodingArchPrivateDataBackupReceiptV1
 from .private_data_restore_confirmation import (
@@ -83,13 +73,36 @@ from .product_runtime import (
 
 
 @dataclass(frozen=True, slots=True)
-class CodingWindowsArchBackupCandidateClientV1(_BoundWorkspaceDirectory):
+class CodingWindowsArchBackupCandidateClientV1(
+    _BoundWorkspaceDirectory,
+    WindowsPrivateDataSdkOperations[
+        CodingPluginLifecycleStateLayout,
+        CodingArchPrivateDataBackupReceiptV1,
+        CodingArchPrivateDataRestorePlanV1,
+        CodingArchPrivateDataRestoreConfirmationV1,
+        CodingArchPrivateDataRestoreResultV1,
+        CodingArchPrivateDataBackupExpiryPlanV1,
+        CodingArchPrivateDataBackupExpiryConfirmationV1,
+        CodingArchPrivateDataBackupExpiryReceiptV1,
+    ],
+):
     workspace: Path
     layout: CodingPluginLifecycleStateLayout
     workspace_identity: tuple[int, int]
     runtime_version: str
     runtime_protocol_epoch: int
     _translate_workspace_os_errors = False
+    _label = "Windows Coding Arch"
+    _deletion_owner_id = _OWNER_ID
+    _backup_owner = CodingWindowsArchPrivateDataBackupOwner
+    _deletion_confirmation_owner = CodingWindowsArchPrivateDataConfirmationOwner
+    _deletion_owner = CodingWindowsArchPrivateDataDeletionOwner
+    _restore_plan_type = CodingArchPrivateDataRestorePlanV1
+    _restore_owner = CodingWindowsArchPrivateDataRestoreOwner
+    _restore_preview_owner = CodingWindowsArchPrivateDataRestorePreview
+    _expiry_plan_type = CodingArchPrivateDataBackupExpiryPlanV1
+    _expiry_owner = CodingWindowsArchPrivateDataBackupExpiryOwner
+    _expiry_preview_owner = CodingWindowsArchPrivateDataBackupExpiryPreview
 
     def __post_init__(self) -> None:
         require_windows_private_data_sdk_binding(
@@ -105,167 +118,6 @@ class CodingWindowsArchBackupCandidateClientV1(_BoundWorkspaceDirectory):
     def installation_key(self) -> PluginInstallationKeyV1:
         return coding_arch_workspace_installation_key(self.layout.scope_id)
 
-    def retain(self) -> CodingArchPrivateDataBackupReceiptV1:
-        """Retain the current exact source under the Product offline gate."""
-
-        return self._access().write(
-            CodingWindowsArchPrivateDataBackupOwner,
-            lambda owner: owner.retain(self.installation_key),
-        )
-
-    def verify(self, backup_id: str) -> CodingArchPrivateDataBackupReceiptV1:
-        """Reopen and verify one exact archive, even if source bytes are absent."""
-
-        return self._access().write(
-            CodingWindowsArchPrivateDataBackupOwner,
-            lambda owner: owner.verify(self.installation_key, backup_id),
-        )
-
-    def status(self) -> PluginBackupRetentionRecordV1:
-        """Read the conservative Product backup projection."""
-
-        return self._access().write(
-            CodingWindowsArchPrivateDataBackupOwner,
-            lambda owner: owner.snapshot().require_only_installation(
-                self.installation_key, foreign="Windows Coding Arch backup status changed",
-            ),
-        )
-
-    def deletion_preview(self) -> PluginPrivateDataDeletionPlanV1:
-        """Read one exact Arch deletion target through the fenced Product."""
-
-        return self._access().write(
-            CodingWindowsArchPrivateDataConfirmationOwner,
-            lambda owner: owner.plan_for(self.installation_key),
-        )
-
-    def deletion_confirm(
-        self,
-        plan: PluginPrivateDataDeletionPlanV1,
-        confirmation: PluginPrivateDataDeletionConfirmationV1,
-        *,
-        actor_id: str,
-        policy_revision: str,
-    ) -> PluginPrivateDataConfirmationRecordV1:
-        """Record separate operator acceptance of an unchanged target."""
-
-        self._require_deletion_command(plan, confirmation)
-        return self._access().write(
-            CodingWindowsArchPrivateDataConfirmationOwner,
-            lambda owner: owner.record_confirmation(
-                plan, confirmation, actor_id=actor_id, policy_revision=policy_revision,
-            ),
-        )
-
-    def delete_confirmed(
-        self,
-        plan: PluginPrivateDataDeletionPlanV1,
-        confirmation: PluginPrivateDataDeletionConfirmationV1,
-    ) -> PluginPrivateDataDeletionReceiptV1:
-        """Resume or finish only the separately confirmed removed Installation."""
-
-        self._require_deletion_command(plan, confirmation)
-        return self._access().write(
-            CodingWindowsArchPrivateDataDeletionOwner,
-            lambda owner: owner.delete_confirmed(plan, confirmation),
-        )
-
-    def restore_preview(self, backup_id: str) -> CodingArchPrivateDataRestorePlanV1:
-        """Reopen Product and verify deletion, archive, and absent target."""
-
-        return self._access().read(
-            CodingWindowsArchPrivateDataRestorePreview,
-            lambda owner: owner.preview(self.installation_key, backup_id),
-        )
-
-    def restore(
-        self, plan: CodingArchPrivateDataRestorePlanV1
-    ) -> CodingArchPrivateDataRestoreResultV1:
-        """Write only the exact offline backup selected by a prior preview."""
-
-        self._require_restore_plan(plan)
-        return self._access().write(
-            CodingWindowsArchPrivateDataRestoreOwner,
-            lambda owner: owner.restore(plan),
-        )
-
-    def restore_confirm(
-        self, plan: CodingArchPrivateDataRestorePlanV1
-    ) -> CodingArchPrivateDataRestoreConfirmationV1:
-        """Independently confirm completed restore and current exact bytes."""
-
-        self._require_restore_plan(plan)
-        return self._access().write(
-            CodingWindowsArchPrivateDataRestoreOwner,
-            lambda owner: owner.confirm(plan),
-        )
-
-    def restore_confirm_verify(
-        self, plan: CodingArchPrivateDataRestorePlanV1, confirmation_id: str
-    ) -> CodingArchPrivateDataRestoreConfirmationV1:
-        self._require_restore_plan(plan)
-        return self._access().read(
-            CodingWindowsArchPrivateDataRestorePreview,
-            lambda owner: owner.verify_confirmation(plan, confirmation_id),
-        )
-
-    def backup_expiry_preview(
-        self, backup_id: str, confirmation_id: str
-    ) -> CodingArchPrivateDataBackupExpiryPlanV1:
-        """Read the exact archive and independent restore confirmation."""
-
-        return self._access().read(
-            CodingWindowsArchPrivateDataBackupExpiryPreview,
-            lambda owner: owner.preview(self.installation_key, backup_id, confirmation_id),
-        )
-
-    def backup_expiry_confirm(
-        self,
-        plan: CodingArchPrivateDataBackupExpiryPlanV1,
-        *,
-        actor_id: str,
-        policy_revision: str,
-    ) -> CodingArchPrivateDataBackupExpiryConfirmationV1:
-        """Record separate operator acceptance of the exact current archive."""
-
-        require_expiry_plan_installation(plan, self.installation_key, label="Windows Coding Arch")
-        return self._access().write(
-            CodingWindowsArchPrivateDataBackupExpiryOwner,
-            lambda owner: owner.confirm(plan, actor_id=actor_id, policy_revision=policy_revision),
-        )
-
-    def backup_expire(
-        self,
-        plan: CodingArchPrivateDataBackupExpiryPlanV1,
-        confirmation: CodingArchPrivateDataBackupExpiryConfirmationV1,
-    ) -> CodingArchPrivateDataBackupExpiryReceiptV1:
-        """Resume or complete one independently confirmed archive expiry."""
-
-        require_expiry_plan_installation(plan, self.installation_key, label="Windows Coding Arch")
-        return self._access().write(
-            CodingWindowsArchPrivateDataBackupExpiryOwner,
-            lambda owner: owner.expire(plan, confirmation),
-        )
-
-    def _require_deletion_command(
-        self,
-        plan: PluginPrivateDataDeletionPlanV1,
-        confirmation: PluginPrivateDataDeletionConfirmationV1,
-    ) -> None:
-        require_confirmed_deletion_command(
-            plan,
-            confirmation,
-            owner_id=_OWNER_ID,
-            invalid="Windows Coding Arch deletion command is foreign",
-            expected_installation=lambda: self.installation_key,
-        )
-
-    def _require_restore_plan(self, plan: CodingArchPrivateDataRestorePlanV1) -> None:
-        CodingArchPrivateDataRestorePlanV1._require_binding(
-            plan, key=lambda: self.installation_key, require_absent=True,
-            invalid="Windows Coding Arch restore plan is foreign",
-        )
-
     def _access(self) -> WindowsPrivateDataSdkAccess[CodingPluginLifecycleStateLayout]:
         return WindowsPrivateDataSdkAccess(
             layout=self.layout, workspace=self.workspace, workspace_scope=_workspace_scope_id,
@@ -276,9 +128,9 @@ class CodingWindowsArchBackupCandidateClientV1(_BoundWorkspaceDirectory):
                 self.layout, workspace=self.workspace, runtime_version=self.runtime_version,
                 runtime_protocol_epoch=self.runtime_protocol_epoch, windows_candidate=True,
             ),
-            backup_owner=CodingWindowsArchPrivateDataBackupOwner,
+            backup_owner=self._backup_owner,
             require_kind=_require_arch_backup_kind,
-            label="Windows Coding Arch backup",
+            label=f"{self._label} backup",
         )
 
     @staticmethod

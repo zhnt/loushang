@@ -149,8 +149,8 @@ def test_windows_restore_and_expiry_reads_use_read_product(
     monkeypatch.setattr(clients, "coding_fenced_product_exists", lambda _: True)
     monkeypatch.setattr(clients, "open_coding_fenced_product_application_owner", refuse_write)
     monkeypatch.setattr(custody, "hold_windows_private_data_read_product", hold_read_product)
-    monkeypatch.setattr(clients, "CodingWindowsArchPrivateDataRestorePreview", construct)
-    monkeypatch.setattr(clients, "CodingWindowsArchPrivateDataBackupExpiryPreview", construct)
+    monkeypatch.setattr(type(client), "_restore_preview_owner", staticmethod(construct))
+    monkeypatch.setattr(type(client), "_expiry_preview_owner", staticmethod(construct))
 
     argument = "b" * 64
     if action == "restore-confirm-verify":
