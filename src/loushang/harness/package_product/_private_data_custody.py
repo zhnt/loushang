@@ -38,6 +38,10 @@ from loushang.harness.plugin_management._private_data_deletion_windows import (
 from loushang.harness.plugin_management._private_data_expiry import (
     PrivateDataExpiryJournal,
     _ConfirmationT,
+    expiry_acceptance_matches,
+)
+from loushang.harness.plugin_management._private_data_expiry_windows import (
+    WindowsPrivateExpiryTransaction,
 )
 from loushang.harness.plugin_management._private_data_records import (
     PrivateDataMemberV1,
@@ -46,6 +50,7 @@ from loushang.harness.plugin_management._private_data_records import (
 )
 from loushang.harness.plugin_management._private_data_restore_windows import (
     WindowsPrivateRestoreEvidence,
+    WindowsPrivateRestoreTransaction,
     _RestorePlan,
 )
 from loushang.harness.plugin_management.application import (
@@ -1139,6 +1144,130 @@ class WindowsProductBackup(
         with offline, WindowsPrivateDirectoryAcl() as acl:
             require_private_backup_installation_history(self.product, key, label=label)
             return self._archive_io.verify_retained(self._backup_parent(key), backup_id, key, acl)
+
+
+_ArchiveTransactionT = TypeVar("_ArchiveTransactionT", covariant=True)
+_BorrowedRestoreT = TypeVar("_BorrowedRestoreT")
+_RestorePlanContra = TypeVar("_RestorePlanContra", bound=_RestorePlan, contravariant=True)
+_RestoreConfirmationCo = TypeVar("_RestoreConfirmationCo", covariant=True)
+
+
+class _WindowsArchiveJournal(Protocol[_ArchiveTransactionT]):
+    def transaction(self) -> AbstractContextManager[_ArchiveTransactionT]: ...
+
+
+class _WindowsRestoreConfirmationReader(Protocol[_RestorePlanContra, _RestoreConfirmationCo]):
+    def verify_confirmation(
+        self, plan: _RestorePlanContra, confirmation_id: str
+    ) -> _RestoreConfirmationCo: ...
+
+
+class _WindowsProductArchiveMutation(Generic[_SessionLayoutT, _ArchiveTransactionT]):
+    __slots__ = ()
+    layout: _SessionLayoutT
+    product: WindowsLocalWheelProductSessionOwner
+    _journal_type: Callable[
+        [_SessionLayoutT, WindowsLocalWheelProductSessionOwner],
+        _WindowsArchiveJournal[_ArchiveTransactionT],
+    ]
+
+    def _transaction(self) -> AbstractContextManager[_ArchiveTransactionT]:
+        return self._journal_type(self.layout, self.product).transaction()
+
+
+class WindowsProductRestoreOwner(
+    _WindowsProductArchiveMutation[
+        _SessionLayoutT, WindowsPrivateRestoreTransaction[_RestorePlanT, Any, _RestoreConfirmationT, Any, Any]
+    ],
+    Generic[_SessionLayoutT, _RestorePlanT, _RestoreConfirmationT, _RestoreResultT],
+):
+    """Use one Installation binding for native restore and confirmation."""
+
+    __slots__ = ()
+    _bind_product: Callable[[_SessionLayoutT, WindowsLocalWheelProductSessionOwner], None]
+    _root_for: Callable[[_SessionLayoutT, PluginInstallationKeyV1], Path]
+    _plan_type: type[_RestorePlanT]
+    _transaction_type: type[WindowsPrivateRestoreTransaction[_RestorePlanT, Any, _RestoreConfirmationT, Any, Any]]
+    _result_factory: Callable[[str, str, str], _RestoreResultT]
+    _preview_type: Callable[
+        [_SessionLayoutT, WindowsLocalWheelProductSessionOwner],
+        _WindowsRestoreConfirmationReader[_RestorePlanT, _RestoreConfirmationT],
+    ]
+
+    def __post_init__(self) -> None:
+        self._bind_product(self.layout, self.product)
+
+    def restore(self, plan: _RestorePlanT) -> _RestoreResultT:
+        """Copy a verified archive and atomically publish an absent root."""
+        if not isinstance(plan, self._plan_type):
+            raise ValueError(f"{self._transaction_type._label} restore plan is invalid")
+        self._root_for(self.layout, plan.installation_key)
+        with self._transaction() as active:
+            disposition, restore_id = active.execute_restore(plan)
+            return self._result_factory(plan.backup_id, disposition, restore_id)
+
+    def confirm(self, plan: _RestorePlanT) -> _RestoreConfirmationT:
+        """Explicitly attest to current restored bytes after completion."""
+        with self._transaction() as active:
+            return active.confirm_restore(plan)
+
+    def verify_confirmation(self, plan: _RestorePlanT, confirmation_id: str) -> _RestoreConfirmationT:
+        return self._preview_type(self.layout, self.product).verify_confirmation(plan, confirmation_id)
+
+
+class WindowsBorrowedArchiveExpiryJournal(Generic[_SessionLayoutT, _BorrowedRestoreT, _ArchiveTransactionT]):
+    """Retain the original restore fence and state descriptor through expiry."""
+
+    __slots__ = ()
+    layout: _SessionLayoutT
+    product: WindowsLocalWheelProductSessionOwner
+    _bind_product: Callable[[_SessionLayoutT, WindowsLocalWheelProductSessionOwner], None]
+    _restore_journal: Callable[
+        [_SessionLayoutT, WindowsLocalWheelProductSessionOwner],
+        _WindowsArchiveJournal[_BorrowedRestoreT],
+    ]
+    _create_expiry: Callable[
+        [_SessionLayoutT, WindowsLocalWheelProductSessionOwner, _BorrowedRestoreT],
+        _ArchiveTransactionT,
+    ]
+
+    def __post_init__(self) -> None:
+        self._bind_product(self.layout, self.product)
+
+    @contextmanager
+    def transaction(self) -> Iterator[_ArchiveTransactionT]:
+        journal = self._restore_journal(self.layout, self.product)
+        with journal.transaction() as restore:
+            yield self._create_expiry(self.layout, self.product, restore)
+
+
+class WindowsProductBackupExpiryOwner(
+    _WindowsProductArchiveMutation[
+        _SessionLayoutT, WindowsPrivateExpiryTransaction[_ExpiryPlanT, _ConfirmationT, Any, Any, Any, Any]
+    ],
+    Generic[_SessionLayoutT, _ExpiryPlanT, _ConfirmationT, _ExpiryReceiptT],
+):
+    """Open a borrowed native transaction for exact expiry and recovery."""
+
+    __slots__ = ()
+    _transaction_type: type[WindowsPrivateExpiryTransaction[_ExpiryPlanT, _ConfirmationT, Any, Any, Any, Any]]
+
+    def __post_init__(self) -> None:
+        self._journal_type(self.layout, self.product)
+
+    def confirm(self, plan: _ExpiryPlanT, *, actor_id: str, policy_revision: str) -> _ConfirmationT:
+        with self._transaction() as active:
+            return active.confirm(plan, actor_id=actor_id, policy_revision=policy_revision)
+
+    def expire(self, plan: _ExpiryPlanT, confirmation: _ConfirmationT) -> _ExpiryReceiptT:
+        transaction_type = self._transaction_type
+        if not expiry_acceptance_matches(
+            plan, confirmation, plan_type=transaction_type._plan_type,
+            confirmation_type=transaction_type._confirmation_type,
+        ):
+            raise ValueError(f"{transaction_type._label} backup expiry acceptance is invalid")
+        with self._transaction() as active:
+            return cast("_ExpiryReceiptT", active.execute_expiry(plan, confirmation))
 
 
 def _is_backup_id(value: str) -> bool:

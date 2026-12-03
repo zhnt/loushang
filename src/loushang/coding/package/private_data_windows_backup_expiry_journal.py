@@ -6,13 +6,14 @@ The borrowed Restore transaction supplies the offline scope and state handle.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._private_data_custody import (
+    WindowsBorrowedArchiveExpiryJournal,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
@@ -81,21 +82,6 @@ class CodingWindowsArchBackupExpiryEventV1(PrivateDataBackupExpiryEventWire):
 _SCHEMA_BACKUP_EXPIRY_EVENT_V1 = CodingWindowsArchBackupExpiryEventV1._bind_expiry_event_schema()
 
 
-@dataclass(frozen=True, slots=True)
-class CodingWindowsArchBackupExpiryJournal:
-    layout: CodingPluginLifecycleStateLayout
-    product: WindowsLocalWheelProductSessionOwner
-
-    def __post_init__(self) -> None:
-        _bind_arch_private_data_product(self.layout, self.product)
-
-    @contextmanager
-    def transaction(self) -> Iterator[CodingWindowsArchBackupExpiryTransaction]:
-        journal = CodingWindowsArchPrivateDataRestoreJournal(self.layout, self.product)
-        with journal.transaction() as restore:
-            yield CodingWindowsArchBackupExpiryTransaction(self.layout, self.product, restore)
-
-
 class _CodingWindowsExpiryEvidence(
     WindowsPrivateExpiryEvidence[
         CodingArchPrivateDataBackupExpiryPlanV1,
@@ -149,6 +135,22 @@ class CodingWindowsArchBackupExpiryTransaction(
         require_windows_expiry_restore_binding(
             self.restore, layout=self.layout, product=self.product, label=self._label,
         )
+
+@dataclass(frozen=True, slots=True)
+class CodingWindowsArchBackupExpiryJournal(
+    WindowsBorrowedArchiveExpiryJournal[
+        CodingPluginLifecycleStateLayout,
+        CodingWindowsArchPrivateDataRestoreTransaction,
+        CodingWindowsArchBackupExpiryTransaction,
+    ]
+):
+    layout: CodingPluginLifecycleStateLayout
+    product: WindowsLocalWheelProductSessionOwner
+
+    _bind_product = staticmethod(_bind_arch_private_data_product)
+    _restore_journal = CodingWindowsArchPrivateDataRestoreJournal
+    _create_expiry = CodingWindowsArchBackupExpiryTransaction
+
 
 __all__ = [
     "CodingWindowsArchBackupExpiryEventV1",

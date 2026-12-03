@@ -61,7 +61,7 @@ from .ledger import (
     PluginDesiredStateLedger,
     PluginDesiredStateSnapshotV1,
 )
-from .private_data_backup import PrivateDataRestorePlan, _RestoreResultT
+from .private_data_backup import PrivateDataRestorePlan
 from .private_data_deletion import (
     PluginPrivateDataDeletionEventV1,
     PrivateDataDeletionTarget,
@@ -753,28 +753,6 @@ class WindowsPrivateRestoreTransaction(
             deletion_receipt_id=plan.deletion_receipt_id,
         )
         return self._append(events, staged, event)
-
-    @classmethod
-    def restore_from_plan(
-        cls, plan: _PlanT, *, plan_type: type[_PlanT],
-        root_for: Callable[[PluginInstallationKeyV1], Path],
-        transaction: Callable[[], AbstractContextManager[Self]],
-        result: Callable[[str, str, str], _RestoreResultT],
-    ) -> _RestoreResultT:
-        """Check admission before opening the journal and build the result under its fence."""
-        if not isinstance(plan, plan_type):
-            raise ValueError(f"{cls._label} restore plan is invalid")
-        root_for(plan.installation_key)
-        with transaction() as active:
-            disposition, restore_id = active.execute_restore(plan)
-            return result(plan.backup_id, disposition, restore_id)
-
-    @classmethod
-    def confirm_from_plan(
-        cls, plan: _PlanT, *, transaction: Callable[[], AbstractContextManager[Self]],
-    ) -> _ConfirmationT:
-        with transaction() as active:
-            return active.confirm_restore(plan)
 
     def execute_restore(
         self, plan: _PlanT

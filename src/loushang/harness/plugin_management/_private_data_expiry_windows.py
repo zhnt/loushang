@@ -7,7 +7,6 @@ Journal/receipts and native Archive/Tree IO remain their original authorities.
 from __future__ import annotations
 
 from collections.abc import Callable
-from contextlib import AbstractContextManager
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, ClassVar, Generic, Literal, Protocol, Self, TypeVar, cast
@@ -202,27 +201,6 @@ class WindowsPrivateExpiryTransaction(
     _confirmation_type: type[_ConfirmationT]
     layout: object
     product: object
-
-    @classmethod
-    def confirm_from_plan(
-        cls, plan: _PlanT, *,
-        actor_id: str, policy_revision: str,
-        transaction: Callable[[], AbstractContextManager[Self]],
-    ) -> _ConfirmationT:
-        with transaction() as active:
-            return active.confirm(plan, actor_id=actor_id, policy_revision=policy_revision)
-
-    @classmethod
-    def expire_from_plan(
-        cls, plan: _PlanT, confirmation: _ConfirmationT, *,
-        transaction: Callable[[], AbstractContextManager[Self]],
-    ) -> object:
-        if not expiry_acceptance_matches(
-            plan, confirmation, plan_type=cls._plan_type, confirmation_type=cls._confirmation_type,
-        ):
-            raise ValueError(f"{cls._label} backup expiry acceptance is invalid")
-        with transaction() as active:
-            return active.execute_expiry(plan, confirmation)
 
     def confirm(
         self, plan: _PlanT, *, actor_id: str, policy_revision: str

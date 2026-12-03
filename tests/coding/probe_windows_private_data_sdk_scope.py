@@ -87,8 +87,13 @@ def test_restore_keeps_original_sdk_scope(fault, expected, monkeypatch, tmp_path
     monkeypatch.setattr(clients, "coding_fenced_product_exists", fence)
     monkeypatch.setattr(clients, "open_coding_fenced_product_application_owner", open_application)
     monkeypatch.setattr(clients, "CodingWindowsArchPrivateDataBackupOwner", backup)
-    monkeypatch.setattr(restores, "_bind_arch_private_data_product", lambda *_: step("bind"))
-    monkeypatch.setattr(restores, "coding_arch_installation_private_data_root", lambda *_: step("root"))
+    owner = restores.CodingWindowsArchPrivateDataRestoreOwner
+    if hasattr(owner, "_bind_product"):
+        monkeypatch.setattr(owner, "_bind_product", staticmethod(lambda *_: step("bind")))
+        monkeypatch.setattr(owner, "_root_for", staticmethod(lambda *_: step("root")))
+    else:
+        monkeypatch.setattr(restores, "_bind_arch_private_data_product", lambda *_: step("bind"))
+        monkeypatch.setattr(restores, "coding_arch_installation_private_data_root", lambda *_: step("root"))
     journal = restores.CodingWindowsArchPrivateDataRestoreJournal
     monkeypatch.setattr(journal, "__post_init__", lambda self: step("journal"))
     monkeypatch.setattr(journal, "transaction", transaction)

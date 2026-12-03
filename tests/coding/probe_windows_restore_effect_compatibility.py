@@ -281,13 +281,19 @@ def _observe(case, base, monkeypatch):
             trace.append("transaction-exit")
 
     monkeypatch.setattr(os, "close", close)
-    monkeypatch.setattr(
-        owner_module,
-        "_bind_arch_private_data_product"
-        if hasattr(owner_module, "_bind_arch_private_data_product")
-        else "CodingWindowsArchPrivateDataReadPreview",
-        lambda *_: None,
-    )
+    owner_type = owner_module.CodingWindowsArchPrivateDataRestoreOwner
+    if hasattr(owner_type, "_bind_product"):
+        monkeypatch.setattr(owner_type, "_bind_product", staticmethod(lambda *_: None))
+        monkeypatch.setattr(owner_type, "_root_for", staticmethod(lambda *_: root))
+    else:
+        monkeypatch.setattr(
+            owner_module,
+            "_bind_arch_private_data_product"
+            if hasattr(owner_module, "_bind_arch_private_data_product")
+            else "CodingWindowsArchPrivateDataReadPreview",
+            lambda *_: None,
+        )
+        monkeypatch.setattr(owner_module, "coding_arch_installation_private_data_root", lambda *_: root)
     monkeypatch.setattr(
         owner_module.CodingWindowsArchPrivateDataRestoreJournal,
         "transaction",
@@ -298,7 +304,6 @@ def _observe(case, base, monkeypatch):
         "__post_init__",
         lambda self: None,
     )
-    monkeypatch.setattr(owner_module, "coding_arch_installation_private_data_root", lambda *_: root)
     targets = getattr(cls, "_targets", None)
     if targets is not None:
         monkeypatch.setattr(type(targets.roots), "installation_root", lambda *_: root)
