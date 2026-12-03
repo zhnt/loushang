@@ -6,7 +6,6 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING as TYPE_CHECKING
 from typing import Protocol
 
 from loushang.coding.composition.base_plugin import CodingBasePluginAssembly
@@ -62,9 +61,6 @@ from loushang.harness.approval.plugin_execution import (
 from loushang.harness.capabilities.component_host import (
     CapabilityActivationApprovalIssuer,
 )
-from loushang.harness.capabilities.component_host import (
-    CapabilityComponentHost as CapabilityComponentHost,
-)
 from loushang.harness.capabilities.contribution_admission import (
     OwnerContributionAuthority,
 )
@@ -84,9 +80,6 @@ from loushang.harness.plugin_management.assembly import (
 from loushang.harness.resources.plugins.authority import (
     PluginRuntimeResolution,
 )
-from loushang.harness.resources.plugins.selection import (
-    PluginSelection as PluginSelection,
-)
 from loushang.harness.resume_effects import (
     PLUGIN_RESUME_EFFECT_OWNER_IDS as PLUGIN_RESUME_EFFECT_OWNER_IDS,
 )
@@ -96,9 +89,6 @@ from loushang.harness.resume_effects import (
 )
 from loushang.harness.resume_effects import (
     require_exact_native_resume_effect_owners as require_exact_native_resume_effect_owners,
-)
-from loushang.harness.session.capability_composition_inputs import (
-    SessionCapabilityCompositionInputs as SessionCapabilityCompositionInputs,
 )
 from loushang.harness.session.plugin_lifecycle._composition_cleanup import (
     _PreparationFailureCleanup,
@@ -111,19 +101,11 @@ from loushang.harness.session.product_composition_assembly import (
     _PreparedCapabilityComposition,
 )
 from loushang.harness.session.product_composition_assembly import (
-    ProductPluginCompositionAssembly as ProductPluginCompositionAssembly,
-)
-from loushang.harness.session.product_composition_assembly import (
     ProductPluginCompositionPreparation as ProductPluginCompositionPreparation,
 )
 from loushang.harness.session.product_composition_assembly import (
     prepare_selected_agent_capabilities as prepare_selected_agent_capabilities,
 )
-
-if TYPE_CHECKING:
-    from loushang.harness.package_product.product_local_wheel_runtime import (
-        PackageProductSelectedPluginManifestV1,
-    )
 
 _BASE_PLUGIN_ID = "coding.base"
 _TOOL_OWNER_ID = "coding.tools"
@@ -666,60 +648,6 @@ _CAPABILITY_WORKSPACE: CapabilityWorkspacePlanPolicy[
     preparation=CodingCapabilityPluginCompositionPreparation,
     make_tool_authority=_tool_owner_authority, allowed_authority_ceiling=("filesystem", "process"),
 )
-
-def _approve_activation_and_bind_inputs(
-    selection: PluginSelection,
-    plugin_assembly: ProductPluginCompositionAssembly,
-    *,
-    request: CodingCapabilityPluginCompositionRequest,
-    provider_authorities: Mapping[str, CapabilityProviderOwnerAuthority],
-    scope_id: str,
-    state_root: Path,
-    host_boot_id: str,
-    clock: Callable[[], int],
-    resume_parents: CodingResumePluginParents | None = None,
-) -> tuple[CapabilityComponentHost, SessionCapabilityCompositionInputs]:
-    return _CAPABILITY_WORKSPACE.approve_inputs(
-        selection, plugin_assembly, request=request,
-        provider_authorities=provider_authorities, scope_id=scope_id,
-        state_root=state_root, host_boot_id=host_boot_id, clock=clock,
-        resume_parents=resume_parents,
-    )
-
-
-def _finalize_selection(
-    seed: ProductPluginPlanSeed,
-    *,
-    request: CodingCapabilityPluginCompositionRequest,
-    scope_id: str,
-    state_root: Path,
-    clock: Callable[[], int],
-    resume_parents: CodingResumePluginParents | None = None,
-) -> PluginSelection:
-    return _CAPABILITY_WORKSPACE.finalize_selection(
-        seed, request=request, scope_id=scope_id, state_root=state_root, clock=clock,
-        resume_parents=resume_parents,
-    )
-
-
-def _prepare_capability_plugin_plan(
-    request: CodingCapabilityPluginCompositionRequest,
-    seed: ProductPluginPlanSeed,
-    *,
-    runtime: PluginRuntimeResolution,
-    plugin_ids: frozenset[str],
-    tool_authority: OwnerContributionAuthority,
-    state_root: Path,
-    clock: Callable[[], int],
-    resume_parents: CodingResumePluginParents | None = None,
-    fenced_owner_manifests: tuple[PackageProductSelectedPluginManifestV1, ...] | None = None,
-) -> CodingCapabilityPluginCompositionPreparation:
-    return _CAPABILITY_WORKSPACE.prepare_plan(
-        request, seed, runtime=runtime, plugin_ids=plugin_ids,
-        tool_authority=tool_authority, state_root=state_root, clock=clock,
-        resume_parents=resume_parents, fenced_owner_manifests=fenced_owner_manifests,
-    )
-
 
 __all__ = [
     "CodingCapabilityPluginApprovalOwner",

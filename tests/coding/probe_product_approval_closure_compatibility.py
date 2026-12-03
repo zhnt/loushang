@@ -396,7 +396,8 @@ def observe(name, base, patch):
                 else replace(act_subject, candidate_fingerprint="f" * 64)
             )
 
-    patch.setattr(code, "CapabilityComponentHost", ComponentHost)
+    if hasattr(code, "CapabilityComponentHost"):
+        patch.setattr(code, "CapabilityComponentHost", ComponentHost)
     patch.setattr(product_composition_assembly, "CapabilityComponentHost", ComponentHost)
 
     def owner_snapshot():
@@ -548,10 +549,17 @@ def observe(name, base, patch):
             return decision
 
     request = NS(approval_owner=Issuer())
+    workspace_policy = getattr(code, "_CAPABILITY_WORKSPACE", None)
+    if workspace_policy is None:
+        finalize = code._finalize_selection
+        approve_inputs = code._approve_activation_and_bind_inputs
+    else:
+        finalize = workspace_policy.finalize_selection
+        approve_inputs = workspace_policy.approve_inputs
     try:
         try:
             if kind == "definition":
-                result = code._finalize_selection(
+                result = finalize(
                     seed,
                     request=request,
                     scope_id=scope,
@@ -561,7 +569,7 @@ def observe(name, base, patch):
                 )
                 value = {"selection_identity": result is selection}
             else:
-                host, inputs = code._approve_activation_and_bind_inputs(
+                host, inputs = approve_inputs(
                     activation_selection,
                     Assembly(),
                     request=request,
