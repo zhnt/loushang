@@ -50,6 +50,10 @@ from loushang.harnesswork.integrations.session import (
     SessionWorkProfile,
     SessionWorkRuntime,
 )
+from loushang.harnesswork.integrations.verification import (
+    ScopedVerificationWork,
+    VerificationExecutor,
+)
 from loushang.harnesswork.ports import (
     WorkDomainCancellation,
     WorkExecutionBinding,
@@ -69,7 +73,6 @@ if TYPE_CHECKING:
     from loushang.harness.extensions.runner import ExtensionRunner
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.session.agent_product import AgentProductSession
-    from loushang.harness.session.runtime import SessionRuntime
     from loushang.harness.transcript.source_reader import TranscriptSourceReader
     from loushang.harnesswork.goal.tasks import TaskPolicy, TrustedReviewRecord
     from loushang.harnesswork.integrations.delegation import SessionGoalDelegation
@@ -539,19 +542,9 @@ class SessionGoalPrompt:
         self._interrupted = False
 
 
-class _GoalScopeSession(Protocol):
-    @property
-    def work_execution_backend(self) -> object | None: ...
-
-    @property
-    def runtime(self) -> SessionRuntime: ...
-
-    @property
-    def pending_message_count(self) -> int: ...
-
-    def attach_execution_scope(self, scope: SessionExecutionScope) -> None: ...
-
-    def clear_queue(self) -> dict[str, list[str]]: ...
+class _SessionGoalPolicy(NextWorkPolicy, GoalAcceptancePolicy, Protocol):
+    delegation: SessionGoalDelegation
+    source_reader: TranscriptSourceReader | None
 
 
 _GoalResultT = TypeVar("_GoalResultT")
@@ -568,11 +561,15 @@ class _SessionGoalLifetime:
 
     _goal_close_task_name: ClassVar[str]
     _goal_queued_input_phase: ClassVar[str]
-    _session: _GoalScopeSession
+    _goal_verification_operation: ClassVar[str]
+    _goal_unprepared_error: ClassVar[str]
+    _session: AgentProductSession
+    workspace: Path
+    data_root: Path
     _sdk: object | None
     _work: WorkRuntime
     _session_work: SessionWorkRuntime | None
-    _policy: GoalAcceptancePolicy
+    _policy: _SessionGoalPolicy
     _journal_directory: Path
     _ordinary_session: bool
     session_id: str
@@ -593,6 +590,7 @@ class _SessionGoalLifetime:
         self._scope: SessionExecutionScope | None = None
         self._coordinator: SessionGoalCoordinator | None = None
         self._dependents_released = False
+        self._verification_executor: VerificationExecutor | ScopedVerificationWork
 
     async def _dispose_bound_goal_session(self) -> None:
         raise NotImplementedError
@@ -651,6 +649,109 @@ class _SessionGoalLifetime:
                 reservation.release()
 
         return await self._scope.invoke(bind)
+
+    async def _initialize_goal_session(
+        self,
+        *,
+        validate: Callable[[], None],
+        assemble: Callable[[], Awaitable[None]],
+        staged: bool = False,
+    ) -> None:
+        """Run Goal binding on the original Session under its execution scope."""
+        if not self._ordinary_session:
+            self.session_id = self._session.session_id
+        if not (self._ordinary_session or staged):
+            validate()
+        self._attach_scope()
+        assert self._scope is not None
+
+        async def prepare() -> None:
+            if staged:
+                await self._session.prepare_execution(start_extensions=True)
+                self._journal_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            validate()
+            await assemble()
+
+        if self._ordinary_session:
+            await self._admit_goal_candidate(prepare, publish=lambda: None)
+        else:
+            await self._scope.invoke(prepare if staged else assemble)
+
+    async def _assemble_goal_session(
+        self,
+        *,
+        policy_id: str,
+        create: bool,
+        work_profile: SessionWorkProfile,
+        new_work: Callable[[JsonlEventLogBackend, float | None], SessionWorkRuntime],
+        new_store: Callable[[Path, GoalHeader], JsonlGoalRecordStore],
+        before_prompt: Callable[[ExecutionReservation], Callable[[], None] | None],
+        stop: Callable[[], None],
+        open_reader: Callable[[Path, str], TranscriptSourceReader],
+        binding_namespace: str,
+        retained_until: datetime | None,
+        new_delegation: Callable[
+            [SessionBlobStore, TranscriptSourceReader, str], SessionGoalDelegation
+        ] | None,
+        new_verification: Callable[
+            [SessionBlobStore, JsonlEventLogBackend, Callable[[], Awaitable[None]]],
+            VerificationExecutor,
+        ],
+        verification_policy: PolicyEvaluator | None,
+        new_policy: Callable[..., _SessionGoalPolicy],
+    ) -> None:
+        """Bind the original Work writer, evidence and operation admission together."""
+        header, log = self._open_goal_work_history(
+            policy_id, create=create, profile=work_profile, new_work=new_work,
+            new_store=new_store, before_prompt=before_prompt, stop=stop,
+        )
+        transcript_source = None
+        if retained_until is not None or new_delegation is not None:
+            transcript_source = await self._open_goal_transcript(
+                self._session.session_manager.get_session_file(),
+                open_reader=open_reader, binding_namespace=binding_namespace,
+                retained_until=retained_until,
+            )
+        blobs = SessionBlobStore(self.data_root, self.session_id)
+        if new_delegation is not None:
+            assert self._source_reader is not None
+            identity = await self._source_reader.inspect_identity()
+            self._delegation = new_delegation(blobs, self._source_reader, identity.store_identity)
+        executor = new_verification(
+            blobs, log, lambda: self._session.settle_command_execution(interrupted=True),
+        )
+        self._verification_executor = executor
+        if verification_policy is not None:
+            self._verification_executor = ScopedVerificationWork(
+                executor, policy=verification_policy, session=self._session,
+                execution=self._current_execution,
+            )
+        self._policy = new_policy(
+            workspace=self.workspace,
+            session=self._session,
+            blobs=blobs,
+            event_log=log,
+            prepared=self._prepared,
+            transcript_source=transcript_source,
+            execution_session=self._execution_session,
+            execution=self._current_execution,
+        )
+        if self._delegation is not None:
+            self._policy.delegation = self._delegation
+            self._policy.source_reader = self._source_reader
+        self._bind_goal_controller(
+            header, next_work=self._policy, acceptance=self._policy, binding=self._goal_binding,
+        )
+
+    def _goal_binding(
+        self, candidate: WorkCandidate, reservation: ExecutionReservation,
+    ) -> WorkExecutionBinding:
+        if candidate.operation.kind == self._goal_verification_operation:
+            return WorkExecutionBinding(self._verification_executor, self._verification_executor)
+        try:
+            return self._prepared.pop(candidate.operation.operation_id)
+        except KeyError as error:
+            raise GoalError(self._goal_unprepared_error) from error
 
     def _open_goal_work_history(
         self, policy_id: str, *, create: bool, profile: SessionWorkProfile,

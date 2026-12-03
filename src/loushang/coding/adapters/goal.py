@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
@@ -46,7 +47,7 @@ from loushang.coding.adapters._verification_work import (
 from loushang.foundation.platform_paths import (
     resolve_platform_home as resolve_platform_home,
 )
-from loushang.harness.artifacts import SessionBlobStore, resolve_session_blob_data_root
+from loushang.harness.artifacts import resolve_session_blob_data_root
 from loushang.harness.policy import PolicyEvaluatorChain
 from loushang.harness.transcript.source_reader import (
     TranscriptSourceReader as TranscriptSourceReader,
@@ -79,8 +80,6 @@ from loushang.harnesswork.integrations.session_goal import (
 from loushang.harnesswork.integrations.transcript import (
     WorkTranscriptSource as WorkTranscriptSource,
 )
-from loushang.harnesswork.integrations.verification import ScopedVerificationWork
-from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.harnesswork.types import WorkRecordingPolicy
 
 from .harnesswork import CODING_WORK_PROFILE, create_coding_work_runtime
@@ -138,6 +137,8 @@ class CodingGoal(_SessionGoalLifetime):
 
     _goal_close_task_name = "coding-goal-close"
     _goal_queued_input_phase = "repair"
+    _goal_verification_operation = _OPERATION
+    _goal_unprepared_error = "unprepared Coding Goal operation"
 
     def __init__(self, workspace: Path, data_root: Path):
         self.workspace, self.data_root = workspace, data_root
@@ -217,16 +218,13 @@ class CodingGoal(_SessionGoalLifetime):
         )
         policy = profile.tool_policy(owner.workspace) if profile is not None else PlanningToolPolicy(owner.workspace)
         async with owner._guard_goal_construction(GoalConstructionError):
-            owner._attach_scope()
-
-            async def initialize() -> None:
-                _validate_goal_session(session, owner.workspace, True, ordinary=True)
-                await owner._assemble_session(
+            await owner._initialize_goal_session(
+                validate=lambda: _validate_goal_session(session, owner.workspace, True, ordinary=True),
+                assemble=lambda: owner._assemble_session(
                     policy_id=profile.policy_id if profile is not None else PLANNING_POLICY_ID,
                     create=True, planning_tool_policy=policy,
-                )
-
-            await owner._admit_goal_candidate(initialize, publish=lambda: None)
+                ),
+            )
             return owner
 
     @classmethod
@@ -312,11 +310,14 @@ class CodingGoal(_SessionGoalLifetime):
                 if session_id is None
                 else await owner._sdk.restore_session(session_id)
             )
-            await owner._initialize_session(
-                policy_id=policy_id, create=session_id is None,
-                planning_tool_policy=planning_tool_policy if model_planning else None,
-                transcript_retained_until=transcript_retained_until,
-                approval_resolver=approval_resolver, additional_tool_policy=additional_tool_policy,
+            await owner._initialize_goal_session(
+                validate=partial(_validate_goal_session, owner._session, owner.workspace, model_planning),
+                assemble=partial(
+                    owner._assemble_session, policy_id=policy_id, create=session_id is None,
+                    planning_tool_policy=planning_tool_policy if model_planning else None,
+                    transcript_retained_until=transcript_retained_until,
+                    approval_resolver=approval_resolver, additional_tool_policy=additional_tool_policy,
+                ),
             )
             return owner
 
@@ -333,109 +334,55 @@ class CodingGoal(_SessionGoalLifetime):
         self._session = session
         self._model_planning = True
         self._allowance = allowance
-        # Hosted construction stages the graph; SDK lifecycle normally performs
-        # this preparation. Reuse that same owner before validating file tools.
-        self.session_id = session.session_id
-        self._attach_scope()
-        assert self._scope is not None
-        async def initialize():
-            await session.prepare_execution(start_extensions=True)
-            (self.data_root / "sessions").mkdir(mode=0o700, parents=True, exist_ok=True)
-            _validate_goal_session(session, self.workspace, True)
-            await self._assemble_session(
+        await self._initialize_goal_session(
+            validate=partial(_validate_goal_session, session, self.workspace, True),
+            assemble=lambda: self._assemble_session(
                 policy_id=self._profile.policy_id if self._profile is not None else PLANNING_POLICY_ID,
                 create=True, planning_tool_policy=tool_policy,
-            )
-        await self._scope.invoke(initialize)
-
-    async def _initialize_session(
-        self, *, policy_id, create, planning_tool_policy=None,
-        transcript_retained_until=None, approval_resolver=None, additional_tool_policy=None,
-    ):
-        model_planning = self._model_planning
-        self.session_id = self._session.session_id
-        _validate_goal_session(self._session, self.workspace, model_planning)
-        self._attach_scope()
-        await self._scope.invoke(lambda: self._assemble_session(
-            policy_id=policy_id, create=create, planning_tool_policy=planning_tool_policy,
-            transcript_retained_until=transcript_retained_until,
-            approval_resolver=approval_resolver, additional_tool_policy=additional_tool_policy,
-        ))
+            ),
+            staged=True,
+        )
 
     async def _assemble_session(
         self, *, policy_id, create, planning_tool_policy=None,
         transcript_retained_until=None, approval_resolver=None, additional_tool_policy=None,
     ):
-        profile, model_planning = self._profile, self._model_planning
+        profile = self._profile
         self._planning_tool_policy = planning_tool_policy
-        header, log = self._open_goal_work_history(
-            policy_id, create=create, profile=CODING_WORK_PROFILE, new_store=GoalJournal,
-            before_prompt=self._before_goal_prompt, stop=self._stop_goal_session,
+
+        def new_delegation(blobs, reader, identity):
+            from ._goal_delegation import DelegatedSessions
+
+            return DelegatedSessions(
+                self, profile, blobs, reader, identity, approval_resolver, additional_tool_policy,
+            )
+
+        def new_policy(**inputs):
+            if not self._model_planning:
+                return CalculatorPolicy(**inputs)
+            from ._goal_planning import ModelPlanningPolicy
+
+            factory = profile.policy if profile is not None else ModelPlanningPolicy
+            return factory(
+                **inputs, allowance=self._allowance, tool_policy=planning_tool_policy,
+                history=lambda: self.controller.history,
+            )
+
+        await self._assemble_goal_session(
+            policy_id=policy_id, create=create, work_profile=CODING_WORK_PROFILE,
+            new_store=GoalJournal, before_prompt=self._before_goal_prompt, stop=self._stop_goal_session,
             new_work=lambda log, timeout: create_coding_work_runtime(
                 session=self._session, event_log=log, recording_policy=WorkRecordingPolicy(),
                 cancellation_timeout=timeout,
             ),
-        )
-        transcript_source = None
-        delegated = getattr(profile, "execution_policy", None) is not None
-        if transcript_retained_until is not None or delegated:
-            transcript_source = await self._open_goal_transcript(
-                self._session.session_manager.get_session_file(),
-                open_reader=_open_goal_transcript_reader, binding_namespace="coding-goal",
-                retained_until=transcript_retained_until,
-            )
-        blobs = SessionBlobStore(self.data_root, self.session_id)
-        if delegated:
-            from ._goal_delegation import DelegatedSessions
-
-            identity = await self._source_reader.inspect_identity()
-            self._delegation = DelegatedSessions(
-                self,
-                profile,
-                blobs,
-                self._source_reader,
-                identity.store_identity,
-                approval_resolver,
-                additional_tool_policy,
-            )
-        executor = CodingVerificationExecutor(
-            session=self._session, blobs=blobs, event_log=log,
-            cancel_command=lambda: self._session.settle_command_execution(interrupted=True),
-        )
-        verification_executor: Any = executor
-        if model_planning:
-            verification_executor = ScopedVerificationWork(
-                executor, policy=planning_tool_policy, session=self._session, execution=self._current_execution
-            )
-        self._verification_executor = verification_executor
-        policy_inputs: dict[str, Any] = {
-            "workspace": self.workspace,
-            "session": self._session,
-            "blobs": blobs,
-            "event_log": log,
-            "prepared": self._prepared,
-            "transcript_source": transcript_source,
-            "execution_session": self._execution_session,
-            "execution": self._current_execution,
-        }
-        if model_planning:
-            from ._goal_planning import ModelPlanningPolicy
-
-            factory = profile.policy if profile is not None else ModelPlanningPolicy
-            self._policy = factory(
-                **policy_inputs,
-                allowance=self._allowance,
-                tool_policy=planning_tool_policy,
-                history=lambda: self.controller.history,
-            )
-        else:
-            self._policy = CalculatorPolicy(**policy_inputs)
-        if self._delegation is not None:
-            self._policy.delegation = self._delegation
-            self._policy.source_reader = self._source_reader
-        self._bind_goal_controller(
-            header, next_work=self._policy, acceptance=self._policy,
-            binding=self._goal_binding,
+            open_reader=_open_goal_transcript_reader, binding_namespace="coding-goal",
+            retained_until=transcript_retained_until,
+            new_delegation=new_delegation if getattr(profile, "execution_policy", None) is not None else None,
+            new_verification=lambda blobs, log, cancel: CodingVerificationExecutor(
+                session=self._session, blobs=blobs, event_log=log, cancel_command=cancel,
+            ),
+            verification_policy=planning_tool_policy if self._model_planning else None,
+            new_policy=new_policy,
         )
 
     def create(self, goal_id: str, *, command_id: str, limit: int | None = None):
@@ -511,14 +458,6 @@ class CodingGoal(_SessionGoalLifetime):
             raise GoalError("Coding Goal closing or fenced")
         if self._allowance is not None and self._allowance.fenced:
             raise GoalError("Coding Goal planning configuration fenced")
-
-    def _goal_binding(self, candidate, reservation):
-        if candidate.operation.kind == _OPERATION:
-            return WorkExecutionBinding(self._verification_executor, cancellation=self._verification_executor)
-        try:
-            return self._prepared.pop(candidate.operation.operation_id)
-        except KeyError as error:
-            raise GoalError("unprepared Coding Goal operation") from error
 
     def _check_current_transport(self):
         if self._ordinary_session and self._session.runtime.agent.stream_fn is not self._ordinary_transport:
