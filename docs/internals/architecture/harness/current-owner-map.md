@@ -3649,3 +3649,33 @@ same local interpreter and managed pytest wrapper. The old and new binding
 matched in 120 controlled comparisons of installation, selection recheck,
 cancellation and partial-root cleanup. Ruff and scoped mypy passed. Native
 platform and full P1–P4 acceptance remain open.
+
+### Standalone Package GC lifecycle at 17de6fd82
+
+The installed `loushang-package-gc` entry now hands the complete command to
+[Harness Package GC](../../../../src/loushang/harness/cli/package_gc.py).
+The existing operator parses the arguments, checks the native route before
+resolving the workspace, opens the fenced application, binds the platform's
+Worker history proof, dispatches the command, and closes the application
+before emitting the result. Coding supplies the Windows candidate admission,
+the Product opener, the two history bindings, and the durable repair identity.
+The ten subcommands still use the original GC owner, journals and repair flow.
+
+Against `015fdee22`, Coding removed 49 lines of the old entry and imports and
+inserted 18 lines, including the Product adapter. Harness added a net 49
+lines. Total production grew by 18 lines. The package metrics script reports
+3,826 lines in Coding CLI and 56,313 in the Coding directory, with 110
+internal dependency edges. The 1,006 attributed lines outside the directory
+give 57,319 lines, down 2,148 from fixed main and 42,319 above the target.
+Harness has 423,086 Python lines, or 423,435 when its three transcript
+export templates are included in the production count.
+
+All 150 controlled comparisons between fixed main and the candidate matched
+on exit status, output and call order. They covered every subcommand on both
+admitted platform routes, help, parser failures, platform and workspace
+refusals, opening and history failures, cancellation, and close failures.
+The same two installed GC cases passed on both checkouts on Linux. The
+tests exercise an actual Package root deletion and replay plus dependency
+debt review, refusal, repair, and replay. The candidate also passed the two
+import-boundary checks, scoped Ruff and mypy. Native Windows execution and
+full P1–P4 acceptance remain open.
