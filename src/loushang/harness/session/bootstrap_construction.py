@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from operator import methodcaller
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar, cast
 
 from loushang.ai.model import (
     Model,
@@ -150,6 +150,7 @@ if TYPE_CHECKING:
     from loushang.ai.model.registry import ModelRegistry
     from loushang.harness.approval import InteractiveApprovalResolver
     from loushang.harness.authorization import ExecutionProfileProvider
+    from loushang.harness.capabilities.deferred_slot import DeferredCapabilitySlot
     from loushang.harness.capabilities.provider_binding import (
         CapabilityBundleProviderBinding,
     )
@@ -172,6 +173,9 @@ if TYPE_CHECKING:
         ProductCompositionAssemblyRequest,
         ProductPluginPlanSeed,
         _PreparedCapabilityComposition,
+    )
+    from loushang.harness.session.tool_owner_binding import (
+        _DeferredSessionCapabilityGeneration,
     )
     from loushang.harness.tools.process_hosting import (
         ProcessAuditSink,
@@ -1587,19 +1591,16 @@ class _LegacyCatalogBase(Protocol):
     def product_composition(self) -> ProductCompositionCompilation: ...
 
 
-class _CatalogPreparation(_PreparedStartupPlugin, _LegacyCatalogBase, Protocol):
-    pass
-
-
-_CatalogPreparationT = TypeVar("_CatalogPreparationT", bound=_CatalogPreparation)
 _LegacyCatalogBaseT = TypeVar("_LegacyCatalogBaseT", bound=_LegacyCatalogBase)
 
 
 _CatalogDataT = TypeVar("_CatalogDataT", bound=_CatalogDataCompilation)
 _BuiltinPreparationT = TypeVar("_BuiltinPreparationT")
 _ConfigurationT = TypeVar("_ConfigurationT")
-_BoundPluginT = TypeVar("_BoundPluginT")
 _CatalogPolicyT = TypeVar("_CatalogPolicyT")
+_DeferredGenerationT = TypeVar(
+    "_DeferredGenerationT", bound="_DeferredSessionCapabilityGeneration[Any, Any]"
+)
 
 
 _WorkspaceAssemblyCo = TypeVar("_WorkspaceAssemblyCo", covariant=True)
@@ -1618,6 +1619,18 @@ class _PreparedWorkspacePlugin(Protocol[_WorkspaceAssemblyCo]):
         tool_modes: Mapping[str, CapabilityMountMode],
         clock: Callable[[], int],
     ) -> _WorkspaceAssemblyCo: ...
+
+
+class _CatalogPreparation(
+    _PreparedStartupPlugin,
+    _LegacyCatalogBase,
+    _PreparedWorkspacePlugin[_PublishedCapabilityComposition],
+    Protocol,
+):
+    pass
+
+
+_CatalogPreparationT = TypeVar("_CatalogPreparationT", bound=_CatalogPreparation)
 
 
 class _PreparedWorkspaceBase(Protocol[_WorkspaceAssemblyCo]):
@@ -2148,45 +2161,70 @@ class SessionStartupCustody(
             raise RuntimeError(f"{self.product_label} workspace Session is not yet bound")
         await session.emit_product_tool_audit_event(event)
 
-    def bind_deferred_plugin(
+    def install_deferred_workspace_plugin(
         self,
+        session: AgentProductSession,
+        generation: type[_DeferredGenerationT],
         *,
+        runtime: PackageProductRuntimeBindingV1 | None,
+        workspace_binding: CapabilityBundleProviderBinding,
+        host_boot_id: str,
+        tool_names: tuple[str, ...],
         state_prefix: Callable[[], str | None],
         persistent_root: Callable[[], Path],
         configure: Callable[[], _ConfigurationT],
-        runtime: PackageProductRuntimeBindingV1 | None,
-        plugin_id: str,
+        prepare: Callable[[_ConfigurationT, Path, _Cleanup | None], _CatalogPreparationT],
         max_files: int,
         max_total_bytes: int,
-        prepare: Callable[[_ConfigurationT, Path, _Cleanup | None], _CatalogPreparationT],
-        bind: Callable[[_CatalogPreparationT], _BoundPluginT],
-    ) -> tuple[_BoundPluginT, _Cleanup | None]:
-        """Bind a deferred Plugin and carry forward its fenced selection proof."""
-        custody: PreparationRootCustody[_CatalogPreparationT] = PreparationRootCustody()
-        state_root = custody.prepare_roots(
-            state_prefix=state_prefix(), private_prefix=None, persistent_root=persistent_root
-        )
-        try:
-            configuration = configure()
-            require_current = (
-                capture_enabled_plugin_recheck(
-                    runtime,
-                    plugin_id,
-                    max_files=max_files,
-                    max_total_bytes=max_total_bytes,
-                    admission_failure=self.admission_failure,
-                )
-                if runtime is not None
-                else None
+        management_cleanup: _Cleanup | None,
+        retain_cleanup: Callable[[_Cleanup | None], None],
+        install: Callable[[DeferredCapabilitySlot[_DeferredGenerationT]], None],
+    ) -> None:
+        """Connect the admitted Catalog to one dormant workspace capability."""
+
+        def assemble() -> tuple[_PublishedCapabilityComposition, _Cleanup | None]:
+            custody: PreparationRootCustody[_CatalogPreparationT] = PreparationRootCustody()
+            state_root = custody.prepare_roots(
+                state_prefix=state_prefix(), private_prefix=None, persistent_root=persistent_root
             )
-            custody.preparation = prepare(configuration, state_root, custody.state_cleanup)
-            # Managed preparation already received cleanup for its failure custodian.
-            if runtime is not None and custody.state_root is not None:
-                custody.preparation.state_cleanup = custody.state_cleanup
-            return bind(custody.preparation), require_current
-        except BaseException:
-            custody.cleanup_preparation_sequentially()
-            raise
+            try:
+                configuration = configure()
+                require_current = (
+                    capture_enabled_plugin_recheck(
+                        runtime,
+                        generation._plugin_id,
+                        max_files=max_files,
+                        max_total_bytes=max_total_bytes,
+                        admission_failure=self.admission_failure,
+                    )
+                    if runtime is not None
+                    else None
+                )
+                custody.preparation = prepare(configuration, state_root, custody.state_cleanup)
+                # Managed preparation already received cleanup for its failure custodian.
+                if runtime is not None and custody.state_root is not None:
+                    custody.preparation.state_cleanup = custody.state_cleanup
+                return custody.preparation.bind_workspace(
+                    workspace_binding=workspace_binding,
+                    host_boot_id=host_boot_id,
+                    tool_modes={generation._capability.capability_id: "on_demand"},
+                    clock=self.clock,
+                ), require_current
+            except BaseException:
+                custody.cleanup_preparation_sequentially()
+                raise
+
+        generation.install_selected(
+            session,
+            session_id=self.session_id,
+            workspace_binding=workspace_binding,
+            tool_names=tool_names,
+            assemble=assemble,
+            runtime=runtime,
+            management_cleanup=management_cleanup,
+            retain_cleanup=retain_cleanup,
+            install=install,
+        )
 
     @contextmanager
     def guard_startup(

@@ -1195,14 +1195,16 @@ def _create_agent_session(
                 )
             def finish_child_session(session: AgentSession) -> None:
                 if defer_lsp_for_session:
-                    def build_deferred_lsp_config() -> CodingLspPluginConfigV1:
-                        return lsp_configuration(
+                    initial_catalog.install_deferred_workspace_plugin(
+                        session,
+                        CodingDeferredLspGeneration,
+                        runtime=product_base_runtime,
+                        workspace_binding=workspace_binding,
+                        host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
+                        tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
+                        configure=lambda: lsp_configuration(
                             read_lsp_definitions(*current_lsp_config_paths())
-                        )
-
-                    build_deferred_lsp_assembly = partial(
-                        initial_catalog.bind_deferred_plugin,
-                        configure=build_deferred_lsp_config,
+                        ),
                         state_prefix=lambda: (
                             None
                             if session_manager.persist
@@ -1214,8 +1216,6 @@ def _create_agent_session(
                             )
                             / "deferred-lsp"
                         ),
-                        runtime=product_base_runtime,
-                        plugin_id="coding.lsp.default",
                         max_files=_CATALOG_MANIFEST_MAX_FILES,
                         max_total_bytes=_CATALOG_MANIFEST_MAX_BYTES,
                         prepare=partial(
@@ -1228,21 +1228,6 @@ def _create_agent_session(
                             legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
                             clock=coding_plugin_clock,
                         ),
-                        bind=lambda preparation: preparation.bind_workspace(
-                            workspace_binding=workspace_binding,
-                            host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
-                            tool_modes={CODING_LSP_CAPABILITY: "on_demand"},
-                            clock=coding_plugin_clock,
-                        ),
-                    )
-
-                    CodingDeferredLspGeneration.install_selected(
-                        session,
-                        session_id=session_id,
-                        workspace_binding=workspace_binding,
-                        tool_names=CODING_LSP_EXACT_OWNER_TOOL_NAMES,
-                        assemble=build_deferred_lsp_assembly,
-                        runtime=product_base_runtime,
                         management_cleanup=deferred_lsp_management_state_cleanup,
                         retain_cleanup=partial(setattr, session, "_deferred_lsp_management_cleanup"),
                         install=partial(
