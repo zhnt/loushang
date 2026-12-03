@@ -6391,3 +6391,37 @@ Coding directory has 48,078 lines and 109 internal edges. With 1,006
 externally attributed lines, Coding totals 49,084 lines, down 10,383
 from fixed main and 34,084 above target. Full P1–P4 acceptance and final
 attribution review remain open.
+
+### POSIX private-data SDK and read ownership
+
+In `547b11db1`, the installed private-data command and the direct
+[Coding backup client](../../../../src/loushang/coding/package/private_data_backup_sdk.py)
+now dispatch their SDK operations in the existing
+[Harness Package Product private-data owner](../../../../src/loushang/harness/package_product/_private_data_custody.py).
+Harness applies the same submitted-plan checks and uses the original
+Product lease for backup, restore, confirmation and expiry. The read
+owner also executes backup verification, deletion and restore preview,
+confirmation verification and expiry preview under the existing
+non-repairing lease. It checks the current workspace and Desired state
+before observing history and rechecks workspace identity before closing
+the SDK read. Coding supplies the Arch layout, codecs, record and
+operation owner types, expiry policy and local actor. The old Coding
+command bodies and two one-use archive bindings have exited. The SDK
+factory, operation and reader parameters, specialized result types,
+alias, and dataclass fields keep their original shapes.
+
+The same 22 focused Linux cases passed at branch base `146695b21` and
+`547b11db1`, including the complete SDK backup, restore, confirmation
+and expiry workflow. All four existing deletion owner cases passed on
+the candidate, including interruption after rename, before receipt,
+and detection of tombstone drift. A separate 18-case comparison also
+passed on both versions, including the portable Windows CLI entries.
+The existing Package boundary inventory, scoped Ruff and mypy passed.
+
+Coding removed 163 lines and added 52, including product bindings.
+Harness gained 200 net lines, for 89 additional production Python lines
+overall. Package has 14,404 lines, in-degree 12 and out-degree 7. The
+Coding directory has 47,967 lines and 109 internal edges. With 1,006
+externally attributed lines, Coding totals 48,973 lines, down 10,494
+from fixed main and 33,973 above target. Full P1–P4 acceptance and final
+attribution review remain open.
