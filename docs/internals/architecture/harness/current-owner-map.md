@@ -3025,3 +3025,39 @@ AppHost added 28 and removed one. Production grew by 22 to 676,696 lines.
 The former Coding import transaction exited and the two service-ID derivations
 now share one implementation. The directory count is 56,870 and the existing
 external attribution is 1,006, giving 57,876 Coding lines and a gap of 42,876.
+
+### Frozen repository admission, inventory and review material
+
+On fixed main `5d88cb405`, local Repository Goal admission and the Hosted
+repository-closeout profile hashed protected inputs in separate loops. Both
+used the Harness Git inventory, then ran the candidate comparison in Coding.
+Hosted review read and checked each file in Coding and rechecked the candidate
+before handing the material to review. On `399cbb125`,
+[workspace inspection](../../../../src/loushang/harness/workspace/inspection.py)
+performs those checks and the bracketed read. It uses the same digest as Git
+inventory and the existing workspace operation guard. The original
+[Hosted entry](../../../../src/loushang/coding/adapters/_goal_repository_hosted_task.py)
+supplies the file scope, pinned baseline and snapshot reader. Its path adapter
+uses the Harness member resolver. Local admission retains its original leaf
+symlink rule and Hosted checks every component. Coding still specifies the
+one-MiB file limit, required control files, selector groups and Goal errors.
+The protected driver, manifest bytes and review envelope retain their formats.
+
+The old candidate comparison, both protected hash loops, strict member walk
+and Hosted material read loop exited Coding. Coding added 44 lines and removed
+75 relative to `de8a2ad44`, including the old module exports and the four-line
+Hosted member forwarding function. Harness added 95 and removed three. The
+four production roots grew by 61 to 676,757. Directory lines fell to 56,839.
+The existing 1,006 outside give 57,845 Coding-attributed lines, 42,845 over
+the target.
+
+The fixed baseline and candidate each passed the same 24 non-live Linux
+cases. The Hosted client started twice with the same handle, completed full
+verification and review with and without an inspection step, and retried
+settlement after cancellation during review. Other cases exercised admission
+before application resources, tampered manifests and inputs, scoped reads,
+frozen budgets and the review size bound. A separate comparison matched all
+49 returned values, exceptions and call-order observations across the two
+revisions, including linked ancestors, bounded and oversized files, failure
+on the second check, snapshot drift and UTF-8 decoding errors. Focused Ruff
+and mypy passed. Native Windows/macOS and full P1–P4 remain open.
