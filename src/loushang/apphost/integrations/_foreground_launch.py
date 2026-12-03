@@ -319,6 +319,34 @@ def _validate_application_launch_roots(
         raise ValueError(overlap_error)
 
 
+class _GoalLaunchScope(Protocol):
+    @property
+    def session_dir(self) -> Path: ...
+
+
+class _ForegroundGoalLaunch(Protocol):
+    @property
+    def workspace(self) -> Path: ...
+
+    @property
+    def application_root(self) -> Path: ...
+
+    @property
+    def scopes(self) -> Sequence[_GoalLaunchScope]: ...
+
+
+def validate_foreground_goal_roots(
+    workspace: Path, data_root: Path, launch: _ForegroundGoalLaunch,
+) -> None:
+    """Fence a Goal to its foreground workspace and separate its durable state."""
+    if launch.workspace != workspace:
+        raise ValueError("Goal workspace must match hosted workspace")
+    roots = (workspace, data_root, launch.application_root,
+             *(scope.session_dir for scope in launch.scopes))
+    if any(_overlaps(left, right) for left, right in combinations(roots, 2)):
+        raise ValueError("Goal workspace and record roots must not overlap")
+
+
 def validate_managed_application_launch(
     application_id: str, host_root: Path, application_root: Path, session_root: Path,
     store_state_root: Path | None,

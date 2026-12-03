@@ -4,12 +4,8 @@ from __future__ import annotations
 from dataclasses import replace
 from secrets import token_hex
 
-from loushang.appserver.goal import (
-    GoalCapabilityV1,
-    GoalObservationV1,
-)
+from loushang.apphost.integrations.session_control import _HostedScopedGoalExecution
 from loushang.appserver.method_work import MethodWorkObservationV1
-from loushang.appserver.protocol import AppErrorCodeV1, AppServiceError
 from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
 from loushang.coding.adapters.goal import CodingGoal
@@ -19,9 +15,9 @@ from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
 
 
-class CodingHostedGoalSessionV1(CodingHostedExecutionSessionV1):
-    _legacy_turns = False
-
+class CodingHostedGoalSessionV1(
+    _HostedScopedGoalExecution[CodingGoal], CodingHostedExecutionSessionV1,
+):
     def __init__(self, binding, setup: HostedGoalSetup, *, owner=None):
         if type(binding) is not CodingRealHostedSessionV1 or type(setup) is not HostedGoalSetup:
             raise TypeError("hosted Goal requires fresh Coding binding and fixed setup")
@@ -29,43 +25,17 @@ class CodingHostedGoalSessionV1(CodingHostedExecutionSessionV1):
         super().__init__(binding, owner=owner)
         if setup.repository is not None:
             from loushang.coding.adapters._goal_repository import _RepositoryGoal
-            self._goal: CodingGoal | None = _RepositoryGoal(setup.config.workspace, setup.config.data_root)
-            self._goal._profile = setup.repository
+            goal: CodingGoal = _RepositoryGoal(setup.config.workspace, setup.config.data_root)
+            goal._profile = setup.repository
         else:
-            self._goal = CodingGoal(setup.config.workspace, setup.config.data_root)
-        self._invocation: GoalInvocation | None = None
-        self._goal_binding = token_hex(16)
-
-    @property
-    def goal_capability(self):
-        self._require_open()
-        c = self._setup.config
-        return GoalCapabilityV1(self._goal_binding, c.max_advances, c.max_model_calls,
-                                c.max_output_tokens, c.deadline_seconds, profile=self._setup.profile_id,
-                                accepting=self._invocation is None, supports_progress=True)
-
-    def start_execution(self, request):
-        self._require_open()
-        if self._invocation is not None or not self._product_binding.execution_available:
-            raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
-        assert self._goal is not None
-        invocation = GoalInvocation(self._goal, self._product_binding.control, self._setup,
-                                    request.execution_id, lambda: self._guard.interrupt_requested)
-        self._guard.start(request, invocation)
-        self._invocation = invocation
-
-    async def query_goal(self, execution_id: str) -> GoalObservationV1:
-        return await self._observe_goal(execution_id, progress=False)
-
-    async def progress_goal(self, execution_id: str) -> GoalObservationV1:
-        return await self._observe_goal(execution_id, progress=True)
-
-    async def _observe_goal(self, execution_id: str, *, progress: bool) -> GoalObservationV1:
-        self._require_open()
-        return await self._observe_goal_details(
-            self._goal, self._invocation, execution_id,
-            progress=progress, require_open=self._require_open,
-            project_work=_repository_observation if self._setup.repository is not None else None,
+            goal = CodingGoal(setup.config.workspace, setup.config.data_root)
+        self._bind_scoped_goal(
+            goal, read_limits=lambda: (setup.config, setup.profile_id),
+            execution_available=lambda: binding.execution_available,
+            make_invocation=lambda owner, execution_id, cancelled: GoalInvocation(
+                owner, binding.control, setup, execution_id, cancelled,
+            ),
+            work_projection=lambda: _repository_observation if setup.repository is not None else None,
         )
 
     async def snapshot(self):
@@ -87,16 +57,6 @@ class CodingHostedGoalSessionV1(CodingHostedExecutionSessionV1):
         # Guard observation remains the execution-status event authority.
         if self._setup.repository is None:
             await super()._on_runtime_event(event)
-
-    async def _dispose_execution_resources(self) -> None:
-        if self._goal is not None:
-            await self._goal.close()
-
-    def _release_execution_resources(self) -> None:
-        if self._invocation is not None:
-            self._invocation.release_work()
-        self._goal = None
-
 
 def create_coding_goal_service_binding(application_id, *, service_instance_id=None):
     def select(port):

@@ -95,7 +95,7 @@ from loushang.appserver.execution.session_commands import (
     SessionCommandInvocationV1,
     SessionCommandResultV1,
 )
-from loushang.appserver.goal import GoalObservationV1
+from loushang.appserver.goal import GoalCapabilityV1, GoalObservationV1
 from loushang.appserver.method_work import (
     MethodWorkCapabilityV1,
     MethodWorkObservationV1,
@@ -2196,6 +2196,90 @@ class _HostedGoalInvocation(ExecutionDeadline, Generic[_GoalOwnerT]):
     def release_work(self) -> None:
         self.task = None
         self.owner = None  # type: ignore[assignment]
+
+
+class _HostedClosableGoal(_HostedGoalReadOwner, Protocol):
+    async def close(self) -> None: ...
+
+
+_HostedGoalSessionOwnerT = TypeVar("_HostedGoalSessionOwnerT", bound=_HostedClosableGoal)
+
+
+class _HostedScopedGoalExecution(Generic[_HostedGoalSessionOwnerT]):
+    """Keep one opt-in Goal and its invocation on the original execution owner."""
+
+    _legacy_turns = False
+
+    if TYPE_CHECKING:
+        _guard: ExecutionGuardV1
+        _observe_goal_details = staticmethod(observe_hosted_goal_details)
+
+        def _require_open(self) -> None: ...
+
+    def _bind_scoped_goal(
+        self,
+        goal: _HostedGoalSessionOwnerT,
+        *,
+        read_limits: Callable[[], tuple[_HostedGoalRunLimits, str]],
+        execution_available: Callable[[], bool],
+        make_invocation: Callable[
+            [_HostedGoalSessionOwnerT, str, Callable[[], bool]], _HostedGoalInvocation[Any],
+        ],
+        work_projection: Callable[
+            [], Callable[[MethodWorkObservationV1], MethodWorkObservationV1] | None,
+        ],
+    ) -> None:
+        self._goal: _HostedGoalSessionOwnerT | None = goal
+        self._invocation: _HostedGoalInvocation[Any] | None = None
+        self._goal_binding = token_hex(16)
+        self._read_goal_limits = read_limits
+        self._goal_execution_available = execution_available
+        self._make_goal_invocation = make_invocation
+        self._goal_work_projection = work_projection
+
+    @property
+    def goal_capability(self):
+        self._require_open()
+        limits, profile_id = self._read_goal_limits()
+        return GoalCapabilityV1(
+            self._goal_binding, limits.max_advances, limits.max_model_calls,
+            limits.max_output_tokens, limits.deadline_seconds, profile=profile_id,
+            accepting=self._invocation is None, supports_progress=True,
+        )
+
+    def start_execution(self, request):
+        self._require_open()
+        if self._invocation is not None or not self._goal_execution_available():
+            raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
+        assert self._goal is not None
+        invocation = self._make_goal_invocation(
+            self._goal, request.execution_id, lambda: self._guard.interrupt_requested,
+        )
+        self._guard.start(request, invocation)
+        self._invocation = invocation
+
+    async def query_goal(self, execution_id: str) -> GoalObservationV1:
+        return await self._observe_goal(execution_id, progress=False)
+
+    async def progress_goal(self, execution_id: str) -> GoalObservationV1:
+        return await self._observe_goal(execution_id, progress=True)
+
+    async def _observe_goal(self, execution_id: str, *, progress: bool) -> GoalObservationV1:
+        self._require_open()
+        return await self._observe_goal_details(
+            self._goal, self._invocation, execution_id,
+            progress=progress, require_open=self._require_open,
+            project_work=self._goal_work_projection(),
+        )
+
+    async def _dispose_execution_resources(self) -> None:
+        if self._goal is not None:
+            await self._goal.close()
+
+    def _release_execution_resources(self) -> None:
+        if self._invocation is not None:
+            self._invocation.release_work()
+        self._goal = None
 
 
 class _PreparedHostedMethod(Protocol):
