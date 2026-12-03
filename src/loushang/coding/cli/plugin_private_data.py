@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from functools import partial
 from importlib.metadata import version
 from pathlib import Path
+from typing import Literal
 
 from loushang.coding.package.installation_private_data import (
     _ARCH_PLUGIN_ID as _PLUGIN_ID,
@@ -49,16 +50,12 @@ from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.cli.package_lifecycle import (
-    PRIVATE_DATA_ACCESS_ACTIONS,
     PackageOperatorRecordInput,
-    _PrivateDataAccess,
-    add_private_data_operator_commands,
-    run_package_operator_command,
-    run_private_data_access,
     run_private_data_deletion,
     run_private_data_expiry,
+    run_private_data_operator,
     run_private_data_restore,
-    run_private_data_restore_confirmation,
+    run_windows_private_data_action,
 )
 from loushang.harness.package_product._private_data_custody import (
     hold_posix_private_data_product,
@@ -82,55 +79,32 @@ _RECORD_INPUT = PackageOperatorRecordInput(
 _DELETION_LABEL = "Coding private-data"
 _DELETION_CONFIRMATION_PREFIX = "arch-private-data:"
 _RESTORE_REFUSED = "Coding Arch restore plan was not accepted"
+_EXPIRY_REFUSED = "Coding Arch backup expiry plan was not accepted"
 _WINDOWS_ACTOR = "local-operator:windows-private-data-cli"
 
 
+def _platform() -> Literal["posix", "windows"] | None:
+    if os.name == "nt":
+        return "windows"
+    if os.name == "posix" and sys.platform.startswith("linux"):
+        return "posix"
+    return None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="loushang-plugin-private-data")
-    parser.add_argument("--workspace", default=".", help="fenced Coding workspace")
-    parser.add_argument(
-        "--plugin-id", required=True, help="currently only coding.arch.default"
-    )
-    add_private_data_operator_commands(parser, installation_name="Arch")
-    args = parser.parse_args(argv)
-
-    if os.name not in {"posix", "nt"} or (
-        os.name == "posix" and not sys.platform.startswith("linux")
-    ):
-        sys.stderr.write("Coding private-data command refused: platform_unsupported\n")
-        return 1
-    if args.plugin_id != _PLUGIN_ID:
-        sys.stderr.write("Coding private-data command refused: plugin_type_unopened\n")
-        return 1
-
-    def execute(workspace: Path) -> dict[str, object]:
-        layout = resolve_coding_plugin_lifecycle_state_layout(workspace)
-        access: _PrivateDataAccess
-        if os.name == "nt":
-            windows = open_coding_windows_arch_backup_candidate_client(
-                workspace, layout=layout, runtime_version=version("loushang")
-            )
-            if args.action not in PRIVATE_DATA_ACCESS_ACTIONS:
-                return _run_windows_action(windows, args)
-            access = windows
-        elif args.action in PRIVATE_DATA_ACCESS_ACTIONS:
-            access = open_coding_arch_private_data_backup_client(workspace)
-        elif args.action in {"restore-confirm", "restore-confirm-verify"}:
-            posix = open_coding_arch_private_data_backup_client(workspace)
-            return run_private_data_restore_confirmation(
-                args, target=args.backup_id, confirm=posix.confirm_restore,
-                verify=posix.verify_restore_confirmation,
-            )
-        else:
-            return _run_posix_product_action(workspace, layout, args)
-        return run_private_data_access(access, args)
-
-    return run_package_operator_command(
-        args.workspace,
-        execute,
-        not_directory="Coding workspace is not a directory",
-        refused="Coding private-data command refused",
-        failure_reason="operation_refused",
+    return run_private_data_operator(
+        argv,
+        product_label="Coding",
+        installation_name="Arch",
+        plugin_id=_PLUGIN_ID,
+        platform=_platform,
+        resolve_layout=resolve_coding_plugin_lifecycle_state_layout,
+        open_posix=open_coding_arch_private_data_backup_client,
+        open_windows=lambda workspace, layout: open_coding_windows_arch_backup_candidate_client(
+            workspace, layout=layout, runtime_version=version("loushang")
+        ),
+        run_posix_action=_run_posix_product_action,
+        run_windows_action=_run_windows_action,
     )
 
 
@@ -173,38 +147,21 @@ def _run_windows_action(
     client: CodingWindowsArchBackupCandidateClientV1,
     args: argparse.Namespace,
 ) -> dict[str, object]:
-    """Route commands that require Windows-specific Product admission."""
-    action = args.action
-    if action in {"restore-confirm", "restore-confirm-verify"}:
-        return run_private_data_restore_confirmation(
-            args, target=_read_windows_restore_plan(args),
-            confirm=client.restore_confirm, verify=client.restore_confirm_verify,
-        )
-    if action == "restore":
-        return run_private_data_restore(
-            args, _read_restore_plan(args.plan_file),
-            restore=client.restore, refused=_RESTORE_REFUSED,
-        )
-    if action in {"backup-expiry-confirm", "backup-expire"}:
-        return _run_expiry_command(
-            args, _read_expiry_plan(args.plan_file),
-            confirm=client.backup_expiry_confirm, expire=client.backup_expire,
-            actor_id=lambda: _WINDOWS_ACTOR,
-        )
-    if action in {"confirm", "delete"}:
-        return run_private_data_deletion(
-            args, _RECORD_INPUT,
-            preview=client.deletion_preview,
-            record=lambda plan, confirmation: client.deletion_confirm(
-                plan, confirmation, actor_id=_WINDOWS_ACTOR,
-                policy_revision=_POLICY_REVISION,
-            ),
-            delete=client.delete_confirmed,
-            confirmation_prefix=_DELETION_CONFIRMATION_PREFIX,
-            label=_DELETION_LABEL,
-            preview_first=False,
-        )
-    raise ValueError(f"{_DELETION_LABEL} command action is invalid")
+    return run_windows_private_data_action(
+        client, args,
+        records=_RECORD_INPUT,
+        read_restore=_read_restore_plan,
+        read_confirmation_target=_read_windows_restore_plan,
+        read_expiry=_read_expiry_plan,
+        read_expiry_confirmation=_read_expiry_confirmation,
+        restore_refused=_RESTORE_REFUSED,
+        expiry_refused=_EXPIRY_REFUSED,
+        actor_id=_WINDOWS_ACTOR,
+        expiry_policy_revision=_EXPIRY_POLICY_REVISION,
+        deletion_policy_revision=_POLICY_REVISION,
+        deletion_confirmation_prefix=_DELETION_CONFIRMATION_PREFIX,
+        label=_DELETION_LABEL,
+    )
 
 
 def _read_windows_restore_plan(
@@ -269,7 +226,7 @@ _run_expiry_command = partial(
     run_private_data_expiry,
     read_confirmation=_read_expiry_confirmation,
     policy_revision=_EXPIRY_POLICY_REVISION,
-    refused="Coding Arch backup expiry plan was not accepted",
+    refused=_EXPIRY_REFUSED,
 )
 
 

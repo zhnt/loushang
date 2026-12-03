@@ -332,6 +332,11 @@ class _PrivateDataPlan(_PrivateDataRecord, Protocol):
 
 
 _PrivateDataPlanT = TypeVar("_PrivateDataPlanT", bound=_PrivateDataPlan)
+_ExpiryPlanT = TypeVar("_ExpiryPlanT", bound=_PrivateDataPlan)
+_RestorePlanContra = TypeVar("_RestorePlanContra", bound=_PrivateDataPlan, contravariant=True)
+_ExpiryPlanContra = TypeVar("_ExpiryPlanContra", bound=_PrivateDataPlan, contravariant=True)
+_ExpiryConfirmationContra = TypeVar("_ExpiryConfirmationContra", contravariant=True)
+_LayoutT = TypeVar("_LayoutT")
 
 
 class _PrivateDataRestoreOutcome(Protocol):
@@ -352,6 +357,157 @@ class _PrivateDataAccess(Protocol):
     def deletion_preview(self) -> _PrivateDataPlan: ...
     def restore_preview(self, backup_id: str, /) -> _PrivateDataPlan: ...
     def backup_expiry_preview(self, backup_id: str, confirmation_id: str, /) -> _PrivateDataPlan: ...
+
+
+class _PosixPrivateDataAccess(_PrivateDataAccess, Protocol):
+    def confirm_restore(self, backup_id: str, /) -> _PrivateDataRecord: ...
+    def verify_restore_confirmation(
+        self, backup_id: str, confirmation_id: str, /
+    ) -> _PrivateDataRecord: ...
+
+
+_WindowsPrivateDataAccessT = TypeVar("_WindowsPrivateDataAccessT", bound=_PrivateDataAccess)
+
+
+class _WindowsPrivateDataCommands(
+    _PrivateDataAccess,
+    Protocol[_RestorePlanContra, _ExpiryPlanContra, _ExpiryConfirmationContra],
+):
+    def restore(self, plan: _RestorePlanContra, /) -> _PrivateDataRestoreOutcome: ...
+    def restore_confirm(self, plan: _RestorePlanContra, /) -> _PrivateDataRecord: ...
+    def restore_confirm_verify(
+        self, plan: _RestorePlanContra, confirmation_id: str, /
+    ) -> _PrivateDataRecord: ...
+    def backup_expiry_confirm(
+        self, plan: _ExpiryPlanContra, /, *, actor_id: str, policy_revision: str
+    ) -> _PrivateDataRecord: ...
+    def backup_expire(
+        self, plan: _ExpiryPlanContra, confirmation: _ExpiryConfirmationContra, /
+    ) -> _PrivateDataRecord: ...
+    def deletion_preview(self) -> PluginPrivateDataDeletionPlanV1: ...
+    def deletion_confirm(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+        /,
+        *,
+        actor_id: str,
+        policy_revision: str,
+    ) -> object: ...
+    def delete_confirmed(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+        /,
+    ) -> _PrivateDataRecord: ...
+
+
+def run_private_data_operator(
+    argv: Sequence[str] | None,
+    *,
+    product_label: str,
+    installation_name: str,
+    plugin_id: str,
+    platform: Callable[[], Literal["posix", "windows"] | None],
+    resolve_layout: Callable[[Path], _LayoutT],
+    open_posix: Callable[[Path], _PosixPrivateDataAccess],
+    open_windows: Callable[[Path, _LayoutT], _WindowsPrivateDataAccessT],
+    run_posix_action: Callable[[Path, _LayoutT, Namespace], dict[str, object]],
+    run_windows_action: Callable[[_WindowsPrivateDataAccessT, Namespace], dict[str, object]],
+) -> int:
+    """Run the standalone private-data CLI with the Product's admitted clients."""
+    label = f"{product_label} private-data"
+    parser = ArgumentParser(prog="loushang-plugin-private-data")
+    parser.add_argument("--workspace", default=".", help=f"fenced {product_label} workspace")
+    parser.add_argument("--plugin-id", required=True, help=f"currently only {plugin_id}")
+    add_private_data_operator_commands(parser, installation_name=installation_name)
+    args = parser.parse_args(argv)
+
+    selected = platform()
+    if selected is None:
+        sys.stderr.write(f"{label} command refused: platform_unsupported\n")
+        return 1
+    if args.plugin_id != plugin_id:
+        sys.stderr.write(f"{label} command refused: plugin_type_unopened\n")
+        return 1
+
+    def execute(workspace: Path) -> dict[str, object]:
+        layout = resolve_layout(workspace)
+        if selected == "windows":
+            windows = open_windows(workspace, layout)
+            if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
+                return run_private_data_access(windows, args)
+            return run_windows_action(windows, args)
+        if args.action in PRIVATE_DATA_ACCESS_ACTIONS:
+            return run_private_data_access(open_posix(workspace), args)
+        if args.action in {"restore-confirm", "restore-confirm-verify"}:
+            posix = open_posix(workspace)
+            return run_private_data_restore_confirmation(
+                args, target=args.backup_id, confirm=posix.confirm_restore,
+                verify=posix.verify_restore_confirmation,
+            )
+        return run_posix_action(workspace, layout, args)
+
+    return run_package_operator_command(
+        args.workspace,
+        execute,
+        not_directory=f"{product_label} workspace is not a directory",
+        refused=f"{label} command refused",
+        failure_reason="operation_refused",
+    )
+
+
+def run_windows_private_data_action(
+    client: _WindowsPrivateDataCommands[_PrivateDataPlanT, _ExpiryPlanT, _RecordT],
+    args: Namespace,
+    *,
+    records: PackageOperatorRecordInput,
+    read_restore: Callable[[str | Path], _PrivateDataPlanT],
+    read_confirmation_target: Callable[[Namespace], _PrivateDataPlanT],
+    read_expiry: Callable[[str | Path], _ExpiryPlanT],
+    read_expiry_confirmation: Callable[[Path], _RecordT],
+    restore_refused: str,
+    expiry_refused: str,
+    actor_id: str,
+    expiry_policy_revision: str,
+    deletion_policy_revision: str,
+    deletion_confirmation_prefix: str,
+    label: str,
+) -> dict[str, object]:
+    """Select the operation after the native client has been admitted."""
+    action = args.action
+    if action in {"restore-confirm", "restore-confirm-verify"}:
+        return run_private_data_restore_confirmation(
+            args, target=read_confirmation_target(args),
+            confirm=client.restore_confirm, verify=client.restore_confirm_verify,
+        )
+    if action == "restore":
+        return run_private_data_restore(
+            args, read_restore(args.plan_file),
+            restore=client.restore, refused=restore_refused,
+        )
+    if action in {"backup-expiry-confirm", "backup-expire"}:
+        return run_private_data_expiry(
+            args, read_expiry(args.plan_file),
+            confirm=client.backup_expiry_confirm, expire=client.backup_expire,
+            read_confirmation=read_expiry_confirmation,
+            actor_id=lambda: actor_id, policy_revision=expiry_policy_revision,
+            refused=expiry_refused,
+        )
+    if action in {"confirm", "delete"}:
+        return run_private_data_deletion(
+            args, records,
+            preview=client.deletion_preview,
+            record=lambda plan, confirmation: client.deletion_confirm(
+                plan, confirmation, actor_id=actor_id,
+                policy_revision=deletion_policy_revision,
+            ),
+            delete=client.delete_confirmed,
+            confirmation_prefix=deletion_confirmation_prefix,
+            label=label,
+            preview_first=False,
+        )
+    raise ValueError(f"{label} command action is invalid")
 
 
 def run_private_data_access(
