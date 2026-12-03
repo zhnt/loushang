@@ -6007,3 +6007,49 @@ Coding contains 48,944 directory lines and 109 internal component edges.
 With 1,006 externally attributed lines, Coding totals 49,950, down 9,517
 from fixed main and 34,950 above target. Native platform evidence and full
 P1–P4 acceptance remain open.
+
+### Hosted canary admission and Worker runtime handoff
+
+The installed `loushang apphost canary` route now runs through the original
+[AppHost Product Session owner](../../../../src/loushang/apphost/integrations/session_product.py)
+for the entire ephemeral candidate lifetime. In `dc74ac939`, AppHost took
+over allocating the static Session identity, preparing the admission sources
+and borrowed Profile, attaching the candidate, and settling it. It reuses
+the existing static catalog, Profile lease and ordered close path. The
+[Coding canary](../../../../src/loushang/coding/hosted/canary.py) supplies
+the product identifiers, policy selection, shutdown budget and report.
+The durable selection journal still gates the entire operation.
+
+In `726ee7f17`, the same AppHost integration took over reading the opened
+candidate, applying the existing Worker receipt and readiness checks, and
+handing the joined Worker to the exact runtime close owner. It reuses the
+existing Worker join and unpublished cleanup in Harness. The
+[Coding Product factory](../../../../src/loushang/coding/hosted/product.py)
+continues to supply the typed attempt, error codes and non-owning binding
+projection. The former Coding implementations of the static candidate and
+Profile assembly, scoped runtime wrapper and receipt/status joining exited.
+
+In `ce3a7ac87`, the existing [AppHost Launcher](../../../../src/loushang/apphost/launcher.py)
+took over the foreground child request. The original request still uses the
+same interpreter, isolated module invocation, environment and stream modes.
+The Hosting contract dependency now lives at the launcher boundary.
+
+On Linux, 59 canary, composition and Worker handoff cases passed on branch
+base `d9e6e7bdd` and the final candidate. They run the installed native
+entry, fail-closed control, cancellation and lease cleanup, exact receipt
+and recovery checks, and retry of unsettled owners. Seven more foreground
+client admission cases passed on both checkouts, including the launch of a
+real child from a workspace with interpreter shadowing inputs. The original
+G10 dependency check failed on the base because foreground argument
+admission imported a Hosting process contract. It passes after moving that
+construction to the existing launcher boundary. The final selected routes
+passed 67 cases. Scoped Ruff and mypy passed.
+
+Coding removed 155 lines and added 52, including the Product bindings.
+AppHost gained 121 net lines, for 18 additional production Python lines
+overall. The existing public signatures, report and durable journal wire
+formats keep their definitions. Hosted has 5,832 lines, in-degree 1 and
+out-degree 10. Coding contains 48,841 directory lines and 109 internal
+component edges. With 1,006 externally attributed lines, Coding totals
+49,847, down 9,620 from fixed main and 34,847 above target. Native platform
+evidence and full P1–P4 acceptance remain open.
