@@ -52,18 +52,14 @@ from loushang.coding.package.legacy_local_installation import (
     enable_coding_accepted_legacy_local_skill,
     install_coding_accepted_legacy_local_plugin,
 )
-from loushang.coding.package.legacy_local_wheel import (
-    reacquire_coding_legacy_local_plugin_wheel,
-)
 from loushang.coding.package.legacy_review import (
     _LOCAL_REVIEWS,
     CodingLegacyLocalAdoptionReviewV1,
     review_coding_legacy_installed_local_source,
 )
 from loushang.coding.package.legacy_skill_cutover_admission import (
+    _DATA_ADMISSION,
     admit_coding_single_legacy_skill_snapshot,
-    inspect_coding_legacy_local_data_wheel,
-    require_coding_fenced_single_legacy_data,
 )
 from loushang.coding.package.legacy_snapshot_member import (
     CodingFirstBLegacyStateObserver,
@@ -92,6 +88,9 @@ from loushang.harness.package_product._legacy_inventory import (
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1,
+)
+from loushang.harness.plugin_authoring.resource_item import (
+    _inspect_legacy_local_data_wheel,
 )
 from loushang.harness.plugin_management.journal_codecs import (
     PluginDesiredStateJournalTransition,
@@ -124,6 +123,7 @@ from loushang.harness.transcript.model_input_types import ModelInputSnapshot
 from loushang.harness.transcript.model_input_v2_types import ModelInputSnapshotV2
 from loushang.plugin import build_coding_data_skill_wheel, package, resource
 from tests.coding.test_package_legacy_disabled_review import _seed_builtin_package
+from tests.coding.test_package_legacy_local_wheel import _reacquire_legacy_wheel
 from tests.coding.test_package_legacy_lock_evidence import _decode_old_binding_heads
 
 _SCOPE = "workspace:" + "a" * 64
@@ -140,7 +140,7 @@ def test_legacy_local_data_wheel_inspection_is_type_specific(
     binding = _real_binding(tmp_path, prompt_resource=resource_kind == "prompt")
     staging = tmp_path / "private-staging"
     staging.mkdir(mode=0o700)
-    wheel = reacquire_coding_legacy_local_plugin_wheel(
+    wheel = _reacquire_legacy_wheel(
         tmp_path / "source",
         legacy_package_root=tmp_path / "old-package",
         staging_parent=staging,
@@ -151,13 +151,13 @@ def test_legacy_local_data_wheel_inspection_is_type_specific(
         expected_dependency_lock=binding.dependency_lock,
     )
 
-    inspected = inspect_coding_legacy_local_data_wheel(wheel)
-    assert (inspected.resource_kind, inspected.canonical_name) == (
+    kind, canonical_name = _inspect_legacy_local_data_wheel(wheel)
+    assert (kind, canonical_name) == (
         resource_kind,
         expected_name,
     )
     with pytest.raises(ValueError, match="digest"):
-        inspect_coding_legacy_local_data_wheel(replace(wheel, artifact_digest="0" * 64))
+        _inspect_legacy_local_data_wheel(replace(wheel, artifact_digest="0" * 64))
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX legacy Source reacquisition")
@@ -167,7 +167,7 @@ def test_legacy_local_data_wheel_inspection_accepts_bounded_theme(
     binding = _real_binding(tmp_path, theme_resource=True)
     staging = tmp_path / "private-staging"
     staging.mkdir(mode=0o700)
-    wheel = reacquire_coding_legacy_local_plugin_wheel(
+    wheel = _reacquire_legacy_wheel(
         tmp_path / "source",
         legacy_package_root=tmp_path / "old-package",
         staging_parent=staging,
@@ -178,13 +178,13 @@ def test_legacy_local_data_wheel_inspection_accepts_bounded_theme(
         expected_dependency_lock=binding.dependency_lock,
     )
 
-    inspected = inspect_coding_legacy_local_data_wheel(wheel)
-    assert (inspected.resource_kind, inspected.canonical_name) == (
+    kind, canonical_name = _inspect_legacy_local_data_wheel(wheel)
+    assert (kind, canonical_name) == (
         "theme",
         "review.json",
     )
     with pytest.raises(ValueError, match="digest"):
-        inspect_coding_legacy_local_data_wheel(replace(wheel, artifact_digest="0" * 64))
+        _inspect_legacy_local_data_wheel(replace(wheel, artifact_digest="0" * 64))
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX Product cutover")
@@ -254,10 +254,10 @@ def test_prompt_acceptance_binds_type_and_reopens_without_original_source(
     )
     try:
         with pytest.raises(ValueError, match="Resource type changed"):
-            require_coding_fenced_single_legacy_data(
+            _DATA_ADMISSION.require_live_source(
                 lifecycle, owner, plugin_id=binding.plugin_id, resource_kind="skill"
             )
-        require_coding_fenced_single_legacy_data(
+        _DATA_ADMISSION.require_live_source(
             lifecycle, owner, plugin_id=binding.plugin_id, resource_kind="prompt"
         )
         review = review_coding_legacy_installed_local_source(

@@ -9,9 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from loushang.coding.package.legacy_local_wheel import (
-    reacquire_coding_legacy_local_plugin_wheel,
-)
 from loushang.coding.package.legacy_lock_evidence import (
     CodingLegacyLockError,
 )
@@ -45,6 +42,7 @@ from loushang.harness.resources.plugins.dependencies import (
 )
 from loushang.harness.resources.plugins.manifest import PluginManifestParser
 from loushang.harness.resources.plugins.types import PluginSourceBinding
+from tests.coding.test_package_legacy_local_wheel import _reacquire_legacy_wheel
 
 _decode_old_binding_heads = partial(
     decode_legacy_local_binding_heads,
@@ -142,7 +140,7 @@ def test_first_b_fence_reads_old_binding_only_from_verified_snapshot(
             _LOCAL_REVIEWS.reacquire(
                 lifecycle, owner, plugin_id=selected.plugin_id
             )
-        candidate = reacquire_coding_legacy_local_plugin_wheel(
+        candidate = _reacquire_legacy_wheel(
             tmp_path / "original-source",
             legacy_package_root=lifecycle.package_root,
             staging_parent=owner.prepare_product_source_root(),
