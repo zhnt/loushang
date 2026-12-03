@@ -203,8 +203,9 @@ def observe(case, base, monkeypatch):
         monkeypatch.setattr(
             roots_type, "hold_bound_posix_product", lambda self, product: offline(product)
         )
-    else:
+    if hasattr(code, "_bind_posix_arch_private_data"):
         monkeypatch.setattr(code, "_bind_posix_arch_private_data", lambda *_: None)
+    if hasattr(code, "_hold_posix_arch_private_data"):
         monkeypatch.setattr(code, "_hold_posix_arch_private_data", lambda layout, product: offline(product))
     if restored_through_harness:
         monkeypatch.setattr(core.PosixPrivateDataRestore, "require_current_expiry_archive", pre_effect)
