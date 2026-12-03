@@ -22,9 +22,7 @@ if TYPE_CHECKING:
 
 
 def _launch_request(launch: CodingHostedLaunchV1) -> ProcessLaunchRequest:
-    from loushang.apphost.integrations._foreground_launch import (
-        build_foreground_stdio_child_launch,
-    )
+    from loushang.apphost.launcher import build_foreground_stdio_child_launch
 
     return build_foreground_stdio_child_launch(
         module="loushang.coding.cli.hosted",

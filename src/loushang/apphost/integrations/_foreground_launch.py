@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import re
 import subprocess
 import sys
@@ -18,7 +17,6 @@ from ..managed.paths import _overlaps, _overlaps_session_storage
 
 if TYPE_CHECKING:
     from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
-    from loushang.hosting.contracts import ProcessLaunchRequest
 
 _PATH_OPTIONS = ("workspace", "application-root", "cwd-sessions", "home-sessions")
 LOCAL_MUX_SERVICE_OPERATIONS = ("start", "stop", "restart", "status", "logs")
@@ -155,28 +153,6 @@ def run_foreground_terminal_entry(
         print("hosted_configuration_unavailable", file=sys.stderr)
         return 1
     return run_command(command, output)
-
-
-def build_foreground_stdio_child_launch(
-    *, module: str, arguments: tuple[str, ...], cwd: Path,
-) -> ProcessLaunchRequest:
-    """Bind the child to the current installed interpreter and owned stdio."""
-    from loushang.hosting.contracts import (
-        ProcessLaunchRequest,
-        ProcessStderrMode,
-        ProcessStdinMode,
-        ProcessStdoutMode,
-        ProcessStreamSpec,
-    )
-
-    return ProcessLaunchRequest(
-        (sys.executable, "-I", "-m", module, *arguments),
-        str(cwd),
-        tuple(sorted(os.environ.items())),
-        ProcessStreamSpec(
-            ProcessStdinMode.PIPE, ProcessStdoutMode.PIPE, ProcessStderrMode.CAPTURE_TAIL,
-        ),
-    )
 
 
 def add_local_mux_arguments(
