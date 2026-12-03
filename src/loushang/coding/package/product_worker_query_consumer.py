@@ -11,20 +11,17 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from loushang.harness.capabilities.contracts import (
-    CapabilityContractRange,
-    CapabilityDefinition,
-    CapabilityRequirement,
-)
 from loushang.harness.capabilities.graph_runtime import CapabilityFacetSet
 from loushang.harness.capabilities.provider_admission import (
     CapabilityProviderOwnerAuthority,
-    CapabilityProviderOwnerPolicy,
     CapabilityProviderOwnerSnapshot,
 )
 from loushang.harness.session.agent_product import AgentProductSession
 from loushang.harness.worker.capability_query import CapabilityWorkerBindingV1
-from loushang.harness.worker.facet_owner import CapabilityWorkerFacetOwnerPolicy
+from loushang.harness.worker.facet_owner import (
+    CapabilityWorkerFacetOwnerPolicy,
+    WorkerSymbolQueryProfile,
+)
 from loushang.harness.worker.facet_proxy import _WorkerSymbolFacetConsumer
 
 CODING_WORKER_QUERY_CAPABILITY_ID = "coding.worker.query"
@@ -32,21 +29,18 @@ CODING_WORKER_QUERY_FACET_ID = "query"
 CODING_WORKER_QUERY_PROVIDER_ID = "worker.query"
 CODING_WORKER_QUERY_OWNER_POLICY_REVISION = "coding-worker-query-v1"
 
-CODING_WORKER_QUERY_DEFINITION = CapabilityDefinition(
+_CODING_WORKER_QUERY_PROFILE = WorkerSymbolQueryProfile(
     capability_id=CODING_WORKER_QUERY_CAPABILITY_ID,
     owner_id="coding",
-    contract_version=1,
-    facets=(CODING_WORKER_QUERY_FACET_ID,),
-    scope="session",
-    refresh_boundary="sealed",
-    phase="final",
-    authority_ceiling=frozenset(),
+    facet_id=CODING_WORKER_QUERY_FACET_ID,
+    provider_id=CODING_WORKER_QUERY_PROVIDER_ID,
+    policy_revision=CODING_WORKER_QUERY_OWNER_POLICY_REVISION,
+    selection_rule="product-selected-canary",
+    label="Coding Worker query",
+    max_result_chars=4096,
 )
-CODING_WORKER_QUERY_REQUIREMENT = CapabilityRequirement(
-    capability=CODING_WORKER_QUERY_CAPABILITY_ID,
-    facets=(CODING_WORKER_QUERY_FACET_ID,),
-    compatible_contract=CapabilityContractRange.exact(1),
-)
+CODING_WORKER_QUERY_DEFINITION = _CODING_WORKER_QUERY_PROFILE.definition
+CODING_WORKER_QUERY_REQUIREMENT = _CODING_WORKER_QUERY_PROFILE.requirement
 
 _SYMBOL = re.compile(r"[A-Za-z_][A-Za-z0-9_.]{0,127}\Z")
 
@@ -60,29 +54,13 @@ def validate_coding_worker_query_symbol(symbol: str) -> str:
 def coding_worker_query_owner_authority() -> CapabilityProviderOwnerAuthority:
     """Return the exact first-party owner policy for this one Worker contract."""
 
-    return CapabilityProviderOwnerAuthority(
-        CapabilityProviderOwnerPolicy(
-            capability_id=CODING_WORKER_QUERY_CAPABILITY_ID,
-            owner_id="coding",
-            policy_revision=CODING_WORKER_QUERY_OWNER_POLICY_REVISION,
-            revocation_epoch=0,
-            allowed_provider_ids=(CODING_WORKER_QUERY_PROVIDER_ID,),
-            allowed_source_trust_classes=("local-worker-candidate",),
-            authority_ceiling=(),
-            allowed_execution_models=("local_worker",),
-        )
-    )
+    return _CODING_WORKER_QUERY_PROFILE.owner_authority()
 
 
 def decode_coding_worker_query_result(value: object) -> str:
     """Decode only the bounded text result promised to Coding Consumers."""
 
-    if type(value) is not dict or set(value) != {"text"}:
-        raise ValueError("Coding Worker query result is invalid")
-    result = value["text"]
-    if not isinstance(result, str) or not result or len(result) > 4096:
-        raise ValueError("Coding Worker query text is invalid")
-    return result
+    return _CODING_WORKER_QUERY_PROFILE.decode_text(value)
 
 
 def bind_coding_worker_query_facet_owner(
@@ -93,16 +71,11 @@ def bind_coding_worker_query_facet_owner(
 ) -> CapabilityWorkerFacetOwnerPolicy:
     """Bind the Coding decoder only under the exact production owner policy."""
 
-    if provider_owner.policy != coding_worker_query_owner_authority().policy:
-        raise ValueError("Coding Worker query owner policy is not approved")
-    return CapabilityWorkerFacetOwnerPolicy(
-        definition=CODING_WORKER_QUERY_DEFINITION,
-        provider_owner=provider_owner,
+    return _CODING_WORKER_QUERY_PROFILE.bind_owner(
         binding=binding,
-        facet_decoders={
-            CODING_WORKER_QUERY_FACET_ID: decode_coding_worker_query_result
-        },
+        provider_owner=provider_owner,
         current_owner_snapshot=current_owner_snapshot,
+        decoder=decode_coding_worker_query_result,
     )
 
 
