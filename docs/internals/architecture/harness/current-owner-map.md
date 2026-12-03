@@ -3568,3 +3568,46 @@ All three candidate cases and all five fixed-main cases passed when run
 serially with their original deadlines. These checks cover local Python
 imports and serialization. Full P1–P4 and native platform acceptance
 remain open.
+
+### Standalone private-data command dispatch at 2ade439fb
+
+The `loushang-plugin-private-data` entry now enters
+[Harness Package CLI](../../../../src/loushang/harness/cli/package_lifecycle.py)
+to parse arguments, check platform and Installation admission in order,
+resolve the workspace, and route existing read and write clients. The
+Windows candidate route then uses the same Harness restore, confirmation,
+expiry and deletion executors as before. Coding supplies platform
+eligibility, the Arch Plugin ID, record decoders, concrete clients and
+operator policy. The Linux mutation binding supplies the existing scoped
+Product and its domain owners. The command does not add a journal or
+change the native read and write scopes.
+
+Against `ce2942025`, Coding removed 83 lines and added 40, for −43.
+The old parser and platform routing body in `main` and the Windows
+subcommand dispatcher exited. Their adapters are included in the Coding
+subtotal. Harness gained 156 lines and the four production roots gained
+113 lines. The new portion of Harness contains the command dispatcher
+and typed client inputs. The existing IO, journal and output functions
+are reused.
+
+The Coding CLI now has 3,857 lines. The directory contains 56,359
+lines and 110 internal static dependency edges. The 1,006 externally
+attributed lines give 57,365 Coding lines, down 2,102 from fixed main
+and 42,365 above the target. Harness has 423,348 lines and the four
+production roots have 677,313.
+
+The fixed-main and candidate command entries matched in 280 controlled
+comparisons. All 13 commands had a successful case on each platform
+route. The comparison covered refusal before opening, injected failures,
+changed plan fingerprints and missing command documents. It compared
+exit codes, output records, call order and POSIX Product scope release.
+The supplied Windows client used controlled ports. Ruff and scoped mypy
+passed on both changed modules.
+
+The same 17 existing CLI, SDK and Windows client tests passed on fixed
+main and the candidate. They include real POSIX archive retention, delete
+confirmation, restore, independent confirmation, expiry and replay, plus
+refusal when an existing lock or journal is incomplete. The candidate
+also passed the two existing architecture checks for core-to-product
+imports and Harness internal cycles. Native Windows acceptance and full
+P1–P4 remain open.
