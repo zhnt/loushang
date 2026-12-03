@@ -790,6 +790,25 @@ class SessionWorkHostPort:
         runtime = self._runtime_or_factory
         return runtime() if callable(runtime) else runtime
 
+    @staticmethod
+    def bind_prompt_messages(
+        session: SessionPromptPort,
+        first_turn: SessionWorkTurn,
+        *,
+        session_id: SessionIdReader,
+        work_runtime: SessionWorkRuntime | Callable[[], SessionWorkRuntime] | None,
+    ) -> Callable[[str, int, int], Awaitable[None]]:
+        """Keep first-turn attachments and Work metadata out of follow-up turns."""
+        async def submit(text: str, turn_index: int, _turn_count: int) -> None:
+            await submit_session_turn(
+                session,
+                first_turn.for_prompt_message(text, turn_index),
+                session_id=session_id() if work_runtime is not None else "",
+                work_runtime=work_runtime,
+            )
+
+        return submit
+
     async def submit_turn(
         self,
         text: str,

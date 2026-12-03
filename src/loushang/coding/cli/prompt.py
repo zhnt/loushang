@@ -17,7 +17,6 @@ from loushang.harnesswork.integrations.session import (
     SessionWorkRuntime,
     SessionWorkTurn,
     require_session_work_turn,
-    submit_session_turn,
 )
 
 
@@ -71,21 +70,15 @@ async def run_prompt_command(
         step_facts=step_facts,
     )
 
-    async def submit_turn(text: str, turn_index: int, _turn_count: int) -> None:
-        await submit_session_turn(
-            session,
-            first_turn.for_prompt_message(text, turn_index),
-            session_id=read_session_id() if turn_work_runtime is not None else "",
-            work_runtime=turn_work_runtime,
-        )
-
     return await run_agent_plain_prompt(
         runtime=runtime,
         session=session,
         prompts=(prompt, *follow_up_messages),
         renderer=renderer,
         prepare=lambda: ensure_usable_session_model(session),
-        submit=submit_turn,
+        submit=SessionWorkHostPort.bind_prompt_messages(
+            session, first_turn, session_id=read_session_id, work_runtime=turn_work_runtime,
+        ),
         stderr=stderr,
         verbose=verbose,
         dispose=dispose,

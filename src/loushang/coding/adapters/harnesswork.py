@@ -5,16 +5,13 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from functools import partial
-from typing import TextIO, cast
+from typing import TextIO
 
 from loushang.channel.adapters.harnesswork import (
     SessionWorkChannelProfile,
-    SessionWorkChannelSession,
-    run_session_work_channel_host,
+    run_active_session_work_channel,
 )
-from loushang.channel.adapters.runtime_events import AgentRuntimeChannelProjection
-from loushang.harness.session import JsonEventView, require_active_session_control
-from loushang.harnesswork import InMemoryEventLogBackend
+from loushang.harness.session import JsonEventView
 from loushang.harnesswork.event_log import EventLogBackend
 from loushang.harnesswork.integrations.agent_session import (
     create_agent_session_work_runtime,
@@ -81,24 +78,17 @@ async def run_coding_work_channel(
 ) -> int:
     """Bind Coding's Work vocabulary to the shared Agent Channel host."""
 
-    session = require_active_session_control(runtime)
-    event_log = work_event_log or InMemoryEventLogBackend()
-    resolved_work_runtime = work_runtime or create_coding_work_runtime(
-        session=cast(SessionPromptPort, session),
-        event_log=event_log,
-        session_id=lambda: session.session_id,
-    )
-    return await run_session_work_channel_host(
-        session=cast(SessionWorkChannelSession, session),
-        runtime=resolved_work_runtime,
+    return await run_active_session_work_channel(
+        runtime=runtime,
         profile=CODING_WORK_CHANNEL_PROFILE,
-        project_runtime_envelopes=AgentRuntimeChannelProjection(
-            event_view=event_view,
-            event_select=event_select,
-        ),
+        build_work_runtime=create_coding_work_runtime,
         stdin=stdin,
         stdout=stdout,
         stderr=stderr,
+        event_view=event_view,
+        event_select=event_select,
+        work_event_log=work_event_log,
+        work_runtime=work_runtime,
     )
 
 
