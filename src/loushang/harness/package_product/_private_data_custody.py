@@ -33,6 +33,10 @@ from loushang.harness.plugin_management._private_data_restore_windows import (
     WindowsPrivateRestoreEvidence,
     _RestorePlan,
 )
+from loushang.harness.plugin_management.application import (
+    PluginBackupRetentionRecordV1,
+    PluginBackupRetentionSnapshotV1,
+)
 from loushang.harness.plugin_management.private_data_backup import (
     ExpiryJournal,
     PosixPrivateDataRestore,
@@ -600,15 +604,50 @@ def hold_windows_private_data_write_owner(
 
 @contextmanager
 def hold_windows_private_data_read_owner(
-    layout: _SessionLayoutT, construct: Callable[[_SessionLayoutT, WindowsPrivateDataReadProduct], _CommandOwnerT],
-    *, require_route: Callable[[], None], read_product: Callable[[], AbstractContextManager[WindowsPrivateDataReadProduct]],
-    require_kind: Callable[[], None],
+    layout: _SourceLayoutT, construct: Callable[[_SourceLayoutT, WindowsPrivateDataReadProduct], _CommandOwnerT],
+    *, workspace: Path, workspace_scope: Callable[[Path], str],
+    source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, Any, Any],
+    topology: ProductBackupTopology, require_route: Callable[[], None],
+    check_completed: Callable[[], None], require_kind: Callable[[], None],
+    read_product: Callable[..., AbstractContextManager[WindowsPrivateDataReadProduct]] = hold_windows_private_data_read_product,
 ) -> Iterator[_CommandOwnerT]:
     """Admit the backup kind inside the existing read-only Product scope."""
     require_route()
-    with read_product() as product:
+    with read_product(
+        layout, workspace=workspace, workspace_scope=workspace_scope,
+        source_catalogs=source_catalogs, topology=topology, check_completed=check_completed,
+    ) as product:
         require_kind()
         yield construct(layout, product)
+
+
+def require_private_data_sdk_route(
+    *, assert_workspace: Callable[[], None], available: Callable[[], bool], unavailable: str,
+) -> None:
+    assert_workspace()
+    if not available():
+        raise ValueError(unavailable)
+
+
+def require_windows_private_data_sdk_binding(
+    workspace: Path, layout: _SourceLayoutT, *,
+    layout_type: type[_SourceLayoutT], resolve_layout: Callable[[Path], _SourceLayoutT],
+    platform_name: str, runtime_version: str, runtime_protocol_epoch: int,
+    assert_workspace: Callable[[], None], unavailable: str,
+) -> None:
+    if (
+        platform_name != "nt"
+        or not isinstance(layout, layout_type)
+        or layout.scope_id != resolve_layout(workspace).scope_id
+        or not workspace.is_absolute()
+        or workspace != workspace.resolve(strict=True)
+        or type(runtime_version) is not str
+        or not runtime_version
+        or type(runtime_protocol_epoch) is not int
+        or runtime_protocol_epoch < 1
+    ):
+        raise ValueError(unavailable)
+    assert_workspace()
 
 
 @dataclass(frozen=True, slots=True)
@@ -1155,6 +1194,14 @@ class PosixPrivateDataSdkAccess(Generic[_PosixReaderT]):
             cleanup_note=f"{self.label} Product cleanup also failed",
         ) as product:
             return operation(product)
+
+    def backup_status(
+        self, open_retention: Callable[[], AbstractContextManager[PluginBackupRetentionSnapshotV1]],
+        *, installation_key: Callable[[], PluginInstallationKeyV1], foreign: str,
+    ) -> PluginBackupRetentionRecordV1:
+        self.admit()
+        with open_retention() as snapshot:
+            return snapshot.require_only_installation(installation_key(), foreign=foreign)
 
 
 def assert_private_read_workspace(

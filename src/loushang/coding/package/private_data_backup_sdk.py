@@ -52,6 +52,7 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.harness.package_product._private_data_custody import (
     PosixPrivateDataSdkAccess,
+    require_private_data_sdk_route,
 )
 from loushang.harness.plugin_management.application import (
     PluginBackupRetentionRecordV1,
@@ -189,13 +190,11 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
     def status(self) -> PluginBackupRetentionRecordV1:
         """Read the backup owner's typed status without changing retention."""
 
-        self._require_current_backup_route()
-        owner = _ProductCliOwner(self.layout, self._assert_workspace_identity)
-        with owner.read_backup_retention() as snapshot:
-            return snapshot.require_only_installation(
-                self.installation_key,
-                foreign="Coding Arch backup status changed Installation",
-            )
+        return self._access().backup_status(
+            lambda: _ProductCliOwner(self.layout, self._assert_workspace_identity).read_backup_retention(),
+            installation_key=lambda: self.installation_key,
+            foreign="Coding Arch backup status changed Installation",
+        )
 
     @staticmethod
     def _workspace_change_error() -> CodingArchPrivateDataBackupSdkError:
@@ -214,13 +213,12 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
         )
 
     def _require_current_backup_route(self) -> None:
-        self._assert_workspace_identity()
-        if (
-            os.name != "posix"
-            or not sys.platform.startswith("linux")
-            or not coding_fenced_product_exists(self.layout)
-        ):
-            raise ValueError("Coding Arch backup Product route is unavailable")
+        require_private_data_sdk_route(
+            assert_workspace=self._assert_workspace_identity,
+            available=lambda: os.name == "posix" and sys.platform.startswith("linux")
+            and coding_fenced_product_exists(self.layout),
+            unavailable="Coding Arch backup Product route is unavailable",
+        )
 
 
 def open_coding_arch_private_data_backup_client(
