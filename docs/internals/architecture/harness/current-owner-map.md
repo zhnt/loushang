@@ -2871,3 +2871,64 @@ Goal command still pending. It passed in 34 seconds when run alone. The
 candidate's five-case run and the independent diagnostic traces establish
 the observed decisions and cleanup, while the fixed-main group stall remains
 recorded separately.
+
+### Application transcript startup and live workspace document publication
+
+Embedded SDK startup now enters Harness Session to bind the application
+transcript factory and history reader, initialize the Resume planning slot,
+and select the concrete transcript manager. Session already retains that
+factory through shutdown. Hosted Catalog and the SDK both use the two
+admission checks on the existing Transcript session factory. Coding keeps
+Worker materialization and persistence policy between those checks, including
+its original error precedence. The duplicate ownership-flag and store-root
+checks left the two product entry points.
+[SDK entry](../../../../src/loushang/coding/runtime/agent_session_runtime.py)
+and [Session lifetime](../../../../src/loushang/harness/session/agent_product_runtime.py).
+
+Before this batch, a symbol query selected its LSP runtime and entered
+Coding's document manager, which locked, read and hashed the file, installed a
+revision, notified the client, and rolled back on failure. The same query
+still enters that manager. At `8b499897d` Harness Workspace owns those steps,
+the per-runtime snapshots and locks, and their release. Coding provides the
+bounded workspace read, original snapshot class, and LSP notification payloads.
+The diagnostic inbox still sees the provisional revision during notification.
+The two Coding open/change paths previously published and rolled back separately.
+They now use one operation. Workspace's existing process supervisor owns the
+client lifetime and the existing path resolver enforces containment. Neither
+previously maintained document revisions. This is one production integration
+of the new revision operation.
+[Query](../../../../src/loushang/coding/lsp/tools.py),
+[protocol binding](../../../../src/loushang/coding/lsp/documents.py) and
+[Workspace revisions](../../../../src/loushang/harness/workspace/documents.py).
+
+| Compared with `7ee201a7e` | Coding added | Coding deleted | Coding net | Harness net | Four production roots net |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Transcript selection, history startup and shared store admission | 22 | 27 | −5 | +42 | +37 |
+| Workspace revision publication and cleanup | 40 | 69 | −29 | +72 | +43 |
+| Total | 62 | 96 | −34 | +114 | +80 |
+
+The added Coding lines include the product callbacks, concrete planning-slot
+type and compatibility bindings. The original public methods and snapshot
+record still live at their previous import paths. The package metrics script
+counts 56,944 physical Coding directory lines. Including the previously
+identified 1,006 external lines gives 57,950 attributed lines. Fixed main
+`5d88cb405` has 59,467, leaving a reduction of 1,517 and a gap of 42,950.
+The four production roots now contain 676,579 lines.
+
+On Linux, the 28 existing LSP document, diagnostics, fake-launcher and real
+process-launcher cases passed on both revisions. A separate public-entry replay
+matched the LSP messages across both revisions and checked unchanged-content
+identity, cancellation rollback, independent runtimes, release and replacement
+during pending publication, failed first open, retry and serialization of
+overlapping writes. The SDK and Hosted constructor replay matched all 438
+cases including precedence of invalid inputs and the order of owner binding.
+
+Of 48 existing embedded and Hosted session cases, 44 passed under the
+standard managed test tree on each revision. Four reached the same
+`transcript_writer:unsafe` rejection in directory ancestor validation.
+Running the four original case bodies with private product directories
+under `/tmp` passed on each revision. Both runs kept the managed test runner
+and its disk-backed runtime root. The rejection in the standard tree remains
+recorded. The baseline Coding import and signature survey found no lost
+entry across 461 physical modules. Ruff and focused mypy passed. Native
+macOS/Windows and full P1–P4 acceptance remain open.
