@@ -1288,7 +1288,7 @@ class _SessionGoalLifetime:
                 allowance = new_allowance()
                 owner._allowance = allowance
                 planning_tool_policy = owner._new_planning_tool_policy()
-                policies = (planning_tool_policy,)
+                policies: tuple[PolicyEvaluator, ...] = (planning_tool_policy,)
                 if tool_policy is not None:
                     policies += (tool_policy,)
                 tool_policy = PolicyEvaluatorChain(policies, strategy="most_restrictive")
@@ -1368,8 +1368,10 @@ class _SessionGoalLifetime:
         )
 
     def _check_current_transport(self) -> None:
-        if self._ordinary_session and self._session.runtime.agent.stream_fn is not self._ordinary_transport:
-            raise GoalError("Session transport changed; current Goal requires its original execution transport")
+        if self._ordinary_session:
+            agent = cast("Agent", self._session.runtime.agent)
+            if agent.stream_fn is not self._ordinary_transport:
+                raise GoalError("Session transport changed; current Goal requires its original execution transport")
 
     @asynccontextmanager
     async def _guard_goal_construction(
