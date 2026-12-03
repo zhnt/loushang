@@ -3324,3 +3324,62 @@ module paths and Session composition assembly module paths. Ruff passed on
 those six files. Focused mypy with dependency diagnostics suppressed passed
 on both revisions. Unrestricted dependency traversal for the three Worker
 files reported 255 errors on fixed main and 248 on the candidate.
+
+### Windows private-data restore and SDK command scopes
+
+On fixed main `5d88cb405`, the Windows private-data CLI submits an accepted
+plan to `CodingWindowsArchBackupCandidateClientV1.restore`. The SDK checks
+the Installation, opens a fenced Product, admits the backup writer, and
+constructs a restore owner. Coding then checks the plan and root, constructs
+the journal, enters the transaction, executes the restore and constructs the
+public result before leaving the transaction.
+
+At `19f0fee34` the same restore owner calls
+[WindowsPrivateRestoreTransaction.restore_from_plan](../../../../src/loushang/harness/plugin_management/_private_data_restore_windows.py).
+Harness checks the submitted type and installation root before acquiring the
+journal. It holds the transaction through result construction. Explicit
+confirmation uses the same journal factory and its existing confirmation
+procedure. At `b8ba5a8bd` the SDK's ten writable-Product operations and
+three read-only operations enter
+[the Harness private-data custody component](../../../../src/loushang/harness/package_product/_private_data_custody.py).
+It owns the scope through admission, command execution and release. Writer
+commands targeting a narrower owner still enter the original backup authority
+first. Read-only commands reopen the existing observation authority and check
+the backup kind inside its scope. Coding supplies the selected native route,
+Arch record types, admissible backup kind and concrete command owners.
+
+| Change from `46cbae311` | Coding | Harness | Four production roots |
+| --- | ---: | ---: | ---: |
+| Restore and confirmation | −4 | +22 | +18 |
+| SDK read and write scopes | −10 | +34 | +24 |
+| Total | −14 | +56 | +42 |
+
+The replaced Coding execution bodies were `restore`, `confirm`, `_owner`
+and `_read_owner` on the restore owner and Windows candidate client. Those
+four methods occupied 62 physical lines on the parent, including signatures,
+decorators and docstrings. Their current adapters and the deferred
+`_transaction` factory occupy 43. Both figures are included in the source
+totals. The transaction engine, journal format and native IO were already
+shared. This change removed the two nested scopes from product execution
+and retired zero duplicate filesystem or journal engines.
+
+The Coding directory contains 56,633 Python lines. Including the existing
+1,006 externally attributed lines gives 57,639, down 1,828 from fixed main.
+Package has 16,137 lines, down 88 from fixed main. Harness has 422,773 lines
+and the four production roots have 677,012. The remaining gap is 42,639.
+
+On fixed main and the candidate, the existing restore effects, transaction
+and Windows CLI checks passed (59), as did deletion, expiry and the two
+import-boundary/acyclicity checks (43). The
+[repeatable SDK scope probe](../../../../tests/coding/probe_windows_private_data_sdk_scope.py)
+also passed on both (seven cases). A successful SDK restore closed the
+transaction, checked the workspace and closed the application. On execution
+cancellation it closed the transaction and application and propagated the
+cancellation. A foreign plan opened no Product. An additional local
+comparison matched 75 combinations of five SDK entries and fifteen fault
+settings, including faults outside the selected path. Twenty public callable
+signatures and their serialized references matched fixed main.
+The populated restore plan and outcome reopened in both directions.
+Ruff and focused mypy passed for the changed production files. The native
+Windows ACL, no-replace rename and process-reopen routes and full P1–P4
+acceptance remain open. The probes used portable handles or controlled ports.
