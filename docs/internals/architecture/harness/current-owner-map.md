@@ -4340,3 +4340,49 @@ HarnessWork and AppHost gained 5,267, 510 and 452 physical Python lines,
 respectively. The net change across all production Python under `src` is
 +3,084 lines. The final responsibility inventory, native platform
 verification and full P1–P4 acceptance remain open.
+
+### Package private-data retention and Windows Worker retirement proofs
+
+At `dea931897`, the installed management query and backup SDK still use
+their existing Coding backup entries. The
+[Package Product retention projection](../../../../src/loushang/harness/package_product/_backup_topology.py)
+now opens the original expiry Journal and enumerates archives through
+the native archive implementation. POSIX checks the Product epoch before
+deriving the Installation key and after observing retention. Windows
+checks read authority on either side of the original GC read guard and
+preserves its staged-expiry and tombstone handling. Coding supplies the
+Installation policy, journal and archive profile. The two local archive
+enumeration closures exited.
+
+At `be7dc1280`, the existing
+[Windows Worker history owner](../../../../src/loushang/harness/package_product/_windows_worker_recovery.py)
+uses the same complete retirement owner for the inventory and for a
+normal retirement proof. It invokes the existing partial, crash and
+unlaunched owners directly and preserves the excluded current attempt,
+proof selection, failure translation and GC checks. Coding supplies the
+nominal records, diagnostics and lazy bindings to the retirement owners.
+The Coding inventory forwarder and per-operation assembly of verification
+callbacks exited.
+
+| Production change | Coding lines removed | Coding lines added | Coding net | Harness net | All production net |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Backup retention | 28 | 10 | −18 | +30 | +12 |
+| Windows Worker proofs | 21 | 16 | −5 | +10 | +5 |
+| Both | 49 | 26 | −23 | +40 | +17 |
+
+The same 20 backup cases passed on fixed main and the migration branch.
+The Windows backup comparison matched 17 controlled observations,
+including pending expiry, reappearing archives, changed identities,
+refusal, and authority checks in order. Four constructor and method
+signatures and their serialized lookups matched. The same 44 retirement
+and inventory cases and 85 frozen recovery compatibility cases passed on
+both revisions. Twelve controlled Worker comparisons matched proof
+selection, the pinned-attempt exception, original error chains and GC
+check order. The migration branch also passed the two original dependency
+checks. Scoped Ruff and mypy passed.
+
+The package metrics script counted 15,870 Package lines and 55,295 Coding
+directory lines with 110 internal directed edges. Adding the audited
+1,006 external lines gives 56,301 attributed to Coding, down 3,166 from
+fixed main `5d88cb405` and 41,301 above target. These checks run on Linux.
+Native Windows and full P1–P4 acceptance remain open.
