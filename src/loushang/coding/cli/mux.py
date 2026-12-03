@@ -5,26 +5,22 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Callable, Sequence
-from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
 if TYPE_CHECKING:
     from loushang.apphost.integrations._foreground_client_control import _MuxScopes
+    from loushang.apphost.local_application import _LocalApplicationStartup
     from loushang.apphost.managed.connection import ManagedConnectionLeaseV1
     from loushang.appserver.local import LocalAppClientConnectionV1
     from loushang.appserver.protocol import MuxSelectorV1
     from loushang.harnesstui.mux.shell import HostedMuxShellV1
 
 from loushang.apphost.integrations._foreground_client_control import (
-    _LocalMuxClientCommand,
     _LocalMuxPresentation,
-    emit_local_mux_value,
+    run_local_mux_entry,
 )
-from loushang.apphost.integrations._foreground_launch import (
-    add_local_mux_arguments,
-    require_local_mux_arguments,
-    resolve_foreground_launch_arguments,
-)
+from loushang.apphost.integrations._foreground_launch import add_local_mux_arguments
 from loushang.apphost.integrations._foreground_process import (
     run_local_mux_process as _execute,
 )
@@ -77,59 +73,31 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _prepare_foreground(
+    resolve_launch: Callable[[], tuple[Path, Path, str, Path, Path]],
+    root: Path,
+    endpoint: str,
+    session_discovery: bool,
+) -> tuple[Callable[[], dict[str, object]], Callable[[], _LocalApplicationStartup]]:
+    from ..hosted.bootstrap import CodingHostedLaunchV1
+    from ..hosted.local import CodingLocalCommandV1, CodingLocalLaunchV1
+
+    launch = CodingLocalLaunchV1(
+        CodingHostedLaunchV1(*resolve_launch()), root, endpoint,
+        session_discovery=session_discovery,
+    )
+    return launch.describe, lambda: CodingLocalCommandV1(launch)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _parser()
-    args = parser.parse_args(argv)
-    if args.action == "service":
-        return mux_service.run_command(parser, args)
-    output = sys.stdout
-    require_local_mux_arguments(parser, args, stdin=sys.stdin, stdout=output)
-    try:
-        root = args.connection_root.expanduser().resolve()
-        if args.action == "serve":
-            from loushang.apphost.managed.systemd import (
-                run_systemd_foreground_application,
-            )
-
-            notify_socket = mux_service.foreground_notification_socket(parser, args)
-            # Management/help paths do not import the real Product/model bootstrap.
-            from ..hosted.bootstrap import CodingHostedLaunchV1
-            from ..hosted.local import CodingLocalCommandV1, CodingLocalLaunchV1
-
-            launch = CodingLocalLaunchV1(
-                CodingHostedLaunchV1(*resolve_foreground_launch_arguments(args)),
-                root,
-                args.endpoint,
-                session_discovery=args.session_discovery,
-            )
-            if args.describe:
-                emit_local_mux_value(launch.describe(), output)
-                return 0
-            command = CodingLocalCommandV1(launch)
-
-            def ready() -> None:
-                emit_local_mux_value({"status": "ready", **launch.describe()}, output)
-
-            return _execute(
-                partial(run_systemd_foreground_application, command, notify_socket, ready),
-                lambda: command.cleanup_pending,
-            )
-        client: _LocalMuxClientCommand[HostedMuxShellV1] = _LocalMuxClientCommand(
-            root,
-            args.endpoint,
-            args.action,
-            getattr(args, "name", None),
-            output,
-            product_id="coding",
-        )
-    except (ValueError, OSError):
-        parser.error("invalid local command configuration")
-    except Exception:
-        print("local_configuration_unavailable", file=sys.stderr)
-        return 1
-    return _execute(
-        partial(client.run, _load_mux_presentation),
-        lambda: client.cleanup_pending,
+    return run_local_mux_entry(
+        parser, parser.parse_args(argv), product_id="coding",
+        run_service=mux_service.run_command,
+        notification_socket=mux_service.foreground_notification_socket,
+        prepare_foreground=_prepare_foreground,
+        load_presentation=_load_mux_presentation,
+        run_process=_execute,
     )
 
 

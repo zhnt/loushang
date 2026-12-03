@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
+import re
+import subprocess
 import sys
 from argparse import ArgumentParser, Namespace, _SubParsersAction
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Coroutine, Mapping, MutableMapping, Sequence
 from itertools import combinations
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, TextIO, TypeVar
@@ -18,6 +21,7 @@ if TYPE_CHECKING:
     from loushang.hosting.contracts import ProcessLaunchRequest
 
 _PATH_OPTIONS = ("workspace", "application-root", "cwd-sessions", "home-sessions")
+LOCAL_MUX_SERVICE_OPERATIONS = ("start", "stop", "restart", "status", "logs")
 
 
 def add_foreground_launch_arguments(
@@ -236,6 +240,82 @@ def require_local_mux_arguments(
         parser.error("--connection-root and --endpoint are required for this command")
     if args.action == "attach" and (not stdin.isatty() or not stdout.isatty()):
         parser.error("interactive attach requires terminal input and output")
+
+
+def add_local_mux_service_arguments(
+    commands: _SubParsersAction[ArgumentParser], foreground: ArgumentParser,
+) -> None:
+    foreground.add_argument(
+        "--systemd", action="store_true", help="signal readiness to the systemd user manager",
+    )
+    service = commands.add_parser("service", help="control the local AppHost service")
+    service.add_argument("operation", choices=LOCAL_MUX_SERVICE_OPERATIONS)
+    service.add_argument("--json", action="store_true", help="return the local service state as JSON")
+    service.add_argument("--instance", help="require this running instance for stop or restart")
+
+
+def take_systemd_notification_socket(
+    environment: MutableMapping[str, str], *, platform: str,
+) -> str | None:
+    address = environment.pop("NOTIFY_SOCKET", "")
+    return address if platform == "linux" and address.startswith(("/", "@")) else None
+
+
+def admit_local_mux_notification(
+    parser: ArgumentParser, args: Namespace, *,
+    platform: str, take_socket: Callable[[], str | None],
+) -> str | None:
+    if not args.systemd:
+        return None
+    if args.describe or platform != "linux":
+        parser.error("--systemd requires a Linux service launch without --describe")
+    address = take_socket()
+    if address is None:
+        parser.error("--systemd requires the systemd notification socket")
+    return address
+
+
+def run_local_mux_service_entry(
+    parser: ArgumentParser, args: Namespace, *,
+    logs: Callable[[], int], control: Callable[[str, str | None, bool], int],
+) -> int:
+    if args.connection_root is not None or args.endpoint is not None:
+        parser.error("service uses the local managed AppHost")
+    if args.instance is not None and (
+        args.operation not in {"stop", "restart"} or re.fullmatch(r"[0-9a-f]{32}", args.instance) is None
+    ):
+        parser.error("--instance requires a lowercase hexadecimal instance ID and stop or restart")
+    try:
+        if args.operation == "logs":
+            if args.json:
+                parser.error("service logs does not accept --json")
+            return logs()
+        return control(args.operation, args.instance, args.json)
+    except KeyboardInterrupt:
+        return 130
+
+
+def run_local_mux_service_control(
+    operation: str, expected: str | None, *, as_json: bool, platform: str, command_name: str,
+    control: Callable[[str, str | None], Coroutine[object, object, dict[str, object]]],
+    service_error: type[RuntimeError],
+) -> int:
+    try:
+        if platform in {"linux", "darwin", "win32"}:
+            reply = asyncio.run(control(operation, expected))
+        else:
+            raise service_error("platform_unsupported")
+    except service_error as error:
+        reply = {"state": "unknown", "errorCode": str(error)}
+    except (OSError, subprocess.SubprocessError, ValueError):
+        reply = {"state": "unknown", "errorCode": "management_unavailable"}
+    if as_json:
+        print(json.dumps(reply, ensure_ascii=True))
+    elif "errorCode" in reply:
+        print(f"{command_name} service: {reply['errorCode']}", file=sys.stderr)
+    else:
+        print(reply["state"])
+    return int("errorCode" in reply)
 
 
 def _validate_application_launch_roots(

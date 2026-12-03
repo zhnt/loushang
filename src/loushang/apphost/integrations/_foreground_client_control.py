@@ -13,8 +13,10 @@ import signal
 import stat
 import sys
 import time
-from collections.abc import Awaitable, Callable
+from argparse import ArgumentParser, Namespace
+from collections.abc import Awaitable, Callable, Coroutine
 from contextlib import redirect_stdout, suppress
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Generic, Protocol, TextIO, TypeAlias, TypeVar
 
@@ -35,10 +37,15 @@ from loushang.appserver.protocol import (
 
 if TYPE_CHECKING:
     from loushang.apphost.launcher import HostedForegroundClientV1
+    from loushang.apphost.local_application import _LocalApplicationStartup
     from loushang.appserver.client import AppServicePortV1, SessionDiscoveryPortV1
     from loushang.hosting.contracts import ProcessLaunchRequest
 
-from ._foreground_launch import require_foreground_startup_remaining
+from ._foreground_launch import (
+    require_foreground_startup_remaining,
+    require_local_mux_arguments,
+    resolve_foreground_launch_arguments,
+)
 
 
 class _LaunchLocation(Protocol):
@@ -228,6 +235,59 @@ class _LocalMuxClientCommand(Generic[ShellT]):
                 await self._connection.close()
                 self._directory.close()
             self.cleanup_pending = False
+
+
+def run_local_mux_entry(
+    parser: ArgumentParser, args: Namespace, *,
+    product_id: str,
+    run_service: Callable[[ArgumentParser, Namespace], int],
+    notification_socket: Callable[[ArgumentParser, Namespace], str | None],
+    prepare_foreground: Callable[
+        [Callable[[], tuple[Path, Path, str, Path, Path]], Path, str, bool],
+        tuple[Callable[[], dict[str, object]], Callable[[], _LocalApplicationStartup]],
+    ],
+    load_presentation: Callable[[], _LocalMuxPresentation[ShellT]],
+    run_process: Callable[[Callable[[], Coroutine[object, object, None]], Callable[[], bool]], int],
+) -> int:
+    """Route one local command to its existing foreground or client owner."""
+    if args.action == "service":
+        return run_service(parser, args)
+    output = sys.stdout
+    require_local_mux_arguments(parser, args, stdin=sys.stdin, stdout=output)
+    try:
+        root = args.connection_root.expanduser().resolve()
+        if args.action == "serve":
+            from loushang.apphost.managed.systemd import (
+                run_systemd_foreground_application,
+            )
+
+            notify = notification_socket(parser, args)
+            describe, create_command = prepare_foreground(
+                partial(resolve_foreground_launch_arguments, args),
+                root, args.endpoint, args.session_discovery,
+            )
+            if args.describe:
+                emit_local_mux_value(describe(), output)
+                return 0
+            command = create_command()
+
+            def ready() -> None:
+                emit_local_mux_value({"status": "ready", **describe()}, output)
+
+            return run_process(
+                partial(run_systemd_foreground_application, command, notify, ready),
+                lambda: command.cleanup_pending,
+            )
+        client = _LocalMuxClientCommand[ShellT](
+            root, args.endpoint, args.action, getattr(args, "name", None), output,
+            product_id=product_id,
+        )
+    except (ValueError, OSError):
+        parser.error("invalid local command configuration")
+    except Exception:
+        print("local_configuration_unavailable", file=sys.stderr)
+        return 1
+    return run_process(partial(client.run, load_presentation), lambda: client.cleanup_pending)
 
 
 _ShellArg = TypeVar("_ShellArg", bound=_Shell, contravariant=True)
