@@ -19,6 +19,7 @@ from typing import (
     ParamSpec,
     Protocol,
     TypeVar,
+    cast,
 )
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
@@ -34,6 +35,10 @@ from loushang.harness.plugin_management._private_data_deletion_windows import (
     WindowsPrivateDeletionTransaction,
     require_windows_private_data_removal,
 )
+from loushang.harness.plugin_management._private_data_expiry import (
+    PrivateDataExpiryJournal,
+    _ConfirmationT,
+)
 from loushang.harness.plugin_management._private_data_records import (
     PrivateDataMemberV1,
     PrivateDataRestorePlanWire,
@@ -48,22 +53,23 @@ from loushang.harness.plugin_management.application import (
     PluginBackupRetentionSnapshotV1,
 )
 from loushang.harness.plugin_management.private_data_backup import (
-    ExpiryJournal,
     PosixPrivateDataRestore,
     PrivateArchiveCodec,
     PrivateTreePreparePort,
     R,
     S,
-    _ConfirmationT,
-    _EventT,
-    _PlanT,
+    _ExpiryPlanT,
     _RestoreConfirmationT,
     _RestoreEventT,
     _RestoreResultT,
     _RestoreSourceT,
     execute_posix_expiry,
+    preview_posix_backup_expiry,
     retain_private_archive,
     verify_retained_private_archive,
+)
+from loushang.harness.plugin_management.private_data_backup import (
+    _EventT as _ExpiryEventT,
 )
 from loushang.harness.plugin_management.private_data_confirmation import (
     PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME,
@@ -374,64 +380,6 @@ class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
         target = self.posix_restore_target(layout, key, backup_id)
         with offline():
             return archive().preview(target, backup_id, key, create_plan=create_plan)
-
-    def restore_posix_archive(
-        self, layout: _SessionLayoutT, product: PosixLocalWheelProductSessionOwner,
-        key: PluginInstallationKeyV1, backup_id: str,
-        *, expected_plan: _PosixPlanT | None,
-        plan_type: type[_PosixPlanT],
-        archive: Callable[[], PosixPrivateDataRestore[_RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT]],
-        prepare: PrivateTreePreparePort,
-        result_factory: Callable[[str, str, str], _RestoreResultT],
-        operator_submission: bool,
-    ) -> _RestoreResultT:
-        target = self.posix_restore_target(layout, key, backup_id)
-        if expected_plan is not None:
-            plan_type._require_binding(expected_plan, key=lambda: key, backup_id=backup_id)
-        with self.hold_posix_product(layout, product):
-            return archive().restore(
-                target, backup_id, key, expected_plan=expected_plan, prepare=prepare,
-                result_factory=result_factory, operator_submission=operator_submission,
-            )
-
-    def retain_posix_backup(
-        self, layout: _SessionLayoutT, product: PosixLocalWheelProductSessionOwner,
-        key: PluginInstallationKeyV1, *, io: PrivatePosixTreeIO,
-        codec: PrivateArchiveCodec[S, R], capture_target: Callable[..., S],
-        prepare_tree: PrivateTreePreparePort,
-    ) -> R:
-        source_root = self.installation_root(layout, key)
-        with self.hold_posix_product(layout, product):
-            require_private_backup_installation_history(product, key, label=self.label)
-            return retain_private_archive(
-                source_root, key, private_base=layout.private_data_base,
-                parent_for=partial(self.backup_parent, layout, key),
-                io=io, codec=codec,
-                capture_source=partial(capture_target, private_base=layout.private_data_base),
-                prepare=prepare_tree,
-            )
-
-    def expire_posix_backup(
-        self, layout: _SessionLayoutT, product: PosixLocalWheelProductSessionOwner,
-        plan: _PlanT, confirmation: _ConfirmationT, *,
-        require_acceptance: Callable[[_PlanT, _ConfirmationT], None],
-        journal: Callable[[Path], ExpiryJournal[_PlanT, _ConfirmationT, _RestoreSourceT, _EventT]],
-        archive: Callable[
-            [Path, Callable[[], PluginDesiredStateSnapshotV1]],
-            PosixPrivateDataRestore[_RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT],
-        ],
-        tombstone_name: Callable[[_PlanT, _ConfirmationT], str],
-    ) -> object:
-        """Retain the Product fence through expiry, recovery and receipt publication."""
-        require_acceptance(plan, confirmation)
-        with self.hold_posix_product(layout, product):
-            state_root = product.state_root
-            return execute_posix_expiry(
-                plan, confirmation, journal(state_root),
-                restores=archive(state_root, product.desired_state.snapshot),
-                before_pre_effect=partial(self.require_posix_product, layout, product),
-                tombstone_name=partial(tombstone_name, plan, confirmation),
-            )
 
     def verify_posix_backup(
         self, layout: _SessionLayoutT, key: PluginInstallationKeyV1, backup_id: str,
@@ -831,6 +779,179 @@ class PosixProductDeletionOwner(Generic[_SessionLayoutT, _DeletionTargetT, _Dele
 
     def _offline(self) -> AbstractContextManager[None]:
         return self._roots.hold_posix_product(self.layout, self.product)
+
+
+class _PosixProductArchiveOwner(Generic[_SessionLayoutT]):
+    __slots__ = ()
+    _roots: PrivateDataInstallationRoots[_SessionLayoutT]
+    layout: _SessionLayoutT
+    product: PosixLocalWheelProductSessionOwner
+
+    def __post_init__(self) -> None:
+        self._roots.require_posix_product(self.layout, self.product)
+
+    def _offline(self) -> AbstractContextManager[None]:
+        return self._roots.hold_posix_product(self.layout, self.product)
+
+
+class PosixProductBackupOwner(_PosixProductArchiveOwner[_SessionLayoutT], Generic[_SessionLayoutT, S, R]):
+    """Retain, enumerate and verify the Product's Installation archives."""
+
+    __slots__ = ()
+    _io: PrivatePosixTreeIO
+    _codec: PrivateArchiveCodec[S, R]
+    _capture_target: Callable[..., S]
+    _prepare_tree: PrivateTreePreparePort
+    _require_writer: Callable[[PosixLocalWheelProductSessionOwner], None]
+    _read_source: Callable[[_SessionLayoutT, PackageProductPosixFencedRuntimeOwner], _BackupSnapshotSource]
+
+    def __post_init__(self) -> None:
+        if os.name != "posix":
+            raise RuntimeError(f"{self._roots.label} POSIX backup owner is unavailable")
+        self._require_writer(self.product)
+        super().__post_init__()
+
+    def retain(self, key: PluginInstallationKeyV1) -> R:
+        source_root = self._roots.installation_root(self.layout, key)
+        with self._offline():
+            require_private_backup_installation_history(self.product, key, label=self._roots.label)
+            return retain_private_archive(
+                source_root, key, private_base=self.layout.private_data_base,
+                parent_for=partial(self._roots.backup_parent, self.layout, key),
+                io=self._io, codec=self._codec,
+                capture_source=partial(self._capture_target, private_base=self.layout.private_data_base),
+                prepare=self._prepare_tree,
+            )
+
+    def snapshot(self) -> PluginBackupRetentionSnapshotV1:
+        with self._offline():
+            return self._read_source(self.layout, self.product.epoch_runtime).snapshot()
+
+    def verify(self, key: PluginInstallationKeyV1, backup_id: str) -> R:
+        """Reopen one exact archive without requiring its source to survive."""
+        return self._roots.verify_posix_backup(
+            self.layout, key, backup_id, offline=self._offline, io=self._io, codec=self._codec,
+        )
+
+
+class _BackupSnapshotSource(Protocol):
+    def snapshot(self) -> PluginBackupRetentionSnapshotV1: ...
+
+
+class _PosixProductRestoreArchive(
+    _PosixProductArchiveOwner[_SessionLayoutT],
+    Generic[_SessionLayoutT, _RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT],
+):
+    __slots__ = ()
+    _archive_for: Callable[
+        [_SessionLayoutT, Path, Callable[[], PluginDesiredStateSnapshotV1]],
+        PosixPrivateDataRestore[_RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT],
+    ]
+
+    def _archive(self) -> PosixPrivateDataRestore[_RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT]:
+        return self._archive_for(self.layout, self.product.state_root, self.product.desired_state.snapshot)
+
+
+class PosixProductRestoreOwner(
+    _PosixProductRestoreArchive[_SessionLayoutT, _RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT],
+    Generic[_SessionLayoutT, _RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT, _PosixPlanT, _RestoreResultT],
+):
+    """Keep restore and confirmation under the Installation's Product fence."""
+
+    __slots__ = ()
+    _plan_type: type[_PosixPlanT]
+    _prepare_tree: PrivateTreePreparePort
+    _result_factory: Callable[[str, str, str], _RestoreResultT]
+
+    def confirm(self, key: PluginInstallationKeyV1, backup_id: str) -> _RestoreConfirmationT:
+        """Durably confirm exact restored bytes after completion, by request."""
+        with self._offline():
+            return self._archive().confirm(key, backup_id)
+
+    def verify_confirmation(
+        self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str
+    ) -> _RestoreConfirmationT:
+        """Reopen one confirmation against current Product and restored bytes."""
+        with self._offline():
+            return self._archive().verify_confirmation(key, backup_id, confirmation_id)
+
+    def preview(self, key: PluginInstallationKeyV1, backup_id: str) -> _PosixPlanT:
+        return self._roots.preview_posix_restore(
+            self.layout, key, backup_id, archive=self._archive,
+            offline=self._offline, create_plan=self._plan_type,
+        )
+
+    def restore(
+        self, key: PluginInstallationKeyV1, backup_id: str, *, expected_plan: _PosixPlanT | None = None,
+    ) -> _RestoreResultT:
+        """Publish verified backup bytes only into an absent Installation root."""
+        return self._restore(key, backup_id, expected_plan=expected_plan)
+
+    def _restore(
+        self, key: PluginInstallationKeyV1, backup_id: str, *,
+        expected_plan: _PosixPlanT | None, operator_submission: bool = False,
+    ) -> _RestoreResultT:
+        target = self._roots.posix_restore_target(self.layout, key, backup_id)
+        if expected_plan is not None:
+            self._plan_type._require_binding(expected_plan, key=lambda: key, backup_id=backup_id)
+        with self._offline():
+            return self._archive().restore(
+                target, backup_id, key, expected_plan=expected_plan, prepare=self._prepare_tree,
+                result_factory=self._result_factory, operator_submission=operator_submission,
+            )
+
+
+_ExpiryReceiptT = TypeVar("_ExpiryReceiptT")
+
+
+class PosixProductBackupExpiryOwner(
+    _PosixProductRestoreArchive[_SessionLayoutT, _RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT],
+    Generic[
+        _SessionLayoutT, _RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT,
+        _ExpiryPlanT, _ConfirmationT, _ExpiryEventT, _ExpiryReceiptT,
+    ],
+):
+    """Hold offline Product authority through archive expiry and recovery."""
+
+    __slots__ = ()
+    _plan_type: type[_ExpiryPlanT]
+    _journal: type[PrivateDataExpiryJournal[_ExpiryPlanT, _ConfirmationT, _RestoreSourceT, _ExpiryEventT]]
+    _require_acceptance: Callable[[_ExpiryPlanT, _ConfirmationT], None]
+    _tombstone_name: Callable[[_ExpiryPlanT, _ConfirmationT], str]
+
+    def _preview_archive(self) -> PosixPrivateDataRestore[_RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT]:
+        self._roots.require_posix_product(self.layout, self.product)
+        return self._archive()
+
+    def preview(self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str) -> _ExpiryPlanT:
+        return preview_posix_backup_expiry(
+            key, backup_id, confirmation_id, offline=self._offline,
+            restores=self._preview_archive, create_plan=self._plan_type,
+        )
+
+    def confirm(self, plan: _ExpiryPlanT, *, actor_id: str, policy_revision: str) -> _ConfirmationT:
+        """Record independent operator acceptance of one current exact plan."""
+        return self._journal.confirm_current(
+            plan, plan_type=self._plan_type, preview=self.preview,
+            open_journal=lambda: self._journal(self.product.state_root),
+            actor_id=actor_id, policy_revision=policy_revision,
+        )
+
+    def expire(self, plan: _ExpiryPlanT, confirmation: _ConfirmationT) -> _ExpiryReceiptT:
+        """Delete one reviewed archive through durable, offline checkpoints."""
+        self._require_acceptance(plan, confirmation)
+        with self._offline():
+            state_root = self.product.state_root
+            journal = self._journal(state_root)
+            return cast(
+                "_ExpiryReceiptT",
+                execute_posix_expiry(
+                    plan, confirmation, journal,
+                    restores=self._archive_for(self.layout, state_root, self.product.desired_state.snapshot),
+                    before_pre_effect=partial(self._roots.require_posix_product, self.layout, self.product),
+                    tombstone_name=partial(self._tombstone_name, plan, confirmation),
+                ),
+            )
 
 
 class _WindowsProductPrivateData(Generic[_SessionLayoutT, _TargetT]):

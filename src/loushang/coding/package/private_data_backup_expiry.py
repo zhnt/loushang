@@ -1,110 +1,62 @@
-"""Exact offline preview and independently journaled Arch backup expiry."""
+"""Coding Arch policy and versioned records for POSIX backup expiry."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import partial
-from typing import TYPE_CHECKING, cast
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._private_data_custody import (
+    PosixProductBackupExpiryOwner,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
-from loushang.harness.plugin_management.private_data_backup import (
-    preview_posix_backup_expiry,
-)
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
-from .installation_private_data import (
-    _ROOTS,
-    _bind_posix_arch_private_data,
-    _hold_posix_arch_private_data,
+from .installation_private_data import _ROOTS
+from .private_data_backup import CodingArchPrivateDataBackupReceiptV1
+from .private_data_backup_expiry_journal import (
+    CodingArchPrivateDataBackupExpiryConfirmationV1,
+    CodingArchPrivateDataBackupExpiryEventV1,
+    CodingArchPrivateDataBackupExpiryJournal,
+    CodingArchPrivateDataBackupExpiryReceiptV1,
 )
 from .private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryPlanV1,
     require_expiry_acceptance,
 )
-from .private_data_backup_expiry_records import (
-    _tombstone_name as _tombstone_name,
+from .private_data_backup_expiry_records import _tombstone_name as _tombstone_name
+from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
+from .private_data_restore import _archive_restore
+from .private_data_restore_confirmation import (
+    CodingArchPrivateDataRestoreConfirmationV1,
 )
-from .private_data_restore import (
-    _archive_restore,
-    _CodingArchiveRestore,
-)
-
-if TYPE_CHECKING:
-    from .private_data_backup_expiry_journal import (
-        CodingArchPrivateDataBackupExpiryConfirmationV1,
-        CodingArchPrivateDataBackupExpiryReceiptV1,
-    )
+from .private_data_restore_journal import CodingArchPrivateDataRestoreEventV1
 
 
 @dataclass(frozen=True, slots=True)
-class CodingArchPrivateDataBackupExpiryOwner:
+class CodingArchPrivateDataBackupExpiryOwner(
+    PosixProductBackupExpiryOwner[
+        CodingPluginLifecycleStateLayout,
+        CodingArchPrivateDataTargetSnapshotV1,
+        CodingArchPrivateDataBackupReceiptV1,
+        CodingArchPrivateDataRestoreEventV1,
+        CodingArchPrivateDataRestoreConfirmationV1,
+        CodingArchPrivateDataBackupExpiryPlanV1,
+        CodingArchPrivateDataBackupExpiryConfirmationV1,
+        CodingArchPrivateDataBackupExpiryEventV1,
+        CodingArchPrivateDataBackupExpiryReceiptV1,
+    ]
+):
     layout: CodingPluginLifecycleStateLayout
     product: PosixLocalWheelProductSessionOwner
 
-    def __post_init__(self) -> None:
-        _bind_posix_arch_private_data(self.layout, self.product)
-
-    def preview(
-        self,
-        key: PluginInstallationKeyV1,
-        backup_id: str,
-        confirmation_id: str,
-    ) -> CodingArchPrivateDataBackupExpiryPlanV1:
-        """Read the exact restore and archive evidence under offline quiescence."""
-
-        return preview_posix_backup_expiry(
-            key, backup_id, confirmation_id,
-            offline=lambda: _hold_posix_arch_private_data(self.layout, self.product),
-            restores=self._preview_archive, create_plan=CodingArchPrivateDataBackupExpiryPlanV1,
-        )
-
-    def _preview_archive(self) -> _CodingArchiveRestore:
-        _bind_posix_arch_private_data(self.layout, self.product)
-        return _archive_restore(self.layout, self.product.state_root, self.product.desired_state.snapshot)
-
-    def confirm(
-        self,
-        plan: CodingArchPrivateDataBackupExpiryPlanV1,
-        *,
-        actor_id: str,
-        policy_revision: str,
-    ) -> CodingArchPrivateDataBackupExpiryConfirmationV1:
-        """Record independent operator acceptance of one current exact plan."""
-
-        from loushang.coding.package.private_data_backup_expiry_journal import (
-            CodingArchPrivateDataBackupExpiryJournal,
-        )
-
-        return CodingArchPrivateDataBackupExpiryJournal.confirm_current(
-            plan, plan_type=CodingArchPrivateDataBackupExpiryPlanV1, preview=self.preview,
-            open_journal=lambda: CodingArchPrivateDataBackupExpiryJournal(self.product.state_root),
-            actor_id=actor_id, policy_revision=policy_revision,
-        )
-
-    def expire(
-        self,
-        plan: CodingArchPrivateDataBackupExpiryPlanV1,
-        confirmation: CodingArchPrivateDataBackupExpiryConfirmationV1,
-    ) -> CodingArchPrivateDataBackupExpiryReceiptV1:
-        """Delete one reviewed archive through durable, offline checkpoints."""
-
-        from loushang.coding.package.private_data_backup_expiry_journal import (
-            CodingArchPrivateDataBackupExpiryJournal,
-        )
-
-        return cast(
-            "CodingArchPrivateDataBackupExpiryReceiptV1",
-            _ROOTS.expire_posix_backup(
-                self.layout, self.product, plan, confirmation,
-                require_acceptance=partial(require_expiry_acceptance, label="Coding Arch"),
-                journal=CodingArchPrivateDataBackupExpiryJournal,
-                archive=partial(_archive_restore, self.layout),
-                tombstone_name=_tombstone_name,
-            ),
-        )
+    _roots = _ROOTS
+    _plan_type = CodingArchPrivateDataBackupExpiryPlanV1
+    _archive_for = staticmethod(_archive_restore)
+    _journal = CodingArchPrivateDataBackupExpiryJournal
+    _require_acceptance = staticmethod(partial(require_expiry_acceptance, label="Coding Arch"))
+    _tombstone_name = staticmethod(_tombstone_name)
 
 
 __all__ = [

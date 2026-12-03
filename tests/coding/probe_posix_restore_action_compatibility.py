@@ -238,7 +238,12 @@ def observe(case, patch):
     io = IO()
     io.verify_tree = verify_files
     io.write_file = write
-    patch.setattr(code, "_hold_posix_arch_private_data", lambda *_: offline())
+    roots = getattr(code, "_ROOTS", None)
+    if roots is not None:
+        patch.setattr(type(roots), "installation_root", lambda *args: target)
+        patch.setattr(type(roots), "hold_posix_product", lambda *args: offline())
+    else:
+        patch.setattr(code, "_hold_posix_arch_private_data", lambda *_: offline())
     patch.setattr(code, "coding_arch_installation_private_data_root", lambda *a: target)
     patch.setattr(
         code,
@@ -250,16 +255,21 @@ def observe(case, patch):
     patch.setattr(archive, "read_private_archive", lambda *a, **kw: (receipt, source))
     patch.setattr(code, "_private_io", io)
     patch.setattr(archive, "verify_private_archive", verify_archive)
-    patch.setattr(code, "_prepare_private_tree", prepare)
     patch.setattr(code, "CodingArchPrivateDataRestoreJournal", Journal)
     patch.setattr(code, "restore_id_for", identity)
-    patch.setattr(code, "CodingArchPrivateDataRestoreResultV1", result)
+    owner_type = code.CodingArchPrivateDataRestoreOwner
+    if hasattr(owner_type, "_result_factory"):
+        patch.setattr(owner_type, "_prepare_tree", staticmethod(prepare))
+        patch.setattr(owner_type, "_result_factory", staticmethod(result))
+    else:
+        patch.setattr(code, "_prepare_private_tree", prepare)
+        patch.setattr(code, "CodingArchPrivateDataRestoreResultV1", result)
     native = NS(stat=stat, fstat=fstat)
     if hasattr(code, "os"):
         patch.setattr(code, "os", native)
     patch.setattr(archive, "os", native)
     patch.setattr(archive, "closing_descriptor", closing)
-    owner = object.__new__(code.CodingArchPrivateDataRestoreOwner)
+    owner = object.__new__(owner_type)
     object.__setattr__(owner, "layout", NS(private_data_base=base))
     object.__setattr__(
         owner,
