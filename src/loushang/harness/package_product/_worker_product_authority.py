@@ -1680,6 +1680,8 @@ class _WindowsWorkerProductReceiptAuthority(
             session_discovery_reader=discovery,
         )
 
+    _open_product_selected = _open_selected
+
     def _revoke_opt_in_for_kill(
         self, plugin_id: str, operation_id: str, decision: _OptInDecisionMethods
     ) -> _OptInDecisionMethods:

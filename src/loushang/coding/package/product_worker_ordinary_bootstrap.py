@@ -19,10 +19,11 @@ from loushang.harness.package_product.product_runtime import (
 )
 from loushang.harness.resume_effects import ResumeEffectParentContextV1
 from loushang.harness.session.product_composition_assembly import (
-    _OrdinaryWorkerPlatform,
+    _OrdinaryWorkerPlatform as _OrdinaryWorkerPlatform,
 )
 
 from .product_worker_ordinary_error import CodingWorkerOrdinaryBootstrapError
+from .product_worker_pending_host import _PENDING_INPUTS as _POSIX_PENDING
 from .product_worker_pending_host import (
     prepare_coding_product_worker_pending_session_inputs as prepare_coding_product_worker_pending_session_inputs,
 )
@@ -50,6 +51,7 @@ from .product_worker_session_composition import (
 from .product_worker_session_composition import (
     CodingProductWorkerOrdinarySessionBinding,
 )
+from .product_worker_windows_pending_host import _PENDING_INPUTS as _WINDOWS_PENDING
 from .product_worker_windows_pending_host import (
     prepare_coding_windows_product_worker_pending_session_inputs as prepare_coding_windows_product_worker_pending_session_inputs,
 )
@@ -96,23 +98,13 @@ def prepare_coding_product_worker_ordinary_binding(
         plugin_id=plugin_id,
         transcript_type=SessionManager,
         ordinary_type=CodingBaseProductSessionAssembly,
-        posix=_OrdinaryWorkerPlatform(
-            CodingWorkerProductReceiptOwner,
-            open_coding_product_selected_worker_receipt_owner,
-            prepare_coding_product_worker_pending_session_inputs,
-        ),
-        windows=_OrdinaryWorkerPlatform(
-            CodingWindowsWorkerProductReceiptOwner,
-            open_coding_windows_product_selected_worker_receipt_owner,
-            prepare_coding_windows_product_worker_pending_session_inputs,
-        ),
+        posix=_POSIX_PENDING,
+        windows=_WINDOWS_PENDING,
         invalid_inputs="Coding Worker ordinary Product inputs are invalid",
         startup_type=CODING_COMPOSITION_STARTUP_TYPE,
         startup_label="Coding Session",
         manifest_limits=(_STARTUP_MAX_FILES, _STARTUP_MAX_BYTES),
         startup_failure=_startup_failure,
-        resume_settlement_type=CodingWorkerResumeSettlementBinding,
-        make_base_policy=CodingWorkerBaseCompositionPolicyBinding,
         eligibility_duration=_PROVIDER_ELIGIBILITY_DURATION,
         admission_duration=_PROVIDER_ADMISSION_DURATION,
         clock=clock,

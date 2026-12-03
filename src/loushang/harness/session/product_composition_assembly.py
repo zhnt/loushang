@@ -164,6 +164,7 @@ if TYPE_CHECKING:
         InstalledPythonDistributionEvidenceResolver,
     )
     from loushang.harness.resume_effects import ResumeEffectParentContextV1
+    from loushang.harness.session._worker_provider import _PendingWorkerSessionInputs
     from loushang.harness.session.plugin_lifecycle._session_lease import (
         _PluginSessionLease,
     )
@@ -405,6 +406,8 @@ class _StartupReceiptOwner(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class _OrdinaryWorkerPlatform:
+    """Historical receipt/prepare tuple retained for imports and stored references."""
+
     receipt_owner_type: type[_StartupReceiptOwner]
     open_receipt_owner: Callable[..., _StartupReceiptOwner]
     prepare_pending: Callable[..., SessionCapabilityCompositionInputs]
@@ -450,15 +453,13 @@ class _WorkerSessionComposition:
         plugin_id: str,
         transcript_type: type[ProductTranscriptSession],
         ordinary_type: type[_PreparedBaseSession],
-        posix: _OrdinaryWorkerPlatform,
-        windows: _OrdinaryWorkerPlatform,
+        posix: _PendingWorkerSessionInputs[Any, Any, Any, Any],
+        windows: _PendingWorkerSessionInputs[Any, Any, Any, Any],
         invalid_inputs: str,
         startup_type: str,
         startup_label: str,
         manifest_limits: tuple[int, int],
         startup_failure: Callable[[str], RuntimeError],
-        resume_settlement_type: Callable[..., _WorkerResumeSettlementMethods],
-        make_base_policy: Callable[..., _ProductWorkerBasePolicyGuard],
         eligibility_duration: int,
         admission_duration: int,
         clock: Callable[[], int],
@@ -512,7 +513,7 @@ class _WorkerSessionComposition:
         if startup is None and transcript.get_entries():
             raise startup_failure("startup_provenance_missing")
         owner, receipt = _issue_selected_worker_receipt(
-            platform.open_receipt_owner,
+            platform.receipt_owner_type._open_product_selected,
             product_owner=product_owner,
             runtime=runtime,
             plugin_id=plugin_id,
@@ -523,7 +524,7 @@ class _WorkerSessionComposition:
         if receipt is None:
             raise startup_failure("candidate_not_allowed")
         settlement = (
-            resume_settlement_type(receipt=receipt, context=resume_parent_context)
+            platform.resume_settlement_type(receipt=receipt, context=resume_parent_context)
             if resume_parent_context is not None
             else None
         )
@@ -536,7 +537,7 @@ class _WorkerSessionComposition:
             max_total_bytes=manifest_limits[1],
             failure=startup_failure,
         )
-        base_policy = make_base_policy(
+        base_policy = platform.base_policy_type(
             base=ordinary.compilation, receipt_owner=owner, receipt=receipt
         )
         provider_owner = self.make_provider_owner()
@@ -554,7 +555,7 @@ class _WorkerSessionComposition:
         pending = owner._plan_worker_launch(
             receipt, attempt_id=secrets.token_hex(16)
         )
-        worker = platform.prepare_pending(
+        worker = platform.prepare(
             resolved_providers=resolved,
             provider_owner=provider_owner,
             receipt_owner=owner,
