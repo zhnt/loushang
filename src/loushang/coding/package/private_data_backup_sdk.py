@@ -9,9 +9,8 @@ from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Iterator
-from contextlib import closing, contextmanager
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from loushang.coding.package.epoch_layout import coding_fenced_product_exists
@@ -52,10 +51,7 @@ from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._private_data_custody import (
-    hold_posix_private_data_product,
-)
-from loushang.harness.package_product.product_local_wheel_runtime import (
-    PosixLocalWheelProductSessionOwner,
+    PosixPrivateDataSdkAccess,
 )
 from loushang.harness.plugin_management.application import (
     PluginBackupRetentionRecordV1,
@@ -98,26 +94,24 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
     def retain(self) -> CodingArchPrivateDataBackupReceiptV1:
         """Retain or replay the archive for the current exact source snapshot."""
 
-        with self._product() as product:
-            return CodingArchPrivateDataBackupOwner(self.layout, product).retain(
-                self.installation_key
-            )
+        return self._access().write(
+            lambda product: CodingArchPrivateDataBackupOwner(self.layout, product).retain(
+                self.installation_key,
+            ),
+        )
 
     def verify(self, backup_id: str) -> CodingArchPrivateDataBackupReceiptV1:
         """Reopen and verify one retained archive by its exact digest."""
 
-        with self._reader() as reader:
-            return reader.verify_backup(self.installation_key, backup_id)
+        return self._access().read(lambda reader: reader.verify_backup(self.installation_key, backup_id))
 
     def deletion_preview(self) -> PluginPrivateDataDeletionPlanV1:
-        with self._reader() as reader:
-            return reader.deletion_preview(self.installation_key)
+        return self._access().read(lambda reader: reader.deletion_preview(self.installation_key))
 
     def restore_preview(self, backup_id: str) -> CodingArchPrivateDataRestorePlanV1:
         """Read a removed Installation's exact restore plan."""
 
-        with self._reader() as reader:
-            return reader.restore_preview(self.installation_key, backup_id)
+        return self._access().read(lambda reader: reader.restore_preview(self.installation_key, backup_id))
 
     def restore(
         self, plan: CodingArchPrivateDataRestorePlanV1
@@ -127,40 +121,42 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
         CodingArchPrivateDataRestorePlanV1._require_binding(
             plan, key=lambda: self.installation_key,
         )
-        with self._product() as product:
-            return CodingArchPrivateDataRestoreOwner(self.layout, product).restore(
-                self.installation_key, plan.backup_id, expected_plan=plan
-            )
+        return self._access().write(
+            lambda product: CodingArchPrivateDataRestoreOwner(self.layout, product).restore(
+                self.installation_key, plan.backup_id, expected_plan=plan,
+            ),
+        )
 
     def confirm_restore(
         self, backup_id: str
     ) -> CodingArchPrivateDataRestoreConfirmationV1:
         """Verify a completed restore and record its exact confirmation."""
 
-        with self._product() as product:
-            return CodingArchPrivateDataRestoreOwner(self.layout, product).confirm(
-                self.installation_key, backup_id
-            )
+        return self._access().write(
+            lambda product: CodingArchPrivateDataRestoreOwner(self.layout, product).confirm(
+                self.installation_key, backup_id,
+            ),
+        )
 
     def verify_restore_confirmation(
         self, backup_id: str, confirmation_id: str
     ) -> CodingArchPrivateDataRestoreConfirmationV1:
         """Reopen a confirmation against current restored and archive bytes."""
 
-        with self._reader() as reader:
-            return reader.verify_restore_confirmation(
-                self.installation_key, backup_id, confirmation_id
-            )
+        return self._access().read(
+            lambda reader: reader.verify_restore_confirmation(
+                self.installation_key, backup_id, confirmation_id,
+            ),
+        )
 
     def expiry_preview(
         self, backup_id: str, restore_confirmation_id: str
     ) -> CodingArchPrivateDataBackupExpiryPlanV1:
         """Read the exact archive-expiry plan after a confirmed restore."""
 
-        with self._reader() as reader:
-            return reader.expiry_preview(
-                self.installation_key, backup_id, restore_confirmation_id
-            )
+        return self._access().read(
+            lambda reader: reader.expiry_preview(self.installation_key, backup_id, restore_confirmation_id),
+        )
 
     backup_expiry_preview = expiry_preview
 
@@ -170,12 +166,13 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
         """Record a separate local-operator acceptance of one current plan."""
 
         require_expiry_plan_installation(plan, self.installation_key)
-        with self._product() as product:
-            return CodingArchPrivateDataBackupExpiryOwner(self.layout, product).confirm(
+        return self._access().write(
+            lambda product: CodingArchPrivateDataBackupExpiryOwner(self.layout, product).confirm(
                 plan,
                 actor_id=f"local-uid:{os.geteuid()}",
                 policy_revision=_EXPIRY_POLICY_REVISION,
-            )
+            ),
+        )
 
     def expire(
         self,
@@ -185,10 +182,9 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
         """Expire only one independently confirmed archive with durable replay."""
 
         require_expiry_plan_installation(plan, self.installation_key)
-        with self._product() as product:
-            return CodingArchPrivateDataBackupExpiryOwner(self.layout, product).expire(
-                plan, confirmation
-            )
+        return self._access().write(
+            lambda product: CodingArchPrivateDataBackupExpiryOwner(self.layout, product).expire(plan, confirmation),
+        )
 
     def status(self) -> PluginBackupRetentionRecordV1:
         """Read the backup owner's typed status without changing retention."""
@@ -205,30 +201,17 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
     def _workspace_change_error() -> CodingArchPrivateDataBackupSdkError:
         return CodingArchPrivateDataBackupSdkError("Coding Arch backup workspace changed", code="coding_arch_backup_workspace_changed")
 
-    @contextmanager
-    def _reader(self) -> Iterator[CodingArchPrivateDataReadOwner]:
-        self._require_current_backup_route()
-        reader = CodingArchPrivateDataReadOwner.open(
-            layout=self.layout,
-            workspace=self.workspace,
-            workspace_identity=self.workspace_identity,
+    def _access(self) -> PosixPrivateDataSdkAccess[CodingArchPrivateDataReadOwner]:
+        return PosixPrivateDataSdkAccess(
+            admit=self._require_current_backup_route,
+            open_reader=partial(
+                CodingArchPrivateDataReadOwner.open,
+                layout=self.layout, workspace=self.workspace, workspace_identity=self.workspace_identity,
+            ),
+            open_application=partial(_open_installed_product, self.layout, workspace=self.workspace),
+            assert_workspace=self._assert_workspace_identity,
+            label="Coding Arch backup",
         )
-        with closing(reader):
-            try:
-                yield reader
-            finally:
-                self._assert_workspace_identity()
-
-    @contextmanager
-    def _product(self) -> Iterator[PosixLocalWheelProductSessionOwner]:
-        self._require_current_backup_route()
-        with hold_posix_private_data_product(
-            _open_installed_product(self.layout, workspace=self.workspace),
-            error="Coding Arch backup Product owner is unsupported",
-            check_opened=self._assert_workspace_identity,
-            cleanup_note="Coding Arch backup Product cleanup also failed",
-        ) as product:
-            yield product
 
     def _require_current_backup_route(self) -> None:
         self._assert_workspace_identity()

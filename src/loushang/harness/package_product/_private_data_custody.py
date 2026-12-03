@@ -976,6 +976,38 @@ class PosixPrivateDataReadCustody(Generic[_SessionLayoutT]):
 
 
 _PosixReaderT = TypeVar("_PosixReaderT", bound=PosixPrivateDataReadCustody[Any])
+_SdkResultT = TypeVar("_SdkResultT")
+
+
+@dataclass(frozen=True, slots=True)
+class PosixPrivateDataSdkAccess(Generic[_PosixReaderT]):
+    """Run an offline SDK operation inside its admitted Product scope."""
+
+    admit: Callable[[], None]
+    open_reader: Callable[[], _PosixReaderT]
+    open_application: Callable[[], FencedOrdinaryProductApplication]
+    assert_workspace: Callable[[], None]
+    label: str
+
+    def read(self, operation: Callable[[_PosixReaderT], _SdkResultT]) -> _SdkResultT:
+        self.admit()
+        with closing(self.open_reader()) as reader:
+            try:
+                return operation(reader)
+            finally:
+                self.assert_workspace()
+
+    def write(
+        self, operation: Callable[[PosixLocalWheelProductSessionOwner], _SdkResultT]
+    ) -> _SdkResultT:
+        self.admit()
+        with hold_posix_private_data_product(
+            self.open_application(),
+            error=f"{self.label} Product owner is unsupported",
+            check_opened=self.assert_workspace,
+            cleanup_note=f"{self.label} Product cleanup also failed",
+        ) as product:
+            return operation(product)
 
 
 def assert_private_read_workspace(
