@@ -4,13 +4,70 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import Callable
 from hmac import compare_digest
 from typing import Protocol
 from uuid import uuid4
 
 from loushang.harness.runtime.execution_deadline import ExecutionDeadline
-from loushang.harnesswork.goal import GoalError
+from loushang.harnesswork.goal import GoalError, GoalState
 from loushang.harnesswork.goal.tasks import review_identity_digest
+
+
+def control_observed_goal(owner, goal_id: str, state: GoalState, action: str, *, command_id: str, reason: str) -> None:
+    """Apply the command to the revision and epoch seen by its caller."""
+    owner.controller.control(
+        goal_id, action, command_id=command_id, revision=state.revision,
+        epoch=state.epoch, reason=reason,
+    )
+
+
+async def control_foreground_goal(owner, goal_id: str, action: str, *, command_id: Callable[[], str]):
+    """Pause, or attempt the control record and then cancel the original Work."""
+    state = owner.controller.query(goal_id)
+    control_error = None
+    try:
+        if state.status in {"active", "paused"}:
+            control_observed_goal(
+                owner, goal_id, state, "abandon" if action == "abandon" else "pause",
+                command_id=command_id(), reason="user_" + action,
+            )
+    except Exception as error:
+        if action == "pause":
+            raise
+        control_error = str(error)
+    if action == "pause":
+        return None, None
+    return await owner.controller.request_cancel(goal_id), control_error
+
+
+class _ForegroundGoalCommands:
+    """Keep one foreground invocation active through result presentation."""
+
+    def __init__(self) -> None:
+        self.running = False
+
+    def require_owner(self):
+        raise NotImplementedError
+
+    def status(self):
+        raise NotImplementedError
+
+    async def _run_foreground(self, action, *, steps, resume_id, run):
+        if self.running:
+            raise GoalError("Goal run already in progress")
+        owner, goal_id = self.require_owner()
+        self.running = True
+        try:
+            if action == "resume":
+                state = owner.controller.query(goal_id)
+                control_observed_goal(
+                    owner, goal_id, state, "resume", command_id=resume_id(), reason="user_resume",
+                )
+            await run(owner, goal_id, steps=steps)
+            return self.status()
+        finally:
+            self.running = False
 
 
 async def run_goal(owner, goal_id: str, *, steps: int = 24, seconds: float = 600):
@@ -40,13 +97,9 @@ async def run_goal(owner, goal_id: str, *, steps: int = 24, seconds: float = 600
     except (TimeoutError, asyncio.CancelledError):
         state = owner.controller.query(goal_id)
         if state.status == "active" and not owner.controller.fenced:
-            owner.controller.control(
-                goal_id,
-                "pause",
-                command_id=f"stop-{uuid4().hex}",
-                revision=state.revision,
-                epoch=state.epoch,
-                reason="run_interrupted",
+            control_observed_goal(
+                owner, goal_id, state, "pause",
+                command_id=f"stop-{uuid4().hex}", reason="run_interrupted",
             )
         await owner.controller.request_cancel(goal_id)
         raise

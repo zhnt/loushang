@@ -14,7 +14,11 @@ from loushang.harnesswork.goal.tasks import (
     changed_review_paths,
     review_identity_digest,
 )
-from loushang.harnesswork.integrations.goal_run import run_goal
+from loushang.harnesswork.integrations.goal_run import (
+    _ForegroundGoalCommands,
+    control_foreground_goal,
+    run_goal,
+)
 
 HELP = (
     "Goal: /goal <development target> creates a task in this Session (no model call).\n"
@@ -38,11 +42,12 @@ def is_goal_control(text):
     return len(words) == 1 or words[1] in CONTROLS
 
 
-class _SessionCommands:
+class _SessionCommands(_ForegroundGoalCommands):
     def __init__(self, session):
         self.session, self.owner, self.goal_id = session, None, None
         self.review_identity = self.review_token = None
-        self.running = self.opening = False
+        self.opening = False
+        super().__init__()
 
     def status(self):
         if self.owner is None:
@@ -83,24 +88,10 @@ class _SessionCommands:
             return "Goal resources closed; parent Session remains available."
         if args in {"pause", "cancel", "abandon"}:
             owner, gid = self.require_owner()
-            state = owner.controller.query(gid)
-            control_error = None
-            try:
-                if state.status in {"active", "paused"}:
-                    owner.controller.control(
-                        gid,
-                        "abandon" if args == "abandon" else "pause",
-                        command_id=f"control-{uuid4().hex}",
-                        revision=state.revision,
-                        epoch=state.epoch,
-                        reason="user_" + args,
-                    )
-            except Exception as error:
-                if args == "pause":
-                    raise
-                control_error = str(error)
+            outcomes, control_error = await control_foreground_goal(
+                owner, gid, args, command_id=lambda: f"control-{uuid4().hex}"
+            )
             if args != "pause":
-                outcomes = await owner.controller.request_cancel(gid)
                 return (
                     self.status()
                     + "\nCancellation observations: "
@@ -164,25 +155,10 @@ class _SessionCommands:
                 + "\nReview rejected; /goal run plans from the recorded feedback."
             )
         if args in {"run", "step", "resume"}:
-            if self.running:
-                raise GoalError("Goal run already in progress")
-            owner, gid = self.require_owner()
-            self.running = True
-            try:
-                if args == "resume":
-                    state = owner.controller.query(gid)
-                    owner.controller.control(
-                        gid,
-                        "resume",
-                        command_id=f"resume-{uuid4().hex}",
-                        revision=state.revision,
-                        epoch=state.epoch,
-                        reason="user_resume",
-                    )
-                await run_goal(owner, gid, steps=1 if args == "step" else 24)
-                return self.status()
-            finally:
-                self.running = False
+            return await self._run_foreground(
+                args, steps=1 if args == "step" else 24,
+                resume_id=lambda: f"resume-{uuid4().hex}", run=run_goal,
+            )
         if args.split()[0] in {"accept", "reject", "run", "step", "resume", *CONTROLS}:
             raise GoalError(HELP)
         if self.opening or self.running:

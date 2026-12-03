@@ -45,6 +45,7 @@ from loushang.harnesswork.goal.tasks import (
     host_verification_request,
     is_host_verification_replay,
 )
+from loushang.harnesswork.integrations.goal_run import control_observed_goal
 from loushang.harnesswork.integrations.session import (
     SessionWorkProfile,
     SessionWorkRuntime,
@@ -719,13 +720,9 @@ class _SessionGoalLifetime:
             raise GoalError("review candidate changed; review again")
         state = self.controller.query(goal_id)
         if state.status == "paused":
-            self.controller.control(
-                goal_id,
-                "resume",
-                command_id=f"review-resume-{uuid4().hex}",
-                revision=state.revision,
-                epoch=state.epoch,
-                reason="user_review",
+            control_observed_goal(
+                self, goal_id, state, "resume",
+                command_id=f"review-resume-{uuid4().hex}", reason="user_review",
             )
         # Resume may change the epoch. All other reviewed facts must still match.
         state = self.controller.query(goal_id)
