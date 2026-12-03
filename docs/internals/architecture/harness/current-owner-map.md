@@ -3611,3 +3611,41 @@ refusal when an existing lock or journal is incomplete. The candidate
 also passed the two existing architecture checks for core-to-product
 imports and Harness internal cycles. Native Windows acceptance and full
 P1–P4 remain open.
+
+### Deferred Capability startup at 8ce55353b
+
+Ordinary and reopened Coding Sessions hand the selected LSP profile to
+[Harness Session startup](../../../../src/loushang/harness/session/bootstrap_construction.py).
+That owner transfers the management cleanup handle to the existing deferred
+generation, checks the Store selection when applicable, and installs the
+original dormant slot. On first demand it acquires the preparation root,
+reopens the selected capability evidence, prepares the Plugin, and binds the
+unpublished generation to the original workspace. The existing deferred
+generation owns staging, publication and retirement. The startup owner
+cleans up an assembly that fails before the generation takes custody.
+Coding supplies the LSP configuration, storage names, Tool names, and the
+fenced or managed Product compiler.
+
+The separate Harness deferred binding entry and Coding's workspace assembly
+closure have exited. The existing preparation-root custody, selection recheck
+and deferred generation install are reused. Against `f382bf61d`, Coding
+removed 24 lines and added nine, for −15. Harness removed 38 lines and added
+76, for +38. The four production roots gained 23 lines. No journal, Provider
+or lifecycle executor was duplicated.
+
+The package metrics script counted 6,160 Composition lines, with in-degree
+13 and out-degree 14. Coding's 56,344 directory lines and 1,006 externally
+attributed lines give 57,350, down 2,117 from fixed main and 42,350 above
+the target. Harness has 423,386 lines and the four production roots have
+677,336. Coding still has 110 internal static dependency edges.
+
+With each checkout's own editable distribution, all ten existing Linux
+cases passed on fixed main and on the candidate. They exercise real deferred
+Tool activation, reopened dormant sessions, revocation, registration failure
+and retryable cleanup. The candidate also passed two architecture checks.
+The shared virtual environment initially reported another checkout's
+distribution, so the two runs used separate editable metadata with the
+same local interpreter and managed pytest wrapper. The old and new binding
+matched in 120 controlled comparisons of installation, selection recheck,
+cancellation and partial-root cleanup. Ruff and scoped mypy passed. Native
+platform and full P1–P4 acceptance remain open.
