@@ -5708,3 +5708,36 @@ Coding has 49,779 directory lines with 109 internal component edges.
 The 1,006 externally attributed lines give 50,785 in total, down 8,682
 from fixed main and 35,785 above target. Full P1–P4 and native-platform
 acceptance remain open.
+
+### Hosted foreground admission and Continuity application preparation
+
+In `11fb71c5a`, ordinary foreground startup and Continuity reopen use the
+[AppHost foreground input](../../../../src/loushang/apphost/integrations/_foreground_application.py)
+for ordered preflight, Product and Profile registrations and the final
+application request. Foreground startup calls the existing AppHost catalog
+admission and failed-construction settlement from the same owner. Continuity
+still hands the prepared catalog and application to its original lease and
+retry owner. Coding supplies scope and managed selection policy, exact Method
+and Goal admission, its Product and Profile factories and resolver choice.
+The old Coding registration, request assembly and common preflight bodies
+exited.
+
+The same 32 cases passed on Linux at batch base `e634c2b7c` and on the
+candidate, including canonical create and resume, cleanup retry, lock and
+adoption behavior. All 1,047 controlled input and registration comparisons
+matched. All 23 Continuity probe cases passed before and after the probe was
+pointed at AppHost's request constructor in `c7428951c`. They include 22
+frozen traces and the existing cached-open case. Five additional candidate
+cases passed for managed admission and real reconnect and reopen. Scoped Ruff and
+mypy passed. The G12/G13 architecture checks had the same 11 passes and one
+failure on both revisions. The failing G12 assertion looks for the create
+identity fields in `session_product.py`, while the resolver carries them in
+`session_control.py`.
+
+Coding removed 106 lines and added 26. AppHost added 215 lines, for 80
+fewer Coding lines and 135 additional production Python lines overall. The
+Coding request and public foreground entry keep their signatures. No new
+compatibility entry was added. Hosted has 6,117 lines, and Coding has 49,699
+directory lines and 109 internal component edges. With 1,006 externally
+attributed lines, Coding has 50,705 lines, down 8,762 from fixed main and
+35,705 above target. Full P1–P4 and native-platform acceptance remain open.
