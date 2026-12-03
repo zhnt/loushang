@@ -6677,3 +6677,32 @@ The Coding directory has 47,582 lines and 109 internal edges. With 1,006
 externally attributed lines, Coding totals 48,588 lines, down 10,879 from fixed
 main and 33,588 above target. Full P1–P4 acceptance, native platform evidence
 and final attribution review remain open.
+
+### Worker symbol query Provider and facet policy
+
+In `4bf232d81`, the
+[Harness Worker facet owner](../../../../src/loushang/harness/worker/facet_owner.py)
+uses one read-only symbol query profile for the Provider declaration, exact
+owner allowlist, facet binding and bounded text decoder. The ordinary Session
+and explicit operator query use that same owner policy. It still checks the
+current snapshot before admitting the facet, and the existing proxy still
+rechecks it when issuing a grant. Coding supplies the capability and facet
+identities, Provider and policy names, symbol validation and result limit.
+
+The same 13 Linux cases passed at `2f1c10027` and the candidate. They cover
+the installed Product candidate with supplied native facts, detached operator
+selection and disposal, and query interruption, invalid results and revoked
+grants in the Harness adapter. The candidate also passed the frozen Session
+composition probe and current-route ownership assertion, for 63 passing
+cases in the run. Direct comparison matched six public function signatures,
+Provider values, the owner snapshot, eight decoder inputs and four facet
+grant or refusal cases. Scoped Ruff and mypy passed. Installed native Worker
+execution was outside this test run.
+
+Coding removed 56 production Python lines and added 20 for its bindings.
+Harness added 97 and removed three, for 58 additional production Python lines
+overall. Package has 14,270 lines, in-degree 12 and out-degree 7. The
+Coding directory has 47,546 lines and 109 internal edges. With 1,006
+externally attributed lines, Coding totals 48,552 lines, down 10,915 from
+fixed main and 33,552 above the target. Full P1–P4 and final attribution
+remain open.
