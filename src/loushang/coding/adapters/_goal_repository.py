@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Literal, cast
+from typing import cast
 from uuid import uuid4
 
 from loushang.foundation.platform_paths import (
@@ -27,9 +26,9 @@ from loushang.harnesswork.goal import (
     PolicyStop,
     WorkCandidate,
 )
-from loushang.harnesswork.goal.records import GoalBatch, canonical, plain
+from loushang.harnesswork.goal.records import canonical, plain
 from loushang.harnesswork.goal.tasks import (
-    batches_before_pending_intent,
+    GoalPhaseBudget,
     host_verification_has_capacity,
 )
 from loushang.harnesswork.goal.tasks import host_verification_intent as _host_intent
@@ -71,7 +70,7 @@ from ._goal_planning_work import PlanningToolPolicy, publish_report
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
 from ._goal_proposal import Action, ProposalRejected, _strings, parse_proposal
 from ._goal_repository_review import REPOSITORY_REVIEW, review_candidate
-from ._goal_repository_task import RepositoryTask
+from ._goal_repository_task import RepositoryTask, require_repository_closeout_budget
 from ._goal_repository_task import digest as digest
 from ._goal_store import open_goal_transcript_reader
 from ._verification_work import (
@@ -82,14 +81,17 @@ from .goal import CodingGoal, CodingGoalView, _inspect_goal, _view
 from .harnesswork import _create_coding_turn_executor
 
 LIMITS = {**DEFAULT_LIMITS, "planning_intents": 8}
-_CLOSEOUT_PHASES = ("planning", "inspect", "repair", "verification", "review", "check")
-
-
-def _closeout_phase_counts(batches: Sequence[GoalBatch]) -> dict[str, int]:
-    return {
-        phase: sum(batch.source.get("phase") == phase for batch in batches)
-        for phase in _CLOSEOUT_PHASES
-    }
+_CLOSEOUT_BUDGET = GoalPhaseBudget(
+    phases=("planning", "inspect", "repair", "verification", "review", "check"),
+    required_phases={
+        "planning": ("planning", "repair", "verification", "review"),
+        "inspect": ("inspect", "planning", "repair", "verification", "review"),
+        "repair": ("repair", "verification", "review"),
+        "verification": ("verification", "review"),
+        "review": ("review",),
+    },
+    blocked_by={"planning": ("repair",), "inspect": ("repair",)},
+)
 
 
 def _prepare_repository_repair_turn(
@@ -129,21 +131,12 @@ def _repository_limits(task):
     config = json.loads(content)
     if "closeout_budget" not in config:
         return dict(LIMITS)
-    value = config["closeout_budget"]
-    if (
-        not isinstance(value, dict)
-        or set(value) != {"version", "work_intents", "planning_intents"}
-        or type(value["version"]) is not int
-        or value["version"] != 1
-        or any(type(value[k]) is not int for k in ("work_intents", "planning_intents"))
-        or not 1 <= value["work_intents"] <= 6
-        or not 1 <= value["planning_intents"] <= 2
-    ):
-        raise GoalError("invalid repository closeout budget")
     return {
         **LIMITS,
-        "work_intents": value["work_intents"],
-        "planning_intents": value["planning_intents"],
+        **require_repository_closeout_budget(
+            config["closeout_budget"],
+            invalid="invalid repository closeout budget",
+        ),
         "inspect_intents": 1,
         "repair_intents": 1,
         "verification_intents": 1,
@@ -508,27 +501,8 @@ class RepositoryDomain:
     def _closeout_admits(self, basis, phase, own_operation=None):
         if "inspect_intents" not in self.limits:
             return True
-        batches = batches_before_pending_intent(
-            basis, self.history(), own_operation,
-            lambda batch: batch.source.get("phase") == phase
-            and canonical(batch.source.get("basis")) == canonical(basis.identity),
-        )
-        if batches is None:
-            return False
-        counts = _closeout_phase_counts(batches)
-        if phase in {"planning", "inspect"} and counts["repair"]:
-            return False
-        required = {
-            "planning": ("planning", "repair", "verification", "review"),
-            "inspect": ("inspect", "planning", "repair", "verification", "review"),
-            "repair": ("repair", "verification", "review"),
-            "verification": ("verification", "review"),
-            "review": ("review",),
-        }.get(phase, ())
-        return (
-            bool(required)
-            and basis.goal.limit - len(batches) >= len(required)
-            and all(counts[p] < self.limits[f"{p}_intents"] for p in required)
+        return _CLOSEOUT_BUDGET.admits(
+            basis, self.history(), self.limits, phase, own_operation,
         )
 
     def _verification(self, batch, run):
@@ -765,8 +739,8 @@ class RepositoryPolicy(BatchPlanningPolicy, RepositoryDomain):
     def _observation_runs(self, basis, facts):
         history = self.history()
         if "inspect_intents" in self.limits:
-            counts = _closeout_phase_counts(tuple(self._goal_batches(basis, history)))
-            if any(count > self.limits[f"{phase}_intents"] for phase, count in counts.items()):
+            remaining = _CLOSEOUT_BUDGET.remaining(self._goal_batches(basis, history), self.limits)
+            if any(slots < 0 for slots in remaining.values()):
                 raise GoalError("repository closeout history exceeds budget")
 
         from ._goal_delegation_report import observe_delegation
@@ -844,13 +818,9 @@ class RepositoryPolicy(BatchPlanningPolicy, RepositoryDomain):
     def _planning_remaining(self, basis, batches):
         remaining = super()._planning_remaining(basis, batches)
         if "inspect_intents" in self.limits:
-            remaining.update(
-                {
-                    f"{phase}_intents": self.limits[f"{phase}_intents"] - count
-                    for phase, count in _closeout_phase_counts(batches).items()
-                    if phase != "planning"
-                }
-            )
+            closeout = _CLOSEOUT_BUDGET.remaining(batches, self.limits)
+            del closeout["planning_intents"]
+            remaining.update(closeout)
         return remaining
 
     def _planning(self, basis, snapshot, evidence, routes, rejections):
@@ -915,27 +885,21 @@ class RepositoryReport:
 
 
 class _RepositoryGoal(CodingGoal):
-    _repository_busy = False
-
     def execution_contexts(self):
         self._open_for_commands()
         return self._delegation.views() if self._delegation is not None else ()
 
     def set_execution_context(self, choice):
         self._open_for_commands()
-        if self._repository_busy or self._delegation is None:
+        if self._goal_command_active or self._delegation is None:
             raise GoalError("delegated context selection unavailable")
         self._delegation.select(choice)
 
     async def release_execution_context(self, ref):
-        self._open_for_commands()
-        if self._repository_busy or self._delegation is None:
-            raise GoalError("delegated context release unavailable")
-        self._repository_busy = True
-        try:
+        with self._hold_goal_command(busy_error="delegated context release unavailable"):
+            if self._delegation is None:
+                raise GoalError("delegated context release unavailable")
             await self._delegation.release(ref)
-        finally:
-            self._repository_busy = False
 
     def review_basis(self, goal_id):
         identity, verification = self._review_evidence(goal_id)
@@ -953,23 +917,8 @@ class _RepositoryGoal(CodingGoal):
             raise GoalError("no current full verification")
         return self._policy._review_identity(basis, result), result
 
-    @contextmanager
-    def _hold_repository_command(
-        self, pending: Literal["pending_review", "pending_verification"] | None = None
-    ) -> Iterator[None]:
-        self._open_for_commands()
-        if self._repository_busy:
-            raise GoalError("repository Goal busy")
-        self._repository_busy = True
-        try:
-            yield
-        finally:
-            if pending is not None:
-                setattr(self._policy, pending, None)
-            self._repository_busy = False
-
     async def advance(self, goal_id, **kwargs):
-        with self._hold_repository_command():
+        with self._hold_goal_command(busy_error="repository Goal busy"):
             if self._new_ordinary_command(kwargs.get("command_id")):
                 view = await self.query(goal_id)
                 if view.reason == "review_required":
@@ -986,7 +935,10 @@ class _RepositoryGoal(CodingGoal):
         expected_inventory,
     ):
         """Trusted host selection of original full verification; never plans."""
-        with self._hold_repository_command("pending_verification"):
+        with self._hold_goal_command(
+            busy_error="repository Goal busy",
+            clear_pending=lambda: setattr(self._policy, "pending_verification", None),
+        ):
             return await self._advance_host_verification(
                 goal_id, command_id=command_id, revision=revision, epoch=epoch,
                 expected_inventory=expected_inventory, stage=self._stage_verification,
@@ -1022,7 +974,10 @@ class _RepositoryGoal(CodingGoal):
         findings,
     ):
         """Trusted host only; one original Work, no background queue or model call."""
-        with self._hold_repository_command("pending_review"):
+        with self._hold_goal_command(
+            busy_error="repository Goal busy",
+            clear_pending=lambda: setattr(self._policy, "pending_review", None),
+        ):
             value = REPOSITORY_REVIEW.value(
                 command_id=command_id,
                 review_id=review_id,

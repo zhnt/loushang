@@ -2026,7 +2026,7 @@ def test_host_verification_failures_never_complete_or_replay(
                     await owner.verify_current("g", **args)
                 assert (
                     owner._policy.pending_verification is None
-                    and not owner._repository_busy
+                    and not owner._goal_command_active
                 )
             else:
                 await owner.verify_current("g", **args)
@@ -2202,7 +2202,7 @@ def test_host_verification_cancelled_waiter_keeps_original_work(tmp_path, monkey
             with pytest.raises(asyncio.CancelledError):
                 await pending
             assert owner._policy.pending_verification is None
-            assert not owner._repository_busy
+            assert not owner._goal_command_active
             assert (await owner.verify_current("g", **args)).outcome == "pending"
             assert len(owner.controller.history.batches) == 1
             release.set()

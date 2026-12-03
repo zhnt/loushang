@@ -16,6 +16,11 @@ from loushang.harness.workspace.inspection import (
     workspace_digest,
 )
 from loushang.harnesswork.goal import GoalError, Requirement
+from loushang.harnesswork.goal.tasks import decode_closeout_budget_v1
+
+
+def require_repository_closeout_budget(value: object, *, invalid: str) -> dict[str, int]:
+    return decode_closeout_budget_v1(value, max_work_intents=6, max_planning_intents=2, invalid=invalid)
 
 
 def digest(value: bytes) -> str:

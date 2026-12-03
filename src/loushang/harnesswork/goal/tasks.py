@@ -7,9 +7,11 @@ module never opens a Session, reads files, calls a model or executes a tool.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from hashlib import sha256
+from types import MappingProxyType
 from typing import Any
 
 from .batch_planning import BatchPlanningPolicy
@@ -405,6 +407,69 @@ def batches_before_pending_intent(
             return None
         batches.remove(own[0])
     return batches
+
+
+def decode_closeout_budget_v1(
+    value: object, *, max_work_intents: int, max_planning_intents: int, invalid: str,
+) -> dict[str, int]:
+    """Read the two configured limits without changing the stored task document."""
+    if (
+        not isinstance(value, dict)
+        or set(value) != {"version", "work_intents", "planning_intents"}
+        or type(value["version"]) is not int
+        or value["version"] != 1
+        or type(value["work_intents"]) is not int
+        or not 1 <= value["work_intents"] <= max_work_intents
+        or type(value["planning_intents"]) is not int
+        or not 1 <= value["planning_intents"] <= max_planning_intents
+    ):
+        raise GoalError(invalid)
+    return {"work_intents": value["work_intents"], "planning_intents": value["planning_intents"]}
+
+
+@dataclass(frozen=True, slots=True)
+class GoalPhaseBudget:
+    """Account for persisted Work and reserve the remaining phases of a command."""
+
+    phases: tuple[str, ...]
+    required_phases: Mapping[str, tuple[str, ...]]
+    blocked_by: Mapping[str, tuple[str, ...]]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "required_phases", MappingProxyType(dict(self.required_phases)))
+        object.__setattr__(self, "blocked_by", MappingProxyType(dict(self.blocked_by)))
+
+    def remaining(
+        self, batches: Iterable[GoalBatch], limits: Mapping[str, int],
+    ) -> dict[str, int]:
+        """Report the signed remainder, including overspent historical phases."""
+        counts = dict.fromkeys(self.phases, 0)
+        for batch in batches:
+            phase = batch.source.get("phase")
+            if isinstance(phase, str) and phase in counts:
+                counts[phase] += 1
+        return {f"{phase}_intents": limits[f"{phase}_intents"] - count for phase, count in counts.items()}
+
+    def admits(
+        self, basis: GoalBasis, history: GoalHistory, limits: Mapping[str, int],
+        phase: str, own_operation: str | None = None,
+    ) -> bool:
+        batches = batches_before_pending_intent(
+            basis, history, own_operation,
+            lambda batch: batch.source.get("phase") == phase
+            and canonical(batch.source.get("basis")) == canonical(basis.identity),
+        )
+        if batches is None:
+            return False
+        remaining = self.remaining(batches, limits)
+        if any(remaining[f"{p}_intents"] < limits[f"{p}_intents"] for p in self.blocked_by.get(phase, ())):
+            return False
+        required = self.required_phases.get(phase, ())
+        return (
+            bool(required)
+            and basis.goal.limit - len(batches) >= len(required)
+            and all(remaining[f"{p}_intents"] >= count for p, count in Counter(required).items())
+        )
 
 
 def host_verification_has_capacity(

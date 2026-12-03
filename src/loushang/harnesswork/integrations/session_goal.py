@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -578,6 +578,7 @@ class _SessionGoalLifetime:
         self._store: JsonlGoalRecordStore | None = None
         self._core: GoalController | None = None
         self._closing = self._closed = False
+        self._goal_command_active = False
         self._observations = ExecutionObservations()
         self._close_task: asyncio.Task[None] | None = None
         self._callbacks_quiet = self._work_settled = False
@@ -895,6 +896,24 @@ class _SessionGoalLifetime:
         if facts.busy or facts.unresolved or self._session.pending_message_count:
             raise GoalError("host verification execution unresolved")
         return GoalBasis(core.header, state, core.history.sequence), facts
+
+    @contextmanager
+    def _hold_goal_command(
+        self, *, busy_error: str, clear_pending: Callable[[], None] | None = None,
+    ) -> Iterator[None]:
+        """Hold command admission across preflight, Work, and pending input cleanup."""
+        self._open_for_commands()
+        if self._goal_command_active:
+            raise GoalError(busy_error)
+        self._goal_command_active = True
+        try:
+            yield
+        finally:
+            try:
+                if clear_pending is not None:
+                    clear_pending()
+            finally:
+                self._goal_command_active = False
 
     def _new_ordinary_command(self, command_id: object) -> bool:
         """Keep typed verification and review replays on their original entry points."""

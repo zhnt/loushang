@@ -20,6 +20,7 @@ from ._goal_repository_task import (
     RepositoryTask,
     is_task_file,
     require_accepted_manifest,
+    require_repository_closeout_budget,
 )
 from ._goal_repository_task import (
     digest as digest,
@@ -46,20 +47,10 @@ class HostedRepositoryTask(RepositoryTask):
             raise GoalError("hosted task requires unique RC-01 through RC-06")
         if any(not isinstance(r["text"], str) or not r["text"].strip() for r in rows):
             raise GoalError("invalid requirement text")
-        budget = config.get("closeout_budget")
-        if (
-            not isinstance(budget, dict)
-            or set(budget) != {"version", "work_intents", "planning_intents"}
-            or any(
-                type(budget[k]) is not int or not 1 <= budget[k] <= maximum
-                for k, maximum in (
-                    ("version", 1),
-                    ("work_intents", 6),
-                    ("planning_intents", 2),
-                )
-            )
-        ):
-            raise GoalError("hosted task requires closeout budget")
+        require_repository_closeout_budget(
+            config.get("closeout_budget"),
+            invalid="hosted task requires closeout budget",
+        )
         self._config_bytes = raw
         if any(not Path(config[k]).is_absolute() for k in ("workspace", "temporary_root", "python")):
             raise GoalError("explicit absolute task roots and interpreter required")
