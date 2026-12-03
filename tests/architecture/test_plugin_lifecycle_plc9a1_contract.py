@@ -208,9 +208,9 @@ def test_plc9a1_coding_transport_adapter_does_not_construct_owner_stores() -> No
         assert forbidden not in adapter
     assert "build_coding_plugin_management_application(" in adapter
     assert "bind_coding_plugin_enablement_compatibility(" in adapter
-    assert "class CodingPluginEnablementCompatibilityWriter:" in compatibility
+    assert "class CodingPluginEnablementCompatibilityWriter(" in compatibility
     projection = _source(CODING_COMPATIBILITY)
-    assert "def reconcile(self) -> None:" in projection
+    assert "def reconcile(self) -> None:" in capture
     assert "_capture_existing_plugin_enablement_state" in projection
     assert "journal_file_lock_at(" in capture
     assert "_read_private_state_file(" in capture

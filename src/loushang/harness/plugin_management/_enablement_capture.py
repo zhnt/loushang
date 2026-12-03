@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
+from collections.abc import Hashable, Iterator
+from contextlib import AbstractContextManager, ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, ClassVar, Generic, Literal, Protocol, TypeVar, cast
 
 from loushang.harness.journal import journal_file_lock_at, read_journal_file_at
 from loushang.harness.journal.jsonl import _read_private_regular_text_at
@@ -24,10 +24,17 @@ from loushang.harness.resources.packages._private_directory import (
 from .enablement_migration import (
     PluginEnablementCompatibilityProjectionV1,
     PluginEnablementCompatibilityProjector,
+    assert_captured_legacy_mutation_allowed,
     decode_plugin_enablement_migration_snapshots,
 )
 from .ledger import decode_plugin_desired_state_snapshot
 from .package_gc_reservation import PluginPackageGcReservationJournal
+from .records import PluginInstallationKeyV1
+
+if TYPE_CHECKING:
+    from loushang.harness.config.agent._legacy_compatibility import (
+        LegacyPluginCompatibilityRegistry,
+    )
 
 
 class _EnablementCaptureLayout(Protocol):
@@ -51,6 +58,57 @@ class _EnablementCaptureLayout(Protocol):
 class _EnablementCapture:
     desired_raw: str
     migration_raw: str
+
+
+class _EnablementWriterLayout(_EnablementCaptureLayout, Hashable, Protocol):
+    pass
+
+
+_EnablementLayoutT = TypeVar("_EnablementLayoutT", bound=_EnablementWriterLayout)
+_EnablementWriterT = TypeVar("_EnablementWriterT")
+
+
+class LegacyPluginEnablementWriter(Generic[_EnablementLayoutT, _EnablementWriterT]):
+    """Publish the derived enablement view and guard mutations of its old settings."""
+
+    __slots__ = ()
+    layout: _EnablementLayoutT
+    _registry: LegacyPluginCompatibilityRegistry[_EnablementLayoutT, _EnablementWriterT]
+    _product_id: ClassVar[str]
+    _installation_scope: ClassVar[Literal["process", "tenant", "workspace"]]
+
+    @staticmethod
+    def _capture_existing(layout: _EnablementLayoutT) -> AbstractContextManager[_EnablementCapture | None]:
+        raise NotImplementedError
+
+    @staticmethod
+    def _project_captured(
+        layout: _EnablementLayoutT, capture: _EnablementCapture,
+    ) -> tuple[PluginEnablementCompatibilityProjectionV1, frozenset[str]]:
+        raise NotImplementedError
+
+    def _coordination_missing(self) -> Exception:
+        raise NotImplementedError
+
+    def reconcile(self) -> None:
+        self._registry.reconcile(
+            cast(_EnablementWriterT, self), capture=lambda: self._capture_existing(self.layout),
+            project=lambda capture: self._project_captured(self.layout, capture),
+            coordination_missing=self._coordination_missing,
+        )
+
+    def _assert_legacy_mutation_allowed(self, plugin_id: str) -> None:
+        key = PluginInstallationKeyV1(
+            product_id=self._product_id,
+            installation_scope=self._installation_scope,
+            scope_id=self.layout.scope_id,
+            plugin_id=plugin_id,
+        )
+        with self._capture_existing(self.layout) as capture:
+            if capture is not None:
+                assert_captured_legacy_mutation_allowed(
+                    capture.migration_raw, path=self.layout.enablement_migration, key=key,
+                )
 
 
 def project_captured_plugin_enablement(
