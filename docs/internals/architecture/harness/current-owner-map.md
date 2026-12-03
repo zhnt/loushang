@@ -5325,3 +5325,32 @@ lines and 109 directed internal edges. Coding has 52,131 directory lines
 and 1,006 externally attributed lines, or 53,137 in total. This is 6,330
 below fixed main and 38,137 above the target. Full P1–P4 and
 native-platform acceptance remain open.
+
+### Configured Continuity installation preparation
+
+In `8dfbc6f1b`, Coding CLI Resume and TUI startup call the same configured
+Continuity entry. [Installed Continuity Lifecycle](../../../../src/loushang/harness/session/plugin_lifecycle/_continuity_installed_plugins.py)
+now checks the supplied materializer against the existing Package authority,
+opens the default materializer, prepares private and temporary directories,
+and opens the installed lifecycle. It binds the existing definition and
+activation issuers to the exact layout, then passes them to the existing
+recovery and publication operation after startup registration is handed off.
+Coding supplies the fenced-route admission decision, layouts, materializer
+and lifecycle factories, source trust, generation binding, and error policy.
+
+The same 30 configured bootstrap and five CLI/TUI routing cases passed before
+and after this change on Linux. The bootstrap cases exercise rejection before
+writes, registration and materializer order, refusal of foreign Package
+authority, cleanup before retry, restart from an exact installed revision,
+and compatibility reconciliation. The CLI/TUI cases exercise routing into
+the original entry, bind failure cleanup, and reuse of an already published
+composition. Scoped Ruff and mypy passed.
+
+Coding removed 66 lines and added 30, with zero new compatibility entry
+points. Harness added 68 lines, for 32 additional production Python lines
+across both roots. The former Coding installation closure and standalone
+authority validation body exited. Composition has 5,773 lines, and the
+Coding directory has 52,095 lines and 109 internal directed component edges.
+With 1,006 lines attributed outside the directory, Coding has 53,101 lines,
+down 6,366 from fixed main and 38,101 above the goal. Full P1–P4 and native
+platform acceptance remain open.
