@@ -3832,8 +3832,8 @@ total is 56,955, down 2,512 from fixed main and 41,955 above the target.
 Twenty-four controlled comparisons against the previous CLI matched the
 result and operation order across the five commands, including stale
 acceptance, input failure, GC refusal, and failure inside the Product fence.
-Scoped Ruff and mypy passed. Installed POSIX parity and full P1–P4 remain
-pending.
+Scoped Ruff and mypy passed. The installed Linux SDK-and-CLI replay
+comparison below also covers these commands. Full P1–P4 remain open.
 
 ### POSIX private-data SDK scope at 8dbb5bec1
 
@@ -3859,5 +3859,9 @@ main and 41,938 above target.
 The previous and current SDK matched all 12 inspected public method
 signatures and 144 comparisons of result, error, and operation order,
 including route refusal, workspace change, operation failure, and
-cleanup failure. Scoped Ruff and mypy passed. The installed Linux
-comparison and full P1–P4 remain pending.
+cleanup failure. Scoped Ruff and mypy passed. Three existing installed-source
+Linux cases passed on fixed main `5d88cb405` and the candidate. They covered
+backup and deletion with CLI/SDK restore and expiry replay, rejection after
+workspace replacement, and refusal to repair an incomplete epoch from
+read-only SDK and CLI operations. Each checkout used its own CLI and child
+process installation. Full P1–P4 remain open.
