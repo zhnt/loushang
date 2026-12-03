@@ -70,7 +70,8 @@ from ._goal_planning_work import PlanningToolPolicy, publish_report
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
 from ._goal_proposal import Action, ProposalRejected, _strings, parse_proposal
 from ._goal_repository_review import REPOSITORY_REVIEW, review_candidate
-from ._goal_repository_task import RepositoryTask, digest as digest
+from ._goal_repository_task import RepositoryTask
+from ._goal_repository_task import digest as digest
 from ._goal_store import open_goal_transcript_reader
 from ._verification_work import (
     inspect_verification,

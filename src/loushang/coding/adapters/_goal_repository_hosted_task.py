@@ -9,15 +9,20 @@ from functools import partial
 from pathlib import Path
 from types import MappingProxyType
 
-from loushang.harness.workspace.inspection import read_frozen_workspace_text, verify_protected_inputs
+from loushang.harness.workspace.inspection import (
+    read_frozen_workspace_text,
+    verify_protected_inputs,
+)
 from loushang.harness.workspace.paths import resolve_checked_workspace_member
 from loushang.harnesswork.goal import GoalError, Requirement
 
 from ._goal_repository_task import (
     RepositoryTask,
-    digest as digest,
     is_task_file,
     require_accepted_manifest,
+)
+from ._goal_repository_task import (
+    digest as digest,
 )
 
 
