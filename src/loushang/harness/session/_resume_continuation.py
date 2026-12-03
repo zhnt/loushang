@@ -675,17 +675,28 @@ class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanI
 
 
 _InputAttemptT = TypeVar("_InputAttemptT", bound=_ResumeIntentRead)
+_InputReferenceT = TypeVar("_InputReferenceT")
 
 
-def bind_resume_input_effects(
-    plan: _ResumePlanRead, plugin_owners: tuple[_InputOwnerT, ...], *,
-    worker_owner: _InputOwnerT | None, attempt_id: str, request_id: str,
-    epoch_fingerprint: str, subject_digest: str, make_attempt: Callable[..., _InputAttemptT],
+def prepare_resume_input_attempt(
+    plan: _RecordedActivationPlan, *,
+    prepare_epoch: Callable[[], str],
+    select_plugins: Callable[[], tuple[Path, tuple[_InputOwnerT, ...]]],
+    select_worker: Callable[[], _InputOwnerT] | None = None,
+    identify: Callable[[], tuple[str, str, _InputReferenceT]],
+    subject_digest: str, clock: Callable[[], int],
+    make_attempt: Callable[..., _InputAttemptT],
     require_attempt: Callable[[IntentT], _InputAttemptT],
-    without_plugins: Callable[[_InputAttemptT, Mapping[str, object], frozenset[str]], None],
-    with_plugins: Callable[[_InputAttemptT, Mapping[str, object], frozenset[str]], None],
-) -> tuple[_InputAttemptT, Callable[[IntentT, Mapping[str, object]], None]]:
-    """Bind one intent and the original owners needed to recheck its receipt."""
+    without_plugins: Callable[[_InputAttemptT, Mapping[str, object], str, frozenset[str]], None],
+    with_plugins: Callable[
+        [_InputAttemptT, Mapping[str, object], Path, Callable[[], int], frozenset[str]], None
+    ],
+) -> tuple[_InputAttemptT, Callable[[IntentT, Mapping[str, object]], None], _InputReferenceT]:
+    """Acquire the current epoch and effect obligations before identifying an input."""
+    epoch_fingerprint = prepare_epoch()
+    state_root, plugin_owners = select_plugins()
+    worker_owner = select_worker() if select_worker is not None else None
+    attempt_id, request_id, reference = identify()
     owners = plugin_owners + (() if worker_owner is None else (worker_owner,))
     external = native_resume_effect_owner_ids(plugins=False, worker=worker_owner is not None)
     attempt = make_attempt(
@@ -698,11 +709,11 @@ def bind_resume_input_effects(
     def settle(observed: IntentT, receipt: Mapping[str, object]) -> None:
         current = require_attempt(observed)
         if plugin_owners:
-            with_plugins(current, receipt, external)
+            with_plugins(current, receipt, state_root, clock, external)
         else:
-            without_plugins(current, receipt, external)
+            without_plugins(current, receipt, plan.composition_comparison.candidate_set_id, external)
 
-    return attempt, settle
+    return attempt, settle, reference
 
 
 @dataclass(frozen=True, slots=True)

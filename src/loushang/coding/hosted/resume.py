@@ -317,33 +317,35 @@ class CodingDeferredHostedSessionV1(
             prepare_coding_resume_continuation,
         )
         from loushang.coding.resume.first_input import (
-            prepare_first_input_effects,
+            prepare_first_input_attempt,
             require_first_input_attempt,
+            select_first_input_plugins,
         )
 
         async def prepare(
             admitted: _HostedResumePreparationInput[SessionActivationPlanV1, NativeResumePolicy],
         ) -> CodingResumePreparedContinuation:
             plan = admitted.plan
-            epoch_fingerprint = self._product_owner_selection.prepare_resume_epoch(
-                self._hosted_workspace.anchor if self._hosted_workspace is not None else admitted.workspace,
-                require_current_admission=admitted.require_subject,
-                settings_manager=self._services.settings_manager,
-                historical_origin=self._hosted_workspace.legacy_plugin_origin if self._hosted_workspace is not None else None,
-                recheck_caller_after_selection=True,
-            )
-            effects = prepare_first_input_effects(
+
+            def identify() -> tuple[str, str, str]:
+                request_id, record_id = admitted.input_ids()
+                return f"resume-attempt:{token_hex(16)}", request_id, record_id
+
+            attempt, settle, record_id = prepare_first_input_attempt(
                 plan,
-                no_tools=self._no_tools,
-                history=self._source.history,
-                session_dir=self._source.record.scope.session_dir,
-                settings_manager=self._services.settings_manager,
-            )
-            request_id, record_id = admitted.input_ids()
-            attempt, settle = effects.bind(
-                attempt_id=f"resume-attempt:{token_hex(16)}",
-                request_id=request_id,
-                epoch_fingerprint=epoch_fingerprint,
+                prepare_epoch=lambda: self._product_owner_selection.prepare_resume_epoch(
+                    self._hosted_workspace.anchor if self._hosted_workspace is not None else admitted.workspace,
+                    require_current_admission=admitted.require_subject,
+                    settings_manager=self._services.settings_manager,
+                    historical_origin=self._hosted_workspace.legacy_plugin_origin if self._hosted_workspace is not None else None,
+                    recheck_caller_after_selection=True,
+                ),
+                select_plugins=lambda: select_first_input_plugins(
+                    plan, no_tools=self._no_tools, history=self._source.history,
+                    session_dir=self._source.record.scope.session_dir,
+                    settings_manager=self._services.settings_manager,
+                ),
+                identify=identify,
                 subject_digest=subject_digest,
                 clock=lambda: time.time_ns() // 1_000_000,
             )

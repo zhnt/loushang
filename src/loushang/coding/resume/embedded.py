@@ -16,9 +16,10 @@ from loushang.coding.resume.activation_attempt import (
     CodingActivationAttemptV1,
 )
 from loushang.coding.resume.first_input import (
-    prepare_first_input_effects,
+    prepare_first_input_attempt,
     require_first_input_attempt,
     require_first_input_plan,
+    select_first_input_plugins,
 )
 from loushang.coding.resume.history import (
     CodingResumeHistoryPreview,
@@ -119,29 +120,20 @@ class EmbeddedResumeInputCoordinator:
         workspace = Path(plan.workspace_root)
         subject_digest = self.runtime.embedded_resume_subject_digest()
         approval_owner = self.runtime.embedded_resume_approval_owner()
-        epoch_fingerprint = self.runtime.prepare_embedded_resume_epoch(
-            workspace,
-            settings_manager=self.services.settings_manager,
-        )
-        effects = prepare_first_input_effects(
+        attempt, settle, _ = prepare_first_input_attempt(
             plan,
-            history=history,
-            session_dir=Path(self.runtime.session_dir),
-            settings_manager=self.services.settings_manager,
-            no_tools=self.no_tools,
-        )
-        worker_owner = (
-            self.runtime.embedded_resume_worker_effect_owner(workspace)
-            if self.worker_candidate_plugin_id is not None
-            else None
-        )
-        attempt, settle = effects.bind(
-            attempt_id=f"resume-attempt:{self.id_factory()}",
-            request_id=f"resume-input:{self.id_factory()}",
-            epoch_fingerprint=epoch_fingerprint,
+            prepare_epoch=lambda: self.runtime.prepare_embedded_resume_epoch(
+                workspace, settings_manager=self.services.settings_manager,
+            ),
+            select_plugins=lambda: select_first_input_plugins(
+                plan, history=history, session_dir=Path(self.runtime.session_dir),
+                settings_manager=self.services.settings_manager, no_tools=self.no_tools,
+            ),
+            select_worker=(lambda: self.runtime.embedded_resume_worker_effect_owner(workspace))
+            if self.worker_candidate_plugin_id is not None else None,
+            identify=lambda: (f"resume-attempt:{self.id_factory()}", f"resume-input:{self.id_factory()}", None),
             subject_digest=subject_digest,
             clock=self.clock_ms,
-            worker_owner=worker_owner,
         )
 
         def admit(observed: CodingActivationAttemptV1) -> None:

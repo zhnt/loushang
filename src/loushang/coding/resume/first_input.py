@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import cast as cast
@@ -21,7 +21,7 @@ from loushang.coding.resume.plugin_effects import (
 from loushang.harness.resume_effects import (
     native_resume_effect_owner_ids as native_resume_effect_owner_ids,
 )
-from loushang.harness.session._resume_continuation import bind_resume_input_effects
+from loushang.harness.session._resume_continuation import prepare_resume_input_attempt
 
 if TYPE_CHECKING:
     from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
@@ -44,63 +44,45 @@ def require_first_input_attempt(
     return observed
 
 
-@dataclass(frozen=True, slots=True)
-class FirstInputEffects:
-    """The original Plugin journal obligations for one Coding Resume plan."""
+def _settle_plugins(
+    attempt: CodingActivationAttemptV2,
+    receipt: Mapping[str, object],
+    state_root: Path,
+    clock: Callable[[], int],
+    external: frozenset[str],
+) -> None:
+    from loushang.coding.composition.capability_plugins import (
+        require_coding_resume_plugin_effect_settlement,
+    )
 
-    plan: SessionActivationPlanV1
-    plugin_state_root: Path
-    plugin_owners: tuple[CodingResumeEffectOwnerV1, ...]
-
-    def bind(
-        self,
-        *,
-        attempt_id: str,
-        request_id: str,
-        epoch_fingerprint: str,
-        subject_digest: str,
-        clock: Callable[[], int],
-        worker_owner: CodingResumeEffectOwnerV1 | None = None,
-    ) -> tuple[
-        CodingActivationAttemptV2,
-        Callable[[CodingActivationAttemptV1, Mapping[str, object]], None],
-    ]:
-        def settle_plugins(
-            observed_attempt: CodingActivationAttemptV2, receipt: Mapping[str, object],
-            external: frozenset[str],
-        ) -> None:
-            from loushang.coding.composition.capability_plugins import (
-                require_coding_resume_plugin_effect_settlement,
-            )
-
-            require_coding_resume_plugin_effect_settlement(
-                observed_attempt,
-                receipt,
-                state_root=prepare_coding_product_approval_state_root(self.plugin_state_root),
-                clock=clock,
-                allowed_external_owner_ids=external,
-            )
-
-        return bind_resume_input_effects(
-            self.plan, self.plugin_owners, worker_owner=worker_owner,
-            attempt_id=attempt_id, request_id=request_id, epoch_fingerprint=epoch_fingerprint,
-            subject_digest=subject_digest, make_attempt=CodingActivationAttemptV2,
-            require_attempt=require_first_input_attempt, with_plugins=settle_plugins,
-            without_plugins=lambda intent, receipt, external: require_no_capability_plugin_effects(
-                intent, receipt, expected_set_id=self.plan.composition_comparison.candidate_set_id,
-                allowed_owner_ids=external,
-            ),
-        )
+    require_coding_resume_plugin_effect_settlement(
+        attempt,
+        receipt,
+        state_root=prepare_coding_product_approval_state_root(state_root),
+        clock=clock,
+        allowed_external_owner_ids=external,
+    )
 
 
-def prepare_first_input_effects(
+prepare_first_input_attempt = partial(
+    prepare_resume_input_attempt,
+    make_attempt=CodingActivationAttemptV2,
+    require_attempt=require_first_input_attempt,
+    with_plugins=_settle_plugins,
+    without_plugins=lambda attempt, receipt, set_id, external: require_no_capability_plugin_effects(
+        attempt, receipt, expected_set_id=set_id, allowed_owner_ids=external,
+    ),
+)
+
+
+def select_first_input_plugins(
     plan: SessionActivationPlanV1,
     *,
     history: CodingResumeHistoryPreview,
     session_dir: Path,
     settings_manager: object | None,
     no_tools: NoToolsMode | bool | None = None,
-) -> FirstInputEffects:
+) -> tuple[Path, tuple[CodingResumeEffectOwnerV1, ...]]:
     """Select the effect owners and identity before reserving an input ID."""
     from loushang.coding.composition.capability_plugins import (
         prepare_coding_resume_plugin_effect_owners,
@@ -120,4 +102,4 @@ def prepare_first_input_effects(
         if plugins_enabled
         else ()
     )
-    return FirstInputEffects(plan, state_root, owners)
+    return state_root, owners
