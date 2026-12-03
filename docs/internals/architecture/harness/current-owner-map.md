@@ -4844,3 +4844,28 @@ routes. The package metrics script counted 1,890 Plugin Manager lines,
 53,318 Coding directory lines and 109 directed internal edges. Including
 1,006 externally attributed lines gives 54,324, down 5,143 from fixed main
 and 39,324 above the goal.
+
+### Guarded Linux Worker recovery evidence
+
+In `03c9ee217`, the registered-no-effect and offline crash C5 entry points
+both construct their lock-scoped evidence in
+[Harness Package Product](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py).
+The Product supplies the original authority ID and fingerprint. Harness
+binds them as plain class strings and uses the same pair for coordinator
+admission. The existing static admission rejects properties and instance-only
+values. The guarded evidence then uses the existing runtime lease and GC
+snapshot for the original witness and C5 state transaction. The two
+Coding-specific guarded evidence classes exited.
+
+The starting revision passed 143 selected cases. The candidate passed
+144, including the same frozen recovery traces and the Product root
+replacement rejection. Three real-host cases were skipped by the existing
+local selector. Source comparison matched the Coding entry point exports
+and signatures. Scoped production Ruff and mypy passed.
+
+Compared with `430db2894`, Coding removed 20 lines and added four, and Harness
+removed six and added 18. System production code shrank by four lines with
+zero new compatibility entry points. Package now has 14,836 physical lines.
+The component script counted 53,302 Coding directory lines and 109 directed
+internal edges. Including 1,006 externally attributed lines gives 54,308,
+down 5,159 from fixed main and 39,308 above the goal.
