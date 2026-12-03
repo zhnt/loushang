@@ -5120,3 +5120,39 @@ Coding contains 52,947 directory lines plus 1,006 externally attributed
 lines, or 53,953 in total. This is 5,514 below fixed main and 38,953 above
 the goal. The component scan found 109 directed internal edges. P1–P4 and
 native-platform acceptance remain open.
+
+### Hosted candidate route and factory closure
+
+In `226a90652`, the real Coding Hosted Session factory passes its borrowed
+candidate and Session key to
+[AppHost candidate construction](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py).
+AppHost owns the factory admission flag and settlement state. It validates
+the original candidate, transfers a display-only binding before workspace
+or service loading, and prepares the workspace before starting either
+writable route. For deferred resume it takes the original source and calls
+the source's existing preparation and cleanup operation. For an ordinary
+Writer it constructs resource access from that Writer and the admitted
+workspace. Coding supplies its concrete session builders, product runtime
+selection, settings and tool policy. The original factory routing and close
+state and the Coding resource binding body exited.
+
+The same 13 selected Hosted Session cases passed at both revisions,
+covering history transfer and refusals, persisted live input, missing
+runtime factories, and failed construction with retained cleanup for retry.
+Four public entry signatures matched, including the inherited Writer
+construction method. Scoped Ruff and mypy passed.
+The current revision also passed the deferred first-input/model restore
+case and the corresponding managed case on its standalone retry. The
+managed case timed out in the concurrent comparison. Both cases reached
+the final submission on the complete baseline checkout and ended with
+`session_unavailable`, so these additional cases provide current
+successful runs without a matching green baseline.
+
+Coding removed 56 lines and added 47. AppHost added 87. Production
+Python grew by 78 lines with nine fewer lines in Coding. The added lines
+bind the three candidate routes to the existing AppHost construction and
+cleanup methods. This batch added zero compatibility entry points.
+Hosted has 6,209 physical lines. Coding has 52,938 directory lines and 1,006 externally
+attributed lines, or 53,944 in total, down 5,523 from fixed main and 38,944
+above the goal. The graph scan found 109 directed internal edges. Full P1–P4
+and native-platform acceptance remain open.

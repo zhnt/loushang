@@ -752,7 +752,6 @@ class HostedCandidateConstruction:
             close_runtime()
             self._closed = True
 
-
     async def open(
         self,
         opaque_binding: object,
@@ -793,6 +792,7 @@ class HostedCandidateConstruction:
             source = take_resume_source(candidate)
             return await source.construct_hosted_resume(lambda current: build_resume(current, workspace))
         return await build_writable(cast(_WritableCandidateT, candidate), workspace)
+
 
 async def prepare_hosted_workspace_opening(
     scope: _HostedScopeT,
