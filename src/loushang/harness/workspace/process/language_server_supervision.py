@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Generic, Literal, Protocol, TypeVar
 
+from ..paths import resolve_path_inside_workspace
 from .language_server import LanguageServerJsonRpcClient
 from .language_server_config import LanguageServerDefinition
 from .supervision import ProcessClientSupervisor
@@ -133,6 +134,26 @@ class LanguageServerSupervisor(
             lambda _runtime_id: None
         )
         self._diagnostics = diagnostics
+
+    def _admitted_stop_key(
+        self,
+        *,
+        definition_id: str,
+        workspace_root: str | Path,
+        workspace_boundary: Path,
+        make_key: Callable[[str, Path], _KeyT],
+        input_error: type[ValueError],
+        boundary_message: str,
+    ) -> _KeyT:
+        try:
+            self._definition_for(definition_id)
+        except KeyError as exc:
+            raise input_error(f"unknown LSP server definition: {definition_id!r}") from exc
+        root = resolve_path_inside_workspace(
+            workspace_root, workspace_boundary,
+            error_type=input_error, message=boundary_message,
+        )
+        return make_key(definition_id, root)
 
     def _startup_inputs(
         self, key: _KeyT
@@ -308,3 +329,47 @@ class LanguageServerSupervisor(
     def _forget_protocol_statistics(self, key: _KeyT) -> None:
         self._accepted_diagnostic_counts.pop(key, None)
         self._diagnostic_counts.pop(key, None)
+
+
+class _SessionDocuments(Protocol):
+    def snapshot_for_uri(self, runtime_id: int, uri: str) -> object: ...
+    def open_document_count(self, runtime_id: int) -> int: ...
+    def release_runtime(self, runtime_id: int) -> None: ...
+
+
+_DefinitionT = TypeVar("_DefinitionT", bound=LanguageServerDefinition)
+_SupervisorT = TypeVar("_SupervisorT")
+_DiagnosticsT = TypeVar("_DiagnosticsT")
+_QueryT = TypeVar("_QueryT")
+
+
+def assemble_language_server_session(
+    *,
+    workspace_root: str | Path,
+    definitions: Iterable[_DefinitionT],
+    launcher: AuthorizedProcessLauncher,
+    read_text: Callable[[Path], str | Awaitable[str]],
+    baseline_environment: Mapping[str, str],
+    path_exists: Callable[[Path], bool | Awaitable[bool]] | None,
+    make_catalog: Callable[[Iterable[_DefinitionT]], object],
+    make_selector: Callable[..., object],
+    make_documents: Callable[..., _SessionDocuments],
+    make_diagnostics: Callable[..., _DiagnosticsT],
+    make_supervisor: Callable[..., _SupervisorT],
+    make_queries: Callable[..., _QueryT],
+) -> tuple[Path, _DiagnosticsT, _SupervisorT, _QueryT]:
+    """Wire lazy session parts to the original document and diagnostic owners."""
+    root = Path(workspace_root).expanduser().resolve()
+    catalog = make_catalog(definitions)
+    selector = make_selector(workspace_root=root, catalog=catalog, path_exists=path_exists)
+    documents = make_documents(workspace_root=root, read_text=read_text)
+    diagnostics = make_diagnostics(
+        workspace_root=root, document_lookup=documents.snapshot_for_uri,
+    )
+    supervisor = make_supervisor(
+        catalog=catalog, launcher=launcher, baseline_environment=baseline_environment,
+        open_document_count=documents.open_document_count,
+        release_runtime_documents=documents.release_runtime, diagnostics=diagnostics,
+    )
+    queries = make_queries(selector=selector, supervisor=supervisor, documents=documents)
+    return root, diagnostics, supervisor, queries
