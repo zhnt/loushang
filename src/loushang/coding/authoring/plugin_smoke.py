@@ -10,11 +10,9 @@ import sys
 from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
-from secrets import token_hex
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Literal
 
-from loushang.ai.provider._offline_adapter import OfflineModelAdapter
 from loushang.coding.cli.application import run_cli
 from loushang.coding.composition.bootstrap import create_agent_session, create_services
 from loushang.coding.package.pre_b_snapshot import (
@@ -27,16 +25,17 @@ from loushang.coding.ui.plugin_theme import (
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_authoring._offline_smoke import (
-    _UseRefusal as _UseRefusal,
-)
-from loushang.harness.plugin_authoring._offline_smoke import (
-    hold_authoring_wheel as hold_authoring_wheel,
-)
-from loushang.harness.plugin_authoring._offline_smoke import (
+    OfflineAuthoringModel,
     prove_authoring_session_resource_use,
     run_authoring_wheel_smoke_cli,
     smoke_data_plugin_use,
     smoke_worker_candidate_selection,
+)
+from loushang.harness.plugin_authoring._offline_smoke import (
+    _UseRefusal as _UseRefusal,
+)
+from loushang.harness.plugin_authoring._offline_smoke import (
+    hold_authoring_wheel as hold_authoring_wheel,
 )
 from loushang.harness.plugin_authoring._offline_smoke import (
     prove_prepared_authoring_resource_use as prove_prepared_authoring_resource_use,
@@ -47,7 +46,6 @@ from loushang.harness.plugin_authoring._offline_smoke import (
 from loushang.harness.plugin_authoring._offline_smoke import (
     require_authoring_resource_selection as require_authoring_resource_selection,
 )
-from loushang.harness.session._cleanup import hold_authoring_session
 
 if TYPE_CHECKING:
     from loushang.harness.resources.types import ResourceBundle
@@ -57,6 +55,14 @@ CodingDataSmokeKind = Literal["skill", "prompt", "theme"]
 _ID = re.compile(r"[a-z][a-z0-9]*\Z")
 _NAME = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*\Z")
 _SMOKE_ARGUMENTS = "Verify the author package."
+_OFFLINE_MODEL = OfflineAuthoringModel(
+    api_prefix="coding-author-smoke",
+    response_id="author-smoke",
+    response_text="author smoke complete",
+    model_id="author-smoke-model",
+    model_name="Author Smoke Model",
+    endpoint="author-smoke-offline",
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -177,21 +183,11 @@ async def _prove_new_session_use(
     kind: CodingDataSmokeKind,
     resource_name: str,
 ) -> None:
-    adapter = OfflineModelAdapter(
-        f"coding-author-smoke-{token_hex(8)}",
-        response_id="author-smoke",
-        text="author smoke complete",
-    )
-    async with hold_authoring_session(
-        adapter.registered(),
+    async with _OFFLINE_MODEL.hold_session(
         SessionManager,
-        lambda manager: create_agent_session(
+        lambda manager, model: create_agent_session(
             session_manager=manager,
-            model=adapter.model(
-                model_id="author-smoke-model",
-                name="Author Smoke Model",
-                endpoint="author-smoke-offline",
-            ),
+            model=model,
             services=create_services(settings_manager=settings),
             composition_set="coding-standard",
         ),

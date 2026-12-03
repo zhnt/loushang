@@ -7,22 +7,29 @@ import asyncio
 import json
 import os
 import subprocess
-from collections.abc import Callable, Coroutine, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterator, Sequence
+from contextlib import asynccontextmanager, contextmanager
+from dataclasses import dataclass
 from hashlib import sha256
 from io import StringIO
 from pathlib import Path
 from re import Pattern
+from secrets import token_hex
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Literal, Protocol, TypeVar
 from zipfile import BadZipFile, ZipFile
 
+from loushang.ai.provider._offline_adapter import OfflineModelAdapter
+from loushang.ai.types import ToolCall
 from loushang.harness.capabilities.prompt import expand_prompt_template
 from loushang.harness.plugin_authoring.input_capture import capture_authoring_input
 from loushang.harness.resources.frontmatter import strip_frontmatter
+from loushang.harness.session._cleanup import hold_authoring_session
 
 if TYPE_CHECKING:
+    from loushang.ai import Model
     from loushang.harness.resources.types import ResourceBundle
+    from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.transcript.product_session import ProductTranscriptSession
 
 
@@ -83,6 +90,108 @@ def run_authoring_wheel_smoke_cli(
     return 0 if report["status"] == "passed" else 1
 
 
+class _ExtensionSmoke(Protocol):
+    def __call__(
+        self, source_file: str, /, *, tool_name: str, arguments: dict[str, object],
+        expected_text: str | None,
+    ) -> dict[str, object]: ...
+
+
+def run_authoring_extension_cli(
+    argv: Sequence[str] | None,
+    *,
+    program: str,
+    description: str,
+    destination_help: str,
+    smoke_help: str,
+    create_source: Callable[[str], dict[str, object]],
+    smoke_source: _ExtensionSmoke,
+) -> int:
+    """Run the authoring command and emit its original report."""
+    parser = argparse.ArgumentParser(prog=program, description=description)
+    commands = parser.add_subparsers(dest="command", required=True)
+    init = commands.add_parser("init", help="create one no-replace Extension file")
+    init.add_argument("destination", help=destination_help)
+    smoke = commands.add_parser("smoke", help=smoke_help)
+    smoke.add_argument("source_file")
+    smoke.add_argument("--tool", required=True)
+    smoke.add_argument(
+        "--arguments", default="{}", help="JSON object of tool arguments"
+    )
+    smoke.add_argument("--expect", help="text expected in the tool result")
+    args = parser.parse_args(argv)
+    if args.command == "init":
+        try:
+            report = create_source(args.destination)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+        return 0
+    try:
+        arguments = json.loads(args.arguments)
+    except json.JSONDecodeError as exc:
+        parser.error(f"--arguments must be a JSON object: {exc}")
+    if not isinstance(arguments, dict) or any(
+        not isinstance(key, str) for key in arguments
+    ):
+        parser.error("--arguments must be a JSON object")
+    report = smoke_source(
+        args.source_file,
+        tool_name=args.tool,
+        arguments=arguments,
+        expected_text=args.expect,
+    )
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True))
+    return 0 if report["status"] == "passed" else 1
+
+
+def create_authoring_extension_source(
+    destination: str | Path, *, name_pattern: Pattern[str], program: str, profile_id: str,
+) -> dict[str, object]:
+    """Create a trusted single-file Extension without replacing existing source."""
+
+    source = Path(destination).expanduser().absolute()
+    name = source.stem
+    if source.suffix != ".py" or name_pattern.fullmatch(name) is None:
+        raise ValueError(
+            "Extension destination must be a lowercase snake_case .py file"
+        )
+    if source.exists() or source.is_symlink():
+        raise FileExistsError(f"Extension source already exists: {source}")
+    source.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tool_name = f"{name}_echo"
+    body = (
+        "from loushang.harness.tools.authoring import direct_tool\n"
+        "from loushang.harness.tools.core import tool\n\n\n"
+        f'@tool(label="{name} Echo")\n'
+        f"async def {tool_name}(message: str) -> str:\n"
+        '    """Return the supplied message."""\n'
+        f'    return f"{name}: {{message}}"\n\n\n'
+        "def register(api):\n"
+        f"    api.register_tool(direct_tool({tool_name}))\n"
+    )
+    with source.open("x", encoding="utf-8") as output:
+        output.write(body)
+    return {
+        "sourcePath": str(source),
+        "profile": profile_id,
+        "sourceLoad": "not_checked",
+        "sessionSelection": "not_checked",
+        "toolUse": "not_checked",
+        "smokeCommand": [
+            program,
+            "smoke",
+            str(source),
+            "--tool",
+            tool_name,
+            "--arguments",
+            '{"message":"hello"}',
+            "--expect",
+            f"{name}: hello",
+        ],
+    }
+
+
 class _AuthoringSmokeContext(Protocol):
     @property
     def messages(self) -> Sequence[object]: ...
@@ -103,6 +212,45 @@ class _AuthoringResourceSessionPort(Protocol):
     def resource_bundle(self) -> ResourceBundle | None: ...
 
     async def prompt(self, user_input: str, /) -> None: ...
+
+
+_TranscriptT = TypeVar("_TranscriptT", bound="ProductTranscriptSession")
+_SessionT = TypeVar("_SessionT", bound="AgentProductSession")
+
+
+@dataclass(frozen=True, slots=True)
+class OfflineAuthoringModel:
+    """Model identity for a disposable authoring proof over the existing Session."""
+
+    api_prefix: str
+    response_id: str
+    response_text: str
+    model_id: str
+    model_name: str
+    endpoint: str
+
+    @asynccontextmanager
+    async def hold_session(
+        self,
+        transcript_type: type[_TranscriptT],
+        build_session: Callable[[_TranscriptT, Model], _SessionT],
+        *,
+        workspace: Path,
+        session_dir: Path,
+        tool_call: ToolCall | None = None,
+    ) -> AsyncIterator[tuple[_TranscriptT, _SessionT]]:
+        adapter = OfflineModelAdapter(
+            f"{self.api_prefix}-{token_hex(8)}", response_id=self.response_id,
+            text=self.response_text, tool_call=tool_call,
+        )
+        async with hold_authoring_session(
+            adapter.registered(), transcript_type,
+            lambda manager: build_session(
+                manager, adapter.model(model_id=self.model_id, name=self.model_name, endpoint=self.endpoint),
+            ),
+            workspace=workspace, session_dir=session_dir,
+        ) as owned:
+            yield owned
 
 
 class _SelectionRefusal(RuntimeError):
@@ -330,6 +478,31 @@ async def prove_authoring_extension_tool(
         expected_text=expected_text,
     )
     report["toolUse"] = "passed"
+
+
+async def prove_offline_authoring_extension(
+    model: OfflineAuthoringModel,
+    transcript_type: type[_TranscriptT],
+    build_session: Callable[[_TranscriptT, Model], AgentProductSession],
+    *,
+    workspace: Path,
+    extension_name: str,
+    tool_name: str,
+    arguments: dict[str, object],
+    expected_text: str | None,
+    session_label: str,
+    report: dict[str, object],
+) -> None:
+    """Run and observe one trusted Extension call on a disposable Session."""
+    tool_call = ToolCall(type="toolCall", id="extension-smoke-call", name=tool_name, arguments=arguments)
+    async with model.hold_session(
+        transcript_type, build_session, workspace=workspace,
+        session_dir=workspace / ".loushang-sessions", tool_call=tool_call,
+    ) as (_, session):
+        await prove_authoring_extension_tool(
+            session, extension_name=extension_name, tool_name=tool_name,
+            expected_text=expected_text, session_label=session_label, report=report,
+        )
 
 
 @contextmanager
