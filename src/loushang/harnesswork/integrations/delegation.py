@@ -443,6 +443,23 @@ class SessionGoalDelegation:
 
     _worker_type: ClassVar[str]
     _tools: ClassVar[tuple[str, ...]]
+    _context_history: ClassVar[DelegatedContextHistory]
+    _choice_type: ClassVar[type]
+    _evidence_codec: ClassVar[WorkEvidenceCodec]
+    _payload_key: ClassVar[str]
+    _operation_kind: ClassVar[str]
+    _phase: ClassVar[str]
+    _report_role: ClassVar[str]
+
+    @classmethod
+    def evidence_for_reports(cls, *, domain_report_role: str) -> DelegatedWorkEvidence:
+        """Use the admitted family's recording contract for cold replay."""
+        return DelegatedWorkEvidence(
+            history=cls._context_history, choice_type=cls._choice_type,
+            evidence=cls._evidence_codec, payload_key=cls._payload_key,
+            operation_kind=cls._operation_kind, phase=cls._phase,
+            report_role=cls._report_role, domain_report_role=domain_report_role,
+        )
 
     def __init__(
         self, *, session, work, allowance, blobs, reader, source_identity, selection
@@ -499,7 +516,6 @@ class SessionGoalDelegation:
 
     def _validate_child_session(self, session) -> None:
         raise NotImplementedError
-
 
     @staticmethod
     def model_data(session):
