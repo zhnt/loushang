@@ -5021,3 +5021,41 @@ The component scan counted 3,695 CLI lines, 53,100 Coding
 directory lines and 109 directed internal edges. Including 1,006 externally
 attributed lines gives 54,106, down 5,361 from fixed main and 39,106 above
 the goal. Full P1–P4 and native-platform acceptance remain open.
+
+### Local Mux entry and managed service dispatch
+
+In `77a064d9c`, the installed local Mux command passes the original parsed
+request to
+[AppHost foreground control](../../../../src/loushang/apphost/integrations/_foreground_client_control.py).
+That integration admits terminal input, resolves the connection root, and
+selects the existing server, client or managed service owner. The foreground
+route emits readiness through the existing systemd foreground operation and
+retains cleanup through the original process runner. Coding supplies the
+application construction, Product identity, Shell and installed log command.
+
+[AppHost launch admission](../../../../src/loushang/apphost/integrations/_foreground_launch.py)
+owns service flag registration, instance ID validation, platform refusal,
+reply projection, and the handoff of the one-shot notification socket.
+The coordinator still performs the accepted native service operation.
+Coding's original local routing, service validation, platform dispatch,
+and reply-rendering bodies exited. The existing Coding entry points
+continue to expose their original signatures and messages.
+
+Each revision passed 41 selected cases, including the real server
+surviving stdin EOF, separate authenticated management clients,
+systemd readiness after publication, SIGTERM cleanup, and
+retained-owner settlement. The Windows native service case was skipped
+on Linux. The AppHost consumer-list assertion reported the same two
+pre-existing entries on both revisions. The 16 direct CLI comparisons
+matched exit code, stdout and stderr with empty launch roots after
+inspection and refusal. Ten source signatures matched. Focused Ruff
+and mypy passed.
+
+Compared with `b28aea695`, Coding removed 113 lines and added 48.
+AppHost added 143 and removed three. Coding shrank by 65 lines and system
+production grew by 75 lines. The added Product lines bind the original
+entry points and retain their service and UI policy. The component scan
+counted 3,630 CLI lines, 53,035 Coding directory lines and 109 directed
+internal edges. Including 1,006 externally attributed lines gives 54,041,
+down 5,426 from fixed main and 39,041 above the goal. Full P1–P4 and native
+platform acceptance remain open.
