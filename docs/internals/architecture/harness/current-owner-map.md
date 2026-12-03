@@ -4945,3 +4945,38 @@ The component scan counted 4,696 Adapters lines, 6,327 Hosted lines and
 109 directed internal edges. Coding has 53,201 directory lines and 54,207
 attributed lines, down 5,260 from fixed main and 39,207 above the goal.
 Full P1–P4 and native-platform acceptance remain open.
+
+### Hosted canonical Catalog scope and store admission
+
+In `b7b03ddda`, the ordinary Hosted Catalog and its managed subclass both
+send the admitted scope type, storage arguments and Writer factory to the
+[canonical AppHost Catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py).
+AppHost checks ownership flags, application store admission, scope uniqueness
+and physical view roots before constructing the catalog state. Ordinary views
+require distinct roots and managed views keep the single shared root rule.
+The existing Transcript factory still opens the Writer when requested.
+
+AppHost also builds the canonical scope and create digests and projects the
+candidate reference and envelope. Coding supplies the namespaces, format
+ID, compatible record types, logical workspace identity and the original
+header metadata. The existing scope validation order and historical-origin
+rule are preserved. The original Coding scope-admission, digest and
+projection bodies exited. `daa3bbcd0` retains the historical
+`SessionCandidateMode` import used by the compatibility probe.
+
+The three production-path suites passed all 56 cases on each revision.
+The older persisted-value probe had the same 22 passes and nine failures
+against its historical fixture on each revision. An independent capture
+of those same 31 inputs on the two current revisions matched all
+normalized observations, including the current public reflection, stored
+bytes, candidate refusal and ownership retry. The comparison used its
+existing normalization for declared filesystem roots and derived IDs.
+Focused Ruff and mypy passed.
+
+Compared with `b27f3db19`, Coding removed 45 lines and added 18, including
+one retained compatibility import. AppHost removed five and added 59.
+Production therefore shrank by 27 Coding lines and grew by 27 lines overall.
+The repository graph script counted 6,300 Hosted lines and 109 directed
+internal Coding edges. The directory holds 53,174 Python lines and the
+attributed total is 54,180, down 5,287 from fixed main and 39,180 above the
+goal. Full P1–P4 and native-platform acceptance remain open.
