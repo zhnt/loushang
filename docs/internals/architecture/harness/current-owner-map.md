@@ -6459,3 +6459,36 @@ The Coding directory contains 47,932 lines and 109 internal edges. With
 1,006 externally attributed lines, Coding totals 48,938 lines, down
 10,529 from fixed main and 33,938 above target. Full P1–P4 acceptance
 and the final attribution review remain open.
+
+### Hosted detached Resume Catalog and bounded history reads
+
+In `ffb760b4b`, the
+[canonical AppHost Catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+takes a discovered reference through Header preview, snapshot, display
+binding and candidate construction. It checks the same source revision
+before and after reading, retains the original selected Writer factory,
+and closes a display if candidate delivery fails. Both the direct Hosted
+and Managed Catalogs use those operations.
+[Harness Session Resume](../../../../src/loushang/harness/session/_resume_continuation.py)
+applies the snapshot budget and reads the Header, selected branch or
+unverified tail through its existing transcript readers. Coding binds
+the history codecs, nominal result and display types, and the public
+call signatures. The old Coding candidate and read bodies and four
+one-use AppHost delegations have exited.
+
+The same 27 Linux cases passed at base `64f8243b7` and `ffb760b4b`,
+covering Hosted selection, source drift, original Writer transfer,
+Embedded selected paths and tails, and first-input activation. Four
+additional Managed Catalog cases passed on the final implementation.
+Seven public entry signatures matched after specializing the Catalog
+method types. Ruff and scoped mypy passed. The existing G11 consumer
+inventory failed identically on both revisions because it omits the
+existing foreground application consumer.
+
+Coding removed 75 lines and added 24, including the product bindings.
+Harness gained 29 and AppHost gained 23, for one additional production
+Python line overall. Hosted has 5,728 lines and Resume has 2,187.
+The Coding directory has 47,881 lines and 109 internal edges. With 1,006
+externally attributed lines, Coding totals 48,887 lines, down 10,580
+from fixed main and 33,887 above target. Full P1–P4 acceptance and final
+attribution review remain open.
