@@ -1,0 +1,52 @@
+"""Five-stream Product snapshots shared by retention, checkpoint and cutover."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TypeVar
+
+from loushang.harness.worker._segmented_history import CodingWorkerSegmentedHistoryV1
+from loushang.harness.worker.history._snapshot import _SnapshotMethods
+from loushang.harness.worker.history._snapshot_io import SnapshotHistory
+
+from ._worker_history_access import PosixProductWorkerHistoryAccess
+from .product_local_wheel_runtime import PosixLocalWheelProductSessionOwner
+
+_SnapshotT = TypeVar("_SnapshotT", bound=_SnapshotMethods)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PosixProductWorkerSnapshots(SnapshotHistory[_SnapshotT]):
+    """Read all five streams under the selected Product authority."""
+
+    product_id: str
+    product_label: str
+
+    def _access(
+        self, product: PosixLocalWheelProductSessionOwner,
+        reason: str = "history streams require their Product",
+    ) -> PosixProductWorkerHistoryAccess:
+        return PosixProductWorkerHistoryAccess.require(
+            product, product_id=self.product_id,
+            unavailable=f"{self.product_label} Worker {reason}",
+        )
+
+    def read_product_histories(
+        self, product: PosixLocalWheelProductSessionOwner
+    ) -> tuple[CodingWorkerSegmentedHistoryV1, ...]:
+        return self.read_histories(self._access(product))
+
+    def capture_product(
+        self, product: PosixLocalWheelProductSessionOwner
+    ) -> tuple[_SnapshotT, ...]:
+        return self.capture(self._access(product))
+
+    def verify_product_extensions(
+        self, product: PosixLocalWheelProductSessionOwner, *,
+        previous: tuple[_SnapshotT, ...], current: tuple[_SnapshotT, ...],
+    ) -> bool:
+        reason = "stream extension requires its Product"
+        return self.verify_extensions(
+            self._access(product, reason), previous=previous, current=current,
+            invalid_streams=f"{self.product_label} Worker {reason}",
+        )

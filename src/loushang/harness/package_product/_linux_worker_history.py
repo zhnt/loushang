@@ -19,7 +19,7 @@ from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
 from loushang.harness.package_product._linux_worker_native_release import (
     _LinuxWorkerNativeReleaseCustody,
 )
-from loushang.harness.package_product._posix_worker_journals import (
+from loushang.harness.package_product._posix_worker_snapshots import (
     PosixProductWorkerSnapshots,
 )
 from loushang.harness.package_product._worker_history_access import (
