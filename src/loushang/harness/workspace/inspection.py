@@ -2,15 +2,78 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import tomllib
+from collections.abc import Callable, Collection, Iterable, Mapping
+from os import stat_result
 from pathlib import Path
 from typing import Any
+
+from loushang.harness.workspace.paths import WorkspaceOperationGuard
 
 WORKSPACE_CHANGE_LIMIT = 60
 WORKSPACE_PATCH_MAX_BYTES = 4500
 _WORKSPACE_CHANGE_PATH_MAX_BYTES = 320
+
+
+def workspace_digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def checked_workspace_bytes(
+    data: bytes, expected: str, *, error_type: type[Exception], changed: str,
+) -> bytes:
+    if workspace_digest(data) != expected:
+        raise error_type(changed)
+    return data
+
+
+def verify_protected_inputs(
+    expected: Mapping[str, str], resolve: Callable[[str], Path], *, error_type: type[Exception],
+) -> None:
+    for name, value in expected.items():
+        checked_workspace_bytes(resolve(name).read_bytes(), value, error_type=error_type,
+                                changed="protected task input changed")
+
+
+def checked_workspace_targets(
+    root: Path, current: Mapping[str, str], baseline: Mapping[str, str],
+    allowed: Collection[str], *, admit_file: Callable[[stat_result], bool],
+    error_type: type[Exception],
+) -> dict[str, str]:
+    if set(current) != set(baseline):
+        raise error_type("repository file set changed")
+    if any(current[name] != value for name, value in baseline.items() if name not in allowed):
+        raise error_type("protected repository file changed")
+    for name in allowed:
+        if not admit_file((root / name).lstat()):
+            raise error_type("task target is not a bounded regular file")
+    return {name: current[name] for name in allowed}
+
+
+def read_frozen_workspace_text(
+    names: Iterable[str], snapshot: Mapping[str, str], *, allowed: Collection[str],
+    readable: Collection[str], baseline: Callable[[], Mapping[str, str]],
+    member: Callable[[str], Path], verify: Callable[[], None],
+    observe: Callable[[], Mapping[str, str]], error_type: type[Exception],
+) -> dict[str, str]:
+    """Publish material only after rechecking both its authority and the candidate."""
+    with WorkspaceOperationGuard(verify):
+        result = {}
+        frozen = baseline()
+        for name in names:
+            if name not in readable:
+                raise error_type("material outside read scope")
+            data = member(name).read_bytes()
+            expected = snapshot[name] if name in allowed else frozen[name]
+            result[name] = checked_workspace_bytes(
+                data, expected, error_type=error_type, changed="material changed during read",
+            ).decode("utf-8")
+    if observe() != {name: snapshot[name] for name in allowed}:
+        raise error_type("candidate changed during material read")
+    return result
 
 
 def workspace_change_name_fits(name: str) -> bool:

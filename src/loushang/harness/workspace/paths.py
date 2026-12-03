@@ -6,6 +6,7 @@ import stat
 import unicodedata
 from collections.abc import Awaitable, Callable, Iterable, Iterator
 from functools import partial
+from os import stat_result
 from pathlib import Path
 from types import TracebackType
 from typing import ClassVar, Protocol, TypeVar
@@ -26,6 +27,34 @@ class OpenWorkspaceQuery(Protocol[_QueryT]):
 
 _UNICODE_SPACES_RE = re.compile(r"[\u00a0\u2000-\u200a\u202f\u205f\u3000]")
 _NARROW_NO_BREAK_SPACE = "\u202f"
+
+
+def resolve_checked_workspace_member(
+    root: Path, name: str, *, directory: bool, admit_file: Callable[[stat_result], bool],
+    error_type: type[Exception],
+) -> Path:
+    if not isinstance(name, str) or not name or name.startswith("-"):
+        raise error_type("invalid task member")
+    relative = Path(name)
+    if (
+        relative.is_absolute()
+        or relative.as_posix() != name
+        or any(part in ("", ".", "..") for part in name.split("/"))
+    ):
+        raise error_type("invalid task member")
+    path = root
+    for part in relative.parts:
+        path /= part
+        if path.is_symlink():
+            raise error_type("symlink task member")
+    if not path.resolve().is_relative_to(root):
+        raise error_type("task member outside root")
+    info = path.stat()
+    if directory and stat.S_ISDIR(info.st_mode):
+        return path
+    if not admit_file(info):
+        raise error_type("task member is not a bounded single-link file")
+    return path
 
 
 def expand_user_path(path: str | Path) -> Path:

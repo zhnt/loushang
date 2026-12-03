@@ -2,18 +2,24 @@
 
 from __future__ import annotations
 
-import hashlib
+import hashlib as hashlib
 import json
 import stat
 from os import stat_result
 from pathlib import Path
 
 from loushang.harness.workspace.git import observe_git_inventory as inventory
+from loushang.harness.workspace.inspection import (
+    checked_workspace_bytes,
+    checked_workspace_targets,
+    verify_protected_inputs,
+    workspace_digest,
+)
 from loushang.harnesswork.goal import GoalError, Requirement
 
 
 def digest(value: bytes) -> str:
-    return hashlib.sha256(value).hexdigest()
+    return workspace_digest(value)
 
 
 def is_task_file(info: stat_result) -> bool:
@@ -58,42 +64,27 @@ class RepositoryTask:
         self._verified_config()
 
     def _read_manifest(self) -> bytes:
-        content = self.path.read_bytes()
-        if digest(content) != self.digest:
-            raise GoalError("task manifest changed")
-        return content
+        return checked_workspace_bytes(self.path.read_bytes(), self.digest, error_type=GoalError,
+                                       changed="task manifest changed")
 
     def _verified_config(self):
         config = json.loads(self._read_manifest())
-        for name, expected in config["protected"].items():
+
+        def protected_member(name: str) -> Path:
             path = self.path.parent / name
-            if (
-                Path(name).is_absolute()
-                or ".." in Path(name).parts
-                or path.is_symlink()
-            ):
+            if Path(name).is_absolute() or ".." in Path(name).parts or path.is_symlink():
                 raise GoalError("invalid protected task path")
-            if digest(path.read_bytes()) != expected:
-                raise GoalError("protected task input changed")
+            return path
+
+        verify_protected_inputs(config["protected"], protected_member, error_type=GoalError)
         return config
 
     def snapshot(self):
         self.verify()
-        current = inventory(self.root)
-        baseline = self.config["workspace_start"]
-        if set(current) != set(baseline):
-            raise GoalError("repository file set changed")
-        if any(
-            current[name] != value
-            for name, value in baseline.items()
-            if name not in self.allowed
-        ):
-            raise GoalError("protected repository file changed")
-        for name in self.allowed:
-            info = (self.root / name).lstat()
-            if not is_task_file(info):
-                raise GoalError("task target is not a bounded regular file")
-        return {name: current[name] for name in self.allowed}
+        return checked_workspace_targets(
+            self.root, inventory(self.root), self.config["workspace_start"], self.allowed,
+            admit_file=is_task_file, error_type=GoalError,
+        )
 
     def material(self):
         return {

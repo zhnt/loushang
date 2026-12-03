@@ -4,43 +4,27 @@ from __future__ import annotations
 
 import json
 import math
-import stat
+import stat as stat
+from functools import partial
 from pathlib import Path
 from types import MappingProxyType
 
+from loushang.harness.workspace.inspection import read_frozen_workspace_text, verify_protected_inputs
+from loushang.harness.workspace.paths import resolve_checked_workspace_member
 from loushang.harnesswork.goal import GoalError, Requirement
 
 from ._goal_repository_task import (
     RepositoryTask,
-    digest,
+    digest as digest,
     is_task_file,
     require_accepted_manifest,
 )
 
 
 def member(root, name, *, directory=False):
-    if not isinstance(name, str) or not name or name.startswith("-"):
-        raise GoalError("invalid task member")
-    relative = Path(name)
-    if (
-        relative.is_absolute()
-        or relative.as_posix() != name
-        or any(part in ("", ".", "..") for part in name.split("/"))
-    ):
-        raise GoalError("invalid task member")
-    path = root
-    for part in relative.parts:
-        path /= part
-        if path.is_symlink():
-            raise GoalError("symlink task member")
-    if not path.resolve().is_relative_to(root):
-        raise GoalError("task member outside root")
-    info = path.stat()
-    if directory and stat.S_ISDIR(info.st_mode):
-        return path
-    if not is_task_file(info):
-        raise GoalError("task member is not a bounded single-link file")
-    return path
+    return resolve_checked_workspace_member(
+        root, name, directory=directory, admit_file=is_task_file, error_type=GoalError,
+    )
 
 
 class HostedRepositoryTask(RepositoryTask):
@@ -144,9 +128,7 @@ class HostedRepositoryTask(RepositoryTask):
         protected = config["protected"]
         if not {"method.json", "driver.py", "test_contract.py"} <= set(protected):
             raise GoalError("missing mandatory protected inputs")
-        for name, expected in protected.items():
-            if digest(member(self.path.parent, name).read_bytes()) != expected:
-                raise GoalError("protected task input changed")
+        verify_protected_inputs(protected, partial(member, self.path.parent), error_type=GoalError)
         physical = set()
         for name in self.readable:
             info = member(self.root, name).stat()
@@ -161,21 +143,11 @@ class HostedRepositoryTask(RepositoryTask):
                 member(self.root, name, directory=True)
 
     def read_files(self, names, snapshot):
-        self.verify()
-        result = {}
-        baseline = self.config["workspace_start"]
-        for name in names:
-            if name not in self.readable:
-                raise GoalError("material outside read scope")
-            data = member(self.root, name).read_bytes()
-            expected = snapshot[name] if name in self.allowed else baseline[name]
-            if digest(data) != expected:
-                raise GoalError("material changed during read")
-            result[name] = data.decode("utf-8")
-        self.verify()
-        if self.snapshot() != {n: snapshot[n] for n in self.allowed}:
-            raise GoalError("candidate changed during material read")
-        return result
+        return read_frozen_workspace_text(
+            names, snapshot, allowed=self.allowed, readable=self.readable,
+            baseline=lambda: self.config["workspace_start"], member=partial(member, self.root),
+            verify=self.verify, observe=self.snapshot, error_type=GoalError,
+        )
 
     def material(self):
         return {

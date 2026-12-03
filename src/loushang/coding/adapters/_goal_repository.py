@@ -18,6 +18,7 @@ from loushang.foundation.platform_paths import (
 from loushang.harness.transcript.source_reader import (
     TranscriptSourceReader as TranscriptSourceReader,
 )
+from loushang.harness.workspace.inspection import checked_workspace_bytes
 from loushang.harnesswork.goal import (
     GoalAssessment,
     GoalBasis,
@@ -69,7 +70,7 @@ from ._goal_planning_work import PlanningToolPolicy, publish_report
 from ._goal_proposal import LIMITS as DEFAULT_LIMITS
 from ._goal_proposal import Action, ProposalRejected, _strings, parse_proposal
 from ._goal_repository_review import REPOSITORY_REVIEW, review_candidate
-from ._goal_repository_task import RepositoryTask, digest
+from ._goal_repository_task import RepositoryTask, digest as digest
 from ._goal_store import open_goal_transcript_reader
 from ._verification_work import (
     inspect_verification,
@@ -121,9 +122,8 @@ def _prepare_repository_repair_turn(
 
 def _repository_limits(task):
     """Optional bounded host-closeout policy, frozen with the private task."""
-    content = task.path.read_bytes()
-    if digest(content) != task.digest:
-        raise GoalError("task manifest changed")
+    content = checked_workspace_bytes(task.path.read_bytes(), task.digest, error_type=GoalError,
+                                      changed="task manifest changed")
     config = json.loads(content)
     if "closeout_budget" not in config:
         return dict(LIMITS)

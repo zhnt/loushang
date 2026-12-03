@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 import re
 import stat
@@ -19,6 +18,7 @@ from loushang.harness.workspace.inspection import (
     WORKSPACE_PATCH_MAX_BYTES,
     read_workspace_preview_text,
     workspace_change_name_fits,
+    workspace_digest,
 )
 
 
@@ -252,7 +252,7 @@ def observe_plain_workspace_inventory(
                     result[relative] = {
                         "type": "file",
                         "bytes": len(content),
-                        "sha256": hashlib.sha256(content).hexdigest(),
+                        "sha256": workspace_digest(content),
                     }
                 else:
                     raise error_type(f"unsupported project entry: {relative}")
@@ -346,7 +346,7 @@ def _observe_inventory_names(
                 size += path.stat().st_size
                 if size > max_bytes:
                     raise error_type(byte_limit_error)
-            result[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+            result[name] = workspace_digest(path.read_bytes())
         else:
             result[name] = "missing"
     return result
