@@ -4386,3 +4386,54 @@ directory lines with 110 internal directed edges. Adding the audited
 1,006 external lines gives 56,301 attributed to Coding, down 3,166 from
 fixed main `5d88cb405` and 41,301 above target. These checks run on Linux.
 Native Windows and full P1–P4 acceptance remain open.
+
+### Foreground open reservation and managed execution lease
+
+Through `bed817393`, the existing AppService Session-open entry calls
+[AppHost Session Control](../../../../src/loushang/apphost/integrations/session_control.py)
+for exact discovery-scope admission, canonical create or resume, and the
+single-use reservation for Method and Goal opens. Failure before lease
+delivery releases the reservation. A failed adapter projection closes
+the Profile lease before closing its Session and releases the reservation
+after that cleanup. The already-claimed check retains the original
+execution owner. AppHost owns the managed scope projection and seals it
+against the current binding, lease and control before Coding constructs
+the managed execution adapter.
+
+Coding supplies the exact managed catalog and resolver types, limits,
+Product diagnostics, and the selected normal, execution, Method or Goal
+presentation. The Product reservation, two cleanup callbacks, execution
+seal dispatcher and concrete lease state declarations exited Coding.
+The existing G11 check still requires that the optional execution
+adapter be imported only in its explicit branch. Its expected imports
+now reflect the removal of the old Coding seal dispatcher.
+
+Coding removed 99 physical lines and added 39, a net reduction of 60.
+AppHost gained 72 and production grew by 12. Hosted has 6,438 lines.
+The component script counted 55,235 Coding directory lines and 110
+Coding dependency edges. With the 1,006 previously audited external
+lines, Coding totals 56,241, down 3,226 from fixed main `5d88cb405`
+and 41,241 above target.
+
+The original create, turn, resume and close route, scope rejection,
+lease cleanup, managed projection substitution, fixed Method and Goal
+cases matched fixed main in the initial comparison. A separate
+comparison matched seven controlled observations of failure before
+attachment, cancellation, failed adapter construction, unsuccessful
+cleanup, existing execution ownership, scope denial and historical
+open denial. Three public entry signatures and serialized lookup paths
+matched.
+
+The initial managed reopen failed on both revisions because the shared
+editable distribution metadata pointed to a different checkout. A
+scratch copy of the project virtual environment for each revision was
+reinstalled offline against its own source. The original managed adapter
+failure and reopen case then passed on fixed main and the candidate.
+The legacy profile resume test passed on the candidate and passed
+on fixed main when run separately after a concurrent baseline run
+reached its original 30-second timeout. The final candidate selection
+passed 18 cases covering those two routes, eight managed projection
+replacement attempts and the eight existing G11 checks. Scoped Ruff,
+mypy and documentation checks passed. The shared environment was left
+intact. Native platform verification, full P1–P4 acceptance and the
+final responsibility inventory remain open.
