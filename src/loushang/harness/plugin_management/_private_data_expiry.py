@@ -612,6 +612,19 @@ class PrivateDataExpiryJournal(
         with self._read_lock():
             return self._load(self._read_policy)
 
+    @classmethod
+    def confirm_current(
+        cls, plan: _PlanT, *,
+        plan_type: type[_PlanT],
+        preview: Callable[[PluginInstallationKeyV1, str, str], _PlanT],
+        open_journal: Callable[[], Self],
+        actor_id: str, policy_revision: str,
+    ) -> _ConfirmationT:
+        if not isinstance(plan, plan_type):
+            raise TypeError(f"{plan_type._label} backup expiry plan is required")
+        require_current_expiry_plan(plan, preview, label=plan_type._label)
+        return open_journal().confirm(plan, actor_id=actor_id, policy_revision=policy_revision)
+
     def confirm(
         self,
         plan: _PlanT,

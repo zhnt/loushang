@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable
+from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar
+from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, Self, TypeVar
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.journal.codec import decode_json_record
@@ -54,6 +55,7 @@ from .private_data_deletion import (
     _find_deletion_completion,
     _same_deletion_operation,
     _validate_deletion_sequence,
+    require_confirmed_deletion_command,
 )
 from .records import PluginInstallationKeyV1
 
@@ -172,6 +174,42 @@ class WindowsPrivateDeletionTransaction(_WindowsPrivateEventHistory[_EventT], Ge
     ) -> PluginPrivateDataDeletionReceiptV1 | None:
         event = _find_deletion_completion(self.events(), plan, confirmation)
         return None if event is None else event.receipt
+
+    @classmethod
+    def read_confirmed_receipt(
+        cls,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+        *,
+        root_for: Callable[[PluginInstallationKeyV1], Path],
+        transaction: Callable[[], AbstractContextManager[Self]],
+    ) -> PluginPrivateDataDeletionReceiptV1 | None:
+        require_confirmed_deletion_command(
+            plan, confirmation, owner_id=cls._owner_id,
+            invalid=f"{cls._label} deletion command is invalid",
+        )
+        root_for(plan.installation_key)
+        with transaction() as active:
+            return active.receipt_for(plan, confirmation)
+
+    @classmethod
+    def delete_confirmed(
+        cls,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+        *,
+        root_for: Callable[[PluginInstallationKeyV1], Path],
+        require_confirmation_owner: Callable[[], object],
+        transaction: Callable[[], AbstractContextManager[Self]],
+    ) -> PluginPrivateDataDeletionReceiptV1:
+        require_confirmed_deletion_command(
+            plan, confirmation, owner_id=cls._owner_id,
+            invalid=f"{cls._label} deletion command is invalid",
+        )
+        root = root_for(plan.installation_key)
+        require_confirmation_owner()
+        with transaction() as active:
+            return active.execute(root, plan, confirmation)
 
     def execute(
         self,

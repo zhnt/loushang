@@ -66,10 +66,9 @@ class CodingArchPrivateDataDeletionOwner:
             raise ValueError("Coding Arch private-data owners are not bound")
 
     def plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
-        with _ROOTS.hold_posix_target(self.layout, key, self._offline) as root:
-            return self.journal.preview_target(
-                key, root, private_base=self.layout.private_data_base,
-            )
+        return _ROOTS.preview_posix_deletion(
+            self.layout, key, offline=self._offline, journal=lambda: self.journal,
+        )
 
     def receipt_for(
         self,

@@ -193,6 +193,12 @@ def capture_posix_private_target(
 
 
 
+class _PosixDeletionPreview(Protocol):
+    def preview_target(
+        self, key: PluginInstallationKeyV1, root: Path, *, private_base: Path
+    ) -> PluginPrivateDataDeletionPlanV1: ...
+
+
 @dataclass(frozen=True, slots=True)
 class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
     """Bind private paths, Session storage and archive access to an Installation."""
@@ -318,6 +324,14 @@ class PrivateDataInstallationRoots(Generic[_SessionLayoutT]):
         root = self.installation_root(layout, key)
         with offline():
             yield root
+
+    def preview_posix_deletion(
+        self, layout: _SessionLayoutT, key: PluginInstallationKeyV1, *,
+        offline: Callable[[], AbstractContextManager[None]],
+        journal: Callable[[], _PosixDeletionPreview],
+    ) -> PluginPrivateDataDeletionPlanV1:
+        with self.hold_posix_target(layout, key, offline) as root:
+            return journal().preview_target(key, root, private_base=layout.private_data_base)
 
     def posix_restore_target(
         self, layout: _SessionLayoutT, key: PluginInstallationKeyV1, backup_id: str,

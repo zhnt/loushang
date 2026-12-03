@@ -7,6 +7,7 @@ durable phase. It accepts only the currently observed Arch cache shape.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -16,7 +17,6 @@ from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionPlanV1,
     PluginPrivateDataDeletionReceiptV1,
-    require_confirmed_deletion_command,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._tree_observation import require_tree_subset
@@ -24,17 +24,15 @@ from loushang.harness.resources.packages._tree_observation import require_tree_s
 from .installation_private_data import coding_arch_installation_private_data_root
 from .private_data_deletion_preview import CodingArchPrivateDataTargetSnapshotV1
 from .private_data_windows_confirmation import (
-    _OWNER_ID,
     CodingWindowsArchPrivateDataConfirmationOwner,
 )
 from .private_data_windows_deletion_journal import (
     CodingWindowsArchPrivateDataDeletionJournal,
+    CodingWindowsArchPrivateDataDeletionTransaction,
 )
 from .private_data_windows_preview import (
     _native_io,
 )
-
-_INVALID_COMMAND = "Windows Coding Arch deletion command is invalid"
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,24 +53,25 @@ class CodingWindowsArchPrivateDataDeletionOwner:
         plan: PluginPrivateDataDeletionPlanV1,
         confirmation: PluginPrivateDataDeletionConfirmationV1,
     ) -> PluginPrivateDataDeletionReceiptV1 | None:
-        require_confirmed_deletion_command(plan, confirmation, owner_id=_OWNER_ID, invalid=_INVALID_COMMAND)
-        coding_arch_installation_private_data_root(self.layout, plan.installation_key)
-        with self._journal.transaction() as transaction:
-            return transaction.receipt_for(plan, confirmation)
+        return CodingWindowsArchPrivateDataDeletionTransaction.read_confirmed_receipt(
+            plan, confirmation,
+            root_for=partial(coding_arch_installation_private_data_root, self.layout),
+            transaction=lambda: self._journal.transaction(),
+        )
 
     def delete_confirmed(
         self,
         plan: PluginPrivateDataDeletionPlanV1,
         confirmation: PluginPrivateDataDeletionConfirmationV1,
     ) -> PluginPrivateDataDeletionReceiptV1:
-        require_confirmed_deletion_command(plan, confirmation, owner_id=_OWNER_ID, invalid=_INVALID_COMMAND)
-        root = coding_arch_installation_private_data_root(
-            self.layout, plan.installation_key
+        return CodingWindowsArchPrivateDataDeletionTransaction.delete_confirmed(
+            plan, confirmation,
+            root_for=partial(coding_arch_installation_private_data_root, self.layout),
+            require_confirmation_owner=partial(
+                CodingWindowsArchPrivateDataConfirmationOwner, self.layout, self.product,
+            ),
+            transaction=lambda: self._journal.transaction(),
         )
-        # Preserve confirmation admission before acquiring the mutation fence.
-        CodingWindowsArchPrivateDataConfirmationOwner(self.layout, self.product)
-        with self._journal.transaction() as transaction:
-            return transaction.execute(root, plan, confirmation)
 
     @property
     def _journal(self) -> CodingWindowsArchPrivateDataDeletionJournal:

@@ -6,6 +6,7 @@ are deleted. Durable Product receipts permit exact retry after either effect.
 
 from __future__ import annotations
 
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import cast
 
@@ -18,10 +19,10 @@ from .private_data_backup_expiry_records import (
     CodingArchPrivateDataBackupExpiryConfirmationV1,
     CodingArchPrivateDataBackupExpiryPlanV1,
     CodingArchPrivateDataBackupExpiryReceiptV1,
-    require_expiry_acceptance,
 )
 from .private_data_windows_backup_expiry_journal import (
     CodingWindowsArchBackupExpiryJournal,
+    CodingWindowsArchBackupExpiryTransaction,
 )
 
 
@@ -40,26 +41,25 @@ class CodingWindowsArchPrivateDataBackupExpiryOwner:
         actor_id: str,
         policy_revision: str,
     ) -> CodingArchPrivateDataBackupExpiryConfirmationV1:
-        with CodingWindowsArchBackupExpiryJournal(
-            self.layout, self.product
-        ).transaction() as transaction:
-            return transaction.confirm(
-                plan, actor_id=actor_id, policy_revision=policy_revision
-            )
+        return CodingWindowsArchBackupExpiryTransaction.confirm_from_plan(
+            plan, actor_id=actor_id, policy_revision=policy_revision,
+            transaction=self._transaction,
+        )
 
     def expire(
         self,
         plan: CodingArchPrivateDataBackupExpiryPlanV1,
         confirmation: CodingArchPrivateDataBackupExpiryConfirmationV1,
     ) -> CodingArchPrivateDataBackupExpiryReceiptV1:
-        require_expiry_acceptance(plan, confirmation, label="Windows Coding Arch")
-        with CodingWindowsArchBackupExpiryJournal(
-            self.layout, self.product
-        ).transaction() as transaction:
-            return cast(
-                CodingArchPrivateDataBackupExpiryReceiptV1,
-                transaction.execute_expiry(plan, confirmation),
-            )
+        return cast(
+            CodingArchPrivateDataBackupExpiryReceiptV1,
+            CodingWindowsArchBackupExpiryTransaction.expire_from_plan(
+                plan, confirmation, transaction=self._transaction,
+            ),
+        )
+
+    def _transaction(self) -> AbstractContextManager[CodingWindowsArchBackupExpiryTransaction]:
+        return CodingWindowsArchBackupExpiryJournal(self.layout, self.product).transaction()
 
 
 __all__ = ["CodingWindowsArchPrivateDataBackupExpiryOwner"]

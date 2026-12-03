@@ -92,10 +92,10 @@ class CodingArchPrivateDataReadOwner(PosixPrivateDataReadCustody[CodingPluginLif
     def deletion_preview(
         self, key: PluginInstallationKeyV1
     ) -> PluginPrivateDataDeletionPlanV1:
-        with _ROOTS.hold_posix_target(self.layout, key, self.offline) as root:
-            return CodingArchPrivateDataDeletionJournal(self.state_root).preview_target(
-                key, root, private_base=self.layout.private_data_base,
-            )
+        return _ROOTS.preview_posix_deletion(
+            self.layout, key, offline=self.offline,
+            journal=lambda: CodingArchPrivateDataDeletionJournal(self.state_root),
+        )
 
     def restore_preview(
         self, key: PluginInstallationKeyV1, backup_id: str
