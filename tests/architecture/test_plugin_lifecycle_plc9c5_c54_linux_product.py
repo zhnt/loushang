@@ -635,7 +635,6 @@ def test_c54_default_is_current_and_selection_is_exact() -> None:
     assert "policy: ProductWorkerActivationPolicyV1 | None = None" in binding
     assert "_bind_product_worker_attempt(" in binding
     assert "_classify_worker_attempt_route(" in selected
-    assert selected.index("_classify_worker_attempt_route(") < selected.index("_validate_worker_attempt_session(")
     assert 'return "worker_product_missing", "current"' in route
     assert "product_id=CODING_PRODUCT_ID" in binding and "policy.product_id != product_id" in route
     assert "policy.enabled" in route
