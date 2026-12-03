@@ -15,7 +15,6 @@ from pathlib import Path
 from threading import RLock
 from types import TracebackType
 from typing import (
-    TYPE_CHECKING,
     Any,
     ClassVar,
     Generic,
@@ -1573,8 +1572,9 @@ class FencedPackageRepairClient(Generic[_SourceLayoutT, _RepairResultT]):
     _max_source_bytes: ClassVar[int]
     _error_type: ClassVar[type[RuntimeError]]
 
-    if TYPE_CHECKING:
-        _result_type: type[_RepairResultT]
+    @property
+    def _result_type(self) -> type[_RepairResultT]:
+        raise NotImplementedError
 
     def _open_repair_application(self) -> FencedOrdinaryProductApplication[Any]:
         raise NotImplementedError
