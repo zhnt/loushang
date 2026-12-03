@@ -5522,3 +5522,35 @@ component edges. Composition has 5,672 lines. With the 1,006 lines attributed
 outside the directory, Coding has 51,974 lines, down 7,493 from fixed main
 and 36,974 above target. Full P1–P4 and native-platform acceptance remain
 open.
+
+### Base Plugin publication, managed replay and Store selection
+
+The three existing Coding preparation entries now call the
+[Session Base Plugin preparation owner](../../../../src/loushang/harness/session/product_composition_assembly.py)
+in `9f6533156` and `db34f33c3`. Direct publication hands the original package
+revision from Resources to the existing Session plan compiler. Managed
+startup hands the exact replayed revision and its lease from Plugin Management
+to the same compiler. Fenced Store selection uses Package Product's inert
+manifest capture before compiling the plan. Coding supplies its reserved
+Plugin request, contribution choices, Source, revision identifiers and error
+types. The previous Coding assembly and Store plan compiler adapters exited.
+
+The same 16 focused cases passed on batch base `1b137e368` and the candidate
+on Linux. They cover ordinary fenced startup with the shared runtime lease,
+managed replay of disabled state, crash-interrupted installation, corrupt or
+changed committed state refusal, Session reopen, and simulated Windows Tool
+selection. The final revision also passed the six direct Base Plugin cases
+and two scoped architecture checks. All 1,168 controlled observations matched,
+including the three entry signatures, ordered validation, policy revision,
+the resource and lease handoffs, and exact refusal messages. Scoped Ruff and
+mypy passed. The Harness dependencies between Session and Resources, Package
+Product and Plugin Management already existed at batch base.
+
+Coding removed 178 lines and added 42. Harness removed one line and added
+203, for 136 fewer Coding lines and 66 additional production Python lines
+overall. The existing three Coding entries keep their signatures and no new
+compatibility entry was added. Composition has 5,536 lines. The Coding
+directory contains 50,832 lines and 109 internal component edges. With 1,006
+externally attributed lines, Coding has 51,838 lines, down 7,629 from fixed
+main and 36,838 above target. Full P1–P4 and native-platform acceptance
+remain open.
