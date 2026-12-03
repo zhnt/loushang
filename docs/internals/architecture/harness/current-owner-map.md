@@ -3775,3 +3775,35 @@ comparisons matched outcomes and call order, including source rejection,
 cancellation, promotion failure and close retry. The candidate also passed
 two import-boundary checks, scoped Ruff and mypy. Full P1–P4 and native
 platform acceptance remain open.
+
+### Canary control command and settled probe evidence at 62a0cbaa8
+
+The installed `loushang apphost canary` entry dispatches its four operations
+through the existing [private selection journal](../../../../src/loushang/harness/journal/_private_operations.py).
+The Journal handles status and generation changes and keeps the admitted
+snapshot locked until the run has settled. During a run, the existing
+[Harness Worker attempt component](../../../../src/loushang/harness/worker/_product_attempt_lifecycle.py)
+holds the bounded process probe and one produced attempt. It verifies the
+backend's publication, exit and close observations before reporting readiness.
+For failure it joins the attempt status to the cleanup outcome and selects
+the original stable code. Coding supplies the candidate and Worker policy,
+the protocol and control schemas, and the public report constructor.
+
+Against `74d6d74da`, Coding removed 132 lines of control and observation
+coordination and added 27 lines of Product binding and compatibility, for
+a net reduction of 105. Harness gained 144 and production grew by 39.
+The journal format, process probe, and AppHost attach and close operations
+are reused. The component script counted 6,768 Hosted lines and 56,006
+directory lines, with 110 internal Coding dependency edges. Including the
+1,006 attributed lines outside the directory gives 57,012, down 2,455 from
+fixed main and 42,012 above the target.
+
+The same 17 canary and control cases passed on fixed main and the candidate
+on Linux, including the installed native canary, rollback linearization,
+cancellation cleanup, and preservation of user Session roots. Each checkout
+used its own installation for the CLI and probe child. Twenty-one further
+controlled comparisons matched reports and operation order for control
+admission, release and failures, as well as observation rejection and the
+precedence of cleanup and attempt errors. The candidate passed the two
+import-boundary checks, scoped Ruff and mypy. Native Windows and full
+P1–P4 acceptance remain open.
