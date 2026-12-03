@@ -17,11 +17,8 @@ from loushang.apphost.integrations.session_control import (
 from loushang.apphost.integrations.session_control import (
     _HostedMethodPrompt as _HostedMethodPrompt,
 )
-from loushang.apphost.integrations.session_product import _owns_execution_projection
-from loushang.appserver.protocol import (
-    AppErrorCodeV1,
-    AppServiceError,
-    SessionModelsV1,
+from loushang.apphost.integrations.session_product import (
+    _owns_execution_projection as _owns_execution_projection,
 )
 from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
@@ -79,23 +76,11 @@ class CodingHostedExecutionSessionV1(
         if owner is not None:
             from .application import _LeasedCodingHostedBinding
 
-            projected = (type(owner) is _LeasedCodingHostedBinding
-                         and _owns_execution_projection(owner, binding))
-            if (owner.control is not binding.control
-                    or (type(owner) is _LeasedCodingHostedBinding
-                        and owner._identity is not None and not projected)
-                    or owner.identity != binding.identity and not projected):
-                raise ValueError("execution close owner must own the exact Product binding")
-        self._product_binding = binding
-        if type(binding) is CodingRealHostedSessionV1:
-            binding.claim_execution(self._idle_for_interactive_goal)
-        try:
-            super().__init__(binding if owner is None else owner, execution_submission=type(binding) is CodingDeferredHostedSessionV1)
-        except BaseException:
-            if type(binding) is CodingRealHostedSessionV1:
-                binding.release_failed_execution_claim()
-            raise
-        self._start_execution_observation(binding)
+        super().__init__(
+            binding, owner=owner,
+            live=binding if type(binding) is CodingRealHostedSessionV1 else None,
+            lease_owner_type=_LeasedCodingHostedBinding if owner is not None else None,
+        )
 
     def _allows_interactive_goal(self) -> bool:
         return type(self) is CodingHostedExecutionSessionV1
@@ -104,19 +89,6 @@ class CodingHostedExecutionSessionV1(
         binding = self._product_binding
         active = binding._active if isinstance(binding, CodingDeferredHostedSessionV1) else binding
         return CodingHostedSessionCommands(active._session) if active is not None else None
-
-    async def _select_model(
-        self, model_id: str, thinking_level: str | None = None,
-    ) -> SessionModelsV1:
-        binding = self._product_binding
-        if isinstance(binding, CodingRealHostedSessionV1) and binding.goal_command_running:
-            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        await binding.wait_for_title()
-        state = self._guard.state
-        if state is not None and not state.status.terminal:
-            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
-        return await super()._select_model(model_id, thinking_level)
-
 
 def _select_coding_execution_port(port: object) -> CodingHostedExecutionSessionV1 | None:
     return port if isinstance(port, CodingHostedExecutionSessionV1) else None

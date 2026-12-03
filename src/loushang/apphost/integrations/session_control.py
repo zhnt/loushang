@@ -596,6 +596,15 @@ class _HostedExecutionBinding(Protocol):
 _ExecutionBindingT = TypeVar("_ExecutionBindingT", bound=_HostedExecutionBinding)
 
 
+class _LiveExecutionClaim(Protocol):
+    @property
+    def goal_command_running(self) -> bool: ...
+
+    def claim_execution(self, idle_for_goal: Callable[[], bool]) -> None: ...
+
+    def release_failed_execution_claim(self) -> None: ...
+
+
 class _GoalAssessmentView(Protocol):
     @property
     def goal(self) -> GoalState: ...
@@ -708,10 +717,6 @@ class _HostedInteractiveGoalExecution:
     """Route an optional Goal on the same admitted execution attachment."""
 
     if TYPE_CHECKING:
-        _closing: bool
-        _model_lock: asyncio.Lock
-        _guard: ExecutionGuardV1
-
         def _require_open(self) -> None: ...
         def _allows_interactive_goal(self) -> bool: ...
         def _live_goal_binding(self) -> _LiveHostedGoal | None: ...
@@ -802,13 +807,6 @@ class _HostedInteractiveGoalExecution:
         except (GoalError, SessionExecutionUnavailable):
             raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE) from None
 
-    def _idle_for_interactive_goal(self) -> bool:
-        if not self._allows_interactive_goal() or self._closing or self._model_lock.locked():
-            return False
-        state = self._guard.state
-        return state is None or state.status.terminal
-
-
 class _ExecutionSessionServiceAdapter(
     _SessionServiceAdapter[SnapshotT, EventT],
     Generic[SnapshotT, EventT, _ExecutionBindingT],
@@ -826,17 +824,54 @@ class _ExecutionSessionServiceAdapter(
 
     def __init__(
         self,
-        binding: _HostedBinding[SnapshotT, EventT],
+        binding: _ExecutionBindingT,
         *,
-        execution_submission: bool = False,
+        owner: _HostedBinding[SnapshotT, EventT] | None,
+        live: _LiveExecutionClaim | None,
+        lease_owner_type: type[_LeasedForegroundBindingMethods[SnapshotT, EventT]] | None,
     ) -> None:
-        self._resource_access: HostedResourceAccess | None = None
-        self._content: set[Callable[[ExecutionContentEventV1], None]] = set()
-        self._draft = ""
-        self._truncated = False
-        self._closing = False
-        self._execution_close_task: asyncio.Task[None] | None = None
-        super().__init__(binding, execution_submission=execution_submission)
+        source = cast(_HostedBinding[SnapshotT, EventT], binding)
+        if owner is not None:
+            _require_execution_close_owner(source, owner, lease_owner_type=lease_owner_type)
+        self._product_binding = binding
+        self._live_binding = live
+        if live is not None:
+            live.claim_execution(self._idle_for_interactive_goal)
+        try:
+            self._resource_access: HostedResourceAccess | None = None
+            self._content: set[Callable[[ExecutionContentEventV1], None]] = set()
+            self._draft = ""
+            self._truncated = False
+            self._closing = False
+            self._execution_close_task: asyncio.Task[None] | None = None
+            super().__init__(
+                source if owner is None else owner, execution_submission=live is None,
+            )
+        except BaseException:
+            if live is not None:
+                live.release_failed_execution_claim()
+            raise
+        self._start_execution_observation(source)
+
+    def _allows_interactive_goal(self) -> bool:
+        return False
+
+    def _idle_for_interactive_goal(self) -> bool:
+        if not self._allows_interactive_goal() or self._closing or self._model_lock.locked():
+            return False
+        state = self._guard.state
+        return state is None or state.status.terminal
+
+    async def _select_model(
+        self, model_id: str, thinking_level: str | None = None,
+    ) -> SessionModelsV1:
+        if self._live_binding is not None and self._live_binding.goal_command_running:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        await self._product_binding.wait_for_title()
+        state = self._guard.state
+        if state is not None and not state.status.terminal:
+            raise AppServiceError(AppErrorCodeV1.OPERATION_UNAVAILABLE)
+        return await super()._select_model(model_id, thinking_level)
 
     def _start_execution_observation(self, source: _HostedBinding[SnapshotT, EventT]) -> None:
         self._projection = source.project_snapshot()
@@ -1316,6 +1351,44 @@ class _ForegroundWorkspaceCatalog(Protocol):
     async def workspace_identities(
         self, fingerprint: str, scope: SessionDiscoveryScope, *, limit: int
     ) -> tuple[SessionIdentityProjectionV1, ...]: ...
+
+
+def _owns_execution_projection(
+    owner: _LeasedForegroundBindingMethods[Any, Any], binding: object,
+) -> bool:
+    """Check that the same admitted lease still owns the projected control."""
+    proof = owner._execution_projection
+    return bool(
+        proof is not None and proof[7] is owner and binding is owner._binding is proof[0]
+        and owner._lease is proof[1] and owner._runtime is proof[2]
+        and owner._binding.identity == proof[3] and owner.identity == proof[4]
+        and owner.control is proof[5]
+        and owner._lease.profile_binding is binding
+        and owner._lease.profile_id == proof[6]
+        and owner._lease.binding_key == SessionBindingKeyV1(
+            owner.identity.product_id, owner.identity.continuity_id, owner.identity.session_id
+        )
+        and owner._close_task is None
+    )
+
+
+def _require_execution_close_owner(
+    binding: _HostedBinding[SnapshotT, EventT],
+    owner: _HostedBinding[SnapshotT, EventT],
+    *,
+    lease_owner_type: type[_LeasedForegroundBindingMethods[SnapshotT, EventT]] | None,
+) -> None:
+    lease = (
+        cast(_LeasedForegroundBindingMethods[SnapshotT, EventT], owner)
+        if type(owner) is lease_owner_type else None
+    )
+    projected = lease is not None and _owns_execution_projection(lease, binding)
+    if (
+        owner.control is not binding.control
+        or (lease is not None and lease._identity is not None and not projected)
+        or (owner.identity != binding.identity and not projected)
+    ):
+        raise ValueError("execution close owner must own the exact Product binding")
 
 
 class _ForegroundSessionResolver(Generic[LeasedBindingT]):

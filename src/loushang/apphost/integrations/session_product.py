@@ -61,10 +61,10 @@ from loushang.harness.worker.product_activation import ProductWorkerActivationRe
 from .session_control import (
     _EventProjection,
     _HostedBinding,
-    _LeasedForegroundBindingMethods,
     _SnapshotProjection,
     _validate_foreground_binding,
 )
+from .session_control import _owns_execution_projection as _owns_execution_projection
 
 BindingT = TypeVar(
     "BindingT", bound=_HostedBinding[_SnapshotProjection, _EventProjection]
@@ -312,25 +312,6 @@ class _StaticSessionCatalog:
         ):
             raise self._error("candidate_rejected")
         return _StaticOpenedCandidate(envelope)
-
-
-def _owns_execution_projection(
-    owner: _LeasedForegroundBindingMethods[Any, Any], binding: object,
-) -> bool:
-    """Check that the same admitted lease still owns the projected control."""
-    proof = owner._execution_projection
-    return bool(
-        proof is not None and proof[7] is owner and binding is owner._binding is proof[0]
-        and owner._lease is proof[1] and owner._runtime is proof[2]
-        and owner._binding.identity == proof[3] and owner.identity == proof[4]
-        and owner.control is proof[5]
-        and owner._lease.profile_binding is binding
-        and owner._lease.profile_id == proof[6]
-        and owner._lease.binding_key == SessionBindingKeyV1(
-            owner.identity.product_id, owner.identity.continuity_id, owner.identity.session_id
-        )
-        and owner._close_task is None
-    )
 
 
 class _WorkerActivationBinding(Protocol):
