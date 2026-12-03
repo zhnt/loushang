@@ -4782,3 +4782,37 @@ shrank by 167 lines. Package now has 14,852 physical lines. The component
 script counted 53,365 Coding directory lines with 109 directed internal
 edges. Including 1,006 externally attributed lines gives 54,371, down
 5,096 from fixed main and 39,371 above the goal.
+
+### Compatible workspace Catalog startup and refresh
+
+In `8f6a7e316`, the ordinary Coding Session bootstrap hands its pinned base
+selection, configured package policy and optional peer composition to
+[`SessionStartupCustody`](../../../../src/loushang/harness/session/bootstrap_construction.py).
+Harness now chooses the Catalog clock, merges the loader-issued receipt with
+the base plan, prepares the admitted Capability or Base owner, and holds the
+original preparation for Session binding. The same custody compiles a
+replacement Catalog from the current workspace on refresh. A refresh keeps
+the existing owner and skips new Capability preparation. Coding supplies its
+compiler policy, exact Plugin configuration and diagnostics. The original
+catalog generation, workspace fence and failure cleanup entry points remain
+in use.
+
+The nine selected behavior cases passed on the starting revision. The committed
+candidate passed all 11 behavior cases, covering admission, old workspace
+reopening, generation replacement, cancellation and startup or publication
+rollback. Ruff and documentation checks passed. With dependency traversal
+disabled, mypy reported only the same existing `StandardExtensionT` diagnostic
+on both revisions. The RCP1
+import inventory and RCP54 refresh-source assertion failed before and after
+the transfer. An archive of `f3c7bc88f` reproduces the two additional Skill
+discovery imports with no missing consumers, and the absent
+`ResourceSkillStatusCatalogCapabilityConsumer` marker. The assertions retain
+their previous scope.
+
+Compared with `f3c7bc88f`, Coding removed 56 lines and added 23; Harness
+removed 84 and added 67. The resulting decreases are 33 Coding lines, 17
+Harness lines and 50 system production lines. There is no new compatibility
+adapter. The package metrics script counted 5,809 Composition lines,
+53,332 Coding directory lines and 109 internal edges. The 1,006 externally
+attributed lines give 54,338 Coding lines, down 5,129 from fixed main and
+39,338 above the goal.
