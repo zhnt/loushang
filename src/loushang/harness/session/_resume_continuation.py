@@ -100,7 +100,10 @@ from .composition_evidence import (
 )
 
 if TYPE_CHECKING:
-    from loushang.harness.approval import ApprovalConfirmation, InteractiveApprovalResolver
+    from loushang.harness.approval import (
+        ApprovalConfirmation,
+        InteractiveApprovalResolver,
+    )
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductSessionSelection,
         SelectionFailure,
