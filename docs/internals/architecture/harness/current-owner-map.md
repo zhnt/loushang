@@ -3422,6 +3422,11 @@ precedence over a stale plan. The populated V2 intent, owner and parent had
 identical protocol-4 bytes, wire document and digests on both revisions.
 Both revisions decoded each other's populated records. Nine callable
 references and signatures, including the historical V2 helpers, matched.
+The same five existing Resume continuation, activation-record and effect
+test modules passed all 76 cases on both fixed main and the candidate on
+Linux. The candidate also passed the existing checks for core-to-product
+imports and cycles within Harness. Native platform and full P1–P4
+acceptance remain open.
 
 #### Coding component snapshot at fd823c30f
 
@@ -3436,6 +3441,9 @@ distinct explicit imports within Coding at depth one. Each subcomponent
 includes its descendants. The root row contains only files directly under
 Coding. All 27 components have the same in-degree and out-degree as on
 fixed main, with 110 directed edges on each revision.
+At depth one across `loushang`, the whole Coding subtree has an in-degree
+of 0 and an out-degree of 15 on the candidate. The root row below measures
+imports among components within Coding.
 
 | Component | Python lines | Change from fixed main | In-degree | Out-degree |
 | --- | ---: | ---: | ---: | ---: |
