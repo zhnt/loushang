@@ -76,11 +76,6 @@ class _InstalledWheelArtifact(Protocol):
     def byte_count(self) -> int: ...
 
 
-class _InstalledCapabilityArtifact(_InstalledWheelArtifact, Protocol):
-    @property
-    def plugin_id(self) -> str: ...
-
-
 class InstalledProductWheelArtifact(NamedTuple):
     path: Path
     artifact_digest: str
@@ -518,23 +513,6 @@ class InstalledProductWheelInventory:
                 trust_class=self.trust_class, label="Capability",
             )
             for spec, artifact in artifacts
-        )
-
-    def bind_capabilities(
-        self,
-        policy: PackageProductLocalWheelPolicy,
-        artifacts: tuple[_InstalledCapabilityArtifact, ...],
-        *,
-        artifact_type: type[_InstalledCapabilityArtifact],
-    ) -> PackageProductLocalWheelPolicy:
-        if (
-            not isinstance(artifacts, tuple)
-            or any(not isinstance(item, artifact_type) for item in artifacts)
-            or tuple(item.plugin_id for item in artifacts) != tuple(self.capabilities)
-        ):
-            raise ValueError(f"{self.files._product} Capability Product Wheel set is incomplete")
-        return self.extend_policy(
-            policy, ((self.capabilities[item.plugin_id], item) for item in artifacts)
         )
 
 

@@ -4259,11 +4259,9 @@ def _exercise_posix_local_wheel_product_composition(
     from loushang.coding.control import ControlConfig, SettingsManager
     from loushang.coding.lsp._provider_api import CodingLspPluginConfigV1
     from loushang.coding.package.builtin_wheel import (
+        _INSTALLED_WHEELS,
         CODING_BASE_PRODUCT_WHEEL_FILENAME,
         build_coding_base_product_wheel,
-        coding_base_product_local_wheel_policy,
-        prepare_posix_coding_base_product_wheel,
-        prepare_posix_coding_capability_product_wheels,
     )
     from loushang.coding.package.epoch_layout import resolve_coding_package_epoch_layout
     from loushang.coding.package.pre_b_snapshot import (
@@ -4283,7 +4281,7 @@ def _exercise_posix_local_wheel_product_composition(
     from loushang.coding.plugin_manager.lifecycle import (
         resolve_ephemeral_coding_plugin_lifecycle_state_layout,
     )
-    from loushang.coding.resources.catalog_compatibility import (
+    from loushang.coding.resources.catalog import (
         CODING_READ_ONLY_AGENT_RESOURCE_CATALOG_SOURCE_POLICY,
         CodingResourceCatalogAdmissionError,
     )
@@ -4341,9 +4339,9 @@ def _exercise_posix_local_wheel_product_composition(
         CODING_BASE_PRODUCT_WHEEL_FILENAME if checked_in_base else WHEEL_FILENAME
     )
     if checked_in_base:
-        artifact = prepare_posix_coding_base_product_wheel(source_root)
+        artifact = _INSTALLED_WHEELS.access_base(source_root, _INSTALLED_WHEELS.files.publish_posix)
         assert artifact.path == source
-        assert artifact == prepare_posix_coding_base_product_wheel(source_root)
+        assert artifact == _INSTALLED_WHEELS.access_base(source_root, _INSTALLED_WHEELS.files.publish_posix)
         payload = source.read_bytes()
         assert payload == build_coding_base_product_wheel()
         assert artifact.artifact_digest == sha256(payload).hexdigest()
@@ -4372,7 +4370,7 @@ def _exercise_posix_local_wheel_product_composition(
         shared_source.write_bytes(shared_payload)
     environment = _closure_environment()
     if checked_in_base:
-        policy = coding_base_product_local_wheel_policy(
+        policy = _INSTALLED_WHEELS.bind_base(
             artifact,
             project_scope_id="workspace:manifest",
             resolution_environment_fingerprint=environment.fingerprint,
@@ -4775,8 +4773,8 @@ def _exercise_posix_local_wheel_product_composition(
             assert product_source_root == unsafe_source_root
             assert stat.S_IMODE(product_source_root.stat().st_mode) == 0o700
             assert epoch_runtime.prepare_product_source_root() == product_source_root
-            product_artifact = prepare_posix_coding_base_product_wheel(
-                product_source_root
+            product_artifact = _INSTALLED_WHEELS.access_base(
+                product_source_root, _INSTALLED_WHEELS.files.publish_posix,
             )
             assert product_artifact.artifact_digest == artifact.artifact_digest
             foreign_workspace = tmp_path / "foreign-product-owner-workspace"
@@ -6530,9 +6528,10 @@ def _exercise_posix_local_wheel_product_composition(
                     "prompts/standard.md",
                     "skills/standard/SKILL.md",
                 }
-                from loushang.coding.resources.catalog_compatibility import (
+                from loushang.coding.resources.catalog import (
                     build_coding_initial_resource_catalog_adapter,
                 )
+
                 from loushang.harness.resources._catalog_input_receipt import (
                     ResourceCatalogInputReceipt,
                 )
@@ -7240,13 +7239,13 @@ def _exercise_posix_local_wheel_product_composition(
                     PluginInstallationKeyV1,
                 )
 
-                capability_artifacts = prepare_posix_coding_capability_product_wheels(
-                    product_source_root
+                capability_artifacts = _INSTALLED_WHEELS.access_capabilities(
+                    product_source_root, _INSTALLED_WHEELS.files.publish_posix,
                 )
                 configured_artifact = next(
                     artifact
-                    for artifact in capability_artifacts
-                    if artifact.plugin_id == "coding.arch.default"
+                    for spec, artifact in capability_artifacts
+                    if spec.plugin_id == "coding.arch.default"
                 )
                 configured_settings = workspace / ".loushang" / "product-sources.json"
                 configured_settings.write_text(

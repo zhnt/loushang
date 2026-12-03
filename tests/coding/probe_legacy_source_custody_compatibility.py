@@ -318,10 +318,11 @@ def test_fenced_product_reopens_retained_provider_wheels(tmp_path, monkeypatch):
             source_root = product.policy.source_root
             before = product.desired_state.snapshot()
 
-    for artifact in wheel.inspect_posix_coding_capability_product_wheels(source_root):
-        assert artifact.path.read_bytes() == retained[artifact.plugin_id]
-        assert artifact.byte_count == len(retained[artifact.plugin_id])
-        assert artifact.artifact_digest == sha256(retained[artifact.plugin_id]).hexdigest()
+    inventory = wheel._INSTALLED_WHEELS
+    for spec, artifact in inventory.access_capabilities(source_root, inventory.files.inspect_posix):
+        assert artifact.path.read_bytes() == retained[spec.plugin_id]
+        assert artifact.byte_count == len(retained[spec.plugin_id])
+        assert artifact.artifact_digest == sha256(retained[spec.plugin_id]).hexdigest()
     with closing(open_coding_fenced_product_application_owner(layout, **runtime)) as app:
         product = app.runtime_owner.product_owner
         assert product.desired_state.snapshot() == before
