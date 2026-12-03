@@ -6,9 +6,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from loushang.agent import ThinkingLevel
@@ -50,10 +48,6 @@ from .plugin_effects import (
 from .plugin_effects import (
     resume_capability_plugins_required as _resume_capability_plugins_required,  # noqa: F401
 )
-
-if TYPE_CHECKING:
-    from loushang.coding.resume.activation_plan import SessionActivationPlanV1
-    from loushang.harness.session.agent_product_runtime import _BindEmbeddedFirstInput
 
 
 @dataclass(slots=True)
@@ -120,47 +114,73 @@ class EmbeddedResumeInputCoordinator:
         action: ConversationTextAction,
         observe_input_identity: Callable[[CodingResumeInputLookupQueryV1], None],
     ) -> CodingRuntimePreparedResume:
-        def prepare_effects(
-            plan: SessionActivationPlanV1, workspace: Path,
-        ) -> _BindEmbeddedFirstInput[CodingActivationAttemptV1]:
-            effects = prepare_first_input_effects(
-                plan,
-                history=history,
-                session_dir=Path(self.runtime.session_dir),
-                settings_manager=self.services.settings_manager,
-                no_tools=self.no_tools,
-            )
-            worker_owner = (
-                self.runtime.embedded_resume_worker_effect_owner(workspace)
-                if self.worker_candidate_plugin_id is not None
-                else None
-            )
-            return partial(effects.bind, clock=self.clock_ms, worker_owner=worker_owner)
-
-        return await self.runtime._prepare_embedded_first_input(
-            prepare_plan=lambda: self.runtime.prepare_configured_resume_plan(history),
-            require_plan=require_first_input_plan,
+        plan = await self.runtime.prepare_configured_resume_plan(history)
+        require_first_input_plan(plan)
+        workspace = Path(plan.workspace_root)
+        subject_digest = self.runtime.embedded_resume_subject_digest()
+        approval_owner = self.runtime.embedded_resume_approval_owner()
+        epoch_fingerprint = self.runtime.prepare_embedded_resume_epoch(
+            workspace,
             settings_manager=self.services.settings_manager,
-            prepare_effects=prepare_effects,
-            require_attempt=require_first_input_attempt,
-            now=self.now,
-            id_factory=self.id_factory,
-            read_input=lambda: (
-                action.text,
-                list(agent_image_parts_from_prompt_attachments(action.attachments) or ()) or None,
+        )
+        effects = prepare_first_input_effects(
+            plan,
+            history=history,
+            session_dir=Path(self.runtime.session_dir),
+            settings_manager=self.services.settings_manager,
+            no_tools=self.no_tools,
+        )
+        worker_owner = (
+            self.runtime.embedded_resume_worker_effect_owner(workspace)
+            if self.worker_candidate_plugin_id is not None
+            else None
+        )
+        attempt, settle = effects.bind(
+            attempt_id=f"resume-attempt:{self.id_factory()}",
+            request_id=f"resume-input:{self.id_factory()}",
+            epoch_fingerprint=epoch_fingerprint,
+            subject_digest=subject_digest,
+            clock=self.clock_ms,
+            worker_owner=worker_owner,
+        )
+
+        def admit(observed: CodingActivationAttemptV1) -> None:
+            self.runtime.require_current_embedded_resume_subject(
+                require_first_input_attempt(observed),
+                approval_owner=approval_owner,
+            )
+
+        created_at = self.now()
+        if not isinstance(created_at, datetime) or created_at.tzinfo is None:
+            raise TypeError("Embedded Resume clock must be timezone-aware")
+        return await self.runtime.prepare_resume_continuation(
+            session_file=session_file,
+            plan=plan,
+            current_owner_inputs=plan.owner_inputs,
+            attempt=attempt,
+            input_record_id=f"resume-record:{self.id_factory()}",
+            text=action.text,
+            images=(
+                list(
+                    agent_image_parts_from_prompt_attachments(
+                        action.attachments
+                    )
+                    or ()
+                )
+                or None
             ),
-            prepare_continuation=partial(
-                self.runtime.prepare_resume_continuation,
-                session_file=session_file,
-                services=self.services,
-                model=self.model,
-                thinking_level=self.thinking_level,
-                no_tools=self.no_tools,
-                tool_policy_evaluator=self.policy_evaluator,
-                observe_input_identity=observe_input_identity,
-                worker_candidates=self.worker_candidate_plugin_id is not None,
-                worker_candidate_plugin_id=self.worker_candidate_plugin_id,
-            ),
+            created_at=created_at,
+            require_current_admission=admit,
+            require_current_epoch_settlement=settle,
+            services=self.services,
+            model=self.model,
+            thinking_level=self.thinking_level,
+            no_tools=self.no_tools,
+            approval_resolver=approval_owner,
+            tool_policy_evaluator=self.policy_evaluator,
+            observe_input_identity=observe_input_identity,
+            worker_candidates=self.worker_candidate_plugin_id is not None,
+            worker_candidate_plugin_id=self.worker_candidate_plugin_id,
         )
 
 

@@ -8,7 +8,6 @@ from collections.abc import Awaitable, Callable, Coroutine, Iterator, Mapping, S
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
-from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar, cast
@@ -64,7 +63,6 @@ from loushang.harness.transcript.session_catalog import (
 )
 
 if TYPE_CHECKING:
-    from loushang.ai.types import ImagePart
     from loushang.harness.config.agent import SettingsManager
     from loushang.harness.resources.loader import ResourceLoader
     from loushang.harness.runtime import ResolvedRuntimeProfile, RuntimeProfileBinding
@@ -103,52 +101,7 @@ _PlanningInputT = TypeVar("_PlanningInputT")
 _PlanningInputCo = TypeVar("_PlanningInputCo", covariant=True)
 _PlanningResultT = TypeVar("_PlanningResultT")
 _EmbeddedAttemptT = TypeVar("_EmbeddedAttemptT", bound="_ResumeIntentRead")
-_EmbeddedPlanT = TypeVar("_EmbeddedPlanT", bound="_EmbeddedFirstInputPlan")
-_EmbeddedPlanContra = TypeVar(
-    "_EmbeddedPlanContra", bound="_EmbeddedFirstInputPlan", contravariant=True,
-)
 _ContinuationT = TypeVar("_ContinuationT")
-_ContinuationCo = TypeVar("_ContinuationCo", covariant=True)
-
-
-_EmbeddedSettlement = Callable[[_EmbeddedAttemptT, Mapping[str, object]], None]
-
-
-class _BindEmbeddedFirstInput(Protocol[_EmbeddedAttemptT]):
-    def __call__(
-        self,
-        *,
-        attempt_id: str,
-        request_id: str,
-        epoch_fingerprint: str,
-        subject_digest: str,
-    ) -> tuple[_EmbeddedAttemptT, _EmbeddedSettlement[_EmbeddedAttemptT]]: ...
-
-
-class _EmbeddedFirstInputPlan(Protocol):
-    @property
-    def workspace_root(self) -> str: ...
-    @property
-    def owner_inputs(self) -> Sequence[object]: ...
-
-
-class _PrepareEmbeddedFirstContinuation(
-    Protocol[_EmbeddedPlanContra, _EmbeddedAttemptT, _ContinuationCo],
-):
-    def __call__(
-        self,
-        *,
-        plan: _EmbeddedPlanContra,
-        current_owner_inputs: Sequence[object],
-        attempt: _EmbeddedAttemptT,
-        input_record_id: str,
-        text: str,
-        images: list[ImagePart] | None,
-        created_at: datetime,
-        require_current_admission: Callable[[_EmbeddedAttemptT], None],
-        require_current_epoch_settlement: _EmbeddedSettlement[_EmbeddedAttemptT],
-        approval_resolver: InteractiveApprovalResolver,
-    ) -> Awaitable[_ContinuationCo]: ...
 
 
 class _OwnedResumePreparation(Protocol[SessionT]):
@@ -1062,62 +1015,6 @@ class AgentProductSessionRuntime(
             raise PermissionError(f"{self._embedded_resume_label} Approval owner changed")
         if attempt.subject_digest != self._current_embedded_resume_subject_digest():
             raise PermissionError(f"{self._embedded_resume_label} subject changed")
-
-    async def _prepare_embedded_first_input(
-        self,
-        *,
-        prepare_plan: Callable[[], Awaitable[_EmbeddedPlanT]],
-        require_plan: Callable[[_EmbeddedPlanT], None],
-        settings_manager: SettingsManager,
-        prepare_effects: Callable[[_EmbeddedPlanT, Path], _BindEmbeddedFirstInput[_EmbeddedAttemptT]],
-        require_attempt: Callable[[_EmbeddedAttemptT], _ResumeIntentRead],
-        now: Callable[[], datetime],
-        id_factory: Callable[[], str],
-        read_input: Callable[[], tuple[str, list[ImagePart] | None]],
-        prepare_continuation: _PrepareEmbeddedFirstContinuation[
-            _EmbeddedPlanT, _EmbeddedAttemptT, _ContinuationT
-        ],
-    ) -> _ContinuationT:
-        """Bind the current Root, Approval and epoch to one original first input."""
-        plan = await prepare_plan()
-        require_plan(plan)
-        workspace = Path(plan.workspace_root)
-        subject_digest = self.embedded_resume_subject_digest()
-        approval_owner = self.embedded_resume_approval_owner()
-        epoch_fingerprint = self.prepare_embedded_resume_epoch(
-            workspace, settings_manager=settings_manager,
-        )
-        bind = prepare_effects(plan, workspace)
-        attempt, settle = bind(
-            attempt_id=f"resume-attempt:{id_factory()}",
-            request_id=f"resume-input:{id_factory()}",
-            epoch_fingerprint=epoch_fingerprint,
-            subject_digest=subject_digest,
-        )
-
-        def admit(observed: _EmbeddedAttemptT) -> None:
-            self.require_current_embedded_resume_subject(
-                require_attempt(observed), approval_owner=approval_owner,
-            )
-
-        created_at = now()
-        if not isinstance(created_at, datetime) or created_at.tzinfo is None:
-            raise TypeError("Embedded Resume clock must be timezone-aware")
-        owner_inputs = plan.owner_inputs
-        input_record_id = f"resume-record:{id_factory()}"
-        text, images = read_input()
-        return await prepare_continuation(
-            plan=plan,
-            current_owner_inputs=owner_inputs,
-            attempt=attempt,
-            input_record_id=input_record_id,
-            text=text,
-            images=images,
-            created_at=created_at,
-            require_current_admission=admit,
-            require_current_epoch_settlement=settle,
-            approval_resolver=approval_owner,
-        )
 
     def _bind_embedded_resume_admission(
         self,
