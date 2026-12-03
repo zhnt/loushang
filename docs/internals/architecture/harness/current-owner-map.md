@@ -5741,3 +5741,34 @@ compatibility entry was added. Hosted has 6,117 lines, and Coding has 49,699
 directory lines and 109 internal component edges. With 1,006 externally
 attributed lines, Coding has 50,705 lines, down 8,762 from fixed main and
 35,705 above target. Full P1–P4 and native-platform acceptance remain open.
+
+### Hosted canonical identity and detached history candidate assembly
+
+In `b5631173b`, [AppHost's canonical catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+uses the same identity policy for ordinary create, existing transcript reads,
+and managed views. It derives the canonical filename, validates the create
+identity against the selected scope, and projects the existing record. The
+managed read also runs the Product's restore admission check within the same
+record projection. Detached open constructs the candidate with the original
+Writer factory under the existing catalog fence and failed-open cleanup.
+Coding supplies the existing namespaces and formats, restore admission rule,
+Session composition metadata, and concrete scope, record and binding types.
+
+The same 49 focused cases passed on Linux at batch base `25b0a1e06` and on the
+candidate. The older catalog values probe reported the same nine mismatches
+on both revisions. Its recorded reference was kept intact. All 31 observations
+matched between the actual batch base and candidate after normalizing only
+the declared fixture paths and derived identity values. Three managed catalog
+cases covering ordinary, CWD and home histories also passed. Scoped Ruff and
+mypy passed. The existing G12 canonical identity assertion was retargeted to
+the Session resolver in `f5ea52053`, keeping its checks for both identity
+fields and the router's validate-before-route order. All 12 existing G12/G13
+architecture cases passed.
+
+Coding removed 92 lines and added 30. AppHost removed 17 lines and added
+92, for 62 fewer Coding lines and 13 additional production Python lines
+overall. No new compatibility entry was added. Hosted has 6,055 lines, and
+Coding has 49,637 directory lines with 109 internal component edges. With
+1,006 externally attributed lines, Coding has 50,643 lines, down 8,824 from
+fixed main and 35,643 above target. Full P1–P4 and native-platform acceptance
+remain open.
