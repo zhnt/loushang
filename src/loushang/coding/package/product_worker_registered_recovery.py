@@ -98,10 +98,9 @@ def _recovery_bindings() -> RecoveryBindings[CodingWorkerHistoryRetentionReviewV
     """Bind actual owner/DTO classes and product data; perform no IO."""
     from .product_worker_activation_state import CodingProductWorkerActivationStateStore
     from .product_worker_cleanup_evidence import (
+        _AUTHORITY_FINGERPRINT,
+        _AUTHORITY_ID,
         _HOST_DOMAIN,
-        CodingPosixWorkerCleanupEvidenceAuthority,
-        _UnderGuardCleanupEvidenceAuthority,
-        _UnderGuardRegisteredCleanupEvidenceAuthority,
     )
     from .product_worker_crash_c5_settlement import (
         CodingWorkerCrashC5SettlementError,
@@ -110,20 +109,15 @@ def _recovery_bindings() -> RecoveryBindings[CodingWorkerHistoryRetentionReviewV
     from .product_worker_registered_c5_settlement import (
         CodingWorkerRegisteredC5SettlementError,
     )
-    from .product_worker_registered_payload_repair import (
-        CodingWorkerRegisteredPayloadRepairIntentV1,
-    )
 
     return RecoveryBindings(
         history=_history_proof_bindings(),
         registered_review=CodingWorkerRegisteredOrphanReviewV1,
-        intent=CodingWorkerRegisteredPayloadRepairIntentV1,
         recovery_error=CodingWorkerRegisteredRecoveryError,
         registered_c5_error=CodingWorkerRegisteredC5SettlementError,
         crash_c5_error=CodingWorkerCrashC5SettlementError,
-        cleanup_type=CodingPosixWorkerCleanupEvidenceAuthority,
-        under_guard_type=_UnderGuardCleanupEvidenceAuthority,
-        registered_cleanup_type=_UnderGuardRegisteredCleanupEvidenceAuthority,
+        authority_id=_AUTHORITY_ID,
+        authority_fingerprint=_AUTHORITY_FINGERPRINT,
         state_store_type=CodingProductWorkerActivationStateStore,
         host_domain=_HOST_DOMAIN,
         cleanup_owner_message="Coding Worker cleanup requires its Linux Product owner",

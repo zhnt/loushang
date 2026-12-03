@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Generic, Literal, NamedTuple, TypeVar, cast
+from typing import TYPE_CHECKING, Generic, Literal, NamedTuple, TypeVar, cast
 
 import loushang.harness.worker.payload._recovery as _recovery
 from loushang.harness.package_product.product_local_wheel_runtime import (
@@ -121,13 +121,11 @@ _ATTEMPT = re.compile("[0-9a-f]{32}\\Z")
 class RecoveryBindings(Generic[HistoryT]):
     history: HistoryProofBindings[HistoryT]
     registered_review: Callable[..., RegisteredOrphanReviewMethods]
-    intent: Callable[..., RegisteredPayloadRepairIntentMethods]
     recovery_error: type[Exception]
     registered_c5_error: type[Exception]
     crash_c5_error: type[Exception]
-    cleanup_type: Callable[..., CleanupEvidenceAuthority[HistoryT]]
-    under_guard_type: type[UnderGuardCleanupEvidenceAuthority[HistoryT]]
-    registered_cleanup_type: type[RegisteredCleanupEvidenceAuthority[HistoryT]]
+    authority_id: str
+    authority_fingerprint: str
     state_store_type: Callable[..., ProductActivationStateStore]
     host_domain: str
     cleanup_owner_message: str
@@ -164,9 +162,6 @@ def _read_history_receipt(
 class CleanupEvidenceAuthority(Generic[HistoryT]):
     """Revalidate one original Linux attempt before C5 tree settlement."""
 
-    authority_id: ClassVar[str]
-    authority_fingerprint: ClassVar[str]
-
     def __init__(
         self,
         product: PosixLocalWheelProductSessionOwner,
@@ -180,6 +175,14 @@ class CleanupEvidenceAuthority(Generic[HistoryT]):
         product.assert_root_gc_authority_current()
         self._product = product
         self._bindings = bindings
+
+    @property
+    def authority_id(self) -> str:
+        return self._bindings.authority_id
+
+    @property
+    def authority_fingerprint(self) -> str:
+        return self._bindings.authority_fingerprint
 
     @property
     def host_identity(self) -> str:
@@ -626,7 +629,7 @@ def review_registered_orphan(
             raise bindings.recovery_error(
                 f"{bindings.history.product_id}_worker_registered_fence_unavailable"
             )
-        evidence = bindings.cleanup_type(product)
+        evidence = CleanupEvidenceAuthority(product, bindings)
         product.assert_root_gc_authority_current()
         review = bindings.registered_review(
             attempt_id=attempt_id,
@@ -717,7 +720,10 @@ def _expected_intent(
             f"{bindings.history.product_id}_worker_registered_payload_repair_unproven"
         )
     c5 = review.activation_attempt
-    return bindings.intent(
+    create_intent: Callable[..., RegisteredPayloadRepairIntentMethods] = (
+        bindings.history.registered_intent_type
+    )
+    return create_intent(
         plan=review.payload_plan,
         gate_record_digest=review.gate_record.record_digest,
         receipt_record_digest=review.receipt_record.record_digest,
@@ -753,7 +759,7 @@ def _require_same_registered_evidence(
     gate, supervisor, matching, receipt = _read_registered_history(
         bindings, product, review.attempt_id
     )
-    evidence = bindings.cleanup_type(product)
+    evidence = CleanupEvidenceAuthority(product, bindings)
     if (
         gate != review.gate_record
         or supervisor is not None
@@ -1056,7 +1062,7 @@ def settle_registered_c5(
         )
     registry = product.epoch_runtime.registry
     with _c5_write_guard(bindings, product, registry, registered_review=review) as quiet:
-        evidence = bindings.registered_cleanup_type(
+        evidence = RegisteredCleanupEvidenceAuthority(
             product,
             bindings=bindings,
             review=review,
@@ -1194,7 +1200,7 @@ def _settle_crash_c5_under_guard(
         )
     [c5] = retained
     receipt = record.receipt
-    evidence = bindings.under_guard_type(
+    evidence = UnderGuardCleanupEvidenceAuthority(
         product,
         bindings=bindings,
         active_runtime_lease_ids=active_runtime_lease_ids,

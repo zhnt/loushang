@@ -10,7 +10,7 @@ import os
 import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
 from typing import Generic, Protocol, TypeVar, cast
@@ -97,6 +97,9 @@ from loushang.harness.worker.history._v2_names import (
     PRODUCT_OWNER_INDEX_NAME,
 )
 from loushang.harness.worker.journal import WorkerAttemptRecordV1
+from loushang.harness.worker.payload._records import (
+    RegisteredPayloadRepairIntentMethods,
+)
 from loushang.harness.worker.payload._repair import RepairJournal, repair_record_digest
 from loushang.harness.worker.payload._storage import (
     REGISTERED_REPAIR_PREFIX,
@@ -131,8 +134,10 @@ class HistoryProofBindings(Generic[_ReviewCo]):
     activation_type: Callable[..., SegmentedActivationJournal]
     snapshots: PosixProductWorkerSnapshots
     checkpoints: Callable[[], CheckpointCommands]
-    registered: RepairJournal
+    registered_intent_type: type[RegisteredPayloadRepairIntentMethods]
+    registered_repair_error: type[ValueError]
     payload: PayloadStorage
+    registered: RepairJournal[RegisteredPayloadRepairIntentMethods] = field(init=False, repr=False)
     native_custody: _LinuxWorkerNativeReleaseCustody
     native_error: type[Exception]
     gated_error: type[Exception]
@@ -140,6 +145,16 @@ class HistoryProofBindings(Generic[_ReviewCo]):
     review: Callable[..., _ReviewCo]
     reference: Callable[..., AttemptReference]
     backup_attestation: Callable[..., BackupObservation]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self, "registered",
+            self.payload.registered(
+                self.registered_intent_type,
+                product_id=self.product_id,
+                error_type=self.registered_repair_error,
+            ),
+        )
 
     def open_opt_in_journal(self, product: PosixLocalWheelProductSessionOwner) -> OptInJournal:
         return bind_posix_product_worker_opt_in_journal(self.opt_in_type, product)

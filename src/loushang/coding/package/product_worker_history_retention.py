@@ -115,9 +115,8 @@ def _history_proof_bindings() -> HistoryProofBindings[
         CodingWorkerGatedRecoveryReviewV1,
     )
 
-    product_id = "coding"
     return HistoryProofBindings(
-        product_id=product_id,
+        product_id="coding",
         product_label="Coding",
         gates=CodingWorkerStartGateJournal,
         supervisor=open_coding_product_worker_supervisor_journal,
@@ -127,11 +126,8 @@ def _history_proof_bindings() -> HistoryProofBindings[
         activation_type=CodingProductWorkerActivationStateJournal,
         snapshots=_SNAPSHOT_HISTORY,
         checkpoints=_checkpoint_commands,
-        registered=_STORAGE.registered(
-            CodingWorkerRegisteredPayloadRepairIntentV1,
-            product_id=product_id,
-            error_type=CodingWorkerRegisteredPayloadRepairError,
-        ),
+        registered_intent_type=CodingWorkerRegisteredPayloadRepairIntentV1,
+        registered_repair_error=CodingWorkerRegisteredPayloadRepairError,
         payload=_STORAGE,
         native_custody=_PRODUCT_NATIVE_RELEASE,
         native_error=CodingWorkerNativeReleaseError,
