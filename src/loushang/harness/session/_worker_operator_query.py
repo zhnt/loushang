@@ -89,6 +89,8 @@ async def _query_selected_worker_once(
     transcript_type: type[_TranscriptT],
     open_receipt_owner: Callable[..., _OperatorLaunchSource[_PayloadT, _NativeT]],
     symbol: str,
+    validate_symbol: Callable[[str], str],
+    invalid_product: str,
     plugin_id: str,
     composition: _WorkerSessionComposition,
     bind_authority: Callable[..., _QueryAuthority],
@@ -103,6 +105,16 @@ async def _query_selected_worker_once(
     correlation_id: str,
     cleanup_note: str,
 ) -> str:
+    from loushang.harness.package_product.product_local_wheel_runtime import (
+        PosixLocalWheelProductSessionOwner,
+    )
+
+    if not isinstance(product, PosixLocalWheelProductSessionOwner):
+        raise TypeError(invalid_product)
+    try:
+        symbol = validate_symbol(symbol)
+    except ValueError as exc:
+        raise failure(error_prefix + "_symbol_invalid") from exc
     if session_file.is_symlink() or not session_file.is_file():
         raise failure(error_prefix + "_session_unavailable")
     session_file = session_file.resolve(strict=True)

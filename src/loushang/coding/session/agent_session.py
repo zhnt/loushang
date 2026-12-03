@@ -693,8 +693,9 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             bind_coding_worker_query_consumer,
         )
 
-        await self.prepare_model_call_runtime()
-        return await bind_coding_worker_query_consumer(self).query(symbol=symbol)
+        return await self._query_selected_worker_symbol(
+            symbol, bind_coding_worker_query_consumer
+        )
 
     async def execute_command_async(
         self,

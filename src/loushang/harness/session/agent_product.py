@@ -5,7 +5,16 @@ from __future__ import annotations
 import asyncio
 import inspect
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from typing import TYPE_CHECKING, Any, Literal, NoReturn, Protocol, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Literal,
+    NoReturn,
+    Protocol,
+    TypeVar,
+    cast,
+)
 
 if TYPE_CHECKING:
     from loushang.harness.capabilities.deferred_slot import (
@@ -17,9 +26,9 @@ if TYPE_CHECKING:
         _WorkerOrdinarySessionBindingMethods,
     )
     from loushang.harness.session.prompt_execution import PromptExecutionResult
-    from loushang.harness.tools.core import ToolDefinition
 
 from loushang.agent import Agent, ModelCallPreparation
+from loushang.agent.types import AgentToolResult
 from loushang.ai.api_registry import (
     APIRegistry,
     get_default_api_registry,
@@ -27,7 +36,7 @@ from loushang.ai.api_registry import (
 from loushang.ai.model import Capabilities, Model, ModelSelection
 from loushang.ai.options import CallOptions
 from loushang.ai.prepared_request import PreparedRequestLimits
-from loushang.ai.types import ImagePart
+from loushang.ai.types import ImagePart, TextPart, ToolCall
 from loushang.foundation.json import JSONValue
 from loushang.foundation.platform_paths import resolve_platform_paths
 from loushang.harness.approval import InteractiveApprovalResolver
@@ -254,7 +263,10 @@ from loushang.harness.session.turn_performance import TurnStartPerformanceRuntim
 from loushang.harness.session.workspace_capability_ports import (
     SessionWorkspaceCapabilityPorts,
 )
+from loushang.harness.tools.core import ToolDefinition
+from loushang.harness.tools.execution import DirectExecution, DirectToolContext
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
+from loushang.harness.tools.workspace.selection import registered_tool_names
 from loushang.harness.transcript import (
     BranchSummaryOutput,
     CompactionHookDecision,
@@ -303,6 +315,89 @@ class _WorkerQueryTool(Protocol):
     def plugin_id(self) -> str: ...
 
     def definition(self) -> ToolDefinition: ...
+
+
+class _WorkerQuerySession(Protocol):
+    async def query_worker_symbol(self, symbol: str) -> str: ...
+
+
+class _WorkerSymbolQuery(Protocol):
+    async def query(self, *, symbol: str) -> str: ...
+
+
+class WorkerSymbolQueryToolExecution:
+    """Execute a selected Worker Tool exclusively through its bound Session."""
+
+    __slots__ = ("_session",)
+    plugin_id: str
+    _session: _WorkerQuerySession | None
+    _product_label: ClassVar[str]
+    _name: ClassVar[str]
+    _description: ClassVar[str]
+
+    @staticmethod
+    def _validate_symbol(symbol: str) -> str:
+        raise NotImplementedError
+
+    def bind_session(self, session: _WorkerQuerySession) -> None:
+        if self._session is not None:
+            raise RuntimeError(f"{self._product_label} Worker turn Tool is already bound")
+        self._session = session
+
+    def definition(self) -> ToolDefinition:
+        return ToolDefinition(
+            name=self._name,
+            label="Worker symbol query",
+            description=self._description,
+            parameters={
+                "type": "object",
+                "properties": {
+                    "symbol": {
+                        "type": "string",
+                        "description": "Symbol name to query (up to 128 characters).",
+                    }
+                },
+                "required": ["symbol"],
+                "additionalProperties": False,
+            },
+            execution=DirectExecution(self),
+            execution_mode="sequential",
+        )
+
+    async def __call__(
+        self, call: ToolCall, context: DirectToolContext
+    ) -> AgentToolResult[Any]:
+        if set(call.arguments) != {"symbol"}:
+            raise ValueError(f"{self._product_label} Worker query requires exactly one symbol")
+        symbol = self._validate_symbol(call.arguments["symbol"])
+        session = self._session
+        if session is None:
+            raise RuntimeError(f"{self._product_label} Worker turn Tool has no Session owner")
+        result = await session.query_worker_symbol(symbol)
+        return AgentToolResult(
+            content=[TextPart(type="text", text=result)],
+            details={"pluginId": self.plugin_id, "symbol": symbol},
+        )
+
+
+_WorkerQueryToolT = TypeVar("_WorkerQueryToolT", bound=WorkerSymbolQueryToolExecution)
+
+
+def prepare_worker_symbol_query_tool(
+    worker: _WorkerOrdinarySessionBindingMethods,
+    *,
+    plugin_id: str | None,
+    registry: WorkspaceToolRegistry | None,
+    create: Callable[[str], _WorkerQueryToolT],
+    name_conflict: Callable[[], Exception],
+) -> _WorkerQueryToolT:
+    """Admit a turn Tool for an already selected Worker generation."""
+    assert plugin_id is not None
+    assert worker.activation_receipt is not None
+    tool = create(plugin_id)
+    if tool._name in registered_tool_names(registry):
+        raise name_conflict()
+    return tool
 
 
 class _SessionBasePluginEvidence(_Closeable, Protocol):
@@ -1530,6 +1625,14 @@ class AgentProductSession(AgentSessionAdapterMixin):
                 generation=receipt.policy.owner_selection_generation,
             ),
         )
+
+    async def _query_selected_worker_symbol(
+        self,
+        symbol: str,
+        bind_consumer: Callable[[AgentProductSession], _WorkerSymbolQuery],
+    ) -> str:
+        await self.prepare_model_call_runtime()
+        return await bind_consumer(self).query(symbol=symbol)
 
     def _activate_prepared_runtime_tools(self) -> None:
         lease = self._worker_turn_tool_lease

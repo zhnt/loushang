@@ -52,14 +52,6 @@ async def query_coding_product_worker(
 ) -> str:
     """Consume one bounded query from an installed Worker in a real Product Session."""
 
-    if not isinstance(product, PosixLocalWheelProductSessionOwner):
-        raise TypeError("Coding Worker query requires a POSIX Product owner")
-    try:
-        symbol = validate_coding_worker_query_symbol(symbol)
-    except ValueError as exc:
-        raise CodingWorkerOperatorQueryError(
-            "coding_worker_query_symbol_invalid"
-        ) from exc
     return await _query_selected_worker_once(
         product=product,
         product_id=_QUERY_PRODUCT_ID,
@@ -68,6 +60,8 @@ async def query_coding_product_worker(
         transcript_type=SessionManager,
         open_receipt_owner=open_coding_product_selected_worker_receipt_owner,
         symbol=symbol,
+        validate_symbol=validate_coding_worker_query_symbol,
+        invalid_product="Coding Worker query requires a POSIX Product owner",
         plugin_id=plugin_id,
         composition=_WORKER_SESSION_COMPOSITION,
         bind_authority=_bind_query_authority,

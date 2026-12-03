@@ -259,7 +259,6 @@ from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
 from loushang.harness.tools.workspace.selection import (
     initial_tool_names as initial_tool_names,
 )
-from loushang.harness.tools.workspace.selection import registered_tool_names
 from loushang.harness.transcript import context_items_to_model_messages
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
@@ -1108,17 +1107,20 @@ def _create_agent_session(
             worker_turn_tool = None
             if worker_ordinary_binding is not None and worker_query_turn_tool:
                 from loushang.coding.package.product_worker_turn_tool import (
-                    CODING_WORKER_QUERY_TOOL_NAME,
                     CodingWorkerTurnToolBinding,
                 )
+                from loushang.harness.session.agent_product import (
+                    prepare_worker_symbol_query_tool,
+                )
 
-                assert worker_candidate_plugin_id is not None
-                assert worker_ordinary_binding.activation_receipt is not None
-                worker_turn_tool = CodingWorkerTurnToolBinding(worker_candidate_plugin_id)
-                if CODING_WORKER_QUERY_TOOL_NAME in registered_tool_names(registry):
-                    raise CodingWorkerOrdinaryBootstrapError(
+                worker_turn_tool = prepare_worker_symbol_query_tool(
+                    worker_ordinary_binding,
+                    plugin_id=worker_candidate_plugin_id, registry=registry,
+                    create=CodingWorkerTurnToolBinding,
+                    name_conflict=lambda: CodingWorkerOrdinaryBootstrapError(
                         "coding_worker_query_tool_name_conflict"
-                    )
+                    ),
+                )
 
             def construct_child_session(
                 initial_resource_catalog_bootstrap: Any | None = None,

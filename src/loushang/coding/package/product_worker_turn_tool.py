@@ -3,71 +3,49 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any
 
 from loushang.agent.types import AgentToolResult
-from loushang.ai.types import TextPart, ToolCall
+from loushang.ai.types import ToolCall
 from loushang.coding.package.worker_tool_identity import CODING_WORKER_QUERY_TOOL_NAME
+from loushang.harness.session.agent_product import (
+    WorkerSymbolQueryToolExecution,
+    _WorkerQuerySession,
+)
 from loushang.harness.tools.core import ToolDefinition
-from loushang.harness.tools.execution import DirectExecution, DirectToolContext
+from loushang.harness.tools.execution import DirectToolContext
 
 from .product_worker_query_consumer import validate_coding_worker_query_symbol
 
 
-class _WorkerQuerySession(Protocol):
-    async def query_worker_symbol(self, symbol: str) -> str: ...
-
-
 @dataclass(slots=True)
-class CodingWorkerTurnToolBinding:
+class CodingWorkerTurnToolBinding(WorkerSymbolQueryToolExecution):
     """Hold a Session-owned facet Consumer without granting ambient Host access."""
 
     plugin_id: str
     _session: _WorkerQuerySession | None = None
 
+    _product_label = "Coding"
+    _name = CODING_WORKER_QUERY_TOOL_NAME
+    _description = (
+        "Query one symbol through the explicitly selected read-only "
+        "Coding Worker Provider."
+    )
+
+    @staticmethod
+    def _validate_symbol(symbol: str) -> str:
+        return validate_coding_worker_query_symbol(symbol)
+
     def bind_session(self, session: _WorkerQuerySession) -> None:
-        if self._session is not None:
-            raise RuntimeError("Coding Worker turn Tool is already bound")
-        self._session = session
+        WorkerSymbolQueryToolExecution.bind_session(self, session)
 
     def definition(self) -> ToolDefinition:
-        return ToolDefinition(
-            name=CODING_WORKER_QUERY_TOOL_NAME,
-            label="Worker symbol query",
-            description=(
-                "Query one symbol through the explicitly selected read-only "
-                "Coding Worker Provider."
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "symbol": {
-                        "type": "string",
-                        "description": "Symbol name to query (up to 128 characters).",
-                    }
-                },
-                "required": ["symbol"],
-                "additionalProperties": False,
-            },
-            execution=DirectExecution(self),
-            execution_mode="sequential",
-        )
+        return WorkerSymbolQueryToolExecution.definition(self)
 
     async def __call__(
         self, call: ToolCall, context: DirectToolContext
     ) -> AgentToolResult[Any]:
-        del context
-        if set(call.arguments) != {"symbol"}:
-            raise ValueError("Coding Worker query requires exactly one symbol")
-        symbol = validate_coding_worker_query_symbol(call.arguments["symbol"])
-        session = self._session
-        if session is None:
-            raise RuntimeError("Coding Worker turn Tool has no Session owner")
-        result = await session.query_worker_symbol(symbol)
-        return AgentToolResult(
-            content=[TextPart(type="text", text=result)],
-            details={"pluginId": self.plugin_id, "symbol": symbol},
-        )
+        return await WorkerSymbolQueryToolExecution.__call__(self, call, context)
 
 
 __all__ = ["CODING_WORKER_QUERY_TOOL_NAME", "CodingWorkerTurnToolBinding"]
