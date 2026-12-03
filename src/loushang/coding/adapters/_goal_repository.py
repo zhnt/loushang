@@ -55,6 +55,7 @@ from loushang.harnesswork.integrations.session_goal import (
 from loushang.harnesswork.integrations.transcript import CONTRACT_KEY
 from loushang.harnesswork.integrations.verification import (
     read_repository_check_result,
+    validate_repository_check_result,
 )
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.method.loader import MethodLoader
@@ -153,6 +154,11 @@ EVIDENCE = {
     "verify_all": frozenset({"report", "validation"}),
     "stop": frozenset(),
 }
+
+
+def validate_check_result(result, check):
+    """Validate a Repository Goal check at the original import path."""
+    return validate_repository_check_result(result, check)
 
 
 class RepositoryAction(Action):
