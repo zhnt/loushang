@@ -5354,3 +5354,37 @@ Coding directory has 52,095 lines and 109 internal directed component edges.
 With 1,006 lines attributed outside the directory, Coding has 53,101 lines,
 down 6,366 from fixed main and 38,101 above the goal. Full P1–P4 and native
 platform acceptance remain open.
+
+### Offline private-data SDK command scope
+
+In `e2ce8c39e` and `b7a7134d4`, the original
+[Coding POSIX backup client](../../../../src/loushang/coding/package/private_data_backup_sdk.py)
+and its CLI callers enter
+[Package Product SDK custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+for offline command admission and Installation binding. Custody checks the
+workspace and platform before opening the fenced Product. It resolves the
+operation on the acquired reader or owner and supplies its Installation key.
+The existing read and write scopes release their own resources. The
+[expiry plan](../../../../src/loushang/harness/plugin_management/_private_data_expiry.py)
+now checks its Installation for the SDK and operator paths on both platforms.
+Coding supplies the Arch Installation identity, record types, owner
+constructors and operator policy.
+
+All 15 inspected SDK and plan-validator signatures matched fixed batch
+base `af1135690`. The same 17 POSIX and modeled Windows cases passed on
+the batch base and the initial migration, including the CLI and SDK archive
+lifecycle with refusal, replay, restore and expiry. The 31 controlled
+observations matched for successful
+operations, unfenced refusal, workspace failure, and faults at reader and
+writer acquisition, invocation and release. The final source commits passed
+the seven selected workspace-refusal and modeled Windows CLI cases. Scoped
+Ruff and mypy passed.
+
+Coding removed 38 lines and added 21. Harness removed 14 and added 68,
+for a 17-line Coding reduction and 37 additional production Python lines.
+This batch added zero compatibility entry points. Package contains 14,813
+lines, with seven outgoing and 12 incoming Coding dependencies. Coding has
+109 internal directed component edges. Its 52,078 directory lines plus
+1,006 lines attributed outside the directory total 53,084 lines. That is
+6,383 below fixed main and 38,084 above
+the goal. Full P1–P4 and native-platform acceptance remain open.
