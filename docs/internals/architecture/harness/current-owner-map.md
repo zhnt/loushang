@@ -3383,3 +3383,86 @@ The populated restore plan and outcome reopened in both directions.
 Ruff and focused mypy passed for the changed production files. The native
 Windows ACL, no-replace rename and process-reopen routes and full P1–P4
 acceptance remain open. The probes used portable handles or controlled ports.
+
+### Resume writer admission and native effect parents
+
+Embedded and Hosted first input both reach
+[prepare_coding_resume_continuation](../../../../src/loushang/coding/resume/continuation.py).
+On fixed main `5d88cb405` this function chose the V1 or V2 writer, checked
+the selected Worker, bound native parents, negotiated the journals, checked
+the plan and separately chose the required capabilities when opening the
+writer. At `fd823c30f` [Harness Session](../../../../src/loushang/harness/session/_resume_continuation.py)
+owns that sequence. It returns the accepted parents, owner IDs and writer
+capabilities together. An empty V2 owner set still requires the V2 writer.
+V1 requests no V2 capability. Product selection and construction policy
+remain in Coding.
+
+The [Transcript codec](../../../../src/loushang/harness/transcript/_resume_records.py)
+now selects the exact writer for admission and for committing the intent.
+[Resume effects](../../../../src/loushang/harness/resume_effects.py) checks the
+frozen owner membership and derives the causal parent used by native Plugin
+and Worker journals. Coding retains its record classes, digest domain, wire
+limits, selected plugin parent class and application admission policy. The
+existing Session continuation owns commit, publication and failed-candidate
+cleanup on both revisions.
+
+Against `5e1558b7d`, Coding Resume lost 60 net lines. Harness gained 117
+and the four production roots gained 57. The shared writer lookup replaces
+two independent exact-version decisions. The old preflight branch, frozen
+membership checks and parent construction have exited Coding. The two
+historical V2 negotiation helpers and the public parent method now take
+16 lines including signatures and docstrings, down from 45. These adapters
+are included in the totals. The five touched production files passed Ruff
+and focused mypy with imported dependency diagnostics suppressed.
+
+The fixed-main and candidate SDK probes matched on 18 admission scenarios.
+An unsupported subclass failed before Product selection, a refused subject
+and cancellation opened no writer, and an unsupported V2 writer took
+precedence over a stale plan. The populated V2 intent, owner and parent had
+identical protocol-4 bytes, wire document and digests on both revisions.
+Both revisions decoded each other's populated records. Nine callable
+references and signatures, including the historical V2 helpers, matched.
+
+#### Coding component snapshot at fd823c30f
+
+The fixed-main Coding directory has 58,232 Python lines and 1,235 previously
+attributed lines outside it. The candidate has 56,573 and 1,006 respectively.
+Coding attribution fell from 59,467 to 57,579. The remaining gap to 15,000
+is 42,579. Harness has 422,890 production lines and the four roots have
+677,069. This is a migration-branch snapshot.
+
+The workspace package metrics script counted physical Python lines and
+distinct explicit imports within Coding at depth one. Each subcomponent
+includes its descendants. The root row contains only files directly under
+Coding. All 27 components have the same in-degree and out-degree as on
+fixed main, with 110 directed edges on each revision.
+
+| Component | Python lines | Change from fixed main | In-degree | Out-degree |
+| --- | ---: | ---: | ---: | ---: |
+| package | 16,137 | -88 | 12 | 7 |
+| hosted | 6,983 | -70 | 1 | 10 |
+| composition | 6,173 | -706 | 13 | 14 |
+| adapters | 4,922 | -200 | 4 | 3 |
+| lsp | 4,603 | -207 | 6 | 2 |
+| cli | 3,900 | 0 | 2 | 16 |
+| session | 2,261 | -81 | 9 | 10 |
+| resume | 2,233 | -186 | 6 | 5 |
+| plugin_manager | 2,054 | 0 | 5 | 5 |
+| ui | 1,814 | 0 | 3 | 7 |
+| arch | 877 | 0 | 4 | 2 |
+| resources | 815 | -22 | 6 | 5 |
+| interaction | 738 | -38 | 4 | 4 |
+| runtime | 468 | -24 | 6 | 4 |
+| compaction | 440 | 0 | 1 | 0 |
+| authoring | 427 | -37 | 0 | 6 |
+| Coding root | 374 | 0 | 8 | 3 |
+| presentation | 256 | 0 | 2 | 2 |
+| diagnostics | 233 | 0 | 3 | 1 |
+| control | 172 | 0 | 5 | 0 |
+| prompt | 132 | 0 | 3 | 0 |
+| workspace | 131 | 0 | 2 | 0 |
+| _compat | 122 | 0 | 1 | 0 |
+| _plugins | 104 | 0 | 1 | 2 |
+| workflow | 82 | 0 | 1 | 1 |
+| domain | 72 | 0 | 2 | 1 |
+| platform | 50 | 0 | 0 | 0 |
