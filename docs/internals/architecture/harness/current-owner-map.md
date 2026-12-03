@@ -5585,3 +5585,37 @@ No new compatibility entry was added. Coding has 50,808 directory lines and
 has 51,814 lines, down 7,653 from fixed main and 36,814 above target. Hosted
 has 6,197 lines and Resume has 2,207. Full P1–P4 and native-platform
 acceptance remain open.
+
+### Language-server catalog discovery and selection
+
+In `d35a8195c`, CLI `lsp status` and `lsp doctor`, ordinary Session startup,
+and deferred LSP activation all use
+[Workspace Process discovery](../../../../src/loushang/harness/workspace/process/language_server_discovery.py).
+Workspace reads the bounded global and project files, applies configuration
+precedence and masking, resolves eligible executables, and produces the same
+catalog generation using its existing declaration codec. SDK definitions keep
+their existing admitted route. Coding supplies the built-in servers, settings
+paths, launch environment allowlist, and the rule that a project declaration
+cannot introduce a new command or process environment override.
+
+Queries use the [Workspace Process selector](../../../../src/loushang/harness/workspace/process/language_server_selection.py)
+for filename and language matching, existing synchronous and asynchronous
+workspace marker access, and candidate ranking. Coding still constructs the
+original result and error types. Its configuration reads, discovery loop,
+generation builder, selection loop and ranking implementation exited.
+
+The same 19 focused cases passed on batch base `09dc21e63` and the candidate
+on Linux. They cover discovery and selection, ordinary startup, deferred
+activation and graph rollback. Six existing CLI cases also passed on the
+candidate. All 374 controlled comparisons matched, including configuration
+precedence, invalid and oversized inputs, executable admission order, exact
+generation and record bytes, workspace boundary and root choices, and six
+public signatures. Scoped Ruff and mypy passed.
+
+Coding removed 440 lines and added 61. Harness added 477 lines, for 379
+fewer Coding lines and 98 additional production Python lines overall. No new
+compatibility entry was added. Coding LSP has 2,900 lines. The Coding
+directory contains 50,429 lines and 109 internal component edges. With 1,006
+externally attributed lines, Coding has 51,435 lines, down 8,032 from fixed
+main and 36,435 above target. Full P1–P4 and native-platform acceptance remain
+open.
