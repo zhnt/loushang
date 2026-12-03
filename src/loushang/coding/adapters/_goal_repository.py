@@ -54,7 +54,6 @@ from loushang.harnesswork.integrations.session_goal import (
 )
 from loushang.harnesswork.integrations.transcript import CONTRACT_KEY
 from loushang.harnesswork.integrations.verification import (
-    prepare_repository_check,
     read_repository_check_result,
 )
 from loushang.harnesswork.ports import WorkExecutionBinding
@@ -78,7 +77,7 @@ from ._goal_repository_task import digest as digest
 from ._goal_store import open_goal_transcript_reader
 from ._verification_work import (
     inspect_verification,
-    prepare_coding_python_verification,
+    prepare_coding_repository_check,
 )
 from .goal import CodingGoal, CodingGoalView, _inspect_goal, _view
 from .harnesswork import _create_coding_turn_executor
@@ -568,11 +567,10 @@ class RepositoryDomain:
             return False
 
     def _verification_candidate(self, basis, snapshot, check, op_id):
-        return prepare_repository_check(
+        return prepare_coding_repository_check(
             basis, snapshot, operation_id=op_id, check=check,
             package=self.task.path, package_digest=self.task.digest, workspace=self.root,
             read_python=lambda: self.task.config["python"],
-            prepare_script=prepare_coding_python_verification,
         )
 
     def _implementation(self, basis, proposal, snapshot, source, tests, code, evidence):

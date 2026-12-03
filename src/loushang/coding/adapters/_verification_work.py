@@ -37,6 +37,7 @@ _PROFILE = VerificationProfile(
 )
 prepare_coding_verification_command = _PROFILE.prepare_command
 prepare_coding_python_verification = _PROFILE.prepare_python_script
+prepare_coding_repository_check = _PROFILE.prepare_repository_check
 
 
 class CodingVerificationFailed(RuntimeError):

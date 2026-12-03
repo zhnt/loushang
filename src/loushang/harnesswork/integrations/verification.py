@@ -97,6 +97,40 @@ class VerificationProfile:
             },
         )
 
+    def prepare_repository_check(
+        self,
+        basis: GoalBasis, snapshot: Mapping[str, object], *,
+        operation_id: str, check: str, package: Path, package_digest: str,
+        workspace: Path, read_python: Callable[[], str],
+    ) -> WorkCandidate:
+        """Bind the frozen task package to a check and its original Work identity."""
+        request = {
+            "package": str(package),
+            "package_sha256": package_digest,
+            "inventory": snapshot,
+            "check": check,
+            "identity": basis.work_identity(operation_id),
+        }
+        operation, spec = self.prepare_python_script(
+            operation_id=operation_id,
+            session_id=basis.header.session_id,
+            python=read_python(),
+            script=str(package.parent / "driver.py"),
+            stdin=canonical(request),
+            cwd=str(workspace),
+        )
+        return WorkCandidate(
+            basis,
+            operation,
+            spec,
+            {
+                "inventory": snapshot,
+                "basis": basis.identity,
+                "phase": "verification" if check == "all" else "check",
+                "check": check,
+            },
+        )
+
     def prepare_command(
         self,
         *,
@@ -244,48 +278,6 @@ def read_repository_check_result(
     if passed != evidence.passed:
         raise GoalError("repository check outcome mismatch")
     return {**result, "passed": passed, "run_id": run_id}
-
-
-class _PrepareVerificationScript(Protocol):
-    def __call__(
-        self, *, operation_id: str, session_id: str, python: str, script: str,
-        stdin: str, cwd: str,
-    ) -> tuple[WorkOperation, WorkRunSpec]: ...
-
-
-def prepare_repository_check(
-    basis: GoalBasis, snapshot: Mapping[str, object], *,
-    operation_id: str, check: str, package: Path, package_digest: str,
-    workspace: Path, read_python: Callable[[], str],
-    prepare_script: _PrepareVerificationScript,
-) -> WorkCandidate:
-    """Bind the frozen task package to a check and its original Work identity."""
-    request = {
-        "package": str(package),
-        "package_sha256": package_digest,
-        "inventory": snapshot,
-        "check": check,
-        "identity": basis.work_identity(operation_id),
-    }
-    operation, spec = prepare_script(
-        operation_id=operation_id,
-        session_id=basis.header.session_id,
-        python=read_python(),
-        script=str(package.parent / "driver.py"),
-        stdin=canonical(request),
-        cwd=str(workspace),
-    )
-    return WorkCandidate(
-        basis,
-        operation,
-        spec,
-        {
-            "inventory": snapshot,
-            "basis": basis.identity,
-            "phase": "verification" if check == "all" else "check",
-            "check": check,
-        },
-    )
 
 
 VerificationEvidenceT = TypeVar("VerificationEvidenceT", bound=VerificationEvidence)
