@@ -6619,3 +6619,33 @@ The Coding directory has 47,677 lines and 109 internal edges. With 1,006
 externally attributed lines, Coding totals 48,683 lines, down 10,784 from
 fixed main and 33,683 above target. Full P1–P4 acceptance and final attribution
 review remain open.
+
+### Hosted execution claims and close ownership
+
+In `1d796d8c3`, the
+[AppHost Session adapter](../../../../src/loushang/apphost/integrations/session_control.py)
+checks the exact control and close owner before claiming live execution.
+The same component now validates the projected Runtime, profile lease,
+binding, and admitted scope, releases a failed construction claim, and
+guards model changes against interactive Goal, title, and execution state.
+The existing foreground owner still closes the profile lease before closing
+the original Runtime Session. Coding supplies the admitted binding types,
+including history and deferred Resume, and retains its Product commands,
+Goal policy and profile selection. Three Coding constructor and factory
+signatures match the base `5c969cf52`.
+
+The same 21 Linux cases passed at the base and during the migration, with
+two additional architecture checks on the candidate. The final revision
+also passed four focused tests for the interactive Goal gate, managed claim
+rollback, duplicate claim refusal, and stable Resume input. Scoped Ruff and
+mypy passed. The G11 source inventory showed the same unlisted foreground
+consumer on both revisions. After `c4adb7fdb` recognized that existing
+consumer, the full G11 assertion passed. Native platform evidence is open.
+
+Coding removed 35 production Python lines and added seven. AppHost gained
+54 net lines, including the shared ports for the live claim and the
+compatibility re-export. The production Python total gained 26 lines.
+Hosted has 5,700 lines, in-degree 1 and out-degree 10. The Coding directory
+has 47,649 lines and 109 internal edges. With 1,006 externally attributed
+lines, Coding totals 48,655 lines, down 10,812 since fixed main and 33,655
+above target. Full P1–P4 acceptance and final attribution review remain open.
