@@ -159,8 +159,8 @@ class CodingDeferredHostedSessionV1(
         )
         self._planning = DetachedResumePlanning(
             slot_factory=ResumePlanningSlot,
-            require_source=source.require_current_source,
-            read_history=lambda: source.history,
+            require_source=lambda: self._source.require_current_source(),
+            read_history=lambda: self._source.history,
             read_policy=lambda: self._resume_policy(),
             configuration=lambda policy: self._planning_configuration(policy),
             require_plan=require_first_input_plan,
