@@ -39,6 +39,9 @@ from loushang.harness.worker._product_attempt_lifecycle import (
     _WorkerReadiness,
     _WorkerRecoveryPort,
 )
+from loushang.harness.worker._product_attempt_lifecycle import (
+    _project_worker_attempt_status as _project_worker_attempt_status,
+)
 from loushang.harness.worker.product_activation import (
     ProductWorkerActivationAuthorityPort,
     ProductWorkerActivationPolicyV1,

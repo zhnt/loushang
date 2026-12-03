@@ -178,6 +178,12 @@ def validate_coding_runtime_binding_record(
     return _V1_INPUT_RECORDS.validate(record, expected_session_id=expected_session_id)
 
 
+_require_v1_user_payload = _records.require_legacy_resume_user_payload
+_require_decoded_v1_binding = partial(
+    _records.require_resume_binding, digest=coding_user_payload_digest
+)
+
+
 _canonical_bytes = _records.canonical_binding_bytes
 
 

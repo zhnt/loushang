@@ -78,7 +78,10 @@ _V2_INPUT_RECORDS = _records._VersionedResumeInputRecords(
     metadata_prefix="coding.runtimeBinding", decode=decode_coding_runtime_binding_v2,
     digest=coding_user_payload_digest,
 )
-_require_intent = _V2_INPUT_RECORDS.require_intent
+_require_intent = partial(
+    _records.require_versioned_resume_intent,
+    binding_type=CodingRuntimeBindingV2, intent_type=CodingActivationAttemptV2,
+)
 
 
 def prepare_coding_resume_v2_user_record(

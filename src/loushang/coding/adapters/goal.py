@@ -57,6 +57,9 @@ from loushang.harnesswork.goal.contracts import GoalFacts as GoalFacts
 from loushang.harnesswork.goal.records import plain
 from loushang.harnesswork.goal.records import replay as replay
 from loushang.harnesswork.integrations.goal_store import (
+    _open_cold_goal_records as _open_cold_goal_records,
+)
+from loushang.harnesswork.integrations.goal_store import (
     _read_cold_goal_history as _read_cold_goal_history,
 )
 from loushang.harnesswork.integrations.goal_store import (

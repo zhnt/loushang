@@ -282,6 +282,40 @@ def _read_goal_work_log(
 
 
 @contextmanager
+def _hold_cold_goal_source(
+    store: _GoalSourceStoreT,
+    cleanup_error_factory: Callable[[_GoalSourceStoreT, BaseException | None, BaseException], BaseException] | None,
+) -> Iterator[None]:
+    read_error: BaseException | None = None
+    try:
+        yield
+    except BaseException as error:
+        read_error = error
+        raise
+    finally:
+        try:
+            store.close()
+        except BaseException as cleanup_error:
+            if cleanup_error_factory is None:
+                raise
+            raise cleanup_error_factory(store, read_error, cleanup_error) from cleanup_error
+
+
+@contextmanager
+def _open_cold_goal_records(
+    store: _GoalSourceStoreT,
+    *,
+    cleanup_error_factory: Callable[
+        [_GoalSourceStoreT, BaseException | None, BaseException], BaseException
+    ] | None = None,
+) -> Iterator[tuple[GoalHeader, tuple[GoalRecord, ...]]]:
+    """Retain the read scope until the consumer has projected its view."""
+    with _hold_cold_goal_source(store, cleanup_error_factory):
+        store.open()
+        yield store.load()
+
+
+@contextmanager
 def _read_cold_goal_history(
     store: _GoalSourceStoreT,
     *,
@@ -292,8 +326,7 @@ def _read_cold_goal_history(
     ] | None = None,
 ) -> Iterator[GoalHistory | None]:
     """Replay the admitted journal and hold it through the caller's projection."""
-    read_error: BaseException | None = None
-    try:
+    with _hold_cold_goal_source(store, cleanup_error_factory):
         try:
             store.open()
         except GoalError as error:
@@ -306,16 +339,6 @@ def _read_cold_goal_history(
             yield replay(header, records)
             return
         yield None
-    except BaseException as error:
-        read_error = error
-        raise
-    finally:
-        try:
-            store.close()
-        except BaseException as cleanup_error:
-            if cleanup_error_factory is None:
-                raise
-            raise cleanup_error_factory(store, read_error, cleanup_error) from cleanup_error
 
 
 @dataclass(frozen=True, slots=True)

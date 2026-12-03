@@ -40,6 +40,7 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.coding.session.continuity import (
+    _RUNTIME_BINDING_ATTRIBUTE,
     CODING_EXPERIENCE_ID,
     CodingContinuityComposition,
     CodingContinuityRuntimePort,
@@ -121,6 +122,7 @@ _SOURCE_TRUST_POLICY_REVISION = "coding-continuity-source-trust-1"
 _AUTHORITY_CEILING = ("continuity.delete", "network.read")
 _CONTINUITY_REVOCATION_EPOCH = 0
 _APPROVAL_TTL_MS = 300_000
+_CONTINUITY_COMPOSITION_ATTRIBUTE = _RUNTIME_BINDING_ATTRIBUTE
 _BOOTSTRAP_STATUS_ATTRIBUTE = "_loushang_coding_continuity_bootstrap_status"
 _CONTINUITY_ACTIVATION_ID_PREFIX = "continuity-bootstrap-activate"
 _CONTINUITY_ALREADY_BOUND = "coding_continuity_composition_already_bound"
@@ -172,6 +174,13 @@ class CodingContinuityStateLayout(InstalledContinuityStateLayout):
     _public_error = CodingContinuityBootstrapError
     _state_error = _STATE_PERMISSIONS_FAILED
     _temporary_error = "coding_continuity_temporary_permissions_failed"
+
+
+_raise_bootstrap_failure = partial(
+    CodingContinuityBootstrapStatus._raise_bootstrap_failure,
+    public_error=CodingContinuityBootstrapError,
+    make_error=lambda code: CodingContinuityBootstrapError(code=code),
+)
 
 
 def _continuity_lifecycle_error(

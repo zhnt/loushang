@@ -27,6 +27,9 @@ from loushang.coding.ui.plugin_theme import (
 )
 from loushang.harness.config.agent import SettingsManager
 from loushang.harness.plugin_authoring._offline_smoke import (
+    _UseRefusal as _UseRefusal,
+)
+from loushang.harness.plugin_authoring._offline_smoke import (
     hold_authoring_wheel as hold_authoring_wheel,
 )
 from loushang.harness.plugin_authoring._offline_smoke import (
