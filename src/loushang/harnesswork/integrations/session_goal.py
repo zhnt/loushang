@@ -25,9 +25,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, Self, TypeVar, cast
 from uuid import uuid4
 
-from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
+from loushang.harness.artifacts import (
+    SessionBlobRef,
+    SessionBlobStore,
+    resolve_session_blob_data_root,
+)
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.multiagent import MultiAgentError
+from loushang.harness.policy import PolicyEvaluatorChain
 from loushang.harness.session.execution_admission import (
     ExecutionReservation,
     SessionExecutionAdmission,
@@ -105,6 +110,7 @@ if TYPE_CHECKING:
     from loushang.harnesswork.integrations.delegation import SessionGoalDelegation
     from loushang.harnesswork.integrations.evidence import WorkEvidenceCodec
     from loushang.harnesswork.integrations.goal_store import JsonlGoalRecordStore
+    from loushang.harnesswork.integrations.planning import PlanningModelAllowance
     from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
     from loushang.harnesswork.runtime import WorkRuntime
 
@@ -1162,6 +1168,16 @@ _GoalResultT = TypeVar("_GoalResultT")
 _TaskAllowanceT = TypeVar("_TaskAllowanceT")
 
 
+class _GoalSessionRuntime(Protocol):
+    async def create_session(self, *, cwd: str) -> AgentProductSession: ...
+
+    async def restore_session(self, session_id: str, /) -> AgentProductSession: ...
+
+    async def dispose_bound_session(self, session: AgentProductSession, /) -> None: ...
+
+    async def dispose_session_runtime(self) -> None: ...
+
+
 class _SessionGoalLifetime:
     """Keep Goal admission, Work commands and retirement with the Session.
 
@@ -1175,10 +1191,11 @@ class _SessionGoalLifetime:
     _goal_queued_input_phase: ClassVar[str]
     _goal_verification_operation: ClassVar[str]
     _goal_unprepared_error: ClassVar[str]
+    _goal_execution_profile: ClassVar[SessionGoalExecutionProfile]
     _session: AgentProductSession
     workspace: Path
     data_root: Path
-    _sdk: object | None
+    _sdk: _GoalSessionRuntime | None
     _work: WorkRuntime
     _session_work: SessionWorkRuntime | None
     _policy: _SessionGoalPolicy
@@ -1186,7 +1203,17 @@ class _SessionGoalLifetime:
     _ordinary_session: bool
     session_id: str
 
-    def __init__(self) -> None:
+    def __init__(self, workspace: Path, data_root: Path) -> None:
+        self.workspace = workspace
+        self.data_root = data_root
+        self._journal_directory = data_root / "sessions"
+        self._ordinary_session = False
+        self._ordinary_transport: StreamFn | None = None
+        self.session_id = ""
+        self._sdk = None
+        self._model_planning = False
+        self._allowance: PlanningModelAllowance | None = None
+        self._profile: Any = None
         self._store: JsonlGoalRecordStore | None = None
         self._core: GoalController | None = None
         self._closing = self._closed = False
@@ -1206,10 +1233,143 @@ class _SessionGoalLifetime:
         self._verification_executor: VerificationExecutor | ScopedVerificationWork
 
     async def _dispose_bound_goal_session(self) -> None:
-        raise NotImplementedError
+        assert self._sdk is not None
+        await self._sdk.dispose_bound_session(self._session)
 
     async def _dispose_goal_runtime(self) -> None:
+        assert self._sdk is not None
+        await self._sdk.dispose_session_runtime()
+
+    async def _assemble_session(
+        self, *, policy_id: str, create: bool,
+        planning_tool_policy: PolicyEvaluator | None = None,
+        transcript_retained_until: datetime | None = None,
+        approval_resolver: object = None,
+        additional_tool_policy: PolicyEvaluator | None = None,
+    ) -> None:
         raise NotImplementedError
+
+    def _planning_policy_id(self) -> str:
+        raise NotImplementedError
+
+    def _new_planning_tool_policy(self) -> PolicyEvaluator:
+        raise NotImplementedError
+
+    @classmethod
+    async def _open_owned_goal(
+        cls, *, workspace: Path, data_root: Path, session_id: str | None,
+        stream_fn: StreamFn | None, model_planning: bool,
+        transcript_retained_until: datetime | None,
+        approval_resolver: object,
+        tool_policy: PolicyEvaluator | None,
+        policy_id: str,
+        new_allowance: Callable[[], PlanningModelAllowance],
+        new_runtime: Callable[[Path, StreamFn | None, PolicyEvaluator | None], _GoalSessionRuntime],
+        error_type: Callable[[Self, BaseException], BaseException],
+        profile: Any,
+    ) -> Self:
+        if type(model_planning) is not bool:
+            raise GoalError("model_planning must be an explicit boolean")
+        if transcript_retained_until is not None and (
+            not isinstance(transcript_retained_until, datetime)
+            or transcript_retained_until.utcoffset() is None
+        ):
+            raise GoalError("Transcript retention requires a timezone-aware datetime")
+        if model_planning and (stream_fn is not None or session_id is not None):
+            raise GoalError("model planning requires a fresh Session and the standard AI stream")
+
+        owner = cls(workspace.resolve(), data_root.resolve())
+        owner._model_planning = model_planning
+        owner._profile = profile
+        additional_tool_policy = tool_policy
+        async with owner._guard_goal_construction(error_type):
+            planning_tool_policy = None
+            if model_planning:
+                allowance = new_allowance()
+                owner._allowance = allowance
+                planning_tool_policy = owner._new_planning_tool_policy()
+                policies = (planning_tool_policy,)
+                if tool_policy is not None:
+                    policies += (tool_policy,)
+                tool_policy = PolicyEvaluatorChain(policies, strategy="most_restrictive")
+                stream_fn = allowance.stream
+                policy_id = owner._planning_policy_id()
+
+            sdk = new_runtime(owner.data_root / "sessions", stream_fn, tool_policy)
+            owner._sdk = sdk
+            owner._session = (
+                await sdk.create_session(cwd=str(owner.workspace))
+                if session_id is None
+                else await sdk.restore_session(session_id)
+            )
+            await owner._initialize_goal_session(
+                validate=partial(
+                    owner._goal_execution_profile.require_session,
+                    owner._session, owner.workspace, model_planning,
+                ),
+                assemble=partial(
+                    owner._assemble_session, policy_id=policy_id, create=session_id is None,
+                    planning_tool_policy=planning_tool_policy,
+                    transcript_retained_until=transcript_retained_until,
+                    approval_resolver=approval_resolver, additional_tool_policy=additional_tool_policy,
+                ),
+            )
+            return owner
+
+    @classmethod
+    async def _attach_current_goal(
+        cls, *, session: AgentProductSession,
+        read_transport: Callable[[AgentProductSession], StreamFn],
+        new_allowance: Callable[[StreamFn, Callable[[], None]], PlanningModelAllowance],
+        error_type: Callable[[Self, BaseException], BaseException],
+        profile: Any,
+    ) -> Self:
+        manager = session.session_manager
+        if manager.get_session_file() is None:
+            raise GoalError("current Session Goal requires a persistent Transcript")
+        directory = Path(manager.get_session_dir()).resolve()
+        delegate = read_transport(session)
+        owner = cls(Path(manager.get_cwd()).resolve(), resolve_session_blob_data_root(directory))
+        owner._journal_directory = directory
+        owner._ordinary_session = True
+        owner._session, owner.session_id = session, session.session_id
+        owner._model_planning = True
+        owner._profile = profile
+        owner._ordinary_transport = delegate
+        owner._allowance = new_allowance(delegate, owner._check_current_transport)
+        policy = owner._new_planning_tool_policy()
+        async with owner._guard_goal_construction(error_type):
+            await owner._initialize_goal_session(
+                validate=lambda: owner._goal_execution_profile.require_session(
+                    session, owner.workspace, True, ordinary=True,
+                ),
+                assemble=lambda: owner._assemble_session(
+                    policy_id=owner._planning_policy_id(), create=True, planning_tool_policy=policy,
+                ),
+            )
+            return owner
+
+    async def _initialize_borrowed(
+        self, session: AgentProductSession, allowance: PlanningModelAllowance,
+        tool_policy: PolicyEvaluator,
+    ) -> None:
+        """Stage a Goal on the supplied Session while the caller owns cleanup."""
+        if getattr(self, "_session", None) is not None or self._closing:
+            raise GoalError("Goal already initialized or closing")
+        self._session = session
+        self._model_planning = True
+        self._allowance = allowance
+        await self._initialize_goal_session(
+            validate=partial(self._goal_execution_profile.require_session, session, self.workspace, True),
+            assemble=lambda: self._assemble_session(
+                policy_id=self._planning_policy_id(), create=True, planning_tool_policy=tool_policy,
+            ),
+            staged=True,
+        )
+
+    def _check_current_transport(self) -> None:
+        if self._ordinary_session and self._session.runtime.agent.stream_fn is not self._ordinary_transport:
+            raise GoalError("Session transport changed; current Goal requires its original execution transport")
 
     @asynccontextmanager
     async def _guard_goal_construction(

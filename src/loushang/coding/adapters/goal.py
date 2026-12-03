@@ -10,10 +10,9 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, replace
 from datetime import datetime
-from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from loushang.coding import create_agent_session_runtime
 from loushang.coding.adapters._goal_calculator import (
@@ -48,7 +47,6 @@ from loushang.foundation.platform_paths import (
     resolve_platform_home as resolve_platform_home,
 )
 from loushang.harness.artifacts import resolve_session_blob_data_root
-from loushang.harness.policy import PolicyEvaluatorChain
 from loushang.harness.transcript.source_reader import (
     TranscriptSourceReader as TranscriptSourceReader,
 )
@@ -83,9 +81,6 @@ from loushang.harnesswork.integrations.transcript import (
 from loushang.harnesswork.types import WorkRecordingPolicy
 
 from .harnesswork import CODING_WORK_PROFILE, create_coding_work_runtime
-
-if TYPE_CHECKING:
-    from ._goal_planning_limits import PlanningCallAllowance
 
 
 @dataclass(frozen=True)
@@ -140,20 +135,13 @@ class CodingGoal(_SessionGoalLifetime):
     _goal_verification_operation = _OPERATION
     _goal_unprepared_error = "unprepared Coding Goal operation"
 
+    _goal_execution_profile = _GOAL_EXECUTION_PROFILE
+
     def __init__(self, workspace: Path, data_root: Path):
-        self.workspace, self.data_root = workspace, data_root
-        self._journal_directory = data_root / "sessions"
-        self._ordinary_session = False
-        self._ordinary_transport = None
-        self.session_id = ""
-        self._sdk: Any = None
+        super().__init__(workspace, data_root)
         self._session: Any = None
-        super().__init__()
         self._policy: Any = None
         self._work: Any = None
-        self._model_planning = False
-        self._profile = None
-        self._allowance: PlanningCallAllowance | None = None
         self._session_work: SessionWorkRuntime | None = None
 
     @classmethod
@@ -198,34 +186,15 @@ class CodingGoal(_SessionGoalLifetime):
     @classmethod
     async def _attach(cls, *, session, max_model_calls=None, max_output_tokens=None, profile=None):
         from ._goal_planning_limits import PlanningCallAllowance
-        from ._goal_planning_work import PlanningToolPolicy
-        from ._goal_proposal import POLICY_ID as PLANNING_POLICY_ID
 
-        manager = session.session_manager
-        if manager.get_session_file() is None:
-            raise GoalError("current Session Goal requires a persistent Transcript")
-        directory = Path(manager.get_session_dir()).resolve()
-        delegate = _ordinary_goal_transport(session)
-        owner = cls(Path(manager.get_cwd()).resolve(), resolve_session_blob_data_root(directory))
-        owner._journal_directory, owner._ordinary_session = directory, True
-        owner._session, owner.session_id = session, session.session_id
-        owner._model_planning = True
-        owner._profile = profile
-        owner._ordinary_transport = delegate
-        owner._allowance = PlanningCallAllowance.from_stream(
-            delegate, total_limit=max_model_calls, max_output_tokens=max_output_tokens,
-            checkpoint=owner._check_current_transport,
+        return await cls._attach_current_goal(
+            session=session, read_transport=_ordinary_goal_transport,
+            new_allowance=lambda transport, checkpoint: PlanningCallAllowance.from_stream(
+                transport, total_limit=max_model_calls, max_output_tokens=max_output_tokens,
+                checkpoint=checkpoint,
+            ),
+            error_type=GoalConstructionError, profile=profile,
         )
-        policy = profile.tool_policy(owner.workspace) if profile is not None else PlanningToolPolicy(owner.workspace)
-        async with owner._guard_goal_construction(GoalConstructionError):
-            await owner._initialize_goal_session(
-                validate=lambda: _validate_goal_session(session, owner.workspace, True, ordinary=True),
-                assemble=lambda: owner._assemble_session(
-                    policy_id=profile.policy_id if profile is not None else PLANNING_POLICY_ID,
-                    create=True, planning_tool_policy=policy,
-                ),
-            )
-            return owner
 
     @classmethod
     async def _open(
@@ -242,54 +211,19 @@ class CodingGoal(_SessionGoalLifetime):
         profile=None,
         transcript_retained_until: datetime | None = None,
     ) -> CodingGoal:
-        if type(model_planning) is not bool:
-            raise GoalError("model_planning must be an explicit boolean")
-        if transcript_retained_until is not None and (
-            not isinstance(transcript_retained_until, datetime)
-            or transcript_retained_until.utcoffset() is None
-        ):
-            raise GoalError("Transcript retention requires a timezone-aware datetime")
-        if model_planning and (stream_fn is not None or session_id is not None):
-            raise GoalError(
-                "model planning requires a fresh Session and the standard AI stream"
-            )
-        owner = cls(workspace.resolve(), data_root.resolve())
-        owner._model_planning = model_planning
-        owner._profile = profile
-        additional_tool_policy = tool_policy_evaluator
-        async with owner._guard_goal_construction(GoalConstructionError):
-            policy_id = POLICY_ID
-            if model_planning:
-                from ._goal_planning_limits import PlanningCallAllowance
-                from ._goal_planning_work import PlanningToolPolicy
-                from ._goal_proposal import POLICY_ID as PLANNING_POLICY_ID
+        from ._goal_planning_limits import PlanningCallAllowance
 
-                owner._allowance = PlanningCallAllowance()
-                planning_tool_policy = (
-                    profile.tool_policy(owner.workspace)
-                    if profile is not None
-                    else PlanningToolPolicy(owner.workspace)
-                )
-                tool_policy_evaluator = PolicyEvaluatorChain(
-                    (planning_tool_policy, tool_policy_evaluator)
-                    if tool_policy_evaluator is not None
-                    else (planning_tool_policy,),
-                    strategy="most_restrictive",
-                )
-                stream_fn = owner._allowance.stream
-                policy_id = (
-                    profile.policy_id if profile is not None else PLANNING_POLICY_ID
-                )
-            owner._sdk = create_agent_session_runtime(
-                session_dir=owner.data_root / "sessions",
+        def open_runtime(directory, transport, policy):
+            return create_agent_session_runtime(
+                session_dir=directory,
                 model=model,
-                stream_fn=stream_fn,
+                stream_fn=transport,
                 active_tool_names=["read", "edit", "write"],
                 allowed_tool_names=["read", "edit", "write", "bash"],
                 composition_set="coding-standard",
                 enable_multiagent=False,
                 approval_resolver=approval_resolver,
-                tool_policy_evaluator=tool_policy_evaluator,
+                tool_policy_evaluator=policy,
                 system_prompt=profile.system_prompt
                 if profile is not None
                 else (
@@ -305,43 +239,25 @@ class CodingGoal(_SessionGoalLifetime):
                     "Do not change tests, Method or project paths. Do not claim Goal completion."
                 ),
             )
-            owner._session = (
-                await owner._sdk.create_session(cwd=str(owner.workspace))
-                if session_id is None
-                else await owner._sdk.restore_session(session_id)
-            )
-            await owner._initialize_goal_session(
-                validate=partial(_validate_goal_session, owner._session, owner.workspace, model_planning),
-                assemble=partial(
-                    owner._assemble_session, policy_id=policy_id, create=session_id is None,
-                    planning_tool_policy=planning_tool_policy if model_planning else None,
-                    transcript_retained_until=transcript_retained_until,
-                    approval_resolver=approval_resolver, additional_tool_policy=additional_tool_policy,
-                ),
-            )
-            return owner
 
-    async def _initialize_borrowed(self, session, allowance, tool_policy) -> None:
-        """Initialize a retained owner; the caller owns failure cleanup.
+        return await cls._open_owned_goal(
+            workspace=workspace, data_root=data_root, session_id=session_id,
+            stream_fn=stream_fn, model_planning=model_planning,
+            transcript_retained_until=transcript_retained_until,
+            approval_resolver=approval_resolver, tool_policy=tool_policy_evaluator,
+            policy_id=POLICY_ID, new_allowance=PlanningCallAllowance,
+            new_runtime=open_runtime, error_type=GoalConstructionError, profile=profile,
+        )
 
-        Never acquires or disposes the external AppHost Session. Requires the
-        same allowance/policy injected at Session construction.
-        """
-        if self._session is not None or self._closing:
-            raise GoalError("Goal already initialized or closing")
+    def _planning_policy_id(self) -> str:
         from ._goal_proposal import POLICY_ID as PLANNING_POLICY_ID
 
-        self._session = session
-        self._model_planning = True
-        self._allowance = allowance
-        await self._initialize_goal_session(
-            validate=partial(_validate_goal_session, session, self.workspace, True),
-            assemble=lambda: self._assemble_session(
-                policy_id=self._profile.policy_id if self._profile is not None else PLANNING_POLICY_ID,
-                create=True, planning_tool_policy=tool_policy,
-            ),
-            staged=True,
-        )
+        return self._profile.policy_id if self._profile is not None else PLANNING_POLICY_ID
+
+    def _new_planning_tool_policy(self):
+        from ._goal_planning_work import PlanningToolPolicy
+
+        return self._profile.tool_policy(self.workspace) if self._profile is not None else PlanningToolPolicy(self.workspace)
 
     async def _assemble_session(
         self, *, policy_id, create, planning_tool_policy=None,
@@ -459,10 +375,6 @@ class CodingGoal(_SessionGoalLifetime):
         if self._allowance is not None and self._allowance.fenced:
             raise GoalError("Coding Goal planning configuration fenced")
 
-    def _check_current_transport(self):
-        if self._ordinary_session and self._session.runtime.agent.stream_fn is not self._ordinary_transport:
-            raise GoalError("Session transport changed; current Goal requires its original execution transport")
-
     def _before_goal_prompt(self, execution):
         self._check_current_transport()
         return _GOAL_EXECUTION_PROFILE.configure_prompt(
@@ -472,12 +384,6 @@ class CodingGoal(_SessionGoalLifetime):
 
     def _stop_goal_session(self):
         _GOAL_EXECUTION_PROFILE.stop(self._session)
-
-    async def _dispose_bound_goal_session(self) -> None:
-        await self._sdk.dispose_bound_session(self._session)
-
-    async def _dispose_goal_runtime(self) -> None:
-        await self._sdk.dispose_session_runtime()
 
 
 def inspect_goal(
