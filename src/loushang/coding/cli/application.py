@@ -238,22 +238,13 @@ async def _run_coding_rpc_host(
     render_tool_events: bool = False,
 ) -> int:
     from loushang.coding.plugin_manager.rpc_scope import CodingPluginRpcSessionScope
+    from loushang.harness.host.rpc.runtime import run_product_rpc_host
 
-    session_scope = CodingPluginRpcSessionScope()
-    return await run_rpc_host(
-        runtime=runtime,
-        stdin=stdin,
-        stdout=stdout,
-        stderr=stderr,
+    return await run_product_rpc_host(
+        runtime=runtime, stdin=stdin, stdout=stdout, stderr=stderr,
         render_tool_events=render_tool_events,
-        plugin_preview_factory=session_scope.bind_preview,
-        plugin_explanation_factory=session_scope.bind_explanation,
-        plugin_desired_factory=session_scope.bind_desired,
-        plugin_management_factory=session_scope.bind_management,
-        on_plugin_session_bound=session_scope.bind_session,
-        package_repair_factory=(
-            session_scope.bind_package_repair if os.name == "posix" else None
-        ),
+        scope=CodingPluginRpcSessionScope(),
+        enable_package_repair=os.name == "posix",
     )
 
 

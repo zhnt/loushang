@@ -38,18 +38,8 @@ class CodingPluginRpcSessionScope:
     def bind_session(self, session: object) -> None:
         """Replace the pin on each Host Session bind; invalid input stays dark."""
 
-        self._scope.clear()
-        witness = getattr(session, "coding_product_workspace_witness", None)
-        if not isinstance(witness, CodingProductWorkspaceWitnessV1):
-            return
-        manager = getattr(session, "session_manager", None)
-        get_cwd = getattr(manager, "get_cwd", None)
-        if not callable(get_cwd):
-            return
-        self._scope.bind(
-            witness.workspace,
-            get_cwd=get_cwd,
-            require_current=witness.assert_current,
+        self._scope.bind_session(
+            session, read_witness=_workspace_witness,
             open_client=open_coding_plugin_management_read_client,
         )
 
@@ -67,6 +57,11 @@ class CodingPluginRpcSessionScope:
 
     def bind_explanation(self, cwd: str) -> CodingPluginOperationExplanationQuery:
         return self._scope.query_for(cwd, bind_coding_plugin_operation_explanation_query)
+
+
+def _workspace_witness(session: object) -> CodingProductWorkspaceWitnessV1 | None:
+    witness = getattr(session, "coding_product_workspace_witness", None)
+    return witness if isinstance(witness, CodingProductWorkspaceWitnessV1) else None
 
 
 def _unavailable() -> CodingPluginManagementReadSdkError:

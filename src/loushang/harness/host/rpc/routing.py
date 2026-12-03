@@ -52,6 +52,13 @@ class _WorkspaceClient(Protocol):
     def assert_workspace_current(self) -> None: ...
 
 
+class _SessionWorkspaceWitness(Protocol):
+    @property
+    def workspace(self) -> Path: ...
+
+    def assert_current(self) -> None: ...
+
+
 class _PinnedWorkspaceClient(_WorkspaceClient, _WorkspacePin, Protocol):
     pass
 
@@ -78,6 +85,26 @@ class RpcWorkspaceScope(Generic[_WorkspaceClientT]):
 
     def clear(self) -> None:
         self._binding = None
+
+    def bind_session(
+        self,
+        session: object,
+        *,
+        read_witness: Callable[[object], _SessionWorkspaceWitness | None],
+        open_client: Callable[[Path], _WorkspaceClientT],
+    ) -> None:
+        """Release the old pin before admitting the newly selected Session."""
+        self.clear()
+        witness = read_witness(session)
+        if witness is None:
+            return
+        manager = getattr(session, "session_manager", None)
+        get_cwd = getattr(manager, "get_cwd", None)
+        if callable(get_cwd):
+            self.bind(
+                witness.workspace, get_cwd=get_cwd,
+                require_current=witness.assert_current, open_client=open_client,
+            )
 
     def bind(
         self,
