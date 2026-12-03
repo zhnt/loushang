@@ -6706,3 +6706,35 @@ Coding directory has 47,546 lines and 109 internal edges. With 1,006
 externally attributed lines, Coding totals 48,552 lines, down 10,915 from
 fixed main and 33,552 above the target. Full P1–P4 and final attribution
 remain open.
+
+### Workspace Plugin read SDK and support evidence
+
+In `70e9f714f`, the
+[Harness workspace read client](../../../../src/loushang/harness/cli/plugin_management.py)
+builds typed preview and explanation requests while it holds the original
+workspace witness. The
+[support evidence owner](../../../../src/loushang/harness/plugin_management/support_evidence.py)
+reads management and preview evidence and rechecks the original owners before
+projecting status. The
+[fenced Package operation reader](../../../../src/loushang/harness/package_product/_application_runtime.py)
+applies Product repair guidance after its final workspace check. The SDK
+and TUI use the shared read client. The RPC explanation continues through the
+same fenced reader with its Session workspace witness. Coding supplies the
+workspace layout, composition choice, repair text, Product error identity and
+nominal SDK and RPC bindings.
+
+The same 33 Linux cases passed at base `8a00754a4` and candidate
+`70e9f714f`. They include workspace replacement during read binding and epoch
+opening, SDK, TUI and RPC observations, support evidence drift, and interrupted
+retention handoff evidence. The two existing cold-entry tests and the
+Package boundary ownership assertion also passed. Eleven signatures and
+both nominal dataclass layouts match. Scoped Ruff and mypy passed.
+
+Coding removed 44 production Python lines and added 18. Harness added 111
+and removed two, for a production Python increase of 83 lines overall.
+The new code includes the explicit read-side interfaces that keep the
+workspace witness and both evidence owners together. Plugin Manager has
+1,805 lines, in-degree 5 and out-degree 5. The Coding directory has 47,520
+lines and 109 internal edges. With 1,006 externally attributed lines, Coding
+totals 48,526 lines, down 10,941 from fixed main and 33,526 above the target.
+Full P1–P4 acceptance and final attribution remain open.
