@@ -6554,3 +6554,35 @@ Coding directory has 47,759 lines and 109 internal edges. With 1,006
 externally attributed lines, Coding totals 48,765 lines, down 10,702
 from fixed main and 33,765 above target. Full P1–P4 acceptance and
 final attribution review remain open.
+
+### Package repair client and transport evidence
+
+In `f9bac423f` and `5b6790364`, the
+[Harness Package repair client](../../../../src/loushang/harness/package_product/_application_runtime.py)
+admits the action and operation ID, rechecks workspace identity on
+both sides of opening the original fenced application, holds that
+application through repair, and closes it on completion or failure.
+The [Package contract](../../../../src/loushang/harness/resources/packages/product_contract.py)
+owns the checkpoint and settlement record projection. The
+[RPC repair owner](../../../../src/loushang/harness/host/rpc/commands/package_repair.py)
+delegates to the bound local client after checking its original
+Product and scope. Coding retains its public SDK and RPC types,
+installed application opener, byte budget and error identity.
+
+The same 17 Linux cases passed at base `3eaeb430a` and during the
+migration. They cover workspace replacement before and after opening,
+unbound factory release, scoped result validation, terminal redaction,
+and committed-handoff recovery through startup, SDK, CLI, RPC and TUI.
+The final revision passed 13 of the same cases rerun after the type
+correction, including real RPC handoff recovery.
+Eight public signatures, three record layouts, four result documents
+and RPC scope matched the base. The existing Package boundary assertion,
+scoped Ruff and mypy passed.
+
+Coding removed 57 lines and added 29, including the Product bindings.
+Harness gained 75 net lines, for 47 additional production Python
+lines overall. Package has 14,306 lines, in-degree 12 and out-degree 7.
+The Coding directory has 47,731 lines and 109 internal edges. With
+1,006 externally attributed lines, Coding totals 48,737 lines, down
+10,730 from fixed main and 33,737 above target. Full P1–P4 acceptance
+and final attribution review remain open.
