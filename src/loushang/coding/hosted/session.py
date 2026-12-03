@@ -5,17 +5,18 @@ from __future__ import annotations
 import inspect
 import sys
 from collections.abc import Callable, Mapping
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.ai.types import ImagePart
 from loushang.apphost import SessionBindingKeyV1
 from loushang.apphost.integrations._canonical_transcript_catalog import (
+    HostedCandidateConstruction,
+    _HostedWorkspaceOpening,
     _HostedWritableSessionInputs,
-    prepare_hosted_workspace_opening,
-    require_hosted_construction_candidate,
 )
 from loushang.apphost.integrations._session_projection import (
     _HostedHistoryDisplay,
@@ -45,6 +46,7 @@ from loushang.coding.hosted.catalog import (
     CodingHostedCandidateBindingV1,
     CodingHostedCatalogError,
     CodingHostedHistoryCandidateBindingV1,
+    CodingHostedResumeSourceV1,
     CodingHostedScopeV1,
 )
 from loushang.coding.hosted.service_adapter import (
@@ -251,8 +253,7 @@ class CodingRealHostedSessionFactoryV1:
         self._product_owner_selection = CodingFencedProductApplicationSelection(
             windows_candidate=sys.platform == "win32"
         )
-        self._closing = False
-        self._closed = False
+        self._construction = HostedCandidateConstruction(CodingHostedCatalogError)
 
     def _default_product_factory_for_session(
         self, manager: SessionManager, services: BootstrapServices
@@ -262,11 +263,7 @@ class CodingRealHostedSessionFactoryV1:
         )
 
     async def close(self) -> None:
-        if self._closed:
-            return
-        self._closing = True
-        self._product_owner_selection.close()
-        self._closed = True
+        self._construction.close(self._product_owner_selection.close)
 
     async def create_session(
         self,
@@ -278,49 +275,42 @@ class CodingRealHostedSessionFactoryV1:
         | CodingHostedHistoryBindingV1
         | CodingDeferredHostedSessionV1
     ):
-        if self._closing:
-            raise CodingHostedCatalogError()
-        candidate = cast(
-            CodingHostedCandidateBindingV1 | CodingHostedHistoryCandidateBindingV1,
-            require_hosted_construction_candidate(
-                opaque_session_binding, binding_key,
-                binding_types=(CodingHostedCandidateBindingV1, CodingHostedHistoryCandidateBindingV1),
-                error=CodingHostedCatalogError,
-            ),
-        )
-        identity = candidate.record.identity
-        if isinstance(candidate, CodingHostedHistoryCandidateBindingV1) and not candidate.supports_writable_resume:
-            return candidate.take_binding()
-        workspace = await prepare_hosted_workspace_opening(
-            candidate.record.scope, self._workspace_environment,
+        return await self._construction.open(
+            opaque_session_binding, binding_key,
+            writable_type=CodingHostedCandidateBindingV1,
+            history_type=CodingHostedHistoryCandidateBindingV1,
+            workspace_environment=self._workspace_environment,
             active_tools=self._session_active_tools, allowed_tools=self._session_allowed_tools,
             user_choice_enabled=self._user_choice_enabled, tool_policy=self._session_tool_policy,
+            take_history=lambda candidate: candidate.take_binding(),
+            take_resume_source=lambda candidate: candidate.take_resume_source(),
+            build_resume=self._bind_resume, build_writable=self._open_writable,
         )
-        if isinstance(candidate, CodingHostedHistoryCandidateBindingV1):
-            from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
 
-            return await candidate.take_resume_source().construct_hosted_resume(
-                lambda source: CodingDeferredHostedSessionV1(
-                    source,
-                    services=self._services_factory(workspace.settings_cwd),
-                    model=self._model,
-                    stream_fn=self._stream_fn,
-                    tools=self._tools,
-                    resource_tools=workspace.resource_tools,
-                    hosted_workspace=workspace.attached,
-                    workspace_policy=workspace.policy,
-                    user_choice_enabled=workspace.user_choice_enabled,
-                    output_capture_factory=self._output_capture_factory,
-                    product_owner_selection=self._product_owner_selection,
-                ),
-            )
+    def _bind_resume(
+        self, source: CodingHostedResumeSourceV1,
+        workspace: _HostedWorkspaceOpening[CodingHostedWorkspace],
+    ) -> CodingDeferredHostedSessionV1:
+        from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
 
-        def bind_resources(manager: SessionManager) -> HostedResourceAccess:
-            manager._hosted_workspace = workspace.attached
-            return HostedResourceAccess(
-                identity.session_id, manager.session_dir, lambda: manager.entries, workspace.attached,
-            )
+        return CodingDeferredHostedSessionV1(
+            source,
+            services=self._services_factory(workspace.settings_cwd),
+            model=self._model,
+            stream_fn=self._stream_fn,
+            tools=self._tools,
+            resource_tools=workspace.resource_tools,
+            hosted_workspace=workspace.attached,
+            workspace_policy=workspace.policy,
+            user_choice_enabled=workspace.user_choice_enabled,
+            output_capture_factory=self._output_capture_factory,
+            product_owner_selection=self._product_owner_selection,
+        )
 
+    async def _open_writable(
+        self, candidate: CodingHostedCandidateBindingV1,
+        workspace: _HostedWorkspaceOpening[CodingHostedWorkspace],
+    ) -> CodingRealHostedSessionV1:
         def build(opened: _HostedWritableSessionInputs[SessionManager]) -> AgentSession:
             return create_agent_session(
                 **opened,
@@ -331,22 +321,23 @@ class CodingRealHostedSessionFactoryV1:
                 composition_set=resolve_coding_composition_set(),
             )
 
+        identity = candidate.record.identity
         return await candidate.construct_hosted_session(
-            workspace=workspace.attached,
-            resource_tools=workspace.resource_tools,
-            tools=self._tools,
-            allowed=self._session_allowed_tools,
-            model=self._model,
+            workspace=workspace.attached, resource_tools=workspace.resource_tools,
+            tools=self._tools, allowed=self._session_allowed_tools, model=self._model,
             workspace_policy=workspace.policy,
-            bind_resources=bind_resources,
+            bind_resources=partial(
+                workspace.bind_resources, identity=identity,
+                bind_workspace=lambda manager, attached: setattr(manager, "_hosted_workspace", attached),
+            ),
             open_services=lambda: self._services_factory(workspace.settings_cwd),
             runtime_factory=self._package_product_runtime_factory_for_session,
             default_runtime_factory=self._default_product_factory_for_session,
             hold_runtime_factory=hold_ordinary_coding_session_factory,
             build=build,
             project=lambda session, approval, access: CodingRealHostedSessionV1(
-                session, identity, approval, workspace=workspace.cwd, resource_access=access,
-                user_choice_enabled=workspace.user_choice_enabled,
+                session, identity, approval, workspace=workspace.cwd,
+                resource_access=access, user_choice_enabled=workspace.user_choice_enabled,
             ),
         )
 

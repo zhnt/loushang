@@ -706,6 +706,93 @@ class _HostedWorkspaceOpening(Generic[_HostedWorkspaceT]):
     user_choice_enabled: bool
     policy: PolicyEvaluator | None
 
+    def bind_resources(
+        self, manager: ManagerT, *, identity: SessionIdentityV1,
+        bind_workspace: Callable[[ManagerT, _HostedWorkspaceT | None], None],
+    ) -> HostedResourceAccess:
+        from .resource_access import HostedResourceAccess
+
+        bind_workspace(manager, self.attached)
+        return HostedResourceAccess(
+            identity.session_id, manager.session_dir, lambda: manager.entries, self.attached,
+        )
+
+
+_WritableCandidateT = TypeVar("_WritableCandidateT", bound=_CanonicalRecordBinding)
+
+
+class _HostedHistoryCandidate(_CanonicalRecordBinding, Protocol):
+    @property
+    def supports_writable_resume(self) -> bool: ...
+
+
+_HistoryCandidateT = TypeVar("_HistoryCandidateT", bound=_HostedHistoryCandidate)
+
+
+class _HostedResumeConstructionSource(Protocol):
+    async def construct_hosted_resume(
+        self, build: Callable[[Self], _BackgroundResumeBindingT],
+    ) -> _BackgroundResumeBindingT: ...
+
+
+_ResumeConstructionSourceT = TypeVar("_ResumeConstructionSourceT", bound=_HostedResumeConstructionSource)
+
+
+class HostedCandidateConstruction:
+    """Fence new candidate construction before settling its runtime selection."""
+
+    def __init__(self, error: type[RuntimeError]) -> None:
+        self._error = error
+        self._accepting = True
+        self._closed = False
+
+    def close(self, close_runtime: Callable[[], None]) -> None:
+        if not self._closed:
+            self._accepting = False
+            close_runtime()
+            self._closed = True
+
+
+    async def open(
+        self,
+        opaque_binding: object,
+        binding_key: SessionBindingKeyV1,
+        *,
+        writable_type: type[_WritableCandidateT],
+        history_type: type[_HistoryCandidateT],
+        workspace_environment: Callable[[_HostedScopeT], _HostedWorkspaceT] | None,
+        active_tools: list[str] | None,
+        allowed_tools: list[str] | None,
+        user_choice_enabled: bool,
+        tool_policy: PolicyEvaluator | None,
+        take_history: Callable[[_HistoryCandidateT], DisplayT],
+        take_resume_source: Callable[[_HistoryCandidateT], _ResumeConstructionSourceT],
+        build_resume: Callable[
+            [_ResumeConstructionSourceT, _HostedWorkspaceOpening[_HostedWorkspaceT]],
+            _BackgroundResumeBindingT,
+        ],
+        build_writable: Callable[
+            [_WritableCandidateT, _HostedWorkspaceOpening[_HostedWorkspaceT]],
+            Awaitable[_HostedPublicationT],
+        ],
+    ) -> DisplayT | _BackgroundResumeBindingT | _HostedPublicationT:
+        """Choose the admitted construction route before taking a candidate owner."""
+        if not self._accepting:
+            raise self._error()
+        candidate = require_hosted_construction_candidate(
+            opaque_binding, binding_key, binding_types=(writable_type, history_type), error=self._error,
+        )
+        if isinstance(candidate, history_type) and not candidate.supports_writable_resume:
+            return take_history(candidate)
+        workspace = await prepare_hosted_workspace_opening(
+            cast(_HostedScopeT, candidate.record.scope), workspace_environment,
+            active_tools=active_tools, allowed_tools=allowed_tools,
+            user_choice_enabled=user_choice_enabled, tool_policy=tool_policy,
+        )
+        if isinstance(candidate, history_type):
+            source = take_resume_source(candidate)
+            return await source.construct_hosted_resume(lambda current: build_resume(current, workspace))
+        return await build_writable(cast(_WritableCandidateT, candidate), workspace)
 
 async def prepare_hosted_workspace_opening(
     scope: _HostedScopeT,
