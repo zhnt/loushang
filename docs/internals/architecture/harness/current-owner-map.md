@@ -6091,3 +6091,35 @@ settlement sequence for both entry points. Resume has 2,197 lines, in-degree
 lines and 109 internal component edges. With 1,006 externally attributed
 lines, Coding totals 49,835, down 9,632 from fixed main and 34,835 above
 target. Native platform evidence and full P1–P4 acceptance remain open.
+
+### Ordinary Worker selection and Session staging
+
+In `204d5ddf7`, the original
+[Session startup custody](../../../../src/loushang/harness/session/bootstrap_construction.py)
+takes the explicit Worker request from runtime preflight through Session
+admission. It carries the admitted native Product factory into the
+existing workspace Catalog scope. There it obtains the exact Product
+owner, invokes the existing ordinary Worker composition, then stages the
+optional query Tool against the same graph. The existing Catalog rollback
+and Plugin cleanup handle failures in the same scope. The
+[Coding startup](../../../../src/loushang/coding/composition/bootstrap.py)
+supplies the admitted Product factory classes, composition policy, concrete
+Worker and Tool constructors, and error codes. The public Session inputs
+and Worker record definitions retain their existing signatures and formats.
+
+The same 57 cases passed on Linux on the independent branch base
+`be3368a41` and on the candidate. They cover the original SDK signatures
+and Session entry, rejection before borrowing an unmaterialized Worker
+transcript, cleanup of an unbound runtime, the preserved Worker graph
+relations and provider inputs, and the non-native selected Wheel,
+receipt and retained-history route. The installed native Worker start
+and settlement routes require separate platform evidence. Scoped Ruff
+and mypy passed.
+
+Coding removed 61 lines and added 24, including its explicit policy
+bindings. Harness gained 83 net lines, for 46 additional production Python
+lines overall. Composition has 5,499 lines, in-degree 13 and out-degree
+14. Package has 14,695 lines. The Coding directory has 48,792 lines and
+109 internal component edges. With 1,006 externally attributed lines,
+Coding totals 49,798 lines, down 9,669 from fixed main and 34,798 above
+target. The native platform routes and full P1–P4 acceptance remain open.
