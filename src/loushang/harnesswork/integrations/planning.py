@@ -11,6 +11,7 @@ from uuid import uuid4
 from loushang.harness.artifacts import SessionBlobRef, SessionBlobStore
 from loushang.harness.effects import FilesystemEffect, ProcessEffect
 from loushang.harness.policy import PolicyDecision, ToolPolicySubject
+from loushang.harness.session.call_allowance import ModelCallAllowance
 from loushang.harness.session.response_proof import ResponseBoundary
 from loushang.harness.transcript.jsonl_file import (
     AgentTranscriptFileLayout,
@@ -36,6 +37,48 @@ from loushang.harnesswork.integrations.session import (
 from loushang.harnesswork.integrations.transcript import WorkTranscriptSource
 from loushang.harnesswork.ports import WorkExecutionBinding
 from loushang.harnesswork.types import WorkRunSpec, WorkStepSpec
+
+
+class PlanningModelAllowance(ModelCallAllowance):
+    """Bind one host budget to the original Work-scoped model allowance."""
+
+    hosted_limits: Mapping[str, object] | None = None
+    _budget_snapshot: Callable[[], Mapping[str, int]] | None = None
+
+    def bind_hosted_budget(self, limits, snapshot, checkpoint):
+        if self.hosted_limits is not None or self.total_calls:
+            raise self._error("hosted budget already bound")
+        self.hosted_limits = MappingProxyType(dict(limits))
+        self._budget_snapshot = snapshot
+        prior_checkpoint = self._checkpoint
+        if prior_checkpoint is None:
+            self._checkpoint = checkpoint
+        else:
+            def combined_checkpoint():
+                prior_checkpoint()
+                checkpoint()
+            self._checkpoint = combined_checkpoint
+
+    def model_budget(self):
+        if self.hosted_limits is None:
+            return {}
+        assert self._budget_snapshot is not None
+        return {"hosted_budget": {
+            **self.hosted_limits, **self._budget_snapshot(),
+            "total_calls": self.total_calls,
+            "model_calls_remaining_including_next_call": max(0, self.total_limit - self.total_calls),
+            "sample": "batch_preparation_including_next_call",
+        }}
+
+    def model_limits(self, profile):
+        if self.hosted_limits is None:
+            return profile
+        result = dict(profile)
+        for key in ("repair_calls", "planning_calls"):
+            result[key] = min(result[key], self.total_limit)
+        result["provider_attempts"] = 1
+        result["work_intents"] = min(result["work_intents"], self.hosted_limits["max_advances"])
+        return result
 
 
 def trusted_planning_material(operation_id: str, content: bytes) -> str:

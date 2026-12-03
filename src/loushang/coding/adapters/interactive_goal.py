@@ -14,7 +14,6 @@ from uuid import uuid4
 
 from loushang.harness.journal._owned_io import settled_io
 from loushang.harness.policy import ToolPolicySubject
-from loushang.harness.session.call_allowance import ModelCallAllowance
 from loushang.harness.workspace.git import observe_workspace_inventory
 from loushang.harnesswork.goal import (
     GoalBasis,
@@ -48,7 +47,7 @@ from loushang.method.runtime import (
     resolve_method_policy,
 )
 
-from ._goal_planning_limits import PlanningCallAllowance, PlanningCallLimit
+from ._goal_planning_limits import PlanningCallAllowance
 from ._goal_planning_shared import BatchPlanningPolicy
 from ._goal_planning_work import PlanningToolPolicy, publish_report
 from ._goal_proposal import Action, ProposalRejected, parse_proposal
@@ -84,19 +83,8 @@ def workspace_snapshot(root: Path):
 
 
 class _TaskAllowance(PlanningCallAllowance):
-    def _initialize(self, delegate, *, total_limit, max_output_tokens):
-        ModelCallAllowance.__init__(
-            self,
-            phase_limits={"planning": 1, "repair": TASK_LIMITS["repair_calls"]},
-            provider_attempts=1,
-            delegate=delegate,
-            total_limit=total_limit,
-            max_output_tokens=max_output_tokens,
-            retry_attempts=1,
-            error_type=PlanningCallLimit,
-        )
-        self.hosted_limits = None
-        self._budget_snapshot = None
+    _work_limits = TASK_LIMITS
+    _work_retry_attempts = 1
 
 
 class _TaskTools(PlanningToolPolicy):
