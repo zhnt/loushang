@@ -13,6 +13,7 @@ from loushang.coding.resume.activation_attempt import (
 )
 from loushang.foundation.json import JSONValue
 from loushang.harness.resume_effects import (
+    NativeResumeIntentEffects,
     ResumeEffectParentContextV1,
     _ResumeEffectOwnerFields,
 )
@@ -39,22 +40,16 @@ class CodingResumeEffectOwnerV1(_ResumeEffectOwnerFields):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingActivationAttemptV2(CodingActivationAttemptV1):
+class CodingActivationAttemptV2(CodingActivationAttemptV1, NativeResumeIntentEffects[CodingResumeEffectOwnerV1]):
+    _effect_owner_type = CodingResumeEffectOwnerV1
+    _effect_product_id = "coding"
+
     effect_owners: tuple[CodingResumeEffectOwnerV1, ...] = ()
 
     def __post_init__(self) -> None:
         CodingActivationAttemptV1._validate_v1_fields(self)
         _require_v1_budget(CodingActivationAttemptV1.to_data(self))
-        owners = self.effect_owners
-        if (
-            type(owners) is not tuple
-            or len(owners) > 8
-            or any(type(owner) is not CodingResumeEffectOwnerV1 for owner in owners)
-        ):
-            raise ValueError("Coding Resume intent requires at most eight typed owners")
-        identities = tuple(owner.identity for owner in owners)
-        if identities != tuple(sorted(set(identities))):
-            raise ValueError("Coding Resume effect owners must be sorted and unique")
+        self._require_frozen_owners()
         if len(_bytes(self.to_data())) > CODING_ACTIVATION_ATTEMPT_V2_MAX_BYTES:
             raise ValueError("Coding Resume intent exceeds its 8 KiB byte budget")
 
@@ -73,23 +68,7 @@ class CodingActivationAttemptV2(CodingActivationAttemptV1):
     def parent_context(
         self, owner: CodingResumeEffectOwnerV1
     ) -> ResumeEffectParentContextV1:
-        if (
-            type(owner) is not CodingResumeEffectOwnerV1
-            or owner not in self.effect_owners
-        ):
-            raise ValueError(
-                "Coding Resume parent requires the exact frozen owner obligation"
-            )
-        return ResumeEffectParentContextV1(
-            product_id="coding",
-            session_id=self.session_id,
-            attempt_id=self.attempt_id,
-            request_id=self.request_id,
-            intent_digest=self.digest,
-            owner_id=owner.owner_id,
-            scope_digest=owner.scope_digest,
-            contract_digest=owner.contract_digest,
-        )
+        return NativeResumeIntentEffects.parent_context(self, owner)
 
 
 _V2_ATTEMPT_RECORDS = _records._ResumeAttemptRecords(

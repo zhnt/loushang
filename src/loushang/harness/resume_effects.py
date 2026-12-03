@@ -11,7 +11,7 @@ import json
 import re
 from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass
-from typing import ClassVar, Self, TypeVar, cast
+from typing import ClassVar, Generic, Self, TypeVar, cast
 
 from loushang.foundation.json import JSONValue
 
@@ -215,6 +215,44 @@ class ResumeEffectParentContextV1:
 
 
 _NativeOwnerT = TypeVar("_NativeOwnerT", bound=_ResumeEffectOwnerFields)
+
+
+class NativeResumeIntentEffects(Generic[_NativeOwnerT]):
+    """Membership and causal context of the native participants in a stored intent."""
+
+    __slots__ = ()
+    _effect_owner_type: type[_NativeOwnerT]
+    _effect_product_id: ClassVar[str]
+    session_id: str
+    attempt_id: str
+    request_id: str
+    effect_classes: tuple[str, ...]
+    effect_owners: tuple[_NativeOwnerT, ...]
+
+    @property
+    def digest(self) -> str:
+        raise NotImplementedError
+
+    def _require_frozen_owners(self) -> None:
+        owners = self.effect_owners
+        owner_type = self._effect_owner_type
+        label = owner_type._effect_owner_label
+        if type(owners) is not tuple or len(owners) > 8 or any(type(owner) is not owner_type for owner in owners):
+            raise ValueError(f"{label} intent requires at most eight typed owners")
+        identities = tuple(owner.identity for owner in owners)
+        if identities != tuple(sorted(set(identities))):
+            raise ValueError(f"{label} effect owners must be sorted and unique")
+
+    def parent_context(self, owner: _NativeOwnerT) -> ResumeEffectParentContextV1:
+        owner_type = self._effect_owner_type
+        if type(owner) is not owner_type or owner not in self.effect_owners:
+            raise ValueError(f"{owner_type._effect_owner_label} parent requires the exact frozen owner obligation")
+        return ResumeEffectParentContextV1(
+            product_id=self._effect_product_id, session_id=self.session_id,
+            attempt_id=self.attempt_id, request_id=self.request_id, intent_digest=self.digest,
+            owner_id=owner.owner_id, scope_digest=owner.scope_digest,
+            contract_digest=owner.contract_digest,
+        )
 
 
 def resume_effect_scope_digest(domain: bytes, fields: dict[str, str]) -> str:

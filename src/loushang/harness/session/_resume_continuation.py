@@ -56,6 +56,7 @@ from loushang.harness.package_product.product_runtime import (
 from loushang.harness.resources._catalog_records import fingerprint_catalog_value
 from loushang.harness.resume_effects import (
     WORKER_RESUME_EFFECT_OWNER_ID,
+    NativeResumeIntentEffects,
     ResumeEffectParentContextV1,
     _ResumeEffectOwnerFields,
     is_resume_digest,
@@ -245,14 +246,7 @@ def require_native_resume_journal_writers(*, unavailable: Callable[[], Exception
         raise unavailable() from error
 
 
-class _NativeResumeIntent(_ResumeIntentRead, Protocol):
-    @property
-    def effect_classes(self) -> tuple[str, ...]: ...
-    @property
-    def effect_owners(self) -> tuple[_ResumeEffectOwnerFields, ...]: ...
-    def parent_context(self, owner: Any) -> ResumeEffectParentContextV1: ...
-
-
+_InputOwnerT = TypeVar("_InputOwnerT", bound=_ResumeEffectOwnerFields)
 _PluginParentsT = TypeVar("_PluginParentsT", bound=_PluginResumeParentMethods)
 
 
@@ -268,7 +262,7 @@ class ResumeWriterAdmission(Generic[_PluginParentsT]):
     recovery_error: Callable[[str], Exception]
 
     def native_parents(
-        self, attempt: _NativeResumeIntent, worker_plugin_id: str | None,
+        self, attempt: NativeResumeIntentEffects[_InputOwnerT], worker_plugin_id: str | None,
     ) -> tuple[_PluginParentsT | None, ResumeEffectParentContextV1 | None]:
         pair, worker = select_native_resume_parents(
             attempt.effect_owners, effect_classes=attempt.effect_classes,
@@ -298,7 +292,7 @@ class ResumeWriterAdmission(Generic[_PluginParentsT]):
         worker: ResumeEffectParentContextV1 | None = None
         owners: frozenset[str] | None = None
         if attempt_writer is records.versioned_attempts:
-            native = cast(_NativeResumeIntent, attempt)
+            native = cast(NativeResumeIntentEffects[_ResumeEffectOwnerFields], attempt)
             if worker_candidates and worker_plugin_id is None:
                 raise self.recovery_error("input.effect_owner_set_unsupported")
             parents, worker = self.native_parents(native, worker_plugin_id)
@@ -673,7 +667,6 @@ class ResumeActivationPlanner(Generic[_PlanHistoryT, _ResumeCompositionT, _PlanI
         return self.build(history, current, workspace_root=workspace_root, owner_inputs=inputs)
 
 
-_InputOwnerT = TypeVar("_InputOwnerT", bound=_ResumeEffectOwnerFields)
 _InputAttemptT = TypeVar("_InputAttemptT", bound=_ResumeIntentRead)
 
 
