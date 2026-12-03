@@ -114,6 +114,7 @@ if TYPE_CHECKING:
     from _typeshed import DataclassInstance
 HistoryReview = RetentionReviewMethods[AttemptReference]
 HistoryT = TypeVar("HistoryT")
+_CleanupEvidenceT = TypeVar("_CleanupEvidenceT", bound="CleanupEvidenceAuthority")
 _ATTEMPT = re.compile("[0-9a-f]{32}\\Z")
 
 
@@ -124,11 +125,22 @@ class RecoveryBindings(Generic[HistoryT]):
     recovery_error: type[Exception]
     registered_c5_error: type[Exception]
     crash_c5_error: type[Exception]
-    under_guard_type: type[UnderGuardCleanupEvidenceAuthority[HistoryT]]
-    registered_cleanup_type: type[RegisteredCleanupEvidenceAuthority[HistoryT]]
+    evidence_authority_id: str
+    evidence_authority_fingerprint: str
     state_store_type: Callable[..., ProductActivationStateStore]
     host_domain: str
     cleanup_owner_message: str
+
+    def bind_evidence_type(self, base: type[_CleanupEvidenceT]) -> type[_CleanupEvidenceT]:
+        """Keep identity in plain class attributes for the original static admission."""
+        return type(
+            base.__name__,
+            (base,),
+            {
+                "authority_id": self.evidence_authority_id,
+                "authority_fingerprint": self.evidence_authority_fingerprint,
+            },
+        )
 
     def activation_coordinator(
         self,
@@ -138,8 +150,8 @@ class RecoveryBindings(Generic[HistoryT]):
         return ProductWorkerActivationCoordinator(
             authority=ClosedLinuxCrashRecoveryAuthority(product),
             evidence_authority=evidence,
-            trusted_evidence_authority_id=evidence.authority_id,
-            trusted_evidence_authority_fingerprint=evidence.authority_fingerprint,
+            trusted_evidence_authority_id=self.evidence_authority_id,
+            trusted_evidence_authority_fingerprint=self.evidence_authority_fingerprint,
             state_store=self.state_store_type(product),
         )
 
@@ -1057,7 +1069,7 @@ def settle_registered_c5(
         )
     registry = product.epoch_runtime.registry
     with _c5_write_guard(bindings, product, registry, registered_review=review) as quiet:
-        evidence = bindings.registered_cleanup_type(
+        evidence = bindings.bind_evidence_type(RegisteredCleanupEvidenceAuthority)(
             product,
             bindings=bindings,
             review=review,
@@ -1195,7 +1207,7 @@ def _settle_crash_c5_under_guard(
         )
     [c5] = retained
     receipt = record.receipt
-    evidence = bindings.under_guard_type(
+    evidence = bindings.bind_evidence_type(UnderGuardCleanupEvidenceAuthority)(
         product,
         bindings=bindings,
         active_runtime_lease_ids=active_runtime_lease_ids,

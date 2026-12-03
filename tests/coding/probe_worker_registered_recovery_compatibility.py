@@ -56,7 +56,10 @@ from loushang.coding.package.product_worker_supervisor_journal import (
 )
 from loushang.harness.journal import _rooted_io
 from loushang.harness.package_product import _linux_worker_history as history
-from loushang.harness.package_product._linux_worker_recovery import _expected_intent
+from loushang.harness.package_product._linux_worker_recovery import (
+    RegisteredCleanupEvidenceAuthority,
+    _expected_intent,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
@@ -941,7 +944,8 @@ def observe(name, base, patch):
                 ) as quiet:
                     with gate.guard(require_write=True):
                         bindings = registered._recovery_bindings()
-                        evidence = bindings.registered_cleanup_type(
+                        evidence_type = bindings.bind_evidence_type(RegisteredCleanupEvidenceAuthority)
+                        evidence = evidence_type(
                             product,
                             bindings=bindings,
                             review=review,
