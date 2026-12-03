@@ -1041,29 +1041,42 @@ class WindowsProductDeletionConfirmation(
 _RestorePlanT = TypeVar("_RestorePlanT", bound=_RestorePlan)
 
 
+_ArchiveTransactionT = TypeVar("_ArchiveTransactionT", covariant=True)
+
+
+class _WindowsMutationJournal(Protocol[_ArchiveTransactionT]):
+    def transaction(self) -> AbstractContextManager[_ArchiveTransactionT]: ...
+
+
+class _WindowsProductMutation(Generic[_SessionLayoutT, _ArchiveTransactionT]):
+    __slots__ = ()
+    layout: _SessionLayoutT
+    product: WindowsLocalWheelProductSessionOwner
+    _journal_type: Callable[
+        [_SessionLayoutT, WindowsLocalWheelProductSessionOwner],
+        _WindowsMutationJournal[_ArchiveTransactionT],
+    ]
+
+    def __post_init__(self) -> None:
+        self._journal_type(self.layout, self.product)
+
+    def _transaction(self) -> AbstractContextManager[_ArchiveTransactionT]:
+        return self._journal_type(self.layout, self.product).transaction()
+
+
 class WindowsProductDeletionOwner(
-    Generic[_SessionLayoutT, _TargetT, _DeletionEventT]
+    _WindowsProductMutation[_SessionLayoutT, WindowsPrivateDeletionTransaction[_TargetT, _DeletionEventT]],
+    Generic[_SessionLayoutT, _TargetT, _DeletionEventT],
 ):
     """Use the bound native journal for deletion and exact receipt replay."""
 
     __slots__ = ()
-    layout: _SessionLayoutT
-    product: WindowsLocalWheelProductSessionOwner
     _roots: PrivateDataInstallationRoots[_SessionLayoutT]
-    _journal_type: Callable[
-        [_SessionLayoutT, WindowsLocalWheelProductSessionOwner],
-        WindowsPrivateDataMutationJournal[
-            _SessionLayoutT, WindowsPrivateDeletionTransaction[_TargetT, _DeletionEventT]
-        ],
-    ]
     _transaction_type: type[WindowsPrivateDeletionTransaction[_TargetT, _DeletionEventT]]
     _confirmation_type: Callable[
         [_SessionLayoutT, WindowsLocalWheelProductSessionOwner],
         WindowsProductDeletionConfirmation[_SessionLayoutT, _TargetT],
     ]
-
-    def __post_init__(self) -> None:
-        self._journal_type(self.layout, self.product)
 
     def plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
         return self._confirmations().plan_for(key)
@@ -1075,7 +1088,7 @@ class WindowsProductDeletionOwner(
     ) -> PluginPrivateDataDeletionReceiptV1 | None:
         return self._transaction_type.read_confirmed_receipt(
             plan, confirmation, root_for=partial(self._roots.installation_root, self.layout),
-            transaction=lambda: self._journal.transaction(),
+            transaction=self._transaction,
         )
 
     def delete_confirmed(
@@ -1086,17 +1099,11 @@ class WindowsProductDeletionOwner(
         return self._transaction_type.delete_confirmed(
             plan, confirmation, root_for=partial(self._roots.installation_root, self.layout),
             require_confirmation_owner=self._confirmations,
-            transaction=lambda: self._journal.transaction(),
+            transaction=self._transaction,
         )
 
     def _confirmations(self) -> WindowsProductDeletionConfirmation[_SessionLayoutT, _TargetT]:
         return self._confirmation_type(self.layout, self.product)
-
-    @property
-    def _journal(self) -> WindowsPrivateDataMutationJournal[
-        _SessionLayoutT, WindowsPrivateDeletionTransaction[_TargetT, _DeletionEventT]
-    ]:
-        return self._journal_type(self.layout, self.product)
 
 
 class WindowsProductArchive(_WindowsProductPrivateData[_SessionLayoutT, _TargetT]):
@@ -1146,14 +1153,9 @@ class WindowsProductBackup(
             return self._archive_io.verify_retained(self._backup_parent(key), backup_id, key, acl)
 
 
-_ArchiveTransactionT = TypeVar("_ArchiveTransactionT", covariant=True)
 _BorrowedRestoreT = TypeVar("_BorrowedRestoreT")
 _RestorePlanContra = TypeVar("_RestorePlanContra", bound=_RestorePlan, contravariant=True)
 _RestoreConfirmationCo = TypeVar("_RestoreConfirmationCo", covariant=True)
-
-
-class _WindowsArchiveJournal(Protocol[_ArchiveTransactionT]):
-    def transaction(self) -> AbstractContextManager[_ArchiveTransactionT]: ...
 
 
 class _WindowsRestoreConfirmationReader(Protocol[_RestorePlanContra, _RestoreConfirmationCo]):
@@ -1162,21 +1164,8 @@ class _WindowsRestoreConfirmationReader(Protocol[_RestorePlanContra, _RestoreCon
     ) -> _RestoreConfirmationCo: ...
 
 
-class _WindowsProductArchiveMutation(Generic[_SessionLayoutT, _ArchiveTransactionT]):
-    __slots__ = ()
-    layout: _SessionLayoutT
-    product: WindowsLocalWheelProductSessionOwner
-    _journal_type: Callable[
-        [_SessionLayoutT, WindowsLocalWheelProductSessionOwner],
-        _WindowsArchiveJournal[_ArchiveTransactionT],
-    ]
-
-    def _transaction(self) -> AbstractContextManager[_ArchiveTransactionT]:
-        return self._journal_type(self.layout, self.product).transaction()
-
-
 class WindowsProductRestoreOwner(
-    _WindowsProductArchiveMutation[
+    _WindowsProductMutation[
         _SessionLayoutT, WindowsPrivateRestoreTransaction[_RestorePlanT, Any, _RestoreConfirmationT, Any, Any]
     ],
     Generic[_SessionLayoutT, _RestorePlanT, _RestoreConfirmationT, _RestoreResultT],
@@ -1224,7 +1213,7 @@ class WindowsBorrowedArchiveExpiryJournal(Generic[_SessionLayoutT, _BorrowedRest
     _bind_product: Callable[[_SessionLayoutT, WindowsLocalWheelProductSessionOwner], None]
     _restore_journal: Callable[
         [_SessionLayoutT, WindowsLocalWheelProductSessionOwner],
-        _WindowsArchiveJournal[_BorrowedRestoreT],
+        _WindowsMutationJournal[_BorrowedRestoreT],
     ]
     _create_expiry: Callable[
         [_SessionLayoutT, WindowsLocalWheelProductSessionOwner, _BorrowedRestoreT],
@@ -1242,7 +1231,7 @@ class WindowsBorrowedArchiveExpiryJournal(Generic[_SessionLayoutT, _BorrowedRest
 
 
 class WindowsProductBackupExpiryOwner(
-    _WindowsProductArchiveMutation[
+    _WindowsProductMutation[
         _SessionLayoutT, WindowsPrivateExpiryTransaction[_ExpiryPlanT, _ConfirmationT, Any, Any, Any, Any]
     ],
     Generic[_SessionLayoutT, _ExpiryPlanT, _ConfirmationT, _ExpiryReceiptT],
@@ -1251,9 +1240,6 @@ class WindowsProductBackupExpiryOwner(
 
     __slots__ = ()
     _transaction_type: type[WindowsPrivateExpiryTransaction[_ExpiryPlanT, _ConfirmationT, Any, Any, Any, Any]]
-
-    def __post_init__(self) -> None:
-        self._journal_type(self.layout, self.product)
 
     def confirm(self, plan: _ExpiryPlanT, *, actor_id: str, policy_revision: str) -> _ConfirmationT:
         with self._transaction() as active:
