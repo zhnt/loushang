@@ -56,24 +56,14 @@ from loushang.coding.session.continuity import (
     supports_coding_continuity_secure_staging as supports_coding_continuity_secure_staging,
 )
 from loushang.foundation.platform_paths import PlatformPaths, resolve_platform_paths
-from loushang.harness.approval._plugin_issuance import PluginApprovalWindow
-from loushang.harness.approval.plugin_activation import (
-    OwnerComponentActivationApprovalSubject,
-)
 from loushang.harness.approval.plugin_execution import (
     PluginApprovalAuthorizationV1,
-    PluginApprovalDecisionRecordV1,
-    PluginExecutionDecisionJournal,
 )
 from loushang.harness.continuity._binding_lifetime import (
     _ContinuityBootstrapError,
     _ContinuityBootstrapStatus,
     configured_continuity_request_fingerprint,
 )
-from loushang.harness.continuity.plugin_declaration import (
-    CONTINUITY_PROVIDER_COMPONENT_DEFINITION,
-)
-from loushang.harness.continuity.plugin_runtime import prepare_continuity_activation
 from loushang.harness.continuity.plugin_runtime import (
     resolve_continuity_plugin_selection as resolve_continuity_plugin_selection,
 )
@@ -91,16 +81,12 @@ from loushang.harness.resources.packages.materializer import (
     PackageMaterializer,
 )
 from loushang.harness.resources.plugins import (
-    PluginExecutionApprovalSubject,
-    PluginInstanceRevisionRef,
-    PluginRuntimeResolution,
-    PluginSelection,
-    PluginSelectionPlanV2,
     PluginSourceBinding,
     PluginSourceTrustSnapshotV1,
     PublishedPluginPackage,
 )
 from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
+    InstalledContinuityApprovalPolicy,
     InstalledContinuityInputs,
     InstalledContinuityLifecycle,
     InstalledContinuityStateLayout,
@@ -295,17 +281,23 @@ async def bind_coding_configured_continuity(
                 lifecycle_error=_continuity_lifecycle_error,
                 supports_secure_staging=supports_coding_continuity_secure_staging,
                 cleanup_note=_REVISION_CLEANUP_NOTE,
-                finalize_selection=partial(_finalize_selection, layout=layout, clock=clock),
-                prepare_activation=partial(
-                    prepare_continuity_activation,
-                    owner_policy_revision=_OWNER_POLICY_REVISION,
-                    revocation_epoch=_CONTINUITY_REVOCATION_EPOCH,
-                    decision_path=layout.activation_decisions,
-                    approval_ttl_ms=_APPROVAL_TTL_MS,
+                finalize_selection=partial(
+                    resolve_installed_continuity_definitions,
+                    approval=_INSTALLED_CONTINUITY_APPROVAL,
+                    scope_id=layout.scope_id,
+                    source_trust=_configured_source_trust,
+                    journal_path=layout.definition_decisions,
                     clock=clock,
-                    read_clock=partial(_read_clock, clock),
-                    validate_subject=partial(_validate_activation_subject, layout=layout),
-                    authorization=_approval_authorization,
+                    distribution_evidence_resolver=coding_plugin_distribution_evidence_resolver,
+                    error_code_prefix="coding_continuity",
+                    error_factory=lambda _message, code: CodingContinuityBootstrapError(
+                        code=code, retryable=False
+                    ),
+                ),
+                prepare_activation=partial(
+                    _INSTALLED_CONTINUITY_APPROVAL.prepare_activation,
+                    layout=layout,
+                    clock=clock,
                 ),
                 bind_generation=partial(
                     bind_coding_plugin_continuity,
@@ -330,50 +322,6 @@ async def bind_coding_configured_continuity(
         ),
         bind_base=lambda: bind_coding_continuity(runtime, cwd=cwd, all_sessions=all_sessions),
         open_installation=open_installation,
-    )
-
-
-@dataclass(frozen=True, slots=True)
-class _ContinuityDefinitionApprovalOwner:
-    plan: PluginSelectionPlanV2
-    clock: Callable[[], int]
-
-    def approve_definition(
-        self,
-        *,
-        journal: PluginExecutionDecisionJournal,
-        subject: PluginExecutionApprovalSubject,
-    ) -> PluginApprovalDecisionRecordV1:
-        _validate_definition_subject(subject, self.plan)
-        window = PluginApprovalWindow(
-            _read_clock(self.clock), _APPROVAL_TTL_MS, _approval_authorization
-        )
-        return window.issue_definition(journal, subject, revocation_epoch=_CONTINUITY_REVOCATION_EPOCH)
-
-
-def _finalize_selection(
-    runtime: PluginRuntimeResolution,
-    instance_refs: tuple[PluginInstanceRevisionRef, ...],
-    *,
-    layout: CodingContinuityStateLayout,
-    clock: Callable[[], int],
-) -> PluginSelection:
-    return resolve_installed_continuity_definitions(
-        runtime,
-        instance_refs=instance_refs,
-        product_id=CODING_EXPERIENCE_ID,
-        scope_id=layout.scope_id,
-        policy_revision=_PRODUCT_POLICY_REVISION,
-        allowed_authority_ceiling=_AUTHORITY_CEILING,
-        source_trust=_configured_source_trust,
-        journal_path=layout.definition_decisions,
-        clock=clock,
-        approval_owner=lambda plan: _ContinuityDefinitionApprovalOwner(plan, clock),
-        distribution_evidence_resolver=coding_plugin_distribution_evidence_resolver,
-        error_code_prefix="coding_continuity",
-        error_factory=lambda _message, code: CodingContinuityBootstrapError(
-            code=code, retryable=False
-        ),
     )
 
 
@@ -446,53 +394,6 @@ def _common_lifecycle_layout(
     return layout.plugin_layout(CodingPluginLifecycleStateLayout)
 
 
-def _validate_definition_subject(
-    subject: PluginExecutionApprovalSubject,
-    plan: PluginSelectionPlanV2,
-) -> None:
-    trust = {item.plugin_id: item for item in plan.source_trust_snapshots}
-    expected = trust.get(subject.plugin_id)
-    if (
-        expected is None
-        or subject.product_id != CODING_EXPERIENCE_ID
-        or subject.scope_id != plan.context.scope_id
-        or subject.policy_revision != _PRODUCT_POLICY_REVISION
-        or subject.package_source_identity != expected.package_source_identity
-        or subject.source_trust_class != expected.source_trust_class
-        or subject.source_trust_policy_revision != _SOURCE_TRUST_POLICY_REVISION
-        or not set(subject.requested_authorities).issubset(_AUTHORITY_CEILING)
-        or subject.allowed_authority_ceiling != _AUTHORITY_CEILING
-    ):
-        raise CodingContinuityBootstrapError(
-            code="coding_continuity_definition_subject_rejected",
-            retryable=False,
-        )
-
-
-def _validate_activation_subject(
-    subject: OwnerComponentActivationApprovalSubject,
-    *,
-    layout: CodingContinuityStateLayout,
-) -> None:
-    definition = CONTINUITY_PROVIDER_COMPONENT_DEFINITION
-    if (
-        subject.capability_id != definition.capability_id
-        or subject.owner_id != definition.owner_id
-        or subject.component_kind != definition.component_kind
-        or subject.product_id != CODING_EXPERIENCE_ID
-        or subject.scope_id != layout.scope_id
-        or subject.product_policy_revision != _PRODUCT_POLICY_REVISION
-        or subject.owner_policy_revision != _OWNER_POLICY_REVISION
-        or subject.source_trust_policy_revision != _SOURCE_TRUST_POLICY_REVISION
-        or not set(subject.effective_authorities).issubset(_AUTHORITY_CEILING)
-        or subject.execution_model != "in_process"
-    ):
-        raise CodingContinuityBootstrapError(
-            code="coding_continuity_activation_subject_rejected",
-            retryable=False,
-        )
-
-
 def _configured_source_trust(
     package: PublishedPluginPackage, binding: PluginSourceBinding
 ) -> PluginSourceTrustSnapshotV1:
@@ -526,11 +427,18 @@ def _approval_authorization() -> PluginApprovalAuthorizationV1:
     )
 
 
-def _read_clock(clock: Callable[[], int]) -> int:
-    value = clock()
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise TypeError("Coding Continuity clock must return a non-negative integer")
-    return value
+_INSTALLED_CONTINUITY_APPROVAL = InstalledContinuityApprovalPolicy(
+    product_id=CODING_EXPERIENCE_ID,
+    product_label="Coding",
+    policy_revision=_PRODUCT_POLICY_REVISION,
+    owner_policy_revision=_OWNER_POLICY_REVISION,
+    source_trust_policy_revision=_SOURCE_TRUST_POLICY_REVISION,
+    allowed_authority_ceiling=_AUTHORITY_CEILING,
+    revocation_epoch=_CONTINUITY_REVOCATION_EPOCH,
+    ttl_ms=_APPROVAL_TTL_MS,
+    authorization=_approval_authorization,
+    error=_continuity_lifecycle_error,
+)
 
 
 def _new_runtime_id() -> str:

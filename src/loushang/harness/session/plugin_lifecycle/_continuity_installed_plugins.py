@@ -9,6 +9,15 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, Self, TypeVar
 
+from loushang.harness.approval._plugin_issuance import PluginApprovalWindow
+from loushang.harness.approval.plugin_activation import (
+    OwnerComponentActivationApprovalSubject,
+)
+from loushang.harness.approval.plugin_execution import (
+    PluginApprovalAuthorizationV1,
+    PluginApprovalDecisionRecordV1,
+    PluginExecutionDecisionJournal,
+)
 from loushang.harness.capabilities.owner_component_host import (
     CapabilityOwnerComponentHost,
 )
@@ -18,13 +27,16 @@ from loushang.harness.continuity._binding_lifetime import (
     _ContinuityCompositionLifetime,
 )
 from loushang.harness.continuity.plugin_declaration import (
+    CONTINUITY_PROVIDER_COMPONENT_DEFINITION,
     CONTINUITY_PROVIDER_CONTRIBUTION_KIND,
 )
-from loushang.harness.continuity.plugin_runtime import ResolvedContinuityPluginSelection
+from loushang.harness.continuity.plugin_runtime import (
+    ResolvedContinuityPluginSelection,
+    prepare_continuity_activation,
+)
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.plugin_authoring.host import (
     PluginDeclarationHost,
-    PluginDefinitionApprovalIssuer,
 )
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginLease,
@@ -62,6 +74,7 @@ from loushang.harness.resources.packages.materializer import (
 from loushang.harness.resources.plugins import (
     InstalledPlugin,
     PluginEffectiveConfigurationEntry,
+    PluginExecutionApprovalSubject,
     PluginInspection,
     PluginInstanceRevisionRef,
     PluginResolutionAuthority,
@@ -413,20 +426,113 @@ class _BindInstalledGeneration(Protocol[_CompositionCo]):
     ) -> Awaitable[_CompositionCo]: ...
 
 
+@dataclass(frozen=True, slots=True)
+class InstalledContinuityApprovalPolicy:
+    """Product facts for the original definition and activation issuers."""
+
+    product_id: str
+    product_label: str
+    policy_revision: str
+    owner_policy_revision: str
+    source_trust_policy_revision: str
+    allowed_authority_ceiling: tuple[str, ...]
+    revocation_epoch: int
+    ttl_ms: int
+    authorization: Callable[[], PluginApprovalAuthorizationV1]
+    error: _ContinuitySelectionFailure
+
+    def _read_clock(self, clock: Callable[[], int]) -> int:
+        value = clock()
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise TypeError(f"{self.product_label} Continuity clock must return a non-negative integer")
+        return value
+
+    def prepare_activation(
+        self,
+        selection: PluginSelection,
+        *,
+        layout: InstalledContinuityStateLayout,
+        clock: Callable[[], int],
+    ) -> _PreparedActivation:
+        return prepare_continuity_activation(
+            selection,
+            owner_policy_revision=self.owner_policy_revision,
+            revocation_epoch=self.revocation_epoch,
+            decision_path=layout.activation_decisions,
+            approval_ttl_ms=self.ttl_ms,
+            clock=clock,
+            read_clock=partial(self._read_clock, clock),
+            validate_subject=partial(self._require_activation_subject, layout=layout),
+            authorization=self.authorization,
+        )
+
+    def _require_activation_subject(
+        self,
+        subject: OwnerComponentActivationApprovalSubject,
+        *,
+        layout: InstalledContinuityStateLayout,
+    ) -> None:
+        definition = CONTINUITY_PROVIDER_COMPONENT_DEFINITION
+        if (
+            subject.capability_id != definition.capability_id
+            or subject.owner_id != definition.owner_id
+            or subject.component_kind != definition.component_kind
+            or subject.product_id != self.product_id
+            or subject.scope_id != layout.scope_id
+            or subject.product_policy_revision != self.policy_revision
+            or subject.owner_policy_revision != self.owner_policy_revision
+            or subject.source_trust_policy_revision != self.source_trust_policy_revision
+            or not set(subject.effective_authorities).issubset(self.allowed_authority_ceiling)
+            or subject.execution_model != "in_process"
+        ):
+            raise self.error("activation_subject_rejected", retryable=False)
+
+
+@dataclass(frozen=True, slots=True)
+class _InstalledContinuityDefinitionIssuer:
+    policy: InstalledContinuityApprovalPolicy
+    plan: PluginSelectionPlanV2
+    clock: Callable[[], int]
+
+    def approve_definition(
+        self,
+        *,
+        journal: PluginExecutionDecisionJournal,
+        subject: PluginExecutionApprovalSubject,
+    ) -> PluginApprovalDecisionRecordV1:
+        policy = self.policy
+        trust = {item.plugin_id: item for item in self.plan.source_trust_snapshots}
+        expected = trust.get(subject.plugin_id)
+        if (
+            expected is None
+            or subject.product_id != policy.product_id
+            or subject.scope_id != self.plan.context.scope_id
+            or subject.policy_revision != policy.policy_revision
+            or subject.package_source_identity != expected.package_source_identity
+            or subject.source_trust_class != expected.source_trust_class
+            or subject.source_trust_policy_revision != policy.source_trust_policy_revision
+            or not set(subject.requested_authorities).issubset(policy.allowed_authority_ceiling)
+            or subject.allowed_authority_ceiling != policy.allowed_authority_ceiling
+        ):
+            raise policy.error("definition_subject_rejected", retryable=False)
+
+        window = PluginApprovalWindow(
+            policy._read_clock(self.clock), policy.ttl_ms, policy.authorization
+        )
+        return window.issue_definition(journal, subject, revocation_epoch=policy.revocation_epoch)
+
+
 def resolve_installed_continuity_definitions(
     runtime: PluginRuntimeResolution,
-    *,
     instance_refs: tuple[PluginInstanceRevisionRef, ...],
-    product_id: str,
+    *,
+    approval: InstalledContinuityApprovalPolicy,
     scope_id: str,
-    policy_revision: str,
-    allowed_authority_ceiling: tuple[str, ...],
     source_trust: Callable[
         [PublishedPluginPackage, PluginSourceBinding], PluginSourceTrustSnapshotV1
     ],
     journal_path: Path,
     clock: Callable[[], int],
-    approval_owner: Callable[[PluginSelectionPlanV2], PluginDefinitionApprovalIssuer],
     distribution_evidence_resolver: Callable[
         [], InstalledPythonDistributionEvidenceResolver
     ],
@@ -444,9 +550,9 @@ def resolve_installed_continuity_definitions(
         if item.kind == CONTINUITY_PROVIDER_CONTRIBUTION_KIND
     )
     plan = build_product_plugin_selection_plan(
-        product_id=product_id,
+        product_id=approval.product_id,
         scope_id=scope_id,
-        policy_revision=policy_revision,
+        policy_revision=approval.policy_revision,
         instance_refs=instance_refs,
         plugin_ids=tuple(package.manifest.name for package in packages),
         source_trust=(
@@ -461,7 +567,7 @@ def resolve_installed_continuity_definitions(
             )
             for package, item in contributions
         ),
-        allowed_authority_ceiling=allowed_authority_ceiling,
+        allowed_authority_ceiling=approval.allowed_authority_ceiling,
     )
     return PluginDeclarationHost.resolve_for_product(
         packages,
@@ -472,7 +578,7 @@ def resolve_installed_continuity_definitions(
         scope_id=scope_id,
         clock=clock,
         required_writer_capabilities=frozenset(),
-        approval_owner=lambda: approval_owner(plan),
+        approval_owner=lambda: _InstalledContinuityDefinitionIssuer(approval, plan, clock),
         distribution_evidence_resolver=distribution_evidence_resolver,
         resume_parent_context=lambda: None,
         approval_label="Continuity",
