@@ -5388,3 +5388,36 @@ lines, with seven outgoing and 12 incoming Coding dependencies. Coding has
 1,006 lines attributed outside the directory total 53,084 lines. That is
 6,383 below fixed main and 38,084 above
 the goal. Full P1–P4 and native-platform acceptance remain open.
+
+### Language server handshake and document synchronization
+
+In `9722bce5d`, the Coding Plugin and standalone LSP binding use
+[Workspace Process](../../../../src/loushang/harness/workspace/process/language_server.py)
+for the language-server handshake, configuration replies, diagnostic
+notification accounting and graceful exit. It runs on the existing bounded
+JSON-RPC process transport. [Workspace Documents](../../../../src/loushang/harness/workspace/documents.py)
+prepares and publishes full-text open and change notifications through the
+existing version and rollback implementation. Coding supplies server
+selection, the advertised client capabilities and retry policy, its typed
+errors and snapshot, and the query tools.
+
+The same 62 protocol, fake-launcher and document cases passed at batch base
+`5dddbb56f` and the migrated revision. They cover initialization failure and
+shutdown, cancellation, timeout, process replacement, document version
+rollback and diagnostic accounting. The initialization request expression
+matched exactly, and all 19 inspected signatures and resolved Python type
+hints matched. The same four Linux cases passed with a real local process,
+eager and deferred Plugin activation, and deferred Session reopen. The
+batch base needed its own offline editable installation so its distribution
+origin matched the checkout. Scoped Ruff and mypy passed. Both revisions
+reproduced the existing core import-boundary and Harness component-cycle
+test failures. The ownership review used archmethod revision `0f9bd3f`.
+
+Coding removed 245 lines and added 53. Harness added 278 net, for 86
+additional production Python lines overall. The original Coding client and
+document manager names supply the retained SDK entries. This batch added
+zero compatibility entry points. LSP has 4,096 lines and Coding has 51,886
+directory lines with 109 internal directed component edges. Including the
+1,006 lines attributed outside the directory gives 52,892 Coding lines,
+6,575 below fixed main and 37,892 above the target. Full P1–P4 and native
+platform acceptance remain open.
