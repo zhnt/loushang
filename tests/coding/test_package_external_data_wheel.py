@@ -6717,7 +6717,7 @@ def test_management_read_sdk_snapshot_refuses_workspace_replaced_before_owner_op
 def test_management_read_sdk_management_snapshot_pins_original_workspace_at_bind(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import loushang.coding.plugin_manager.binding as cli_module
+    import loushang.harness.cli.plugin_management as cli_module
 
     workspace, _layout, _settings = _p2_workspace(tmp_path, monkeypatch)
     client = open_coding_plugin_management_read_client(workspace)
@@ -6725,7 +6725,7 @@ def test_management_read_sdk_management_snapshot_pins_original_workspace_at_bind
     assert normal["correlationId"] == "test:original-binding"
     assert normal["projectionVersion"] == 1
     original = tmp_path / "original-workspace"
-    capture = cli_module._capture_workspace_identity
+    capture = cli_module.read_workspace_directory_identity
     reads: list[str] = []
     swapped = False
 
@@ -6750,7 +6750,7 @@ def test_management_read_sdk_management_snapshot_pins_original_workspace_at_bind
         return ForeignBinding()
 
     monkeypatch.setattr(
-        cli_module, "_capture_workspace_identity", replace_before_owner_capture
+        cli_module, "read_workspace_directory_identity", replace_before_owner_capture
     )
     monkeypatch.setattr(
         cli_module, "bind_plugin_management_cli_read", restore_after_foreign_binding
