@@ -5648,3 +5648,35 @@ entry was added. Coding LSP has 2,417 lines and Coding has 49,946 directory
 lines with 109 internal component edges. With the 1,006 externally attributed
 lines, Coding has 50,952 lines, down 8,515 from fixed main and 35,952 above
 target. Full P1–P4 and native-platform acceptance remain open.
+
+### Language-server Provider configuration and Bundle custody
+
+In `3f74d962d`, the same builtin and installed LSP Plugin entries use the
+[Harness Provider owner](../../../../src/loushang/harness/capabilities/language_server_provider.py)
+for canonical configuration, admission of its declared Workspace Read and
+Process Launch facets, lazy runtime creation, and Bundle disposal. The codec
+reuses the existing exact Provider input and language-server definition
+decoders. The Bundle uses the existing capability facet projection and
+shared-owner checks before disposal. Coding supplies its Product identity,
+configuration version, limits, public nominal records, facet views and
+runtime factory. No workspace lookup or process launch is made during the
+factory call. The original Coding configuration codec, facet operation adapters
+and runtime-owner disposal implementation exited.
+
+The same 18 focused cases passed on batch base `824a52261` and the candidate
+on Linux, including exact builtin Plugin definition, Provider lifecycle,
+installed execution, deferred activation, and reopening a dormant Session.
+Three additional candidate cases covered shutdown retry and revocation of the
+active deferred selection.
+All 499 controlled comparisons matched, including exact wire fields, refusal
+messages and ordering, malformed and oversized inputs, absent or malformed
+Workspace facets, lazy Bundle assembly, and seven signatures. Scoped Ruff and
+mypy passed.
+
+Coding removed 176 lines and added 37. Harness added 269 lines, for 139
+fewer Coding lines and 130 additional production Python lines overall. No
+new compatibility entry was added. Coding LSP has 2,278 lines and Coding has
+49,807 directory lines with 109 internal component edges. With the 1,006
+externally attributed lines, Coding has 50,813 lines, down 8,654 from fixed
+main and 35,813 above target. Full P1–P4 and native-platform acceptance
+remain open.
