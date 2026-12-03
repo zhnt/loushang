@@ -114,6 +114,7 @@ class AgentSessionRuntime(
     """Coding type binding for the shared Agent Product runtime."""
 
     _product_owner_selection: CodingFencedProductApplicationSelection | None
+    _resume_planning: ResumePlanningSlot
 
     _resume_shutdown_error_prefix = "coding_resume"
     _resume_view_label = "Coding Resume"
