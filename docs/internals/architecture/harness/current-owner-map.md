@@ -3267,3 +3267,60 @@ not identical across the cumulative branch. For each of the 14 production
 files changed since `afe6255c4`, a direct AST comparison of the Catalog
 module paths and the Session composition assembly module path used by those
 two assertions found the same import sets before and after this batch.
+
+### Ordinary Worker selection and configured Package compilation
+
+Against fixed main `5d88cb405`, ordinary Session startup still selects the
+Worker only on explicit Product request. At `9acbe3988`, the Session selects
+the existing POSIX or Windows pending-input binding. That binding supplies
+the receipt factory, exact receipt-owner type, base-policy type, Resume
+settlement type and deferred preparation method for the same attempt. Coding
+previously supplied those authorities a second time. The native receipt
+implementations, ledger formats and deferred graph release are reused. The
+old platform tuple type remains importable.
+
+At `8216a032e`, a loader receipt entering
+`build_coding_initial_resource_catalog_adapter` reaches
+`CatalogPackageCompiler.compile` through `bind_product_catalog_receipt`.
+Session prepares the package plan, returns early for an empty selection,
+finalizes the plan and compiles it at the original evaluation time. Ordinary
+startup and refresh use the same compiler to merge configured resources and
+finalize the base selection. The Product still supplies trust and source
+policy, errors and its base Session constructor. Two private synchronous
+execution bodies have exited Coding, `_compile_package_composition` and
+`_bind_base_catalog_plan` (19 and 8 physical lines on the batch parent).
+
+| Change since `f7e875b97` | Coding net lines | Harness net lines | Four production roots, net |
+| --- | ---: | ---: | ---: |
+| Ordinary Worker selection | −8 | +3 | −5 |
+| Configured Package compiler and base handoff | −42 | +71 | +29 |
+| Total | −50 | +74 | +24 |
+
+The ordinary Worker entry and three Catalog plan/selection adapters occupy
+66 physical lines including signatures and docstrings, down from 97. They
+are included in the totals. The four roots now contain 676,970 lines, Harness
+422,717, and the Coding directory 56,647. Including 1,006 previously
+identified external lines gives 57,653 attributed to Coding, down 1,814 from
+fixed main. Package has 16,151 lines. The gap to 15,000 is 42,653.
+
+On fixed main and the candidate, 80 frozen Worker graph/receipt-ordering
+cases and two existing Session rejection cases passed. Another 14 controlled
+comparisons at the ordinary Worker entry exercised both platforms' factory
+identities, ordinary and Resume graph handoff, foreign scope, denied receipt,
+launch-plan cancellation, pending failure and final composition failure. The
+controlled ports record call order and do not start a native process. All
+17 selected Catalog tests passed on both revisions, including configured
+package admissions, single finalization/compilation, refresh cancellation,
+preflight rejection and restoring the previous generation after publication
+failure. Ten Worker and Catalog callable signatures matched, and their
+protocol-4 references matched byte for byte and loaded in both directions.
+Native Worker runs and full P1–P4 acceptance are still open.
+
+The existing RCP2/RCP4 architecture file reported six passes and the same
+four import-inventory failures on fixed main and the candidate (assertions
+at lines 181, 244, 270 and 323). Between the batch parent and candidate,
+all six changed production modules kept the same sets of Resource Catalog
+module paths and Session composition assembly module paths. Ruff passed on
+those six files. Focused mypy with dependency diagnostics suppressed passed
+on both revisions. Unrestricted dependency traversal for the three Worker
+files reported 255 errors on fixed main and 248 on the candidate.
