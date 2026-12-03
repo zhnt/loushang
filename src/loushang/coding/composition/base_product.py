@@ -44,6 +44,7 @@ from loushang.harness.environment import HostEnvironment
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resource_catalog.product_snapshot_source import (
     CapturedProductResourceBody,
+    ProductSelectedResourceInput,
     SelectedBaseResourceCompilation,
 )
 from loushang.harness.resource_catalog.product_snapshot_source import (
@@ -123,6 +124,19 @@ class CodingBaseProductCompilation(SelectedBaseResourceCompilation[CodingBasePro
             "Product Resource body is unavailable under this owner admission",
             code="coding_base_product_resource_unavailable",
         )
+
+    def __post_init__(self) -> None:
+        SelectedBaseResourceCompilation.__post_init__(self)
+
+    def read_resource_body(self, admission_fingerprint: str, *, max_bytes: int) -> bytes:
+        """Read only one admitted body from the immutable Product root capture."""
+        return SelectedBaseResourceCompilation.read_resource_body(
+            self, admission_fingerprint, max_bytes=max_bytes
+        )
+
+    def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
+        """Pair captured bytes with their exact Product owner admissions."""
+        return SelectedBaseResourceCompilation.product_resource_inputs(self)
 
     def build_owners(
         self,

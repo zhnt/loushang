@@ -28,6 +28,7 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
 from loushang.harness.resource_catalog.product_snapshot_source import (
+    ProductSelectedResourceInput,
     SelectedResourceCompilation,
 )
 from loushang.harness.session.product_composition_assembly import (
@@ -43,6 +44,9 @@ class CodingExternalDataProductCompilation(SelectedResourceCompilation[CodingBas
 
     def _resource_manifests(self) -> tuple[PackageProductSelectedPluginManifestV1, ...]:
         return self.selected_manifests
+
+    def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
+        return SelectedResourceCompilation.product_resource_inputs(self)
 
     def assert_current(self, runtime: PackageProductRuntimeBindingV1) -> None:
         require_current_manifests(runtime, self.selected_manifests)
