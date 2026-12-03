@@ -6,7 +6,7 @@ import hashlib
 import secrets
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, field
 from functools import partial
@@ -1662,6 +1662,19 @@ class _CatalogPreparationRoot(PreparationRootCustody[_CatalogPreparationT]):
         self.legacy_preparation = None
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CapabilityStartupRoots:
+    persistent: bool
+    persistent_root: Callable[[], Path]
+    temporary_prefix: str
+    private_plugin_id: str
+    private_directory: str
+    directory_factory: Callable[..., ExplicitTemporaryDirectory] = ExplicitTemporaryDirectory
+
+
+_CapabilityRequestT = TypeVar("_CapabilityRequestT")
+
+
 @dataclass(slots=True, kw_only=True)
 class SessionStartupCustody(
     _CatalogPreparationRoot[_CatalogPreparationT],
@@ -1682,6 +1695,7 @@ class SessionStartupCustody(
     disabled_source_policy: _CatalogPolicyT
     initial_data_source_policy: _CatalogPolicyT
     clock: Callable[[], int]
+    capability_roots: CapabilityStartupRoots
     catalog_adapter: InitialResourceCatalogProductAdapter | None = field(
         default=None, init=False, repr=False
     )
@@ -1696,6 +1710,45 @@ class SessionStartupCustody(
     )
 
     _bind_catalog_adapter: ClassVar[Callable[..., InitialResourceCatalogProductAdapter]]
+
+    def _prepare_capability_roots(self, plugin_ids: Collection[str], *, fenced: bool) -> Path:
+        roots = self.capability_roots
+        prefix = roots.temporary_prefix + ("product-" if fenced else "")
+        return self.prepare_roots(
+            state_prefix=None if roots.persistent else f"{prefix}capability-plugins-",
+            private_prefix=(
+                f"{prefix}{roots.private_directory}-"
+                if not roots.persistent and roots.private_plugin_id in plugin_ids
+                else None
+            ),
+            persistent_root=roots.persistent_root,
+            directory_factory=roots.directory_factory,
+        )
+
+    def prepare_managed_startup_capabilities(
+        self,
+        plan_seed: ProductPluginPlanSeed | None,
+        *,
+        capability_requests: tuple[tuple[str, bool], ...],
+        default_revision: str,
+        make_request: Callable[[frozenset[str], str], _CapabilityRequestT],
+        configure: Callable[[Collection[str], Path], _ConfigurationT],
+        prepare: Callable[
+            [_CapabilityRequestT, _ConfigurationT, Path, ProductPluginPlanSeed | None,
+             _Cleanup | None, _Cleanup | None],
+            _CatalogPreparationT | None,
+        ],
+    ) -> _CatalogPreparationT | None:
+        """Prepare the managed selection with the roots retained by startup custody."""
+        self.begin_once(f"{self.product_label} Capability Plugins were already prepared")
+        plugin_ids = frozenset(plugin for plugin, requested in capability_requests if requested)
+        state_root = self._prepare_capability_roots(plugin_ids, fenced=False)
+        revision = plan_seed.plan.context.policy_revision if plan_seed is not None else None
+        request = make_request(plugin_ids, default_revision if revision is None else revision)
+        configuration = configure(plugin_ids, state_root)
+        return prepare(
+            request, configuration, state_root, plan_seed, self.state_cleanup, self.private_cleanup,
+        )
 
     def prepare_fenced_catalog(
         self,
@@ -1713,7 +1766,7 @@ class SessionStartupCustody(
             [_CatalogBaseT | None, tuple[PackageProductSelectedPluginManifestV1, ...], int],
             tuple[_CatalogBaseT | None, _CatalogDataT | None],
         ],
-        prepare_capability_inputs: Callable[[list[str]], tuple[Path, _ConfigurationT]],
+        configure_capabilities: Callable[[Collection[str], Path], _ConfigurationT],
         prepare_capabilities: Callable[
             [_CatalogBaseT | None, Path, _ConfigurationT, tuple[str, ...]],
             tuple[_CatalogBaseT | None, _CatalogPreparationT, _BuiltinPreparationT | None],
@@ -1744,7 +1797,8 @@ class SessionStartupCustody(
             runtime, capability_requests, self.admission_failure
         )
         if enabled:
-            state_root, configuration = prepare_capability_inputs(enabled)
+            state_root = self._prepare_capability_roots(enabled, fenced=True)
+            configuration = configure_capabilities(enabled, state_root)
             try:
                 external_ids = (
                     runtime.selected_external_data_plugin_ids() if base is not None else ()

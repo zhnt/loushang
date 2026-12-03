@@ -37,6 +37,7 @@ from loushang.coding.composition.capability_plugins import (
     _PRODUCT_POLICY_REVISION,
     CodingCapabilityPluginCompositionError,
     CodingCapabilityPluginCompositionPreparation,
+    CodingCapabilityPluginCompositionRequest,
     CodingResumePluginParents,
     coding_capability_plugin_failure_custodian,
     create_coding_capability_plugin_composition_request,
@@ -235,6 +236,7 @@ from loushang.harness.session._resume_continuation import (
 )
 from loushang.harness.session.bootstrap_construction import (
     AgentProductSessionCompletion,
+    CapabilityStartupRoots,
     bind_workspace_execution,
     configure_session_skill_discovery,
     prepare_startup_tool_registry,
@@ -868,25 +870,22 @@ def _create_agent_session(
             else resource_catalog_source_policy.include_package_resources
         ),
         clock=coding_plugin_clock,
+        capability_roots=CapabilityStartupRoots(
+            persistent=session_manager.persist,
+            persistent_root=partial(
+                _coding_capability_plugin_state_root, session_manager, session_id=session_id,
+            ),
+            temporary_prefix="loushang-coding-",
+            private_plugin_id="coding.arch.default",
+            private_directory="arch-private",
+            directory_factory=_ExplicitTemporaryDirectory,
+        ),
     )
 
     requested_capabilities = (
         ("coding.lsp.default", eager_lsp_enabled_for_session),
         ("coding.arch.default", arch_enabled_for_session),
     )
-
-    def prepare_capability_roots(*, fenced: bool, arch_enabled: bool) -> Path:
-        prefix = "loushang-coding-product-" if fenced else "loushang-coding-"
-        return initial_catalog.prepare_roots(
-            state_prefix=None if session_manager.persist else f"{prefix}capability-plugins-",
-            private_prefix=(
-                f"{prefix}arch-private-" if arch_enabled and not session_manager.persist else None
-            ),
-            persistent_root=lambda: _coding_capability_plugin_state_root(
-                session_manager, session_id=session_id
-            ),
-            directory_factory=_ExplicitTemporaryDirectory,
-        )
 
     def build_capability_configurations(
         plugin_ids: Collection[str],
@@ -916,24 +915,14 @@ def _create_agent_session(
             )
         return configurations
 
-    def prepare_capability_plugins(
-        plan_seed: ProductPluginPlanSeed | None = None,
+    def prepare_managed_capabilities(
+        request: CodingCapabilityPluginCompositionRequest,
+        configurations: Mapping[str, CodingLspPluginConfigV1 | CodingArchPluginConfigV1],
+        state_root: Path,
+        plan_seed: ProductPluginPlanSeed | None,
+        state_cleanup: Callable[[], None] | None,
+        private_cleanup: Callable[[], None] | None,
     ) -> CodingCapabilityPluginCompositionPreparation | None:
-
-        initial_catalog.begin_once("Coding Capability Plugins were already prepared")
-        state_root = prepare_capability_roots(
-            fenced=False, arch_enabled=arch_enabled_for_session,
-        )
-        revision = plan_seed.plan.context.policy_revision if plan_seed is not None else None
-        plugin_ids = frozenset(
-            plugin_id for plugin_id, requested in requested_capabilities if requested
-        )
-        request = create_coding_capability_plugin_composition_request(
-            clock=coding_plugin_clock,
-            plugin_ids=plugin_ids,
-            product_policy_revision=_PRODUCT_POLICY_REVISION if revision is None else revision,
-        )
-        configurations = build_capability_configurations(plugin_ids, state_root)
         assert managed is not None
         try:
             return managed.prepare_capabilities(
@@ -947,8 +936,8 @@ def _create_agent_session(
                 management_cleanup=managed.eager_cleanup,
                 base=coding_base_plugin_assembly,
                 plan_seed=plan_seed,
-                state_cleanup=initial_catalog.state_cleanup,
-                private_state_cleanup=initial_catalog.private_cleanup,
+                state_cleanup=state_cleanup,
+                private_state_cleanup=private_cleanup,
             )
         except CodingCapabilityPluginCompositionError as error:
             if error.code != "coding_capability_plugins_management_disabled":
@@ -982,7 +971,16 @@ def _create_agent_session(
         compile_composition=partial(
             initial_catalog.compile_legacy_composition,
             prepare_capabilities=(
-                prepare_capability_plugins if eager_capability_plugins_enabled_for_session else None
+                partial(
+                    initial_catalog.prepare_managed_startup_capabilities,
+                    capability_requests=requested_capabilities,
+                    default_revision=_PRODUCT_POLICY_REVISION,
+                    make_request=lambda ids, revision: create_coding_capability_plugin_composition_request(
+                        clock=coding_plugin_clock, plugin_ids=ids, product_policy_revision=revision,
+                    ),
+                    configure=build_capability_configurations,
+                    prepare=prepare_managed_capabilities,
+                ) if eager_capability_plugins_enabled_for_session else None
             ),
         ),
         reconcile_compatibility=reconcile_compatibility,
@@ -995,16 +993,6 @@ def _create_agent_session(
     ) -> ResourceBundle:
         if not product_base_requested or initial_catalog.base is not None:
             raise RuntimeError("Coding Product base Catalog was already prepared")
-
-        def prepare_capability_inputs(
-            enabled_ids: list[str],
-        ) -> tuple[Path, dict[str, CodingLspPluginConfigV1 | CodingArchPluginConfigV1]]:
-            state_root = prepare_capability_roots(
-                fenced=True, arch_enabled="coding.arch.default" in enabled_ids,
-            )
-            return state_root, build_capability_configurations(
-                enabled_ids, state_root, product_runtime=product_runtime,
-            )
 
         def compile_base(
             selected: PackageProductSelectedPluginManifestV1, evaluated_at: int
@@ -1031,7 +1019,9 @@ def _create_agent_session(
             max_files=_CATALOG_MANIFEST_MAX_FILES,
             max_total_bytes=_CATALOG_MANIFEST_MAX_BYTES,
             compile_base=compile_base,
-            prepare_capability_inputs=prepare_capability_inputs,
+            configure_capabilities=partial(
+                build_capability_configurations, product_runtime=product_runtime,
+            ),
             resume_parents=_resume_plugin_parents,
         )
 

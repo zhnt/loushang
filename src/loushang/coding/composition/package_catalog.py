@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -127,8 +127,8 @@ class InitialCatalogHandoff(
         compile_base: Callable[
             [PackageProductSelectedPluginManifestV1, int], CodingBaseProductCompilation
         ],
-        prepare_capability_inputs: Callable[
-            [list[str]], tuple[Path, Mapping[str, CodingCapabilityPluginConfig]]
+        configure_capabilities: Callable[
+            [Collection[str], Path], Mapping[str, CodingCapabilityPluginConfig]
         ],
         resume_parents: CodingResumePluginParents | None,
     ) -> ResourceBundle:
@@ -144,7 +144,7 @@ class InitialCatalogHandoff(
                 compile_coding_selected_data_resources,
                 composition_set=composition_set, session_id=self.session_id,
             ),
-            prepare_capability_inputs=prepare_capability_inputs,
+            configure_capabilities=configure_capabilities,
             prepare_capabilities=partial(
                 _prepare_fenced_capabilities,
                 runtime, session_id=self.session_id, clock=self.clock, resume_parents=resume_parents,
