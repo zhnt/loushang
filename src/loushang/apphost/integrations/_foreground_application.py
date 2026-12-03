@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from functools import partial
-from typing import TypeVar
+from hashlib import sha256
+from typing import Protocol, TypeVar
 
+from loushang.appserver.protocol import SessionScopeV1
 from loushang.appservice import HostedSessionResolverV1
 from loushang.appservice.discovery_ports import (
     HostedSessionDiscoveryBindingV1,
+    HostedSessionDiscoveryPortV1,
     HostedSessionDiscoveryScopeV1,
     require_admitted_scopes,
     require_discovery_context,
@@ -32,10 +35,13 @@ from ..application import (
     HostedApplicationRuntimeV1,
     create_hosted_application_runtime,
 )
+from ..catalog import _InstalledAdmissionSource
 from ..contracts import (
     _OPAQUE_TOKEN,
     _STABLE_ID,
     AdmissionGenerationSourceV1,
+    AdmissionIdentityV1,
+    AppHostAdmissionSubjectKind,
     AppHostCatalogInputV1,
     AppHostShutdownBudgetV1,
     ProductCandidateValidatorV1,
@@ -46,6 +52,77 @@ from ..contracts import (
     SessionIdentityCatalogPortV1,
 )
 from ..runtime import AppHostRuntimeV1
+
+
+class _InstalledSessionScope(Protocol):
+    @property
+    def scope(self) -> SessionScopeV1: ...
+
+    @property
+    def fingerprint(self) -> str: ...
+
+
+class _InstalledForegroundCatalog(
+    SessionIdentityCatalogPortV1, HostedSessionDiscoveryPortV1, Protocol
+):
+    @property
+    def scopes(self) -> Sequence[_InstalledSessionScope]: ...
+
+
+_InstalledRequestT = TypeVar("_InstalledRequestT", bound="_ForegroundApplicationInput")
+_ExecutionFactory = Callable[[str], HostedExecutionServiceBindingV1]
+
+
+def _prepare_installed_foreground_request(
+    *, product_id: str, profile_id: str, generation_id: str, application_id: str,
+    compatibility_id: str, catalog: _InstalledForegroundCatalog,
+    session_discovery: bool, workspaces: HostedWorkspacePort | None,
+    session_owner: HostedApplicationProductOwnerV1 | None,
+    installed_version: Callable[[], str],
+    make_candidate_validator: Callable[[], ProductCandidateValidatorV1],
+    make_session_factory: Callable[[], object],
+    load_default_execution: Callable[[], _ExecutionFactory],
+    execution_factory: _ExecutionFactory | None,
+    make_request: Callable[..., _InstalledRequestT],
+) -> _InstalledRequestT:
+    """Bind installed Product identities and optional capabilities before activation."""
+    def current_scopes() -> tuple[HostedSessionDiscoveryScopeV1, ...]:
+        return tuple(
+            HostedSessionDiscoveryScopeV1(product_id, item.scope, item.fingerprint)
+            for item in catalog.scopes
+        )
+
+    admitted_scopes = current_scopes()
+    discovery = None if not session_discovery else HostedSessionDiscoveryBindingV1(
+        generation_id, admitted_scopes, catalog,
+        scope_provider=current_scopes if workspaces is not None else None,
+        product_id=product_id,
+    )
+    product_version = sha256(installed_version().encode()).hexdigest()
+    default_execution = load_default_execution()
+    execution = default_execution(application_id) if execution_factory is None else None
+    return make_request(
+        activation=HostedApplicationActivationV1(),
+        generation_id=generation_id,
+        product_version=product_version,
+        compatibility_id=compatibility_id,
+        product_admission_source=_InstalledAdmissionSource(
+            AdmissionIdentityV1(generation_id, AppHostAdmissionSubjectKind.PRODUCT, product_id)
+        ),
+        profile_admission_source=_InstalledAdmissionSource(
+            AdmissionIdentityV1(generation_id, AppHostAdmissionSubjectKind.PROFILE, profile_id)
+        ),
+        candidate_validator=make_candidate_validator(),
+        sessions=catalog,
+        workspaces=workspaces,
+        discovery=discovery,
+        admitted_scopes=admitted_scopes,
+        session_factory=make_session_factory(),
+        execution=execution if execution_factory is None else execution_factory(application_id),
+        shutdown_budget=AppHostShutdownBudgetV1(10.0, 5.0),
+        session_owner=session_owner,
+        profile_id=profile_id,
+    )
 
 
 class _ForegroundApplicationInput:

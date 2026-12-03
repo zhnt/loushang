@@ -186,19 +186,36 @@ def test_G11_PRODUCT_ADAPTER_is_the_only_product_harness_bridge() -> None:
     request_factory = next(node for node in bootstrap.body
                            if isinstance(node, ast.FunctionDef)
                            and node.name == "_coding_foreground_request")
-    factory_calls = [node for node in ast.walk(bootstrap)
+    request_binding = next(node.value for node in request_factory.body
+                           if isinstance(node, ast.Return))
+    assert isinstance(request_binding, ast.Call)
+    assert ast.unparse(request_binding.func) == "_prepare_installed_foreground_request"
+    loader_argument = next(item.value for item in request_binding.keywords
+                           if item.arg == "load_default_execution")
+    loader = next(node for node in bootstrap.body
+                  if isinstance(node, ast.FunctionDef)
+                  and node.name == ast.unparse(loader_argument))
+    assert bootstrap_execution_imports <= set(ast.walk(loader))
+    assert any(isinstance(node, ast.Return)
+               and ast.unparse(node.value) == "create_coding_execution_service_binding"
+               for node in loader.body)
+    foreground = ast.parse(_read(Path("src/loushang/apphost/integrations/_foreground_application.py")))
+    prepare = next(node for node in foreground.body
+                   if isinstance(node, ast.FunctionDef)
+                   and node.name == "_prepare_installed_foreground_request")
+    factory_calls = [node for node in ast.walk(prepare)
                      if isinstance(node, ast.Call)
-                     and ast.unparse(node.func) == "create_coding_execution_service_binding"]
+                     and ast.unparse(node.func) == "default_execution"]
     assert len(factory_calls) == 1
     assert any(isinstance(node, ast.Assign)
                and isinstance(node.value, ast.IfExp)
                and node.value.body is factory_calls[0]
                and [ast.unparse(target) for target in node.targets] == ["execution"]
-               for node in request_factory.body)
-    request_return = next(node for node in request_factory.body
+               for node in prepare.body)
+    request_return = next(node for node in prepare.body
                           if isinstance(node, ast.Return))
     assert isinstance(request_return.value, ast.Call)
-    assert ast.unparse(request_return.value.func) == "CodingForegroundHostedApplicationRequestV1"
+    assert ast.unparse(request_return.value.func) == "make_request"
     execution = next(item.value for item in request_return.value.keywords if item.arg == "execution")
     assert isinstance(execution, ast.IfExp)
     assert ast.unparse(execution.body) == "execution"

@@ -7,7 +7,10 @@ This optional implementation adds no owner instance or second lifecycle engine.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from contextlib import suppress
+from pathlib import Path
+from secrets import token_hex
 from typing import ClassVar, Generic, Protocol, TypeVar
 
 from loushang.appservice import (
@@ -16,6 +19,7 @@ from loushang.appservice import (
     ApplicationContinuityLeaseV1,
     ApplicationContinuityStoreV1,
 )
+from loushang.appservice.continuity_file import JsonFileApplicationContinuityStoreV1
 from loushang.foundation._owned_tasks import _join_failure_first
 
 from .._ownership import _settle_failed_product_construction
@@ -39,6 +43,22 @@ from ..contracts import AppHostCatalogInputV1, SessionIdentityCatalogPortV1
 from ..runtime import AppHostRuntimeV1
 
 ForegroundT = TypeVar("ForegroundT")
+_ContinuityRequestT = TypeVar("_ContinuityRequestT")
+_ContinuityAttemptT = TypeVar("_ContinuityAttemptT")
+
+
+def _create_installed_continuity_attempt(
+    *, application_id: str, application_root: Path, foreground: ForegroundT,
+    make_request: Callable[..., _ContinuityRequestT],
+    make_attempt: Callable[[_ContinuityRequestT], _ContinuityAttemptT],
+) -> _ContinuityAttemptT:
+    """Bind a new owner epoch to the stored application without opening the store."""
+    return make_attempt(make_request(
+        activation=HostedApplicationContinuityActivationV1(),
+        foreground=foreground, application_id=application_id,
+        owner_epoch=token_hex(16),
+        store=JsonFileApplicationContinuityStoreV1(application_root),
+    ))
 
 
 class _ProductContinuityRequest(Protocol):
