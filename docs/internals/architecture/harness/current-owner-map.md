@@ -2990,4 +2990,6 @@ result or exception, retained owner, selected Goal and busy flags. The 80
 marker cases matched on path order, first match, rejection, exceptions and
 coroutine closure. Five historical selector callable references serialized
 identically. Ruff and focused mypy passed for the seven changed sources.
+The fixed baseline and candidate each passed the same 55 Linux regression
+cases covering embedded and hosted Goal commands, LSP and changelog lookup.
 Full P1–P4 and native macOS/Windows acceptance remain open.
