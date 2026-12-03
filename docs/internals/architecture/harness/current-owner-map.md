@@ -5866,3 +5866,36 @@ No new compatibility entry was added. Adapters has 3,502 lines. Coding has
 49,230 directory lines and 109 internal component edges. With the 1,006
 externally attributed lines, Coding has 50,236 lines, down 9,231 from fixed
 main and 35,236 above target. Full P1–P4 acceptance remains open.
+
+### Detached Hosted history authority and input identity
+
+In `8d6a17ae5`, the original canonical Hosted resume candidate transfers its
+detached source to
+[AppHost Session control](../../../../src/loushang/apphost/integrations/session_control.py).
+That controller uses the same source for plan subject identity, model reads,
+read-side Goal recovery and input lookup. It owns the retained input lookup
+identity and rechecks the selected subject after planning and before opening
+the original Writer. Initial activation still uses the existing fenced
+handoff, now with the attempt identity supplied by the same AppHost
+preparation input. [Hosted presentation](../../../../src/loushang/apphost/integrations/_session_projection.py)
+owns the detached resource and approval setup and release. Coding still
+supplies the record codecs, writer factory, workspace and plugin policy,
+and the concrete Session and activation records.
+
+All 53 selected Linux cases passed at batch base `fb537ca2c`. The
+candidate passed 51 on the first invocation. The two model and thinking
+selection cases reached their existing scenario deadline while awaiting
+input completion and passed when run separately as a pair. The original
+read-only Goal recovery and stable resume submission tests also passed.
+These cases cover stale attachments during Writer admission, unchanged
+history after refusal, approval during first-input activation, and a
+single durable record for a repeated submission. Scoped Ruff and mypy
+passed. Two AppHost import inventories reported the same failures on the
+batch base and candidate for the existing Hosted Goal and Resume consumers.
+
+Coding removed 77 lines and added 18. AppHost added a net 114 lines, for
+59 fewer Coding lines and 55 additional production Python lines overall.
+No new compatibility entry was added. Hosted has 5,996 lines. Coding has
+49,171 directory lines and 109 internal component edges. Adding the 1,006
+externally attributed lines yields 50,177, down 9,290 from fixed main and
+35,177 above target. Full P1–P4 acceptance remains open.
