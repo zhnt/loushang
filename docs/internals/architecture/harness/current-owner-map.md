@@ -4292,3 +4292,51 @@ cleanup observations. Eleven constructor or callable signatures and old
 serialized lookup paths also matched across the Worker and Hosted batches.
 Scoped Ruff, mypy and documentation checks passed. Native Windows and macOS
 verification and complete P1–P4 acceptance remain open.
+
+### Hosted Goal execution and first Resume input
+
+At `edcecd7c5`, the existing Hosted Goal execution and observation
+entries use [AppHost Session Control](../../../../src/loushang/apphost/integrations/session_control.py)
+for initialization, bounded progress, verification closeout and budget
+observations. The invocation applies the existing deadline and release
+operations. Coding supplies the Goal controller, repository evidence,
+review policy and the public session adapter. The old Coding phase driver
+and initialization observation dispatch exited in this batch.
+
+At `738a1871f`, submitting the first input to a detached Hosted history
+enters the same AppHost control for the fenced source read, current subject
+check, stable input identity and publication of the prepared continuation.
+The existing activation lock covers those steps and the existing history
+to Writer handoff. Coding supplies Product policy, epoch selection, the
+continuation request and presentation of the published session. Its
+separate admission and handoff coordination exited.
+
+| Production change | Coding lines removed | Coding lines added | Coding net | AppHost net | All production net |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Hosted Goal | 104 | 28 | −76 | +125 | +49 |
+| First Resume input | 48 | 29 | −19 | +71 | +52 |
+| Both | 152 | 57 | −95 | +196 | +101 |
+
+The added Coding lines include Product binding and projection. The two
+routes continue to use the existing storage formats and factories.
+The same 43 Hosted Goal cases passed on fixed main and the migration branch.
+They cover initialization, repository verification and review, deadline and
+cancellation, and cleanup failure and retry. Eight additional Hosted
+architecture checks passed on the migration branch.
+The stable first-input and original Writer handoff selection passed all
+ten cases on fixed main and the migration branch. The separate legacy
+profile case hit its test timeout on both revisions before first input.
+Fixed main timed out during history seeding and the candidate timed out
+while opening the member. The legacy profile therefore still needs a
+completed run. Nine constructor or callable signatures and their serialized
+lookup paths matched. Scoped Ruff and mypy passed.
+
+The package metrics script counted 55,318 Coding directory lines and 110
+internal directed component edges. The edge set matches fixed main. Hosted
+has 6,498 lines. The prior audit attributes 1,006 more lines outside the
+directory, giving 56,324 total against 59,467 on fixed main `5d88cb405`.
+The remaining gap to 15,000 is 41,324. Across the two revisions, Harness,
+HarnessWork and AppHost gained 5,267, 510 and 452 physical Python lines,
+respectively. The net change across all production Python under `src` is
++3,084 lines. The final responsibility inventory, native platform
+verification and full P1–P4 acceptance remain open.
