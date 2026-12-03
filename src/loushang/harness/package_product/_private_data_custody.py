@@ -1324,7 +1324,9 @@ def windows_private_data_read_descriptor(
 
 
 @dataclass(frozen=True, init=False, repr=False, eq=False)
-class PosixPrivateDataReadCustody(Generic[_SessionLayoutT]):
+class PosixPrivateDataReadCustody(
+    Generic[_SessionLayoutT, _RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT, _PosixPlanT, _ExpiryPlanT],
+):
     """Own a POSIX read lease and bind all observations to its acquired identity."""
 
     __slots__ = ()
@@ -1338,6 +1340,61 @@ class PosixPrivateDataReadCustody(Generic[_SessionLayoutT]):
     state_identity: tuple[int, int]
     gc_gate: PluginPackageGcReservationJournal
     desired_state: PluginDesiredStateLedger
+
+    if TYPE_CHECKING:
+        _roots: PrivateDataInstallationRoots[_SessionLayoutT]
+        _backup_io: PrivatePosixTreeIO
+        _backup_codec: PrivateArchiveCodec[_RestoreSourceT, R]
+        _deletion_history: Callable[[Path], _PosixDeletionPreview]
+        _archive_for: Callable[
+            [_SessionLayoutT, Path, Callable[[], PluginDesiredStateSnapshotV1]],
+            PosixPrivateDataRestore[_RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT],
+        ]
+        _restore_plan_type: type[_PosixPlanT]
+        _expiry_plan_type: type[_ExpiryPlanT]
+
+    def verify_backup(
+        self, key: PluginInstallationKeyV1, backup_id: str
+    ) -> R:
+        return self._roots.verify_posix_backup(
+            self.layout, key, backup_id, offline=self.offline,
+            io=self._backup_io, codec=self._backup_codec, validate_installation_first=True,
+        )
+
+    def deletion_preview(
+        self, key: PluginInstallationKeyV1
+    ) -> PluginPrivateDataDeletionPlanV1:
+        return self._roots.preview_posix_deletion(
+            self.layout, key, offline=self.offline,
+            journal=lambda: self._deletion_history(self.state_root),
+        )
+
+    def restore_preview(
+        self, key: PluginInstallationKeyV1, backup_id: str
+    ) -> _PosixPlanT:
+        return self._roots.preview_posix_restore(
+            self.layout, key, backup_id, archive=self._restore_archive,
+            offline=self.offline, create_plan=self._restore_plan_type,
+        )
+
+    def verify_restore_confirmation(
+        self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str
+    ) -> _RestoreConfirmationT:
+        with self.offline():
+            return self._restore_archive().verify_confirmation(
+                key, backup_id, confirmation_id
+            )
+
+    def expiry_preview(
+        self, key: PluginInstallationKeyV1, backup_id: str, confirmation_id: str
+    ) -> _ExpiryPlanT:
+        return preview_posix_backup_expiry(
+            key, backup_id, confirmation_id, offline=self.offline,
+            restores=self._restore_archive, create_plan=self._expiry_plan_type,
+        )
+
+    def _restore_archive(self) -> PosixPrivateDataRestore[_RestoreSourceT, R, _RestoreEventT, _RestoreConfirmationT]:
+        return self._archive_for(self.layout, self.state_root, self._read_desired_snapshot)
 
     def close(self) -> None:
         self.epoch_runtime.close()
@@ -1376,7 +1433,11 @@ class PosixPrivateDataReadCustody(Generic[_SessionLayoutT]):
         return self.desired_state.capture_read_only()[0]
 
 
-_PosixReaderT = TypeVar("_PosixReaderT", bound=PosixPrivateDataReadCustody[Any])
+_PosixReaderT = TypeVar(
+    "_PosixReaderT",
+    bound=PosixPrivateDataReadCustody[Any, Any, Any, Any, Any, Any, Any],
+    covariant=True,
+)
 _SdkResultT = TypeVar("_SdkResultT")
 _WriteOwnerT = TypeVar("_WriteOwnerT")
 _ReadOwnerT = TypeVar("_ReadOwnerT")
@@ -1733,6 +1794,145 @@ class PosixPrivateDataSdkAccess(Generic[_PosixReaderT]):
         self._admit()
         with open_retention() as snapshot:
             return snapshot.require_only_installation(self.installation_key(), foreign=foreign)
+
+
+class PosixPrivateDataSdkOperations(
+    Generic[_SessionLayoutT, R, _PosixPlanT, _RestoreConfirmationT, _RestoreResultT, _ExpiryPlanT, _ConfirmationT, _ExpiryReceiptT],
+):
+    """Execute one Installation's SDK commands through the existing POSIX owners."""
+
+    __slots__ = ()
+
+    layout: _SessionLayoutT
+    _installation_label: ClassVar[str]
+    _expiry_policy_revision: ClassVar[str]
+    _backup_owner: Callable[
+        [_SessionLayoutT, PosixLocalWheelProductSessionOwner],
+        PosixProductBackupOwner[_SessionLayoutT, Any, R],
+    ]
+    _restore_plan_type: type[_PosixPlanT]
+    _restore_owner: Callable[
+        [_SessionLayoutT, PosixLocalWheelProductSessionOwner],
+        PosixProductRestoreOwner[_SessionLayoutT, Any, R, Any, _RestoreConfirmationT, _PosixPlanT, _RestoreResultT],
+    ]
+    _expiry_plan_type: type[_ExpiryPlanT]
+    _expiry_owner: Callable[
+        [_SessionLayoutT, PosixLocalWheelProductSessionOwner],
+        PosixProductBackupExpiryOwner[
+            _SessionLayoutT, Any, R, Any, _RestoreConfirmationT,
+            _ExpiryPlanT, _ConfirmationT, Any, _ExpiryReceiptT,
+        ],
+    ]
+
+    @property
+    def installation_key(self) -> PluginInstallationKeyV1:
+        raise NotImplementedError
+
+    def _access(self) -> PosixPrivateDataSdkAccess[
+        PosixPrivateDataReadCustody[_SessionLayoutT, Any, R, Any, _RestoreConfirmationT, _PosixPlanT, _ExpiryPlanT]
+    ]:
+        raise NotImplementedError
+
+    def _open_backup_retention(self) -> AbstractContextManager[PluginBackupRetentionSnapshotV1]:
+        raise NotImplementedError
+
+    @staticmethod
+    def _expiry_actor() -> str:
+        raise NotImplementedError
+
+    def retain(self) -> R:
+        """Retain or replay the archive for the current exact source snapshot."""
+
+        return self._access().write_installation(
+            partial(self._backup_owner, self.layout),
+            lambda owner: owner.retain,
+        )
+
+    def verify(self, backup_id: str) -> R:
+        """Reopen and verify one retained archive by its exact digest."""
+
+        return self._access().read_installation(lambda reader: reader.verify_backup, backup_id)
+
+    def deletion_preview(self) -> PluginPrivateDataDeletionPlanV1:
+        return self._access().read_installation(lambda reader: reader.deletion_preview)
+
+    def restore_preview(self, backup_id: str) -> _PosixPlanT:
+        """Read a removed Installation's exact restore plan."""
+
+        return self._access().read_installation(
+            lambda reader: reader.restore_preview, backup_id,
+        )
+
+    def restore(self, plan: _PosixPlanT) -> _RestoreResultT:
+        """Apply one explicitly supplied plan under the offline Product fence."""
+
+        self._restore_plan_type._require_binding(
+            plan, key=lambda: self.installation_key,
+        )
+        return self._access().write_installation(
+            partial(self._restore_owner, self.layout),
+            lambda owner: lambda key: owner.restore(key, plan.backup_id, expected_plan=plan),
+        )
+
+    def confirm_restore(self, backup_id: str) -> _RestoreConfirmationT:
+        """Verify a completed restore and record its exact confirmation."""
+
+        return self._access().write_installation(
+            partial(self._restore_owner, self.layout),
+            lambda owner: owner.confirm, backup_id,
+        )
+
+    def verify_restore_confirmation(
+        self, backup_id: str, confirmation_id: str
+    ) -> _RestoreConfirmationT:
+        """Reopen a confirmation against current restored and archive bytes."""
+
+        return self._access().read_installation(
+            lambda reader: reader.verify_restore_confirmation, backup_id, confirmation_id,
+        )
+
+    def expiry_preview(
+        self, backup_id: str, restore_confirmation_id: str
+    ) -> _ExpiryPlanT:
+        """Read the exact archive-expiry plan after a confirmed restore."""
+
+        return self._access().read_installation(
+            lambda reader: reader.expiry_preview, backup_id, restore_confirmation_id,
+        )
+
+    backup_expiry_preview = expiry_preview
+
+    def confirm_expiry(self, plan: _ExpiryPlanT) -> _ConfirmationT:
+        """Record a separate local-operator acceptance of one current plan."""
+
+        self._expiry_plan_type.require_installation(plan, self.installation_key, label=self._installation_label)
+        return self._access().write(
+            lambda product: self._expiry_owner(self.layout, product).confirm(
+                plan,
+                actor_id=self._expiry_actor(),
+                policy_revision=self._expiry_policy_revision,
+            ),
+        )
+
+    def expire(
+        self,
+        plan: _ExpiryPlanT,
+        confirmation: _ConfirmationT,
+    ) -> _ExpiryReceiptT:
+        """Expire only one independently confirmed archive with durable replay."""
+
+        self._expiry_plan_type.require_installation(plan, self.installation_key, label=self._installation_label)
+        return self._access().write(
+            lambda product: self._expiry_owner(self.layout, product).expire(plan, confirmation),
+        )
+
+    def status(self) -> PluginBackupRetentionRecordV1:
+        """Read the backup owner's typed status without changing retention."""
+
+        return self._access().backup_status(
+            self._open_backup_retention,
+            foreign=f"{self._installation_label} backup status changed Installation",
+        )
 
 
 def assert_private_read_workspace(

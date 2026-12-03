@@ -131,9 +131,6 @@ class CodingArchPrivateDataRestoreOwner(
     _result_factory = CodingArchPrivateDataRestoreResultV1
 
 
-_preview_restore = partial(_ROOTS.preview_posix_restore, create_plan=CodingArchPrivateDataRestorePlanV1)
-
-
 __all__ = [
     "CodingArchPrivateDataRestoreOwner",
     "CodingArchPrivateDataRestorePlanV1",

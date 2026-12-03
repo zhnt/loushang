@@ -53,7 +53,6 @@ _private_io = PrivatePosixTreeIO("Coding Arch", _MAX_READ_BYTES)
 
 
 _archive_codec = backup_manifest_codec(windows=False)
-_verify_backup = partial(_ROOTS.verify_posix_backup, io=_private_io, codec=_archive_codec)
 
 
 @dataclass(frozen=True, slots=True)
