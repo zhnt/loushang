@@ -4232,3 +4232,63 @@ candidate also passed the three existing architecture checks. Twelve public
 entry or record signatures matched, and the corresponding historical module
 names and serialized callable references resolved on both revisions. Scoped
 Ruff, mypy and documentation checks passed. Full P1–P4 acceptance remains open.
+
+### Linux Worker recovery evidence at 96268add0
+
+The existing Linux Worker recovery entry and the registered payload repair
+reopen host and boot observations through
+[the Package Product recovery owner](../../../../src/loushang/harness/package_product/_linux_worker_recovery.py).
+The read path now uses its current recovery binding when reopening those
+facts. It no longer constructs another Product binding through the Coding
+evidence constructor. [The history proof](../../../../src/loushang/harness/package_product/_linux_worker_history.py)
+uses one configured intent type for both publishing the original repair
+record and reopening that record from its existing journal.
+The guarded C5 recovery still uses the original nominal static authority
+types. Changing the trust identity to a property failed the original
+settlement probe, so the static type-level validation was preserved.
+The recorded ID, fingerprint, transaction order and journal format are
+part of the existing durable contract.
+
+Coding removed 13 physical lines and added three Product bindings, for a
+net reduction of 10. Harness gained 16 lines and production grew by six.
+The independent creation binding for the same repair intent and the
+unneeded read-stage callback into Coding exited.
+
+The same 88 recovery and POSIX history cases passed on fixed main and the
+candidate. These compare read and write order, refusal and injected failure,
+retained bytes, GC proof and repeated settlement. The candidate also passed
+three existing architecture checks. Installed native Worker recovery and
+non-Linux runtime coverage remain open.
+
+### Hosted detached candidate handoff at 591a28957
+
+The existing AppHost
+[canonical transcript catalog](../../../../src/loushang/apphost/integrations/_canonical_transcript_catalog.py)
+now reopens the read-only binding from the exact discovered reference,
+retains it until publication and selects the existing Writer factory and
+manager while the current catalog record is pinned. Its candidate retains
+the display and Writer pair up to transfer or close. Registered workspaces
+use the same history route through the AppHost workspace catalog, and the
+native workspace open continues to select its original writable route.
+Coding supplies the admissible history read, exact Product binding and
+Resume source constructors. Session creation still uses the original
+idempotent create route.
+
+Coding removed 45 lines and added 25 lines of typed Product binding, for
+a net reduction of 20. AppHost gained 55 lines and total production grew
+by 35. Across both batches Coding has 55,413 directory lines with 110
+component import edges. Package has 15,893 lines and Hosted 6,593.
+Including 1,006 externally attributed lines, Coding totals 56,419,
+down 3,048 from fixed main `5d88cb405` and 41,419 above the target.
+
+The same 26 Hosted cases passed on fixed main and the candidate. They include
+the registered workspace catalog, the original Writer handoff, changed and
+fenced candidates, close and read-only reopening of a persisted Goal. The
+candidate passed sixteen additional AppHost architecture checks. Seven
+portable value observations matched across the two revisions, including the
+five cases whose older frozen assertions already fail on fixed main. The
+comparison retained their original results, record bytes or errors and
+cleanup observations. Eleven constructor or callable signatures and old
+serialized lookup paths also matched across the Worker and Hosted batches.
+Scoped Ruff, mypy and documentation checks passed. Native Windows and macOS
+verification and complete P1–P4 acceptance remain open.
