@@ -36,8 +36,6 @@ from loushang.coding.composition.capabilities import (
 from loushang.coding.composition.capability_plugins import (
     _PRODUCT_POLICY_REVISION,
     CodingCapabilityPluginCompositionError,
-    CodingCapabilityPluginCompositionPreparation,
-    CodingCapabilityPluginCompositionRequest,
     CodingResumePluginParents,
     coding_capability_plugin_failure_custodian,
     create_coding_capability_plugin_composition_request,
@@ -250,7 +248,6 @@ from loushang.harness.session.extension_profiles import (
 from loushang.harness.session.legacy_side_question import LegacySideQuestionBinding
 from loushang.harness.session.product_composition_assembly import (
     ProductCompositionAssemblyRequest,
-    ProductPluginPlanSeed,
 )
 from loushang.harness.tools.core import ToolDefinition
 from loushang.harness.tools.workspace.registry import WorkspaceToolRegistry
@@ -747,6 +744,10 @@ def _create_agent_session(
     product_workspace_witness = bind_coding_product_workspace_witness(
         package_product_runtime_factory, session_id=session_id
     )
+
+    def coding_plugin_clock() -> int:
+        return time.time_ns() // 1_000_000
+
     managed = None
     use_managed_base = "coding.base" in requested_plugin_ids
     include_base_tools = session_no_tools_mode is None and (
@@ -803,12 +804,11 @@ def _create_agent_session(
             prepare_primary=prepare_primary if use_managed_base else None,
             needs_eager=eager_capability_plugins_enabled_for_session,
             needs_deferred=defer_lsp_for_session,
+            clock=coding_plugin_clock,
+            legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
         )
     coding_base_plugin_assembly = managed.primary if managed is not None else None
     deferred_lsp_management_state_cleanup = managed.deferred_cleanup if managed is not None else None
-
-    def coding_plugin_clock() -> int:
-        return time.time_ns() // 1_000_000
 
     initial_catalog = InitialCatalogHandoff(
         services=services,
@@ -861,30 +861,6 @@ def _create_agent_session(
         ),
     )
 
-    def prepare_managed_capabilities(
-        request: CodingCapabilityPluginCompositionRequest,
-        configurations: Mapping[str, CodingLspPluginConfigV1 | CodingArchPluginConfigV1],
-        state_root: Path,
-        plan_seed: ProductPluginPlanSeed | None,
-        state_cleanup: Callable[[], None] | None,
-        private_cleanup: Callable[[], None] | None,
-    ) -> CodingCapabilityPluginCompositionPreparation | None:
-        assert managed is not None
-        return managed.prepare_capabilities(
-            request,
-            configurations,
-            session_manager=session_manager,
-            session_id=session_id,
-            state_root=state_root,
-            clock=coding_plugin_clock,
-            legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
-            management_cleanup=managed.eager_cleanup,
-            base=coding_base_plugin_assembly,
-            plan_seed=plan_seed,
-            state_cleanup=state_cleanup,
-            private_state_cleanup=private_cleanup,
-        )
-
     selected_plugin_packages = (
         coding_base_plugin_assembly.selected_package_inputs()
         if coding_base_plugin_assembly is not None
@@ -913,7 +889,7 @@ def _create_agent_session(
                     clock=coding_plugin_clock, plugin_ids=ids, product_policy_revision=revision,
                 ),
                 configure=build_capability_configurations,
-                prepare=prepare_managed_capabilities,
+                prepare=managed.prepare_eager if managed is not None else None,
                 management_disabled=lambda error: (
                     isinstance(error, CodingCapabilityPluginCompositionError)
                     and error.code == "coding_capability_plugins_management_disabled"
@@ -1136,16 +1112,7 @@ def _create_agent_session(
                                 state_root=root, clock=coding_plugin_clock,
                             )
                         ),
-                        prepare_managed=(
-                            partial(
-                                managed.prepare_deferred,
-                                session_manager=session_manager,
-                                session_id=session_id,
-                                legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
-                                clock=coding_plugin_clock,
-                            )
-                            if managed is not None else None
-                        ),
+                        prepare_managed=managed.prepare_deferred if managed is not None else None,
                         management_cleanup=deferred_lsp_management_state_cleanup,
                         retain_cleanup=partial(setattr, session, "_deferred_lsp_management_cleanup"),
                         install=partial(

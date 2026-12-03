@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from functools import partial
-from pathlib import Path
 
 from loushang.coding.composition.base_plugin import (
     CodingBasePluginAssembly,
@@ -27,16 +25,16 @@ from loushang.coding.plugin_manager.lifecycle import (
 )
 from loushang.coding.resources.runtime import CodingPackageMaterializer
 from loushang.coding.session.manager import SessionManager
-from loushang.harness.session._cleanup import ExplicitTemporaryDirectory
 from loushang.harness.session.bootstrap_construction import (
     _SESSION_MANAGER_PLUGIN_OWNER_LOCK as _SESSION_MANAGER_PLUGIN_OWNER_LOCK,
 )
 from loushang.harness.session.bootstrap_construction import (
+    ManagedCapabilityStartupState,
+    ManagedPluginStartup,
     prepare_managed_plugin_startup,
     session_plugin_owner_id,
 )
 from loushang.harness.session.bootstrap_services import BootstrapServices
-from loushang.harness.session.product_composition_assembly import ProductPluginPlanSeed
 
 _MANAGED_PACKAGE_AUTHORITY_MISMATCH = (
     "Durable Coding base package storage must use the canonical workspace authority",
@@ -53,71 +51,11 @@ _PreparePrimary = Callable[
 ]
 
 
-@dataclass(frozen=True, slots=True)
-class ManagedPluginPreparation:
-    lifecycle: CodingPluginLifecycle
-    materializer: CodingPackageMaterializer
-    primary: CodingBasePluginAssembly | None
-    eager_cleanup: _Cleanup | None
-    deferred_cleanup: _Cleanup | None
-
-    def prepare_capabilities(
-        self,
-        request: CodingCapabilityPluginCompositionRequest,
-        configurations: Mapping[str, CodingCapabilityPluginConfig],
-        *,
-        session_manager: SessionManager,
-        session_id: str,
-        state_root: Path,
-        clock: Callable[[], int],
-        legacy_disabled_plugin_ids: frozenset[str],
-        management_cleanup: _Cleanup | None,
-        state_cleanup: _Cleanup | None,
-        private_state_cleanup: _Cleanup | None = None,
-        base: CodingBasePluginAssembly | None = None,
-        plan_seed: ProductPluginPlanSeed | None = None,
-    ) -> CodingCapabilityPluginCompositionPreparation:
-        return prepare_coding_capability_plugin_composition(
-            request,
-            session_id=session_id,
-            configurations=configurations,
-            package_materializer=self.materializer,
-            lifecycle=self.lifecycle,
-            legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
-            session_owner_id=_session_manager_plugin_owner_id(session_manager),
-            management_state_cleanup=management_cleanup,
-            state_root=state_root,
-            clock=clock,
-            coding_base_plugin_assembly=base,
-            coding_product_plan_seed=plan_seed,
-            state_cleanup=state_cleanup,
-            private_state_cleanup=private_state_cleanup,
-        )
-
-    def prepare_deferred(
-        self,
-        configurations: Mapping[str, CodingCapabilityPluginConfig],
-        state_root: Path,
-        state_cleanup: _Cleanup | None,
-        *,
-        session_manager: SessionManager,
-        session_id: str,
-        legacy_disabled_plugin_ids: frozenset[str],
-        clock: Callable[[], int],
-    ) -> CodingCapabilityPluginCompositionPreparation:
-        return self.prepare_capabilities(
-            create_coding_capability_plugin_composition_request(
-                clock=clock, plugin_ids=frozenset(configurations),
-            ),
-            configurations,
-            session_manager=session_manager,
-            session_id=session_id,
-            state_root=state_root,
-            clock=clock,
-            legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
-            management_cleanup=self.deferred_cleanup,
-            state_cleanup=state_cleanup,
-        )
+ManagedPluginPreparation = ManagedPluginStartup[
+    CodingPluginLifecycle, CodingPackageMaterializer, CodingBasePluginAssembly,
+    CodingCapabilityPluginCompositionRequest, CodingCapabilityPluginConfig,
+    CodingCapabilityPluginCompositionPreparation,
+]
 
 
 def session_plugin_lifecycle_layout(session_manager: SessionManager) -> CodingPluginLifecycleStateLayout:
@@ -138,6 +76,8 @@ def prepare_managed_plugins(
     prepare_primary: _PreparePrimary | None,
     needs_eager: bool,
     needs_deferred: bool,
+    clock: Callable[[], int],
+    legacy_disabled_plugin_ids: frozenset[str],
 ) -> ManagedPluginPreparation:
     def resolve_layout(ephemeral: str | None) -> CodingPluginLifecycleStateLayout:
         cwd = session_manager.get_cwd()
@@ -155,26 +95,52 @@ def prepare_managed_plugins(
                 session_id=session_id,
                 details={"check": _MANAGED_PACKAGE_REPLAY_CHECK, "ok": False},
             )
-    message, code = _MANAGED_PACKAGE_AUTHORITY_MISMATCH
-    return ManagedPluginPreparation(
-        *prepare_managed_plugin_startup(
-            resolve_layout=resolve_layout,
-            build_lifecycle=build_coding_plugin_lifecycle,
-            materializer_type=CodingPackageMaterializer,
-            package_materializer=package_materializer,
-            resolved_package_materializer=resolved_package_materializer,
-            ephemeral_prefix=ephemeral_prefix,
-            session_persistent=session_manager.persist,
-            has_configured_settings=lambda: services.settings_manager.global_base_dir is not None,
-            prepare_primary=prepare_primary,
-            needs_eager=needs_eager,
-            needs_deferred=needs_deferred,
-            diagnostics_service=services.diagnostics_service,
+
+    def prepare_capability(
+        lifecycle: CodingPluginLifecycle,
+        materializer: CodingPackageMaterializer,
+        request: CodingCapabilityPluginCompositionRequest,
+        configurations: Mapping[str, CodingCapabilityPluginConfig],
+        state: ManagedCapabilityStartupState[CodingBasePluginAssembly],
+    ) -> CodingCapabilityPluginCompositionPreparation:
+        return prepare_coding_capability_plugin_composition(
+            request,
             session_id=session_id,
-            authority_mismatch=partial(CodingBasePluginAssemblyError, message, code=code),
-            record_failure=record_failure,
-            directory_factory=ExplicitTemporaryDirectory,
+            configurations=configurations,
+            package_materializer=materializer,
+            lifecycle=lifecycle,
+            legacy_disabled_plugin_ids=legacy_disabled_plugin_ids,
+            session_owner_id=_session_manager_plugin_owner_id(session_manager),
+            management_state_cleanup=state.management_cleanup,
+            state_root=state.state_root,
+            clock=clock,
+            coding_base_plugin_assembly=state.primary,
+            coding_product_plan_seed=state.plan_seed,
+            state_cleanup=state.state_cleanup,
+            private_state_cleanup=state.private_cleanup,
         )
+
+    message, code = _MANAGED_PACKAGE_AUTHORITY_MISMATCH
+    return prepare_managed_plugin_startup(
+        resolve_layout=resolve_layout,
+        build_lifecycle=build_coding_plugin_lifecycle,
+        materializer_type=CodingPackageMaterializer,
+        package_materializer=package_materializer,
+        resolved_package_materializer=resolved_package_materializer,
+        ephemeral_prefix=ephemeral_prefix,
+        session_persistent=session_manager.persist,
+        has_configured_settings=lambda: services.settings_manager.global_base_dir is not None,
+        prepare_primary=prepare_primary,
+        needs_eager=needs_eager,
+        needs_deferred=needs_deferred,
+        diagnostics_service=services.diagnostics_service,
+        session_id=session_id,
+        authority_mismatch=partial(CodingBasePluginAssemblyError, message, code=code),
+        record_failure=record_failure,
+        prepare_capability=prepare_capability,
+        make_deferred_request=lambda plugin_ids: create_coding_capability_plugin_composition_request(
+            clock=clock, plugin_ids=plugin_ids,
+        ),
     )
 
 

@@ -1434,6 +1434,82 @@ _PrimaryT = TypeVar("_PrimaryT")
 _Cleanup = Callable[[], None]
 _SESSION_MANAGER_PLUGIN_OWNER_LOCK = threading.Lock()
 
+_ManagedRequestT = TypeVar("_ManagedRequestT")
+_ManagedConfigT = TypeVar("_ManagedConfigT")
+_ManagedPreparationT = TypeVar("_ManagedPreparationT")
+
+
+@dataclass(frozen=True, slots=True)
+class ManagedCapabilityStartupState(Generic[_PrimaryT]):
+    """The base, plan and cleanup custody available to one capability phase."""
+
+    state_root: Path
+    primary: _PrimaryT | None = None
+    plan_seed: ProductPluginPlanSeed | None = None
+    management_cleanup: _Cleanup | None = None
+    state_cleanup: _Cleanup | None = None
+    private_cleanup: _Cleanup | None = None
+
+
+_PrepareManagedCapability = Callable[
+    [_LifecycleT, _MaterializerT, _ManagedRequestT, Mapping[str, _ManagedConfigT],
+     ManagedCapabilityStartupState[_PrimaryT]],
+    _ManagedPreparationT,
+]
+
+
+@dataclass(frozen=True, slots=True)
+class ManagedPluginStartup(
+    Generic[_LifecycleT, _MaterializerT, _PrimaryT, _ManagedRequestT,
+            _ManagedConfigT, _ManagedPreparationT],
+):
+    """Retain the admitted Plugin owners for eager and deferred preparation."""
+
+    lifecycle: _LifecycleT
+    materializer: _MaterializerT
+    primary: _PrimaryT | None
+    eager_cleanup: _Cleanup | None
+    deferred_cleanup: _Cleanup | None
+    _prepare: _PrepareManagedCapability[
+        _LifecycleT, _MaterializerT, _ManagedRequestT, _ManagedConfigT, _PrimaryT,
+        _ManagedPreparationT,
+    ]
+    _deferred_request: Callable[[frozenset[str]], _ManagedRequestT]
+
+    def prepare_eager(
+        self,
+        request: _ManagedRequestT,
+        configurations: Mapping[str, _ManagedConfigT],
+        state_root: Path,
+        plan_seed: ProductPluginPlanSeed | None,
+        state_cleanup: _Cleanup | None,
+        private_cleanup: _Cleanup | None,
+    ) -> _ManagedPreparationT:
+        return self._prepare(
+            self.lifecycle, self.materializer, request, configurations,
+            ManagedCapabilityStartupState(
+                state_root, primary=self.primary, plan_seed=plan_seed,
+                management_cleanup=self.eager_cleanup, state_cleanup=state_cleanup,
+                private_cleanup=private_cleanup,
+            ),
+        )
+
+    def prepare_deferred(
+        self,
+        configurations: Mapping[str, _ManagedConfigT],
+        state_root: Path,
+        state_cleanup: _Cleanup | None,
+    ) -> _ManagedPreparationT:
+        request = self._deferred_request(frozenset(configurations))
+        return self._prepare(
+            self.lifecycle, self.materializer, request, configurations,
+            ManagedCapabilityStartupState(
+                state_root,
+                management_cleanup=self.deferred_cleanup,
+                state_cleanup=state_cleanup,
+            ),
+        )
+
 
 def session_plugin_owner_id(
     session_manager: object, *, attribute: str, invalid: str
@@ -1459,15 +1535,22 @@ def prepare_managed_plugin_startup(
     ephemeral_prefix: str,
     session_persistent: bool,
     has_configured_settings: Callable[[], bool],
-    prepare_primary: Callable[[_LifecycleT, _MaterializerT, _Cleanup | None], _PrimaryT] | None,
+    prepare_primary: Callable[[_LifecycleT, _MaterializerT, _Cleanup | None], _PrimaryT | None] | None,
     needs_eager: bool,
     needs_deferred: bool,
     diagnostics_service: DiagnosticsService,
     session_id: str,
     authority_mismatch: Callable[[], Exception],
     record_failure: Callable[[BaseException], None],
-    directory_factory: Callable[..., ExplicitTemporaryDirectory],
-) -> tuple[_LifecycleT, _MaterializerT, _PrimaryT | None, _Cleanup | None, _Cleanup | None]:
+    prepare_capability: _PrepareManagedCapability[
+        _LifecycleT, _MaterializerT, _ManagedRequestT, _ManagedConfigT, _PrimaryT,
+        _ManagedPreparationT,
+    ],
+    make_deferred_request: Callable[[frozenset[str]], _ManagedRequestT],
+) -> ManagedPluginStartup[
+    _LifecycleT, _MaterializerT, _PrimaryT, _ManagedRequestT,
+    _ManagedConfigT, _ManagedPreparationT,
+]:
     """Hand off the original startup lease and temporary root, or recover both."""
     use_ephemeral = not session_persistent and not has_configured_settings()
     record_diagnostics = partial(
@@ -1481,7 +1564,7 @@ def prepare_managed_plugin_startup(
         if resolved_package_materializer is not None else []
     )
     record_diagnostics(recorded_diagnostics)
-    ephemeral = directory_factory(prefix=ephemeral_prefix) if use_ephemeral else None
+    ephemeral = ExplicitTemporaryDirectory(prefix=ephemeral_prefix) if use_ephemeral else None
     lifecycle = None
     materializer = None
     primary_cleanup = eager_cleanup = deferred_cleanup = None
@@ -1530,7 +1613,11 @@ def prepare_managed_plugin_startup(
         if eager_cleanup is None and primary_cleanup is None and ephemeral is not None:
             ephemeral.cleanup()
         raise
-    return lifecycle, materializer, primary, eager_cleanup, deferred_cleanup
+    return ManagedPluginStartup(
+        lifecycle, materializer, primary, eager_cleanup, deferred_cleanup,
+        prepare_capability, make_deferred_request,
+    )
+
 
 @dataclass(slots=True)
 class PreparationRootCustody(Generic[_PreparationT]):
@@ -1879,7 +1966,7 @@ class SessionStartupCustody(
             [_CapabilityRequestT, _ConfigurationT, Path, ProductPluginPlanSeed | None,
              _Cleanup | None, _Cleanup | None],
             _CatalogPreparationT | None,
-        ],
+        ] | None,
         management_disabled: Callable[[Exception], bool],
     ) -> _CatalogPreparationT | None:
         """Prepare the managed selection with the roots retained by startup custody."""
@@ -1890,6 +1977,7 @@ class SessionStartupCustody(
         request = make_request(plugin_ids, default_revision if revision is None else revision)
         configuration = configure(plugin_ids, state_root)
         try:
+            assert prepare is not None
             return prepare(
                 request, configuration, state_root, plan_seed, self.state_cleanup, self.private_cleanup,
             )
