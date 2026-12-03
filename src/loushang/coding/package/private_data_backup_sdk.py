@@ -95,22 +95,22 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
 
         return self._access().write_installation(
             partial(CodingArchPrivateDataBackupOwner, self.layout),
-            CodingArchPrivateDataBackupOwner.retain,
+            lambda owner: owner.retain,
         )
 
     def verify(self, backup_id: str) -> CodingArchPrivateDataBackupReceiptV1:
         """Reopen and verify one retained archive by its exact digest."""
 
-        return self._access().read_installation(CodingArchPrivateDataReadOwner.verify_backup, backup_id)
+        return self._access().read_installation(lambda reader: reader.verify_backup, backup_id)
 
     def deletion_preview(self) -> PluginPrivateDataDeletionPlanV1:
-        return self._access().read_installation(CodingArchPrivateDataReadOwner.deletion_preview)
+        return self._access().read_installation(lambda reader: reader.deletion_preview)
 
     def restore_preview(self, backup_id: str) -> CodingArchPrivateDataRestorePlanV1:
         """Read a removed Installation's exact restore plan."""
 
         return self._access().read_installation(
-            CodingArchPrivateDataReadOwner.restore_preview, backup_id,
+            lambda reader: reader.restore_preview, backup_id,
         )
 
     def restore(
@@ -123,7 +123,7 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
         )
         return self._access().write_installation(
             partial(CodingArchPrivateDataRestoreOwner, self.layout),
-            lambda owner, key: owner.restore(key, plan.backup_id, expected_plan=plan),
+            lambda owner: lambda key: owner.restore(key, plan.backup_id, expected_plan=plan),
         )
 
     def confirm_restore(
@@ -133,7 +133,7 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
 
         return self._access().write_installation(
             partial(CodingArchPrivateDataRestoreOwner, self.layout),
-            CodingArchPrivateDataRestoreOwner.confirm, backup_id,
+            lambda owner: owner.confirm, backup_id,
         )
 
     def verify_restore_confirmation(
@@ -142,7 +142,7 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
         """Reopen a confirmation against current restored and archive bytes."""
 
         return self._access().read_installation(
-            CodingArchPrivateDataReadOwner.verify_restore_confirmation, backup_id, confirmation_id,
+            lambda reader: reader.verify_restore_confirmation, backup_id, confirmation_id,
         )
 
     def expiry_preview(
@@ -151,7 +151,7 @@ class CodingArchPrivateDataBackupClientV1(_BoundWorkspaceDirectory):
         """Read the exact archive-expiry plan after a confirmed restore."""
 
         return self._access().read_installation(
-            CodingArchPrivateDataReadOwner.expiry_preview, backup_id, restore_confirmation_id,
+            lambda reader: reader.expiry_preview, backup_id, restore_confirmation_id,
         )
 
     backup_expiry_preview = expiry_preview

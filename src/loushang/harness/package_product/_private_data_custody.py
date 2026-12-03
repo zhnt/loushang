@@ -1212,7 +1212,9 @@ class PosixPrivateDataSdkAccess(Generic[_PosixReaderT]):
 
     def read_installation(
         self,
-        operation: Callable[Concatenate[_PosixReaderT, PluginInstallationKeyV1, _SdkArgs], _SdkResultT],
+        bind_operation: Callable[
+            [_PosixReaderT], Callable[Concatenate[PluginInstallationKeyV1, _SdkArgs], _SdkResultT]
+        ],
         /,
         *args: _SdkArgs.args,
         **kwargs: _SdkArgs.kwargs,
@@ -1221,21 +1223,23 @@ class PosixPrivateDataSdkAccess(Generic[_PosixReaderT]):
         self._admit()
         with closing(self.open_reader()) as reader:
             try:
-                return operation(reader, self.installation_key(), *args, **kwargs)
+                return bind_operation(reader)(self.installation_key(), *args, **kwargs)
             finally:
                 self.assert_workspace()
 
     def write_installation(
         self,
         open_owner: Callable[[PosixLocalWheelProductSessionOwner], _WriteOwnerT],
-        operation: Callable[Concatenate[_WriteOwnerT, PluginInstallationKeyV1, _SdkArgs], _SdkResultT],
+        bind_operation: Callable[
+            [_WriteOwnerT], Callable[Concatenate[PluginInstallationKeyV1, _SdkArgs], _SdkResultT]
+        ],
         /,
         *args: _SdkArgs.args,
         **kwargs: _SdkArgs.kwargs,
     ) -> _SdkResultT:
         """Open the operation owner and bind the Installation under Product custody."""
         return self.write(
-            lambda product: operation(open_owner(product), self.installation_key(), *args, **kwargs)
+            lambda product: bind_operation(open_owner(product))(self.installation_key(), *args, **kwargs)
         )
 
     def backup_status(
