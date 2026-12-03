@@ -53,6 +53,8 @@ from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeFactoryPort,
     guard_unbound_factory,
 )
+from loushang.harness.permissions import PermissionProfilePolicyEvaluator
+from loushang.harness.policy.engine import PolicyEngine
 from loushang.harness.resources._catalog_records import fingerprint_catalog_value
 from loushang.harness.resume_effects import (
     WORKER_RESUME_EFFECT_OWNER_ID,
@@ -98,6 +100,7 @@ from .composition_evidence import (
 )
 
 if TYPE_CHECKING:
+    from loushang.harness.approval import ApprovalConfirmation, InteractiveApprovalResolver
     from loushang.harness.package_product._selected_plugin_revisions import (
         ProductSessionSelection,
         SelectionFailure,
@@ -705,6 +708,9 @@ def bind_resume_input_effects(
     return attempt, settle
 
 
+NativeResumePolicy = PolicyEngine | PermissionProfilePolicyEvaluator
+
+
 @dataclass(frozen=True, slots=True)
 class ResumePermissionRequestBuilder:
     """Build the exact Approval request from a Product-admitted Resume subject."""
@@ -726,7 +732,7 @@ class ResumePermissionRequestBuilder:
         execution_profile: EffectiveExecutionProfile | None,
         baseline_execution_profile: EffectiveExecutionProfile | None,
         subject_owner: str | None,
-        policy_fingerprint: Callable[[], str] | None,
+        policy_evaluator: NativeResumePolicy | None,
     ) -> ApprovalRequest:
         label = self.label
         if not valid_resume_effect_codes(expansion_codes, required=True):
@@ -746,8 +752,8 @@ class ResumePermissionRequestBuilder:
         }
         if subject_owner is not None:
             arguments["subjectOwner"] = subject_owner
-        if policy_fingerprint is not None:
-            arguments["policyConfigurationFingerprint"] = policy_fingerprint()
+        if policy_evaluator is not None:
+            arguments["policyConfigurationFingerprint"] = self.policy_fingerprint(policy_evaluator)
         if execution_profile is not None:
             scope, fingerprint = self._execution_scope(execution_profile)
             arguments["executionScope"] = scope
@@ -772,6 +778,53 @@ class ResumePermissionRequestBuilder:
                 summary=self.summary,
             ),
         ))
+
+    def policy_fingerprint(self, policy: NativeResumePolicy) -> str:
+        if type(policy) not in {PolicyEngine, PermissionProfilePolicyEvaluator}:
+            raise TypeError(
+                f"{self.label} requires the original native Policy observation entry"
+            )
+        return policy.configuration_fingerprint()
+
+    def require_confirmation(
+        self,
+        *,
+        target_changed: bool,
+        recheck_subject: Callable[[], None],
+        execution_profile: EffectiveExecutionProfile | None,
+        current_execution_profile: EffectiveExecutionProfile | None,
+        policy_evaluator: NativeResumePolicy | None,
+        current_policy_evaluator: NativeResumePolicy | None,
+        owner: InteractiveApprovalResolver,
+        confirmation: ApprovalConfirmation,
+        rebuild_request: Callable[[str | None], ApprovalRequest],
+    ) -> None:
+        """Recheck and replay a borrowed confirmation through its original owner."""
+        label = self.label
+        if target_changed:
+            raise PermissionError(f"{label} permission confirmation target changed")
+        recheck_subject()
+        if (
+            current_execution_profile is not None
+            and type(current_execution_profile) is not EffectiveExecutionProfile
+        ) or (
+            execution_profile is not None
+            and type(execution_profile) is not EffectiveExecutionProfile
+        ):
+            raise PermissionError(f"{label} execution scope is not a native profile")
+        if current_execution_profile != execution_profile:
+            raise PermissionError(f"{label} current execution scope is missing or changed")
+        if (current_policy_evaluator is None) != (policy_evaluator is None):
+            raise PermissionError(f"{label} current Policy is missing or unbound")
+        if (
+            current_policy_evaluator is not None
+            and policy_evaluator is not None
+            and self.policy_fingerprint(current_policy_evaluator)
+            != self.policy_fingerprint(policy_evaluator)
+        ):
+            raise PermissionError(f"{label} current Policy configuration changed")
+        expected = rebuild_request(confirmation.request.action_id)
+        owner.require_current_confirmation(confirmation, request=expected)
 
     def _execution_scope(
         self, profile: EffectiveExecutionProfile,

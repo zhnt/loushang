@@ -7,7 +7,6 @@ actor's current policy or settle activation effects, and grants no Tool scope.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 from typing import TYPE_CHECKING
 
 from loushang.coding.resume.activation_attempt import CodingActivationAttemptV1
@@ -17,9 +16,12 @@ from loushang.harness.approval import (
     InteractiveApprovalResolver,
 )
 from loushang.harness.authorization import EffectiveExecutionProfile
-from loushang.harness.permissions import PermissionProfilePolicyEvaluator
-from loushang.harness.policy.engine import PolicyEngine
-from loushang.harness.session._resume_continuation import ResumePermissionRequestBuilder
+from loushang.harness.session._resume_continuation import (
+    NativeResumePolicy as NativeResumePolicy,
+)
+from loushang.harness.session._resume_continuation import (
+    ResumePermissionRequestBuilder,
+)
 
 if TYPE_CHECKING:
     from loushang.coding.resume.subject import (
@@ -41,7 +43,6 @@ _PERMISSION_APPROVAL = ResumePermissionRequestBuilder(
     scope_domain=b"loushang.coding.resume-execution-scope/v1\0",
     request_domain=b"loushang.coding.resume-permission-confirmation/v1\0",
 )
-NativeResumePolicy = PolicyEngine | PermissionProfilePolicyEvaluator
 
 
 def coding_resume_permission_request(
@@ -93,19 +94,8 @@ def coding_resume_permission_request(
         execution_profile=execution_profile,
         baseline_execution_profile=baseline_execution_profile,
         subject_owner=subject_owner,
-        policy_fingerprint=(
-            partial(_policy_fingerprint, policy_evaluator)
-            if policy_evaluator is not None else None
-        ),
+        policy_evaluator=policy_evaluator,
     )
-
-
-def _policy_fingerprint(policy: NativeResumePolicy) -> str:
-    if type(policy) not in {PolicyEngine, PermissionProfilePolicyEvaluator}:
-        raise TypeError(
-            f"{_RESUME_APPROVAL_LABEL} requires the original native Policy observation entry"
-        )
-    return policy.configuration_fingerprint()
 
 
 def _require_hosted_subject(
@@ -142,45 +132,34 @@ class CodingResumePermissionConfirmation:
         *, current_execution_profile: EffectiveExecutionProfile | None = None,
         current_policy_evaluator: NativeResumePolicy | None = None,
     ) -> None:
-        label = _RESUME_APPROVAL_LABEL
-        if attempt != self.attempt:
-            raise PermissionError(f"{label} permission confirmation target changed")
-        if self.embedded_subject_root is not None:
-            self.embedded_subject_root.require_current_embedded_resume_subject(
-                attempt, approval_owner=self.owner
+        def recheck_subject() -> None:
+            if self.embedded_subject_root is not None:
+                self.embedded_subject_root.require_current_embedded_resume_subject(
+                    attempt, approval_owner=self.owner
+                )
+            _require_hosted_subject(
+                attempt, self.hosted_subject_scope, self.hosted_subject_control,
             )
-        _require_hosted_subject(
-            attempt, self.hosted_subject_scope, self.hosted_subject_control
-        )
-        if (
-            current_execution_profile is not None
-            and type(current_execution_profile) is not EffectiveExecutionProfile
-        ) or (
-            self.execution_profile is not None
-            and type(self.execution_profile) is not EffectiveExecutionProfile
-        ):
-            raise PermissionError(f"{label} execution scope is not a native profile")
-        if current_execution_profile != self.execution_profile:
-            raise PermissionError(f"{label} current execution scope is missing or changed")
-        if (current_policy_evaluator is None) != (self.policy_evaluator is None):
-            raise PermissionError(f"{label} current Policy is missing or unbound")
-        if (
-            current_policy_evaluator is not None
-            and self.policy_evaluator is not None
-            and _policy_fingerprint(current_policy_evaluator)
-            != _policy_fingerprint(self.policy_evaluator)
-        ):
-            raise PermissionError(f"{label} current Policy configuration changed")
-        expected = coding_resume_permission_request(
-            attempt,
-            actor_id=self.actor_id,
-            expansion_codes=self.expansion_codes,
-            action_id=self.confirmation.request.action_id,
+
+        _PERMISSION_APPROVAL.require_confirmation(
+            target_changed=attempt != self.attempt,
+            recheck_subject=recheck_subject,
             execution_profile=self.execution_profile,
-            baseline_execution_profile=self.baseline_execution_profile,
+            current_execution_profile=current_execution_profile,
             policy_evaluator=self.policy_evaluator,
-            hosted_subject_scope=self.hosted_subject_scope,
-            hosted_subject_control=self.hosted_subject_control,
-            embedded_subject_root=self.embedded_subject_root,
+            current_policy_evaluator=current_policy_evaluator,
+            owner=self.owner,
+            confirmation=self.confirmation,
+            rebuild_request=lambda action_id: coding_resume_permission_request(
+                attempt,
+                actor_id=self.actor_id,
+                expansion_codes=self.expansion_codes,
+                action_id=action_id,
+                execution_profile=self.execution_profile,
+                baseline_execution_profile=self.baseline_execution_profile,
+                policy_evaluator=self.policy_evaluator,
+                hosted_subject_scope=self.hosted_subject_scope,
+                hosted_subject_control=self.hosted_subject_control,
+                embedded_subject_root=self.embedded_subject_root,
+            ),
         )
-        self.owner.require_current_confirmation(self.confirmation, request=expected)
