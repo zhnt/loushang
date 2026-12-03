@@ -3807,3 +3807,30 @@ admission, release and failures, as well as observation rejection and the
 precedence of cleanup and attempt errors. The candidate passed the two
 import-boundary checks, scoped Ruff and mypy. Native Windows and full
 P1–P4 acceptance remain open.
+
+### POSIX private-data command scope at 20a347a6d
+
+The installed `loushang-plugin-private-data` command previously acquired
+the fenced Product in Coding and sequenced restore, backup expiration, and
+deletion. Those actions now enter
+[the Harness Package CLI](../../../../src/loushang/harness/cli/package_lifecycle.py).
+The CLI holds the original Product fence while reading the submitted plan
+and applying the selected operation. For deletion, it rechecks root GC
+authority and binds the confirmation and deletion journals within the fence.
+Coding supplies the Arch installation key, record bindings, policy values,
+and concrete owners. The existing restore, expiration, and deletion engines
+continue to apply the submitted operations.
+
+Against `4bbcb0c48`, Coding removed 82 lines and added 25 lines of binding
+and imports. Harness added 127 lines and production grew by 70. The batch
+retires the Coding CLI's three coordinator bodies. It leaves the existing
+filesystem and journal engines in place. The component script counted
+3,769 CLI lines and 55,949 Coding directory lines. The 110 internal edges
+matched fixed main. With the 1,006 externally attributed lines, the Coding
+total is 56,955, down 2,512 from fixed main and 41,955 above the target.
+
+Twenty-four controlled comparisons against the previous CLI matched the
+result and operation order across the five commands, including stale
+acceptance, input failure, GC refusal, and failure inside the Product fence.
+Scoped Ruff and mypy passed. Installed POSIX parity and full P1–P4 remain
+pending.
