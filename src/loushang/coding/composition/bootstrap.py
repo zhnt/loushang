@@ -8,7 +8,7 @@ from contextlib import AbstractContextManager
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from loushang.agent import Agent, StreamFn, ThinkingLevel
 from loushang.ai.model import Model, ModelSelection
@@ -262,6 +262,18 @@ from loushang.harness.tools.workspace.selection import (
 from loushang.harness.transcript import context_items_to_model_messages
 from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
+
+if TYPE_CHECKING:
+    from loushang.coding.composition.base_product import (
+        CodingBaseProductSessionAssembly,
+    )
+    from loushang.coding.package.product_worker_session_composition import (
+        CodingProductWorkerOrdinarySessionBinding,
+    )
+    from loushang.coding.package.product_worker_turn_tool import (
+        CodingWorkerTurnToolBinding,
+    )
+
 
 AgentFactory = Callable[..., Agent]
 ServicesFactory = Callable[[str], "BootstrapServices"]
@@ -1062,6 +1074,39 @@ def _create_agent_session(
             product_label="Coding",
         )
 
+        def prepare_worker(
+            ordinary: CodingBaseProductSessionAssembly,
+            runtime: PackageProductRuntimeBindingV1,
+            plugin_id: str,
+        ) -> CodingProductWorkerOrdinarySessionBinding:
+            from loushang.coding.package.product_worker_ordinary_bootstrap import (
+                prepare_coding_product_worker_ordinary_binding,
+            )
+
+            assert isinstance(
+                package_product_runtime_factory,
+                (
+                    CodingSessionOwnedProductRuntimeFactory,
+                    CodingApplicationWorkerProductRuntimeFactory,
+                ),
+            )
+            return prepare_coding_product_worker_ordinary_binding(
+                product_owner=package_product_runtime_factory.product_owner_for_worker(),
+                runtime=runtime,
+                session_manager=session_manager,
+                plugin_id=plugin_id,
+                ordinary=ordinary,
+                clock=coding_plugin_clock,
+                resume_parent_context=_resume_worker_parent,
+            )
+
+        def make_worker_tool(plugin_id: str) -> CodingWorkerTurnToolBinding:
+            from loushang.coding.package.product_worker_turn_tool import (
+                CodingWorkerTurnToolBinding,
+            )
+
+            return CodingWorkerTurnToolBinding(plugin_id)
+
         with initial_catalog.hold_catalog_workspace(
             bundle=bundle, bind_workspace=bind_workspace,
             builtin=initial_catalog.builtin_preparation,
@@ -1070,6 +1115,11 @@ def _create_agent_session(
             product_base=product_base_compilation,
             host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
             tool_modes={CODING_LSP_CAPABILITY: lsp_mode, CODING_ARCH_CAPABILITY: arch_mode},
+            worker_plugin_id=worker_candidate_plugin_id,
+            prepare_worker=prepare_worker,
+            make_worker_tool=make_worker_tool if worker_query_turn_tool else None,
+            registry=registry,
+            worker_failure=lambda reason: CodingWorkerOrdinaryBootstrapError(f"coding_worker_{reason}"),
         ) as (
             construct_catalog_session,
             sandbox_runtime,
@@ -1077,51 +1127,9 @@ def _create_agent_session(
             capability_plugin_assembly,
             base_plugin_session_assembly,
             product_base_session_assembly,
+            worker_ordinary_binding,
+            worker_turn_tool,
         ):
-            worker_ordinary_binding = None
-            if worker_candidate_plugin_id is not None:
-                from loushang.coding.package.product_worker_ordinary_bootstrap import (
-                    prepare_coding_product_worker_ordinary_binding,
-                )
-
-                if product_base_session_assembly is None or product_base_runtime is None:
-                    raise CodingWorkerOrdinaryBootstrapError(
-                        "coding_worker_ordinary_base_product_unavailable"
-                    )
-                assert isinstance(
-                    package_product_runtime_factory,
-                    (
-                        CodingSessionOwnedProductRuntimeFactory,
-                        CodingApplicationWorkerProductRuntimeFactory,
-                    ),
-                )
-                worker_ordinary_binding = prepare_coding_product_worker_ordinary_binding(
-                    product_owner=package_product_runtime_factory.product_owner_for_worker(),
-                    runtime=product_base_runtime,
-                    session_manager=session_manager,
-                    plugin_id=worker_candidate_plugin_id,
-                    ordinary=product_base_session_assembly,
-                    clock=coding_plugin_clock,
-                    resume_parent_context=_resume_worker_parent,
-                )
-            worker_turn_tool = None
-            if worker_ordinary_binding is not None and worker_query_turn_tool:
-                from loushang.coding.package.product_worker_turn_tool import (
-                    CodingWorkerTurnToolBinding,
-                )
-                from loushang.harness.session.agent_product import (
-                    prepare_worker_symbol_query_tool,
-                )
-
-                worker_turn_tool = prepare_worker_symbol_query_tool(
-                    worker_ordinary_binding,
-                    plugin_id=worker_candidate_plugin_id, registry=registry,
-                    create=CodingWorkerTurnToolBinding,
-                    name_conflict=lambda: CodingWorkerOrdinaryBootstrapError(
-                        "coding_worker_query_tool_name_conflict"
-                    ),
-                )
-
             def construct_child_session(
                 initial_resource_catalog_bootstrap: Any | None = None,
             ) -> AgentSession:
@@ -1235,8 +1243,6 @@ def _create_agent_session(
                             management_cleanup=deferred_lsp_management_state_cleanup,
                         ),
                     )
-                if worker_turn_tool is not None:
-                    worker_turn_tool.bind_session(session)
 
             return construct_catalog_session(construct_child_session, finish_child_session)
 

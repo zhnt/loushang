@@ -1626,13 +1626,13 @@ class AgentProductSession(AgentSessionAdapterMixin):
             ),
         )
 
-    async def _query_selected_worker_symbol(
-        self,
-        symbol: str,
-        bind_consumer: Callable[[AgentProductSession], _WorkerSymbolQuery],
-    ) -> str:
+    async def query_worker_symbol(self, symbol: str) -> str:
+        """Query the selected Worker through the prepared Session graph."""
         await self.prepare_model_call_runtime()
-        return await bind_consumer(self).query(symbol=symbol)
+        return await self._bind_worker_symbol_consumer().query(symbol=symbol)
+
+    def _bind_worker_symbol_consumer(self) -> _WorkerSymbolQuery:
+        raise NotImplementedError("Session does not provide a Worker query consumer")
 
     def _activate_prepared_runtime_tools(self) -> None:
         lease = self._worker_turn_tool_lease

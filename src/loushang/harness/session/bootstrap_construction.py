@@ -167,12 +167,16 @@ if TYPE_CHECKING:
     from loushang.harness.resource_catalog.session_bootstrap import (
         InitialSessionResourceCatalogBootstrap,
     )
-    from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harness.session.agent_product import (
+        AgentProductSession,
+        WorkerSymbolQueryToolExecution,
+    )
     from loushang.harness.session.product_composition_assembly import (
         CatalogPackageCompiler,
         ProductCompositionAssemblyRequest,
         ProductPluginPlanSeed,
         _PreparedCapabilityComposition,
+        _WorkerOrdinarySessionBindingMethods,
     )
     from loushang.harness.session.tool_owner_binding import (
         _DeferredSessionCapabilityGeneration,
@@ -1608,6 +1612,8 @@ _ProductBaseAssemblyCo = TypeVar("_ProductBaseAssemblyCo", covariant=True)
 _CapabilityAssemblyT = TypeVar("_CapabilityAssemblyT", bound=_PublishedCapabilityComposition)
 _LegacyBaseAssemblyT = TypeVar("_LegacyBaseAssemblyT")
 _ProductBaseAssemblyT = TypeVar("_ProductBaseAssemblyT")
+_CatalogWorkerT = TypeVar("_CatalogWorkerT", bound="_WorkerOrdinarySessionBindingMethods")
+_CatalogWorkerToolT = TypeVar("_CatalogWorkerToolT", bound="WorkerSymbolQueryToolExecution")
 
 
 class _PreparedWorkspacePlugin(Protocol[_WorkspaceAssemblyCo]):
@@ -2064,6 +2070,13 @@ class SessionStartupCustody(
         product_base: _PreparedWorkspaceBase[_ProductBaseAssemblyT] | None,
         host_boot_id: str,
         tool_modes: Mapping[str, CapabilityMountMode],
+        worker_plugin_id: str | None,
+        prepare_worker: Callable[
+            [_ProductBaseAssemblyT, PackageProductRuntimeBindingV1, str], _CatalogWorkerT
+        ],
+        make_worker_tool: Callable[[str], _CatalogWorkerToolT] | None,
+        registry: WorkspaceToolRegistry | None,
+        worker_failure: Callable[[str], Exception],
     ) -> Iterator[tuple[
         Callable[
             [
@@ -2074,8 +2087,10 @@ class SessionStartupCustody(
         ],
         _RuntimeT, CapabilityBundleProviderBinding,
         _CapabilityAssemblyT | None, _LegacyBaseAssemblyT | None, _ProductBaseAssemblyT | None,
+        _CatalogWorkerT | None, _CatalogWorkerToolT | None,
     ]]:
-        """Bind Catalog construction to its unpublished workspace Plugin graph."""
+        """Stage the workspace Plugin graph and selected Worker for one Session."""
+        runtime_binding = self.catalog_selection.runtime
         cleanup: CleanupStep | None = None
         try:
             adapter = self.catalog_adapter
@@ -2132,6 +2147,23 @@ class SessionStartupCustody(
                 else None
             )
 
+            worker = None
+            worker_tool = None
+            if worker_plugin_id is not None:
+                if product_base_session_assembly is None or runtime_binding is None:
+                    raise worker_failure("ordinary_base_product_unavailable")
+                worker = prepare_worker(product_base_session_assembly, runtime_binding, worker_plugin_id)
+                if worker is not None and make_worker_tool is not None:
+                    from loushang.harness.session.agent_product import (
+                        prepare_worker_symbol_query_tool,
+                    )
+
+                    worker_tool = prepare_worker_symbol_query_tool(
+                        worker, plugin_id=worker_plugin_id, registry=registry,
+                        create=make_worker_tool,
+                        name_conflict=lambda: worker_failure("query_tool_name_conflict"),
+                    )
+
             def construct_session(
                 construct: Callable[[InitialSessionResourceCatalogBootstrap], _StartupSessionT],
                 finish: Callable[[_StartupSessionT], None],
@@ -2144,11 +2176,18 @@ class SessionStartupCustody(
                     construct=construct,
                 )
                 self._constructed_session = session
-                return AgentProductSessionCompletion(session, partial(finish, session))
+
+                def complete() -> None:
+                    finish(session)
+                    if worker_tool is not None:
+                        worker_tool.bind_session(session)
+
+                return AgentProductSessionCompletion(session, complete)
 
             yield (
                 construct_session, runtime, workspace_binding, capability_plugin_assembly,
                 base_plugin_session_assembly, product_base_session_assembly,
+                worker, worker_tool,
             )
         except BaseException as error:
             if cleanup is not None:

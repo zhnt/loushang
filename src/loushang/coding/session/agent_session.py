@@ -188,6 +188,9 @@ from loushang.harness.workspace.exec import ExecService
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 if TYPE_CHECKING:
+    from loushang.coding.package.product_worker_query_consumer import (
+        CodingWorkerQueryCapabilityConsumer,
+    )
     from loushang.coding.package.product_worker_session_composition import (
         CodingProductWorkerOrdinarySessionBinding,
     )
@@ -688,14 +691,14 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
 
     async def query_worker_symbol(self, symbol: str) -> str:
         """Use the explicitly selected, read-only Coding Worker query facet."""
+        return await super().query_worker_symbol(symbol)
 
+    def _bind_worker_symbol_consumer(self) -> CodingWorkerQueryCapabilityConsumer:
         from loushang.coding.package.product_worker_query_consumer import (
             bind_coding_worker_query_consumer,
         )
 
-        return await self._query_selected_worker_symbol(
-            symbol, bind_coding_worker_query_consumer
-        )
+        return bind_coding_worker_query_consumer(self)
 
     async def execute_command_async(
         self,
