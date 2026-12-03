@@ -4437,3 +4437,58 @@ replacement attempts and the eight existing G11 checks. Scoped Ruff,
 mypy and documentation checks passed. The shared environment was left
 intact. Native platform verification, full P1–P4 acceptance and the
 final responsibility inventory remain open.
+
+### Retired private composition routes and Worker preparation encoding
+
+The LSP-only opt-in module forwarded preparation and workspace binding to
+the same Capability composer used by ordinary Session startup. It added a
+second approval source label, translated errors and wrapped the prepared
+objects. Coding deleted that module in `08df69946`. Its tests now exercise
+the Capability composer directly, including definition and activation denial,
+failed cleanup and deferred Tool publication. The Session still accepts an
+already composed Capability assembly through the LSP constructor option.
+In `99833bd8f`, the Catalog tests switched to the production adapter and
+Coding removed the private shadow import and its aliases.
+
+In `f852b3333`, Worker preparation stopped emitting or resolving the old
+Pickle identity under `loushang.coding.package_product_worker_history_stage_v2`
+for the preparation intent and error. The fixed main class lookup loads the
+old identity. The candidate refuses it and round-trips a newly serialized
+error through its current identity. The original
+[Harness history codec](../../../../src/loushang/harness/worker/history/_preparation.py)
+still owns the canonical Worker preparation data. Eight focused Linux tests
+passed, covering durable staging, exact reopen, partial stage and rollback,
+and commit retry. The change is confined to the serialized Python identities.
+
+### Goal Session tool admission and prompt scope
+
+Current-Session attachment, SDK Goal opening, Hosted Goal preparation and
+delegated Goal preparation run the original Session checks through the
+[HarnessWork integration](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+in `7e6dbd440`. HarnessWork checks workspace identity, replacement hooks,
+file Tool admission, prepared-request transport, and the original Session
+execution configuration. It scopes each Goal prompt and stops the Session's
+existing retry, command and compaction operations in their original order.
+Coding supplies the exact Tool names, its domain-specific error label and
+the selected planning Tool policy. This slice removed 56 Coding lines and
+added 13, and added 74 lines net to HarnessWork.
+
+### Local adoption and first-cutover replay
+
+In `89e19adfc`, the
+[POSIX Package Product replay owner](../../../../src/loushang/harness/package_product/_legacy_local_migration.py)
+owns the progression from prerequisite removals to reviewed local Source
+adoption. The same owner reopens the acceptance and checks settlement on a
+subsequent first-cutover command. It calls the existing frozen and live Source
+admission and binding operations directly. The read-only inventory scope
+still closes before reopening the write routes. The Coding CLI continues to
+supply its review types, policy decisions, remaining product routes and result
+fields. Three Coding source adapters exited this production call path.
+
+Across the five source commits since `68df33670`, Coding removed 474
+physical lines and added 32. Harness added 27 lines net and HarnessWork added
+74 lines net. Production shrank by 341 lines. The component metric counted
+54,793 lines in the Coding directory and 109 internal directed edges. Including
+1,006 previously audited external lines gives 55,799 Coding-attributed lines,
+down 3,668 from fixed main `5d88cb405` and 40,799 above the goal. Native
+Windows/macOS and full P1–P4 acceptance are still open.
