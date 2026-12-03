@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, cast
 
 from loushang.apphost.integrations.session_control import (
     _ExecutionSessionServiceAdapter,
-    _HostedInteractiveGoalExecution,
 )
 from loushang.apphost.integrations.session_control import (
     _HostedGoalInvocation as _HostedGoalInvocation,
@@ -92,7 +91,6 @@ class CodingHostedExecutionSessionV1(
     ],
     CodingHostedSessionV1,
     _HostedExecutionGoal,
-    _HostedInteractiveGoalExecution,
 ):
     """Own the optional capability and the legacy surface on one real binding.
 

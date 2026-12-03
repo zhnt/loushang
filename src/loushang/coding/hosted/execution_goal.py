@@ -5,13 +5,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from loushang.coding.hosted.resume import CodingDeferredHostedSessionV1
+from loushang.coding.hosted.service_adapter import _HostedInteractiveGoalExecution
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
 
 if TYPE_CHECKING:
     from loushang.coding.adapters.goal import GoalConstructionError
 
 
-class _HostedExecutionGoal:
+class _HostedExecutionGoal(_HostedInteractiveGoalExecution):
     if TYPE_CHECKING:
         _product_binding: CodingRealHostedSessionV1 | CodingDeferredHostedSessionV1
 

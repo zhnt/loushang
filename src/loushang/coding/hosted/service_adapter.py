@@ -18,6 +18,9 @@ from loushang.apphost.integrations.session_control import (
     read_hosted_interactive_goal_recovery,
     unavailable_goal_recovery,
 )
+from loushang.apphost.integrations.session_control import (
+    _HostedInteractiveGoalExecution as _HostedInteractiveGoalExecution,
+)
 from loushang.appserver.execution.model import InteractiveGoalRecoveryV1
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
