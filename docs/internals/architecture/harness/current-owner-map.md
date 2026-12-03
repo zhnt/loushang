@@ -5224,3 +5224,35 @@ a net increase of 34 production Python lines. The component scan counted
 Coding has 52,558 directory lines and 1,006 externally attributed lines,
 or 53,564 in total. This is 5,903 below fixed main and 38,564 above the
 target. Full P1–P4 and native-platform acceptance remain open.
+
+### Repository Goal evidence projection and assessment
+
+In `721500b5d`, local and Hosted Repository Goal use the existing
+[batch planning policy](../../../../src/loushang/harnesswork/goal/batch_planning.py)
+to project inspect, repair, verification and review Work. The policy
+reads the original reports through the admitted readers, preserves a
+partial delegated result, and measures progress from the same inventory,
+check outcomes and reviewed findings. The existing
+[trusted review record](../../../../src/loushang/harnesswork/goal/tasks.py)
+evaluates current verification and its exact review to determine the
+Goal status. Coding provides the task's read ports, review identity and
+coverage requirements, and the invalid-plan and no-progress limits.
+
+The same 576 controlled observations matched between revisions. They
+included busy, unresolved and missing evidence, stale verification,
+single and conflicting approvals, rejection, planning limits, projected
+partial Work and its progress bookkeeping. Both revisions passed the same
+14 selected cases, including original local and Hosted verification and
+review, review cancellation and failure, provider failure and resume,
+cached command replay and cold reads. Scoped Ruff, mypy and documentation
+checks passed.
+
+Coding removed 133 lines and added 15. HarnessWork removed two and
+added 147, so system production Python grew by 27 lines while Coding
+shrank by 118. The original Coding observation and assessment methods
+now call the HarnessWork operations. This batch added zero compatibility
+entry points. Adapters has 4,212 lines. Coding contains 52,440 directory
+lines and 1,006 externally attributed lines, or 53,446 in total. This is
+6,021 below fixed main and 38,446 above the target. The component scan
+found 109 directed internal edges. Full P1–P4 and native-platform
+acceptance remain open.
