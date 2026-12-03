@@ -14,6 +14,7 @@ from loushang.ai.types import ImagePart
 from loushang.apphost import SessionBindingKeyV1
 from loushang.apphost.contracts import _session_binding_key
 from loushang.apphost.integrations._canonical_transcript_catalog import (
+    _HostedWritableSessionInputs,
     close_unpublished_candidate,
 )
 from loushang.apphost.integrations._session_projection import (
@@ -24,7 +25,6 @@ from loushang.apphost.integrations.resource_access import HostedResourceAccess
 from loushang.apphost.integrations.resource_tools import (
     SESSION_FILES,
     AttachedWorkspacePolicy,
-    bind_hosted_session_tools,
     hosted_tool_selected,
     workspace_tools_available,
 )
@@ -76,7 +76,6 @@ from loushang.coding.session.agent_session import AgentSession
 from loushang.coding.session.manager import SessionManager
 from loushang.foundation.json import JSONValue
 from loushang.harness.approval import (
-    DenyApprovalResolver,
     InteractiveApprovalResolver,
 )
 from loushang.harness.journal._owned_io import settled_io
@@ -86,7 +85,6 @@ from loushang.harness.package_product.product_runtime import (
 from loushang.harness.policy import PolicyEvaluator
 from loushang.harness.session import SessionControlPort
 from loushang.harness.tools.core import ToolDefinition
-from loushang.harness.tools.workspace import workspace_tool_runtime_settings
 from loushang.harness.workspace.exec.capture_lease import ExecCaptureFactory
 
 CodingHostedProductRuntimeFactoryForSession = Callable[
@@ -340,63 +338,41 @@ class CodingRealHostedSessionFactoryV1:
                 )
                 await binding.start_background_planning()
                 return binding
-        async with opaque_session_binding.construct_with_writer() as manager:
-            approval = InteractiveApprovalResolver(fallback=DenyApprovalResolver())
+
+        def bind_resources(manager: SessionManager) -> HostedResourceAccess:
             manager._hosted_workspace = hosted_workspace
-            access = HostedResourceAccess(
+            return HostedResourceAccess(
                 identity.session_id, manager.session_dir, lambda: manager.entries, hosted_workspace,
             )
-            tools, no_tools, allowed_tool_names = bind_hosted_session_tools(
-                access,
-                self._tools,
-                workspace=hosted_workspace,
-                resource_tools=resource_tools,
-                allowed=self._session_allowed_tools,
+
+        def build(opened: _HostedWritableSessionInputs[SessionManager]) -> AgentSession:
+            return create_agent_session(
+                **opened,
+                stream_fn=self._stream_fn,
+                active_tool_names=self._session_active_tools,
+                system_prompt=self._session_system_prompt,
+                output_capture_factory=self._output_capture_factory,
+                composition_set=resolve_coding_composition_set(),
             )
-            services = self._services_factory(settings_cwd)
-            policy = workspace_tool_runtime_settings(services.settings_manager)
-            runtime_factory = None
-            if self._package_product_runtime_factory_for_session is not None:
-                runtime_factory = self._package_product_runtime_factory_for_session(
-                    manager
-                )
-                if runtime_factory is None:
-                    raise TypeError("Package Product runtime factory is required")
-            else:
-                runtime_factory = self._default_product_factory_for_session(
-                    manager, services
-                )
-            created, model, tool_policy = opaque_session_binding.prepare_opening_environment(
-                self._model, lambda selection: services.model_registry.build_model(selection),
-                policy.policy_engine, workspace_policy, runtime_factory=runtime_factory,
-            )
-            with hold_ordinary_coding_session_factory(
-                manager,
-                services=services,
-                package_product_runtime_factory=runtime_factory,
-            ) as selected_factory:
-                session = create_agent_session(
-                    session_manager=manager,
-                    model=model,
-                    use_default_model=created,
-                    stream_fn=self._stream_fn,
-                    services=services,
-                    tools=tools,
-                    no_tools=no_tools,
-                    approval_resolver=approval,
-                    tool_policy_evaluator=tool_policy,
-                    active_tool_names=self._session_active_tools,
-                    allowed_tool_names=allowed_tool_names,
-                    system_prompt=self._session_system_prompt,
-                    output_capture_factory=self._output_capture_factory,
-                    package_product_runtime_factory=selected_factory,
-                    composition_set=resolve_coding_composition_set(),
-                )
-            await opaque_session_binding.prepare_session_publication(session, created=created)
-            return CodingRealHostedSessionV1(
+
+        return await opaque_session_binding.construct_hosted_session(
+            workspace=hosted_workspace,
+            resource_tools=resource_tools,
+            tools=self._tools,
+            allowed=self._session_allowed_tools,
+            model=self._model,
+            workspace_policy=workspace_policy,
+            bind_resources=bind_resources,
+            open_services=lambda: self._services_factory(settings_cwd),
+            runtime_factory=self._package_product_runtime_factory_for_session,
+            default_runtime_factory=self._default_product_factory_for_session,
+            hold_runtime_factory=hold_ordinary_coding_session_factory,
+            build=build,
+            project=lambda session, approval, access: CodingRealHostedSessionV1(
                 session, identity, approval, workspace=workspace, resource_access=access,
                 user_choice_enabled=user_choice_enabled,
-            )
+            ),
+        )
 
 
 __all__ = [

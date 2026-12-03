@@ -14,11 +14,11 @@ import sys
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AbstractContextManager, asynccontextmanager
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypedDict, TypeVar, cast
 
 from loushang.apphost._ownership import _ClaimedCandidateView, _OpenedCandidateView
 from loushang.apphost.contracts import (
@@ -92,15 +92,24 @@ from loushang.harness.workspace.inspection import inspect_workspace
 
 if TYPE_CHECKING:
     from loushang.ai.model import Model, ModelSelection
+    from loushang.apphost.integrations.resource_access import HostedResourceAccess
     from loushang.apphost.integrations.session_control import SessionModelsV1
     from loushang.apphost.workspace_registry import HostWorkspaceRegistryPort
     from loushang.foundation.reasoning import ThinkingLevel
+    from loushang.harness.approval import InteractiveApprovalResolver
+    from loushang.harness.capabilities.tools import ToolSelection
     from loushang.harness.package_product.product_runtime import (
         PackageProductRuntimeFactoryPort,
     )
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.session._resume_continuation import _DisplayedResumeHistory
     from loushang.harness.session.agent_product import AgentProductSession
+    from loushang.harness.session.bootstrap_construction import (
+        _AttachedWorkspaceExecutionRoots,
+    )
+    from loushang.harness.session.bootstrap_services import BootstrapServices
+    from loushang.harness.session.bootstrap_utils import NoToolsMode
+    from loushang.harness.tools.core import ToolDefinition
     from loushang.harness.transcript._resume_continuation import (
         WriterHistoryT,
         _ResumeWriterHistory,
@@ -383,6 +392,33 @@ class _CanonicalResumeSource(Generic[RecordT, BindingT, HistoryT]):
             await self.history_binding.close()
 
 
+class _HostedWritableSessionInputs(TypedDict, Generic[ManagerT]):
+    session_manager: ManagerT
+    services: BootstrapServices
+    approval_resolver: InteractiveApprovalResolver
+    tools: list[ToolDefinition] | None
+    no_tools: NoToolsMode | None
+    allowed_tool_names: list[str] | ToolSelection
+    model: Model | ModelSelection | None
+    use_default_model: bool
+    tool_policy_evaluator: PolicyEvaluator | None
+    package_product_runtime_factory: PackageProductRuntimeFactoryPort | None
+
+
+_HostedFactoryManagerT = TypeVar("_HostedFactoryManagerT", contravariant=True)
+
+
+class _HoldHostedRuntimeFactory(Protocol[_HostedFactoryManagerT]):
+    def __call__(
+        self, manager: _HostedFactoryManagerT, /, *, services: BootstrapServices,
+        package_product_runtime_factory: PackageProductRuntimeFactoryPort | None,
+    ) -> AbstractContextManager[PackageProductRuntimeFactoryPort | None]: ...
+
+
+_HostedWritableSessionT = TypeVar("_HostedWritableSessionT", bound="AgentProductSession")
+_HostedPublicationT = TypeVar("_HostedPublicationT")
+
+
 class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
     """Retain the original Writer or its completed Session until it transfers."""
 
@@ -416,6 +452,68 @@ class _CanonicalWritableCandidateBinding(Generic[RecordT, ManagerT]):
                 self._dispose = cleanup.retry_cleanup
             await self.close()
             raise
+
+    async def construct_hosted_session(
+        self,
+        *,
+        workspace: _AttachedWorkspaceExecutionRoots | None,
+        resource_tools: bool,
+        tools: list[ToolDefinition] | None,
+        allowed: list[str] | None,
+        model: Model | ModelSelection | None,
+        workspace_policy: PolicyEvaluator | None,
+        bind_resources: Callable[[ManagerT], HostedResourceAccess],
+        open_services: Callable[[], BootstrapServices],
+        runtime_factory: Callable[[ManagerT], PackageProductRuntimeFactoryPort] | None,
+        default_runtime_factory: Callable[
+            [ManagerT, BootstrapServices], PackageProductRuntimeFactoryPort | None
+        ],
+        hold_runtime_factory: _HoldHostedRuntimeFactory[ManagerT],
+        build: Callable[[_HostedWritableSessionInputs[ManagerT]], _HostedWritableSessionT],
+        project: Callable[
+            [_HostedWritableSessionT, InteractiveApprovalResolver, HostedResourceAccess],
+            _HostedPublicationT,
+        ],
+    ) -> _HostedPublicationT:
+        """Keep the Writer through configuration, construction and publication."""
+        from loushang.harness.approval import (
+            DenyApprovalResolver,
+            InteractiveApprovalResolver,
+        )
+        from loushang.harness.tools.workspace import workspace_tool_runtime_settings
+
+        from .resource_tools import bind_hosted_session_tools
+
+        async with self.construct_with_writer() as manager:
+            approval = InteractiveApprovalResolver(fallback=DenyApprovalResolver())
+            resources = bind_resources(manager)
+            selected_tools, no_tools, allowed_names = bind_hosted_session_tools(
+                resources, tools, workspace=workspace, resource_tools=resource_tools, allowed=allowed,
+            )
+            services = open_services()
+            policy = workspace_tool_runtime_settings(services.settings_manager).policy_engine
+            if runtime_factory is None:
+                selected_factory = default_runtime_factory(manager, services)
+            else:
+                selected_factory = runtime_factory(manager)
+                if selected_factory is None:
+                    raise TypeError("Package Product runtime factory is required")
+            created, selected_model, tool_policy = self.prepare_opening_environment(
+                model, lambda selection: services.model_registry.build_model(selection),
+                policy, workspace_policy,
+                runtime_factory=selected_factory,
+            )
+            with hold_runtime_factory(
+                manager, services=services, package_product_runtime_factory=selected_factory,
+            ) as runtime:
+                session = build(_HostedWritableSessionInputs(
+                    session_manager=manager, services=services, approval_resolver=approval,
+                    tools=selected_tools, no_tools=no_tools, allowed_tool_names=allowed_names,
+                    model=selected_model, use_default_model=created,
+                    tool_policy_evaluator=tool_policy, package_product_runtime_factory=runtime,
+                ))
+            await self.prepare_session_publication(session, created=created)
+            return project(session, approval, resources)
 
     def resolve_opening_model(
         self, model: Model | ModelSelection | None, *, created: bool,
