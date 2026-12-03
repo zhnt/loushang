@@ -5156,3 +5156,41 @@ Hosted has 6,209 physical lines. Coding has 52,938 directory lines and 1,006 ext
 attributed lines, or 53,944 in total, down 5,523 from fixed main and 38,944
 above the goal. The graph scan found 109 directed internal edges. Full P1–P4
 and native-platform acceptance remain open.
+
+### Repository Goal verification producer and evidence read
+
+The local and Hosted Repository Goal policies use the existing
+[HarnessWork VerificationProfile](../../../../src/loushang/harnesswork/integrations/verification.py)
+to build the protected task's Work request. That component binds the
+original operation identity and candidate inventory, uses its existing
+isolated script preparation, and reopens the retained report and its output
+blobs. It checks collection coverage, Work identity, task digest, current
+inventory, and agreement with the command verdict before returning evidence
+to the Coding review policy.
+
+The [standalone verifier source](../../../../src/loushang/harnesswork/integrations/_repository_verifier.py)
+moved byte for byte. The original Coding import supplies that same source
+to task materialization. Its original in-place script entry dispatches to
+the shared source, and an already frozen task still executes its own
+manifest-protected driver file. Coding supplies the phase and task policy,
+review decision and verification profile identity.
+
+The 410 observations matched, including Work payloads and sources,
+validation errors, the legacy validator signature and the standalone
+source digest. The original in-place script and the HarnessWork file
+rejected a mismatched task digest identically under isolated Python.
+The original validator import was restored before the final verification
+run. The same 21 selected cases passed before and after the migration.
+They cover the original Goal and file-tool entry points, complete and
+failed checks, cancellation of a waiter, duplicate requests, cold evidence
+reads, and process-group settlement after the immediate child exits.
+Scoped Ruff and mypy passed.
+
+Coding shrank by 201 physical lines. HarnessWork grew by 259, a net increase
+of 58 production Python lines. The former driver body, Work request assembly
+and evidence checking bodies exited Coding. The original driver path and
+validator import account for the retained compatibility code. The component
+scan counted 4,495 Adapters lines, 52,737 Coding directory lines and 109
+directed internal edges. With 1,006 lines externally attributed, Coding
+has 53,743 lines, down 5,724 from fixed main and 38,743 above the goal.
+P1–P4 and native-platform acceptance remain open.
