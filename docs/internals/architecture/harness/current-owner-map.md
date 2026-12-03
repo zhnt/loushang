@@ -4199,3 +4199,36 @@ journal replay and architecture checks also passed. Twelve controlled
 POSIX and sixteen controlled Windows owner comparisons matched results and
 operation order. The Windows comparisons run on Linux. Native Windows
 execution and full P1–P4 acceptance remain open.
+
+### Legacy local Plugin adoption and replay at ad4a85a9f
+
+The existing Package cutover CLI calls the
+[Harness POSIX local adoption owner](../../../../src/loushang/harness/package_product/_legacy_local_migration.py)
+through one bound Installation. The same binding opens the fenced Product for
+explicit installation and enablement and opens a read-only Product for replay
+settlement. The owner opens Settings, binds the selected acceptance, consumes
+the legacy Source selection and resolves the retained or reacquired Wheel
+through the existing Source catalog before calling Product Desired State.
+The acceptance owner now supplies the catalog's exact review and first-fence
+inputs for both the standalone Source-binding entry and the full adoption.
+Coding supplies the Product admission rules, trust classes, receipt types and
+labels, reviewed builtin choices and compatibility entry signatures.
+
+Coding removed 84 physical lines and added 40 lines of Product configuration,
+projection and compatibility, reducing Coding by 44. Harness grew by 76
+lines and total production grew by 32. The repeated Coding binding assembly
+for adoption, installation and settled read exited. The previous Harness
+callback assembly collapsed into the bound Installation used by these paths.
+The component script counted 15,903 Package lines and 55,443 Coding directory
+lines. The same 110 component edges appear on fixed main and the candidate.
+With the 1,006 externally attributed lines, Coding totals 56,449, down 3,018
+from fixed main `5d88cb405` and 41,449 above the target.
+
+The same six Linux cases passed on fixed main and the candidate. They cover the
+production CLI's accepted local Skill, interruption after acceptance and
+installation, restart before completion, replay after the original Source is
+gone, typed Prompt acceptance and installation or enablement refusal. The
+candidate also passed the three existing architecture checks. Twelve public
+entry or record signatures matched, and the corresponding historical module
+names and serialized callable references resolved on both revisions. Scoped
+Ruff, mypy and documentation checks passed. Full P1–P4 acceptance remains open.
