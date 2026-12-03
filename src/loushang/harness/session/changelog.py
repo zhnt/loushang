@@ -6,6 +6,8 @@ import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from loushang.harness.workspace.paths import ancestor_marker_paths, nearest_matching_marker
+
 
 @dataclass(frozen=True)
 class ChangelogEntry:
@@ -61,11 +63,10 @@ def find_changelog_path(
 ) -> Path | None:
     path = Path(start).resolve()
     current = path if path.is_dir() else path.parent
-    for directory in (current, *current.parents):
-        candidate = directory / profile.filename
-        if candidate.is_file():
-            return candidate
-    return None
+    match = nearest_matching_marker(
+        ancestor_marker_paths(current, (profile.filename,)), lambda candidate: candidate.is_file()
+    )
+    return match[1] if match is not None else None
 
 
 def format_changelog_entries(

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import inspect
 import re
 import stat
 import unicodedata
-from collections.abc import Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Iterator
 from functools import partial
 from pathlib import Path
 from types import TracebackType
@@ -93,6 +94,66 @@ def resolve_path_inside_workspace(
     if not resolved.is_relative_to(workspace):
         raise error_type(message)
     return resolved
+
+
+def ancestor_marker_paths(
+    start: Path, markers: tuple[str, ...], *, boundary: Path | None = None,
+) -> Iterator[tuple[Path, Path]]:
+    """Yield literal marker paths in nearest-directory, then caller order."""
+    directory = start
+    while boundary is None or directory.is_relative_to(boundary):
+        for marker in markers:
+            yield directory, directory / marker
+        if directory == boundary or directory == directory.parent:
+            break
+        directory = directory.parent
+
+
+def nearest_matching_marker(
+    paths: Iterable[tuple[Path, Path]], matches: Callable[[Path], bool],
+) -> tuple[Path, Path] | None:
+    return next((item for item in paths if matches(item[1])), None)
+
+
+class WorkspaceMarkerSearch:
+    """Find roots through the synchronous or asynchronous workspace access port."""
+
+    _workspace_root: Path
+    _path_exists: Callable[[Path], bool | Awaitable[bool]]
+    _async_probe_error: str
+    _invalid_probe_error: str
+
+    def _marker_paths(self, start: Path, markers: tuple[str, ...]) -> Iterator[tuple[Path, Path]]:
+        return ancestor_marker_paths(start, markers, boundary=self._workspace_root)
+
+    def _require_probe_result(self, value: object) -> bool:
+        if not isinstance(value, bool):
+            raise TypeError(self._invalid_probe_error)
+        return value
+
+    def _find_root(self, start: Path, markers: tuple[str, ...]) -> Path | None:
+        if not markers:
+            return self._workspace_root
+
+        def matches(path: Path) -> bool:
+            result = self._path_exists(path)
+            if inspect.isawaitable(result):
+                if inspect.iscoroutine(result):
+                    result.close()
+                raise TypeError(self._async_probe_error)
+            return self._require_probe_result(result)
+
+        found = nearest_matching_marker(self._marker_paths(start, markers), matches)
+        return found[0] if found is not None else None
+
+    async def _find_root_async(self, start: Path, markers: tuple[str, ...]) -> Path | None:
+        if not markers:
+            return self._workspace_root
+        for directory, path in self._marker_paths(start, markers):
+            result = self._path_exists(path)
+            if self._require_probe_result(await result if inspect.isawaitable(result) else result):
+                return directory
+        return None
 
 
 def normalize_unicode_spaces(path: str) -> str:

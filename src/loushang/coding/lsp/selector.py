@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import inspect
-from collections.abc import Iterable, Iterator
+import inspect as inspect
+from collections.abc import Iterable
+from collections.abc import Iterator as Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from loushang.coding.lsp.model import (
     LspUnavailableError,
 )
 from loushang.coding.lsp.ports import PathExists
+from loushang.harness.workspace.paths import WorkspaceMarkerSearch as _WorkspaceMarkerSearch
 from loushang.harness.workspace.paths import resolve_path_inside_workspace
 
 
@@ -25,7 +27,10 @@ class _Candidate:
     root: Path
 
 
-class LspSelector:
+class LspSelector(_WorkspaceMarkerSearch):
+    _async_probe_error = "async LSP path existence checks require select_async()"
+    _invalid_probe_error = "LSP path existence check must return bool"
+
     def __init__(
         self,
         *,
@@ -94,23 +99,6 @@ class LspSelector:
             self._matching_definitions(file_path, language_id=normalized),
         )
 
-    def _find_root(self, start: Path, markers: tuple[str, ...]) -> Path | None:
-        if not markers:
-            return self._workspace_root
-        for root, path in self._marker_paths(start, markers):
-            result = self._path_exists(path)
-            if inspect.isawaitable(result):
-                if inspect.iscoroutine(result):
-                    result.close()
-                raise TypeError(
-                    "async LSP path existence checks require select_async()"
-                )
-            if not isinstance(result, bool):
-                raise TypeError("LSP path existence check must return bool")
-            if result:
-                return root
-        return None
-
     def _matching_definitions(
         self,
         file_path: Path,
@@ -127,34 +115,6 @@ class LspSelector:
             if matched_language is not None:
                 matches.append((definition, matched_language))
         return tuple(matches)
-
-    async def _find_root_async(
-        self,
-        start: Path,
-        markers: tuple[str, ...],
-    ) -> Path | None:
-        if not markers:
-            return self._workspace_root
-        for root, path in self._marker_paths(start, markers):
-            result = self._path_exists(path)
-            if inspect.isawaitable(result):
-                result = await result
-            if not isinstance(result, bool):
-                raise TypeError("LSP path existence check must return bool")
-            if result:
-                return root
-        return None
-
-    def _marker_paths(
-        self, start: Path, markers: tuple[str, ...]
-    ) -> Iterator[tuple[Path, Path]]:
-        current = start
-        while current.is_relative_to(self._workspace_root):
-            for marker in markers:
-                yield current, current / marker
-            if current == self._workspace_root:
-                break
-            current = current.parent
 
     @staticmethod
     def _select_candidate(
