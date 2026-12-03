@@ -5899,3 +5899,40 @@ No new compatibility entry was added. Hosted has 5,996 lines. Coding has
 49,171 directory lines and 109 internal component edges. Adding the 1,006
 externally attributed lines yields 50,177, down 9,290 from fixed main and
 35,177 above target. Full P1–P4 acceptance remains open.
+
+### Installed Hosted request preparation and local launch admission
+
+In `79a4fedb6`, `d28ec043a`, `56d794815`, and `4daa597bf`, the ordinary, managed,
+and explicit Work launch routes use
+[AppHost foreground preparation](../../../../src/loushang/apphost/integrations/_foreground_application.py)
+to bind discovery scope, installed Product and Profile identities, and the
+selected execution capability. The existing
+[Continuity preparation](../../../../src/loushang/apphost/integrations/_continuity_preparation.py)
+creates the owner epoch and binds the existing file store before publishing
+the unopened attempt. [AppHost local startup](../../../../src/loushang/apphost/local_application.py)
+validates the managed invocation and Mux identity, checks storage separation,
+selects the existing tunnel record, and owns command initialization through
+the first continuity attempt. Coding supplies the nominal launch and
+request types, concrete Session factory, Product admission selections,
+shutdown budget, and the Method and Goal Profiles. The old Coding request assembly and
+managed local admission bodies exited.
+
+The installed request batch passed the same 30 Linux cases at base
+`451f0855a` and on the candidate, with three additional real managed
+reconnect and Continuity cases. The local launch batch passed the same 68
+cases at base `79a4fedb6` and on the candidate, including identity refusal
+before path I/O, storage isolation, startup cancellation and retry, and
+settlement after handoff. Eighteen controlled comparisons matched the
+foreground input fields, scope and execution selection, order of factory
+calls, and Continuity construction. Three entry signatures matched. The
+G11 installed execution ownership assertions passed in isolation. The full
+G11 AppService consumer inventory reported the same pre-existing mismatch
+on the batch base and candidate. Six focused startup cases passed after the
+shutdown-budget follow-up. Scoped Ruff and mypy passed.
+
+Coding removed 114 lines and added 51. AppHost gained 154 net lines, for
+63 fewer Coding lines and 91 additional production Python lines overall.
+No new compatibility entry was added. Hosted has 5,933 lines. Coding has
+49,108 directory lines with 109 internal component edges. Adding the 1,006
+externally attributed lines gives 50,114, down 9,353 from fixed main and
+35,114 above target. Full P1–P4 acceptance remains open.
