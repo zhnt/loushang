@@ -96,7 +96,10 @@ from loushang.appserver.execution.session_commands import (
     SessionCommandResultV1,
 )
 from loushang.appserver.goal import GoalObservationV1
-from loushang.appserver.method_work import MethodWorkObservationV1
+from loushang.appserver.method_work import (
+    MethodWorkCapabilityV1,
+    MethodWorkObservationV1,
+)
 from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppFailureV1,
@@ -170,6 +173,7 @@ if TYPE_CHECKING:
     from loushang.apphost.integrations._canonical_transcript_catalog import (
         CanonicalTranscriptRecord,
     )
+    from loushang.apphost.integrations._fixed_method import _HostedFixedMethodSelection
     from loushang.apphost.integrations._session_commands import HostedSessionCommands
     from loushang.apphost.runtime import AppHostRuntimeV1
     from loushang.appservice.execution_guard import ExecutionWorkV1
@@ -197,6 +201,7 @@ if TYPE_CHECKING:
     from loushang.harnesswork.integrations.goal_store import DetachedGoalWorkFacts
     from loushang.harnesswork.integrations.session import (
         RuntimeEventListener,
+        SessionWorkProfile,
         SessionWorkRuntime,
         SessionWorkTurn,
     )
@@ -2311,6 +2316,99 @@ class _HostedMethodPrompt:
         if images or streaming_behavior:
             raise ValueError("hosted Method only accepts prepared text steps")
         await self.current().run_step(text, self.session)
+
+
+class _HostedFixedMethodExecution:
+    """Own an admitted fixed Method's Work runtime and retained invocation."""
+
+    _legacy_turns = False
+    _method_prompt_type: ClassVar[type[_HostedMethodPrompt]]
+    _method_invocation_type: ClassVar[type[_HostedMethodInvocation]]
+
+    if TYPE_CHECKING:
+        _guard: ExecutionGuardV1
+
+        @property
+        def identity(self) -> SessionIdentityV1: ...
+
+        def _require_open(self) -> None: ...
+
+        def _observe_method_execution(
+            self, runtime: WorkRuntime, execution_id: str,
+            *, read_latest: Callable[[], _HostedMethodInvocation | None], max_steps: int,
+        ) -> MethodWorkObservationV1: ...
+
+    def _bind_fixed_method(
+        self,
+        method: _HostedFixedMethodSelection,
+        *,
+        read_session: Callable[[], AgentProductSession],
+        execution_available: Callable[[], bool],
+        profile: SessionWorkProfile,
+    ) -> None:
+        from loushang.harnesswork import InMemoryEventLogBackend
+        from loushang.harnesswork.integrations.agent_session import (
+            create_agent_session_work_runtime,
+        )
+        from loushang.harnesswork.types import WorkRecordingPolicy
+
+        self._method = method
+        self._method_session = read_session
+        self._method_execution_available = execution_available
+        self._capability = MethodWorkCapabilityV1(
+            token_hex(16), method.descriptor.id, method.digest, method.max_steps,
+        )
+        self._latest: _HostedMethodInvocation | None = None
+        self._work: SessionWorkRuntime | None = create_agent_session_work_runtime(
+            session=self._method_prompt_type(read_session(), self._current),
+            event_log=InMemoryEventLogBackend(),
+            profile=profile,
+            session_id=lambda: self.identity.session_id,
+            recording_policy=WorkRecordingPolicy(),
+        )
+
+    def _current(self) -> _HostedMethodInvocation:
+        assert self._latest is not None
+        return self._latest
+
+    @property
+    def method_work_capability(self) -> MethodWorkCapabilityV1:
+        self._require_open()
+        return replace(
+            self._capability, accepting=self._latest is None or not self._latest.recording_unavailable,
+        )
+
+    def start_execution(self, request: ExecutionRequestV1) -> None:
+        self._require_open()
+        if self._latest is not None and self._latest.recording_unavailable:
+            raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
+        if not self._method_execution_available():
+            raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
+        assert self._work is not None
+        invocation = self._method_invocation_type(
+            self._method_session(), self._work, self._method,
+            request.execution_id, request.text, lambda: self._guard.interrupt_requested,
+        )
+        self._guard.start(request, invocation)
+        self._latest = invocation
+
+    def query_method_work(self, execution_id: str) -> MethodWorkObservationV1:
+        self._require_open()
+        assert self._work is not None
+        return self._observe_method_execution(
+            self._work.work_runtime, execution_id,
+            read_latest=lambda: self._latest, max_steps=self._method.max_steps,
+        )
+
+    async def _dispose_execution_resources(self) -> None:
+        if self._work is not None:
+            await self._work.dispose()
+
+    def _release_execution_resources(self) -> None:
+        if self._latest is not None:
+            self._latest.release_work()
+        self._latest = None
+        self._work = None
 
 
 class _HostedResumeInputExecutionWork(_HostedAgentExecutionWork):

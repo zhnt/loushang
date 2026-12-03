@@ -2,19 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from secrets import token_hex
 from typing import cast
 
-from loushang.appserver.method_work import (
-    MethodWorkCapabilityV1,
-    MethodWorkObservationV1,
-)
-from loushang.appserver.protocol import AppErrorCodeV1, AppServiceError
-from loushang.appservice.execution_contract import ExecutionRequestV1
+from loushang.apphost.integrations.session_control import _HostedFixedMethodExecution
 from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
-from loushang.coding.adapters.harnesswork import create_coding_work_runtime
+from loushang.coding.adapters.harnesswork import CODING_WORK_PROFILE
 from loushang.coding.hosted._method_config import (
     CodingHostedMethodV1 as CodingHostedMethodV1,
 )
@@ -23,13 +17,11 @@ from loushang.coding.hosted.execution import CodingHostedExecutionSessionV1
 from loushang.coding.hosted.service_adapter import CodingHostedSessionBindingV1
 from loushang.coding.hosted.session import CodingRealHostedSessionV1
 from loushang.coding.session.agent_session import AgentSession
-from loushang.harnesswork import InMemoryEventLogBackend
-from loushang.harnesswork.integrations.session import SessionWorkRuntime
-from loushang.harnesswork.types import WorkRecordingPolicy
 
 
-class CodingHostedMethodSessionV1(CodingHostedExecutionSessionV1):
-    _legacy_turns = False
+class CodingHostedMethodSessionV1(_HostedFixedMethodExecution, CodingHostedExecutionSessionV1):
+    _method_invocation_type = MethodInvocation
+    _method_prompt_type = MethodPrompt
 
     def __init__(
         self, binding: CodingRealHostedSessionV1, method: CodingHostedMethodV1,
@@ -38,57 +30,12 @@ class CodingHostedMethodSessionV1(CodingHostedExecutionSessionV1):
         if type(binding) is not CodingRealHostedSessionV1 or type(method) is not CodingHostedMethodV1:
             raise TypeError("hosted Method requires a fresh real Coding binding and fixed selection")
         super().__init__(binding, owner=owner)
-        self._method = method
-        self._capability = MethodWorkCapabilityV1(token_hex(16), method.descriptor.id, method.digest, method.max_steps)
-        self._latest: MethodInvocation | None = None
-        self._work: SessionWorkRuntime | None = create_coding_work_runtime(
-            session=MethodPrompt(cast(AgentSession, binding.control), self._current),
-            event_log=InMemoryEventLogBackend(), session_id=lambda: self.identity.session_id,
-            recording_policy=WorkRecordingPolicy(),
+        self._bind_fixed_method(
+            method,
+            read_session=lambda: cast(AgentSession, binding.control),
+            execution_available=lambda: binding.execution_available,
+            profile=CODING_WORK_PROFILE,
         )
-
-    def _current(self) -> MethodInvocation:
-        assert self._latest is not None
-        return self._latest
-
-    @property
-    def method_work_capability(self) -> MethodWorkCapabilityV1:
-        self._require_open()
-        return replace(self._capability, accepting=self._latest is None or not self._latest.recording_unavailable)
-
-    def start_execution(self, request: ExecutionRequestV1) -> None:
-        self._require_open()
-        if self._latest is not None and self._latest.recording_unavailable:
-            # An invalid confirmation view is not repaired by clearing an
-            # active run. Keep reads/cleanup but retire this owner's admission.
-            raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
-        if not self._product_binding.execution_available:
-            raise AppServiceError(AppErrorCodeV1.SESSION_UNAVAILABLE)
-        assert self._work is not None
-        invocation = MethodInvocation(
-            cast(AgentSession, self._product_binding.control), self._work, self._method,
-            request.execution_id, request.text, lambda: self._guard.interrupt_requested,
-        )
-        self._guard.start(request, invocation)
-        self._latest = invocation
-
-    def query_method_work(self, execution_id: str) -> MethodWorkObservationV1:
-        self._require_open()
-        assert self._work is not None
-        return self._observe_method_execution(
-            self._work.work_runtime, execution_id,
-            read_latest=lambda: self._latest, max_steps=self._method.max_steps,
-        )
-
-    async def _dispose_execution_resources(self) -> None:
-        if self._work is not None:
-            await self._work.dispose()
-
-    def _release_execution_resources(self) -> None:
-        if self._latest is not None:
-            self._latest.release_work()
-        self._latest = None
-        self._work = None
 
 
 def create_coding_method_service_binding(
