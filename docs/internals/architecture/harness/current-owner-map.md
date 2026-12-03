@@ -6323,3 +6323,38 @@ has 48,325 lines and 109 internal component edges. With 1,006 externally
 attributed lines, Coding totals 49,331 lines, down 10,136 from fixed main
 and 34,331 above target. Full P1–P4 acceptance and final attribution review
 remain open.
+
+### Workspace import-graph Provider configuration and custody
+
+In `0d753389a`, the existing Arch Plugin entry in
+[Coding](../../../../src/loushang/coding/arch/_provider_api.py)
+delegates its closed configuration, Workspace facet admission, construction
+and disposal to the [Harness Provider](../../../../src/loushang/harness/capabilities/import_graph_provider.py).
+Harness admits the original Read, List and Search facets before creating the
+existing ImportFactCache and WorkspaceImportGraph. The original facet binding
+and disposal checks use one graph owner. Arch and LSP use the same
+[Product admission check](../../../../src/loushang/harness/capabilities/provider_binding.py)
+before reading configuration or capabilities. Coding supplies the nominal
+configuration, Provider and facet views, quota and version policy, and
+Windows Product cache writer. The old Coding codec, facet validation,
+cache construction and disposer bodies have exited. The wire fields and
+cache name retain their forms.
+
+A controlled comparison matched 40 canonical and rejected configuration
+inputs and five public signatures at branch base `eb618cbac` and the
+candidate. It covers error codes, messages, field order, direct construction
+and decoded wire values.
+
+The same 18 focused Linux cases passed on both revisions. They exercise
+virtual Workspace sources, cancellation before cache publication, closed
+Bundle disposal, foreign Product rejection, Arch-only startup and the
+installed Arch and LSP composition. Scoped Ruff and mypy passed. The
+Windows ACL writer remains an injected binding and was not exercised on a
+native Windows host in this batch.
+
+Coding removed 126 lines and added 27, including its bindings. Harness gained
+180 net lines, for 81 additional production Python lines overall. Arch has
+778 lines, in-degree 4 and out-degree 2. The Coding directory has 48,226 lines
+and 109 internal edges. With 1,006 externally attributed lines, Coding totals
+49,232 lines, down 10,235 from fixed main and 34,232 above target. Full
+P1–P4 acceptance and final attribution review remain open.
