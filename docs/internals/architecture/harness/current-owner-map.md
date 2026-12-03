@@ -5554,3 +5554,34 @@ directory contains 50,832 lines and 109 internal component edges. With 1,006
 externally attributed lines, Coding has 51,838 lines, down 7,629 from fixed
 main and 36,838 above target. Full P1–P4 and native-platform acceptance
 remain open.
+
+### Embedded and Hosted first-input preparation
+
+In `31f731180`, the Embedded history-screen input and deferred Hosted
+activation both call the
+[Session first-input operation](../../../../src/loushang/harness/session/_resume_continuation.py)
+before asking the original Transcript Writer to prepare the continuation.
+Session uses the caller's current Product epoch, captures the selected
+Plugin and optional Worker obligations, then acquires the input identifiers.
+It binds the sorted obligations to the original V2 intent and chooses the
+receipt settlement path. Plugin Approval and Worker activation keep their
+existing state owners. The two Coding entries supply their existing admission,
+identifier sources, Plugin choices and state path. The Coding effects carrier
+and its settlement-binding method exited. The Embedded path still checks its
+clock before allocating the Transcript record ID, and Hosted still takes its
+stable request and record IDs from the admitted execution input.
+
+The same 59 focused cases passed on batch base `6dee603ae` and the candidate
+on Linux. They covered the Embedded inputs, changed epoch and subject fences,
+cancelled or revoked preparation, and Hosted recovery without replay. All
+40 controlled comparisons matched across effect combinations, failures before
+input identification, owner ordering, and repeat settlement of the same
+prepared intent. Scoped Ruff and mypy passed.
+
+Coding removed 92 lines and added 68. Harness removed 11 lines and added
+22, for 24 fewer Coding lines and 13 fewer production Python lines overall.
+No new compatibility entry was added. Coding has 50,808 directory lines and
+109 internal component edges. With 1,006 externally attributed lines, Coding
+has 51,814 lines, down 7,653 from fixed main and 36,814 above target. Hosted
+has 6,197 lines and Resume has 2,207. Full P1–P4 and native-platform
+acceptance remain open.
