@@ -958,30 +958,22 @@ def _create_agent_session(
         if compatibility is not None:
             compatibility.reconcile()
 
-    legacy_catalog_clock = (
-        coding_plugin_clock
-        if coding_base_plugin_assembly is not None or capability_plugins_enabled_for_session
-        else None
-    )
     prepare_initial_resource_catalog_projection = partial(
         initial_catalog.prepare_legacy_catalog,
         admission_error=CodingResourceCatalogAdmissionError,
         record_failure=initial_catalog.record_admission_failure,
-        clock=legacy_catalog_clock,
-        compile_composition=partial(
-            initial_catalog.compile_legacy_composition,
-            prepare_capabilities=(
-                partial(
-                    initial_catalog.prepare_managed_startup_capabilities,
-                    capability_requests=requested_capabilities,
-                    default_revision=_PRODUCT_POLICY_REVISION,
-                    make_request=lambda ids, revision: create_coding_capability_plugin_composition_request(
-                        clock=coding_plugin_clock, plugin_ids=ids, product_policy_revision=revision,
-                    ),
-                    configure=build_capability_configurations,
-                    prepare=prepare_managed_capabilities,
-                ) if eager_capability_plugins_enabled_for_session else None
-            ),
+        has_capability_plugins=capability_plugins_enabled_for_session,
+        prepare_capabilities=(
+            partial(
+                initial_catalog.prepare_managed_startup_capabilities,
+                capability_requests=requested_capabilities,
+                default_revision=_PRODUCT_POLICY_REVISION,
+                make_request=lambda ids, revision: create_coding_capability_plugin_composition_request(
+                    clock=coding_plugin_clock, plugin_ids=ids, product_policy_revision=revision,
+                ),
+                configure=build_capability_configurations,
+                prepare=prepare_managed_capabilities,
+            ) if eager_capability_plugins_enabled_for_session else None
         ),
         reconcile_compatibility=reconcile_compatibility,
     )
@@ -1186,8 +1178,6 @@ def _create_agent_session(
                         initial_catalog.prepare_resource_catalog_refresh,
                         services=services, get_cwd=lambda: session_manager.get_cwd(),
                         get_hosted_workspace=lambda: session_manager._hosted_workspace,
-                        has_legacy_base=lambda: initial_catalog.base_assembly is not None,
-                        legacy_compiler=lambda: partial(initial_catalog.compile_legacy_composition, refresh=True),
                     ),
                     resource_catalog_refresh_lock=(services.resource_catalog_refresh_lock),
                 )

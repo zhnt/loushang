@@ -175,6 +175,7 @@ if TYPE_CHECKING:
         CatalogPackageCompiler,
         ProductCompositionAssemblyRequest,
         ProductPluginPlanSeed,
+        ProductPluginSelectionSeed,
         _PreparedCapabilityComposition,
         _WorkerOrdinarySessionBindingMethods,
     )
@@ -1598,10 +1599,28 @@ class _LegacyCatalogBase(Protocol):
 _LegacyCatalogBaseT = TypeVar("_LegacyCatalogBaseT", bound=_LegacyCatalogBase)
 
 
+_CatalogSeedSourceContra = TypeVar(
+    "_CatalogSeedSourceContra", bound=_CatalogSeedSource, contravariant=True,
+)
+_LegacyCatalogBaseCo = TypeVar("_LegacyCatalogBaseCo", bound=_LegacyCatalogBase, covariant=True)
+
+
+class LegacyCatalogBasePreparer(Protocol[_CatalogSeedSourceContra, _LegacyCatalogBaseCo]):
+    def __call__(
+        self, assembly: _CatalogSeedSourceContra, /, *, evaluated_at: int,
+        selection_seed: ProductPluginSelectionSeed,
+    ) -> _LegacyCatalogBaseCo: ...
+
+
+class _CatalogSourcePolicy(Protocol):
+    @property
+    def include_package_resources(self) -> bool: ...
+
+
 _CatalogDataT = TypeVar("_CatalogDataT", bound=_CatalogDataCompilation)
 _BuiltinPreparationT = TypeVar("_BuiltinPreparationT")
 _ConfigurationT = TypeVar("_ConfigurationT")
-_CatalogPolicyT = TypeVar("_CatalogPolicyT")
+_CatalogPolicyT = TypeVar("_CatalogPolicyT", bound=_CatalogSourcePolicy)
 _DeferredGenerationT = TypeVar(
     "_DeferredGenerationT", bound="_DeferredSessionCapabilityGeneration[Any, Any]"
 )
@@ -1653,15 +1672,6 @@ class _CombinedWorkspaceAssembly(Protocol[_WorkspaceAssemblyCo, _ProductBaseAsse
     def base_session(self) -> _ProductBaseAssemblyCo: ...
 
 
-class _CatalogPreparationRoot(PreparationRootCustody[_CatalogPreparationT]):
-    # Keep the original Product record's field order while owning its storage here.
-    __slots__ = ("legacy_preparation",)
-    legacy_preparation: _LegacyCatalogBase | None
-
-    def __post_init__(self) -> None:
-        self.legacy_preparation = None
-
-
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CapabilityStartupRoots:
     persistent: bool
@@ -1677,9 +1687,10 @@ _CapabilityRequestT = TypeVar("_CapabilityRequestT")
 
 @dataclass(slots=True, kw_only=True)
 class SessionStartupCustody(
-    _CatalogPreparationRoot[_CatalogPreparationT],
+    PreparationRootCustody[_CatalogPreparationT],
     Generic[
-        _CatalogPreparationT, _CatalogPolicyT, _CatalogBaseT, _CatalogDataT, _BuiltinPreparationT
+        _CatalogPreparationT, _CatalogPolicyT, _CatalogBaseT, _CatalogDataT,
+        _BuiltinPreparationT, _CatalogSeedSourceT, _LegacyCatalogBaseT,
     ],
 ):
     """Hand prepared Catalog and Plugin owners to one original Session."""
@@ -1696,6 +1707,13 @@ class SessionStartupCustody(
     initial_data_source_policy: _CatalogPolicyT
     clock: Callable[[], int]
     capability_roots: CapabilityStartupRoots
+    base_assembly: _CatalogSeedSourceT | None
+    supplied: ProductCompositionAssemblyRequest | None
+    include_configured: bool
+    legacy_packages: CatalogPackageCompiler
+    legacy_base_refresh_seed: Callable[[_CatalogSeedSourceT], ProductPluginPlanSeed | None]
+    prepare_legacy_base: LegacyCatalogBasePreparer[_CatalogSeedSourceT, _LegacyCatalogBaseT]
+    legacy_preparation: _LegacyCatalogBaseT | None = field(default=None, init=False)
     catalog_adapter: InitialResourceCatalogProductAdapter | None = field(
         default=None, init=False, repr=False
     )
@@ -1852,82 +1870,52 @@ class SessionStartupCustody(
         self.base, self.external, self.builtin_preparation = base, external, builtin
         return bundle
 
-    def _compile_legacy_workspace_catalog(
+    def _compile_legacy_composition(
         self,
-        base: _CatalogSeedSourceT | None,
-        *,
-        evaluated_at: int,
-        refresh: bool,
-        include_package_resources: bool,
-        supplied: ProductCompositionAssemblyRequest | None,
-        refresh_seed: Callable[[_CatalogSeedSourceT], ProductPluginPlanSeed | None],
         receipt: ResourceCatalogInputReceipt,
-        packages: CatalogPackageCompiler,
-        include_configured: bool,
-        prepare_capabilities: Callable[[ProductPluginPlanSeed | None], _CatalogPreparationT | None] | None,
-        prepare_base: Callable[..., _LegacyCatalogBaseT],
-    ) -> ProductCompositionCompilation | None:
-        """Compile the current Catalog and retain only the original workspace preparation."""
-        seed = None
-        if base is not None:
-            seed = refresh_seed(base) if refresh else base.plan_seed
-        composition, prepared_base = self.compile_legacy_catalog_selection(
-            seed, evaluated_at=evaluated_at, refresh=refresh,
-            include_package_resources=include_package_resources,
-            merge_configured=lambda seed: packages.prepare(
-                receipt, product_scope_id=self.session_id, evaluated_at=evaluated_at,
-                plan_seed=seed, include_configured_resource_plugins=include_configured,
-            ),
-            supplied=supplied, prepare_capabilities=prepare_capabilities,
-            prepare_base=(
-                lambda seed: prepare_base(
-                    base, evaluated_at=evaluated_at, selection_seed=packages.finalize(seed)
-                )
-            ) if base is not None else None,
-        )
-        if not refresh and prepared_base is not None:
-            self.legacy_preparation = prepared_base
-        return composition
-
-    def compile_legacy_catalog_selection(
-        self,
-        base_seed: ProductPluginPlanSeed | None,
-        *,
         evaluated_at: int,
+        *,
         refresh: bool,
-        include_package_resources: bool,
-        merge_configured: Callable[[ProductPluginPlanSeed | None], ProductPluginPlanSeed | None],
-        supplied: ProductCompositionAssemblyRequest | None = None,
         prepare_capabilities: Callable[
             [ProductPluginPlanSeed | None], _CatalogPreparationT | None
         ] | None = None,
-        prepare_base: Callable[[ProductPluginPlanSeed], _LegacyCatalogBaseT] | None = None,
-    ) -> tuple[ProductCompositionCompilation | None, _LegacyCatalogBaseT | None]:
-        """Compile startup or refresh from the pinned base and configured Resources."""
-        seed = (
-            merge_configured(base_seed) if base_seed is not None or not refresh else None
-        )
+    ) -> ProductCompositionCompilation | None:
+        """Compile the current Catalog and retain only the original workspace preparation."""
+        base = self.base_assembly
+        packages = self.legacy_packages
+        seed = None
+        if base is not None:
+            seed = self.legacy_base_refresh_seed(base) if refresh else base.plan_seed
+        if seed is not None or not refresh:
+            seed = packages.prepare(
+                receipt, product_scope_id=self.session_id, evaluated_at=evaluated_at,
+                plan_seed=seed, include_configured_resource_plugins=self.include_configured,
+            )
         if (
-            prepare_base is not None and seed is None
-            and (not refresh or include_package_resources)
+            base is not None and seed is None
+            and (not refresh or self.source_policy.include_package_resources)
         ):
             raise self.admission_failure(("product_selected_package_missing",))
-        if supplied is not None and (not refresh or prepare_base is None):
+        if self.supplied is not None and (not refresh or base is None):
             if not refresh and prepare_capabilities is not None:
                 raise self.admission_failure(("peer_product_compilation",))
             from loushang.harness.session.product_composition_assembly import (
                 assemble_product_composition,
             )
 
-            return assemble_product_composition(supplied, evaluated_at=evaluated_at), None
+            return assemble_product_composition(self.supplied, evaluated_at=evaluated_at)
         if not refresh and prepare_capabilities is not None:
             self.preparation = prepare_capabilities(seed)
             if self.preparation is not None:
-                return self.preparation.product_composition, None
-        if prepare_base is None or seed is None:
-            return None, None
-        prepared_base = prepare_base(seed)
-        return prepared_base.product_composition, prepared_base
+                return self.preparation.product_composition
+        if base is None or seed is None:
+            return None
+        prepared_base = self.prepare_legacy_base(
+            base, evaluated_at=evaluated_at, selection_seed=packages.finalize(seed),
+        )
+        if not refresh:
+            self.legacy_preparation = prepared_base
+        return prepared_base.product_composition
 
     def prepare_legacy_catalog(
         self,
@@ -1936,18 +1924,21 @@ class SessionStartupCustody(
         *,
         admission_error: type[Exception],
         record_failure: Callable[[BaseException], None],
-        clock: Callable[[], int] | None,
-        compile_composition: Callable[
-            [ResourceCatalogInputReceipt, int], ProductCompositionCompilation | None
-        ],
+        has_capability_plugins: bool,
+        prepare_capabilities: Callable[
+            [ProductPluginPlanSeed | None], _CatalogPreparationT | None
+        ] | None,
         reconcile_compatibility: Callable[[], None],
     ) -> ResourceBundle:
         """Settle the selected legacy Plugin plan before staging its Catalog."""
         try:
             self.require_catalog_unprepared("Initial Resource Catalog projection was already prepared")
             receipt = self.require_catalog_input(loader, cwd)
+            clock = self.clock if self.base_assembly is not None or has_capability_plugins else None
             evaluated_at = clock() if clock is not None else int(time.time())
-            composition = compile_composition(receipt, evaluated_at)
+            composition = self._compile_legacy_composition(
+                receipt, evaluated_at, refresh=False, prepare_capabilities=prepare_capabilities,
+            )
             reconcile_compatibility()
             if composition is not None:
                 evaluated_at = composition.authority_context.evaluated_at
@@ -2043,16 +2034,11 @@ class SessionStartupCustody(
         services: BootstrapServices,
         get_cwd: Callable[[], str],
         get_hosted_workspace: Callable[[], _AttachedWorkspaceExecutionRoots | None],
-        has_legacy_base: Callable[[], bool],
-        legacy_compiler: Callable[
-            [], Callable[[ResourceCatalogInputReceipt, int], ProductCompositionCompilation | None]
-        ],
     ) -> InitialSessionResourceCatalogBootstrap:
         """Refresh from the current workspace authority before reading the pinned Catalog."""
         configure_session_skill_discovery(services, get_cwd, get_hosted_workspace())
         return self.prepare_catalog_refresh(
             catalog_generation, loader=services.resource_loader, get_cwd=get_cwd,
-            legacy_base_present=has_legacy_base(), compile_legacy=legacy_compiler(),
         )
 
     def prepare_catalog_refresh(
@@ -2061,10 +2047,6 @@ class SessionStartupCustody(
         *,
         loader: ResourceLoader,
         get_cwd: Callable[[], str],
-        legacy_base_present: bool,
-        compile_legacy: Callable[
-            [ResourceCatalogInputReceipt, int], ProductCompositionCompilation | None
-        ],
     ) -> InitialSessionResourceCatalogBootstrap:
         """Read and prepare a replacement using the Catalog route pinned at startup."""
         self.catalog_selection.require_current(
@@ -2073,7 +2055,7 @@ class SessionStartupCustody(
         cwd = Path(get_cwd())
         receipt = self.require_catalog_input(loader, cwd)
         disabled_base = self.catalog_selection.disabled_base is not None
-        clock = self.clock if legacy_base_present else None
+        clock = self.clock if self.base_assembly is not None else None
         base = self.base
         evaluated_at = (
             base.product_composition.authority_context.evaluated_at
@@ -2083,7 +2065,8 @@ class SessionStartupCustody(
             adapter = self._build_fenced_catalog_adapter(receipt, base, self.external, evaluated_at)
         else:
             adapter = self.build_adapter(
-                receipt, compile_legacy(receipt, evaluated_at), evaluated_at, clock=clock,
+                receipt, self._compile_legacy_composition(receipt, evaluated_at, refresh=True),
+                evaluated_at, clock=clock,
             )
         return adapter.prepare_session_bootstrap(
             product_id=self.product_id,

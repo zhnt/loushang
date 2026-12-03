@@ -43,24 +43,19 @@ from loushang.coding.resources.catalog import (
 from loushang.coding.resources.catalog import (
     prepare_coding_package_plugin_plan_seed as prepare_coding_package_plugin_plan_seed,
 )
-from loushang.harness.capabilities.consumer_requirements import (
-    ProductCompositionCompilation,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
 )
-from loushang.harness.resources._catalog_input_receipt import (
-    ResourceCatalogInputReceipt,
-)
 from loushang.harness.resources.loader import ResourceLoader
 from loushang.harness.session.bootstrap_construction import (
+    LegacyCatalogBasePreparer,
     SessionStartupCustody,
 )
 from loushang.harness.session.product_composition_assembly import (
-    ProductCompositionAssemblyRequest,
+    CatalogPackageCompiler,
     ProductPluginPlanSeed,
 )
 
@@ -80,6 +75,8 @@ class InitialCatalogHandoff(
         CodingBaseProductCompilation,
         CodingExternalDataProductCompilation,
         CodingBuiltinProductCompositionPreparation,
+        CodingBasePluginAssembly,
+        CodingBasePluginSessionPreparation,
     ]
 ):
     """Keep startup Catalog projection and its Session intake in one place."""
@@ -91,12 +88,13 @@ class InitialCatalogHandoff(
     initial_data_source_policy: CodingResourceCatalogSourcePolicy = field(
         default=CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY, init=False
     )
-    base_assembly: CodingBasePluginAssembly | None
-    supplied: ProductCompositionAssemblyRequest | None
-    include_configured: bool
-    legacy_preparation: CodingBasePluginSessionPreparation | None = field(
-        default=None, init=False
-    )
+    legacy_packages: CatalogPackageCompiler = field(default=_PACKAGE_COMPILER, init=False)
+    legacy_base_refresh_seed: Callable[
+        [CodingBasePluginAssembly], ProductPluginPlanSeed | None
+    ] = field(default=prepare_coding_base_resource_plan_seed, init=False)
+    prepare_legacy_base: LegacyCatalogBasePreparer[
+        CodingBasePluginAssembly, CodingBasePluginSessionPreparation
+    ] = field(default=prepare_coding_base_plugin_session, init=False)
     _bind_catalog_adapter = staticmethod(build_coding_initial_resource_catalog_adapter)
 
     def _catalog_disabled_skills(self) -> Sequence[str]:
@@ -150,25 +148,4 @@ class InitialCatalogHandoff(
                 runtime, session_id=self.session_id, clock=self.clock, resume_parents=resume_parents,
             ),
             private_cleanup_label="Coding Product Arch private-state cleanup",
-        )
-
-    def compile_legacy_composition(
-        self,
-        receipt: ResourceCatalogInputReceipt,
-        evaluated_at: int,
-        *,
-        prepare_capabilities: Callable[
-            [ProductPluginPlanSeed | None],
-            CodingCapabilityPluginCompositionPreparation | None,
-        ] | None = None,
-        refresh: bool = False,
-    ) -> ProductCompositionCompilation | None:
-        """Reuse Catalog compilation while keeping refresh free of new Capability owners."""
-        return self._compile_legacy_workspace_catalog(
-            self.base_assembly, evaluated_at=evaluated_at, refresh=refresh,
-            include_package_resources=self.source_policy.include_package_resources,
-            supplied=self.supplied, prepare_capabilities=prepare_capabilities,
-            refresh_seed=prepare_coding_base_resource_plan_seed,
-            receipt=receipt, packages=_PACKAGE_COMPILER, include_configured=self.include_configured,
-            prepare_base=prepare_coding_base_plugin_session,
         )
