@@ -11,9 +11,11 @@ from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from typing import (
+    Generic,
     Literal,
     Protocol,
     TypeGuard,
+    TypeVar,
     cast,
     runtime_checkable,
 )
@@ -35,6 +37,10 @@ from loushang.harness.plugin_management.operations import (
 from loushang.harness.plugin_management.read_binding import (
     empty_management_read_ports,
     read_only_management_ports,
+)
+from loushang.harness.workspace.paths import (
+    assert_workspace_directory_identity,
+    read_workspace_directory_identity,
 )
 
 
@@ -224,6 +230,117 @@ def bind_plugin_management_cli_read(
         ports = empty_management_read_ports(owner.source)
         fresh_product = False
     return profile.bind(read_only_management_ports(ports), fresh_product=fresh_product)
+
+
+class _PluginManagementWorkspaceLayout(Protocol):
+    @property
+    def root(self) -> Path: ...
+
+
+_WorkspaceLayoutT = TypeVar("_WorkspaceLayoutT", bound=_PluginManagementWorkspaceLayout)
+_LegacyCliFinish = Callable[[PluginManagementApplicationPorts], PluginManagementCliBinding]
+
+
+@dataclass(frozen=True, slots=True)
+class WorkspacePluginManagementCli(Generic[_WorkspaceLayoutT]):
+    """Bind the existing read or command route to one observed workspace."""
+
+    resolve_layout: Callable[[Path], _WorkspaceLayoutT]
+    make_source: Callable[[_WorkspaceLayoutT, Path, object | None], PluginSourceProjectionSourcePort]
+    make_profile: Callable[[_WorkspaceLayoutT], PluginManagementCliProfile]
+    fenced_product_exists: Callable[[_WorkspaceLayoutT], bool]
+    open_fenced: Callable[
+        [_WorkspaceLayoutT, Callable[[], None]], PluginManagementApplicationPorts
+    ]
+    open_legacy_read: Callable[
+        [_WorkspaceLayoutT, PluginSourceProjectionSourcePort], PluginManagementApplicationPorts
+    ]
+    bind_legacy_commands: Callable[
+        [_WorkspaceLayoutT, PluginSourceProjectionSourcePort, _LegacyCliFinish], PluginManagementCliBinding
+    ]
+    bind_legacy_compatibility: Callable[[_WorkspaceLayoutT, object | None], Callable[[], None] | None]
+    workspace_changed: Callable[[], Exception]
+
+    def bind(
+        self,
+        cwd: str | Path,
+        settings: object | None,
+        *,
+        read_only: bool,
+        expected_workspace_identity: tuple[int, int] | None = None,
+    ) -> PluginManagementCliBinding:
+        workspace = Path(cwd).expanduser().resolve(strict=False)
+        layout = self.resolve_layout(workspace)
+        source = self.make_source(layout, workspace, settings)
+        identity = _observe_management_workspace(workspace)
+        if expected_workspace_identity is not None:
+            self._require_workspace(workspace, expected_workspace_identity)
+            identity = expected_workspace_identity
+        owner = _WorkspacePluginManagementOwner(
+            operations=self, workspace=workspace, workspace_identity=identity,
+            layout=layout, source=source, settings=settings, read_only=read_only,
+        )
+        profile = self.make_profile(layout)
+        if read_only:
+            return bind_plugin_management_cli_read(profile, owner)
+        return bind_plugin_management_cli_commands(profile, owner)
+
+    def _require_workspace(self, workspace: Path, identity: tuple[int, int] | None) -> None:
+        assert_workspace_directory_identity(
+            workspace, identity, changed=self.workspace_changed,
+            read_identity=_observe_management_workspace,
+        )
+
+
+def _observe_management_workspace(workspace: Path) -> tuple[int, int] | None:
+    try:
+        return read_workspace_directory_identity(workspace)
+    except OSError:
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class _WorkspacePluginManagementOwner(Generic[_WorkspaceLayoutT]):
+    operations: WorkspacePluginManagementCli[_WorkspaceLayoutT]
+    workspace: Path
+    workspace_identity: tuple[int, int] | None
+    layout: _WorkspaceLayoutT
+    source: PluginSourceProjectionSourcePort
+    settings: object | None
+    read_only: bool
+
+    def _require_current_workspace(self) -> None:
+        self.operations._require_workspace(self.workspace, self.workspace_identity)
+
+    def _check_observed_workspace(self) -> None:
+        if self.workspace_identity is not None:
+            self._require_current_workspace()
+
+    def fenced_product_exists(self) -> bool:
+        if self.read_only:
+            self._check_observed_workspace()
+        return self.operations.fenced_product_exists(self.layout)
+
+    def open_fenced_ports(self) -> PluginManagementApplicationPorts:
+        return self.operations.open_fenced(self.layout, self._require_current_workspace)
+
+    def legacy_state_exists(self) -> bool:
+        self._check_observed_workspace()
+        try:
+            self.layout.root.lstat()
+        except FileNotFoundError:
+            return False
+        return True
+
+    def open_legacy_read_ports(self) -> PluginManagementApplicationPorts:
+        self._check_observed_workspace()
+        return self.operations.open_legacy_read(self.layout, self.source)
+
+    def complete_legacy_binding(self, finish: _LegacyCliFinish) -> PluginManagementCliBinding:
+        return self.operations.bind_legacy_commands(self.layout, self.source, finish)
+
+    def bind_legacy_compatibility(self) -> Callable[[], None] | None:
+        return self.operations.bind_legacy_compatibility(self.layout, self.settings)
 
 
 _SAFE_CODE = re.compile(r"[a-z0-9_]{1,96}\Z")
@@ -495,6 +612,7 @@ __all__ = [
     "PluginManagementCliCommandOwnerStrategy",
     "PluginManagementCliProfile",
     "PluginManagementCliReadOwnerStrategy",
+    "WorkspacePluginManagementCli",
     "bind_plugin_management_cli_commands",
     "bind_plugin_management_cli_read",
     "execute_plugin_management_terminal_command",
