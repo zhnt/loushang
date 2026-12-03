@@ -4153,3 +4153,49 @@ two changes. Seven inspected signatures and old callable references
 matched, along with eight controlled Consumer outcomes and the original
 Session preparation order. Native Windows and the installed native
 Worker symbol-entry route remain open, as does full P1–P4 acceptance.
+
+### Offline Plugin private-data deletion at 16d7532e0
+
+The installed `loushang-plugin-private-data` command reaches the
+[Harness deletion owners](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+for confirmed execution and receipt lookup. The POSIX SDK preview still
+opens the read-only fenced Product and evaluates the same bound deletion
+journal. The Windows candidate client reaches the native deletion and
+confirmation owners through the original dispatcher.
+On POSIX, the owner validates the bound confirmation and deletion journals
+and retains the Product fence through the existing deletion transaction.
+Its [bound journal](../../../../src/loushang/harness/plugin_management/private_data_deletion_journal.py)
+applies the same target and identity policy to read-only preview and
+confirmed execution. On Windows, the owner joins the same confirmation
+authority with the native transaction that holds quiescence through
+receipt publication and closes before releasing the borrowed descriptor.
+The Product supplies the deployed layout, Installation kind, record
+classes and receipt and tombstone identities. Existing Coding class names
+and historical module routes resolve to the Product bindings.
+
+Coding removed 137 physical lines and added 43 lines of bindings and
+imports, a net reduction of 94. The separate Coding bodies for the POSIX
+and Windows deletion owners, the Windows confirmation preview and the POSIX
+journal preview exited. The POSIX preview and execution share one bound
+policy. Harness gained 172 lines and total production grew by 78.
+Package has 15,947 lines and Coding has 55,487 directory lines with
+110 component import edges. The 1,006 externally attributed lines
+bring Coding to 56,493, down 2,974 from fixed main `5d88cb405`
+and 41,493 above the target.
+The local architecture method was `0f9bd3ff51afabeaaf76cc38dff1ceb279b7d37e`.
+
+Four constructors, ten method signatures and historical class and callable
+references matched fixed main. The same nine Linux deletion-owner and
+portable Windows journal cases passed on both revisions. The cases cover
+removal admission, exact receipt replay, interruption after rename and
+refusal of tampered recovery state. The 16 original Windows deletion
+procedure fixtures passed on both revisions. The probe now substitutes
+the shared confirmation entry and preserves the original expected traces.
+The original first CLI lifecycle case and a focused comparison of the same
+CLI preview, confirmation, removal refusal, deletion and receipt replay
+passed on both revisions. The extended restore and expiry variants were
+stopped after the representative pass to keep this batch focused. Six
+journal replay and architecture checks also passed. Twelve controlled
+POSIX and sixteen controlled Windows owner comparisons matched results and
+operation order. The Windows comparisons run on Linux. Native Windows
+execution and full P1–P4 acceptance remain open.
