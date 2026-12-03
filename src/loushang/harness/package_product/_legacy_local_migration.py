@@ -128,7 +128,12 @@ from ._legacy_runtime import (
     matches_epoch_layout,
     read_fresh_product_source_snapshot,
 )
-from ._local_source_catalog import wheel_source_binding_digest
+from ._local_source_catalog import (
+    LegacyCandidateT,
+    LegacyRecordT,
+    _LegacyLocalSourceCatalog,
+    wheel_source_binding_digest,
+)
 from ._plugin_bootstrap import (
     ReviewedPluginChoices,
     _PluginBootstrapPolicy,
@@ -710,6 +715,29 @@ class LegacyLocalAcceptance(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalRecei
         return self.bind(
             lifecycle, epoch_runtime, plugin_id=plugin_id, policy_revision=policy_revision,
         ).read_acceptance(check_live=True)
+
+
+    def publish_accepted_source(
+        self,
+        lifecycle: _LayoutT,
+        epoch_runtime: PackageProductPosixFencedRuntimeOwner,
+        *,
+        plugin_id: str,
+        policy_revision: str,
+        catalog: type[_LegacyLocalSourceCatalog[LegacyRecordT, LegacyCandidateT, _LocalReceiptT]],
+    ) -> LegacyRecordT:
+        """Bind the exact accepted Wheel using this review and epoch authority."""
+        return catalog.publish_reviewed_source(
+            plugin_id=plugin_id,
+            acceptance_reader=lambda selected: self.reopen_acceptance(
+                lifecycle, epoch_runtime, plugin_id=selected, policy_revision=policy_revision,
+            ),
+            reacquire=partial(self.reviews.reacquire, lifecycle, epoch_runtime, plugin_id=plugin_id),
+            epoch_runtime=epoch_runtime,
+            resolve_epoch=partial(self.resolve_epoch, lifecycle),
+            read_scope_id=lambda: lifecycle.scope_id,
+            policy_revision=policy_revision,
+        )
 
 
 @dataclass(frozen=True)
@@ -1669,29 +1697,80 @@ class PosixLegacyProductReplay(Generic[_ReplayLayoutT]):
 
 
 @dataclass(frozen=True, slots=True)
-class LegacyLocalAdoptionBinding(Generic[_LocalReceiptT]):
-    """The original per-Installation inputs shared by adoption and its reader."""
+class PosixLegacyLocalAdoptions(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]):
+    """Own each local migration from accepted Source through settled Product state."""
 
-    resolve_roots: Callable[[], FencedRuntimeOpenKwargs]
-    open_settings: Callable[[], SettingsManager]
+    acceptance: LegacyLocalAcceptance[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]
+    open_settings: Callable[[Path], SettingsManager]
     open_application: Callable[..., FencedOrdinaryProductApplication]
-    acceptance: Callable[
-        [PackageProductPosixFencedRuntimeOwner], _LocalAcceptanceProtocol[Any, Any, _LocalReceiptT]
-    ]
-    source_consumption: Callable[
-        [PackageProductPosixFencedRuntimeOwner, _LocalReceiptT, SettingsManager],
+    consume_source: Callable[
+        [_LayoutT, PackageProductPosixFencedRuntimeOwner, _LocalReceiptT, SettingsManager],
         _SourceConsumptionProtocol,
     ]
-    require_frozen_source: Callable[[PackageProductPosixFencedRuntimeOwner], None]
+    require_frozen_source: Callable[..., None]
     require_live_source: Callable[..., None]
-    plugin_id: str
+    publish_source: Callable[..., object]
     install_policy: _LegacyLocalInstallPolicy
-    read_scope_id: Callable[[], str]
     reviewed_choices: Callable[[_LocalReceiptT], ReviewedPluginChoices]
     bootstrap_policy: _PluginBootstrapPolicy
+    open_preview: Callable[[_LayoutT], AbstractContextManager[_LegacyAdoptionPreview]]
+    policy_revision: str
+    trust_classes: Collection[str]
+    product_label: str
+    removal_label: str
+    handoff_error: str
 
-    def read_acceptance(self, runtime: PackageProductPosixFencedRuntimeOwner) -> _LocalReceiptT | None:
-        return self.acceptance(runtime).read_acceptance()
+    def bind(
+        self, layout: _LayoutT, workspace: Path, plugin_id: str,
+    ) -> _BoundLegacyLocalAdoption[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]:
+        return _BoundLegacyLocalAdoption(self, layout, workspace, plugin_id)
+
+
+@dataclass(frozen=True, slots=True)
+class _BoundLegacyLocalAdoption(Generic[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]):
+    product: PosixLegacyLocalAdoptions[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]
+    layout: _LayoutT
+    workspace: Path
+    plugin_id: str
+
+    def _resolve_roots(self) -> FencedRuntimeOpenKwargs:
+        return self.product.acceptance.resolve_epoch(self.layout).fenced_runtime_open_kwargs()
+
+    def _open_settings(self) -> SettingsManager:
+        return self.product.open_settings(self.workspace)
+
+    def _open_application(
+        self, *, runtime_version: str, runtime_protocol_epoch: int,
+    ) -> FencedOrdinaryProductApplication:
+        return self.product.open_application(
+            self.layout, workspace=self.workspace,
+            runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
+        )
+
+    def _acceptance(
+        self, epoch: PackageProductPosixFencedRuntimeOwner,
+    ) -> _LocalAcceptanceProtocol[_LayoutT, _ApprovedLocalReviewT, _LocalReceiptT]:
+        return self.product.acceptance.bind(
+            self.layout, epoch, plugin_id=self.plugin_id, policy_revision=self.product.policy_revision,
+        )
+
+    def _read_acceptance(self, epoch: PackageProductPosixFencedRuntimeOwner) -> _LocalReceiptT | None:
+        return self._acceptance(epoch).read_acceptance()
+
+    def _consume_source(
+        self, epoch: PackageProductPosixFencedRuntimeOwner, accepted: _LocalReceiptT,
+    ) -> _SourceConsumptionProtocol:
+        return self.product.consume_source(self.layout, epoch, accepted, self._open_settings())
+
+    def _require_frozen_source(self, epoch: PackageProductPosixFencedRuntimeOwner) -> None:
+        self.product.require_frozen_source(self.layout, epoch, plugin_id=self.plugin_id)
+
+    def _require_live_source(
+        self, epoch: PackageProductPosixFencedRuntimeOwner, resource_kind: _LegacyResourceKind,
+    ) -> None:
+        self.product.require_live_source(
+            self.layout, epoch, plugin_id=self.plugin_id, resource_kind=resource_kind,
+        )
 
     def replay_installation(
         self,
@@ -1702,103 +1781,135 @@ class LegacyLocalAdoptionBinding(Generic[_LocalReceiptT]):
         resource_kind: _LegacyResourceKind | None = None,
         scope_id: str | None = None,
     ) -> _LegacyLocalInstallationResult:
-        application = self.open_application(
-            runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch
+        application = self._open_application(
+            runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
         )
         if scope_id is None:
             with handoff_product_open(
                 application, cleanup_note="Legacy local Product application cleanup also failed"
             ):
-                scope_id = self.read_scope_id()
-        return self.install_policy.replay(
-            application, reopen_acceptance=self.read_acceptance, scope_id=scope_id,
+                scope_id = self.layout.scope_id
+        return self.product.install_policy.replay(
+            application, reopen_acceptance=self._read_acceptance, scope_id=scope_id,
             plugin_id=self.plugin_id, enable=enable, resource_kind=resource_kind,
         )
 
-
-def adopt_legacy_local_data(
-    binding: LegacyLocalAdoptionBinding[_LocalReceiptT],
-    *,
-    replay_prior_choices: Callable[..., None],
-    runtime_version: str,
-    runtime_protocol_epoch: int,
-    bind_source: Callable[[PackageProductPosixFencedRuntimeOwner], object],
-    accepted_review_id: str,
-    resource_kind: _LegacyResourceKind,
-    trust_classes: Collection[str],
-    product_label: str,
-    removal_label: str,
-) -> tuple[_LocalReceiptT, _LegacyLocalInstallationResult, _LegacyLocalInstallationResult | None]:
-    """Complete the replayable Source, installation and builtin adoption chain."""
-    require_legacy_local_resource_kind(resource_kind)
-    options = dict(
-        runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch
-    )
-    replay_prior_choices(roots=binding.resolve_roots(), **options)
-    open_epoch = partial(PackageProductPosixFencedRuntimeOwner.open, **binding.resolve_roots())
-    open_application = partial(binding.open_application, **options)
-    scope_id = binding.read_scope_id()
-
-    def accept_and_consume(
-        epoch: PackageProductPosixFencedRuntimeOwner,
-    ) -> tuple[_LocalReceiptT, bool]:
-        protocol = binding.acceptance(epoch)
-        accepted = protocol.read_acceptance()
-        first_acceptance = accepted is None
-        if accepted is None:
-            binding.require_live_source(epoch, resource_kind=resource_kind)
-            accepted = protocol.accept_review(accepted_review_id, resource_kind)
-        else:
-            if accepted.review.review_id != accepted_review_id:
-                raise ValueError(f"{product_label} legacy local review ID changed")
-            binding.require_frozen_source(epoch)
-        if accepted.resource_kind != resource_kind:
-            raise ValueError(
-                f"{product_label} legacy data adoption requires a matching Resource receipt"
-            )
-        binding.source_consumption(epoch, accepted, binding.open_settings()).consume()
-        return accepted, first_acceptance
-
-    with hold_accepted_product_adoption(
-        open_epoch=open_epoch,
-        accept_review=accept_and_consume,
-        open_application=open_application,
-    ) as ((acceptance, first_acceptance), application):
-        matches, bound = match_legacy_replay_source(
-            application.runtime_owner.product_owner.policy.bindings,
-            acceptance,
-            plugin_id=binding.plugin_id,
-            trust_classes=trust_classes,
-            expected_trust=binding.install_policy.source_trust(resource_kind),
+    def adopt(
+        self,
+        *,
+        replay_prior_choices: Callable[..., None],
+        runtime_version: str,
+        runtime_protocol_epoch: int,
+        accepted_review_id: str,
+        resource_kind: _LegacyResourceKind,
+    ) -> tuple[_LocalReceiptT, _LegacyLocalInstallationResult, _LegacyLocalInstallationResult | None]:
+        """Complete the replayable Source, installation and builtin adoption chain."""
+        require_legacy_local_resource_kind(resource_kind)
+        replay_prior_choices(
+            self.layout, self._open_settings, roots=self._resolve_roots(),
+            workspace=self.workspace, before_local_adoption=True,
+            runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
         )
-        if not matches:
-            raise RuntimeError(
-                f"{product_label} legacy local Product Source binding changed"
-            )
-    if bound is None:
-        with closing(open_epoch()) as epoch:
-            if not first_acceptance:
-                binding.require_live_source(epoch, resource_kind=resource_kind)
-            bind_source(epoch)
-    replay = partial(
-        binding.replay_installation, scope_id=scope_id,
-        runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
-    )
-    installation = replay(enable=False)
-    enablement = (
-        replay(enable=True, resource_kind=resource_kind)
-        if acceptance.review.desired_state == "installed_enabled" else None
-    )
-    with closing(open_application()) as application:
-        choices = binding.reviewed_choices(acceptance)
-        replay_reviewed_product_plugins(
-            application.runtime_owner.product_owner,
-            choices=choices,
-            removal_label=removal_label,
-            policy=binding.bootstrap_policy,
-            strict_history=False,
+        open_epoch = partial(PackageProductPosixFencedRuntimeOwner.open, **self._resolve_roots())
+        open_application = partial(
+            self._open_application, runtime_version=runtime_version,
+            runtime_protocol_epoch=runtime_protocol_epoch,
         )
-    return acceptance, installation, enablement
+        scope_id = self.layout.scope_id
+
+        def accept_and_consume(
+            epoch: PackageProductPosixFencedRuntimeOwner,
+        ) -> tuple[_LocalReceiptT, bool]:
+            protocol = self._acceptance(epoch)
+            accepted = protocol.read_acceptance()
+            first_acceptance = accepted is None
+            if accepted is None:
+                self._require_live_source(epoch, resource_kind)
+                accepted = protocol.accept_review(accepted_review_id, resource_kind)
+            else:
+                if accepted.review.review_id != accepted_review_id:
+                    raise ValueError(f"{self.product.product_label} legacy local review ID changed")
+                self._require_frozen_source(epoch)
+            if accepted.resource_kind != resource_kind:
+                raise ValueError(
+                    f"{self.product.product_label} legacy data adoption requires a matching Resource receipt"
+                )
+            self._consume_source(epoch, accepted).consume()
+            return accepted, first_acceptance
+
+        with hold_accepted_product_adoption(
+            open_epoch=open_epoch,
+            accept_review=accept_and_consume,
+            open_application=open_application,
+        ) as ((acceptance, first_acceptance), application):
+            matches, bound = match_legacy_replay_source(
+                application.runtime_owner.product_owner.policy.bindings,
+                acceptance,
+                plugin_id=self.plugin_id,
+                trust_classes=self.product.trust_classes,
+                expected_trust=self.product.install_policy.source_trust(resource_kind),
+            )
+            if not matches:
+                raise RuntimeError(
+                    f"{self.product.product_label} legacy local Product Source binding changed"
+                )
+        if bound is None:
+            with closing(open_epoch()) as epoch:
+                if not first_acceptance:
+                    self._require_live_source(epoch, resource_kind)
+                self.product.publish_source(
+                    self.layout, epoch, plugin_id=self.plugin_id,
+                    policy_revision=self.product.policy_revision,
+                )
+        replay = partial(
+            self.replay_installation, scope_id=scope_id,
+            runtime_version=runtime_version, runtime_protocol_epoch=runtime_protocol_epoch,
+        )
+        installation = replay(enable=False)
+        enablement = (
+            replay(enable=True, resource_kind=resource_kind)
+            if acceptance.review.desired_state == "installed_enabled" else None
+        )
+        with closing(open_application()) as application:
+            choices = self.product.reviewed_choices(acceptance)
+            replay_reviewed_product_plugins(
+                application.runtime_owner.product_owner,
+                choices=choices,
+                removal_label=self.product.removal_label,
+                policy=self.product.bootstrap_policy,
+                strict_history=False,
+            )
+        return acceptance, installation, enablement
+
+    def settled(self, *, resource_kind: _LegacyResourceKind) -> bool:
+        """Close the frozen receipt reader before joining Product handoffs and history."""
+        require_legacy_local_resource_kind(resource_kind)
+        with closing(
+            PackageProductPosixFencedRuntimeOwner.open(**self._resolve_roots(), read_only=True)
+        ) as runtime:
+            self._require_frozen_source(runtime)
+            accepted = self._read_acceptance(runtime)
+            consumed = (
+                accepted is not None
+                and accepted.resource_kind == resource_kind
+                and self._consume_source(runtime, accepted).consumed()
+            )
+        if accepted is None or not consumed:
+            return False
+        with self.product.open_preview(self.layout) as preview:
+            return _verify_settled_legacy_local_installation(
+                accepted,
+                desired=preview.selected_manifests.root_reader.desired_state,
+                epoch_runtime=preview.epoch_runtime,
+                bindings=preview.policy.bindings,
+                scope_id=self.layout.scope_id,
+                plugin_id=self.plugin_id,
+                source_trust_class=self.product.install_policy.source_trust(resource_kind),
+                install_policy=self.product.install_policy,
+                choices=self.product.reviewed_choices(accepted),
+                bootstrap_policy=self.product.bootstrap_policy,
+                handoff_error=self.product.handoff_error,
+            )
 
 
 class _LegacyLocalInstallationResult(NamedTuple):
@@ -2644,43 +2755,6 @@ class _LegacyAdoptionPreview(Protocol):
 
     @property
     def policy(self) -> PackageProductLocalWheelPolicy: ...
-
-
-def read_settled_legacy_local_adoption(
-    binding: LegacyLocalAdoptionBinding[_LocalReceiptT],
-    *,
-    open_preview: Callable[[], AbstractContextManager[_LegacyAdoptionPreview]],
-    resource_kind: _LegacyResourceKind,
-    handoff_error: str,
-) -> bool:
-    """Close the frozen receipt reader before joining Product handoffs and history."""
-    require_legacy_local_resource_kind(resource_kind)
-    with closing(
-        PackageProductPosixFencedRuntimeOwner.open(**binding.resolve_roots(), read_only=True)
-    ) as runtime:
-        binding.require_frozen_source(runtime)
-        accepted = binding.read_acceptance(runtime)
-        consumed = (
-            accepted is not None
-            and accepted.resource_kind == resource_kind
-            and binding.source_consumption(runtime, accepted, binding.open_settings()).consumed()
-        )
-    if accepted is None or not consumed:
-        return False
-    with open_preview() as preview:
-        return _verify_settled_legacy_local_installation(
-            accepted,
-            desired=preview.selected_manifests.root_reader.desired_state,
-            epoch_runtime=preview.epoch_runtime,
-            bindings=preview.policy.bindings,
-            scope_id=binding.read_scope_id(),
-            plugin_id=binding.plugin_id,
-            source_trust_class=binding.install_policy.source_trust(resource_kind),
-            install_policy=binding.install_policy,
-            choices=binding.reviewed_choices(accepted),
-            bootstrap_policy=binding.bootstrap_policy,
-            handoff_error=handoff_error,
-        )
 
 
 def _verify_settled_legacy_local_installation(

@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-from functools import partial
 from pathlib import Path
 from typing import Literal
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
-from loushang.harness.package_product._legacy_local_migration import (
-    read_settled_legacy_local_adoption,
-)
 
-from .legacy_local_installation import _legacy_local_adoption_binding
-from .product_preview import CodingFencedProductReadOnlyPreviewOwner
+from .legacy_local_installation import _LOCAL_ADOPTIONS
 
 
 def coding_legacy_local_skill_adoption_settled(
@@ -41,11 +36,8 @@ def coding_legacy_local_data_adoption_settled(
 ) -> bool:
     """Check one typed old local adoption without mutating Product state."""
 
-    return read_settled_legacy_local_adoption(
-        _legacy_local_adoption_binding(lifecycle, workspace, plugin_id),
-        open_preview=partial(CodingFencedProductReadOnlyPreviewOwner.open, lifecycle),
+    return _LOCAL_ADOPTIONS.bind(lifecycle, workspace, plugin_id).settled(
         resource_kind=resource_kind,
-        handoff_error="Coding legacy adoption handoff changed",
     )
 
 

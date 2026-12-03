@@ -1170,6 +1170,8 @@ class _LegacyEpoch(Protocol):
     @property
     def store_id(self) -> str: ...
 
+    def fenced_runtime_open_kwargs(self) -> FencedRuntimeOpenKwargs: ...
+
 
 def matches_epoch_layout(runtime: _FencedRuntime, epoch: _LegacyEpoch) -> bool:
     return (

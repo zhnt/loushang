@@ -3347,7 +3347,7 @@ def test_offline_local_skill_review_adoption_and_replay(
     assert capsys.readouterr().out == ""
     adoption = (*bad_adoption[:-1], review["reviewId"])
     with patch(
-        "loushang.coding.package_legacy_local_adoption.bind_coding_accepted_legacy_local_source",
+        "loushang.coding.package.legacy_binding_catalog.CodingLegacyLocalBindingCatalog.publish_reviewed_source",
         side_effect=RuntimeError("interrupted after acceptance"),
     ):
         assert cutover_main(adoption) == 1

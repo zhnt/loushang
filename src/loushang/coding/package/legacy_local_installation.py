@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from typing import Literal, Self
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
 from loushang.harness.package_product._legacy_local_migration import (
-    LegacyLocalAdoptionBinding,
+    PosixLegacyLocalAdoptions,
     _LegacyLocalInstallationResult,
     _LegacyLocalInstallPolicy,
 )
@@ -18,18 +17,21 @@ from loushang.harness.plugin_management.records import (
 )
 
 from ..control.settings_store import open_coding_workspace_settings
-from .epoch_layout import resolve_coding_package_epoch_layout
-from .legacy_data_trust import trust_class_for_legacy_data_resource
-from .legacy_local_acceptance import (
-    CodingLegacyLocalAcceptanceV1,
-    _acceptance_protocol,
+from .legacy_data_trust import (
+    LEGACY_LOCAL_DATA_TRUST_CLASSES,
+    trust_class_for_legacy_data_resource,
 )
+from .legacy_local_acceptance import (
+    _acceptance,
+)
+from .legacy_local_binding_owner import bind_coding_accepted_legacy_local_source
 from .legacy_review import _reviewed_local_builtin_choices
 from .legacy_skill_cutover_admission import (
     require_coding_fenced_single_legacy_data,
     require_coding_fenced_single_legacy_skill_snapshot,
 )
 from .legacy_source_consumption import _consumption_protocol
+from .product_preview import CodingFencedProductReadOnlyPreviewOwner
 from .product_runtime import (
     _CODING_BUILTIN_BOOTSTRAP_POLICY,
     CODING_PACKAGE_PRODUCT_POLICY_REVISION,
@@ -51,32 +53,25 @@ _INSTALL_POLICY = _LegacyLocalInstallPolicy(
 )
 
 
-def _legacy_local_adoption_binding(
-    lifecycle: CodingPluginLifecycleStateLayout, workspace: Path, plugin_id: str
-) -> LegacyLocalAdoptionBinding[CodingLegacyLocalAcceptanceV1]:
-    return LegacyLocalAdoptionBinding(
-        resolve_roots=lambda: resolve_coding_package_epoch_layout(lifecycle).fenced_runtime_open_kwargs(),
-        open_settings=partial(open_coding_workspace_settings, workspace),
-        open_application=partial(open_coding_fenced_product_application_owner, lifecycle, workspace=workspace),
-        acceptance=partial(
-            _acceptance_protocol,
-            lifecycle,
-            plugin_id=plugin_id,
-            policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
-        ),
-        require_frozen_source=partial(
-            require_coding_fenced_single_legacy_skill_snapshot, lifecycle, plugin_id=plugin_id
-        ),
-        require_live_source=partial(
-            require_coding_fenced_single_legacy_data, lifecycle, plugin_id=plugin_id
-        ),
-        source_consumption=partial(_consumption_protocol, lifecycle),
-        plugin_id=plugin_id,
-        install_policy=_INSTALL_POLICY,
-        read_scope_id=lambda: lifecycle.scope_id,
-        reviewed_choices=lambda accepted: _reviewed_local_builtin_choices(accepted.review),
-        bootstrap_policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
-    )
+_LOCAL_ADOPTIONS = PosixLegacyLocalAdoptions(
+    acceptance=_acceptance,
+    open_settings=open_coding_workspace_settings,
+    open_application=open_coding_fenced_product_application_owner,
+    consume_source=_consumption_protocol,
+    require_frozen_source=require_coding_fenced_single_legacy_skill_snapshot,
+    require_live_source=require_coding_fenced_single_legacy_data,
+    publish_source=bind_coding_accepted_legacy_local_source,
+    install_policy=_INSTALL_POLICY,
+    reviewed_choices=lambda accepted: _reviewed_local_builtin_choices(accepted.review),
+    bootstrap_policy=_CODING_BUILTIN_BOOTSTRAP_POLICY,
+    open_preview=CodingFencedProductReadOnlyPreviewOwner.open,
+    policy_revision=CODING_PACKAGE_PRODUCT_POLICY_REVISION,
+    trust_classes=LEGACY_LOCAL_DATA_TRUST_CLASSES,
+    product_label="Coding",
+    removal_label="Coding removed builtin Product",
+    handoff_error="Coding legacy adoption handoff changed",
+)
+_legacy_local_adoption_binding = _LOCAL_ADOPTIONS.bind
 
 
 @dataclass(frozen=True, slots=True)
