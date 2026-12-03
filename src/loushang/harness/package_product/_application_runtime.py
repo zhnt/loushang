@@ -15,6 +15,7 @@ from pathlib import Path
 from threading import RLock
 from types import TracebackType
 from typing import (
+    TYPE_CHECKING,
     Any,
     ClassVar,
     Generic,
@@ -1560,42 +1561,51 @@ def open_workspace_package_repair_client(
     )
 
 
-async def run_fenced_package_repair(
-    action: PackageRepairActionV1,
-    operation_id: str,
-    *,
-    workspace: Path,
-    workspace_identity: tuple[int, int],
-    open_application: Callable[[], FencedOrdinaryProductApplication[_SessionManagerT]],
-    product_id: str,
-    max_bytes: int,
-    result_factory: Callable[..., _RepairResultT],
-    error_type: type[RuntimeError],
-) -> _RepairResultT:
-    """Admit one exact operation and keep its fenced application through settlement."""
-    if action not in _REPAIR_ACTIONS:
-        raise error_type("package_repair_unsupported_action")
-    if (
-        not isinstance(operation_id, str)
-        or not operation_id
-        or operation_id != operation_id.strip()
-    ):
-        raise error_type("package_repair_invalid_operation_id")
+@dataclass(frozen=True, slots=True)
+class FencedPackageRepairClient(Generic[_SourceLayoutT, _RepairResultT]):
+    """Admit a workspace and keep its original Package application through repair."""
 
-    def require_workspace() -> None:
-        assert_workspace_directory_identity(
-            workspace, workspace_identity,
-            changed=lambda: error_type("package_repair_workspace_changed"),
-        )
+    workspace: Path
+    layout: _SourceLayoutT
+    workspace_identity: tuple[int, int]
+    runtime_version: str
+    _product_id: ClassVar[str]
+    _max_source_bytes: ClassVar[int]
+    _error_type: ClassVar[type[RuntimeError]]
 
-    require_workspace()
-    with closing(open_application()) as owner:
+    if TYPE_CHECKING:
+        _result_type: type[_RepairResultT]
+
+    def _open_repair_application(self) -> FencedOrdinaryProductApplication[Any]:
+        raise NotImplementedError
+
+    async def aperform(
+        self, action: PackageRepairActionV1, operation_id: str,
+    ) -> _RepairResultT:
+        """Keep the same fence for both the preflight check and owner settlement."""
+        if action not in _REPAIR_ACTIONS:
+            raise self._error_type("package_repair_unsupported_action")
+        if (
+            not isinstance(operation_id, str)
+            or not operation_id
+            or operation_id != operation_id.strip()
+        ):
+            raise self._error_type("package_repair_invalid_operation_id")
+
+        def require_workspace() -> None:
+            assert_workspace_directory_identity(
+                self.workspace, self.workspace_identity,
+                changed=lambda: self._error_type("package_repair_workspace_changed"),
+            )
+
         require_workspace()
-        return await _perform_package_repair(
-            owner.runtime_owner.product_owner, action, operation_id,
-            product_id=product_id, workspace=workspace, max_bytes=max_bytes,
-            result_factory=result_factory,
-        )
+        with closing(self._open_repair_application()) as owner:
+            require_workspace()
+            return await _perform_package_repair(
+                owner.runtime_owner.product_owner, action, operation_id,
+                product_id=self._product_id, workspace=self.workspace, max_bytes=self._max_source_bytes,
+                result_factory=self._result_type,
+            )
 
 
 def repair_ordinary_product_runtime_leases(

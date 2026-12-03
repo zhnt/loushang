@@ -136,6 +136,31 @@ def package_repair_result_document(
     }
 
 
+@dataclass(frozen=True, slots=True)
+class PackageRepairResultV1:
+    """One admitted operation's checkpoint or terminal settlement."""
+
+    operation_id: str
+    phase: str
+    disposition: str | None = None
+    decision_id: str | None = None
+    failure_code: str | None = None
+    checkpoint_id: str | None = None
+    missing_node_ids: tuple[str, ...] = ()
+    staged_node_count: int | None = None
+
+    @property
+    def committed(self) -> bool:
+        return self.disposition == "committed"
+
+    def to_dict(self) -> dict[str, object]:
+        return package_repair_result_document(
+            self,
+            operation_id=self.operation_id,
+            inspection=self.staged_node_count is not None,
+        )
+
+
 T = TypeVar("T")
 
 _SHA256_REF = re.compile(r"sha256:[0-9a-f]{64}\Z")

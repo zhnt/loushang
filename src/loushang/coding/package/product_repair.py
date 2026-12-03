@@ -16,8 +16,8 @@ from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
 from loushang.harness.package_product._application_runtime import (
+    FencedPackageRepairClient,
     open_workspace_package_repair_client,
-    run_fenced_package_repair,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeRequestV1 as PackageProductRuntimeRequestV1,
@@ -32,13 +32,16 @@ from loushang.harness.resources.packages.product_contract import (
     PackageRepairActionV1 as CodingPackageRepairActionV1,
 )
 from loushang.harness.resources.packages.product_contract import (
-    package_repair_result_document,
+    PackageRepairResultV1,
 )
 
 from .product_runtime import (
     CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH as CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
 )
-from .product_runtime import open_coding_fenced_product_application_owner
+from .product_runtime import (
+    CodingFencedProductApplicationOwner,
+    open_coding_fenced_product_application_owner,
+)
 
 _MAX_SOURCE_BYTES = 2 * 1024 * 1024
 
@@ -50,34 +53,19 @@ class CodingPackageRepairError(RuntimeError):
 
 
 @dataclass(frozen=True, slots=True)
-class CodingPackageRepairResultV1:
-    operation_id: str
-    phase: str
-    disposition: str | None = None
-    decision_id: str | None = None
-    failure_code: str | None = None
-    checkpoint_id: str | None = None
-    missing_node_ids: tuple[str, ...] = ()
-    staged_node_count: int | None = None
-
-    @property
-    def committed(self) -> bool:
-        return self.disposition == "committed"
-
-    def to_dict(self) -> dict[str, object]:
-        return package_repair_result_document(
-            self,
-            operation_id=self.operation_id,
-            inspection=self.staged_node_count is not None,
-        )
+class CodingPackageRepairResultV1(PackageRepairResultV1):
+    """Package repair evidence returned by the Coding management SDK."""
 
 
 @dataclass(frozen=True, slots=True)
-class CodingPackageRepairClientV1:
-    workspace: Path
+class CodingPackageRepairClientV1(
+    FencedPackageRepairClient[CodingPluginLifecycleStateLayout, CodingPackageRepairResultV1]
+):
     layout: CodingPluginLifecycleStateLayout
-    workspace_identity: tuple[int, int]
-    runtime_version: str
+    _product_id = "coding"
+    _max_source_bytes = _MAX_SOURCE_BYTES
+    _result_type = CodingPackageRepairResultV1
+    _error_type = CodingPackageRepairError
 
     def perform(
         self, action: CodingPackageRepairActionV1, operation_id: str
@@ -89,21 +77,14 @@ class CodingPackageRepairClientV1:
     ) -> CodingPackageRepairResultV1:
         if not isinstance(self, CodingPackageRepairClientV1):
             raise TypeError("Coding Package repair client is required")
-        return await run_fenced_package_repair(
-            action,
-            operation_id,
+        return await FencedPackageRepairClient.aperform(self, action, operation_id)
+
+    def _open_repair_application(self) -> CodingFencedProductApplicationOwner:
+        return open_coding_fenced_product_application_owner(
+            self.layout,
             workspace=self.workspace,
-            workspace_identity=self.workspace_identity,
-            open_application=lambda: open_coding_fenced_product_application_owner(
-                self.layout,
-                workspace=self.workspace,
-                runtime_version=self.runtime_version,
-                runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
-            ),
-            product_id="coding",
-            max_bytes=_MAX_SOURCE_BYTES,
-            result_factory=CodingPackageRepairResultV1,
-            error_type=CodingPackageRepairError,
+            runtime_version=self.runtime_version,
+            runtime_protocol_epoch=CODING_PACKAGE_PRODUCT_RUNTIME_PROTOCOL_EPOCH,
         )
 
 
