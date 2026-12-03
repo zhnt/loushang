@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 from collections.abc import Callable
 
 from loushang.apphost.continuity import (
@@ -10,7 +11,23 @@ from loushang.apphost.continuity import (
     _ContinuityAttemptLifecycle,
 )
 from loushang.apphost.foreground import HostedForegroundRuntimeV1, _failed, _observe
+from loushang.appserver.framing import require_timeout
+from loushang.appserver.protocol import AppServiceError
 from loushang.appserver.stdio import InheritedStdioTransportV1
+
+from ._foreground_process import run_foreground_process
+
+
+def require_foreground_stdio_configuration(
+    *, session_discovery: bool, session_execution: bool,
+    connection_timeout: float, settlement_timeout: float,
+) -> None:
+    if type(session_discovery) is not bool:
+        raise TypeError("invalid discovery activation")
+    if type(session_execution) is not bool:
+        raise TypeError("invalid execution activation")
+    require_timeout(connection_timeout)
+    require_timeout(settlement_timeout)
 
 
 class _InheritedStdioForeground:
@@ -89,3 +106,16 @@ class _InheritedStdioForeground:
             if self._transport is not None:
                 await self._transport.close()
         self._settled = True
+
+
+def execute_foreground_stdio_command(command: _InheritedStdioForeground) -> int:
+    """Transfer stdio and report settlement through the existing process owner."""
+    input_fd, output_fd = sys.stdin.fileno(), sys.stdout.fileno()
+    return run_foreground_process(
+        lambda: command.run(input_fd=input_fd, output_fd=output_fd),
+        lambda: command.cleanup_pending,
+        reportable_errors=(AppServiceError,),
+        interrupted="hosted_interrupted",
+        failed="hosted_application_failed",
+        cleanup_incomplete="hosted_cleanup_incomplete",
+    )

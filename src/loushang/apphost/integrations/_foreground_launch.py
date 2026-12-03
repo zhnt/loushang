@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import json
+import os
+import sys
 from argparse import ArgumentParser, Namespace, _SubParsersAction
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from itertools import combinations
 from pathlib import Path
-from typing import TextIO
+from typing import TYPE_CHECKING, Protocol, TextIO, TypeVar
 
 from ..managed.paths import _overlaps, _overlaps_session_storage
+
+if TYPE_CHECKING:
+    from loushang.appserver.protocol.connection_profile import AppConnectionProfileV1
+    from loushang.hosting.contracts import ProcessLaunchRequest
 
 _PATH_OPTIONS = ("workspace", "application-root", "cwd-sessions", "home-sessions")
 
@@ -42,6 +49,129 @@ def resolve_foreground_launch_arguments(
         args.application_id,
         args.cwd_sessions.expanduser().resolve(),
         args.home_sessions.expanduser().resolve(),
+    )
+
+
+class _ForegroundLaunch(Protocol):
+    def describe(self, *, profile: AppConnectionProfileV1) -> dict[str, object]: ...
+
+
+_LaunchT = TypeVar("_LaunchT", bound=_ForegroundLaunch)
+_CommandT = TypeVar("_CommandT")
+_BuildLaunch = Callable[[Path, Path, str, Path, Path], _LaunchT]
+
+
+def add_foreground_stdio_selection(
+    parser: ArgumentParser, *, allow_discovery: bool,
+) -> None:
+    parser.add_argument(
+        "--describe", action="store_true",
+        help="print path-free scope selectors without starting or writing state",
+    )
+    if allow_discovery:
+        parser.add_argument(
+            "--session-discovery", action="store_true",
+            help="explicitly select the bounded session-discovery wire profile",
+        )
+        parser.add_argument(
+            "--session-execution", action="store_true",
+            help="explicitly select stable session-execution submission",
+        )
+
+
+def admit_foreground_stdio_options(
+    parser: ArgumentParser, args: Namespace, *,
+    build_launch: _BuildLaunch[_LaunchT], allow_discovery: bool,
+) -> tuple[_LaunchT, bool, bool, bool]:
+    try:
+        launch = build_launch(*resolve_foreground_launch_arguments(args))
+    except (ValueError, OSError):
+        parser.error("invalid hosted launch configuration")
+    return (
+        launch, args.describe,
+        args.session_discovery if allow_discovery else False,
+        args.session_execution if allow_discovery else False,
+    )
+
+
+def run_foreground_stdio_entry(
+    launch: _LaunchT, *, describe: bool, discovery: bool, execution: bool,
+    build_command: Callable[[_LaunchT, bool, bool], _CommandT],
+    run_command: Callable[[_CommandT], int],
+) -> int:
+    if describe:
+        from loushang.appserver.protocol.connection_profile import (
+            _stdio_connection_profile,
+        )
+
+        profile = _stdio_connection_profile(discovery, execution)
+        print(json.dumps(launch.describe(profile=profile), ensure_ascii=False, sort_keys=True))
+        return 0
+    try:
+        command = build_command(launch, discovery, execution)
+    except Exception:
+        print("hosted_configuration_unavailable", file=sys.stderr)
+        return 1
+    return run_command(command)
+
+
+def run_foreground_terminal_entry(
+    argv: Sequence[str] | None, *, program: str, description: str,
+    default_application_id: str, started_at: float,
+    load_launch: Callable[[], _BuildLaunch[_LaunchT]],
+    build_command: Callable[[_LaunchT, str, float], _CommandT],
+    run_command: Callable[[_CommandT, TextIO], int],
+) -> int:
+    parser = ArgumentParser(prog=program, description=description)
+    add_foreground_launch_arguments(
+        parser, default_application_id=default_application_id, application_id_last=True,
+    )
+    parser.add_argument("--mux", default="main", help="select this mux, creating it only if absent")
+    parser.add_argument("--describe", action="store_true", help="path-free selectors without startup")
+    args = parser.parse_args(argv)
+    output = sys.stdout
+    if not args.describe and (not sys.stdin.isatty() or not output.isatty()):
+        parser.error("interactive foreground client requires terminal input and output")
+    try:
+        from loushang.appserver.protocol import MuxSelectorV1
+        from loushang.appserver.protocol.connection_profile import (
+            AppConnectionProfileV1,
+        )
+
+        create_launch = load_launch()
+        MuxSelectorV1(name=args.mux)
+        launch = create_launch(*resolve_foreground_launch_arguments(args))
+        if args.describe:
+            value = launch.describe(profile=AppConnectionProfileV1.STDIO_DISCOVERY_EXECUTION)
+            value.update(exitEndsApplication=True, mux=args.mux)
+            print(json.dumps(value, ensure_ascii=True, sort_keys=True))
+            return 0
+        command = build_command(launch, args.mux, started_at)
+    except Exception:
+        print("hosted_configuration_unavailable", file=sys.stderr)
+        return 1
+    return run_command(command, output)
+
+
+def build_foreground_stdio_child_launch(
+    *, module: str, arguments: tuple[str, ...], cwd: Path,
+) -> ProcessLaunchRequest:
+    """Bind the child to the current installed interpreter and owned stdio."""
+    from loushang.hosting.contracts import (
+        ProcessLaunchRequest,
+        ProcessStderrMode,
+        ProcessStdinMode,
+        ProcessStdoutMode,
+        ProcessStreamSpec,
+    )
+
+    return ProcessLaunchRequest(
+        (sys.executable, "-I", "-m", module, *arguments),
+        str(cwd),
+        tuple(sorted(os.environ.items())),
+        ProcessStreamSpec(
+            ProcessStdinMode.PIPE, ProcessStdoutMode.PIPE, ProcessStderrMode.CAPTURE_TAIL,
+        ),
     )
 
 

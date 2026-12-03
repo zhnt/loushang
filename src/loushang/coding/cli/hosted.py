@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
-import sys
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
@@ -12,13 +10,15 @@ from loushang.agent.types import StreamFn
 from loushang.ai.model import Model, ModelSelection
 from loushang.apphost.integrations._foreground_launch import (
     add_foreground_launch_arguments,
-    resolve_foreground_launch_arguments,
+    add_foreground_stdio_selection,
+    admit_foreground_stdio_options,
+    run_foreground_stdio_entry,
 )
-from loushang.apphost.integrations._foreground_process import run_foreground_process
-from loushang.apphost.integrations._foreground_stdio import _InheritedStdioForeground
-from loushang.appserver.framing import require_timeout
-from loushang.appserver.protocol import AppServiceError
-from loushang.appserver.protocol.connection_profile import _stdio_connection_profile
+from loushang.apphost.integrations._foreground_stdio import (
+    _InheritedStdioForeground,
+    execute_foreground_stdio_command,
+    require_foreground_stdio_configuration,
+)
 from loushang.harness.tools.core import ToolDefinition
 
 if TYPE_CHECKING:
@@ -61,12 +61,10 @@ class CodingHostedCommandV1(_InheritedStdioForeground):
             CodingHostedProductRuntimeFactoryForSession | None
         ) = None,
     ) -> None:
-        if type(session_discovery) is not bool:
-            raise TypeError("invalid discovery activation")
-        if type(session_execution) is not bool:
-            raise TypeError("invalid execution activation")
-        require_timeout(connection_timeout)
-        require_timeout(settlement_timeout)
+        require_foreground_stdio_configuration(
+            session_discovery=session_discovery, session_execution=session_execution,
+            connection_timeout=connection_timeout, settlement_timeout=settlement_timeout,
+        )
         from loushang.coding.hosted.bootstrap import (
             create_coding_hosted_attempt,
             prepare_coding_hosted_session_roots,
@@ -114,22 +112,7 @@ def _parser(*, allow_discovery: bool = False) -> argparse.ArgumentParser:
             "home-sessions": "exact user-global canonical Session directory",
         },
     )
-    parser.add_argument(
-        "--describe",
-        action="store_true",
-        help="print path-free scope selectors without starting or writing state",
-    )
-    if allow_discovery:
-        parser.add_argument(
-            "--session-discovery",
-            action="store_true",
-            help="explicitly select the bounded session-discovery wire profile",
-        )
-        parser.add_argument(
-            "--session-execution",
-            action="store_true",
-            help="explicitly select stable session-execution submission",
-        )
+    add_foreground_stdio_selection(parser, allow_discovery=allow_discovery)
     return parser
 
 
@@ -150,53 +133,27 @@ def _parse_options(
     args = parser.parse_args(argv)
     from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
 
-    try:
-        launch = CodingHostedLaunchV1(*resolve_foreground_launch_arguments(args))
-    except (ValueError, OSError):
-        parser.error("invalid hosted launch configuration")
-    return (
-        launch,
-        args.describe,
-        args.session_discovery if allow_discovery else False,
-        args.session_execution if allow_discovery else False,
+    return admit_foreground_stdio_options(
+        parser, args, build_launch=CodingHostedLaunchV1, allow_discovery=allow_discovery,
     )
 
 
 def execute_hosted_command(command: CodingHostedCommandV1) -> int:
     """Run the explicit foreground stdio command and report its exit status."""
-    input_fd, output_fd = sys.stdin.fileno(), sys.stdout.fileno()
-    return run_foreground_process(
-        lambda: command.run(input_fd=input_fd, output_fd=output_fd),
-        lambda: command.cleanup_pending,
-        reportable_errors=(AppServiceError,),
-        interrupted="hosted_interrupted",
-        failed="hosted_application_failed",
-        cleanup_incomplete="hosted_cleanup_incomplete",
-    )
+    return execute_foreground_stdio_command(command)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     launch, describe, discovery, execution = _parse_options(
         argv, allow_discovery=True
     )
-    if describe:
-        profile = _stdio_connection_profile(discovery, execution)
-        print(
-            json.dumps(
-                launch.describe(profile=profile), ensure_ascii=False, sort_keys=True
-            )
-        )
-        return 0
-    try:
-        command = CodingHostedCommandV1(
-            launch,
-            session_discovery=discovery,
-            session_execution=execution,
-        )
-    except Exception:
-        print("hosted_configuration_unavailable", file=sys.stderr)
-        return 1
-    return execute_hosted_command(command)
+    return run_foreground_stdio_entry(
+        launch, describe=describe, discovery=discovery, execution=execution,
+        build_command=lambda selected, discover, execute: CodingHostedCommandV1(
+            selected, session_discovery=discover, session_execution=execute,
+        ),
+        run_command=execute_hosted_command,
+    )
 
 
 if __name__ == "__main__":
