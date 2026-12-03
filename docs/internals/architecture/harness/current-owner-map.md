@@ -4604,3 +4604,41 @@ Package now has 15,329 physical lines. The component script counted 54,238
 lines inside Coding and 109 internal directed edges. Adding 1,006 attributed
 external lines gives 55,244, down 4,223 from fixed main `5d88cb405` and
 40,244 above the goal. Native platform and full P1–P4 acceptance remain open.
+
+### Goal Session assembly and hosted planning budget
+
+In `8b10014dc`, independent `CodingGoal.open`, current-Session attachment,
+and Hosted borrowed initialization enter the same
+[HarnessWork Goal lifetime owner](../../../../src/loushang/harnesswork/integrations/session_goal.py).
+Owned SDK Sessions are validated before the execution scope attaches.
+Current-Session attachment holds its candidate reservation during validation
+and publication. Hosted initialization prepares the original Session
+inside its scope before validation. The owner assembles the existing Work
+writer, Transcript reader, blob root, verification binding and Controller.
+Coding supplies its Work and repository policies, journal identity,
+verification profile and delegated Session factory. Failed construction
+continues to retire the retained dependencies and close the original Writer.
+
+In `93e6dc8b2`, Hosted Goal submits its deadline checkpoint and immutable
+budget to the [HarnessWork planner](../../../../src/loushang/harnesswork/integrations/planning.py).
+The planner combines the original checkpoints in order and projects the
+budget into the existing prompt and planning limits. The interactive task
+and calculator allowances share initialization and retain their own phase
+and provider limits. The public Coding allowance and exception retain their
+original names and signatures.
+
+The fixed main `5d88cb405` passed five assembly and nine allowance cases.
+The first candidate passed ten assembly and cleanup cases, with one
+existing host-runtime case skipped by the local selector. The combined
+candidate passed 51 focused cases, including the embedded and Hosted
+business-result comparison, verification cancellation, original journal
+fixtures, deadline and budget admission, public signature checks and
+architecture boundaries. Scoped Ruff, mypy and documentation checks passed.
+
+Compared with `8a55824db`, Coding Adapters removed 175 source lines and added
+69. HarnessWork added 144 lines net. System production code grew by 38
+lines. The component script counted 4,778 Adapters lines and 54,132 Coding
+directory lines with 109 internal directed edges. Including 1,006
+attributed external lines gives 55,138 Coding-attributed lines, down 4,329
+from fixed main and 40,138 above the goal. Native platform and full P1–P4
+acceptance remain open.
