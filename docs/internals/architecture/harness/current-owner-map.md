@@ -5492,3 +5492,33 @@ lines and 109 internal edges. The 1,006 external lines bring the
 attributed total to 52,075, down 7,392 from fixed main and 37,075 above
 the goal. Full P1–P4, the repository-wide architecture findings, and
 remaining native-platform acceptance stay open.
+
+### Published and fenced Capability preparation preflight
+
+In `c66a97d90`, the original Coding published Plugin and fenced Store
+entry points both use the
+[Session Capability preparation owner](../../../../src/loushang/harness/session/product_composition_assembly.py)
+to admit the configurations, scope, exact base and approval inputs. The
+published route hands decisions to the existing group cleanup custodian.
+The fenced route prepares its approval state root after admission and uses
+the same ordered plugin IDs for reopening and checking Store revisions.
+Coding supplies the allowed configurations, Product classes and policies,
+and the existing platform-specific state-root initializer.
+
+All 383 controlled observations matched batch base `d728b739b`, including
+configuration refusal, clock and cleanup validation order, the handoff to
+the original state root and scope, and three entry signatures. The same
+17 cases passed before and after the change. They include approval denial,
+failed preparation cleanup and retry, eager and deferred fenced LSP
+activation, and the shared Arch/LSP Session graph on Linux. The baseline
+used its own offline editable installation to match its distribution
+origin. Scoped Ruff and mypy passed.
+
+Coding removed 124 lines and added 23. Harness removed five lines and
+added 150, for 101 fewer Coding lines and 44 additional production Python
+lines overall. Both paths reuse the same configuration type and ordering
+checks. The Coding directory contains 50,968 lines and 109 internal
+component edges. Composition has 5,672 lines. With the 1,006 lines attributed
+outside the directory, Coding has 51,974 lines, down 7,493 from fixed main
+and 36,974 above target. Full P1–P4 and native-platform acceptance remain
+open.
