@@ -44,8 +44,8 @@ from loushang.apphost.contracts import _OPAQUE_TOKEN, _STABLE_ID
 from loushang.apphost.integrations.session_product import (
     _BorrowedProfileLease,
     _ForegroundProductFactory,
+    _ForegroundSessionResolver,
     _LeasedForegroundBindingMethods,
-    open_foreground_session_binding,
 )
 from loushang.appserver.protocol import SessionOpenSpecV1
 from loushang.appservice import HostedSessionPortV1
@@ -57,11 +57,7 @@ from loushang.appservice.discovery_ports import (
 )
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
 from loushang.appservice.managed_mux import ManagedMuxServiceBindingV1
-from loushang.appservice.ports import (
-    HostedSessionResolutionErrorV1,
-    HostedSessionResolutionFailureV1,
-    HostedWorkspacePort,
-)
+from loushang.appservice.ports import HostedWorkspacePort
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted._goal_config import HostedGoalSetup
 from loushang.coding.hosted._method_config import CodingHostedMethodV1
@@ -77,6 +73,7 @@ if TYPE_CHECKING:
     from loushang.agent.types import StreamFn
     from loushang.ai.model import Model, ModelSelection
     from loushang.coding.hosted.bootstrap import CodingHostedLaunchV1
+    from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
     from loushang.harness.policy import PolicyEvaluator
     from loushang.harness.tools.core import ToolDefinition
 
@@ -248,10 +245,20 @@ class _LeasedCodingHostedBinding(
     )
 
 
-class CodingAppHostHostedSessionResolverV1:
+class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCodingHostedBinding]):
     """Resolve G11 Session requests exclusively through canonical AppHost routes."""
 
-    __slots__ = ("_operation_id", "_profile_id", "_runtime", "_sessions", "_scopes", "_execution", "_managed_selection", "_method", "_method_used", "_goal")
+    __slots__ = ("_execution", "_method", "_goal")
+
+    _product_id = CODING_PRODUCT_ID
+    _product_label = "Coding"
+    _candidate_limit = CODING_HOSTED_APPLICATION_MAX_CANDIDATES
+    _cleanup_error = "coding_foreground_cleanup_incomplete"
+    _lease_owner_type = _LeasedCodingHostedBinding
+
+    @staticmethod
+    def _execution_claimed(binding: object) -> bool:
+        return _coding_execution_claimed(binding)
 
     def __init__(
         self,
@@ -272,61 +279,33 @@ class CodingAppHostHostedSessionResolverV1:
             raise TypeError("Coding hosted resolver operation factory is invalid")
         require_admitted_scopes(admitted_scopes, CODING_PRODUCT_ID)
         _require_managed_selection(managed_selection, sessions, profile_id, admitted_scopes)
-        self._managed_selection = managed_selection
         if type(execution) is not bool:
             raise TypeError("invalid Coding execution activation")
         if method is not None and (type(method) is not CodingHostedMethodV1 or not execution):
             raise ValueError("invalid hosted Method resolver configuration")
         self._goal = goal
         self._method = method
-        self._method_used = False
         self._execution = execution
-        self._runtime = runtime
-        self._sessions = sessions
-        self._profile_id = profile_id
-        self._operation_id = operation_id_factory
-        self._scopes = admitted_scopes
-
-    def admits(self, request: SessionOpenSpecV1) -> bool:
-        from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
-
-        scope = HostedSessionDiscoveryScopeV1(
-            request.product_id, request.scope, request.scope_fingerprint,
+        super().__init__(
+            runtime=runtime, sessions=sessions, profile_id=profile_id,
+            operation_id_factory=operation_id_factory, admitted_scopes=admitted_scopes,
+            managed_selection=managed_selection,
         )
-        if type(self._sessions) is CodingWorkspaceCatalog:
-            return self._sessions.admits(scope)
-        return self._scopes is None or scope in self._scopes
 
-    async def open_session(self, request: SessionOpenSpecV1) -> HostedSessionPortV1:
-        if type(request) is not SessionOpenSpecV1 or request.product_id != (
-            CODING_PRODUCT_ID
-        ):
-            raise ValueError("Coding hosted open request is invalid")
-        if not self.admits(request):
-            raise HostedSessionResolutionErrorV1(HostedSessionResolutionFailureV1.UNAVAILABLE)
-        if self._method is not None or self._goal is not None:
-            if request.session_id is not None or self._method_used:
-                raise HostedSessionResolutionErrorV1(HostedSessionResolutionFailureV1.UNAVAILABLE)
-            self._method_used = True
+    def _workspace_catalog(self) -> CodingWorkspaceCatalog | None:
         from loushang.coding.hosted.workspace_catalog import CodingWorkspaceCatalog
 
         sessions = self._sessions
-        async with open_foreground_session_binding(
-            self._runtime,
-            request,
-            sessions=sessions,
-            workspace_catalog=sessions if type(sessions) is CodingWorkspaceCatalog else None,
-            profile_id=self._profile_id,
-            operation_id_factory=self._operation_id,
-            limit=CODING_HOSTED_APPLICATION_MAX_CANDIDATES,
-            missing_is_authoritative=self._scopes is not None,
-            owner_type=_LeasedCodingHostedBinding,
-            execution_claimed=_coding_execution_claimed,
-            managed_selection=self._managed_selection,
-            after_failed_open=self._reset_method_attempt,
-            cleanup_error="coding_foreground_cleanup_incomplete",
-            label="Coding",
-        ) as wrapper:
+        return sessions if type(sessions) is CodingWorkspaceCatalog else None
+
+    def _exclusive_open(self) -> bool:
+        return self._method is not None or self._goal is not None
+
+    def admits(self, request: SessionOpenSpecV1) -> bool:
+        return super().admits(request)
+
+    async def open_session(self, request: SessionOpenSpecV1) -> HostedSessionPortV1:
+        async with self._open_binding(request) as wrapper:
             from loushang.coding.hosted.session import CodingRealHostedSessionV1
 
             binding = cast(CodingHostedSessionBindingV1, wrapper._binding)
@@ -352,9 +331,6 @@ class CodingAppHostHostedSessionResolverV1:
                     _admit_execution_projection(wrapper, self, request)
                 return create_leased_coding_execution_session(binding, wrapper)
             return CodingHostedSessionV1(wrapper)
-
-    def _reset_method_attempt(self) -> None:
-        self._method_used = False
 
 
 async def create_coding_foreground_hosted_application(
