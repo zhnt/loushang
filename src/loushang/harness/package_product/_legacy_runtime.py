@@ -163,12 +163,12 @@ class LegacyPluginLifecycleLayout:
         *, resolve_layout: Callable[[Path], Self],
     ) -> bool:
         """Check the canonical directory against the deployed Product layout."""
-        return (
-            isinstance(workspace, Path)
-            and workspace.is_absolute()
-            and workspace == workspace.resolve(strict=True)
-            and isinstance(layout, cls)
-            and layout == resolve_layout(workspace)
+        return not (
+            not isinstance(workspace, Path)
+            or not workspace.is_absolute()
+            or workspace != workspace.resolve(strict=True)
+            or not isinstance(layout, cls)
+            or layout != resolve_layout(workspace)
         )
 
     @classmethod
