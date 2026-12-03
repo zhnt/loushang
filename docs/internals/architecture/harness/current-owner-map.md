@@ -6123,3 +6123,38 @@ lines overall. Composition has 5,499 lines, in-degree 13 and out-degree
 109 internal component edges. With 1,006 externally attributed lines,
 Coding totals 49,798 lines, down 9,669 from fixed main and 34,798 above
 target. The native platform routes and full P1–P4 acceptance remain open.
+
+### Windows Installation restore and archive expiry
+
+In `9a640e800`, the original
+[Package Product custody](../../../../src/loushang/harness/package_product/_private_data_custody.py)
+took over Windows restore, confirmation and expiry transaction admission.
+The existing Coding private-data CLI and
+[SDK](../../../../src/loushang/coding/package/private_data_windows_backup_client.py)
+continue to submit the same plans and confirmations. Package Product
+enters the same native restore scope, yields the expiry transaction over
+that original restore owner and descriptor, and releases the borrow
+through ordinary or exceptional exit. The existing Plugin Management
+native transactions still perform the filesystem effects and journal
+transitions. The restore and expiry plan-to-transaction methods that were
+previously split between Coding and those transactions now run in
+Package Product. Coding supplies the Installation root resolver, Arch
+bound types, preview, and original event and result formats.
+
+Commits `ee6372916` and `0fe49e4cc` share journal access and transaction
+opening with the existing Windows deletion owner. The original journal
+access seam remains usable by deletion failure injection. The same 142
+portable cases passed in Linux checkouts of branch base `2ec1dc4fd` and
+candidate, including two new assertions of restore scope release after
+normal and exceptional expiry exit. The frozen observations cover exact
+readmission and replay, CLI/SDK scope and cancellation, effect failures,
+remaining files and release order. Scoped Ruff and mypy passed. Native
+Windows filesystem and process-reopen evidence remains open.
+
+Coding removed 82 lines and added 50, including the exact typed bindings.
+Harness added 75 net lines, for 43 additional production Python lines
+overall. Package has 14,663 lines, in-degree 12 and out-degree 7.
+The Coding directory has 48,760 lines and 109 internal component edges.
+With 1,006 externally attributed lines, Coding totals 49,766, down
+9,701 from fixed main and 34,766 above target. Full P1–P4 acceptance and
+the final attribution review remain open.
