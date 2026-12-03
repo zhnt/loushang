@@ -52,11 +52,7 @@ class CodingArchPrivateDataBackupExpiryReceiptV1(PrivateDataBackupExpiryReceiptW
 def require_expiry_plan_installation(
     plan: object, key: PluginInstallationKeyV1, *, label: str = "Coding Arch"
 ) -> None:
-    if (
-        not isinstance(plan, CodingArchPrivateDataBackupExpiryPlanV1)
-        or plan.installation_key != key
-    ):
-        raise ValueError(f"{label} backup expiry plan is foreign")
+    CodingArchPrivateDataBackupExpiryPlanV1.require_installation(plan, key, label=label)
 
 
 def require_expiry_acceptance(

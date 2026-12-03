@@ -84,6 +84,13 @@ class ExpiryPlan(PrivateDataRecordWire):
         ):
             raise ValueError(f"{self._label} backup expiry plan is invalid")
 
+    @classmethod
+    def require_installation(
+        cls, plan: object, key: PluginInstallationKeyV1, *, label: str
+    ) -> None:
+        if not isinstance(plan, cls) or plan.installation_key != key:
+            raise ValueError(f"{label} backup expiry plan is foreign")
+
     @property
     def fingerprint(self) -> str:
         return private_data_identity_digest(self._fingerprint_domain, self.to_dict())

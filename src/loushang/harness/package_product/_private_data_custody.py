@@ -3,13 +3,23 @@
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, closing, contextmanager
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    ClassVar,
+    Concatenate,
+    Generic,
+    ParamSpec,
+    Protocol,
+    TypeVar,
+)
 
 from loushang.foundation.windows_private_acl import WindowsPrivateDirectoryAcl
 from loushang.harness.plugin_management._installation_root_windows import (
@@ -1163,30 +1173,35 @@ class PosixPrivateDataReadCustody(Generic[_SessionLayoutT]):
 
 _PosixReaderT = TypeVar("_PosixReaderT", bound=PosixPrivateDataReadCustody[Any])
 _SdkResultT = TypeVar("_SdkResultT")
+_WriteOwnerT = TypeVar("_WriteOwnerT")
+_SdkArgs = ParamSpec("_SdkArgs")
 
 
 @dataclass(frozen=True, slots=True)
 class PosixPrivateDataSdkAccess(Generic[_PosixReaderT]):
     """Run an offline SDK operation inside its admitted Product scope."""
 
-    admit: Callable[[], None]
+    fenced_product_exists: Callable[[], bool]
     open_reader: Callable[[], _PosixReaderT]
     open_application: Callable[[], FencedOrdinaryProductApplication]
     assert_workspace: Callable[[], None]
     label: str
+    installation_key: Callable[[], PluginInstallationKeyV1]
 
-    def read(self, operation: Callable[[_PosixReaderT], _SdkResultT]) -> _SdkResultT:
-        self.admit()
-        with closing(self.open_reader()) as reader:
-            try:
-                return operation(reader)
-            finally:
-                self.assert_workspace()
+    def _admit(self) -> None:
+        require_private_data_sdk_route(
+            assert_workspace=self.assert_workspace,
+            available=lambda: (
+                os.name == "posix" and sys.platform.startswith("linux")
+                and self.fenced_product_exists()
+            ),
+            unavailable=f"{self.label} Product route is unavailable",
+        )
 
     def write(
         self, operation: Callable[[PosixLocalWheelProductSessionOwner], _SdkResultT]
     ) -> _SdkResultT:
-        self.admit()
+        self._admit()
         with hold_posix_private_data_product(
             self.open_application(),
             error=f"{self.label} Product owner is unsupported",
@@ -1195,13 +1210,41 @@ class PosixPrivateDataSdkAccess(Generic[_PosixReaderT]):
         ) as product:
             return operation(product)
 
+    def read_installation(
+        self,
+        operation: Callable[Concatenate[_PosixReaderT, PluginInstallationKeyV1, _SdkArgs], _SdkResultT],
+        /,
+        *args: _SdkArgs.args,
+        **kwargs: _SdkArgs.kwargs,
+    ) -> _SdkResultT:
+        """Resolve the Installation inside the original offline reader scope."""
+        self._admit()
+        with closing(self.open_reader()) as reader:
+            try:
+                return operation(reader, self.installation_key(), *args, **kwargs)
+            finally:
+                self.assert_workspace()
+
+    def write_installation(
+        self,
+        open_owner: Callable[[PosixLocalWheelProductSessionOwner], _WriteOwnerT],
+        operation: Callable[Concatenate[_WriteOwnerT, PluginInstallationKeyV1, _SdkArgs], _SdkResultT],
+        /,
+        *args: _SdkArgs.args,
+        **kwargs: _SdkArgs.kwargs,
+    ) -> _SdkResultT:
+        """Open the operation owner and bind the Installation under Product custody."""
+        return self.write(
+            lambda product: operation(open_owner(product), self.installation_key(), *args, **kwargs)
+        )
+
     def backup_status(
         self, open_retention: Callable[[], AbstractContextManager[PluginBackupRetentionSnapshotV1]],
-        *, installation_key: Callable[[], PluginInstallationKeyV1], foreign: str,
+        *, foreign: str,
     ) -> PluginBackupRetentionRecordV1:
-        self.admit()
+        self._admit()
         with open_retention() as snapshot:
-            return snapshot.require_only_installation(installation_key(), foreign=foreign)
+            return snapshot.require_only_installation(self.installation_key(), foreign=foreign)
 
 
 def assert_private_read_workspace(
