@@ -3927,3 +3927,39 @@ replacement, and unfenced SDK denial. Another 132 controlled comparisons
 matched results and order across the three routes, expected identities,
 failures and cancellation. Scoped Ruff, mypy and the candidate's Product
 import-boundary check passed. Full P1–P4 remain open.
+
+### Legacy Plugin startup and Session membership at 8d37d1f1c
+
+Ordinary Coding Session startup, the management read/write entries and
+Continuity share the same
+[Harness Package Product startup binding](../../../../src/loushang/harness/package_product/_legacy_runtime.py).
+That binding resolves the original startup lease, opens the existing
+ledger assembler in its scope and releases only the registration acquired
+by a failed open. Read-only opens keep the original no-acquisition
+behavior. Coding supplies the layout, startup policy, deployed identifiers
+and concrete ledger or port factories.
+
+The existing [Harness Session membership owner](../../../../src/loushang/harness/session/plugin_lifecycle/_membership.py)
+now constructs the returned Plugin Session lease while it still owns
+acquisition rollback. The public Coding lifecycle supplies the nominal
+lease class. The owner uses the original selected revision, family,
+contribution list and process lease, and preserves release ordering
+when construction fails.
+
+Against `dee3b85ee`, Coding removed 36 lines and added 21 lines of
+binding and compatibility. Harness gained 78 lines and production
+grew by 63. The batch reuses the existing lease registry, ledger
+assembler and Session family operation. The component script counted
+1,966 Plugin Manager lines, 16,075 Package lines and 55,836 Coding
+directory lines with 110 internal dependency edges. With the 1,006
+externally attributed lines, the Coding total is 56,842, down 2,625
+from fixed main and 41,842 above target.
+
+The same 11 Linux cases passed on fixed main `5d88cb405` and the final
+candidate. They cover old workspace startup and Resume, read-only
+partial-tail refusal, Continuity registration, Session lease reuse, and
+startup failure and orphan recovery. Seventy-five controlled comparisons
+matched result and rollback order for owned and borrowed startup
+registrations, read and command routing, cancellation and Session lease
+construction. Scoped Ruff, mypy and two import-boundary checks passed.
+Full P1–P4 remain open.
