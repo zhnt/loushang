@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
-import hashlib
+import asyncio as asyncio
+import hashlib as hashlib
 import inspect
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,6 +11,9 @@ from pathlib import Path
 from loushang.coding.lsp.model import LspInvalidInputError
 from loushang.coding.lsp.ports import WorkspaceTextReader
 from loushang.coding.lsp.supervisor import LspRuntimeHandle
+from loushang.harness.workspace.documents import (
+    WorkspaceDocumentRevisions as _WorkspaceDocumentRevisions,
+)
 from loushang.harness.workspace.paths import resolve_path_inside_workspace
 
 _DEFAULT_MAX_DOCUMENT_BYTES = 2 * 1024 * 1024
@@ -26,7 +29,7 @@ class DocumentSnapshot:
     content_hash: str
 
 
-class LspDocumentManager:
+class LspDocumentManager(_WorkspaceDocumentRevisions[DocumentSnapshot]):
     def __init__(
         self,
         *,
@@ -37,8 +40,7 @@ class LspDocumentManager:
         self._workspace_root = workspace_root.resolve()
         self._read_text = read_text
         self._max_document_bytes = max_document_bytes
-        self._snapshots: dict[tuple[int, str], DocumentSnapshot] = {}
-        self._locks: dict[tuple[int, str], asyncio.Lock] = {}
+        super().__init__()
 
     async def ensure_document(
         self,
@@ -49,67 +51,38 @@ class LspDocumentManager:
     ) -> DocumentSnapshot:
         canonical = self.canonical_path(path)
         uri = canonical.as_uri()
-        key = (runtime.runtime_id, uri)
-        lock = self._locks.setdefault(key, asyncio.Lock())
-        async with lock:
-            content = await self.read_path(canonical)
-            content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
-            current = self._snapshots.get(key)
-            if current is None:
-                snapshot = DocumentSnapshot(
-                    path=canonical,
-                    uri=uri,
-                    language_id=language_id,
-                    version=1,
-                    content=content,
-                    content_hash=content_hash,
-                )
-                self._snapshots[key] = snapshot
-                try:
-                    await runtime.client.notify(
-                        "textDocument/didOpen",
-                        {
-                            "textDocument": {
-                                "uri": uri,
-                                "languageId": language_id,
-                                "version": 1,
-                                "text": content,
-                            }
-                        },
-                    )
-                except BaseException:
-                    if self._snapshots.get(key) is snapshot:
-                        self._snapshots.pop(key, None)
-                    raise
-                return snapshot
-            if current.content_hash == content_hash:
-                return current
 
-            snapshot = DocumentSnapshot(
-                path=canonical,
-                uri=uri,
-                language_id=language_id,
-                version=current.version + 1,
-                content=content,
-                content_hash=content_hash,
-            )
-            self._snapshots[key] = snapshot
-            try:
+        async def notify(snapshot: DocumentSnapshot, opened: bool) -> None:
+            if opened:
                 await runtime.client.notify(
-                    "textDocument/didChange",
+                    "textDocument/didOpen",
                     {
                         "textDocument": {
                             "uri": uri,
+                            "languageId": language_id,
                             "version": snapshot.version,
-                        },
-                        "contentChanges": [{"text": content}],
+                            "text": snapshot.content,
+                        }
                     },
                 )
-            except BaseException:
-                if self._snapshots.get(key) is snapshot:
-                    self._snapshots[key] = current
-                raise
-            return snapshot
+            else:
+                await runtime.client.notify(
+                    "textDocument/didChange",
+                    {
+                        "textDocument": {"uri": uri, "version": snapshot.version},
+                        "contentChanges": [{"text": snapshot.content}],
+                    },
+                )
+
+        return await self._publish_document(
+            runtime.runtime_id,
+            uri,
+            read=lambda: self.read_path(canonical),
+            make_snapshot=lambda version, content, digest: DocumentSnapshot(
+                canonical, uri, language_id, version, content, digest
+            ),
+            notify=notify,
+        )
 
     def canonical_path(self, path: str | Path) -> Path:
         return resolve_path_inside_workspace(
@@ -132,9 +105,7 @@ class LspDocumentManager:
         return content
 
     def open_document_count(self, runtime_id: int | None = None) -> int:
-        if runtime_id is None:
-            return len(self._snapshots)
-        return sum(key[0] == runtime_id for key in self._snapshots)
+        return self._document_count(runtime_id)
 
     def snapshot_for_uri(
         self,
@@ -143,15 +114,10 @@ class LspDocumentManager:
     ) -> DocumentSnapshot | None:
         """Return the current runtime-local snapshot without opening a document."""
 
-        return self._snapshots.get((runtime_id, uri))
+        return self._current_document(runtime_id, uri)
 
     def release_runtime(self, runtime_id: int) -> None:
-        snapshot_keys = [key for key in self._snapshots if key[0] == runtime_id]
-        for key in snapshot_keys:
-            self._snapshots.pop(key, None)
-        lock_keys = [key for key in self._locks if key[0] == runtime_id]
-        for key in lock_keys:
-            self._locks.pop(key, None)
+        self._release_documents(runtime_id)
 
 
 __all__ = ["DocumentSnapshot", "LspDocumentManager"]
