@@ -468,12 +468,13 @@ class SessionGoalExecutionProfile:
                 raise GoalError("model planning requires Session retry and compaction disabled")
 
     @staticmethod
-    def ordinary_transport(session: AgentProductSession) -> StreamFn:
+    def ordinary_transport(
+        session: AgentProductSession, *, standard_stream: StreamFn,
+    ) -> StreamFn:
         from loushang.agent.model_transport import is_prepared_request_conformant
-        from loushang.ai.api import stream
 
         delegate = cast("Agent", session.runtime.agent).stream_fn
-        if delegate is not stream and not is_prepared_request_conformant(delegate):
+        if delegate is not standard_stream and not is_prepared_request_conformant(delegate):
             raise GoalError("current Session planning requires a prepared-request transport")
         return delegate
 

@@ -125,7 +125,12 @@ _GOAL_EXECUTION_PROFILE = SessionGoalExecutionProfile(
     label="calculator Goal", file_tools=("read", "edit", "write"), command_tool="bash",
 )
 _validate_goal_session = _GOAL_EXECUTION_PROFILE.require_session
-_ordinary_goal_transport = _GOAL_EXECUTION_PROFILE.ordinary_transport
+
+
+def _ordinary_goal_transport(session):
+    from loushang.ai.api import stream
+
+    return _GOAL_EXECUTION_PROFILE.ordinary_transport(session, standard_stream=stream)
 
 
 class CodingGoal(_SessionGoalLifetime):
