@@ -1143,6 +1143,7 @@ class RepositoryCloseoutPolicy:
             return PolicyStop(reason)
         return await prepare_planning(basis, work_facts)
 
+
 class _SessionGoalPolicy(NextWorkPolicy, GoalAcceptancePolicy, Protocol):
     delegation: SessionGoalDelegation
     source_reader: TranscriptSourceReader | None
@@ -1347,7 +1348,6 @@ class _SessionGoalLifetime:
         new_verification: Callable[
             [SessionBlobStore, JsonlEventLogBackend, Callable[[], Awaitable[None]]],
             VerificationExecutor,
-    read_repository_check_result,
         ],
         verification_policy: PolicyEvaluator | None,
         new_policy: Callable[..., _SessionGoalPolicy],
