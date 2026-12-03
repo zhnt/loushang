@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from argparse import ArgumentParser, Namespace, RawTextHelpFormatter
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from typing import Any, Never, TextIO, cast
+from typing import Any, Never, TextIO, TypeAlias, cast
 
 from loushang.harness.cli.profile import CliProfile
 from loushang.harness.cli.types import (
@@ -95,14 +95,17 @@ def extract_root_command(
     return (*command[1:], *cwd) if append_cwd else (*cwd, *command[1:])
 
 
+RootCommandRoute: TypeAlias = tuple[
+    Callable[[tuple[str, ...]], tuple[str, ...] | None],
+    Callable[..., Awaitable[int]],
+    bool,
+    Mapping[str, object],
+]
+
+
 async def dispatch_root_command(
     argv: tuple[str, ...],
-    routes: Sequence[tuple[
-        Callable[[tuple[str, ...]], tuple[str, ...] | None],
-        Callable[..., Awaitable[int]],
-        bool,
-        Mapping[str, object],
-    ]],
+    routes: Sequence[RootCommandRoute],
     *,
     stdout: TextIO,
     stderr: TextIO,
