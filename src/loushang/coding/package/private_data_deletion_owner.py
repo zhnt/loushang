@@ -1,98 +1,48 @@
-"""Exact POSIX Coding Arch Installation private-data deletion owner.
-
-Only a separately confirmed, removed Installation may enter this owner. The
-Product runtime lease fence remains held through physical deletion and the
-durable receipt; Package removal and root GC never call this module.
-"""
+"""Coding policy and record bindings for offline POSIX private-data deletion."""
 
 from __future__ import annotations
 
-import os
-from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from functools import partial
 
 from loushang.coding.plugin_manager.lifecycle import CodingPluginLifecycleStateLayout
+from loushang.harness.package_product._private_data_custody import (
+    PosixProductDeletionOwner,
+)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PosixLocalWheelProductSessionOwner,
 )
 from loushang.harness.plugin_management.private_data_confirmation import (
-    PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME,
     PluginPrivateDataConfirmationJournal,
 )
-from loushang.harness.plugin_management.private_data_deletion import (
-    PluginPrivateDataDeletionConfirmationV1,
-    PluginPrivateDataDeletionPlanV1,
-    PluginPrivateDataDeletionReceiptV1,
-)
-from loushang.harness.plugin_management.private_data_deletion_journal import (
-    PRIVATE_DATA_DELETION_JOURNAL_NAME,
-)
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
-from .installation_private_data import (
-    _ROOTS,
-    _bind_posix_arch_private_data,
-    _hold_posix_arch_private_data,
-)
+from .installation_private_data import _ROOTS
 from .private_data_backup import _private_io
 from .private_data_deletion_journal import (
+    CodingArchPrivateDataDeletionEventV1,
     CodingArchPrivateDataDeletionJournal,
-    _receipt_id,
 )
 from .private_data_deletion_journal import _tombstone_name as _tombstone_name
-from .private_data_deletion_preview import _OWNER_ID, _capture_target_snapshot
+from .private_data_deletion_preview import (
+    CodingArchPrivateDataTargetSnapshotV1,
+)
 
 
 @dataclass(frozen=True, slots=True)
-class CodingArchPrivateDataDeletionOwner:
+class CodingArchPrivateDataDeletionOwner(
+    PosixProductDeletionOwner[
+        CodingPluginLifecycleStateLayout,
+        CodingArchPrivateDataTargetSnapshotV1,
+        CodingArchPrivateDataDeletionEventV1,
+    ]
+):
     layout: CodingPluginLifecycleStateLayout
     product: PosixLocalWheelProductSessionOwner
     confirmations: PluginPrivateDataConfirmationJournal
     journal: CodingArchPrivateDataDeletionJournal
 
-    def __post_init__(self) -> None:
-        if os.name != "posix":
-            raise RuntimeError("Coding Arch POSIX deletion owner is unavailable")
-        _bind_posix_arch_private_data(self.layout, self.product)
-        if (
-            not isinstance(self.confirmations, PluginPrivateDataConfirmationJournal)
-            or not isinstance(self.journal, CodingArchPrivateDataDeletionJournal)
-            or self.confirmations.path
-            != self.product.state_root / PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME
-            or self.journal.path
-            != self.product.state_root / PRIVATE_DATA_DELETION_JOURNAL_NAME
-        ):
-            raise ValueError("Coding Arch private-data owners are not bound")
-
-    def plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
-        return _ROOTS.preview_posix_deletion(
-            self.layout, key, offline=self._offline, journal=lambda: self.journal,
-        )
-
-    def receipt_for(
-        self,
-        plan: PluginPrivateDataDeletionPlanV1,
-        confirmation: PluginPrivateDataDeletionConfirmationV1,
-    ) -> PluginPrivateDataDeletionReceiptV1 | None:
-        with _ROOTS.hold_posix_target(self.layout, plan.installation_key, self._offline):
-            return self.journal.receipt_for(plan, confirmation)
-
-    def delete_confirmed(
-        self,
-        plan: PluginPrivateDataDeletionPlanV1,
-        confirmation: PluginPrivateDataDeletionConfirmationV1,
-    ) -> PluginPrivateDataDeletionReceiptV1:
-        return self.journal.execute_confirmed_posix(
-            plan, confirmation, owner_id=_OWNER_ID, io=_private_io,
-            hold_target=partial(_ROOTS.hold_posix_target, self.layout, offline=self._offline),
-            capture=partial(_capture_target_snapshot, private_base=self.layout.private_data_base),
-            confirmations=self.confirmations, desired_snapshot=lambda: self.product.desired_state.snapshot(),
-            tombstone_name=_tombstone_name, receipt_id=partial(_receipt_id, plan, confirmation),
-        )
-
-    def _offline(self) -> AbstractContextManager[None]:
-        return _hold_posix_arch_private_data(self.layout, self.product)
+    _roots = _ROOTS
+    _journal_type = CodingArchPrivateDataDeletionJournal
+    _io = _private_io
 
 
 __all__ = ["CodingArchPrivateDataDeletionOwner"]

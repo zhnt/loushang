@@ -8,7 +8,6 @@ must hold Product quiescence around execution.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 
 from loushang.harness.journal._path_admission import private_journal_path
@@ -22,9 +21,8 @@ from loushang.harness.plugin_management.private_data_deletion_journal import (
     PRIVATE_DATA_DELETION_JOURNAL_NAME as _JOURNAL_NAME,
 )
 from loushang.harness.plugin_management.private_data_deletion_journal import (
-    PrivateDataDeletionJournal,
+    PosixProductDeletionJournal,
 )
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .private_data_deletion_preview import (
     _OWNER_ID,
@@ -70,7 +68,7 @@ _CODEC = CodingArchPrivateDataDeletionEventV1._bind_journal_codec(
 
 
 class CodingArchPrivateDataDeletionJournal(
-    PrivateDataDeletionJournal[
+    PosixProductDeletionJournal[
         CodingArchPrivateDataTargetSnapshotV1, CodingArchPrivateDataDeletionEventV1
     ]
 ):
@@ -85,13 +83,10 @@ class CodingArchPrivateDataDeletionJournal(
             label="Coding Arch deletion",
         )
 
-    def preview_target(
-        self, key: PluginInstallationKeyV1, root: Path, *, private_base: Path
-    ) -> PluginPrivateDataDeletionPlanV1:
-        return self.preview_plan(
-            key, owner_id=_OWNER_ID,
-            capture_target=partial(_capture_target_snapshot, root, private_base=private_base),
-        )
+    _posix_owner_id = _OWNER_ID
+    _posix_capture = staticmethod(_capture_target_snapshot)
+    _posix_tombstone_name = staticmethod(_tombstone_name)
+    _posix_receipt_id = staticmethod(_receipt_id)
 
 
 __all__ = [

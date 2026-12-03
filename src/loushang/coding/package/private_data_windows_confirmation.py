@@ -15,10 +15,6 @@ from loushang.harness.package_product._private_data_custody import (
 from loushang.harness.package_product.product_local_wheel_runtime import (
     WindowsLocalWheelProductSessionOwner,
 )
-from loushang.harness.plugin_management.private_data_deletion import (
-    PluginPrivateDataDeletionPlanV1,
-)
-from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 
 from .legacy_windows_receipt import (
     _MAX_RECEIPT_BYTES as _MAX_RECEIPT_BYTES,
@@ -54,11 +50,6 @@ class CodingWindowsArchPrivateDataConfirmationOwner(
 
     def __post_init__(self) -> None:
         _bind_arch_private_data_product(self.layout, self.product, require_state_for="confirmation")
-
-    def plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
-        """Observe the exact current target without creating acceptance."""
-
-        return self._plan_for(key)
 
 
 __all__ = ["CodingWindowsArchPrivateDataConfirmationOwner"]

@@ -21,6 +21,7 @@ from loushang.harness.plugin_management._private_data_backup_windows import (
     WindowsPrivateArchiveIO,
 )
 from loushang.harness.plugin_management._private_data_deletion_windows import (
+    WindowsPrivateDeletionTransaction,
     require_windows_private_data_removal,
 )
 from loushang.harness.plugin_management._private_data_records import (
@@ -51,14 +52,22 @@ from loushang.harness.plugin_management.private_data_backup import (
     verify_retained_private_archive,
 )
 from loushang.harness.plugin_management.private_data_confirmation import (
+    PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME,
+    PluginPrivateDataConfirmationJournal,
     WindowsPrivateDataConfirmationCustody,
 )
 from loushang.harness.plugin_management.private_data_deletion import (
     PluginPrivateDataDeletionConfirmationV1,
     PluginPrivateDataDeletionEventV1,
     PluginPrivateDataDeletionPlanV1,
+    PluginPrivateDataDeletionReceiptV1,
+    PrivateDataDeletionTarget,
     _DeletionHistoryView,
     read_windows_deletion_history,
+)
+from loushang.harness.plugin_management.private_data_deletion_journal import (
+    PRIVATE_DATA_DELETION_JOURNAL_NAME,
+    PosixProductDeletionJournal,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages._private_tree_posix import (
@@ -138,7 +147,7 @@ class _NativePrivateDataTransaction(Protocol):
     def _close(self) -> None: ...
 
 
-TransactionT = TypeVar("TransactionT", bound=_NativePrivateDataTransaction)
+TransactionT = TypeVar("TransactionT", bound=_NativePrivateDataTransaction, covariant=True)
 
 
 @contextmanager
@@ -752,6 +761,68 @@ class WindowsPrivateDataMutationJournal(Generic[_SessionLayoutT, TransactionT]):
         raise NotImplementedError
 
 
+_DeletionTargetT = TypeVar("_DeletionTargetT", bound=PrivateDataDeletionTarget)
+_DeletionEventT = TypeVar(
+    "_DeletionEventT", bound=PluginPrivateDataDeletionEventV1[PrivateDataDeletionTarget]
+)
+
+
+class PosixProductDeletionOwner(Generic[_SessionLayoutT, _DeletionTargetT, _DeletionEventT]):
+    """Hold one POSIX Product fence through deletion, receipt lookup and recovery."""
+
+    __slots__ = ()
+    _roots: PrivateDataInstallationRoots[_SessionLayoutT]
+    _journal_type: type[PosixProductDeletionJournal[_DeletionTargetT, _DeletionEventT]]
+    _io: PrivatePosixTreeIO
+    layout: _SessionLayoutT
+    product: PosixLocalWheelProductSessionOwner
+    confirmations: PluginPrivateDataConfirmationJournal
+    journal: PosixProductDeletionJournal[_DeletionTargetT, _DeletionEventT]
+
+    def __post_init__(self) -> None:
+        if os.name != "posix":
+            raise RuntimeError(f"{self._roots.label} POSIX deletion owner is unavailable")
+        self._roots.require_posix_product(self.layout, self.product)
+        if (
+            not isinstance(self.confirmations, PluginPrivateDataConfirmationJournal)
+            or not isinstance(self.journal, self._journal_type)
+            or self.confirmations.path
+            != self.product.state_root / PRIVATE_DATA_CONFIRMATION_JOURNAL_NAME
+            or self.journal.path
+            != self.product.state_root / PRIVATE_DATA_DELETION_JOURNAL_NAME
+        ):
+            raise ValueError(f"{self._roots.label} private-data owners are not bound")
+
+    def plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
+        return self._roots.preview_posix_deletion(
+            self.layout, key, offline=self._offline, journal=lambda: self.journal,
+        )
+
+    def receipt_for(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+    ) -> PluginPrivateDataDeletionReceiptV1 | None:
+        with self._roots.hold_posix_target(self.layout, plan.installation_key, self._offline):
+            return self.journal.receipt_for(plan, confirmation)
+
+    def delete_confirmed(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+    ) -> PluginPrivateDataDeletionReceiptV1:
+        return self.journal.execute_bound_posix(
+            plan, confirmation, io=self._io,
+            hold_target=partial(self._roots.hold_posix_target, self.layout, offline=self._offline),
+            private_base=self.layout.private_data_base,
+            confirmations=self.confirmations,
+            desired_snapshot=lambda: self.product.desired_state.snapshot(),
+        )
+
+    def _offline(self) -> AbstractContextManager[None]:
+        return self._roots.hold_posix_product(self.layout, self.product)
+
+
 class _WindowsProductPrivateData(Generic[_SessionLayoutT, _TargetT]):
     __slots__ = ()
     layout: _SessionLayoutT
@@ -801,6 +872,10 @@ class WindowsProductDeletionConfirmation(
             error=f"{self._confirmation_label} deletion requires Product removal",
         )
 
+    def plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
+        """Observe the exact current target without creating acceptance."""
+        return self._plan_for(key)
+
     def _plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
         self._require_key(key)
         self._targets.require_bound(self.layout, self.product)
@@ -826,6 +901,64 @@ class WindowsProductDeletionConfirmation(
 
 
 _RestorePlanT = TypeVar("_RestorePlanT", bound=_RestorePlan)
+
+
+class WindowsProductDeletionOwner(
+    Generic[_SessionLayoutT, _TargetT, _DeletionEventT]
+):
+    """Use the bound native journal for deletion and exact receipt replay."""
+
+    __slots__ = ()
+    layout: _SessionLayoutT
+    product: WindowsLocalWheelProductSessionOwner
+    _roots: PrivateDataInstallationRoots[_SessionLayoutT]
+    _journal_type: Callable[
+        [_SessionLayoutT, WindowsLocalWheelProductSessionOwner],
+        WindowsPrivateDataMutationJournal[
+            _SessionLayoutT, WindowsPrivateDeletionTransaction[_TargetT, _DeletionEventT]
+        ],
+    ]
+    _transaction_type: type[WindowsPrivateDeletionTransaction[_TargetT, _DeletionEventT]]
+    _confirmation_type: Callable[
+        [_SessionLayoutT, WindowsLocalWheelProductSessionOwner],
+        WindowsProductDeletionConfirmation[_SessionLayoutT, _TargetT],
+    ]
+
+    def __post_init__(self) -> None:
+        self._journal_type(self.layout, self.product)
+
+    def plan_for(self, key: PluginInstallationKeyV1) -> PluginPrivateDataDeletionPlanV1:
+        return self._confirmations().plan_for(key)
+
+    def receipt_for(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+    ) -> PluginPrivateDataDeletionReceiptV1 | None:
+        return self._transaction_type.read_confirmed_receipt(
+            plan, confirmation, root_for=partial(self._roots.installation_root, self.layout),
+            transaction=lambda: self._journal.transaction(),
+        )
+
+    def delete_confirmed(
+        self,
+        plan: PluginPrivateDataDeletionPlanV1,
+        confirmation: PluginPrivateDataDeletionConfirmationV1,
+    ) -> PluginPrivateDataDeletionReceiptV1:
+        return self._transaction_type.delete_confirmed(
+            plan, confirmation, root_for=partial(self._roots.installation_root, self.layout),
+            require_confirmation_owner=self._confirmations,
+            transaction=lambda: self._journal.transaction(),
+        )
+
+    def _confirmations(self) -> WindowsProductDeletionConfirmation[_SessionLayoutT, _TargetT]:
+        return self._confirmation_type(self.layout, self.product)
+
+    @property
+    def _journal(self) -> WindowsPrivateDataMutationJournal[
+        _SessionLayoutT, WindowsPrivateDeletionTransaction[_TargetT, _DeletionEventT]
+    ]:
+        return self._journal_type(self.layout, self.product)
 
 
 class WindowsProductArchive(_WindowsProductPrivateData[_SessionLayoutT, _TargetT]):
