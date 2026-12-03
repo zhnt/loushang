@@ -4513,3 +4513,30 @@ physical lines and added 32. Harness added 27 lines net and HarnessWork added
 1,006 previously audited external lines gives 55,804 Coding-attributed lines,
 down 3,663 from fixed main `5d88cb405` and 40,804 above the goal. Native
 Windows/macOS and full P1–P4 acceptance are still open.
+
+### Eager Capability startup custody
+
+In `ca625acc5`, both routes from Coding Session startup into the initial
+Catalog use
+[Harness Session startup custody](../../../../src/loushang/harness/session/bootstrap_construction.py)
+to prepare Capability roots before constructing configuration. The managed
+route also uses the same owner to open the preparation once, select the
+requested Plugin IDs and choose the policy revision from the admitted
+seed. The fenced route passes admitted Plugin IDs to the root owner.
+The same custody still owns the prepared group and startup rollback.
+Coding supplies the temporary directory naming, persistent root resolver,
+LSP and Arch configurations and the managed admission policy.
+
+Fixed main and the candidate each passed the same five Linux cases for
+eager preparation failure and lease cleanup, deferred LSP execution and
+reopen, and shared Arch/LSP assembly. The candidate also passed three
+existing fenced cases covering unseen, removed and enabled capability
+selection. Scoped Ruff, mypy and documentation checks passed.
+
+Compared with `2b96818e2`, Coding deleted its root allocator and fenced
+input-preparation wrapper, and uses narrower product inputs for the
+managed route. It removed 48 lines and added 38. Harness added 54 lines
+net. Production grew by 44 lines. The component script counted 6,064
+Composition lines and 54,788 Coding directory lines with 109 internal
+directed edges. The attributed subtotal is 55,794, or 40,794 lines above
+the goal.
