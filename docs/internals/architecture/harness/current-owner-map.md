@@ -6224,3 +6224,40 @@ out-degree 3. Coding contains 48,576 directory lines and 109 internal edges.
 With 1,006 externally attributed lines, Coding totals 49,582 lines, down
 9,885 from fixed main and 34,582 above target. Full P1–P4 acceptance and the
 final attribution review remain open.
+
+### Session language-server startup and commands
+
+In `376577b99`, [Workspace Process discovery](../../../../src/loushang/harness/workspace/process/language_server_discovery.py)
+captures the existing launch environment and explicit declarations at
+Session startup. It resolves initial paths on both routes, discovers the
+eager catalog at startup, and reopens the current settings paths when an
+on-demand generation is prepared. Coding supplies its default servers,
+source-admission policy and installation configuration factory.
+
+The existing [Session Tool owner](../../../../src/loushang/harness/session/tool_owner_binding.py)
+checks requested tool names and current permissions before preparing the
+Session and joining the retained deferred slot. It filters the dormant Tool
+projection without constructing a Provider. The original slot and published
+generation continue to own rollback, retry and retirement.
+[Session command execution](../../../../src/loushang/harness/session/commands/execution.py)
+now uses one argument parser for local execution and Hosted mutation
+classification. It observes or stops the exact existing server, with the
+same structured status and errors. Coding keeps the command descriptor,
+disabled message, display formatter and public functions. The old Coding
+catalog read, deferred admission, Tool filtering, and command bodies exited.
+
+The same 12 focused cases passed on Linux at branch base `e7e1ca0b5` and
+the candidate. They exercise eager and deferred installed Plugin execution,
+disabled routes, deferred shutdown retry, dormant Session reopen, command
+syntax and status, and Hosted read/write admission and stop. The first
+baseline ran against unrelated editable metadata and failed distribution
+admission. An independent editable install of the baseline resolved those
+failures. Scoped Ruff and mypy passed.
+
+Coding removed 158 lines and added 43, including the product bindings.
+Harness gained 179 net lines, for 64 additional production Python lines
+overall. Composition has 5,481 lines, Session has 2,149, and LSP has 2,159.
+The Coding directory contains 48,461 lines and 109 internal component edges.
+With 1,006 externally attributed lines, Coding totals 49,467 lines, down
+10,000 from fixed main and 34,467 above target. Full P1–P4 acceptance and
+the final attribution review remain open.
