@@ -3179,3 +3179,91 @@ function references matched fixed main byte-for-byte for the pickle
 references. Three constructor refusals matched, including simulated
 non-POSIX Supervisor access. Focused Ruff and repository-mode mypy passed
 on all seven changed sources. This batch has Linux execution evidence only.
+
+### POSIX Worker history evidence and Store base Session compilation
+
+At `5233d195e`, both the public five-stream snapshot entry and the retention
+review call `PosixProductWorkerSnapshots.capture_product`. The V1 cutover
+preflight uses the same object's `read_product_histories`. The object checks
+the Product before using the existing Worker snapshot reader, pinned root and
+GC authority. The duplicate access construction in Coding and in the retention
+bindings has exited. Checkpoints and retained readers still use the original
+five journal formats. Importing the snapshot module on both revisions left
+native release, retention preflight and the concrete V2 reader unloaded.
+
+The POSIX retention proof and the Windows recovery inventory obtain the
+Worker backup observation from `ProductBackupTopology.observe_worker_backup_absence`.
+The topology owner reads the selected Product revision under the caller's
+authority, refuses to attest absence when the Product admits a Worker backup
+writer, and creates the evidence for that attempt. Coding supplies its supported
+backup kinds, revision domain and public record type. Worker history owns the
+Windows receipt and launch reference fields used by its existing projection.
+
+For ordinary Store startup and preview, the Coding entry still selects Tool
+and Plugin policy. `StoreBaseSessionCompilation.from_selected_store` now calls
+the existing `ProductBasePluginPolicy.compile_store_resources` and constructs the
+complete selected base. The old tuple unpacking and second assembly in Coding
+have exited. Catalog validates the owner set and projects captured bodies through
+the selected Package evidence. The external-only selection uses its original
+public record over the Catalog fields. The standalone workspace route and the
+combined Plugin route construct the base Session through
+`ProductWorkspaceBaseSession`. In the combined route the Plugin preparation
+still owns cleanup until the combined public result has been constructed.
+The base and Capability Session share the same Session inputs.
+
+| Change since `afe6255c4` | Coding added / removed | Harness added / removed | Four production roots, net |
+| --- | ---: | ---: | ---: |
+| Worker snapshot, backup evidence and record bindings | 35 / 56 | 106 / 22 | +63 |
+| Selected Store compilation and workspace binding | 38 / 102 | 137 / 1 | +72 |
+| Total | 73 / 158 | 243 / 23 | +135 |
+
+Compatibility is included in the totals. The three public POSIX snapshot
+functions occupy 18 lines including declarations and docstrings. Restoring
+the two exported journal base types added six lines. Coding retains the
+selected-resource methods at their historical module paths, with its own
+read budget and error contract. Existing journal replay, publication and
+retirement were already in Harness before this batch.
+
+The same 29 POSIX tests passed on fixed main and the candidate across
+preflight, checkpoint, stage, commit, reopen, rollback and retirement. These
+include interrupted publication, partial deletion and refusal to commit a
+changed source. Thirteen canonical wire values matched byte for byte across
+revisions, including the five stream cutovers, five semantic bases, anchor,
+owner index and deletion ledger. A populated preparation bundle and seven
+public callable references produced identical protocol-4 pickle bytes and
+loaded in both directions. The Windows attempt reference and backup evidence
+also matched for reflected fields, signatures, populated pickles and rollback.
+Twenty-four Windows recovery and reference cases and 14 frozen backup topology
+comparisons passed on both revisions on Linux. The C54 one-way dependency
+check passed on the candidate. Fixed main still has a direct Windows inventory
+import of the retention fields outside the list accepted by that check.
+
+Four public Store records matched field order, signatures, slots, comparison
+and representation flags, and loaded from both revisions' populated pickle
+fixtures. The fixture uses empty Resource admissions. Actual Store inputs are
+exercised separately through ordinary Session, preview and disabled-base
+external resource entrypoints. A comparison through the public combined
+workspace binding injected rejection, cancellation, final result failure and
+cleanup failure. Both revisions kept the same close ordering and transferred
+the inputs only on success. The existing Product cleanup failure tests on both
+revisions also retained the runtime lease until retry.
+
+Package has 16,159 physical Python lines. Coding has 56,697 directory lines and
+1,006 previously attributed external lines, or 57,703 in total. Since fixed main
+`5d88cb405` the attributed reduction is 1,764. Harness has 422,643 lines, and
+the four production roots have 676,946. The gap to the 15,000-line target is
+42,703. Native Windows evidence and end-to-end P1–P4 acceptance remain open.
+
+The ten Store startup and preview cases include ordinary base plus LSP and
+Arch, base-disabled external resources, missing-manifest refusal and preview
+failures after selection. The fixed-main run required an isolated editable
+installation. Two earlier baseline attempts exposed a different checkout's
+installed distribution and correctly refused both host-backed Plugin cases.
+The isolated environment resolved the required definition file to fixed main.
+
+The RCP2 shadow-import and RCP4 assembly-import inventory assertions failed
+on fixed main and on the migration branch. The reported importer lists are
+not identical across the cumulative branch. For each of the 14 production
+files changed since `afe6255c4`, a direct AST comparison of the Catalog
+module paths and the Session composition assembly module path used by those
+two assertions found the same import sets before and after this batch.
