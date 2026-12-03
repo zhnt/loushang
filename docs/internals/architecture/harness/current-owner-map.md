@@ -6586,3 +6586,36 @@ The Coding directory has 47,731 lines and 109 internal edges. With
 1,006 externally attributed lines, Coding totals 48,737 lines, down
 10,730 from fixed main and 33,737 above target. Full P1–P4 acceptance
 and final attribution review remain open.
+
+### Fenced Plugin Desired State clients
+
+In `d14e6a88c`, the
+[Harness workspace command client](../../../../src/loushang/harness/cli/plugin_management.py)
+validates the bound workspace, checks the Product fence at client opening and
+command admission, and opens the existing command ports with the pinned
+workspace guard. The
+[Harness Desired State route](../../../../src/loushang/harness/plugin_management/desired_command.py)
+owns RPC submission, lookup and repair through those same ports. Coding still
+supplies the layout and fenced owner, nominal SDK and RPC types, error codes,
+and the distinct SDK, TUI and RPC actor identities and policy revisions. The
+CLI continues using its original actor and the same durable Desired State
+owner. Journals and recovery cross-checks stay with their existing owners.
+
+The Linux comparison exercises exact revision conflicts, idempotent resubmits,
+workspace replacement before and during owner opening, missing locks,
+exclusive actor repair, and pending operation recovery across CLI, TUI, SDK
+and JSONL RPC. The same 86 Linux cases passed before and after migration.
+Five Windows-specific cases were skipped in both runs. The existing
+Package ownership and JSONL route assertions passed on the candidate.
+Both client dataclass layouts and 12 public callable signatures
+match the baseline `c6ffbe65d`. Ruff and scoped mypy passed. The private
+Product identity annotation added in `a3d650e62` contributes two stub lines,
+which the physical Python source metric excludes.
+
+Coding removed 84 lines and added 30, including the Product bindings.
+Harness added 115 and removed 5, for 56 additional production Python lines
+overall. Plugin Manager has 1,831 lines, in-degree 5 and out-degree 5.
+The Coding directory has 47,677 lines and 109 internal edges. With 1,006
+externally attributed lines, Coding totals 48,683 lines, down 10,784 from
+fixed main and 33,683 above target. Full P1–P4 acceptance and final attribution
+review remain open.
