@@ -175,9 +175,6 @@ from loushang.harness.environment import LocalHostEnvironmentProbe
 from loushang.harness.extensions.agent import ExtensionRunner
 from loushang.harness.extensions.context import SessionStartEvent
 from loushang.harness.multiagent import DelegatedExecutionProfile
-from loushang.harness.package_product._application_runtime import (
-    is_explicit_worker_plugin_id,
-)
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
 )
@@ -237,11 +234,14 @@ from loushang.harness.session._resume_continuation import (
 from loushang.harness.session.bootstrap_construction import (
     AgentProductSessionCompletion,
     CapabilityStartupRoots,
+    _OrdinaryWorkerPreparer,
+    _OrdinaryWorkerStartup,
     bind_workspace_execution,
     configure_session_skill_discovery,
     prepare_startup_tool_registry,
     read_startup_legacy_disabled_plugins,
     require_delegated_startup_authority,
+    require_ordinary_worker_runtime_selection,
     require_package_product_catalog_route,
 )
 from loushang.harness.session.bootstrap_construction import (
@@ -603,33 +603,15 @@ def _create_agent_session(
         package_product_runtime_factory is not None
         and "coding.base" in requested_plugin_ids
     )
-    if worker_candidate_plugin_id is not None and (
-        sys.platform not in {"linux", "win32"}
-        or not is_explicit_worker_plugin_id(worker_candidate_plugin_id)
-        or not product_base_requested
-        or not isinstance(
-            package_product_runtime_factory,
-            (
-                CodingSessionOwnedProductRuntimeFactory,
-                CodingApplicationWorkerProductRuntimeFactory,
-            ),
-        )
-        or not session_manager.is_persisted()
-    ):
-        raise CodingWorkerOrdinaryBootstrapError(
-            "coding_worker_ordinary_explicit_selection_unavailable"
-        )
-    if worker_query_turn_tool and (
-        worker_candidate_plugin_id is None
-        or sys.platform not in {"linux", "win32"}
-        or session_host_environment.architecture.lower() not in {"x86_64", "amd64"}
-        or resolved_composition_set.set_id != "coding-standard"
-        or session_no_tools_mode is not None
-        or not session_manager.persist
-    ):
-        raise CodingWorkerOrdinaryBootstrapError(
-            "coding_worker_query_turn_scope_unsupported"
-        )
+    worker_startup = _OrdinaryWorkerStartup.admit(
+        plugin_id=worker_candidate_plugin_id, query_tool=worker_query_turn_tool,
+        platform=sys.platform, architecture=session_host_environment.architecture,
+        standard_composition=resolved_composition_set.set_id == "coding-standard",
+        no_tools=session_no_tools_mode, product_base_requested=product_base_requested,
+        factory=package_product_runtime_factory, transcript=session_manager,
+        allowed_factory_types=(CodingSessionOwnedProductRuntimeFactory, CodingApplicationWorkerProductRuntimeFactory),
+        failure=lambda reason: CodingWorkerOrdinaryBootstrapError(f"coding_worker_{reason}"),
+    )
     require_package_product_catalog_route(
         package_product_runtime_factory,
         requested_plugins=requested_plugin_ids,
@@ -1056,29 +1038,16 @@ def _create_agent_session(
             product_label="Coding",
         )
 
-        def prepare_worker(
-            ordinary: CodingBaseProductSessionAssembly,
-            runtime: PackageProductRuntimeBindingV1,
-            plugin_id: str,
-        ) -> CodingProductWorkerOrdinarySessionBinding:
+        def worker_preparer() -> _OrdinaryWorkerPreparer[
+            CodingBaseProductSessionAssembly, CodingProductWorkerOrdinarySessionBinding
+        ]:
             from loushang.coding.package.product_worker_ordinary_bootstrap import (
                 prepare_coding_product_worker_ordinary_binding,
             )
 
-            assert isinstance(
-                package_product_runtime_factory,
-                (
-                    CodingSessionOwnedProductRuntimeFactory,
-                    CodingApplicationWorkerProductRuntimeFactory,
-                ),
-            )
-            return prepare_coding_product_worker_ordinary_binding(
-                product_owner=package_product_runtime_factory.product_owner_for_worker(),
-                runtime=runtime,
-                session_manager=session_manager,
-                plugin_id=plugin_id,
-                ordinary=ordinary,
-                clock=coding_plugin_clock,
+            return partial(
+                prepare_coding_product_worker_ordinary_binding,
+                session_manager=session_manager, clock=coding_plugin_clock,
                 resume_parent_context=_resume_worker_parent,
             )
 
@@ -1097,11 +1066,8 @@ def _create_agent_session(
             product_base=product_base_compilation,
             host_boot_id=_CODING_PLUGIN_HOST_BOOT_ID,
             tool_modes={CODING_LSP_CAPABILITY: lsp_mode, CODING_ARCH_CAPABILITY: arch_mode},
-            worker_plugin_id=worker_candidate_plugin_id,
-            prepare_worker=prepare_worker,
-            make_worker_tool=make_worker_tool if worker_query_turn_tool else None,
-            registry=registry,
-            worker_failure=lambda reason: CodingWorkerOrdinaryBootstrapError(f"coding_worker_{reason}"),
+            worker_startup=worker_startup, worker_preparer=worker_preparer,
+            make_worker_tool=make_worker_tool, registry=registry,
         ) as (
             construct_catalog_session,
             sandbox_runtime,
@@ -1764,13 +1730,10 @@ def _create_agent_session_runtime(
     ),
     invocation_product_profile: CodingAgentInvocationProductProfile | None = None,
 ) -> AgentSessionRuntime:
-    if worker_candidate_plugin_id is not None and (
-        not is_explicit_worker_plugin_id(worker_candidate_plugin_id)
-        or not persist
-    ):
-        raise CodingWorkerOrdinaryBootstrapError(
-            "coding_worker_ordinary_runtime_selection_invalid"
-        )
+    require_ordinary_worker_runtime_selection(
+        worker_candidate_plugin_id, persistent=persist,
+        failure=lambda: CodingWorkerOrdinaryBootstrapError("coding_worker_ordinary_runtime_selection_invalid"),
+    )
     resolved_invocation_profile = (
         canonical_coding_agent_invocation_product_profile(invocation_product_profile)
         if invocation_product_profile is not None

@@ -48,6 +48,9 @@ from loushang.harness.capabilities.workspace_provider import (
 )
 from loushang.harness.diagnostics.service import DiagnosticsService
 from loushang.harness.diagnostics.types import DiagnosticDraft
+from loushang.harness.package_product._application_runtime import (
+    is_explicit_worker_plugin_id,
+)
 from loushang.harness.package_product._selected_plugin_revisions import (
     ProductAdmissionFailure,
     ProductBaseSelectionEvidence,
@@ -59,6 +62,9 @@ from loushang.harness.package_product._selected_plugin_revisions import (
 )
 from loushang.harness.package_product.product_local_wheel_runtime import (
     PackageProductSelectedPluginManifestV1,
+    PosixLocalWheelProductSessionOwner,
+    WindowsLocalWheelProductSessionOwner,
+    _WorkerProductRuntimeFactorySelection,
 )
 from loushang.harness.package_product.product_runtime import (
     PackageProductRuntimeBindingV1,
@@ -1635,6 +1641,81 @@ _CatalogWorkerT = TypeVar("_CatalogWorkerT", bound="_WorkerOrdinarySessionBindin
 _CatalogWorkerToolT = TypeVar("_CatalogWorkerToolT", bound="WorkerSymbolQueryToolExecution")
 
 
+_CatalogWorkerCo = TypeVar(
+    "_CatalogWorkerCo", bound="_WorkerOrdinarySessionBindingMethods", covariant=True
+)
+_WorkerBaseContra = TypeVar("_WorkerBaseContra", contravariant=True)
+
+
+class _OrdinaryWorkerPreparer(Protocol[_WorkerBaseContra, _CatalogWorkerCo]):
+    def __call__(
+        self, *,
+        product_owner: PosixLocalWheelProductSessionOwner | WindowsLocalWheelProductSessionOwner,
+        runtime: PackageProductRuntimeBindingV1,
+        plugin_id: str,
+        ordinary: _WorkerBaseContra,
+    ) -> _CatalogWorkerCo: ...
+
+
+class _WorkerStartupTranscript(Protocol):
+    @property
+    def persist(self) -> bool: ...
+
+    def is_persisted(self) -> bool: ...
+
+
+@dataclass(frozen=True, slots=True)
+class _OrdinaryWorkerStartup:
+    """Keep the admitted native factory through staging of the selected Worker."""
+
+    plugin_id: str
+    factory: _WorkerProductRuntimeFactorySelection
+    query_tool: bool
+    failure: Callable[[str], Exception]
+
+    @classmethod
+    def admit(
+        cls, *,
+        plugin_id: str | None,
+        query_tool: bool,
+        platform: str,
+        architecture: str,
+        standard_composition: bool,
+        no_tools: NoToolsMode | None,
+        product_base_requested: bool,
+        factory: PackageProductRuntimeFactoryPort | None,
+        allowed_factory_types: tuple[type[_WorkerProductRuntimeFactorySelection], ...],
+        transcript: _WorkerStartupTranscript,
+        failure: Callable[[str], Exception],
+    ) -> _OrdinaryWorkerStartup | None:
+        supported_platform = platform in {"linux", "win32"}
+        if plugin_id is not None and (
+            not supported_platform
+            or not is_explicit_worker_plugin_id(plugin_id)
+            or not product_base_requested
+            or not isinstance(factory, allowed_factory_types)
+            or not transcript.is_persisted()
+        ):
+            raise failure("ordinary_explicit_selection_unavailable")
+        if query_tool and (
+            plugin_id is None or not supported_platform
+            or architecture.lower() not in {"x86_64", "amd64"}
+            or not standard_composition or no_tools is not None or not transcript.persist
+        ):
+            raise failure("query_turn_scope_unsupported")
+        if plugin_id is None:
+            return None
+        return cls(plugin_id, cast(_WorkerProductRuntimeFactorySelection, factory), query_tool, failure)
+
+
+def require_ordinary_worker_runtime_selection(
+    plugin_id: str | None, *, persistent: bool, failure: Callable[[], Exception],
+) -> None:
+    """Reject an explicit Worker before creating a nonpersistent Session runtime."""
+    if plugin_id is not None and (not is_explicit_worker_plugin_id(plugin_id) or not persistent):
+        raise failure()
+
+
 class _PreparedWorkspacePlugin(Protocol[_WorkspaceAssemblyCo]):
     def bind_workspace(
         self,
@@ -2107,13 +2188,10 @@ class SessionStartupCustody(
         product_base: _PreparedWorkspaceBase[_ProductBaseAssemblyT] | None,
         host_boot_id: str,
         tool_modes: Mapping[str, CapabilityMountMode],
-        worker_plugin_id: str | None,
-        prepare_worker: Callable[
-            [_ProductBaseAssemblyT, PackageProductRuntimeBindingV1, str], _CatalogWorkerT
-        ],
-        make_worker_tool: Callable[[str], _CatalogWorkerToolT] | None,
+        worker_startup: _OrdinaryWorkerStartup | None,
+        worker_preparer: Callable[[], _OrdinaryWorkerPreparer[_ProductBaseAssemblyT, _CatalogWorkerT]],
+        make_worker_tool: Callable[[str], _CatalogWorkerToolT],
         registry: WorkspaceToolRegistry | None,
-        worker_failure: Callable[[str], Exception],
     ) -> Iterator[tuple[
         Callable[
             [
@@ -2186,19 +2264,24 @@ class SessionStartupCustody(
 
             worker = None
             worker_tool = None
-            if worker_plugin_id is not None:
+            if worker_startup is not None:
                 if product_base_session_assembly is None or runtime_binding is None:
-                    raise worker_failure("ordinary_base_product_unavailable")
-                worker = prepare_worker(product_base_session_assembly, runtime_binding, worker_plugin_id)
-                if worker is not None and make_worker_tool is not None:
+                    raise worker_startup.failure("ordinary_base_product_unavailable")
+                prepare_worker = worker_preparer()
+                worker = prepare_worker(
+                    ordinary=product_base_session_assembly, runtime=runtime_binding,
+                    plugin_id=worker_startup.plugin_id,
+                    product_owner=worker_startup.factory.product_owner_for_worker(),
+                )
+                if worker is not None and worker_startup.query_tool:
                     from loushang.harness.session.agent_product import (
                         prepare_worker_symbol_query_tool,
                     )
 
                     worker_tool = prepare_worker_symbol_query_tool(
-                        worker, plugin_id=worker_plugin_id, registry=registry,
+                        worker, plugin_id=worker_startup.plugin_id, registry=registry,
                         create=make_worker_tool,
-                        name_conflict=lambda: worker_failure("query_tool_name_conflict"),
+                        name_conflict=lambda: worker_startup.failure("query_tool_name_conflict"),
                     )
 
             def construct_session(
