@@ -4800,9 +4800,10 @@ in use.
 The nine selected behavior cases passed on the starting revision. The committed
 candidate passed all 11 behavior cases, covering admission, old workspace
 reopening, generation replacement, cancellation and startup or publication
-rollback. Ruff and documentation checks passed. With dependency traversal
-disabled, mypy reported only the same existing `StandardExtensionT` diagnostic
-on both revisions. The RCP1
+rollback. Static comparison matched five Session construction signatures and
+the two original Catalog rollback methods. Scoped Ruff, mypy with
+`--follow-imports=silent` in the task environment, and documentation checks
+passed. The RCP1
 import inventory and RCP54 refresh-source assertion failed before and after
 the transfer. An archive of `f3c7bc88f` reproduces the two additional Skill
 discovery imports with no missing consumers, and the absent
