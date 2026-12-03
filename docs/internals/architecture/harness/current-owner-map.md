@@ -3517,3 +3517,11 @@ candidate also passed two architecture checks. The final production commit
 passed six focused cases for the Tool, extension and peer registration,
 early Worker refusal, and the two architecture boundaries. These local
 routes used the existing host-runtime skip selector.
+
+The existing native Linux public Session case ran outside the sandbox on
+fixed main and the candidate. Both passed the assertions for real Worker
+query execution, V2 history publication and retirement, and querying a
+fresh Session after the cutover. Both subsequently hit the same 90-second
+deadline in the first independent crash child. Each child had reported
+imports, transcript creation and Session creation. The original deadline
+was used. Native crash settlement and P1–P4 acceptance remain open.
