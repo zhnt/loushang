@@ -1060,8 +1060,12 @@ class _WindowsProductMutation(Generic[_SessionLayoutT, _ArchiveTransactionT]):
     def __post_init__(self) -> None:
         self._journal_type(self.layout, self.product)
 
+    @property
+    def _journal(self) -> _WindowsMutationJournal[_ArchiveTransactionT]:
+        return self._journal_type(self.layout, self.product)
+
     def _transaction(self) -> AbstractContextManager[_ArchiveTransactionT]:
-        return self._journal_type(self.layout, self.product).transaction()
+        return self._journal.transaction()
 
 
 class WindowsProductDeletionOwner(
