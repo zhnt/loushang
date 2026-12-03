@@ -6053,3 +6053,41 @@ out-degree 10. Coding contains 48,841 directory lines and 109 internal
 component edges. With 1,006 externally attributed lines, Coding totals
 49,847, down 9,620 from fixed main and 34,847 above target. Native platform
 evidence and full P1–P4 acceptance remain open.
+
+### Embedded and Hosted first Resume input
+
+In `87e52b219`, the existing
+[Session continuation owner](../../../../src/loushang/harness/session/_resume_continuation.py)
+carries the first input from current epoch and effect-owner selection through
+input identity assignment, Writer admission and the existing continuation.
+It supplies the same attempt-shape guard to live admission and effect
+settlement in both
+[Embedded](../../../../src/loushang/coding/resume/embedded.py) and
+[Hosted](../../../../src/loushang/coding/hosted/resume.py).
+The existing Writer admission now negotiates participants before the fixed
+continuation opens the transcript or prepares the Session. Coding retains
+the Profile, input identity and clock sources, workspace and actor admission,
+and the concrete Writer and Session bindings. The original continuation
+entry and durable intent, user input and runtime records retain their
+definitions.
+
+The existing [approval interaction](../../../../src/loushang/harness/session/approval_interaction.py)
+also owns Root permission actions and presenter detachment before Embedded
+Resume has a Session. The Coding dataclass retains its original resolver,
+settings and constructor. It borrows the Root's resolver throughout.
+
+The same 142 cases passed on Linux in independent checkouts of branch base
+`272407611` and the migration candidate. They cover Embedded first-input
+coordination and native Worker participation, Writer capability and
+publication checks, rejection and cleanup, and the original Hosted
+execution submission, recovery and reuse of a stable input. Scoped Ruff
+and mypy passed.
+
+Coding removed 116 lines and added 104, including the typed ports and
+product bindings. Harness gained 68 net lines, for 56 additional production
+Python lines overall. The structural gain is one input admission and
+settlement sequence for both entry points. Resume has 2,197 lines, in-degree
+6 and out-degree 5. Hosted has 5,830 lines. Coding contains 48,829 directory
+lines and 109 internal component edges. With 1,006 externally attributed
+lines, Coding totals 49,835, down 9,632 from fixed main and 34,835 above
+target. Native platform evidence and full P1–P4 acceptance remain open.
