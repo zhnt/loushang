@@ -51,7 +51,7 @@ class WorkspaceDocumentRevisions(Generic[Snapshot]):
                 # Release can discard this lock and allow a fresh publication.
                 if self._snapshots.get(key) is snapshot:
                     if previous is None:
-                        del self._snapshots[key]
+                        self._snapshots.pop(key, None)
                     else:
                         self._snapshots[key] = previous
                 raise
@@ -67,6 +67,6 @@ class WorkspaceDocumentRevisions(Generic[Snapshot]):
 
     def _release_documents(self, runtime_id: int) -> None:
         for key in [key for key in self._snapshots if key[0] == runtime_id]:
-            del self._snapshots[key]
+            self._snapshots.pop(key, None)
         for key in [key for key in self._locks if key[0] == runtime_id]:
-            del self._locks[key]
+            self._locks.pop(key, None)

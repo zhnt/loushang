@@ -79,7 +79,12 @@ class LspDocumentManager(_WorkspaceDocumentRevisions[DocumentSnapshot]):
             uri,
             read=lambda: self.read_path(canonical),
             make_snapshot=lambda version, content, digest: DocumentSnapshot(
-                canonical, uri, language_id, version, content, digest
+                path=canonical,
+                uri=uri,
+                language_id=language_id,
+                version=version,
+                content=content,
+                content_hash=digest,
             ),
             notify=notify,
         )
