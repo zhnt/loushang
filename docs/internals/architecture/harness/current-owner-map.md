@@ -3100,3 +3100,13 @@ that the same production switch would retire. Assess the historical imports
 and populated rollback fixtures before counting a facade removal. Keep the
 existing target and record a contract-specific cost if no sufficiently large
 group can retire. Full P1–P4 and native platform acceptance remain open.
+
+The branch diff from fixed main through `1fd53d799` gives a second selection
+signal. Composition removed 1,151 lines and added 519 (net 632 retired);
+Session removed 198 and added 117 (net 81). Package removed 11 and added
+five (net six) despite its 16,219-line size. The 938-line ordinary
+`_create_agent_session` and 327-line `AgentSession.__init__` span 1,265
+lines combined; this is a review surface. Existing calls already enter
+`prepare_startup_choice`, `hold_catalog_workspace`, `guard_startup` and
+the product construction binding. A deletion estimate must exclude those
+delegations and the Coding admission and capability profiles they carry.
