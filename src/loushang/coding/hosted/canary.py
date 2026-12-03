@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import re
 from dataclasses import dataclass, replace
 from hashlib import sha256
@@ -50,17 +49,15 @@ from loushang.coding.hosted.product import (
     CodingAppHostProductBindingV1,
     CodingAppHostWorkerAttemptV1,
 )
-from loushang.harness.worker import (
-    ProductWorkerActivationPolicyV1,
-    ProductWorkerActivationReceiptV1,
+from loushang.harness.worker import ProductWorkerActivationPolicyV1
+from loushang.harness.worker._product_attempt_lifecycle import (
+    _NativeWorkerProbeAttempt,
 )
 from loushang.hosting import create_process_host
 from loushang.hosting.process_probe import (
     ProcessHostFactory,
     ProcessProbe,
-    ProcessProbeOutputError,
     ProcessProbeResultError,
-    python_module_probe_request,
 )
 
 CODING_APPHOST_CANARY_REPORT_VERSION = 1
@@ -205,121 +202,20 @@ class CodingAppHostCanaryReportV1:
         }
 
 
-class _NativeCanaryAttempt:
-    __slots__ = (
-        "_cwd",
-        "_failure_code",
-        "_nonce",
-        "_probe",
-        "_receipt",
-        "_status",
-        "_timeout_seconds",
-    )
+class _NativeCanaryAttempt(_NativeWorkerProbeAttempt[CodingProductWorkerCanaryStatusV1]):
+    __slots__ = ()
+    _status_type = CodingProductWorkerCanaryStatusV1
+    _error_type = CodingAppHostCanaryError
+    _error = staticmethod(lambda code: CodingAppHostCanaryError(code=code))
+    _code_prefix = "coding_apphost_canary_"
+    _module = "loushang.coding.hosted._canary_child"
+    _line_prefix = _PROTOCOL_PREFIX
+    _attempt_fingerprint_domain = b"loushang-apphost-canary-attempt/v1"
 
-    def __init__(
-        self,
-        *,
-        binding_key: SessionBindingKeyV1,
-        selection_generation: int,
-        cwd: Path,
-        timeout_seconds: float,
-        probe: ProcessProbe,
-    ) -> None:
-        self._nonce = token_hex(16)
-        policy = _worker_policy(
-            binding_key=binding_key,
-            selection_generation=selection_generation,
-        )
-        self._receipt = ProductWorkerActivationReceiptV1(
-            policy=policy,
-            issue_sequence=1,
-            issue_nonce=token_hex(16),
-        )
-        self._status = CodingProductWorkerCanaryStatusV1(
-            code="coding_apphost_canary_selected",
-            readiness="selected",
-            required=True,
-            requested_owner="hosting",
-            effective_owner="hosting",
-            receipt_fingerprint=self._receipt.fingerprint,
-            attempt_id=self._nonce,
-            owner_generation=selection_generation,
-        )
-        self._cwd = cwd
-        self._timeout_seconds = timeout_seconds
-        self._probe = probe
-        self._failure_code: str | None = None
-
-    @property
-    def status(self) -> CodingProductWorkerCanaryStatusV1:
-        return self._status
-
-    @property
-    def failure_code(self) -> str | None:
-        return self._failure_code
-
-    @property
-    def attempt_fingerprint(self) -> str:
-        return sha256(
-            b"loushang-apphost-canary-attempt/v1" + self._nonce.encode("ascii")
-        ).hexdigest()
-
-    def receipt_for_entrypoint(
-        self,
-        entrypoint: str,
-    ) -> ProductWorkerActivationReceiptV1 | None:
-        return self._receipt if entrypoint == "product" else None
-
-    async def recover(self) -> tuple[str, ...]:
-        return ("no_prior_owner_adopted",)
-
-    async def start(
-        self,
-        *,
-        correlation_id: str,
+    def _ready_status(
+        self, status: CodingProductWorkerCanaryStatusV1, code: str,
     ) -> CodingProductWorkerCanaryStatusV1:
-        if not correlation_id or self._probe.closed:
-            self._failure_code = "coding_apphost_canary_attempt_invalid"
-            raise CodingAppHostCanaryError(code=self._failure_code)
-        request = python_module_probe_request(
-            "loushang.coding.hosted._canary_child", (self._nonce,), cwd=self._cwd,
-        )
-        if request is None:
-            self._failure_code = "coding_apphost_canary_python_unavailable"
-            raise CodingAppHostCanaryError(code=self._failure_code)
-        try:
-            await self._probe.run_exact_line(
-                request,
-                line=_PROTOCOL_PREFIX + self._nonce.encode("ascii"),
-                timeout_seconds=self._timeout_seconds,
-            )
-        except ProcessProbeOutputError as error:
-            self._failure_code = f"coding_apphost_canary_protocol_{error.reason}"
-            raise CodingAppHostCanaryError(code=self._failure_code) from None
-        except ProcessProbeResultError as error:
-            self._failure_code = f"coding_apphost_canary_{error.reason}"
-            raise CodingAppHostCanaryError(code=self._failure_code) from None
-        except TimeoutError as error:
-            self._failure_code = "coding_apphost_canary_timeout"
-            raise CodingAppHostCanaryError(code=self._failure_code) from error
-        except CodingAppHostCanaryError as error:
-            self._failure_code = error.code
-            raise
-        except asyncio.CancelledError:
-            self._failure_code = "coding_apphost_canary_cancelled"
-            raise
-        except BaseException as error:
-            self._failure_code = "coding_apphost_canary_hosting_unavailable"
-            raise CodingAppHostCanaryError(code=self._failure_code) from error
-        self._status = replace(
-            self._status, code="coding_apphost_canary_ready", readiness="ready"
-        )
-        return self._status
-
-    async def close(self) -> None:
-        if not await self._probe.close():
-            self._failure_code = "coding_apphost_canary_cleanup_incomplete"
-            raise CodingAppHostCanaryError(code=self._failure_code) from None
+        return replace(status, code=code, readiness="ready")
 
 
 class _AttemptFactory:
@@ -356,7 +252,9 @@ class _AttemptFactory:
         ):
             raise CodingAppHostCanaryError(code="coding_apphost_canary_attempt_invalid")
         attempt = _NativeCanaryAttempt(
-            binding_key=binding_key,
+            policy=lambda: _worker_policy(
+                binding_key=binding_key, selection_generation=self._selection_generation,
+            ),
             selection_generation=self._selection_generation,
             cwd=self._cwd,
             timeout_seconds=self._timeout_seconds,

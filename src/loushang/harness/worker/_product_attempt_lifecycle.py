@@ -11,6 +11,9 @@ import asyncio
 import inspect
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
+from hashlib import sha256
+from pathlib import Path
+from secrets import token_hex
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -24,6 +27,12 @@ from typing import (
 )
 
 from loushang.hosting.contracts import ChildSessionHostingPort
+from loushang.hosting.process_probe import (
+    ProcessProbe,
+    ProcessProbeOutputError,
+    ProcessProbeResultError,
+    python_module_probe_request,
+)
 
 from ._native_profile_bridge import (
     ProductWorkerNativeProfilePort,
@@ -71,6 +80,115 @@ _StatusT = TypeVar("_StatusT", bound=_LifecycleStatus)
 _AttemptT = TypeVar("_AttemptT", bound="_ProductWorkerAttemptLifecycle[Any]")
 _CandidateKeyT = TypeVar("_CandidateKeyT")
 _ActivationBindingT = TypeVar("_ActivationBindingT")
+
+
+class _NativeWorkerProbeAttempt(Generic[_StatusT]):
+    """Own one disposable receipt, native probe and their settlement."""
+
+    __slots__ = (
+        "_cwd",
+        "_failure_code",
+        "_nonce",
+        "_probe",
+        "_receipt",
+        "_status",
+        "_timeout_seconds",
+    )
+
+    _status_type: type[_StatusT]
+    _error_type: type[RuntimeError]
+    _error: Callable[[str], RuntimeError]
+    _code_prefix: str
+    _module: str
+    _line_prefix: bytes
+    _attempt_fingerprint_domain: bytes
+
+    def __init__(
+        self,
+        *,
+        policy: Callable[[], ProductWorkerActivationPolicyV1],
+        selection_generation: int,
+        cwd: Path,
+        timeout_seconds: float,
+        probe: ProcessProbe,
+    ) -> None:
+        self._nonce = token_hex(16)
+        self._receipt = ProductWorkerActivationReceiptV1(
+            policy=policy(), issue_sequence=1, issue_nonce=token_hex(16),
+        )
+        make_status: Callable[..., _StatusT] = self._status_type
+        self._status = make_status(
+            code=f"{self._code_prefix}selected",
+            readiness="selected",
+            required=True,
+            requested_owner="hosting",
+            effective_owner="hosting",
+            receipt_fingerprint=self._receipt.fingerprint,
+            attempt_id=self._nonce,
+            owner_generation=selection_generation,
+        )
+        self._cwd = cwd
+        self._timeout_seconds = timeout_seconds
+        self._probe = probe
+        self._failure_code: str | None = None
+
+    @property
+    def status(self) -> _StatusT:
+        return self._status
+
+    @property
+    def failure_code(self) -> str | None:
+        return self._failure_code
+
+    @property
+    def attempt_fingerprint(self) -> str:
+        return sha256(self._attempt_fingerprint_domain + self._nonce.encode("ascii")).hexdigest()
+
+    def receipt_for_entrypoint(self, entrypoint: str) -> ProductWorkerActivationReceiptV1 | None:
+        return self._receipt if entrypoint == "product" else None
+
+    async def recover(self) -> tuple[str, ...]:
+        return ("no_prior_owner_adopted",)
+
+    def _failed(self, reason: str) -> RuntimeError:
+        self._failure_code = self._code_prefix + reason
+        return self._error(self._failure_code)
+
+    def _ready_status(self, status: _StatusT, code: str) -> _StatusT:
+        raise NotImplementedError
+
+    async def start(self, *, correlation_id: str) -> _StatusT:
+        if not correlation_id or self._probe.closed:
+            raise self._failed("attempt_invalid")
+        request = python_module_probe_request(self._module, (self._nonce,), cwd=self._cwd)
+        if request is None:
+            raise self._failed("python_unavailable")
+        try:
+            await self._probe.run_exact_line(
+                request,
+                line=self._line_prefix + self._nonce.encode("ascii"),
+                timeout_seconds=self._timeout_seconds,
+            )
+        except ProcessProbeOutputError as error:
+            raise self._failed(f"protocol_{error.reason}") from None
+        except ProcessProbeResultError as error:
+            raise self._failed(error.reason) from None
+        except TimeoutError as error:
+            raise self._failed("timeout") from error
+        except self._error_type as error:
+            self._failure_code = getattr(error, "code")
+            raise
+        except asyncio.CancelledError:
+            self._failure_code = f"{self._code_prefix}cancelled"
+            raise
+        except BaseException as error:
+            raise self._failed("hosting_unavailable") from error
+        self._status = self._ready_status(self._status, f"{self._code_prefix}ready")
+        return self._status
+
+    async def close(self) -> None:
+        if not await self._probe.close():
+            raise self._failed("cleanup_incomplete") from None
 
 
 def _project_worker_attempt_status(
