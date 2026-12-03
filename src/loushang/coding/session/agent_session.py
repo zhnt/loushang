@@ -53,7 +53,6 @@ from loushang.coding.lsp._deferred_generation import (
     CodingDeferredLspGeneration,
     dormant_lsp_tool_infos,
 )
-from loushang.coding.lsp._plugin_opt_in import CodingLspPluginOptInAssembly
 from loushang.coding.lsp._plugin_tool_owner import (
     CodingLspToolOwner,
 )
@@ -337,11 +336,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
         coding_capability_plugin_assembly: (
             CodingCapabilityPluginCompositionAssembly | None
         ) = None,
-        coding_lsp_plugin_assembly: (
-            CodingLspPluginOptInAssembly
-            | CodingCapabilityPluginCompositionAssembly
-            | None
-        ) = None,
+        coding_lsp_plugin_assembly: CodingCapabilityPluginCompositionAssembly | None = None,
         coding_base_plugin_assembly: CodingBasePluginAssembly | None = None,
         coding_base_plugin_session_assembly: (
             CodingBasePluginSessionAssembly | None
@@ -381,18 +376,7 @@ class AgentSession(_ResumeContinuationSession[CodingActivationAttemptV1]):
             and coding_lsp_plugin_assembly is not None
         ):
             raise ValueError("Coding Capability Plugin assembly was supplied twice")
-        capability_plugin_assembly = coding_capability_plugin_assembly or (
-            (
-                coding_lsp_plugin_assembly.capability_assembly
-                if isinstance(
-                    coding_lsp_plugin_assembly,
-                    CodingLspPluginOptInAssembly,
-                )
-                else coding_lsp_plugin_assembly
-            )
-            if coding_lsp_plugin_assembly is not None
-            else None
-        )
+        capability_plugin_assembly = coding_capability_plugin_assembly or coding_lsp_plugin_assembly
         if capability_plugin_assembly is not None and not isinstance(
             capability_plugin_assembly,
             CodingCapabilityPluginCompositionAssembly,

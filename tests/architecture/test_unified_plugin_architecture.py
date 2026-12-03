@@ -60,7 +60,6 @@ CODING_CAPABILITY_COMPOSER_PATH = Path(
 )
 CODING_CAPABILITY_SPECS_PATH = Path('src/loushang/coding/composition/capability_specs.py')
 CODING_BOOTSTRAP_PATH = Path('src/loushang/coding/composition/bootstrap.py')
-CODING_LSP_COMPATIBILITY_PATH = Path("src/loushang/coding/lsp/_plugin_opt_in.py")
 PAP4_CONTRACT_PATH = Path(
     "docs/internals/architecture/harness/plugin/plugin-capability-admission-pap4-contract.md"
 )
@@ -2329,7 +2328,6 @@ def test_plc7_uses_one_neutral_composer_and_has_no_direct_arch_publisher() -> No
     composer = CODING_CAPABILITY_COMPOSER_PATH.read_text(encoding="utf-8")
     specs = CODING_CAPABILITY_SPECS_PATH.read_text(encoding="utf-8")
     bootstrap = CODING_BOOTSTRAP_PATH.read_text(encoding="utf-8")
-    compatibility = CODING_LSP_COMPATIBILITY_PATH.read_text(encoding="utf-8")
     bootstrap_tree = ast.parse(bootstrap, filename=str(CODING_BOOTSTRAP_PATH))
 
     assert "CODING_LSP_CAPABILITY_DEFINITION" not in composer
@@ -2340,7 +2338,6 @@ def test_plc7_uses_one_neutral_composer_and_has_no_direct_arch_publisher() -> No
     assert "ordered_coding_capability_plugin_specs" in composer
     assert "prepare_coding_capability_plugin_composition" in bootstrap
     assert "prepare_coding_lsp_plugin_opt_in" not in bootstrap
-    assert "_assembly_request" not in compatibility
     assert not any(
         isinstance(node, ast.Call)
         and (
