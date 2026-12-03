@@ -5619,3 +5619,32 @@ directory contains 50,429 lines and 109 internal component edges. With 1,006
 externally attributed lines, Coding has 51,435 lines, down 8,032 from fixed
 main and 36,435 above target. Full P1–P4 and native-platform acceptance remain
 open.
+
+### Language-server semantic query execution
+
+In `817d80e0d`, the original Coding inspect-symbol and document-outline tools
+run through [Workspace Process queries](../../../../src/loushang/harness/workspace/process/language_server_queries.py).
+The shared operation selects the admitted server, starts or reuses its runtime,
+checks the advertised capability, synchronizes the document and requests the
+result. It normalizes the location, hover and symbol results using the same
+Workspace reads and UTF-16 position codec. Coding keeps the public Tool and
+result records, prompts, display budgets and Product error types. The old
+query bodies, capability checks and result normalizers have exited Coding.
+
+The same 24 focused cases passed on batch base `7e268d998` and the candidate.
+They cover the Tool entry, protocol request and document-open order, unsupported
+queries, bounded results and outlines, transient response retries, cancellation,
+restart and shutdown. The 487 controlled comparisons matched hover and
+outline wire shapes and bounds, public signatures, and the Coding Tools
+record representation and pickle bytes. Scoped Ruff and mypy passed.
+On Linux, the candidate also passed all four selected real-launcher and
+installed/deferred Plugin cases and all 88 cases in the existing LSP suite.
+Coding had fallen by 1,123 lines since the preceding full LSP suite run.
+
+Coding removed 522 lines and added 39. Harness added 668 lines, for 483
+fewer Coding lines and 185 additional production Python lines overall. The
+existing two query methods keep their signatures and no new compatibility
+entry was added. Coding LSP has 2,417 lines and Coding has 49,946 directory
+lines with 109 internal component edges. With the 1,006 externally attributed
+lines, Coding has 50,952 lines, down 8,515 from fixed main and 35,952 above
+target. Full P1–P4 and native-platform acceptance remain open.
