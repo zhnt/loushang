@@ -4017,3 +4017,46 @@ with SDK-scope and frozen record and journal probes plus the Harness
 acyclicity check. The additional POSIX full CLI runs were stopped after
 both checkouts waited in the selector. The complete POSIX success
 lifecycle, native Windows evidence and full P1–P4 remain open.
+
+### Interactive Hosted Goal dispatch and observation at ecd482833
+
+The explicitly selected Hosted execution port enters
+[AppHost's Session control integration](../../../../src/loushang/apphost/integrations/session_control.py)
+for status, creation, command submission, review and detached recovery.
+The integration retains the same admitted binding. It checks current
+authority around a create attempt, reobserves the original attachment
+after a recoverable error, and projects the original transport error.
+Coding supplies the live and detached binding types, the opt-in
+predicate and its construction error.
+
+The existing
+[AppHost Goal attachment](../../../../src/loushang/apphost/integrations/_goal_commands.py)
+owns the unattached status read. It observes the original journal through
+settled IO and rechecks for a concurrent attachment on completion or on a
+read failure. Coding supplies the original read-only journal reader and
+its Session, model and tool admission. Command receipts and retries use
+the same attached Goal and the existing command owner.
+
+Against `0d75ebf9c`, 121 Coding lines exited and 23 lines of Product
+binding and compatibility were added, for a net reduction of 98.
+AppHost grew by 174 lines and production grew by 76. The historical
+Coding class inherits the original entries from AppHost. Fixed main's
+seven inspected signatures match and all five previously serialized
+callable references reopen at the corresponding execution methods.
+The only architecture inventory change removes the retired direct
+AppService import from the Coding Goal module.
+
+The component script counted 6,670 Hosted lines, 16,069 Package lines
+and 55,732 Coding directory lines with 110 internal dependency edges.
+With the 1,006 previously attributed external lines, Coding totals
+56,738, down 2,729 from fixed main `5d88cb405` and 41,738 above the target.
+Local architecture method revision was
+`0f9bd3ff51afabeaaf76cc38dff1ceb279b7d37e`.
+
+The same eight Linux Hosted cases passed on fixed main and the final
+candidate. They cover the real-binding requirement, execution conflicts,
+close retry, Review decisions, read-only recovery of a persisted Goal,
+close during creation, client disconnect and cancellation, and two
+construction cleanup failures. The candidate also passed five existing
+architecture checks, scoped Ruff and mypy. Native-platform coverage and
+full P1–P4 acceptance remain open.
