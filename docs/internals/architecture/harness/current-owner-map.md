@@ -3110,3 +3110,36 @@ lines combined; this is a review surface. Existing calls already enter
 `prepare_startup_choice`, `hold_catalog_workspace`, `guard_startup` and
 the product construction binding. A deletion estimate must exclude those
 delegations and the Coding admission and capability profiles they carry.
+
+### Package attribution after tracing ordinary startup and history V2
+
+At `1a5930338`, ordinary Session bootstrap enters
+[the Coding Worker binding](../../../../src/loushang/coding/package/product_worker_ordinary_bootstrap.py),
+which calls Harness Session's existing `_WorkerSessionComposition.prepare_ordinary`.
+For POSIX retention the Coding entry supplies `HistoryProofBindings`; the
+[Harness Package Product review](../../../../src/loushang/harness/package_product/_linux_worker_history.py)
+acquires runtime quiescence and the GC snapshot guard. Staging, owner commit
+and retirement already use the same configured POSIX cutover object. The
+Coding-specific source selection, first-party plugin list, policy revisions
+and persisted Session-scope digest domain are distinct inputs.
+
+Of 188 Package Python files (16,219 physical lines), 110 with `worker` in
+their filename account for 7,588 lines. The 15 files named
+`product_worker_*_v2.py` contain 698 lines including 195 import lines and
+37 lines in function-body statement spans; ten define no functions. Module
+construction, class declarations and decorators can still have effects.
+Static imports within these 15 reach seven other Package modules, and six
+Package modules outside the group import back into it. In particular opt-in,
+receipt and start-gate semantic bases reference their concrete record types.
+A cutover validates the exact type of the semantic base and preview.
+
+Two leaves, the activation and supervisor semantic bases, import no other
+Coding Package module directly. On this revision a trusted local class
+reference round-trip resolved both `CodingWorkerActivationSemanticBaseV2`
+and `CodingWorkerSupervisorKeyBaseV2` through the historical flat
+`loushang.coding.package_product_worker_*` names to the original objects.
+This identifies a concrete compatibility boundary for a whole-family change.
+It provides no requirement to keep all current files or imports. A proposed
+replacement needs one authoritative record family, a one-way dependency from
+the product, matching populated V1/V2 bytes and error/rollback evidence.
+The 698 physical lines are a review scope, with no new reduction credited.
