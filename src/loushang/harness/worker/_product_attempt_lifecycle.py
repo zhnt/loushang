@@ -15,7 +15,6 @@ from hashlib import sha256
 from pathlib import Path
 from secrets import token_hex
 from typing import (
-    TYPE_CHECKING,
     Any,
     Generic,
     Literal,
@@ -35,6 +34,7 @@ from loushang.hosting.process_probe import (
     python_module_probe_request,
 )
 
+from ..runtime._owned_tasks import _UnpublishedProductOwners
 from ._native_profile_bridge import (
     ProductWorkerNativeProfilePort,
     _bind_posix_static_contained_product_worker_profile,
@@ -62,9 +62,6 @@ from .product_activation import (
 from .session import ManagedWorkerSessionLaunchPort
 from .supervisor import WorkerSupervisor
 
-if TYPE_CHECKING:
-    from ..runtime._owned_tasks import _UnpublishedProductOwners
-
 _WorkerReadiness = Literal[
     "current", "selected", "starting", "ready", "degraded", "unavailable", "rolled_back"
 ]
@@ -79,7 +76,15 @@ class _LifecycleStatus(Protocol):
 
 _StatusT = TypeVar("_StatusT", bound=_LifecycleStatus)
 _AttemptT = TypeVar("_AttemptT", bound="_ProductWorkerAttemptLifecycle[Any]")
-_CandidateKeyT = TypeVar("_CandidateKeyT")
+class _WorkerProductKey(Protocol):
+    @property
+    def product_id(self) -> str: ...
+
+    @property
+    def session_id(self) -> str: ...
+
+
+_CandidateKeyT = TypeVar("_CandidateKeyT", bound=_WorkerProductKey)
 _ActivationBindingT = TypeVar("_ActivationBindingT")
 
 
@@ -434,6 +439,118 @@ class _BoundProductWorkerAttempt(Generic[_StatusT]):
             self._closed = True
             self._status_owner = None
 
+
+
+_JoinedRuntimeT = TypeVar("_JoinedRuntimeT")
+
+
+class _ProductWorkerRuntimeJoin(Generic[_StatusT]):
+    """Own one explicitly selected Worker's handoff and retained cleanup."""
+
+    __slots__ = ("_correlation_id_factory", "_create_attempt", "_unpublished")
+    _join_attempt_type: type[_BoundProductWorkerAttempt[_StatusT]]
+    _join_error_type: type[RuntimeError]
+    _join_product_id: str
+    _join_label: str
+
+    def __init__(
+        self, attempt_factory: object, *, correlation_id_factory: Callable[[], str] | None,
+    ) -> None:
+        create_attempt = getattr(attempt_factory, "create_attempt", None)
+        if not callable(create_attempt) or inspect.iscoroutinefunction(create_attempt):
+            raise TypeError(f"{self._join_label} attempt factory must be synchronous")
+        if correlation_id_factory is not None and not callable(correlation_id_factory):
+            raise TypeError(f"{self._join_label} correlation id factory is invalid")
+        self._create_attempt = create_attempt
+        self._correlation_id_factory = correlation_id_factory or (lambda: token_hex(16))
+        self._unpublished = _UnpublishedProductOwners[_BoundProductWorkerAttempt[_StatusT]]()
+
+    @property
+    def pending_cleanup_count(self) -> int:
+        return self._unpublished.pending_count
+
+    async def _create_worker_runtime(
+        self, *,
+        read_candidate: Callable[[], tuple[_CandidateKeyT, object]],
+        require_receipt: Callable[[ProductWorkerActivationReceiptV1, _CandidateKeyT], None],
+        bind_status: Callable[
+            [_CandidateKeyT, ProductWorkerActivationReceiptV1, _StatusT], _ActivationBindingT
+        ],
+        runtime_type: Callable[[_BoundProductWorkerAttempt[_StatusT], _ActivationBindingT], _JoinedRuntimeT],
+    ) -> _JoinedRuntimeT:
+        await self.settle_pending_cleanup()
+        key, opaque = read_candidate()
+        attempt_type = self._join_attempt_type
+        if key.product_id != self._join_product_id:
+            raise attempt_type._failure("product_mismatch")
+        raw = self._create_attempt(binding_key=key, opaque_session_binding=opaque)
+        try:
+            owner = attempt_type(raw)
+        except BaseException:
+            raise attempt_type._failure("attempt_unowned") from None
+        binding = await owner.activate_unpublished(
+            self._unpublished, key, require_receipt=require_receipt, bind_status=bind_status,
+            correlation_id_factory=self._correlation_id_factory,
+            product_error=self._join_error_type,
+        )
+        return runtime_type(owner, binding)
+
+    async def settle_pending_cleanup(self) -> None:
+        if not await self._unpublished.retry_cleanup():
+            raise self._join_attempt_type._failure("cleanup_incomplete")
+
+    async def close(self) -> None:
+        await self.settle_pending_cleanup()
+
+
+class _JoinedWorkerStatus(_LifecycleStatus, Protocol):
+    @property
+    def receipt_fingerprint(self) -> str | None: ...
+
+    @property
+    def attempt_id(self) -> str | None: ...
+
+    @property
+    def owner_generation(self) -> int | None: ...
+
+    @property
+    def required(self) -> bool: ...
+
+    @property
+    def requested_owner(self) -> str: ...
+
+
+def _require_worker_join_receipt(
+    receipt: ProductWorkerActivationReceiptV1, key: _WorkerProductKey, *,
+    failure: Callable[[str], RuntimeError],
+) -> None:
+    policy = receipt.policy
+    if (
+        policy.product_id != key.product_id
+        or policy.session_id != key.session_id
+        or not policy.enabled
+        or policy.requested_owner != "hosting"
+        or not policy.no_fallback
+    ):
+        raise failure("receipt_mismatch")
+
+
+def _require_worker_join_status(
+    receipt: ProductWorkerActivationReceiptV1, status: _JoinedWorkerStatus, *,
+    failure: Callable[[str], RuntimeError],
+) -> None:
+    policy = receipt.policy
+    if (
+        status.receipt_fingerprint != receipt.fingerprint
+        or status.attempt_id is None
+        or status.owner_generation != policy.owner_selection_generation
+        or status.required != policy.effective_required
+        or status.requested_owner != "hosting"
+        or status.effective_owner != "hosting"
+        or status.readiness not in {"ready", "degraded"}
+        or (policy.effective_required and status.readiness != "ready")
+    ):
+        raise failure("status_mismatch")
 
 
 class _StartGatePort(_ProductGatePort, Protocol):

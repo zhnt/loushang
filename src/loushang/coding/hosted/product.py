@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import inspect
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from secrets import token_hex
 from typing import Literal, Protocol, cast
 
 from loushang.apphost import (
@@ -21,10 +19,12 @@ from loushang.apphost import (
 from loushang.apphost._ownership import _ProductBindingView, _read_product_binding
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted._worker_canary import CodingProductWorkerCanaryStatusV1
-from loushang.harness.runtime._owned_tasks import _UnpublishedProductOwners
 from loushang.harness.worker import ProductWorkerActivationReceiptV1
 from loushang.harness.worker._product_attempt_lifecycle import (
     _BoundProductWorkerAttempt,
+    _ProductWorkerRuntimeJoin,
+    _require_worker_join_receipt,
+    _require_worker_join_status,
 )
 
 CODING_APPHOST_PRODUCT_JOIN_VERSION = 1
@@ -126,7 +126,7 @@ class _CodingScopedProductRuntime:
 
     def __init__(
         self,
-        attempt: _WorkerAttemptOwner,
+        attempt: _BoundProductWorkerAttempt[CodingProductWorkerCanaryStatusV1],
         binding: CodingAppHostProductBindingV1,
     ) -> None:
         self._attempt = attempt
@@ -144,14 +144,14 @@ class _CodingScopedProductRuntime:
         await self._attempt.close()
 
 
-class CodingAppHostProductFactoryV1:
+class CodingAppHostProductFactoryV1(_ProductWorkerRuntimeJoin[CodingProductWorkerCanaryStatusV1]):
     """Concrete Coding Product factory implementing the default-dark G8 join."""
 
-    __slots__ = (
-        "_correlation_id_factory",
-        "_create_attempt",
-        "_unpublished",
-    )
+    __slots__ = ()
+    _join_attempt_type = _WorkerAttemptOwner
+    _join_error_type = CodingAppHostProductError
+    _join_product_id = CODING_PRODUCT_ID
+    _join_label = "Coding AppHost"
 
     def __init__(
         self,
@@ -159,60 +159,20 @@ class CodingAppHostProductFactoryV1:
         *,
         correlation_id_factory: Callable[[], str] | None = None,
     ) -> None:
-        create_attempt = getattr(attempt_factory, "create_attempt", None)
-        if not callable(create_attempt) or inspect.iscoroutinefunction(create_attempt):
-            raise TypeError("Coding AppHost attempt factory must be synchronous")
-        if correlation_id_factory is not None and not callable(
-            correlation_id_factory
-        ):
-            raise TypeError("Coding AppHost correlation id factory is invalid")
-        self._create_attempt = create_attempt
-        self._correlation_id_factory = correlation_id_factory or (
-            lambda: token_hex(16)
-        )
-        self._unpublished = _UnpublishedProductOwners[_WorkerAttemptOwner]()
-
-    @property
-    def pending_cleanup_count(self) -> int:
-        return self._unpublished.pending_count
+        super().__init__(attempt_factory, correlation_id_factory=correlation_id_factory)
 
     async def create_runtime(
         self,
         candidate: OpenedProductCandidateV1,
     ) -> ScopedProductRuntimeV1:
-        await self.settle_pending_cleanup()
-        key, opaque = _read_product_binding(
-            candidate,
-            invalid=lambda: CodingAppHostProductError(code="coding_apphost_candidate_invalid"),
-        )
-        if key.product_id != CODING_PRODUCT_ID:
-            raise CodingAppHostProductError(code="coding_apphost_product_mismatch")
-        raw = self._create_attempt(
-            binding_key=key,
-            opaque_session_binding=opaque,
-        )
-        try:
-            owner = _WorkerAttemptOwner(raw)
-        except BaseException:
-            raise CodingAppHostProductError(
-                code="coding_apphost_attempt_unowned"
-            ) from None
-        binding = await owner.activate_unpublished(
-            self._unpublished,
-            key,
+        return await self._create_worker_runtime(
+            read_candidate=lambda: _read_product_binding(
+                candidate, invalid=lambda: CodingAppHostProductError(code="coding_apphost_candidate_invalid"),
+            ),
             require_receipt=_require_receipt_binding,
             bind_status=_bind_status,
-            correlation_id_factory=self._correlation_id_factory,
-            product_error=CodingAppHostProductError,
+            runtime_type=_CodingScopedProductRuntime,
         )
-        return _CodingScopedProductRuntime(owner, binding)
-
-    async def settle_pending_cleanup(self) -> None:
-        if not await self._unpublished.retry_cleanup():
-            raise CodingAppHostProductError(code="coding_apphost_cleanup_incomplete")
-
-    async def close(self) -> None:
-        await self.settle_pending_cleanup()
 
 
 def coding_apphost_product_registration(
@@ -245,15 +205,7 @@ def _require_receipt_binding(
     receipt: ProductWorkerActivationReceiptV1,
     key: SessionBindingKeyV1,
 ) -> None:
-    policy = receipt.policy
-    if (
-        policy.product_id != key.product_id
-        or policy.session_id != key.session_id
-        or not policy.enabled
-        or policy.requested_owner != "hosting"
-        or not policy.no_fallback
-    ):
-        raise CodingAppHostProductError(code="coding_apphost_receipt_mismatch")
+    _require_worker_join_receipt(receipt, key, failure=_WorkerAttemptOwner._failure)
 
 
 def _bind_status(
@@ -261,22 +213,13 @@ def _bind_status(
     receipt: ProductWorkerActivationReceiptV1,
     status: CodingProductWorkerCanaryStatusV1,
 ) -> CodingAppHostProductBindingV1:
-    policy = receipt.policy
-    if (
-        status.receipt_fingerprint != receipt.fingerprint
-        or status.attempt_id is None
-        or status.owner_generation != policy.owner_selection_generation
-        or status.required != policy.effective_required
-        or status.requested_owner != "hosting"
-        or status.effective_owner != "hosting"
-        or status.readiness not in {"ready", "degraded"}
-        or (policy.effective_required and status.readiness != "ready")
-    ):
-        raise CodingAppHostProductError(code="coding_apphost_status_mismatch")
+    _require_worker_join_status(
+        receipt, status, failure=_WorkerAttemptOwner._failure,
+    )
     return CodingAppHostProductBindingV1(
         binding_key=key,
         receipt_fingerprint=receipt.fingerprint,
-        attempt_id=status.attempt_id,
+        attempt_id=cast(str, status.attempt_id),
         owner_generation=cast(int, status.owner_generation),
         required=status.required,
         requested_owner="hosting",

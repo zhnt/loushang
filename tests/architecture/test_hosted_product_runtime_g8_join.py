@@ -168,8 +168,8 @@ def test_g8_join_adopts_before_inspection_and_recovers_before_effect() -> None:
     custody = _read(Path("src/loushang/harness/runtime/_owned_tasks.py"))
     assert "self._active: set[_ProductOwnerT]" in custody
     assert "self._debt: set[_ProductOwnerT]" in custody
-    assert "_UnpublishedProductOwners[_WorkerAttemptOwner]" in source
-    assert "await self.settle_pending_cleanup()" in source
+    assert "_UnpublishedProductOwners[_BoundProductWorkerAttempt[_StatusT]]" in lifecycle
+    assert "await self.settle_pending_cleanup()" in lifecycle
     assert "product_factory: CodingAppHostProductFactoryV1" in source
     assert "attempt_factory: CodingAppHostWorkerAttemptFactoryV1" not in source[
         source.index("def coding_apphost_product_registration(") :
