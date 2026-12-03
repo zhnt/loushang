@@ -2932,3 +2932,62 @@ and its disk-backed runtime root. The rejection in the standard tree remains
 recorded. The baseline Coding import and signature survey found no lost
 entry across 461 physical modules. Ruff and focused mypy passed. Native
 macOS/Windows and full P1–P4 acceptance remain open.
+
+### Foreground Goal commands and bounded workspace marker lookup
+
+Before `8681c2df3`, an embedded `/goal cancel` entered Coding's command
+dispatcher, queried the Goal revision and epoch, attempted to record a pause
+and then asked the original controller to cancel Work. HarnessWork now owns
+that operation. A failed pause write still propagates for a pause request.
+For cancel and abandon, the original cancellation still runs after a failed
+write. Coding presents both observations. Foreground run admission and
+release also moved to the existing finite Goal runner. It keeps the running
+flag set through status rendering and clears it on failure or cancellation.
+Coding retains the command grammar, run budget, review token and messages.
+[Embedded entry](../../../../src/loushang/coding/interaction/goal.py) and
+[Goal run and control](../../../../src/loushang/harnesswork/integrations/goal_run.py).
+
+Embedded task creation and Hosted Session attachment now share retention of
+the owner returned by a successful open or carried by a construction error.
+That same owner remains available for close retry. Hosted retains its admission
+lock and publication check. Embedded retains its original behavior of reusing
+an attached owner for a new task. Both paths also apply a state change to the
+observed revision and epoch through the same operation used by interrupted
+runs and review resumption. The existing Goal controller still owns journal
+writes, receipts and cancellation of the original Work.
+[Hosted attachment](../../../../src/loushang/apphost/integrations/_goal_commands.py)
+and [review resumption](../../../../src/loushang/harnesswork/integrations/session_goal.py).
+
+For active LSP queries, the original synchronous and asynchronous selector
+entries now reach Harness Workspace for ordered marker probing. The search
+checks the nearest directory first and checks markers in declaration order.
+Both forms stop at the workspace boundary. The standard Session changelog
+command now reuses the same path generator and synchronous first-match
+search with its original filesystem-root boundary and file predicate.
+Coding still selects the language server, ranks candidates and defines
+the LSP error messages. The original method references remain loadable.
+[Selector](../../../../src/loushang/coding/lsp/selector.py),
+[Workspace search](../../../../src/loushang/harness/workspace/paths.py) and
+[changelog consumer](../../../../src/loushang/harness/session/changelog.py).
+
+| Compared with `2927f0393` | Coding added | Coding deleted | Coding net | Harness net | HarnessWork net | AppHost net | Four production roots net |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Foreground Goal and partial attachment | 23 | 62 | −39 | 0 | +96 | 0 | +57 |
+| Marker lookup and changelog discovery | 15 | 45 | −30 | +68 | 0 | 0 | +38 |
+| Total | 38 | 107 | −69 | +68 | +96 | 0 | +95 |
+
+The 38 added Coding lines include product bindings and compatibility adapters.
+The duplicate partial-attachment paths, revision/epoch forwarding, and
+synchronous ancestor scans exited their prior callers. Each component still
+supplies its own policy. The directory script reports 56,875 Coding lines at
+`22b4860cb`. Including the previous 1,006 external lines gives 57,881.
+This is 1,586 below fixed main and 42,881 above target. The four production
+roots total 676,674 lines.
+
+Linux differential replay used identical arguments on the fixed baseline and
+candidate. All 240 foreground command cases matched on phases, receipts,
+result or exception, retained owner, selected Goal and busy flags. The 80
+marker cases matched on path order, first match, rejection, exceptions and
+coroutine closure. Five historical selector callable references serialized
+identically. Ruff and focused mypy passed for the seven changed sources.
+Full P1–P4 and native macOS/Windows acceptance remain open.
