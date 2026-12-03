@@ -158,6 +158,7 @@ if TYPE_CHECKING:
     from loushang.harness.plugin_authoring.host import PluginDefinitionApprovalIssuer
     from loushang.harness.resource_catalog.product_snapshot_source import (
         CapturedProductResourceBody,
+        ProductSelectedResourceInput,
     )
     from loushang.harness.resources.plugins.distribution_evidence import (
         InstalledPythonDistributionEvidenceResolver,
@@ -2856,6 +2857,88 @@ def _bind_authority(
 _BodyCo = TypeVar("_BodyCo", bound="CapturedProductResourceBody", covariant=True)
 _BodyT = TypeVar("_BodyT", bound="CapturedProductResourceBody")
 _DataCompilationT = TypeVar("_DataCompilationT")
+
+@dataclass(frozen=True, repr=False, eq=False)
+class StoreBaseSessionCompilation(Generic[_BodyT]):
+    """The compiled Store base, its host selection and its admitted Tool and Resource inputs."""
+
+    __slots__ = ()
+    plan: PluginSelectionPlanV2
+    product_composition: ProductCompositionCompilation
+    owner_bindings: tuple[ProductContributionOwnerBinding, ...] = field(
+        repr=False, compare=False
+    )
+    host_environment: HostEnvironment
+    selected_manifest: PackageProductSelectedPluginManifestV1 = field(
+        repr=False, compare=False
+    )
+    tool_contribution_id: str | None
+    tool_names: tuple[str, ...]
+    resource_bodies: tuple[_BodyT, ...] = field(repr=False)
+    selected_capability_manifests: tuple[
+        PackageProductSelectedPluginManifestV1, ...
+    ] = field(default=(), repr=False, compare=False)
+    selected_external_data_manifests: tuple[
+        PackageProductSelectedPluginManifestV1, ...
+    ] = field(default=(), repr=False, compare=False)
+
+    _base_plugin_id: ClassVar[str]
+    _authority_changed: ClassVar[str]
+    _maximum_body_bytes: ClassVar[int]
+    _unavailable_body: ClassVar[Callable[[], Exception]]
+
+    @classmethod
+    def from_selected_store(
+        cls, policy: ProductBasePluginPolicy, selected: PackageProductSelectedPluginManifestV1,
+        plan: PluginSelectionPlanV2, *, host_environment: HostEnvironment,
+        tool_contribution_id: str | None, tool_names: tuple[str, ...], evaluated_at: int,
+        prepare_candidate: SelectedProductDataCandidatePreparer,
+        incomplete: Callable[[], Exception], capture_bodies: _CaptureResourceBodies[_BodyT],
+    ) -> Self:
+        composition, owners, bodies = policy.compile_store_resources(
+            selected, plan, evaluated_at=evaluated_at, prepare_candidate=prepare_candidate,
+            incomplete=incomplete, capture_bodies=capture_bodies,
+        )
+        return cls(
+            plan=plan, product_composition=composition, owner_bindings=owners,
+            host_environment=host_environment, selected_manifest=selected,
+            tool_contribution_id=tool_contribution_id, tool_names=tool_names, resource_bodies=bodies,
+        )
+
+    def __post_init__(self) -> None:
+        from loushang.harness.resource_catalog.product_snapshot_source import (
+            validate_product_resource_compilation,
+        )
+
+        validate_product_resource_compilation(
+            self.plan, self.product_composition, (binding.authority for binding in self.owner_bindings),
+            base_plugin_id=self._base_plugin_id, selected_base=self.selected_manifest,
+            selected_capabilities=self.selected_capability_manifests,
+            selected_resources=self.selected_external_data_manifests, bodies=self.resource_bodies,
+            changed_authority=self._authority_changed,
+        )
+
+    def read_resource_body(self, admission_fingerprint: str, *, max_bytes: int) -> bytes:
+        from loushang.harness.resource_catalog.product_snapshot_source import (
+            read_captured_resource_body,
+        )
+
+        return read_captured_resource_body(
+            self.resource_bodies, admission_fingerprint, max_bytes=max_bytes,
+            maximum_bytes=self._maximum_body_bytes, unavailable=self._unavailable_body,
+        )
+
+    def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
+        from loushang.harness.resource_catalog.product_snapshot_source import (
+            project_selected_resource_inputs,
+        )
+
+        return project_selected_resource_inputs(
+            self.product_composition.resource_admissions,
+            (self.selected_manifest, *self.selected_external_data_manifests), self.resource_bodies,
+        )
+
+
 
 
 class _CaptureResourceBodies(Protocol[_BodyCo]):

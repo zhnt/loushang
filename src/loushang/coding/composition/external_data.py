@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from loushang.coding.composition.base_product import (
     _EXTERNAL_DATA_RESOURCES,
     CodingBaseProductCompilation,
@@ -16,7 +14,7 @@ from loushang.coding.composition.base_product import (
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.composition.sets import CodingCompositionSetPlan
 from loushang.harness.capabilities.consumer_requirements import (
-    ProductCompositionCompilation,
+    ProductCompositionCompilation as ProductCompositionCompilation,
 )
 from loushang.harness.package_product._selected_plugin_revisions import (
     require_current_manifests,
@@ -31,19 +29,17 @@ from loushang.harness.resource_catalog.product_snapshot_source import (
     ProductSelectedResourceInput,
     SelectedResourceCompilation,
 )
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
+)
 from loushang.harness.session.product_composition_assembly import (
     StandaloneProductDataSelection,
 )
 
 
-@dataclass(frozen=True, slots=True)
+@compatibility_record
 class CodingExternalDataProductCompilation(SelectedResourceCompilation[CodingBaseProductResourceBody]):
-    product_composition: ProductCompositionCompilation
-    selected_manifests: tuple[PackageProductSelectedPluginManifestV1, ...]
     resource_bodies: tuple[CodingBaseProductResourceBody, ...]
-
-    def _resource_manifests(self) -> tuple[PackageProductSelectedPluginManifestV1, ...]:
-        return self.selected_manifests
 
     def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
         return SelectedResourceCompilation.product_resource_inputs(self)

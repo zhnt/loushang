@@ -45,10 +45,12 @@ from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resource_catalog.product_snapshot_source import (
     CapturedProductResourceBody,
     ProductSelectedResourceInput,
-    SelectedBaseResourceCompilation,
 )
 from loushang.harness.resource_catalog.product_snapshot_source import (
     capture_selected_resource_bodies as capture_selected_resource_bodies,
+)
+from loushang.harness.resources.packages.plugin_lifecycle._record_schema import (
+    compatibility_record,
 )
 from loushang.harness.resources.plugins.declarations import (
     PluginContributionReservation as PluginContributionReservation,
@@ -72,6 +74,7 @@ from loushang.harness.session.product_composition_assembly import (
     ProductDataBaseSelection,
     ProductDataResourcePolicy,
     ProductWorkspaceBaseSession,
+    StoreBaseSessionCompilation,
     prepare_product_selected_contribution_candidate,
 )
 from loushang.harness.session.product_composition_assembly import (
@@ -93,26 +96,9 @@ class CodingBaseProductResourceBody(CapturedProductResourceBody):
     """Coding's public record for a captured Product Resource."""
 
 
-@dataclass(frozen=True, slots=True)
-class CodingBaseProductCompilation(SelectedBaseResourceCompilation[CodingBaseProductResourceBody]):
-    plan: PluginSelectionPlanV2
-    product_composition: ProductCompositionCompilation
-    owner_bindings: tuple[ProductContributionOwnerBinding, ...] = field(
-        repr=False, compare=False
-    )
-    host_environment: HostEnvironment
-    selected_manifest: PackageProductSelectedPluginManifestV1 = field(
-        repr=False, compare=False
-    )
-    tool_contribution_id: str | None
-    tool_names: tuple[str, ...]
+@compatibility_record
+class CodingBaseProductCompilation(StoreBaseSessionCompilation[CodingBaseProductResourceBody]):
     resource_bodies: tuple[CodingBaseProductResourceBody, ...] = field(repr=False)
-    selected_capability_manifests: tuple[
-        PackageProductSelectedPluginManifestV1, ...
-    ] = field(default=(), repr=False, compare=False)
-    selected_external_data_manifests: tuple[
-        PackageProductSelectedPluginManifestV1, ...
-    ] = field(default=(), repr=False, compare=False)
 
     _base_plugin_id = CODING_BASE_PLUGIN_ID
     _authority_changed = "Product Coding base changed owner authority facts"
@@ -126,17 +112,17 @@ class CodingBaseProductCompilation(SelectedBaseResourceCompilation[CodingBasePro
         )
 
     def __post_init__(self) -> None:
-        SelectedBaseResourceCompilation.__post_init__(self)
+        StoreBaseSessionCompilation.__post_init__(self)
 
     def read_resource_body(self, admission_fingerprint: str, *, max_bytes: int) -> bytes:
         """Read only one admitted body from the immutable Product root capture."""
-        return SelectedBaseResourceCompilation.read_resource_body(
+        return StoreBaseSessionCompilation.read_resource_body(
             self, admission_fingerprint, max_bytes=max_bytes
         )
 
     def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
         """Pair captured bytes with their exact Product owner admissions."""
-        return SelectedBaseResourceCompilation.product_resource_inputs(self)
+        return StoreBaseSessionCompilation.product_resource_inputs(self)
 
     def build_owners(
         self,
@@ -204,8 +190,9 @@ def compile_coding_base_product_selection(
         include_skill_contribution=include_skill_contribution,
         include_command_contribution=include_command_contribution,
     )
-    product_composition, owner_bindings, bodies = _BASE_PLUGIN.compile_store_resources(
-        selected, plan,
+    return CodingBaseProductCompilation.from_selected_store(
+        _BASE_PLUGIN, selected, plan, host_environment=host_environment,
+        tool_contribution_id=tool_id, tool_names=tool_names,
         prepare_candidate=_candidate,
         capture_bodies=_resource_bodies,
         evaluated_at=evaluated_at,
@@ -213,16 +200,6 @@ def compile_coding_base_product_selection(
             "Selected Coding base Product declarations are incomplete",
             code="coding_base_product_selection_mismatch",
         ),
-    )
-    return CodingBaseProductCompilation(
-        plan=plan,
-        product_composition=product_composition,
-        owner_bindings=owner_bindings,
-        host_environment=host_environment,
-        selected_manifest=selected,
-        tool_contribution_id=tool_id,
-        tool_names=tool_names,
-        resource_bodies=bodies,
     )
 
 

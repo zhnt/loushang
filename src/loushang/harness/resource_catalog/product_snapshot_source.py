@@ -239,59 +239,18 @@ class CapturedProductResourceBody:
         ))
 
 
-class _ResourceOwnerBinding(Protocol):
-    @property
-    def authority(self) -> OwnerContributionAuthority: ...
-
-
+@dataclass(frozen=True, init=False, repr=False, eq=False)
 class SelectedResourceCompilation(Generic[_CapturedBodyT]):
-    """Project the exact Store selections and captured bytes admitted to the catalog."""
+    """The exact standalone Store selection and captured bodies admitted to the catalog."""
 
     __slots__ = ()
     product_composition: ProductCompositionCompilation
+    selected_manifests: tuple[PackageProductSelectedPluginManifestV1, ...]
     resource_bodies: tuple[_CapturedBodyT, ...]
-
-    def _resource_manifests(self) -> tuple[PackageProductSelectedPluginManifestV1, ...]:
-        raise NotImplementedError
 
     def product_resource_inputs(self) -> tuple[ProductSelectedResourceInput, ...]:
         return project_selected_resource_inputs(
-            self.product_composition.resource_admissions, self._resource_manifests(),
-            self.resource_bodies,
-        )
-
-
-class SelectedBaseResourceCompilation(SelectedResourceCompilation[_CapturedBodyT]):
-    """Verify a base Plugin's complete Store selection before exposing any captured body."""
-
-    __slots__ = ()
-    plan: PluginSelectionPlanV2
-    owner_bindings: tuple[_ResourceOwnerBinding, ...]
-    selected_manifest: PackageProductSelectedPluginManifestV1
-    selected_capability_manifests: tuple[PackageProductSelectedPluginManifestV1, ...]
-    selected_external_data_manifests: tuple[PackageProductSelectedPluginManifestV1, ...]
-    _base_plugin_id: str
-    _authority_changed: str
-    _maximum_body_bytes: int
-    _unavailable_body: Callable[[], Exception]
-
-    def _resource_manifests(self) -> tuple[PackageProductSelectedPluginManifestV1, ...]:
-        return (self.selected_manifest, *self.selected_external_data_manifests)
-
-    def __post_init__(self) -> None:
-        validate_product_resource_compilation(
-            self.plan, self.product_composition,
-            (binding.authority for binding in self.owner_bindings),
-            base_plugin_id=self._base_plugin_id, selected_base=self.selected_manifest,
-            selected_capabilities=self.selected_capability_manifests,
-            selected_resources=self.selected_external_data_manifests,
-            bodies=self.resource_bodies, changed_authority=self._authority_changed,
-        )
-
-    def read_resource_body(self, admission_fingerprint: str, *, max_bytes: int) -> bytes:
-        return read_captured_resource_body(
-            self.resource_bodies, admission_fingerprint, max_bytes=max_bytes,
-            maximum_bytes=self._maximum_body_bytes, unavailable=self._unavailable_body,
+            self.product_composition.resource_admissions, self.selected_manifests, self.resource_bodies
         )
 
 
