@@ -3474,3 +3474,46 @@ imports among components within Coding.
 | workflow | 82 | 0 | 1 | 1 |
 | domain | 72 | 0 | 2 | 1 |
 | platform | 50 | 0 | 0 | 0 |
+
+### Selected Worker symbol query at 4fa43f860
+
+Ordinary Coding startup selects a Worker and asks Harness Session to prepare
+the corresponding turn Tool. Session checks the selected activation receipt
+and rejects an existing registration for the Tool's exact name before
+constructing the Session. The existing registration lease stages the definition,
+activates it with the prepared graph, and retires it with the Session.
+Harness owns the Tool's binding, invocation, and Model Call preparation
+before consuming the selected Worker facet. The explicit operator query
+uses the existing Harness Session transaction to check the native owner and
+symbol, then reads the transcript and acquires the admitted Product runtime.
+Coding retains the Worker selection policy, the symbol validator and facet
+contract, the public class and method names, and the Tool's Product name and
+description.
+
+Against `7a5d76ec6`, Coding removed 62 lines and added 37. The three
+historical Tool methods have one forwarding statement each. Package fell
+from 16,137 to 16,109, Composition gained two, and Session gained one.
+Harness added 118 lines and removed three, for +115. The four production
+roots grew by 90 lines. This removes the original query admission and
+Tool execution bodies from Coding. It retires no duplicate journal or
+Worker launch executor.
+
+The Coding directory now measures 56,548 lines. Another 1,006 identified
+outside the directory give 57,554 lines attributed to Coding, 1,913 below
+fixed main and 42,554 above the target. Harness has 423,005 lines and the
+four production roots have 677,159.
+
+The fixed-main and candidate public entry probes produced the same Tool
+definition, bound and unbound results, duplicate bind rejection, propagated
+denial and cancellation, and operator admission errors. The unbound Tool
+carrying its selected Plugin ID and the five callable references had
+identical protocol-4 bytes and loaded in both directions. Ruff and focused
+mypy passed on all six changed production modules. The Coding component
+scan still has 110 directed edges.
+
+The isolated Tool and startup comparison covered 19 passing tests on the
+batch base and the same 19 on the candidate during implementation. The
+candidate also passed two architecture checks. The final production commit
+passed six focused cases for the Tool, extension and peer registration,
+early Worker refusal, and the two architecture boundaries. These local
+routes used the existing host-runtime skip selector.
