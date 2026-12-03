@@ -9,22 +9,16 @@ from typing import Literal, Protocol, cast
 
 from loushang.apphost import (
     AdmissionGenerationSourceV1,
-    OpenedProductCandidateV1,
     ProductCandidateValidatorV1,
-    ProductProfileBindingV1,
     ProductRegistrationV1,
-    ScopedProductRuntimeV1,
     SessionBindingKeyV1,
 )
-from loushang.apphost._ownership import _ProductBindingView, _read_product_binding
+from loushang.apphost.integrations.session_product import _HostedWorkerProductFactory
 from loushang.coding.composition.plan import CODING_PRODUCT_ID
 from loushang.coding.hosted._worker_canary import CodingProductWorkerCanaryStatusV1
 from loushang.harness.worker import ProductWorkerActivationReceiptV1
 from loushang.harness.worker._product_attempt_lifecycle import (
     _BoundProductWorkerAttempt,
-    _ProductWorkerRuntimeJoin,
-    _require_worker_join_receipt,
-    _require_worker_join_status,
 )
 
 CODING_APPHOST_PRODUCT_JOIN_VERSION = 1
@@ -121,30 +115,7 @@ class _WorkerAttemptOwner(_BoundProductWorkerAttempt[CodingProductWorkerCanarySt
     _failure = staticmethod(lambda reason: CodingAppHostProductError(code=f"coding_apphost_{reason}"))
 
 
-class _CodingScopedProductRuntime:
-    __slots__ = ("_attempt", "_profile")
-
-    def __init__(
-        self,
-        attempt: _BoundProductWorkerAttempt[CodingProductWorkerCanaryStatusV1],
-        binding: CodingAppHostProductBindingV1,
-    ) -> None:
-        self._attempt = attempt
-        self._profile = _ProductBindingView(binding.binding_key, binding)
-
-    @property
-    def binding_key(self) -> SessionBindingKeyV1:
-        return self._profile.binding_key
-
-    @property
-    def profile_binding(self) -> ProductProfileBindingV1:
-        return self._profile
-
-    async def close(self) -> None:
-        await self._attempt.close()
-
-
-class CodingAppHostProductFactoryV1(_ProductWorkerRuntimeJoin[CodingProductWorkerCanaryStatusV1]):
+class CodingAppHostProductFactoryV1(_HostedWorkerProductFactory[CodingProductWorkerCanaryStatusV1]):
     """Concrete Coding Product factory implementing the default-dark G8 join."""
 
     __slots__ = ()
@@ -161,17 +132,20 @@ class CodingAppHostProductFactoryV1(_ProductWorkerRuntimeJoin[CodingProductWorke
     ) -> None:
         super().__init__(attempt_factory, correlation_id_factory=correlation_id_factory)
 
-    async def create_runtime(
-        self,
-        candidate: OpenedProductCandidateV1,
-    ) -> ScopedProductRuntimeV1:
-        return await self._create_worker_runtime(
-            read_candidate=lambda: _read_product_binding(
-                candidate, invalid=lambda: CodingAppHostProductError(code="coding_apphost_candidate_invalid"),
-            ),
-            require_receipt=_require_receipt_binding,
-            bind_status=_bind_status,
-            runtime_type=_CodingScopedProductRuntime,
+    def _project_status(
+        self, key: SessionBindingKeyV1, receipt: ProductWorkerActivationReceiptV1,
+        status: CodingProductWorkerCanaryStatusV1,
+    ) -> CodingAppHostProductBindingV1:
+        return CodingAppHostProductBindingV1(
+            binding_key=key,
+            receipt_fingerprint=receipt.fingerprint,
+            attempt_id=cast(str, status.attempt_id),
+            owner_generation=cast(int, status.owner_generation),
+            required=status.required,
+            requested_owner="hosting",
+            effective_owner="hosting",
+            readiness=cast(Literal["ready", "degraded"], status.readiness),
+            status_code=status.code,
         )
 
 
@@ -198,34 +172,6 @@ def coding_apphost_product_registration(
         factory=product_factory,
         candidate_validator=candidate_validator,
         admission_source=admission_source,
-    )
-
-
-def _require_receipt_binding(
-    receipt: ProductWorkerActivationReceiptV1,
-    key: SessionBindingKeyV1,
-) -> None:
-    _require_worker_join_receipt(receipt, key, failure=_WorkerAttemptOwner._failure)
-
-
-def _bind_status(
-    key: SessionBindingKeyV1,
-    receipt: ProductWorkerActivationReceiptV1,
-    status: CodingProductWorkerCanaryStatusV1,
-) -> CodingAppHostProductBindingV1:
-    _require_worker_join_status(
-        receipt, status, failure=_WorkerAttemptOwner._failure,
-    )
-    return CodingAppHostProductBindingV1(
-        binding_key=key,
-        receipt_fingerprint=receipt.fingerprint,
-        attempt_id=cast(str, status.attempt_id),
-        owner_generation=cast(int, status.owner_generation),
-        required=status.required,
-        requested_owner="hosting",
-        effective_owner="hosting",
-        readiness=cast(Literal["ready", "degraded"], status.readiness),
-        status_code=status.code,
     )
 
 

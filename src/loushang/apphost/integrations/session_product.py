@@ -49,6 +49,14 @@ from loushang.harness.runtime._owned_tasks import (
     _get_close_task,
     _UnpublishedProductOwners,
 )
+from loushang.harness.worker._product_attempt_lifecycle import (
+    _BoundProductWorkerAttempt,
+    _JoinedWorkerStatus,
+    _ProductWorkerRuntimeJoin,
+    _require_worker_join_receipt,
+    _require_worker_join_status,
+)
+from loushang.harness.worker.product_activation import ProductWorkerActivationReceiptV1
 
 from .session_control import (
     _EventProjection,
@@ -323,6 +331,70 @@ def _owns_execution_projection(
         )
         and owner._close_task is None
     )
+
+
+class _WorkerActivationBinding(Protocol):
+    @property
+    def binding_key(self) -> SessionBindingKeyV1: ...
+
+
+class _HostedWorkerRuntime:
+    """Own the joined Worker while exposing its non-owning profile binding."""
+
+    __slots__ = ("_attempt", "_profile")
+
+    def __init__(
+        self, attempt: _BoundProductWorkerAttempt[Any], binding: _WorkerActivationBinding
+    ) -> None:
+        self._attempt = attempt
+        self._profile = _ProductBindingView(binding.binding_key, binding)
+
+    @property
+    def binding_key(self) -> SessionBindingKeyV1:
+        return self._profile.binding_key
+
+    @property
+    def profile_binding(self) -> ProductProfileBindingV1:
+        return self._profile
+
+    async def close(self) -> None:
+        await self._attempt.close()
+
+
+_HostedWorkerStatusT = TypeVar("_HostedWorkerStatusT", bound=_JoinedWorkerStatus)
+
+
+class _HostedWorkerProductFactory(_ProductWorkerRuntimeJoin[_HostedWorkerStatusT]):
+    """Join Hosted candidate admission to the existing Worker runtime owner."""
+
+    __slots__ = ()
+
+    def _project_status(
+        self, key: SessionBindingKeyV1, receipt: ProductWorkerActivationReceiptV1,
+        status: _HostedWorkerStatusT,
+    ) -> _WorkerActivationBinding:
+        raise NotImplementedError
+
+    async def create_runtime(self, candidate: OpenedProductCandidateV1) -> ScopedProductRuntimeV1:
+        failure = self._join_attempt_type._failure
+
+        def bind_status(
+            key: SessionBindingKeyV1, receipt: ProductWorkerActivationReceiptV1,
+            status: _HostedWorkerStatusT,
+        ) -> _WorkerActivationBinding:
+            _require_worker_join_status(receipt, status, failure=failure)
+            return self._project_status(key, receipt, status)
+
+        return await self._create_worker_runtime(
+            read_candidate=lambda: _read_product_binding(
+                candidate, invalid=lambda: failure("candidate_invalid"),
+            ),
+            require_receipt=lambda receipt, key: _require_worker_join_receipt(
+                receipt, key, failure=failure,
+            ),
+            bind_status=bind_status,
+            runtime_type=_HostedWorkerRuntime,
+        )
 
 
 class _ForegroundSessionOwner(_ProductBindingView[object], Generic[BindingT]):
