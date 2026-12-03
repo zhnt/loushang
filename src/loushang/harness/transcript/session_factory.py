@@ -96,6 +96,23 @@ class AgentTranscriptSessionFactory(Generic[BindingInputT, ProductBindingT]):
     header metadata, and compatibility validation.
     """
 
+    @staticmethod
+    def require_ownership_flags(owned_transcripts: bool, enroll_legacy_shared_store: bool = False) -> None:
+        if type(owned_transcripts) is not bool or type(enroll_legacy_shared_store) is not bool:
+            raise TypeError("invalid owned transcript activation")
+
+    @staticmethod
+    def require_application_store(
+        owned_transcripts: bool, store_state_root: Path | None, *,
+        current_session: object | None = None, enroll_legacy_shared_store: bool = False,
+    ) -> None:
+        if owned_transcripts and current_session is not None:
+            raise ValueError("owned runtime must construct its own initial Session")
+        if store_state_root is not None and not owned_transcripts:
+            raise ValueError("store admission requires owned transcripts")
+        if enroll_legacy_shared_store and store_state_root is None:
+            raise ValueError("legacy store enrollment requires store admission")
+
     def __init__(
         self,
         *,

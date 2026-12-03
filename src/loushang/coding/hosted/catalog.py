@@ -453,10 +453,8 @@ class CodingHostedSessionCatalogV1(
 
     def __init__(self, scopes: tuple[CodingHostedScopeV1, ...], *, owned_transcripts: bool = False,
                  store_state_root: Path | None = None, store_root_observed: threading.Event | None = None) -> None:
-        if type(owned_transcripts) is not bool:
-            raise TypeError("invalid owned transcript activation")
-        if store_state_root is not None and not owned_transcripts:
-            raise ValueError("store admission requires owned transcripts")
+        AgentTranscriptSessionFactory.require_ownership_flags(owned_transcripts)
+        AgentTranscriptSessionFactory.require_application_store(owned_transcripts, store_state_root)
         if not scopes or any(type(item) is not CodingHostedScopeV1 for item in scopes):
             raise ValueError("invalid hosted scope bindings")
         if len({item.scope for item in scopes}) != len(scopes):

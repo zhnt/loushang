@@ -812,7 +812,9 @@ class AgentProductSessionRuntime(
         self._product_owner_selection = product_selection
         self._initialize_session_history_reads()
         start_planning()
-        return bind_owned_manager(factory) if factory is not None else legacy_manager
+        if self._owned_transcript_factory is None:
+            return legacy_manager
+        return bind_owned_manager(self._owned_transcript_factory)
 
     async def _dispose_session_runtime_dependencies(
         self,
