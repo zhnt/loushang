@@ -334,6 +334,12 @@ def test_rcp4_plc5_product_composition_assembly_is_one_private_product_root() ->
         CODING_SHADOW_ADAPTER_PATH,
         CODING_PACKAGE_CATALOG_PATH,
         Path("src/loushang/coding/composition/managed_plugin_preparation.py"),
+        Path("src/loushang/coding/package/product_worker_ordinary_bootstrap.py"),
+        Path("src/loushang/coding/session/agent_session.py"),
+        Path("src/loushang/harness/session/_worker_provider.py"),
+        Path("src/loushang/harness/session/agent_product.py"),
+        Path("src/loushang/harness/session/bootstrap_construction.py"),
+        Path("src/loushang/harness/session/plugin_lifecycle/_composition_cleanup.py"),
     }
     imports = _imported_modules(PRODUCT_COMPOSITION_ASSEMBLY_PATH)
     assert not imports & {
