@@ -5453,3 +5453,42 @@ has 51,572 directory lines with 109 internal directed edges. The 1,006
 previously attributed external lines give 52,578 total, down 6,889 from
 fixed main and 37,578 above the target. Full P1–P4 and native-platform
 acceptance remain open.
+
+### Language server supervision and declaration replay
+
+In `8ec2347fc`, the same Coding foreground and Plugin routes use
+[Workspace Process supervision](../../../../src/loushang/harness/workspace/process/language_server_supervision.py)
+to apply the admitted launch environment, initialize the client, assemble
+read-only status, and settle runtime-local diagnostics and documents.
+It reuses the existing shared start, stop and replacement transactions.
+Coding supplies the selected server, the launcher admitted by its Workspace,
+and the public handle, status and error types.
+
+In `4d0933aeb`, [the shared configuration codec](../../../../src/loushang/harness/workspace/process/language_server_config.py)
+validates and freezes the declaration used by that supervisor. Provider
+replay and discovery use the same decoder and canonical encoder. The shared
+registry owns duplicate-ID refusal and sorted definition reads. Coding
+supplies its defaults, executable admission and configuration precedence.
+The existing Coding declaration and status names remain the nominal record
+types for consumers.
+
+The same 58 focused cases passed across batch base `969de33cc` and the two
+source commits. They include request cancellation, cancelled startup waiters,
+concurrent stop and close, startup and release failures, configuration
+refusals, and a real local Linux process. All 246 controlled observations
+matched, including server definition admission and canonical Provider
+documents, public signatures and resolved types, and status pickle bytes.
+The candidate passed all 88 cases in the twelve LSP test modules, including
+the installed Plugin and deferred Session routes, and all 41 frozen
+supervisor and transport cases. Scoped Ruff and mypy passed. The new production imports stay within Workspace
+Process and the standard library on the Harness side.
+
+Coding removed 567 lines and added 64 in these two commits. Harness added
+676, so production Python increased by 173 lines overall. The existing
+nominal entry points and product bindings are included in the Coding
+count. Across the three LSP batches starting before `9722bce5d`, Coding
+fell by 1,009 lines. LSP has 3,279 lines. Coding has 51,069 directory
+lines and 109 internal edges. The 1,006 external lines bring the
+attributed total to 52,075, down 7,392 from fixed main and 37,075 above
+the goal. Full P1–P4, the repository-wide architecture findings, and
+remaining native-platform acceptance stay open.
