@@ -5,7 +5,7 @@ from __future__ import annotations
 from loushang.coding.package.worker_history_access import (
     _CodingHistoryAccess as _CodingHistoryAccess,
 )
-from loushang.harness.package_product._linux_worker_history import (
+from loushang.harness.package_product._posix_worker_journals import (
     PosixProductSupervisorJournal,
 )
 

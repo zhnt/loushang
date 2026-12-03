@@ -15,7 +15,7 @@ from loushang.harness.journal import (
 from loushang.harness.journal import (
     FunctionalJournalRecordCodec,
 )
-from loushang.harness.package_product._linux_worker_history import (
+from loushang.harness.package_product._posix_worker_journals import (
     PosixProductStartGateJournal,
 )
 from loushang.harness.resources.packages.product_local_wheel_policy import (
