@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import inspect as inspect
-from collections.abc import Iterable
-from collections.abc import Iterator as Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -100,6 +99,15 @@ class LspSelector(_WorkspaceMarkerSearch):
             requested,
             self._matching_definitions(file_path, language_id=normalized),
         )
+
+    def _find_root(self, start: Path, markers: tuple[str, ...]) -> Path | None:
+        return super()._find_root(start, markers)
+
+    async def _find_root_async(self, start: Path, markers: tuple[str, ...]) -> Path | None:
+        return await super()._find_root_async(start, markers)
+
+    def _marker_paths(self, start: Path, markers: tuple[str, ...]) -> Iterator[tuple[Path, Path]]:
+        yield from super()._marker_paths(start, markers)
 
     def _matching_definitions(
         self,
