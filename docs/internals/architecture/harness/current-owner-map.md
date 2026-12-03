@@ -2993,3 +2993,35 @@ identically. Ruff and focused mypy passed for the seven changed sources.
 The fixed baseline and candidate each passed the same 55 Linux regression
 cases covering embedded and hosted Goal commands, LSP and changelog lookup.
 Full P1–P4 and native macOS/Windows acceptance remain open.
+
+### Foreground Mux receipt import during managed startup
+
+On fixed main `5d88cb405`, the managed Coding child selected its legacy
+application root and ran the continuity import inside Coding. On
+`329207c29`, the same child still selects that root and passes the original
+managed bootstrap callback. Its construction closure now calls
+[`apphost.local_application.import_foreground_continuity`](../../../../src/loushang/apphost/local_application.py)
+directly. The foreground provisioner and the importer derive the historical
+service ID with the same function. AppHost acquires the existing AppService
+lease, reads the old receipt, verifies its service, invokes the original
+managed Mux importer, commits against the observed revision and closes the
+lease. The managed registry still owns its transaction and startup fence.
+The Coding compatibility entry keeps its prior signature and pickle bytes.
+
+Both revisions passed the same 16 focused Linux cases. The restart case
+imported an existing foreground receipt after its registry rows had already
+committed and recovered the same Mux on two managed openings. Twelve
+injected cases checked the exact acquire/load/import/commit/close sequence,
+including missing, already migrated and foreign records, operation failures
+and cancellation exceptions. Three existing cases covered the legacy root
+and foreground admission. The default managed pytest path has a group-writable
+ancestor on this machine and the baseline rejected the storage fixture before
+import. The restart comparison used a private fixture under `/tmp` on both
+revisions with the same managed pytest runtime. Native launchd remains open.
+
+Compared with `10168b6e8`, Coding added 12 and removed 17 physical lines,
+including the compatibility imports and forwarding entry. Harness added zero.
+AppHost added 28 and removed one. Production grew by 22 to 676,696 lines.
+The former Coding import transaction exited and the two service-ID derivations
+now share one implementation. The directory count is 56,870 and the existing
+external attribution is 1,006, giving 57,876 Coding lines and a gap of 42,876.
