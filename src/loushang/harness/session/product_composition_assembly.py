@@ -87,7 +87,10 @@ from loushang.harness.resources._catalog_input_receipt import (
     ResourceCatalogInputReceipt,
 )
 from loushang.harness.resources.packages.roots import SelectedPluginPackageInput
-from loushang.harness.resources.plugins.authority import PluginRuntimeResolution
+from loushang.harness.resources.plugins.authority import (
+    PluginResolutionAuthority,
+    PluginRuntimeResolution,
+)
 from loushang.harness.resources.plugins.contribution_types import (
     PLUGIN_OWNER_CONTRIBUTION_KINDS,
 )
@@ -114,6 +117,7 @@ from loushang.harness.resources.plugins.selection import (
     build_product_plugin_selection_plan as build_product_plugin_selection_plan,
 )
 from loushang.harness.resources.plugins.types import (
+    PluginSource,
     PluginSourceBinding,
     PublishedPluginPackage,
 )
@@ -158,9 +162,18 @@ if TYPE_CHECKING:
         PackageProductRuntimeBindingV1,
     )
     from loushang.harness.plugin_authoring.host import PluginDefinitionApprovalIssuer
+    from loushang.harness.plugin_management.assembly import (
+        _ManagedPluginErrors,
+        _ManagedPluginLifecycle,
+    )
+    from loushang.harness.plugin_management.records import (
+        PluginInstallationKeyV1,
+        PluginPackageRevisionRefV1,
+    )
     from loushang.harness.resource_catalog.product_snapshot_source import (
         CapturedProductResourceBody,
     )
+    from loushang.harness.resources.packages.materializer import PackageMaterializer
     from loushang.harness.resources.plugins.distribution_evidence import (
         InstalledPythonDistributionEvidenceResolver,
     )
@@ -1465,11 +1478,29 @@ _BaseChangeT = TypeVar("_BaseChangeT", covariant=True)
 
 
 class _BaseSessionLease(Protocol[_BaseChangeT]):
+    @property
+    def package_revision(self) -> PluginPackageRevisionRefV1: ...
+
+    @property
+    def instance_revision_ref(self) -> PluginInstanceRevisionRef: ...
+
     def close(self) -> None: ...
     def evaluate_management_change(self) -> _BaseChangeT: ...
 
 
 class _BasePluginContributions(Protocol):
+    @property
+    def tools(self) -> bool: ...
+
+    @property
+    def tool_claim_prompt(self) -> bool: ...
+
+    @property
+    def skills(self) -> bool: ...
+
+    @property
+    def commands(self) -> bool: ...
+
     def owner_contributions(self, os_family: str) -> tuple[tuple[str, tuple[str, ...]], ...]: ...
     def tool_names(self, environment: HostEnvironment) -> tuple[str, ...] | None: ...
     def policy_revision(self, base: str) -> str: ...
@@ -1531,6 +1562,107 @@ class _PreparedBasePluginComposition(_PreparedCompositionCleanup, Generic[_BaseC
             management_lease=management_lease, state_cleanup=state_cleanup,
         )
 
+    @classmethod
+    def prepare_published_base(
+        cls,
+        *,
+        policy: ProductBasePluginPolicy,
+        session_id: str,
+        package_materializer: PackageMaterializer,
+        materializer_type: type[PackageMaterializer],
+        host_environment: HostEnvironment | None,
+        detect_host: Callable[[], HostEnvironment],
+        selected: _BasePluginContributions,
+        require_requested_base: Callable[[], None],
+        source_root: Callable[[], Path],
+        revision_base: Callable[[], str],
+        fingerprint: Callable[[], str],
+    ) -> Self:
+        """Publish the checked-in base and transfer its revision to the compiled selection."""
+        label = f"{policy.product_label} base"
+        if not isinstance(package_materializer, materializer_type):
+            raise TypeError(f"{label} assembly requires {materializer_type.__name__}")
+        if host_environment is not None and not isinstance(host_environment, HostEnvironment):
+            raise TypeError(f"{label} host environment is invalid")
+        policy.require_boolean_flags(
+            ("Tool", selected.tools), ("Tool-claim Prompt", selected.tool_claim_prompt),
+            ("Skill", selected.skills), ("Command", selected.commands),
+        )
+        normalized = policy.require_session_id(session_id)
+        environment = host_environment or detect_host()
+        require_requested_base()
+        return PluginResolutionAuthority().prepare_from_sources(
+            (PluginSource(path=source_root()),), binding_store=package_materializer,
+            adopt=partial(
+                cls.from_published, policy=policy, session_id=normalized,
+                host_environment=environment, revision=None, selected=selected,
+                revision_base=revision_base, fingerprint=fingerprint,
+                management_lease=None, state_cleanup=None,
+            ),
+        )
+
+    @classmethod
+    def prepare_managed_base(
+        cls,
+        *,
+        policy: ProductBasePluginPolicy,
+        session_id: str,
+        package_materializer: PackageMaterializer,
+        materializer_type: type[PackageMaterializer],
+        lifecycle: _ManagedPluginLifecycle[_BaseSessionLease[_BaseChangeT]],
+        lifecycle_type: type[object],
+        host_environment: HostEnvironment | None,
+        detect_host: Callable[[], HostEnvironment],
+        selected: _BasePluginContributions,
+        require_requested_base: Callable[[], None],
+        source_root: Callable[[], Path],
+        revision_base: Callable[[], str],
+        fingerprint: Callable[[], str],
+        state_cleanup: Callable[[], None] | None,
+        session_owner_id: str | None,
+        legacy_disabled: bool,
+        errors: _ManagedPluginErrors,
+    ) -> Self | None:
+        """Reopen the exact managed revision and hand its lease to the same compiled selection."""
+        from loushang.harness.plugin_management.assembly import (
+            _prepare_managed_plugin_runtime,
+        )
+
+        label = f"Managed {policy.product_label} base"
+        if not isinstance(package_materializer, materializer_type):
+            raise TypeError(f"{label} assembly requires a materializer")
+        if not isinstance(lifecycle, lifecycle_type):
+            raise TypeError(f"{label} assembly requires a lifecycle")
+        if state_cleanup is not None and not callable(state_cleanup):
+            raise TypeError(f"{label} state cleanup must be callable")
+        if not isinstance(legacy_disabled, bool):
+            raise TypeError(f"{label} legacy selection must be boolean")
+        policy.require_boolean_flags(("Skill", selected.skills), ("Command", selected.commands))
+        require_requested_base()
+        normalized = policy.require_session_id(session_id)
+        environment = host_environment or detect_host()
+
+        return _prepare_managed_plugin_runtime(
+            lifecycle=lifecycle,
+            package_materializer=package_materializer,
+            plugin_id=policy.plugin_id,
+            session_id=normalized,
+            session_owner_id=session_owner_id,
+            legacy_disabled=legacy_disabled,
+            source_root=source_root,
+            owner_contributions=lambda: selected.owner_contributions(
+                environment.os_family if selected.tools else ""
+            ),
+            finish=lambda runtime, revision, lease: cls.from_published(
+                runtime, policy=policy, session_id=normalized,
+                host_environment=environment, revision=revision, selected=selected,
+                revision_base=revision_base, fingerprint=fingerprint,
+                management_lease=lease, state_cleanup=state_cleanup,
+            ),
+            errors=errors,
+            state_cleanup=state_cleanup,
+        )
+
     def selected_package_inputs(self) -> tuple[SelectedPluginPackageInput, ...]:
         return (SelectedPluginPackageInput(self.package, self.binding),)
 
@@ -1551,6 +1683,7 @@ class ProductBasePluginPolicy:
     """Bind a single data Plugin's selected contributions to their Session owners."""
 
     product_id: str
+    product_label: str
     plugin_id: str
     trust_class: str
     trust_revision: str
@@ -1558,6 +1691,73 @@ class ProductBasePluginPolicy:
     owner_revision: Callable[[str], str]
     admission_ttl_seconds: int
     tool_owner_id: str
+
+    def require_session_id(self, value: str) -> str:
+        label = f"{self.product_label} Session id"
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"{label} must be a non-empty string")
+        normalized = value.strip()
+        if normalized != value:
+            raise ValueError(f"{label} must be normalized")
+        return normalized
+
+    def require_boolean_flags(self, *flags: tuple[str, bool]) -> None:
+        for name, value in flags:
+            if not isinstance(value, bool):
+                raise TypeError(f"{self.product_label} base {name} selection flag must be a boolean")
+
+    def compile_store_plan(
+        self,
+        selected: PackageProductSelectedPluginManifestV1,
+        *,
+        require_composition_type: Callable[[], None],
+        require_requested_base: Callable[[], None],
+        installation_key: PluginInstallationKeyV1,
+        session_id: str,
+        host_environment: HostEnvironment,
+        contributions: _BasePluginContributions,
+        revision_base: Callable[[], str],
+        untrusted: Callable[[], Exception],
+        mismatch: Callable[[], Exception],
+        incomplete: Callable[[], Exception],
+    ) -> tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]:
+        """Admit the selected Store revision and compile the base contribution plan."""
+        from loushang.harness.package_product._selected_plugin_revisions import (
+            capture_data_only_base_contributions,
+        )
+        from loushang.harness.package_product.product_local_wheel_runtime import (
+            PackageProductSelectedPluginManifestV1,
+        )
+        from loushang.harness.plugin_management.records import PluginInstallationKeyV1
+
+        label = f"{self.product_label} base"
+        if not isinstance(selected, PackageProductSelectedPluginManifestV1):
+            raise TypeError(f"{label} requires Product-selected Plugin evidence")
+        require_composition_type()
+        if not isinstance(host_environment, HostEnvironment):
+            raise TypeError(f"{label} requires a host environment")
+        if not isinstance(installation_key, PluginInstallationKeyV1):
+            raise TypeError(f"{label} requires an exact Product installation key")
+        source_trust, reservations = capture_data_only_base_contributions(
+            selected,
+            installation_key=installation_key,
+            product_id=self.product_id,
+            plugin_id=self.plugin_id,
+            trust_class=self.trust_class,
+            require_requested_base=require_requested_base,
+            untrusted=untrusted,
+            mismatch=mismatch,
+        )
+        scope_id = f"session:{self.require_session_id(session_id)}"
+        base_revision = revision_base()
+        return self.compile_plan(
+            reservations, source_trust, selected.snapshot.instance_revision_ref,
+            scope_id=scope_id,
+            selected_owners=contributions.owner_contributions(host_environment.os_family),
+            select_tools=lambda: contributions.tool_names(host_environment),
+            policy_revision=lambda: contributions.policy_revision(base_revision),
+            incomplete=incomplete,
+        )
 
     def bind_owners(self, owner_ids: Collection[str]) -> tuple[ProductContributionOwnerBinding, ...]:
         return tuple(

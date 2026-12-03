@@ -34,26 +34,17 @@ from loushang.harness.capabilities.provider_binding import (
     CapabilityBundleProviderBinding,
 )
 from loushang.harness.environment import HostEnvironment, LocalHostEnvironmentProbe
-from loushang.harness.package_product._selected_plugin_revisions import (
-    capture_data_only_base_contributions,
-)
 from loushang.harness.plugin_management.assembly import (
     _ManagedPluginErrors,
-    _prepare_managed_plugin_runtime,
 )
 from loushang.harness.plugin_management.records import PluginInstallationKeyV1
 from loushang.harness.resources.packages.roots import (
     SelectedPluginPackageInput as SelectedPluginPackageInput,
 )
-from loushang.harness.resources.plugins.authority import (
-    PluginResolutionAuthority,
-    PluginRuntimeResolution,
-)
 from loushang.harness.resources.plugins.declarations import (
     PluginContributionReservation as PluginContributionReservation,
 )
 from loushang.harness.resources.plugins.selection import (
-    PluginInstanceRevisionRef,
     PluginSelectionPlanV2,
 )
 from loushang.harness.resources.plugins.selection import (
@@ -61,9 +52,6 @@ from loushang.harness.resources.plugins.selection import (
 )
 from loushang.harness.resources.plugins.selection import (
     build_product_data_selection_plan as build_product_data_selection_plan,
-)
-from loushang.harness.resources.plugins.types import (
-    PluginSource,
 )
 from loushang.harness.resources.plugins.types import (
     PluginSourceBinding as PluginSourceBinding,
@@ -115,6 +103,7 @@ _OWNER_SPECS: tuple[tuple[str, OwnerContributionKind, str], ...] = (
 
 _BASE_PLUGIN = ProductBasePluginPolicy(
     product_id=CODING_PRODUCT_ID,
+    product_label="Coding",
     plugin_id=_PLUGIN_ID,
     trust_class=_SOURCE_TRUST_CLASS,
     trust_revision=_SOURCE_TRUST_POLICY_REVISION,
@@ -253,41 +242,18 @@ def prepare_coding_base_plugin_assembly(
 
     if not isinstance(composition_set, CodingCompositionSetPlan):
         raise TypeError("Coding base assembly requires a composition-set plan")
-    if not isinstance(package_materializer, CodingPackageMaterializer):
-        raise TypeError("Coding base assembly requires CodingPackageMaterializer")
-    if host_environment is not None and not isinstance(
-        host_environment, HostEnvironment
-    ):
-        raise TypeError("Coding base host environment is invalid")
-    if not isinstance(include_tool_contribution, bool):
-        raise TypeError("Coding base Tool selection flag must be a boolean")
-    if not isinstance(include_tool_claim_prompt, bool):
-        raise TypeError("Coding base Tool-claim Prompt flag must be a boolean")
-    if not isinstance(include_skill_contribution, bool):
-        raise TypeError("Coding base Skill selection flag must be a boolean")
-    if not isinstance(include_command_contribution, bool):
-        raise TypeError("Coding base Command selection flag must be a boolean")
-    normalized_session_id = _normalized(session_id, name="Coding Session id")
-    resolved_environment = host_environment or LocalHostEnvironmentProbe().detect()
-    _validate_base_request(composition_set)
-
-    return PluginResolutionAuthority().prepare_from_sources(
-        (PluginSource(path=coding_base_plugin_root()),), binding_store=package_materializer,
-        adopt=lambda runtime: _assemble_base_runtime(
-            runtime=runtime,
-            composition_set=composition_set,
-            session_id=normalized_session_id,
-            host_environment=resolved_environment,
-            selected=_BaseContributions(
-                tools=include_tool_contribution,
-                tool_claim_prompt=include_tool_claim_prompt,
-                skills=include_skill_contribution,
-                commands=include_command_contribution,
-            ),
-            instance_revision_ref=None,
-            management_lease=None,
-            state_cleanup=None,
+    return CodingBasePluginAssembly.prepare_published_base(
+        policy=_BASE_PLUGIN, session_id=session_id, package_materializer=package_materializer,
+        materializer_type=CodingPackageMaterializer, host_environment=host_environment,
+        detect_host=lambda: LocalHostEnvironmentProbe().detect(),
+        selected=_BaseContributions(
+            include_tool_contribution, include_tool_claim_prompt,
+            include_skill_contribution, include_command_contribution,
         ),
+        require_requested_base=lambda: _validate_base_request(composition_set),
+        source_root=lambda: coding_base_plugin_root(),
+        revision_base=lambda: f"coding-base-plc6-v1:{composition_set.set_id}:{composition_set.fingerprint}",
+        fingerprint=lambda: composition_set.fingerprint,
     )
 
 
@@ -354,53 +320,21 @@ def prepare_managed_coding_base_plugin_assembly(
 
     if not isinstance(composition_set, CodingCompositionSetPlan):
         raise TypeError("Managed Coding base assembly requires a composition set")
-    if not isinstance(package_materializer, CodingPackageMaterializer):
-        raise TypeError("Managed Coding base assembly requires a materializer")
-    if not isinstance(lifecycle, CodingPluginLifecycle):
-        raise TypeError("Managed Coding base assembly requires a lifecycle")
-    if state_cleanup is not None and not callable(state_cleanup):
-        raise TypeError("Managed Coding base state cleanup must be callable")
-    if not isinstance(legacy_disabled, bool):
-        raise TypeError("Managed Coding base legacy selection must be boolean")
-    for name, value in (
-        ("Skill", include_skill_contribution),
-        ("Command", include_command_contribution),
-    ):
-        if not isinstance(value, bool):
-            raise TypeError(f"Coding base {name} selection flag must be a boolean")
-    _validate_base_request(composition_set)
-    normalized_session_id = _normalized(session_id, name="Coding Session id")
-    environment = host_environment or LocalHostEnvironmentProbe().detect()
-    selected = _BaseContributions(
-        tools=include_tool_contribution,
-        tool_claim_prompt=include_tool_claim_prompt,
-        skills=include_skill_contribution,
-        commands=include_command_contribution,
-    )
-
-    return _prepare_managed_plugin_runtime(
-        lifecycle=lifecycle,
-        package_materializer=package_materializer,
-        plugin_id=_PLUGIN_ID,
-        session_id=normalized_session_id,
-        session_owner_id=session_owner_id,
-        legacy_disabled=legacy_disabled,
+    return CodingBasePluginAssembly.prepare_managed_base(
+        policy=_BASE_PLUGIN, session_id=session_id, package_materializer=package_materializer,
+        materializer_type=CodingPackageMaterializer, lifecycle=lifecycle,
+        lifecycle_type=CodingPluginLifecycle, host_environment=host_environment,
+        detect_host=lambda: LocalHostEnvironmentProbe().detect(),
+        selected=_BaseContributions(
+            include_tool_contribution, include_tool_claim_prompt,
+            include_skill_contribution, include_command_contribution,
+        ),
+        require_requested_base=lambda: _validate_base_request(composition_set),
         source_root=lambda: coding_base_plugin_root(),
-        owner_contributions=lambda: selected.owner_contributions(
-            environment.os_family if selected.tools else ""
-        ),
-        finish=lambda runtime, selected_instance, lease: _assemble_base_runtime(
-            runtime=runtime,
-            composition_set=composition_set,
-            session_id=normalized_session_id,
-            host_environment=environment,
-            selected=selected,
-            instance_revision_ref=selected_instance,
-            management_lease=lease,
-            state_cleanup=state_cleanup,
-        ),
-        errors=_MANAGED_ASSEMBLY_ERRORS,
-        state_cleanup=state_cleanup,
+        revision_base=lambda: f"coding-base-plc6-v1:{composition_set.set_id}:{composition_set.fingerprint}",
+        fingerprint=lambda: composition_set.fingerprint,
+        state_cleanup=state_cleanup, session_owner_id=session_owner_id,
+        legacy_disabled=legacy_disabled, errors=_MANAGED_ASSEMBLY_ERRORS,
     )
 
 
@@ -496,25 +430,18 @@ def prepare_coding_base_product_plan(
 ) -> tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]:
     """Build an inert Coding plan from one Product-selected data-only root."""
 
-    from loushang.harness.package_product.product_local_wheel_runtime import (
-        PackageProductSelectedPluginManifestV1,
-    )
-
-    if not isinstance(selected, PackageProductSelectedPluginManifestV1):
-        raise TypeError("Coding base requires Product-selected Plugin evidence")
-    if not isinstance(composition_set, CodingCompositionSetPlan):
-        raise TypeError("Coding base requires a composition-set plan")
-    if not isinstance(host_environment, HostEnvironment):
-        raise TypeError("Coding base requires a host environment")
-    if not isinstance(installation_key, PluginInstallationKeyV1):
-        raise TypeError("Coding base requires an exact Product installation key")
-    source_trust_snapshot, contributions = capture_data_only_base_contributions(
-        selected,
-        installation_key=installation_key,
-        product_id=CODING_PRODUCT_ID,
-        plugin_id=_PLUGIN_ID,
-        trust_class=_SOURCE_TRUST_CLASS,
+    return _BASE_PLUGIN.compile_store_plan(
+        selected, require_composition_type=lambda: _require_base_composition_type(composition_set),
         require_requested_base=lambda: _validate_base_request(composition_set),
+        installation_key=installation_key, session_id=session_id, host_environment=host_environment,
+        contributions=_BaseContributions(
+            include_tool_contribution, include_tool_claim_prompt,
+            include_skill_contribution, include_command_contribution,
+        ),
+        revision_base=lambda: (
+            f"coding-base-plc9b-v1:{composition_set.set_id}:{composition_set.fingerprint}:"
+            f"{selected.snapshot.committed_record.committed_set.set_id}"
+        ),
         untrusted=lambda: CodingBasePluginAssemblyError(
             "Selected Coding base has no Product source trust decision",
             code="coding_base_product_source_untrusted",
@@ -523,70 +450,16 @@ def prepare_coding_base_product_plan(
             "Selected Coding base Product evidence is not admissible",
             code="coding_base_product_selection_mismatch",
         ),
-    )
-    scope_id = f"session:{_normalized(session_id, name='Coding Session id')}"
-    selection = _BaseContributions(
-        tools=include_tool_contribution,
-        tool_claim_prompt=include_tool_claim_prompt,
-        skills=include_skill_contribution,
-        commands=include_command_contribution,
-    )
-    policy_revision = (
-        f"coding-base-plc9b-v1:{composition_set.set_id}:{composition_set.fingerprint}:"
-        f"{selected.snapshot.committed_record.committed_set.set_id}"
-    )
-    return _build_selection_plan_from_evidence(
-        contributions=contributions, source_trust_snapshot=source_trust_snapshot,
-        instance_revision_ref=selected.snapshot.instance_revision_ref,
-        policy_revision_base=policy_revision, scope_id=scope_id,
-        selected_owners=selection.owner_contributions(host_environment.os_family),
-        host_environment=host_environment, selected=selection, require_complete=True,
-    )
-
-
-def _build_selection_plan_from_evidence(
-    *,
-    contributions: tuple[PluginContributionReservation, ...],
-    source_trust_snapshot: PluginSourceTrustSnapshotV1,
-    instance_revision_ref: PluginInstanceRevisionRef,
-    policy_revision_base: str,
-    scope_id: str,
-    selected_owners: tuple[tuple[str, tuple[str, ...]], ...],
-    host_environment: HostEnvironment,
-    selected: _BaseContributions,
-    require_complete: bool = False,
-) -> tuple[PluginSelectionPlanV2, str | None, tuple[str, ...]]:
-    return _BASE_PLUGIN.compile_plan(
-        contributions, source_trust_snapshot, instance_revision_ref,
-        scope_id=scope_id, selected_owners=selected_owners,
-        select_tools=lambda: selected.tool_names(host_environment),
-        policy_revision=lambda: selected.policy_revision(policy_revision_base),
-        incomplete=(lambda: CodingBasePluginAssemblyError(
+        incomplete=lambda: CodingBasePluginAssemblyError(
             "Selected Coding base Product contributions are incomplete",
             code="coding_base_product_selection_mismatch",
-        )) if require_complete else None,
+        ),
     )
 
 
-def _assemble_base_runtime(
-    *,
-    runtime: PluginRuntimeResolution,
-    composition_set: CodingCompositionSetPlan,
-    session_id: str,
-    host_environment: HostEnvironment,
-    selected: _BaseContributions,
-    instance_revision_ref: PluginInstanceRevisionRef | None,
-    management_lease: CodingPluginSessionLease | None,
-    state_cleanup: Callable[[], None] | None,
-) -> CodingBasePluginAssembly:
-    return CodingBasePluginAssembly.from_published(
-        runtime, policy=_BASE_PLUGIN, session_id=session_id,
-        host_environment=host_environment, revision=instance_revision_ref,
-        selected=selected,
-        revision_base=lambda: f"coding-base-plc6-v1:{composition_set.set_id}:{composition_set.fingerprint}",
-        fingerprint=lambda: composition_set.fingerprint,
-        management_lease=management_lease, state_cleanup=state_cleanup,
-    )
+def _require_base_composition_type(composition_set: CodingCompositionSetPlan) -> None:
+    if not isinstance(composition_set, CodingCompositionSetPlan):
+        raise TypeError("Coding base requires a composition-set plan")
 
 
 def _validate_base_request(composition_set: CodingCompositionSetPlan) -> None:
@@ -607,15 +480,6 @@ def _validate_base_request(composition_set: CodingCompositionSetPlan) -> None:
             "The Coding base request does not match the reserved Product policy",
             code="coding_base_request_mismatch",
         )
-
-
-def _normalized(value: str, *, name: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"{name} must be a non-empty string")
-    normalized = value.strip()
-    if normalized != value:
-        raise ValueError(f"{name} must be normalized")
-    return normalized
 
 
 __all__ = [
