@@ -32,13 +32,16 @@ from loushang.coding.composition.product_capability_plugins import (
 )
 from loushang.coding.composition.sets import CodingCompositionSetPlan
 from loushang.coding.resources.catalog import (
+    _PACKAGE_COMPILER,
     CODING_PRODUCT_BASE_DISABLED_RESOURCE_CATALOG_SOURCE_POLICY,
     CODING_STANDARD_RESOURCE_CATALOG_SOURCE_POLICY,
     CodingResourceCatalogAdmissionError,
     CodingResourceCatalogSourcePolicy,
     build_coding_initial_resource_catalog_adapter,
-    finalize_coding_package_plugin_plan_seed,
-    prepare_coding_package_plugin_plan_seed,
+    finalize_coding_package_plugin_plan_seed,  # noqa: F401
+)
+from loushang.coding.resources.catalog import (
+    prepare_coding_package_plugin_plan_seed as prepare_coding_package_plugin_plan_seed,
 )
 from loushang.harness.capabilities.consumer_requirements import (
     ProductCompositionCompilation,
@@ -166,19 +169,6 @@ class InitialCatalogHandoff(
             include_package_resources=self.source_policy.include_package_resources,
             supplied=self.supplied, prepare_capabilities=prepare_capabilities,
             refresh_seed=prepare_coding_base_resource_plan_seed,
-            merge_configured=lambda seed: prepare_coding_package_plugin_plan_seed(
-                receipt, product_scope_id=self.session_id, evaluated_at=evaluated_at,
-                plan_seed=seed, include_configured_resource_plugins=self.include_configured,
-            ),
-            prepare_base=partial(_bind_base_catalog_plan, evaluated_at=evaluated_at),
+            receipt=receipt, packages=_PACKAGE_COMPILER, include_configured=self.include_configured,
+            prepare_base=prepare_coding_base_plugin_session,
         )
-
-
-def _bind_base_catalog_plan(
-    base: CodingBasePluginAssembly, seed: ProductPluginPlanSeed, *, evaluated_at: int
-) -> CodingBasePluginSessionPreparation:
-    return prepare_coding_base_plugin_session(
-        base,
-        evaluated_at=evaluated_at,
-        selection_seed=finalize_coding_package_plugin_plan_seed(seed),
-    )

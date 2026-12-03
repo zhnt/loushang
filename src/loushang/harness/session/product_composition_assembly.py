@@ -1705,6 +1705,66 @@ class CatalogContributionOwnerPolicy:
     policy_revision: Callable[[str, OwnerContributionKind], str]
 
 
+@dataclass(frozen=True, slots=True)
+class CatalogPackageCompiler:
+    """Compile loader-selected packages under one Product admission policy."""
+
+    owners: CatalogContributionOwnerPolicy
+    product_label: str
+    product_policy_revision: str
+    trust_policy_revision: str
+    reject: Callable[[Sequence[str]], Exception]
+
+    def prepare(
+        self, receipt: ResourceCatalogInputReceipt, *, product_scope_id: str | None,
+        evaluated_at: int, product_selection: PluginSelection | None = None,
+        plan_seed: ProductPluginPlanSeed | None = None,
+        include_configured_resource_plugins: bool = True,
+    ) -> ProductPluginPlanSeed | None:
+        return _prepare_catalog_plugin_plan_seed(
+            receipt, product_scope_id=product_scope_id, evaluated_at=evaluated_at,
+            product_selection=product_selection, plan_seed=plan_seed,
+            include_configured_resource_plugins=include_configured_resource_plugins,
+            product_id=self.owners.product_id,
+            product_policy_revision=self.product_policy_revision,
+            configured_trust_class=self.owners.configured_trust_class,
+            configured_trust_policy_revision=self.trust_policy_revision,
+            reject=self.reject, product_label=self.product_label,
+        )
+
+    def finalize(
+        self, seed: ProductPluginPlanSeed, *,
+        resolve: Callable[[ProductPluginPlanSeed], PluginSelection] | None = None,
+    ) -> ProductPluginSelectionSeed:
+        return _finalize_catalog_plugin_plan_seed(
+            seed, resolve=resolve, owner_policy=self.owners,
+            reject=self.reject, product_label=self.product_label,
+        )
+
+    def complete(
+        self, seed: ProductPluginPlanSeed, *, selection: PluginSelection,
+    ) -> ProductPluginSelectionSeed:
+        return _complete_catalog_plugin_selection_seed(
+            seed, selection=selection, owner_policy=self.owners,
+            reject=self.reject, product_label=self.product_label,
+        )
+
+    def compile(
+        self, receipt: ResourceCatalogInputReceipt, product_scope_id: str | None,
+        evaluated_at: int, product_selection: PluginSelection | None,
+    ) -> ProductCompositionCompilation | None:
+        plan = self.prepare(
+            receipt, product_scope_id=product_scope_id, evaluated_at=evaluated_at,
+            product_selection=product_selection,
+        )
+        if plan is None:
+            return None
+        return assemble_product_composition(
+            ProductCompositionAssemblyRequest.for_agent_session(self.finalize(plan)),
+            evaluated_at=evaluated_at,
+        )
+
+
 def _complete_catalog_plugin_selection_seed(
     seed: ProductPluginPlanSeed,
     *,

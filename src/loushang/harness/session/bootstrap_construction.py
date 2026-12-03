@@ -168,6 +168,7 @@ if TYPE_CHECKING:
     )
     from loushang.harness.session.agent_product import AgentProductSession
     from loushang.harness.session.product_composition_assembly import (
+        CatalogPackageCompiler,
         ProductCompositionAssemblyRequest,
         ProductPluginPlanSeed,
         _PreparedCapabilityComposition,
@@ -1787,9 +1788,11 @@ class SessionStartupCustody(
         include_package_resources: bool,
         supplied: ProductCompositionAssemblyRequest | None,
         refresh_seed: Callable[[_CatalogSeedSourceT], ProductPluginPlanSeed | None],
-        merge_configured: Callable[[ProductPluginPlanSeed | None], ProductPluginPlanSeed | None],
+        receipt: ResourceCatalogInputReceipt,
+        packages: CatalogPackageCompiler,
+        include_configured: bool,
         prepare_capabilities: Callable[[ProductPluginPlanSeed | None], _CatalogPreparationT | None] | None,
-        prepare_base: Callable[[_CatalogSeedSourceT, ProductPluginPlanSeed], _LegacyCatalogBaseT],
+        prepare_base: Callable[..., _LegacyCatalogBaseT],
     ) -> ProductCompositionCompilation | None:
         """Compile the current Catalog and retain only the original workspace preparation."""
         seed = None
@@ -1797,9 +1800,17 @@ class SessionStartupCustody(
             seed = refresh_seed(base) if refresh else base.plan_seed
         composition, prepared_base = self.compile_legacy_catalog_selection(
             seed, evaluated_at=evaluated_at, refresh=refresh,
-            include_package_resources=include_package_resources, merge_configured=merge_configured,
+            include_package_resources=include_package_resources,
+            merge_configured=lambda seed: packages.prepare(
+                receipt, product_scope_id=self.session_id, evaluated_at=evaluated_at,
+                plan_seed=seed, include_configured_resource_plugins=include_configured,
+            ),
             supplied=supplied, prepare_capabilities=prepare_capabilities,
-            prepare_base=partial(prepare_base, base) if base is not None else None,
+            prepare_base=(
+                lambda seed: prepare_base(
+                    base, evaluated_at=evaluated_at, selection_seed=packages.finalize(seed)
+                )
+            ) if base is not None else None,
         )
         if not refresh and prepared_base is not None:
             self.legacy_preparation = prepared_base
