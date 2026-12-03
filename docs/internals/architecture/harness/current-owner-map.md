@@ -6358,3 +6358,36 @@ Coding removed 126 lines and added 27, including its bindings. Harness gained
 and 109 internal edges. With 1,006 externally attributed lines, Coding totals
 49,232 lines, down 10,235 from fixed main and 34,232 above target. Full
 P1–P4 acceptance and final attribution review remain open.
+
+### Windows private-data SDK command ownership
+
+In `29c068b73`, the installed private-data CLI and the direct
+[Coding Windows candidate client](../../../../src/loushang/coding/package/private_data_windows_backup_client.py)
+run the same thirteen backup, status, deletion, restore and expiry
+operations through the existing
+[Harness Package Product private-data owner](../../../../src/loushang/harness/package_product/_private_data_custody.py).
+The shared SDK implementation validates submitted deletion, restore and
+expiry plans before opening their respective Product routes. It invokes the
+same native operation owners under the existing read and write custody.
+Coding binds the exact Arch Installation, the nominal record and owner
+types, the candidate opt-in and the workspace identity. The prior Coding
+command bodies have exited. The factory signature, method parameters,
+specialized result types, journal formats and existing close ordering
+retain their forms.
+
+The same 15 portable cases passed on Linux at `26d0ac1af` and `29c068b73`.
+They cover CLI routing, read-only restore and expiry observations, refusal
+before opening, and restore success, cancellation and exceptions at the
+Product fence, backup verification, target binding and transaction exit.
+The factory and 14 public client methods and properties match after
+specializing the inherited annotations. The existing Package boundary
+inventory, scoped Ruff and mypy passed. Linux skipped both selected
+Windows-native recovery cases.
+
+Coding removed 175 lines and added 27, including the product bindings.
+Harness gained 227 lines, for 79 additional production Python lines
+overall. Package has 14,515 lines, in-degree 12 and out-degree 7. The
+Coding directory has 48,078 lines and 109 internal edges. With 1,006
+externally attributed lines, Coding totals 49,084 lines, down 10,383
+from fixed main and 34,084 above target. Full P1–P4 acceptance and final
+attribution review remain open.
