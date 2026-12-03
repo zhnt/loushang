@@ -164,6 +164,9 @@ class _ReportWork:
 
 
 class _Domain:
+    def review_dependencies(self, basis, snapshot):
+        return TaskPolicy.review_dependencies(self, basis, snapshot)
+
     def __init__(
         self,
         *,

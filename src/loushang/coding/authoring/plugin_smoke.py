@@ -154,8 +154,9 @@ def smoke_coding_data_wheel(
         invocation_arguments=_SMOKE_ARGUMENTS,
         run_cli=run_cli,
         cli_label="Coding CLI",
-        prove_resource_use=partial(
-            _prove_new_session_use, kind=kind, resource_name=resource_name,
+        prove_resource_use=lambda body, workspace, session_root, settings: _prove_new_session_use(
+            body, workspace=workspace, settings=settings, session_root=session_root,
+            kind=kind, resource_name=resource_name,
         ),
         after_enable=(
             (lambda settings: settings.set_theme(f"plugin:{resource_name}", scope="project"))
@@ -166,10 +167,10 @@ def smoke_coding_data_wheel(
 
 async def _prove_new_session_use(
     expected_body: str,
-    workspace: Path,
-    session_root: Path,
-    settings: SettingsManager,
     *,
+    workspace: Path,
+    settings: SettingsManager,
+    session_root: Path,
     kind: CodingDataSmokeKind,
     resource_name: str,
 ) -> None:
