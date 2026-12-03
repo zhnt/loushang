@@ -128,6 +128,7 @@ class _EnablementCompatibilityWriter(Protocol):
 
 
 _LayoutT = TypeVar("_LayoutT")
+_InstalledLayoutT = TypeVar("_InstalledLayoutT", bound="InstalledContinuityStateLayout")
 _SourceSelection = tuple[tuple[str, ...], frozenset[str]]
 
 
@@ -411,6 +412,73 @@ class InstalledContinuityLifecycle:
                 PluginContinuityDeletionJournal.for_instance_runtime(instance_runtime)
             ),
         )
+
+    @staticmethod
+    def prepare_configured_installation(
+        layout: _InstalledLayoutT,
+        *,
+        materializer: PackageMaterializer | None,
+        default_materializer: Callable[[_InstalledLayoutT], PackageMaterializer],
+        plugin_layout: Callable[[_InstalledLayoutT], LegacyPluginLifecycleLayout],
+        open_lifecycle: Callable[[_InstalledLayoutT], InstalledContinuityLifecycle],
+        runtime_id: str | None,
+        new_runtime_id: Callable[[], str],
+        approval: InstalledContinuityApprovalPolicy,
+        source_trust: Callable[
+            [PublishedPluginPackage, PluginSourceBinding], PluginSourceTrustSnapshotV1
+        ],
+        clock: Callable[[], int],
+        distribution_evidence_resolver: Callable[
+            [], InstalledPythonDistributionEvidenceResolver
+        ],
+        error_code_prefix: str,
+        definition_error: Callable[[str, str], RuntimeError],
+        activation_id_prefix: str,
+        direct_host_reference_prefix: str,
+        supports_secure_staging: Callable[[], bool],
+        cleanup_note: str,
+        bind_generation: Callable[
+            [_InstalledLayoutT, str], _BindInstalledGeneration[_CompositionT]
+        ],
+    ) -> OpenedContinuityInstallation[_CompositionT]:
+        """Open installed owners under startup registration before recovery takes over."""
+        generation_id = runtime_id or new_runtime_id()
+        if (
+            materializer is not None
+            and not plugin_layout(layout).matches_package_materializer(materializer)
+        ):
+            raise approval.error("package_authority_mismatch", retryable=False)
+        resolved_materializer = materializer or default_materializer(layout)
+        layout.prepare_installation_roots()
+
+        def read_inputs() -> InstalledContinuityInputs[_CompositionT]:
+            return InstalledContinuityInputs(
+                materializer=resolved_materializer,
+                product_id=approval.product_id,
+                scope_id=layout.scope_id,
+                activation_id_prefix=activation_id_prefix,
+                direct_host_reference=f"{direct_host_reference_prefix}:{layout.scope_id}",
+                lifecycle_error=approval.error,
+                supports_secure_staging=supports_secure_staging,
+                cleanup_note=cleanup_note,
+                finalize_selection=partial(
+                    resolve_installed_continuity_definitions,
+                    approval=approval,
+                    scope_id=layout.scope_id,
+                    source_trust=source_trust,
+                    journal_path=layout.definition_decisions,
+                    clock=clock,
+                    distribution_evidence_resolver=distribution_evidence_resolver,
+                    error_code_prefix=error_code_prefix,
+                    error_factory=definition_error,
+                ),
+                prepare_activation=partial(
+                    approval.prepare_activation, layout=layout, clock=clock
+                ),
+                bind_generation=bind_generation(layout, generation_id),
+            )
+
+        return open_lifecycle(layout), read_inputs
 
 
 class _BindInstalledGeneration(Protocol[_CompositionCo]):

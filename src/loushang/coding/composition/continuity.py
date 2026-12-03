@@ -87,13 +87,10 @@ from loushang.harness.resources.plugins import (
 )
 from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
     InstalledContinuityApprovalPolicy,
-    InstalledContinuityInputs,
     InstalledContinuityLifecycle,
     InstalledContinuityStateLayout,
     LegacyContinuityRegistration,
-    OpenedContinuityInstallation,
     bind_configured_continuity,
-    resolve_installed_continuity_definitions,
 )
 from loushang.harness.session.plugin_lifecycle._continuity_installed_plugins import (
     bind_installed_continuity as bind_installed_continuity,
@@ -260,58 +257,6 @@ async def bind_coding_configured_continuity(
             bind_compatibility=partial(bind_coding_plugin_enablement_compatibility, common, settings_manager),
         )
 
-    def open_installation(
-        layout: CodingContinuityStateLayout,
-    ) -> OpenedContinuityInstallation[CodingContinuityComposition]:
-        resolved_runtime_id = runtime_id or _new_runtime_id()
-        if materializer is not None:
-            _require_continuity_package_authority(layout, materializer)
-        resolved_materializer = (
-            materializer or _coding_continuity_materializer(layout)
-        )
-        layout.prepare_installation_roots()
-
-        def installed_inputs() -> InstalledContinuityInputs[CodingContinuityComposition]:
-            return InstalledContinuityInputs(
-                materializer=resolved_materializer,
-                product_id=CODING_EXPERIENCE_ID,
-                scope_id=layout.scope_id,
-                activation_id_prefix=_CONTINUITY_ACTIVATION_ID_PREFIX,
-                direct_host_reference=f"coding-continuity-host:{layout.scope_id}",
-                lifecycle_error=_continuity_lifecycle_error,
-                supports_secure_staging=supports_coding_continuity_secure_staging,
-                cleanup_note=_REVISION_CLEANUP_NOTE,
-                finalize_selection=partial(
-                    resolve_installed_continuity_definitions,
-                    approval=_INSTALLED_CONTINUITY_APPROVAL,
-                    scope_id=layout.scope_id,
-                    source_trust=_configured_source_trust,
-                    journal_path=layout.definition_decisions,
-                    clock=clock,
-                    distribution_evidence_resolver=coding_plugin_distribution_evidence_resolver,
-                    error_code_prefix="coding_continuity",
-                    error_factory=lambda _message, code: CodingContinuityBootstrapError(
-                        code=code, retryable=False
-                    ),
-                ),
-                prepare_activation=partial(
-                    _INSTALLED_CONTINUITY_APPROVAL.prepare_activation,
-                    layout=layout,
-                    clock=clock,
-                ),
-                bind_generation=partial(
-                    bind_coding_plugin_continuity,
-                    runtime,
-                    runtime_id=resolved_runtime_id,
-                    cwd=cwd,
-                    all_sessions=all_sessions,
-                    temporary_root=layout.temporary_root,
-                    fallback_cwd=cwd,
-                ),
-            )
-
-        return _build_lifecycle(layout), installed_inputs
-
     return await bind_configured_continuity(
         runtime, diagnostics_service, status=CodingContinuityBootstrapStatus, cwd=cwd,
         all_sessions=all_sessions, read_selection=read_selection, resolve_workspace=resolve_workspace,
@@ -321,7 +266,36 @@ async def bind_coding_configured_continuity(
             sources, disabled_plugins=disabled, cwd=cwd, all_sessions=all_sessions,
         ),
         bind_base=lambda: bind_coding_continuity(runtime, cwd=cwd, all_sessions=all_sessions),
-        open_installation=open_installation,
+        open_installation=partial(
+            InstalledContinuityLifecycle.prepare_configured_installation,
+            materializer=materializer,
+            default_materializer=_coding_continuity_materializer,
+            plugin_layout=_common_lifecycle_layout,
+            open_lifecycle=_build_lifecycle,
+            runtime_id=runtime_id,
+            new_runtime_id=_new_runtime_id,
+            approval=_INSTALLED_CONTINUITY_APPROVAL,
+            source_trust=_configured_source_trust,
+            clock=clock,
+            distribution_evidence_resolver=coding_plugin_distribution_evidence_resolver,
+            error_code_prefix="coding_continuity",
+            definition_error=lambda _message, code: CodingContinuityBootstrapError(
+                code=code, retryable=False
+            ),
+            activation_id_prefix=_CONTINUITY_ACTIVATION_ID_PREFIX,
+            direct_host_reference_prefix="coding-continuity-host",
+            supports_secure_staging=supports_coding_continuity_secure_staging,
+            cleanup_note=_REVISION_CLEANUP_NOTE,
+            bind_generation=lambda layout, generation_id: partial(
+                bind_coding_plugin_continuity,
+                runtime,
+                runtime_id=generation_id,
+                cwd=cwd,
+                all_sessions=all_sessions,
+                temporary_root=layout.temporary_root,
+                fallback_cwd=cwd,
+            ),
+        ),
     )
 
 
@@ -361,16 +335,6 @@ def _bootstrap_request_fingerprint(
         policy_revision=_PRODUCT_POLICY_REVISION,
         digest_domain=b"loushang.coding-continuity-bootstrap-request/v2\0",
     )
-
-
-def _require_continuity_package_authority(
-    layout: CodingContinuityStateLayout, materializer: PackageMaterializer
-) -> None:
-    if not _common_lifecycle_layout(layout).matches_package_materializer(materializer):
-        raise CodingContinuityBootstrapError(
-            code="coding_continuity_package_authority_mismatch",
-            retryable=False,
-        )
 
 
 def _coding_continuity_materializer(
