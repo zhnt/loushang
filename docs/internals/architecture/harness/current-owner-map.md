@@ -6261,3 +6261,33 @@ The Coding directory contains 48,461 lines and 109 internal component edges.
 With 1,006 externally attributed lines, Coding totals 49,467 lines, down
 10,000 from fixed main and 34,467 above target. Full P1–P4 acceptance and
 the final attribution review remain open.
+
+### Worker Canary Product and Session admission
+
+In `34426712a`, the existing
+[Worker attempt lifecycle](../../../../src/loushang/harness/worker/_product_attempt_lifecycle.py)
+classifies missing, disabled, degraded and selected routes at the
+[Coding Canary entry](../../../../src/loushang/coding/hosted/_worker_canary.py).
+Only the selected route checks the caller's Product Session evidence and
+rechecks the original locator through Transcript discovery. It then resolves
+the admitted start-gate types and binds the same POSIX or Windows native
+profile, activation coordinator and Hosting route. Coding still supplies the
+Product label, fingerprint, validator, native profile IDs, error type, status
+record and lazy start-gate types. The former Coding classification sequence,
+Session evidence checks and Current attempt wrapper have exited. The public
+signature, durable records and runtime settlement order retain their forms.
+
+The same 32 focused cases passed on Linux at base `d55df71bc` and candidate
+`67b077aea`. They exercise the default route, exact Session evidence, source
+conflicts, required and optional failures, rollback, recovery, gate handling
+and portable Windows dispatch. The existing architecture assertions follow
+the moved implementation. Scoped Ruff and mypy passed. Native Windows
+execution evidence remains open.
+
+Coding removed 75 lines and added 14, including its policy bindings. Harness
+gained 62 net lines, for one additional production Python line overall.
+Hosted has 5,769 lines, in-degree 1 and out-degree 10. The Coding directory
+has 48,400 lines and 109 internal component edges. With 1,006 externally
+attributed lines, Coding totals 49,406 lines, down 10,061 from fixed main
+and 34,406 above target. Full P1–P4 acceptance and final attribution review
+remain open.
