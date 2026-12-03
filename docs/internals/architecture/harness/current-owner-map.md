@@ -4449,6 +4449,10 @@ failed cleanup and deferred Tool publication. The Session still accepts an
 already composed Capability assembly through the LSP constructor option.
 In `99833bd8f`, the Catalog tests switched to the production adapter and
 Coding removed the private shadow import and its aliases.
+The candidate passed 23 LSP and Arch/LSP production cases. The fixed-main
+comparison passed its first 18 cases before it was stopped to free test
+resources. Five focused Catalog and Session publication cases passed
+on the candidate.
 
 In `f852b3333`, Worker preparation stopped emitting or resolving the old
 Pickle identity under `loushang.coding.package_product_worker_history_stage_v2`
@@ -4469,9 +4473,15 @@ in `7e6dbd440`. HarnessWork checks workspace identity, replacement hooks,
 file Tool admission, prepared-request transport, and the original Session
 execution configuration. It scopes each Goal prompt and stops the Session's
 existing retry, command and compaction operations in their original order.
-Coding supplies the exact Tool names, its domain-specific error label and
-the selected planning Tool policy. This slice removed 56 Coding lines and
-added 13, and added 74 lines net to HarnessWork.
+Coding supplies the exact Tool names, its domain-specific error label, the
+selected planning Tool policy and the standard transport identity
+(`e01f653f8`). This slice removed 51 Coding lines and added 13, and added
+75 lines net to HarnessWork.
+
+The original Goal selection passed 13 cases and had one skip on fixed
+main and on the candidate. The candidate's focused Session and composition
+check passed nine cases. The exact standard transport case also passed
+after Coding began supplying the stream identity.
 
 ### Local adoption and first-cutover replay
 
@@ -4485,10 +4495,21 @@ still closes before reopening the write routes. The Coding CLI continues to
 supply its review types, policy decisions, remaining product routes and result
 fields. Three Coding source adapters exited this production call path.
 
-Across the five source commits since `68df33670`, Coding removed 474
+The fixed main selection passed 14 Package cases. The initial candidate
+run passed four cases and two fresh-process replays hit the original
+90-second limit. Both cases passed in the focused retry. The
+mixed active and removed Source case and the typed Prompt reopen case
+also passed. The SDK public signature and smoke checks passed.
+The dedicated SDK cold-import and fresh-mypy subprocess checks reached
+their original limits. The representative cold-import case failed on
+fixed main as well. Running its exact identity and Pickle assertions in
+an isolated Python process with its normal bytecode cache passed all 48
+public exports.
+
+Across the six source commits since `68df33670`, Coding removed 469
 physical lines and added 32. Harness added 27 lines net and HarnessWork added
-74 lines net. Production shrank by 341 lines. The component metric counted
-54,793 lines in the Coding directory and 109 internal directed edges. Including
-1,006 previously audited external lines gives 55,799 Coding-attributed lines,
-down 3,668 from fixed main `5d88cb405` and 40,799 above the goal. Native
+75 lines net. Production shrank by 335 lines. The component metric counted
+54,798 lines in the Coding directory and 109 internal directed edges. Including
+1,006 previously audited external lines gives 55,804 Coding-attributed lines,
+down 3,663 from fixed main `5d88cb405` and 40,804 above the goal. Native
 Windows/macOS and full P1–P4 acceptance are still open.
