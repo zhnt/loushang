@@ -94,6 +94,7 @@ def test_windows_restore_and_expiry_reads_use_read_product(
     from contextlib import contextmanager
 
     from loushang.coding.package import private_data_windows_backup_client as clients
+    from loushang.harness.package_product import _private_data_custody as custody
     from loushang.harness.workspace.paths import read_workspace_directory_identity
 
     identity = read_workspace_directory_identity(tmp_path)
@@ -147,7 +148,7 @@ def test_windows_restore_and_expiry_reads_use_read_product(
     monkeypatch.setattr(cli, "version", lambda _: "2.0.0")
     monkeypatch.setattr(clients, "coding_fenced_product_exists", lambda _: True)
     monkeypatch.setattr(clients, "open_coding_fenced_product_application_owner", refuse_write)
-    monkeypatch.setattr(clients, "hold_windows_private_data_read_product", hold_read_product)
+    monkeypatch.setattr(custody, "hold_windows_private_data_read_product", hold_read_product)
     monkeypatch.setattr(clients, "CodingWindowsArchPrivateDataRestorePreview", construct)
     monkeypatch.setattr(clients, "CodingWindowsArchPrivateDataBackupExpiryPreview", construct)
 

@@ -592,45 +592,6 @@ def hold_windows_private_data_read_product(
         product.assert_private_data_read_authority_current()
 
 
-_CommandOwnerT = TypeVar("_CommandOwnerT")
-
-
-@contextmanager
-def hold_windows_private_data_write_owner(
-    layout: _SessionLayoutT, construct: Callable[[_SessionLayoutT, WindowsLocalWheelProductSessionOwner], _CommandOwnerT],
-    *, require_route: Callable[[], None], open_application: Callable[[], FencedOrdinaryProductApplication],
-    backup_owner: Callable[[_SessionLayoutT, WindowsLocalWheelProductSessionOwner], object],
-    check_completed: Callable[[], None], error: str,
-) -> Iterator[_CommandOwnerT]:
-    """Keep the admitted backup authority and the command inside the same fenced application."""
-    require_route()
-    with hold_windows_private_data_product(
-        open_application(), error=error, check_completed=check_completed,
-    ) as product:
-        if construct is not backup_owner:
-            backup_owner(layout, product)
-        yield construct(layout, product)
-
-
-@contextmanager
-def hold_windows_private_data_read_owner(
-    layout: _SourceLayoutT, construct: Callable[[_SourceLayoutT, WindowsPrivateDataReadProduct], _CommandOwnerT],
-    *, workspace: Path, workspace_scope: Callable[[Path], str],
-    source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, Any, Any],
-    topology: ProductBackupTopology, require_route: Callable[[], None],
-    check_completed: Callable[[], None], require_kind: Callable[[], None],
-    read_product: Callable[..., AbstractContextManager[WindowsPrivateDataReadProduct]] = hold_windows_private_data_read_product,
-) -> Iterator[_CommandOwnerT]:
-    """Admit the backup kind inside the existing read-only Product scope."""
-    require_route()
-    with read_product(
-        layout, workspace=workspace, workspace_scope=workspace_scope,
-        source_catalogs=source_catalogs, topology=topology, check_completed=check_completed,
-    ) as product:
-        require_kind()
-        yield construct(layout, product)
-
-
 def require_private_data_sdk_route(
     *, assert_workspace: Callable[[], None], available: Callable[[], bool], unavailable: str,
 ) -> None:
@@ -1174,7 +1135,61 @@ class PosixPrivateDataReadCustody(Generic[_SessionLayoutT]):
 _PosixReaderT = TypeVar("_PosixReaderT", bound=PosixPrivateDataReadCustody[Any])
 _SdkResultT = TypeVar("_SdkResultT")
 _WriteOwnerT = TypeVar("_WriteOwnerT")
+_ReadOwnerT = TypeVar("_ReadOwnerT")
 _SdkArgs = ParamSpec("_SdkArgs")
+
+
+@dataclass(frozen=True, slots=True)
+class WindowsPrivateDataSdkAccess(Generic[_SourceLayoutT]):
+    """Execute offline commands within the appropriate fenced Product authority."""
+
+    layout: _SourceLayoutT
+    workspace: Path
+    workspace_scope: Callable[[Path], str]
+    source_catalogs: FencedProductSourceCatalogs[_SourceLayoutT, Any, Any]
+    topology: ProductBackupTopology
+    fenced_product_exists: Callable[[], bool]
+    assert_workspace: Callable[[], None]
+    open_application: Callable[[], FencedOrdinaryProductApplication]
+    backup_owner: Callable[[_SourceLayoutT, WindowsLocalWheelProductSessionOwner], object]
+    require_kind: Callable[[], None]
+    label: str
+
+    def _admit(self) -> None:
+        require_private_data_sdk_route(
+            assert_workspace=self.assert_workspace,
+            available=self.fenced_product_exists,
+            unavailable=f"{self.label} Product fence is absent",
+        )
+
+    def write(
+        self,
+        construct: Callable[[_SourceLayoutT, WindowsLocalWheelProductSessionOwner], _WriteOwnerT],
+        operation: Callable[[_WriteOwnerT], _SdkResultT],
+    ) -> _SdkResultT:
+        self._admit()
+        with hold_windows_private_data_product(
+            self.open_application(),
+            error=f"{self.label} Product owner changed",
+            check_completed=self.assert_workspace,
+        ) as product:
+            if construct is not self.backup_owner:
+                self.backup_owner(self.layout, product)
+            return operation(construct(self.layout, product))
+
+    def read(
+        self,
+        construct: Callable[[_SourceLayoutT, WindowsPrivateDataReadProduct], _ReadOwnerT],
+        operation: Callable[[_ReadOwnerT], _SdkResultT],
+    ) -> _SdkResultT:
+        self._admit()
+        with hold_windows_private_data_read_product(
+            self.layout, workspace=self.workspace, workspace_scope=self.workspace_scope,
+            source_catalogs=self.source_catalogs, topology=self.topology,
+            check_completed=self.assert_workspace,
+        ) as product:
+            self.require_kind()
+            return operation(construct(self.layout, product))
 
 
 @dataclass(frozen=True, slots=True)

@@ -10,6 +10,9 @@ import pytest
 
 from loushang.coding.package import private_data_windows_backup_client as clients
 from loushang.coding.package import private_data_windows_restore_owner as restores
+from loushang.harness.package_product.product_local_wheel_runtime import (
+    WindowsLocalWheelProductSessionOwner,
+)
 from loushang.harness.resources.packages.product_windows_epoch_guard import (
     PackageProductWindowsFencedRuntimeOwner,
 )
@@ -50,7 +53,7 @@ def test_restore_keeps_original_sdk_scope(fault, expected, monkeypatch, tmp_path
         step("fence")
         return True
 
-    product = object.__new__(clients.WindowsLocalWheelProductSessionOwner)
+    product = object.__new__(WindowsLocalWheelProductSessionOwner)
 
     def open_application(selected, **kwargs):
         assert selected is layout and kwargs["windows_candidate"] is True
