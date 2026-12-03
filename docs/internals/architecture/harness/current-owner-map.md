@@ -6210,6 +6210,13 @@ inventory. Two targeted cases passed on `ea6d8fd65`, covering transport
 replacement and the owned Session planning allowance. Scoped Ruff and mypy
 passed.
 
+The production-entry comparison at `e409ed765` and `ea6d8fd65` passed four
+cases on each checkout: Embedded and Hosted business-result equivalence,
+and Repository Goal review, pause/resume and cold read. The SDK persistence
+case marked `requires_host_runtime` was skipped on both checkouts. An earlier
+expanded selection was stopped to keep this batch focused after 67 baseline
+and 56 candidate cases had passed without a reported failure.
+
 Coding removed 127 lines and added 33, including the product factory and
 policy bindings. HarnessWork gained 162 net lines, for 68 additional
 production Python lines overall. Adapters has 3,408 lines, in-degree 4 and
