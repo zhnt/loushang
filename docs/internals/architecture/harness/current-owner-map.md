@@ -5287,3 +5287,41 @@ No new compatibility entry points were added. The component scan counted
 edges. Adding 1,006 externally attributed lines gives 53,244, down 6,223
 from fixed main and 38,244 above the goal. Full P1–P4 and native-platform
 acceptance remain open.
+
+### Delegated Goal child construction and cold replay
+
+In `51ccefc5f`, the
+[HarnessWork delegation owner](../../../../src/loushang/harnesswork/integrations/delegation.py)
+constructs the child family with the existing MultiAgent control and
+Session subagent runtime. It checks that Work still admits child creation,
+retains the new child runtime, and verifies that the child's selected model
+matches the parent's admitted model. The same owner retains the tool
+policy until child disposal succeeds. Coding supplies the concrete Session
+factory, role, tool profile and Session admission check.
+
+The
+[Session Goal command scope](../../../../src/loushang/harnesswork/integrations/session_goal.py)
+now owns execution-context selection and release. Coding's original
+choice and view type names inherit the shared fields and validation.
+In `bc7bbf5f8` cold replay derives its evidence contract from the same
+delegated family settings that produce Work. The former Coding runtime
+construction, scope selection, and duplicate replay binding bodies exited.
+
+The 599 controlled observations matched, including the public choice,
+execution policy and context view signatures, their serialization and
+rejections, and the child creation arguments and registration. The
+writer and cold reader use the same history codec, choice class, payload
+key, phase and report roles. The same 14 selected cases passed on both
+revisions, covering fresh, inherited and reused Sessions, cancellation
+during creation and rounds, capacity refusal, retryable cleanup and cold
+Work recovery. The final recording-contract commit also passed a separate
+run of the real child reuse and cold Work proof case. Scoped Ruff and mypy
+passed.
+
+Coding removed 144 lines and added 37. HarnessWork removed four lines
+and added 158. The net changes are a 107-line reduction in Coding and
+47 additional production Python lines. The script counted 3,903 Adapters
+lines and 109 directed internal edges. Coding has 52,131 directory lines
+and 1,006 externally attributed lines, or 53,137 in total. This is 6,330
+below fixed main and 38,137 above the target. Full P1–P4 and
+native-platform acceptance remain open.
