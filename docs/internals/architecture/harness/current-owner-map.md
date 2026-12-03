@@ -5772,3 +5772,32 @@ Coding has 49,637 directory lines with 109 internal component edges. With
 1,006 externally attributed lines, Coding has 50,643 lines, down 8,824 from
 fixed main and 35,643 above target. Full P1–P4 and native-platform acceptance
 remain open.
+
+### Windows offline private-data SDK command scope
+
+In `f2482b64b`, the existing Windows private-data CLI continues through the
+same public Coding candidate client. Its 13 operations now execute inside
+[Package Product SDK custody](../../../../src/loushang/harness/package_product/_private_data_custody.py).
+Package Product admits the workspace and fence, opens the existing writable
+or read-only authority, constructs the operation owner, executes the command,
+and completes the original checks and cleanup. It reuses the same writable
+fenced application and the same non-repairing reader. The old Coding write
+scope, read scope, and fenced workspace admission bodies exited. Coding
+binds the Arch types, Installation identity, plan admission, and concrete
+storage policies.
+
+The same 12 Linux cases passed on batch base `41d8c7d3a` and the candidate,
+including CLI read-only dispatch and the restore transaction's cancellation
+and cleanup order. A separate controlled comparison across all 13 SDK
+operations matched 143 observations with inert owners, including failure
+followed by retry, and all 16 public signatures. Scoped Ruff and mypy passed.
+Native Windows effects and recovery across native filesystem changes still
+require the original platform route.
+
+Coding removed 71 lines and added 65. Harness removed 39 and added 54.
+Coding fell by 6 lines and the production Python total grew by 9. The 65
+Coding additions contain the operation bindings and no new compatibility
+entry. Package has 14,807 lines. Coding has 49,631 directory lines and 109
+internal component edges. With the 1,006 externally attributed lines,
+Coding has 50,637 lines, down 8,830 from fixed main and 35,637 above target.
+Full P1–P4 acceptance remains open.
