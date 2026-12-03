@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import argparse
-import os
-import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 from loushang.coding.package.product_runtime import (
+    CodingFencedProductApplicationOwner,
     _open_installed_product,
 )
 from loushang.coding.package.product_worker_posix_gc_history import (
@@ -20,8 +18,7 @@ from loushang.coding.package.product_worker_windows_gc_history import (
 from loushang.coding.plugin_manager.lifecycle import (
     resolve_coding_plugin_lifecycle_state_layout,
 )
-from loushang.harness.cli.package_gc import PackageGcOperator, add_package_gc_commands
-from loushang.harness.cli.package_lifecycle import run_package_operator_command
+from loushang.harness.cli.package_gc import PackageGcOperator
 
 _WINDOWS_CANDIDATE_ROUTE_ADMITTED = True
 _GC_OPERATOR = PackageGcOperator(
@@ -33,53 +30,25 @@ _GC_OPERATOR = PackageGcOperator(
 _operation_identity = _GC_OPERATOR.operation_identity
 
 
+def _open_application(
+    workspace: Path, windows_candidate: bool, worker_candidates: bool,
+) -> CodingFencedProductApplicationOwner:
+    return _open_installed_product(
+        resolve_coding_plugin_lifecycle_state_layout(workspace),
+        workspace=workspace,
+        windows_candidate=windows_candidate,
+        worker_candidates=worker_candidates,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="loushang-package-gc")
-    parser.add_argument("--workspace", default=".", help="fenced Coding workspace")
-    parser.add_argument(
-        "--windows-candidate",
-        action="store_true",
-        help=argparse.SUPPRESS,
-    )
-    parser.add_argument(
-        "--worker-candidates",
-        action="store_true",
-        help=argparse.SUPPRESS,
-    )
-    add_package_gc_commands(parser)
-    args = parser.parse_args(argv)
-
-    if (
-        os.name == "nt"
-        and (not args.windows_candidate or not _WINDOWS_CANDIDATE_ROUTE_ADMITTED)
-    ) or (
-        os.name != "nt"
-        and (not sys.platform.startswith("linux") or args.windows_candidate)
-    ):
-        sys.stderr.write("Coding Package GC refused: package_gc_platform_unsupported\n")
-        return 1
-
-    def execute(workspace: Path) -> dict[str, object]:
-        lifecycle = resolve_coding_plugin_lifecycle_state_layout(workspace)
-        application = _open_installed_product(
-            lifecycle,
-            workspace=workspace,
-            windows_candidate=args.windows_candidate,
-            worker_candidates=args.worker_candidates,
-        )
-        return _GC_OPERATOR.execute_in_application(
-            application,
-            args,
-            posix_history=CodingPosixWorkerGcHistoryAuthority,
-            windows_history=CodingWindowsWorkerGcHistoryAuthority,
-        )
-
-    return run_package_operator_command(
-        args.workspace,
-        execute,
-        not_directory="Coding workspace must be a directory",
-        refused="Coding Package GC refused",
-        failure_reason=lambda error: getattr(error, "code", None) or str(error),
+    return _GC_OPERATOR.run(
+        argv,
+        product_label="Coding",
+        admit_windows_candidate=_WINDOWS_CANDIDATE_ROUTE_ADMITTED,
+        open_application=_open_application,
+        posix_history=CodingPosixWorkerGcHistoryAuthority,
+        windows_history=CodingWindowsWorkerGcHistoryAuthority,
     )
 
 
