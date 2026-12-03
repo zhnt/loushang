@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import time
+from hmac import compare_digest
 from uuid import uuid4
 
 from loushang.harness.runtime.execution_deadline import ExecutionDeadline
+from loushang.harnesswork.goal import GoalError
+from loushang.harnesswork.goal.tasks import review_identity_digest
 
 
 async def run_goal(owner, goal_id: str, *, steps: int = 24, seconds: float = 600):
@@ -47,3 +50,22 @@ async def run_goal(owner, goal_id: str, *, steps: int = 24, seconds: float = 600
         await owner.controller.request_cancel(goal_id)
         raise
     return owner.controller.query(goal_id)
+
+
+async def submit_goal_review(owner, goal_id: str, *, token: str, approved: bool, reason: str | None) -> None:
+    """Submit a decision for the current basis and verify its Work reached completion."""
+    try:
+        identity = await owner.review_basis(goal_id)
+        if not compare_digest(review_identity_digest(identity), token):
+            raise GoalError("review candidate changed; review again")
+        if approved:
+            receipt = await owner.accept(goal_id, identity)
+        else:
+            receipt = await owner.review(goal_id, identity, approved=False, reason=reason)
+    except asyncio.CancelledError:
+        await owner.controller.request_cancel(goal_id)
+        raise
+    facts = owner.controller.facts()
+    operations = {batch.operation_id for batch in facts.batches if batch.command_id == receipt.id}
+    if not any(run.operation_id in operations and run.status == "completed" for run in facts.runs):
+        raise GoalError("review Work did not finish")

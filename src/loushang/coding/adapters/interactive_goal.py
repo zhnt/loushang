@@ -480,14 +480,7 @@ class InteractiveGoal(CodingGoal):
 
     def review_check_status(self, goal_id, snapshot) -> tuple[int, bool]:
         """Observe exactly the required check evidence used by review admission."""
-        core = self.controller
-        basis = GoalBasis(core.header, core.query(goal_id), core.history.sequence)
-        count = len(self._policy.contract(basis)["checks"])
-        try:
-            self._policy.review_dependencies(basis, snapshot)
-        except GoalError:
-            return count, False
-        return count, True
+        return self._policy.review_check_status(self.controller._basis(goal_id), snapshot)
 
     async def accept(self, goal_id, identity):
         return await self.review(

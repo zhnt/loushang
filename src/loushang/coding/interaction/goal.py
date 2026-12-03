@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import hashlib
+import hashlib as hashlib
 import json
 import shlex
 from uuid import uuid4
 
 from loushang.harness.host.types import HostActionResult
 from loushang.harnesswork.goal import GoalError
-from loushang.harnesswork.goal.tasks import GoalTask
+from loushang.harnesswork.goal.tasks import GoalTask, changed_review_paths, review_identity_digest
 from loushang.harnesswork.integrations.goal_run import run_goal
 
 HELP = (
@@ -112,19 +112,16 @@ class _SessionCommands:
             owner, gid = self.require_owner()
             identity = await owner.review_basis(gid)
             self.review_identity = identity
-            self.review_token = hashlib.sha256(identity.encode()).hexdigest()[:16]
+            digest = review_identity_digest(identity)
+            self.review_token = digest[:16]
             state = owner.controller.query(gid)
             snapshot = json.loads(identity)["inventory"]
             baseline = state.metadata["initial_inventory"]
-            changed = [
-                name
-                for name in sorted(set(snapshot) | set(baseline))
-                if snapshot.get(name) != baseline.get(name)
-            ]
+            changed = changed_review_paths(set(snapshot) | set(baseline), snapshot, baseline)
             return (
                 self.status()
                 + "\nCurrent candidate digest: "
-                + hashlib.sha256(identity.encode()).hexdigest()
+                + digest
                 + "\nChanged files since Goal creation:\n"
                 + "\n".join(changed[:100])
                 + "\nChecks: "

@@ -28,6 +28,16 @@ TASK_LIMITS = {
 }
 
 
+def review_identity_digest(identity: str) -> str:
+    return sha256(identity.encode()).hexdigest()
+
+
+def changed_review_paths(
+    paths: Iterable[str], snapshot: Mapping[str, object], initial: Mapping[str, object],
+) -> list[str]:
+    return [path for path in sorted(paths) if snapshot.get(path) != initial.get(path)]
+
+
 @dataclass(frozen=True)
 class GoalTask:
     """Accepted content; requirements themselves remain in GoalState."""
@@ -479,6 +489,14 @@ class TaskPolicy(BatchPlanningPolicy):
                 )
             checks.append(found[-1]["id"])
         return checks
+
+    def review_check_status(self, basis, snapshot) -> tuple[int, bool]:
+        count = len(self.contract(basis)["checks"])
+        try:
+            self.review_dependencies(basis, snapshot)
+        except GoalError:
+            return count, False
+        return count, True
 
     def review_report(self, basis, snapshot):
         expected, approved, reason = self.pending_review

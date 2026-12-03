@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
+import asyncio as asyncio
 import json
 from collections.abc import Mapping
-from hashlib import sha256
-from hmac import compare_digest
+from hashlib import sha256 as sha256
+from hmac import compare_digest as compare_digest
 from typing import TYPE_CHECKING
 
 from loushang.appserver.execution.model import (
@@ -15,13 +15,15 @@ from loushang.appserver.execution.model import (
     is_review_path,
 )
 from loushang.harnesswork.goal import GoalError
+from loushang.harnesswork.goal.tasks import changed_review_paths, review_identity_digest
+from loushang.harnesswork.integrations.goal_run import submit_goal_review
 
 if TYPE_CHECKING:
     from loushang.coding.adapters.interactive_goal import InteractiveGoal
 
 
 def _digest(identity: str) -> str:
-    return sha256(identity.encode()).hexdigest()
+    return review_identity_digest(identity)
 
 
 async def summarize_review(owner: InteractiveGoal, goal_id: str) -> InteractiveGoalReviewV1:
@@ -31,7 +33,7 @@ async def summarize_review(owner: InteractiveGoal, goal_id: str) -> InteractiveG
     initial = state.metadata["initial_inventory"]
     if not isinstance(initial, Mapping):
         raise GoalError("Goal creation inventory unavailable")
-    changed = [path for path in sorted(snapshot.keys() | initial.keys()) if snapshot.get(path) != initial.get(path)]
+    changed = changed_review_paths(snapshot.keys() | initial.keys(), snapshot, initial)
     names = tuple(path for path in changed if is_review_path(path))[:100]
     count, satisfied = owner.review_check_status(goal_id, snapshot)
     return InteractiveGoalReviewV1(
@@ -41,19 +43,7 @@ async def summarize_review(owner: InteractiveGoal, goal_id: str) -> InteractiveG
 
 
 async def execute_review(owner: InteractiveGoal, command: InteractiveGoalReviewSubmissionV1) -> None:
-    goal_id = command.goal_id
-    try:
-        identity = await owner.review_basis(goal_id)
-        if not compare_digest(_digest(identity), command.review_token):
-            raise GoalError("review candidate changed; review again")
-        if command.decision == "accept":
-            receipt = await owner.accept(goal_id, identity)
-        else:
-            receipt = await owner.review(goal_id, identity, approved=False, reason=command.reason)
-    except asyncio.CancelledError:
-        await owner.controller.request_cancel(goal_id)
-        raise
-    facts = owner.controller.facts()
-    operations = {batch.operation_id for batch in facts.batches if batch.command_id == receipt.id}
-    if not any(run.operation_id in operations and run.status == "completed" for run in facts.runs):
-        raise GoalError("review Work did not finish")
+    await submit_goal_review(
+        owner, command.goal_id, token=command.review_token,
+        approved=command.decision == "accept", reason=command.reason,
+    )
