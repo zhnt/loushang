@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, ClassVar, Generic, Protocol, TypeVar, cast
 from loushang.apphost._ownership import _ClaimedCandidateView, _OpenedCandidateView
 from loushang.apphost.contracts import (
     ClaimedSessionCandidateV1,
+    SessionCandidateLeaseV1,
     SessionCandidateRefV1,
     SessionCreateIntentV1,
     SessionCreateRequestV1,
@@ -266,16 +267,47 @@ HistoryT = TypeVar("HistoryT", bound="_DisplayedResumeHistory")
 HeaderProjectionT = TypeVar("HeaderProjectionT")
 ManagerT = TypeVar("ManagerT", bound=ProductTranscriptSession)
 DisplayT = TypeVar("DisplayT", bound=_AsyncBinding)
+ResumeSourceT = TypeVar("ResumeSourceT")
 
 
 class _CanonicalHistoryCandidateBinding(
-    _CanonicalTranscriptSourceMethods, Generic[RecordT, BindingT],
+    _CanonicalTranscriptSourceMethods,
+    Generic[RecordT, BindingT, ManagerT, BindingInputT, ProductBindingT],
 ):
-    """Keep the detached display until the catalog transfers it or closes it."""
+    """Hold the detached display and its original Writer until transfer or close."""
 
-    record: RecordT
-    _binding: BindingT | None
-    _require_accepting: Callable[[], None]
+    def __init__(
+        self,
+        record: RecordT,
+        binding: BindingT,
+        require_accepting: Callable[[], None],
+        *,
+        manager_type: type[ManagerT],
+        writer_factory: AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
+    ) -> None:
+        self.record = record
+        self._binding: BindingT | None = binding
+        self._require_accepting = require_accepting
+        self._manager_type = manager_type
+        self._writer_factory = writer_factory
+
+    @property
+    def supports_writable_resume(self) -> bool:
+        return self._writer_factory.owns_persistent_sessions
+
+    def _take_resume_source(
+        self,
+        take_history: Callable[[], DisplayT],
+        create: Callable[..., ResumeSourceT],
+    ) -> ResumeSourceT:
+        """Transfer the exact current display with the Writer selected at open."""
+        return create(
+            record=self.record,
+            history_binding=take_history(),
+            manager_type=self._manager_type,
+            writer_factory=self._writer_factory,
+            _require_accepting=self._require_accepting,
+        )
 
     def require_current_source(self) -> None:
         self._require_accepting()
@@ -726,12 +758,26 @@ class _CanonicalTranscriptCatalogMethods(
     async def _open_discovered_history_candidate(
         self,
         reference: SessionCandidateRefV1,
-        binding: BindingT,
-        project: Callable[[RecordT, BindingT], CandidateT],
+        open_binding: Callable[[], Awaitable[BindingT]],
+        project: Callable[
+            [
+                RecordT, BindingT,
+                type[ProductTranscriptSession[BindingInputT, ProductBindingT]],
+                AgentTranscriptSessionFactory[BindingInputT, ProductBindingT],
+            ],
+            CandidateT,
+        ],
     ) -> CandidateT:
-        async with close_unpublished_candidate(lambda: binding.close()):
+        """Reopen the detached display and assign its original Writer under the catalog fence."""
+        binding = await open_binding()
+        async with close_unpublished_candidate(binding.close):
             async with self._current_discovered_record(reference) as record:
-                return project(record, binding)
+                owned = self._owned_factory
+                return project(
+                    record, binding,
+                    self._owned_transcript_type if owned is not None else self._legacy_transcript_type,
+                    owned or self._legacy_transcript_factory,
+                )
 
     def _admitted_scope(self, scope: SessionScopeV1, fingerprint: str) -> CanonicalTranscriptScope | None:
         return next(
@@ -1380,6 +1426,9 @@ class _WorkspaceSessionCatalogPort(SessionIdentityCatalogPortV1, Protocol):
     ) -> HostedSessionDiscoverySnapshotV1: ...
     def _catalog_error_class(self) -> type[RuntimeError]: ...
     def _maximum_transcript_bytes(self) -> int: ...
+    async def open_history_candidate(
+        self, reference: SessionCandidateRefV1, *, max_bytes: int,
+    ) -> SessionCandidateLeaseV1: ...
     async def preview_history_snapshot(
         self, reference: SessionCandidateRefV1, *, max_bytes: int
     ) -> _ResumeWriterHistory: ...
@@ -1486,8 +1535,14 @@ class _WorkspaceTranscriptCatalogMethods(Generic[WorkspaceCatalogT]):
             paths.roots, private_roots, paths.current_roots, paths.current_default,
         )
 
-    async def _open_workspace_candidate(self, catalog: WorkspaceCatalogT, reference):
-        raise NotImplementedError
+    async def _open_workspace_candidate(
+        self, catalog: WorkspaceCatalogT, reference: SessionCandidateRefV1,
+    ) -> SessionCandidateLeaseV1:
+        if self._native_workspace_transcripts:
+            return await catalog.open_candidate(reference)
+        return await catalog.open_history_candidate(
+            reference, max_bytes=catalog._maximum_transcript_bytes(),
+        )
 
     async def _inspect_workspace(
         self, path: Path, catalog: WorkspaceCatalogT,

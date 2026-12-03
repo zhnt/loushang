@@ -18,7 +18,6 @@ from loushang.appserver.protocol import (
 )
 from loushang.appservice.managed_mux import TEMPORARY_MUX, project_mux_name
 from loushang.coding.hosted.catalog import (
-    _MAX_TRANSCRIPT_BYTES,
     CodingHostedCatalogError,
     CodingHostedScopeV1,
     CodingHostedSessionCatalogV1,
@@ -95,13 +94,4 @@ class CodingWorkspaceCatalog(
             and item.scope is scope.scope
             and item.fingerprint == scope.scope_fingerprint
             for item in self.scopes
-        )
-
-    async def _open_workspace_candidate(
-        self, catalog: CodingHostedSessionCatalogV1, reference
-    ):
-        if self._native_workspace_transcripts:
-            return await catalog.open_candidate(reference)
-        return await catalog.open_history_candidate(
-            reference, max_bytes=_MAX_TRANSCRIPT_BYTES
         )

@@ -262,7 +262,10 @@ class CodingHostedResumeSourceV1(
 
 
 class CodingHostedHistoryCandidateBindingV1(
-    _CanonicalHistoryCandidateBinding[_Record, CodingHostedSessionBindingV1]
+    _CanonicalHistoryCandidateBinding[
+        _Record, CodingHostedSessionBindingV1, SessionManager,
+        ResolvedRuntimeProfile, RuntimeProfileBinding,
+    ]
 ):
     """Claimed display ownership, without transcript or runtime ownership."""
 
@@ -276,15 +279,10 @@ class CodingHostedHistoryCandidateBindingV1(
             RuntimeProfileBinding,
         ],
     ) -> None:
-        self.record = record
-        self._binding: CodingHostedSessionBindingV1 | None = binding
-        self._require_accepting = require_accepting
-        self._manager_type = manager_type
-        self._writer_factory = writer_factory
-
-    @property
-    def supports_writable_resume(self) -> bool:
-        return self._writer_factory.owns_persistent_sessions
+        super().__init__(
+            record, binding, require_accepting,
+            manager_type=manager_type, writer_factory=writer_factory,
+        )
 
     def take_binding(self) -> CodingHostedHistoryBindingV1:
         from loushang.coding.hosted.session import CodingHostedHistoryBindingV1
@@ -292,25 +290,13 @@ class CodingHostedHistoryCandidateBindingV1(
         return self._take_display(CodingHostedHistoryBindingV1)
 
     def take_resume_source(self) -> CodingHostedResumeSourceV1:
-        return CodingHostedResumeSourceV1(
-            record=self.record,
-            history_binding=self.take_binding(),
-            manager_type=self._manager_type,
-            writer_factory=self._writer_factory,
-            _require_accepting=self._require_accepting,
-        )
+        return self._take_resume_source(self.take_binding, CodingHostedResumeSourceV1)
 
     def _catalog_error_class(self) -> type[RuntimeError]:
         return CodingHostedCatalogError
 
     def _source_revision(self, path: Path) -> str:
         return _revision(path)
-
-    def require_current_source(self) -> None:
-        super().require_current_source()
-
-    async def close(self) -> None:
-        await super().close()
 
 
 _CodingHostedCandidateBinding = (
@@ -550,22 +536,26 @@ class CodingHostedSessionCatalogV1(
     ) -> _Candidate:
         """Use the existing AppHost claim and factory chain for detached history."""
 
-        def project(record: _Record, binding: CodingHostedSessionBindingV1) -> _Candidate:
+        def project(
+            record: _Record,
+            binding: CodingHostedSessionBindingV1,
+            manager_type: type[ProductTranscriptSession[ResolvedRuntimeProfile, RuntimeProfileBinding]],
+            writer_factory: AgentTranscriptSessionFactory[ResolvedRuntimeProfile, RuntimeProfileBinding],
+        ) -> _Candidate:
             return _Candidate(record, CodingHostedHistoryCandidateBindingV1(
-                record,
-                binding,
-                self._accepting,
-                manager_type=cast(
-                    type[SessionManager],
-                    self._owned_transcript_type if self._owned_factory is not None else self._legacy_transcript_type,
-                ),
-                writer_factory=self._owned_factory or self._legacy_transcript_factory,
+                record, binding, self._accepting,
+                manager_type=cast(type[SessionManager], manager_type),
+                writer_factory=writer_factory,
             ))
 
-        binding = await self.open_history_binding(
-            reference, max_bytes=max_bytes, selected_leaf_id=selected_leaf_id,
+        return await self._open_discovered_history_candidate(
+            reference,
+            partial(
+                self.open_history_binding, reference, max_bytes=max_bytes,
+                selected_leaf_id=selected_leaf_id,
+            ),
+            project,
         )
-        return await self._open_discovered_history_candidate(reference, binding, project)
 
 
 class _NativeResumeCatalog(CodingHostedSessionCatalogV1):
