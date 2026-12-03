@@ -2801,3 +2801,73 @@ references that failed in the reverse direction. These concerned Composition,
 Hosted, Session or Resume, outside the LSP change. No failing public name
 was observed in this probe. It covers callable references, not all persisted
 product data. Native Windows/macOS and full P1–P4 acceptance remain open.
+
+### Historical callable identity and Goal review settlement
+
+A fixed-main catalog of 3,361 serializable Coding class and callable references
+exposed two compatibility costs. Some old names had disappeared. Some new
+bindings serialized their Harness receiver or its closures, which prevented
+rollback to the previous Python code. The migration keeps module functions for
+the affected Resource capture, Resume v2, Continuity, Worker selection, and
+Capability composition calls. They delegate to the active owner. The built-in
+approval policy uses the original Coding validators. Harness Session binds the
+approved instances once for both the production and historical entries.
+The authoring resource check and embedded task policy expose the old call shapes.
+[Capability selection](../../../../src/loushang/harness/session/product_composition_assembly.py)
+and [Coding entry points](../../../../src/loushang/coding/composition/capability_plugins.py).
+
+The Hosted review submission now enters existing HarnessWork Goal execution.
+That owner re-reads the review basis, checks its full digest before applying
+a decision, requests cancellation on interruption, and verifies that a
+completed Work run belongs to the returned receipt. The TUI and Hosted
+projections use the same inventory comparison and digest. Coding still chooses
+the 16-character display token for the embedded command, filters Hosted paths,
+and presents both results. The existing Task policy supplies the check evidence
+used by the review projection and actual review admission.
+[Goal execution](../../../../src/loushang/harnesswork/integrations/goal_run.py)
+and [task policy](../../../../src/loushang/harnesswork/goal/tasks.py).
+
+Restoring the original raw Goal-record reader exposed another shared operation.
+Both the raw reader and the current history projection now hold the store through
+consumption and close it through the same failure handler. The history reader
+owns replay and supported-header admission. Continuity's original failure
+adapter can still supply its error type and factory to the current publisher.
+[Goal store](../../../../src/loushang/harnesswork/integrations/goal_store.py)
+and [Continuity publisher](../../../../src/loushang/harness/continuity/_binding_lifetime.py).
+
+| Change relative to the preceding row | Coding | Harness | HarnessWork | Four production roots |
+| --- | ---: | ---: | ---: | ---: |
+| Callable compatibility through `fa6510c49`, from `03a695390` | +170 | +18 | 0 | +188 |
+| Review execution and inventory comparison through `26e0eec85` | −18 | 0 | +56 | +38 |
+| Historical reader, imports and failure adapter through `ede9bd4b6` | +27 | +4 | +23 | +54 |
+
+The compatibility costs are included. Only the review row retires a Coding
+execution body. It also consolidates the two inventory comparisons and digest
+calculation. The four production roots total 676,499. Coding has 56,978
+directory lines plus the 1,006 previously identified externally, or 57,984.
+This is 1,483 below fixed main and 42,984 above the goal.
+
+On Linux both revisions produced identical serialized bytes for the 3,361
+references and reopened them across revisions. All 461 physical Coding modules
+imported. The catalog compares baseline names, explicit exports, callable and
+constructor signatures, public methods and dataclass fields. Separate replays
+matched eight review outcomes and call orders, 20 raw store consumption and
+cleanup cases, and 24 Continuity failure cases including custom exception
+factories and lease release. These probes use local trusted fixtures.
+
+The matching fixed-main and candidate installations passed 54 focused
+non-live cases covering Resume, plugin selection, approval denial, Continuity
+and Worker admission. Both also passed four authoring and Goal cases and 27
+cold-history, Continuity and Resume cases. These groups overlap. An initial
+baseline using an editable distribution from a different checkout correctly
+refused its origin in 13 cases. The 54-case comparison above uses the installed
+metadata for each checkout. Full P1–P4 and native Windows/macOS acceptance
+remain open.
+
+The five end-to-end embedded and Hosted review cases passed on the candidate.
+Four passed together on fixed main. The last fixed-main case stalled during
+Hosted close and was interrupted after 9 minutes 30 seconds with a cancelling
+Goal command still pending. It passed in 34 seconds when run alone. The
+candidate's five-case run and the independent diagnostic traces establish
+the observed decisions and cleanup, while the fixed-main group stall remains
+recorded separately.
