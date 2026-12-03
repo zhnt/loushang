@@ -4980,3 +4980,44 @@ The repository graph script counted 6,300 Hosted lines and 109 directed
 internal Coding edges. The directory holds 53,174 Python lines and the
 attributed total is 54,180, down 5,287 from fixed main and 39,180 above the
 goal. Full P1–P4 and native-platform acceptance remain open.
+
+### Hosted stdio and terminal launch admission
+
+In `49a8ba0ae` the installed Coding stdio and TUI entries now delegate
+foreground option admission, path-free configuration display and command
+selection to the existing
+[AppHost launch integration](../../../../src/loushang/apphost/integrations/_foreground_launch.py).
+AppHost assembles the terminal client's child request with the original
+isolated interpreter, environment and stdio contract. The existing
+[inherited stdio owner](../../../../src/loushang/apphost/integrations/_foreground_stdio.py)
+checks activation flags and budgets before creating an application attempt,
+acquires the inherited descriptors and uses the original process runner to
+settle them. The existing foreground control still owns the terminal, Mux
+admission and child cleanup.
+
+Coding supplies the installed command and module names, help text, child
+arguments, application factory and UI shell. The original Product entry
+points, library parser signature and legacy parser's flag restrictions are
+preserved. The former Coding foreground parse and dispatch bodies and child
+request assembly exited.
+
+The same 14 command invocations matched return code, stdout and stderr
+byte for byte, with empty launch roots after help, describe and refusals.
+Seventeen original Coding CLI signatures matched. The focused candidate
+run passed 46 cases, including a real isolated child, admission refusals,
+startup budget, cancellation, and controlled cleanup retries. The same
+AppHost consumer-list assertion fails on the starting revision, which
+also reproduces the real retained-controller test timing out before
+its diagnostic on stderr. The focused baseline plus the two archive
+fixture checks passed 45 cases with the two real subprocess cases
+initially deselected. A separate baseline interpreter loaded the original
+source in isolated children for the retained-controller comparison.
+Focused Ruff and mypy passed.
+
+Compared with `eb4ad51f7`, Coding removed 118 lines and added 44. AppHost
+added 162 and removed two. That yields a 74-line reduction in Coding and
+86 lines of system production growth. The added Coding lines bind the original entry points to AppHost.
+The component scan counted 3,695 CLI lines, 53,100 Coding
+directory lines and 109 directed internal edges. Including 1,006 externally
+attributed lines gives 54,106, down 5,361 from fixed main and 39,106 above
+the goal. Full P1–P4 and native-platform acceptance remain open.
