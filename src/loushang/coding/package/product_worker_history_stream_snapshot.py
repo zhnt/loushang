@@ -20,6 +20,9 @@ from loushang.harness.worker.history._snapshot import (
 from loushang.harness.worker.history._snapshot import (
     _stream_fingerprint as _stream_fingerprint,
 )
+from loushang.harness.worker.history._snapshot_io import (
+    SnapshotHistory as SnapshotHistory,
+)
 
 
 @history_record
@@ -70,5 +73,6 @@ def _retained_snapshot_reader() -> RetainedHistoryReader:
 
 
 _SNAPSHOT_HISTORY = PosixProductWorkerSnapshots(
-    CodingWorkerHistoryStreamSnapshotV1, _retained_snapshot_reader, product_id="coding", product_label="Coding"
+    CodingWorkerHistoryStreamSnapshotV1, _retained_snapshot_reader,
+    product_id="coding", product_label="Coding",
 )

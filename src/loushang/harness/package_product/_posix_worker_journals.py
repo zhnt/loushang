@@ -82,16 +82,18 @@ _SnapshotT = TypeVar("_SnapshotT", bound=_SnapshotMethods)
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PosixProductWorkerSnapshots(SnapshotHistory[_SnapshotT]):
-    """Read the selected Product's five journals with the same scope check for recovery and cutover."""
+    """Read all five streams under the selected Product authority."""
 
     product_id: str
     product_label: str
 
     def _access(
-        self, product: PosixLocalWheelProductSessionOwner, reason: str = "history streams require their Product"
+        self, product: PosixLocalWheelProductSessionOwner,
+        reason: str = "history streams require their Product",
     ) -> PosixProductWorkerHistoryAccess:
         return PosixProductWorkerHistoryAccess.require(
-            product, product_id=self.product_id, unavailable=f"{self.product_label} Worker {reason}"
+            product, product_id=self.product_id,
+            unavailable=f"{self.product_label} Worker {reason}",
         )
 
     def read_product_histories(

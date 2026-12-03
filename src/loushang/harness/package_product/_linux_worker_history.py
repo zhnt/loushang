@@ -16,9 +16,11 @@ from pathlib import Path
 from typing import Generic, Protocol, TypeVar, cast
 
 from loushang.harness.journal._rooted_io import RootedFile, RootedFileIO
-from loushang.harness.package_product._posix_worker_journals import PosixProductWorkerSnapshots
 from loushang.harness.package_product._linux_worker_native_release import (
     _LinuxWorkerNativeReleaseCustody,
+)
+from loushang.harness.package_product._posix_worker_journals import (
+    PosixProductWorkerSnapshots,
 )
 from loushang.harness.package_product._worker_history_access import (
     PosixProductWorkerHistoryAccess,
@@ -81,6 +83,9 @@ from loushang.harness.worker.history._retention import (
 from loushang.harness.worker.history._rooted_supervisor import RootedSupervisorJournal
 from loushang.harness.worker.history._snapshot import (
     CODING_WORKER_HISTORY_STREAM_STEMS,
+)
+from loushang.harness.worker.history._snapshot_io import (
+    SnapshotHistory as SnapshotHistory,
 )
 from loushang.harness.worker.history._start_gate import _StartGateRecordMethods
 from loushang.harness.worker.history._start_gate_store import StartGateHistory
