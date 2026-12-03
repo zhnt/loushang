@@ -5680,3 +5680,31 @@ new compatibility entry was added. Coding LSP has 2,278 lines and Coding has
 externally attributed lines, Coding has 50,813 lines, down 8,654 from fixed
 main and 35,813 above target. Full P1–P4 and native-platform acceptance
 remain open.
+
+### Language-server Session assembly and stop admission
+
+In `22d73e7ac`, the standalone Coding SDK and installed LSP Provider share
+[Workspace Process session assembly](../../../../src/loushang/harness/workspace/process/language_server_supervision.py).
+It constructs the catalog, selector, document revisions, diagnostic inbox,
+supervisor and query adapter in their original order. It joins the inbox to
+the document snapshot reader and hands document counts and release to the
+existing supervisor. Explicit `/lsp stop` now uses that supervisor's catalog
+lookup and workspace boundary before constructing the same runtime key.
+The supervisor remains responsible for process, document and diagnostic
+retirement. Coding supplies the nominal constructors, error type and
+boundary message. Its assembly and stop-admission bodies exited.
+
+On Linux, baseline `79cc24865` and the candidate passed the same 26 cases,
+including real local process launch, explicit stop and replacement, shutdown
+and cancellation. Four additional candidate cases covered installed Plugin
+queries and deferred Session shutdown retry. All 122 controlled comparisons matched, including the
+assembly order, callback identities, failure interruption and ten signatures.
+Scoped Ruff and mypy passed.
+
+Coding removed 44 lines and added 16. Harness removed one line and added
+66, for 28 fewer Coding lines and 37 additional production Python lines
+overall. No new compatibility entry was added. LSP has 2,250 lines and
+Coding has 49,779 directory lines with 109 internal component edges.
+The 1,006 externally attributed lines give 50,785 in total, down 8,682
+from fixed main and 35,785 above target. Full P1–P4 and native-platform
+acceptance remain open.
