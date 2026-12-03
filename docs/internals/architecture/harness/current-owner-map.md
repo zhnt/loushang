@@ -4060,3 +4060,50 @@ close during creation, client disconnect and cancellation, and two
 construction cleanup failures. The candidate also passed five existing
 architecture checks, scoped Ruff and mypy. Native-platform coverage and
 full P1–P4 acceptance remain open.
+
+### Offline Plugin management and Package repair entrypoints at 434f07466
+
+The existing Coding SDK, TUI and RPC command clients select the Product
+settings and actor policy and bind through
+[Harness workspace management](../../../../src/loushang/harness/cli/plugin_management.py).
+The read client captures the workspace before resolving the Product layout,
+checks the expected directory identity and rechecks the constructed client.
+Its typed snapshot validates the scope before opening the Product ports.
+Its management snapshot holds the original workspace guard through route
+binding, the query and result conversion. The command client resolves the
+layout and checks for the Product fence before capturing the directory.
+Harness rechecks the workspace around command port binding.
+
+The installed CLI's Desired repair uses the same Harness integration to
+authorize the fence, bind the workspace guard and replay through the
+existing Desired command owner. Coding still supplies the actor, policy
+revision and Product selection. The Package repair SDK now enters
+[the established Package Product owner](../../../../src/loushang/harness/package_product/_application_runtime.py)
+for both client admission and execution. Platform refusal, workspace
+capture, layout resolution and installed-version loading preserve their
+original order. Repair still uses the original fenced application and
+releases its attempt or application through the existing close scopes.
+
+Against `d23d5b920`, Coding removed 134 lines and added 57 lines of binding
+and compatibility, a net reduction of 77. Harness gained 174 lines and
+production grew by 97. The operations share the existing workspace
+guard, management ports and Package repair runtime. The component script
+counted 16,054 Package lines, 1,904 Plugin Manager lines and 55,655 Coding
+directory lines with 110 dependency edges. Including the 1,006 previously
+attributed external lines gives 56,661, down 2,806 from fixed main
+`5d88cb405` and 41,661 above the target.
+The local architecture method was `0f9bd3ff51afabeaaf76cc38dff1ceb279b7d37e`.
+
+Eleven inspected public signatures and 75 controlled comparisons match
+fixed main. The cases include distinct read and write admission order,
+workspace replacement, invalid scope, unavailable platform, before and
+after observation failures and original result encoding.
+
+The same 14 Linux SDK and CLI tests passed on fixed main and the
+candidate. They exercise exact Desired State revisions, pre-open and
+post-open directory replacement, mutation refusal, recovered CLI and SDK
+operations, stable terminal receipts, and Package repair cleanup after
+unbound factory failure. The two existing Harness direction checks and
+scoped Ruff and mypy passed. Platform refusal was exercised with a
+controlled platform observation. Native Windows evidence and full P1–P4
+acceptance remain open.
