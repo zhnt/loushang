@@ -11,7 +11,7 @@ import inspect
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar, cast
+from typing import Any, Generic, Protocol, TypeVar, cast
 
 from loushang.apphost._ownership import (
     _ClaimedCandidateView,
@@ -271,8 +271,10 @@ class _StaticSessionCatalog:
 class _LeasedForegroundBindingMethods(Generic[SnapshotT, EventT]):
     """Own the profile lease and the exact Session that it was issued for."""
 
-    if not TYPE_CHECKING:
-        __slots__ = ()
+    __slots__ = (
+        "_binding", "_close_lock", "_close_task", "_identity", "_lease",
+        "_lease_closed", "_runtime", "_runtime_closed", "_execution_projection",
+    )
 
     _binding: _HostedBinding[SnapshotT, EventT]
     _close_lock: asyncio.Lock
@@ -461,6 +463,24 @@ class _ForegroundSessionResolver(Generic[LeasedBindingT]):
         if workspace_catalog is not None:
             return workspace_catalog.admits(scope)
         return self._scopes is None or scope in self._scopes
+
+    def _seal_managed_execution(
+        self,
+        owner: LeasedBindingT,
+        request: SessionOpenSpecV1,
+        *,
+        resolver_type: type[_ForegroundSessionResolver[LeasedBindingT]],
+        execution: bool,
+    ) -> None:
+        if type(owner) is not self._lease_owner_type:
+            raise ValueError("invalid managed execution owner")
+        original = owner._binding.identity
+        if type(self) is not resolver_type or not self._managed_selection or not execution:
+            raise ValueError("invalid managed execution projection")
+        owner._seal_execution_projection(
+            request, original=original, runtime=self._runtime,
+            profile_id=self._profile_id, admits=self.admits,
+        )
 
     @asynccontextmanager
     async def _open_binding(

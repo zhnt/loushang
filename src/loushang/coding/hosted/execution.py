@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from secrets import token_hex
-from typing import TYPE_CHECKING, cast
+from typing import cast
 
 from loushang.apphost.integrations.session_control import (
     _ExecutionSessionServiceAdapter,
@@ -22,7 +22,6 @@ from loushang.appserver.protocol import (
     AppErrorCodeV1,
     AppServiceError,
     SessionModelsV1,
-    SessionOpenSpecV1,
 )
 from loushang.appservice.execution_registry import ExecutionLimitsV1
 from loushang.appservice.execution_service import HostedExecutionServiceBindingV1
@@ -52,35 +51,6 @@ from .service_adapter import (
     CodingHostedSnapshotProjectionV1,
 )
 from .session import CodingHostedHistoryBindingV1, CodingRealHostedSessionV1
-
-if TYPE_CHECKING:
-    from .application import (
-        CodingAppHostHostedSessionResolverV1,
-        _LeasedCodingHostedBinding,
-    )
-
-
-def _admit_execution_projection(
-    owner: _LeasedCodingHostedBinding, resolver: CodingAppHostHostedSessionResolverV1, request: SessionOpenSpecV1,
-) -> None:
-    """Select the managed Coding resolver before AppHost seals its lease."""
-    from .application import (
-        CodingAppHostHostedSessionResolverV1,
-        _LeasedCodingHostedBinding,
-    )
-
-    if type(owner) is not _LeasedCodingHostedBinding:
-        raise ValueError("invalid managed execution owner")
-    original = owner._binding.identity
-    if (
-        type(resolver) is not CodingAppHostHostedSessionResolverV1
-        or not resolver._managed_selection or not resolver._execution
-    ):
-        raise ValueError("invalid managed execution projection")
-    owner._seal_execution_projection(
-        request, original=original, runtime=resolver._runtime,
-        profile_id=resolver._profile_id, admits=resolver.admits,
-    )
 
 
 class CodingHostedExecutionSessionV1(

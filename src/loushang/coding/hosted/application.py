@@ -232,17 +232,7 @@ class _LeasedCodingHostedBinding(
 ):
     """Give AppService exact profile-detach and binding-close authority."""
 
-    __slots__ = (
-        "_binding",
-        "_close_lock",
-        "_close_task",
-        "_lease",
-        "_lease_closed",
-        "_runtime",
-        "_runtime_closed",
-        "_identity",
-        "_execution_projection",
-    )
+    __slots__ = ()
 
 
 class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCodingHostedBinding]):
@@ -323,12 +313,14 @@ class CodingAppHostHostedSessionResolverV1(_ForegroundSessionResolver[_LeasedCod
                 return CodingHostedMethodSessionV1(binding, self._method, owner=wrapper)
             if self._execution:
                 from loushang.coding.hosted.execution import (
-                    _admit_execution_projection,
                     create_leased_coding_execution_session,
                 )
 
                 if self._managed_selection:
-                    _admit_execution_projection(wrapper, self, request)
+                    self._seal_managed_execution(
+                        wrapper, request, resolver_type=CodingAppHostHostedSessionResolverV1,
+                        execution=self._execution,
+                    )
                 return create_leased_coding_execution_session(binding, wrapper)
             return CodingHostedSessionV1(wrapper)
 
