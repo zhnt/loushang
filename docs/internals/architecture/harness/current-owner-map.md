@@ -5091,3 +5091,32 @@ no new compatibility entry points. Package has 14,830 lines. Coding contains
 53,029 directory lines plus 1,006 externally attributed lines, giving
 54,035, down 5,432 from fixed main. The gap to the target is 39,035 lines.
 The component scan found 109 directed internal edges.
+
+### Explicit Hosted Worker composition and settlement
+
+In `fab393e3f`, the
+[explicit Hosted Worker canary](../../../../src/loushang/coding/hosted/canary.py)
+continues to create the Coding composition through its existing factory.
+[AppHost ownership](../../../../src/loushang/apphost/_ownership.py) validates
+the request identifiers and ports, derives the admitted Profile identifiers,
+assembles the catalog input, and calls its existing construction and cleanup
+operation. It also validates the durable rollback latch and the settlement
+report with the same completion rule that the lifecycle uses when closing.
+Coding supplies its activation token, Product registration, nominal records,
+and policy limits. The Coding request, latch and report validation bodies
+and catalog assembly exited.
+
+The same 16 tests passed on both revisions, covering explicit admission,
+in-flight rollback, cancellation of a caller, ordered release, retry after
+cleanup or latch failure, and durable selection after restart. A separate
+23,686-observation comparison matched the public signatures, error
+classes and messages, and protocol 4 and 5 pickle output for valid latch
+and report records. Scoped Ruff and mypy passed.
+
+Coding removed 115 lines and added 33. AppHost removed five and added 127.
+Production Python grew by 40 lines, with an 82-line Coding reduction and
+zero new compatibility entry points. Hosted has 6,218 physical lines.
+Coding contains 52,947 directory lines plus 1,006 externally attributed
+lines, or 53,953 in total. This is 5,514 below fixed main and 38,953 above
+the goal. The component scan found 109 directed internal edges. P1–P4 and
+native-platform acceptance remain open.
